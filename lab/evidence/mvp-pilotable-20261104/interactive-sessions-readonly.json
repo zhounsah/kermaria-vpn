@@ -1,0 +1,109 @@
+[
+  {
+    "Role": "QUAL",
+    "Guest": {
+      "Computer": "KVP-P10-NDISQ1",
+      "Sessions": [
+        " UTILISATEUR           SESSION            ID  ÉTAT    TEMPS INACT TEMPS SESSION",
+        " administrateur        console             1  Actif       aucun   03/11/2026 18:25"
+      ],
+      "InteractiveLogons": [
+        {
+          "LogonId": "10055421",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T17:09:05.66531+01:00"
+        },
+        {
+          "LogonId": "976228",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:30:40.730708+01:00"
+        },
+        {
+          "LogonId": "271404",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:25:00.902832+01:00"
+        },
+        {
+          "LogonId": "47254",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:24:49.615638+01:00"
+        },
+        {
+          "LogonId": "47230",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:24:49.613858+01:00"
+        },
+        {
+          "LogonId": "25785",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:24:49.374437+01:00"
+        },
+        {
+          "LogonId": "25796",
+          "LogonType": 2,
+          "StartTime": "2026-11-03T18:24:49.374437+01:00"
+        }
+      ],
+      "CurrentSid": "S-1-5-21-970465483-1468859008-545827334-1001",
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "0741548c-9d00-4394-84d7-4601b04384e5"
+    }
+  },
+  {
+    "Role": "C2",
+    "Guest": {
+      "Computer": "KVP-P10D-C2",
+      "Sessions": [
+        " UTILISATEUR           SESSION            ID  ÉTAT    TEMPS INACT TEMPS SESSION",
+        " defaultuser0          console             1  Actif       aucun   04/11/2026 14:43"
+      ],
+      "InteractiveLogons": [
+        {
+          "LogonId": "3927830",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T17:09:11.566392+01:00"
+        },
+        {
+          "LogonId": "899338",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:47:41.25345+01:00"
+        },
+        {
+          "LogonId": "181519",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:49.964435+01:00"
+        },
+        {
+          "LogonId": "181190",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:49.960419+01:00"
+        },
+        {
+          "LogonId": "48349",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:45.437029+01:00"
+        },
+        {
+          "LogonId": "48219",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:45.435023+01:00"
+        },
+        {
+          "LogonId": "25714",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:45.221428+01:00"
+        },
+        {
+          "LogonId": "25707",
+          "LogonType": 2,
+          "StartTime": "2026-11-04T14:43:45.221428+01:00"
+        }
+      ],
+      "CurrentSid": "S-1-5-21-67227021-2980848525-1770505443-1000",
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "289ae3bc-44f1-410f-bd9e-c6eb65a4d95c"
+    }
+  }
+]

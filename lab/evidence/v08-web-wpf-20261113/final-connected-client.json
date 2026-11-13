@@ -1,0 +1,28 @@
+{
+  "utc": "2026-11-13T00:49:36.1276229+00:00",
+  "source": "native_windows",
+  "probeServer": 3528,
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=12 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=2 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 12ms, Moyenne = 5ms"
+  ],
+  "pingExit": 0,
+  "routes": [
+    {
+      "DestinationPrefix": "10.254.88.0/30",
+      "InterfaceAlias": "Kermaria Speed8 L3",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "81aa2840-5dc6-4be2-9252-fa7239000cfc"
+}

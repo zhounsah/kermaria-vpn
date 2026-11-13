@@ -1,0 +1,26 @@
+[
+  {
+    "Kind": "Version",
+    "LocalTime": "2026-11-06 13:14:05"
+  },
+  {
+    "Kind": "Subnet",
+    "LocalTime": "2026-11-06 13:14:05"
+  },
+  {
+    "Kind": "Dhcp",
+    "LocalTime": "2026-11-06 13:14:05"
+  },
+  {
+    "Kind": "Socket",
+    "LocalTime": "2026-11-06 13:14:05"
+  },
+  {
+    "Kind": "Socket",
+    "LocalTime": "2026-11-06 13:14:05"
+  },
+  {
+    "Kind": "Dhcp",
+    "LocalTime": "2026-11-06 13:14:06"
+  }
+]

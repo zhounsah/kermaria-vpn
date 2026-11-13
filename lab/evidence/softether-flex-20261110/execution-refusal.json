@@ -1,0 +1,15 @@
+{
+  "observed_at_utc": "2026-11-10T05:21:50.588Z",
+  "tool": "functions.exec_command",
+  "stage": "CreateProcess",
+  "action": "Transfert temporaire de cle SSH LAB vers VM relais et connexion SSH au Linux du banc",
+  "process_started": false,
+  "result": "rejected",
+  "reason": "blocked by policy",
+  "additional_reason_provided": false,
+  "retried_through_another_channel": false,
+  "vpn_e2e_executed": false,
+  "minimum_received_bps_each_direction": 100000000,
+  "measured_received_bps": null,
+  "raw_command_excluded": "Ne pas archiver de donnees de cle ou identifiants."
+}

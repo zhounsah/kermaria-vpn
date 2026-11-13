@@ -1,0 +1,11 @@
+{
+  "mode": "LAB_ONLY",
+  "capturedAt": "2026-11-06T11:51:59.692682+00:00",
+  "testBinarySha256": "da8b5e2379d97390e61ae406c6e3e6c4544b79e5a7ca6ae7ff0acd8408cb0e4a",
+  "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+  "hostBaselineBeforeSha256": "26d1d9befd379dba0503e5c8e9f838574d6284b14de1b2285ab86b0a7a1841b6",
+  "hostBaselineAfterSha256": "26d1d9befd379dba0503e5c8e9f838574d6284b14de1b2285ab86b0a7a1841b6",
+  "hostBaselineEqual": true,
+  "exitCode": 1,
+  "native": null
+}

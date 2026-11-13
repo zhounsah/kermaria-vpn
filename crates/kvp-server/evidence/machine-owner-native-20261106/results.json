@@ -1,0 +1,3600 @@
+{
+  "mode": "LAB_ONLY",
+  "native": true,
+  "cases": [
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "cycle_replay",
+      "journalRecords": 8,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "f6:77:86:e8:96:53",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "releasing",
+        "released",
+        "reserved",
+        "active",
+        "releasing",
+        "released"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "crash_active",
+      "journalRecords": 3,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "aa:f2:57:2d:28:69",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "aa:f2:57:2d:28:69",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "route_drift",
+      "journalRecords": 3,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "32:c0:03:ca:e3:2b",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "32:c0:03:ca:e3:2b",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          },
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "metric": 17,
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "dns_drift",
+      "journalRecords": 3,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "aa:f3:30:f3:63:46",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# foreign DNS\nsearch foreign.lab.invalid\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "aa:f3:30:f3:63:46",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "interface_replacement",
+      "journalRecords": 3,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "ea:94:71:28:d6:9e",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "ee:bd:71:5d:d0:54",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 3,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "journal_corrupt",
+      "journalRecords": 2,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "a6:1f:c1:d2:0e:40",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "a6:1f:c1:d2:0e:40",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "baseline_conflict",
+      "journalRecords": 0,
+      "nativeActive": null,
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "ea:90:32:8e:f0:2b",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 2,
+            "ifname": "foreign0",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "phases": [],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "journal_replaced",
+      "journalRecords": 3,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "ee:1e:83:2c:f5:77",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "ee:1e:83:2c:f5:77",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "wrong_key",
+      "journalRecords": 2,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "d6:76:bf:b8:76:78",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "d6:76:bf:b8:76:78",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "wrong_namespace",
+      "journalRecords": 2,
+      "nativeActive": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "0a:1d:52:59:85:38",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY\nsearch owner.lab.invalid\nnameserver 10.254.231.1\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "0a:1d:52:59:85:38",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "active"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "case": "missing_dns_bind",
+      "journalRecords": 0,
+      "result": "pass"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "crash_intent",
+      "journalRecords": 2,
+      "nativeActive": null,
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "phases": [
+        "reserved",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "crash_interface",
+      "journalRecords": 2,
+      "nativeActive": null,
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "26:dd:06:72:45:03",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "phases": [
+        "reserved",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "activation": "unavailable",
+      "baselineSha256": "08373e11f43b9693d11a39b97f8ceb54d6f7e543befefd3bc368e2fc189538b2",
+      "case": "crash_route",
+      "journalRecords": 2,
+      "nativeActive": null,
+      "nativeBaseline": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [],
+        "v6": []
+      },
+      "nativeFinal": {
+        "dns": "# Kermaria VPN LAB_ONLY baseline\n",
+        "links": [
+          {
+            "address": "00:00:00:00:00:00",
+            "allmulti": 0,
+            "broadcast": "00:00:00:00:00:00",
+            "flags": [
+              "LOOPBACK"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifindex": 1,
+            "ifname": "lo",
+            "inet6_addr_gen_mode": "eui64",
+            "link_type": "loopback",
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 65536,
+            "netns-immutable": true,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "DOWN",
+            "promiscuity": 0,
+            "qdisc": "noop",
+            "tso_max_segs": 65535,
+            "tso_max_size": 524280,
+            "txqlen": 1000
+          },
+          {
+            "address": "62:85:ba:09:65:f8",
+            "allmulti": 0,
+            "broadcast": "ff:ff:ff:ff:ff:ff",
+            "flags": [
+              "BROADCAST",
+              "NOARP",
+              "UP",
+              "LOWER_UP"
+            ],
+            "gro_ipv4_max_size": 65536,
+            "gro_max_size": 65536,
+            "group": "default",
+            "gso_ipv4_max_size": 65536,
+            "gso_max_segs": 65535,
+            "gso_max_size": 65536,
+            "ifalias": "KVP-LAB-11111111111111111111111111111111",
+            "ifindex": 2,
+            "ifname": "kvpown0",
+            "inet6_addr_gen_mode": "none",
+            "link_type": "ether",
+            "linkinfo": {
+              "info_kind": "dummy"
+            },
+            "linkmode": "DEFAULT",
+            "max_mtu": 0,
+            "min_mtu": 0,
+            "mtu": 1500,
+            "num_rx_queues": 1,
+            "num_tx_queues": 1,
+            "operstate": "UNKNOWN",
+            "promiscuity": 0,
+            "qdisc": "noqueue",
+            "tso_max_segs": 65535,
+            "tso_max_size": 65536,
+            "txqlen": 1000
+          }
+        ],
+        "rules4": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          },
+          {
+            "priority": 32767,
+            "src": "all",
+            "table": "default"
+          }
+        ],
+        "rules6": [
+          {
+            "priority": 0,
+            "src": "all",
+            "table": "local"
+          },
+          {
+            "priority": 32766,
+            "src": "all",
+            "table": "main"
+          }
+        ],
+        "v4": [
+          {
+            "dev": "kvpown0",
+            "dst": "10.254.231.1",
+            "flags": [],
+            "protocol": "242",
+            "scope": "link"
+          }
+        ],
+        "v6": [
+          {
+            "dev": "kvpown0",
+            "dst": "ff00::/8",
+            "flags": [],
+            "metric": 256,
+            "pref": "medium",
+            "protocol": "kernel",
+            "table": "local",
+            "type": "multicast"
+          }
+        ]
+      },
+      "phases": [
+        "reserved",
+        "quarantine"
+      ],
+      "result": "pass",
+      "scope": "private_linux_namespaces"
+    },
+    {
+      "case": "non_tmpfs",
+      "materialCreated": false,
+      "result": "pass"
+    }
+  ],
+  "observedAtUtc": "2026-11-06T11:23:53.882341+00:00",
+  "binarySha256": "2f24f5f8e481c5424ecfe11c08244f32058f1d43f0b57417923e090eff26a733",
+  "hostBaselineUnchanged": true,
+  "hostBeforeSha256": "3dbd8a4c7ec4c8ea3b34e6dee2d5a08d7dff1d2a0c32ee4cdf667730d81debe7",
+  "hostStorageUnchanged": true,
+  "hostAfterSha256": "3dbd8a4c7ec4c8ea3b34e6dee2d5a08d7dff1d2a0c32ee4cdf667730d81debe7",
+  "machineOwnership": "unavailable",
+  "activation": "unavailable",
+  "fallback": false
+}

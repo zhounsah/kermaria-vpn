@@ -1,0 +1,86 @@
+{
+  "Utc": "2026-11-04T18:39:44.1764826Z",
+  "Results": [
+    {
+      "UtcStart": "2026-11-04T18:39:33.5764846Z",
+      "UtcEnd": "2026-11-04T18:39:35.7205907Z",
+      "Guest": "KVP-P10D-C2",
+      "Source": "198.19.10.2",
+      "Target": "198.19.10.1",
+      "ExitCode": 0,
+      "Output": [
+        "",
+        "Envoi d'une requête 'Ping'  198.19.10.1 de 198.19.10.2 avec 32 octets de données :",
+        "Réponse de 198.19.10.1 : octets=32 temps=37 ms TTL=128",
+        "Réponse de 198.19.10.1 : octets=32 temps=29 ms TTL=128",
+        "Réponse de 198.19.10.1 : octets=32 temps=29 ms TTL=128",
+        "",
+        "Statistiques Ping pour 198.19.10.1:",
+        "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+        "Durée approximative des boucles en millisecondes :",
+        "    Minimum = 29ms, Maximum = 37ms, Moyenne = 31ms"
+      ],
+      "Miniport": {
+        "Name": "Ethernet 2",
+        "Status": "Up",
+        "MacAddress": "BA-E8-34-21-9C-57",
+        "ifIndex": 4
+      },
+      "Neighbor": [
+        {
+          "IPAddress": "198.19.10.1",
+          "LinkLayerAddress": "C6-6D-DD-FE-5A-FB",
+          "State": {
+            "value": 5,
+            "Value": "Reachable"
+          }
+        }
+      ],
+      "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "RunspaceId": "249b5f1c-33b3-44eb-a444-a93cfe8a8a2b",
+      "PSShowComputerName": true
+    },
+    {
+      "UtcStart": "2026-11-04T18:39:40.9591688Z",
+      "UtcEnd": "2026-11-04T18:39:43.0976379Z",
+      "Guest": "KVP-P10-NDISQ1",
+      "Source": "198.19.10.1",
+      "Target": "198.19.10.2",
+      "ExitCode": 0,
+      "Output": [
+        "",
+        "Envoi d'une requête 'Ping'  198.19.10.2 de 198.19.10.1 avec 32 octets de données :",
+        "Réponse de 198.19.10.2 : octets=32 temps=13 ms TTL=128",
+        "Réponse de 198.19.10.2 : octets=32 temps=31 ms TTL=128",
+        "Réponse de 198.19.10.2 : octets=32 temps=30 ms TTL=128",
+        "",
+        "Statistiques Ping pour 198.19.10.2:",
+        "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+        "Durée approximative des boucles en millisecondes :",
+        "    Minimum = 13ms, Maximum = 31ms, Moyenne = 24ms"
+      ],
+      "Miniport": {
+        "Name": "Ethernet 2",
+        "Status": "Up",
+        "MacAddress": "C6-6D-DD-FE-5A-FB",
+        "ifIndex": 12
+      },
+      "Neighbor": [
+        {
+          "IPAddress": "198.19.10.2",
+          "LinkLayerAddress": "BA-E8-34-21-9C-57",
+          "State": {
+            "value": 5,
+            "Value": "Reachable"
+          }
+        }
+      ],
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "777c8b33-0f2f-454b-af0d-fe999bc04366",
+      "PSShowComputerName": true
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d595c77b-7fb3-4a9a-9b21-5d7f7a50109a",
+  "PSShowComputerName": true
+}

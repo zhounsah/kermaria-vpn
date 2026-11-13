@@ -1,0 +1,149 @@
+{
+  "mode": "LAB_ONLY",
+  "baseHead": "b977b3ef0042045e9159803106b246eedfe101a8",
+  "branch": "codex/s12-server-provider-runtime",
+  "scopeVerified": true,
+  "productAdmission": "unavailable",
+  "tunnel": "not_exercised",
+  "traffic": "not_exercised",
+  "checks": [
+    {
+      "name": "kvp-server cargo test locked offline",
+      "exitCode": 0,
+      "passed": 38
+    },
+    {
+      "name": "native-runtime-lab ordinary cargo tests",
+      "exitCode": 0,
+      "passed": 1,
+      "ignored": 1
+    },
+    {
+      "name": "native HOLD mTLS signed-policy expiry revocation and teardown",
+      "exitCode": 0,
+      "passed": 1,
+      "proof": "native-final.json"
+    },
+    {
+      "name": "Clippy server library strict and standalone all-targets strict",
+      "exitCode": 0
+    },
+    {
+      "name": "Rust format both packages",
+      "exitCode": 0
+    },
+    {
+      "name": "dotnet Release HTTP integration and contracts",
+      "exitCode": 0,
+      "proof": "server/control-api/evidence/provider-runtime-20261106/managed-tests.txt"
+    },
+    {
+      "name": "API and Rust engine real loopback mTLS plan refusal",
+      "exitCode": 0,
+      "proof": "server/control-api/evidence/provider-runtime-20261106/real-engine-api.txt"
+    },
+    {
+      "name": "Python plan correlation regressions",
+      "exitCode": 0,
+      "passed": 4
+    }
+  ],
+  "files": [
+    {
+      "path": "crates/kvp-server/evidence/provider-runtime-20261106/native-attempt01.json",
+      "sha256": "3ad4a073a854a0c6b3031a0c3a20f4aab1c61fba276201f6a29f99f20cd74b47"
+    },
+    {
+      "path": "crates/kvp-server/evidence/provider-runtime-20261106/native-attempt02.json",
+      "sha256": "7b9483dbe440da037696803fcb1e5a6c3f1d58f9408b6505ed87751729be5de0"
+    },
+    {
+      "path": "crates/kvp-server/evidence/provider-runtime-20261106/native-final.json",
+      "sha256": "2e46f15e90f09336d9df32f42096370299dcb34d69a973b33b260cbd5bfcd077"
+    },
+    {
+      "path": "crates/kvp-server/evidence/provider-runtime-20261106/openvpn-build.json",
+      "sha256": "04c1695a110896b305ed3a081b690c6b08c8e7dab55eca995805541cb7d617c7"
+    },
+    {
+      "path": "crates/kvp-server/native-runtime-lab/Cargo.lock",
+      "sha256": "859161b7b56dd7ff373090fb144614729494b64bf75f47f9fd8b3b2c11a0216a"
+    },
+    {
+      "path": "crates/kvp-server/native-runtime-lab/Cargo.toml",
+      "sha256": "d0e7bab97676812ccf418d86019a5c90fbaf15f5a29095e0760b0d4df3c3a9b1"
+    },
+    {
+      "path": "crates/kvp-server/native-runtime-lab/src/lib.rs",
+      "sha256": "d1b449860a831796c00a818eac044fedf9bde9509e1a726c1fa09336fc3dbf20"
+    },
+    {
+      "path": "crates/kvp-server/native-runtime-lab/tests/lifecycle.rs",
+      "sha256": "3a02ee16006b3dc6d69758350e66333aa3083e2781dd17312acaed0c82f5b4ac"
+    },
+    {
+      "path": "crates/kvp-server/PROVIDER_RUNTIME.md",
+      "sha256": "cc7575c6e2358ab9e0a04fbfe7ca9960655333f294fd4093890f8a1e5345cd0b"
+    },
+    {
+      "path": "crates/kvp-server/src/control.rs",
+      "sha256": "c5f84d95415271d7d9a11bccdccce2c45ad610b5d8147fe8359ca263c877655f"
+    },
+    {
+      "path": "crates/kvp-server/src/lib.rs",
+      "sha256": "c9f04fd1cb6a971dd01ef1269cb7f17acc074991c5baaee5e7b636879240e141"
+    },
+    {
+      "path": "crates/kvp-server/src/provider_runtime.rs",
+      "sha256": "79f2604934981bbaa3f2870d3f1e636177e8cab2d6df99592b83259094d4f517"
+    },
+    {
+      "path": "crates/kvp-server/src/status.rs",
+      "sha256": "8c06ac9d5145a9681af7d7f0baf8b8bca3dbf2995c591dadfa98385c3effb503"
+    },
+    {
+      "path": "crates/kvp-server/tests/build_openvpn_isolated.py",
+      "sha256": "b3c4e30388b1e65ea00b41b20f98ce549cceb820474e646450e9382a30964f9a"
+    },
+    {
+      "path": "crates/kvp-server/tests/run_provider_runtime_native.py",
+      "sha256": "b12d8b774fac1010d41813e562917145b3397f18d0e98d84e6811fa301f76e56"
+    },
+    {
+      "path": "server/control-api/evidence/provider-runtime-20261106/managed-tests.txt",
+      "sha256": "aa343a97ccd04d033b4e21d97439dc5edf6bda8b7f532aee04241b95d01eefff"
+    },
+    {
+      "path": "server/control-api/evidence/provider-runtime-20261106/real-engine-api.txt",
+      "sha256": "15597ab8835072703c55471a0281d422aaa905a68ddc7847a2fd1108d240bb48"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs",
+      "sha256": "03aed15984cdf27a2fe0a4b178a02c59bf5f355f99511aff1ed4a1bed8ef1530"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/ProviderAuthorityTests.cs",
+      "sha256": "21ae0aacf5d1d89fcd41f6996afbdfc79c7550d5f33264dbaa86418226ea989d"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/RealEnginePlanTests.cs",
+      "sha256": "7018f278aadab98c42ec5bbc9ab5dfb29dd2d9b94b0c2cea9d0617ab546ba9ab"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/Program.cs",
+      "sha256": "9652c7b552559d8342eb7404dd49d447311e302d3ac95eab81bc9625bb9ad0d6"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ProviderAuthorityContract.cs",
+      "sha256": "db111b7426a727d6b6d3f7a74d62cfeaa9d3159bc526d2f21d4a3f5e61715a16"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ProviderRuntimeContract.cs",
+      "sha256": "b6270fe60cfca5cc9d99385fa1b051fc23e8d6fa98ecaf142b69def0cbda22fa"
+    },
+    {
+      "path": "server/control-api/PROVIDER_RUNTIME.md",
+      "sha256": "b0b1a55d057948e5dc64417bd5d4ad6549a1aaaaf2cf09380c6610bc90014fc2"
+    }
+  ]
+}

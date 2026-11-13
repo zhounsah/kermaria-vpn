@@ -1,0 +1,25 @@
+{
+  "Version": 1,
+  "Profiles": [
+    {
+      "Id": "c2-lab",
+      "DisplayName": "C2 — laboratoire",
+      "AuthorizedSids": ["S-1-5-21-67227021-2980848525-1770505443-1001", "S-1-5-21-67227021-2980848525-1770505443-1000"],
+      "Settings": {
+        "LOCAL_IP": "198.18.20.3",
+        "REMOTE_IP": "198.18.20.1",
+        "REMOTE_PORT": "4433",
+        "LUID": "1689399649632256",
+        "INSTANCE_ID": "5C2C53D45D95464DE1D8BABEDDF432E9",
+        "MAC": "BAE834219C57",
+        "ORGANIZATION": "lab-org",
+        "HUB": "lab",
+        "PORT": "2",
+        "VLAN": "10",
+        "SERVER_NAME": "kvp-p10-server.lab.invalid",
+        "ROOT_SHA256": "3E1E34B175B59A101381618DC008C9EB39404A38F18CE64594DF0A33D9688A70",
+        "CLIENT_SHA256": "1BFB7CC9272724AC50E3D76AD72DE947D62245D59F8F0E73DF66FB1496286619"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.ControlApi -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\s12-7-api-web-supervision-20261106\source\server\control-api\Kermaria.ControlApi\bin\Release\net10.0\Kermaria.ControlApi.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.24

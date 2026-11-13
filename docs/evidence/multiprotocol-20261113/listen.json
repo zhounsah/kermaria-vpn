@@ -1,0 +1,8 @@
+{
+  "task": "KVP-MULTIPROTOCOL-20261113-listen",
+  "stage": "started",
+  "machine": "KVP-WIN-GW",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b09c7da4-f1b3-4977-9976-6fec52736faf"
+}

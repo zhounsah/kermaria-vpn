@@ -1,0 +1,231 @@
+{
+  "Utc": "2026-11-04T08:22:50.1357862Z",
+  "VMs": [
+    {
+      "Name": "KVP-P10-CLIENT-B",
+      "Id": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "State": "Running",
+      "Generation": 2,
+      "SecureBoot": "On",
+      "Networks": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "MacAddress": "00155D00D449"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "PRE-IP-KVP-P10-20261101",
+          "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+          "CreationTime": "2026-11-01T19:27:57.742881+01:00"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": "Running",
+      "Generation": 2,
+      "SecureBoot": "Off",
+      "Networks": [
+        {
+          "Name": "Network Adapter",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+          "MacAddress": "00155D00D44C"
+        },
+        {
+          "Name": "KVP-P10D-QUIC-A",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "MacAddress": "00155D00D44D"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+          "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+          "CreationTime": "2026-11-03T14:47:59.524371+01:00"
+        },
+        {
+          "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+          "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+          "CreationTime": "2026-11-03T15:22:53.677983+01:00"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10-NDIS-TEST-01",
+      "Id": "d581af1b-7270-4374-a5db-fe4f71283374",
+      "State": "Running",
+      "Generation": 2,
+      "SecureBoot": "Off",
+      "Networks": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "MacAddress": "00155D00D446"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "BASELINE-WIN11-TESTSIGNING-NO-DRIVER",
+          "Id": "337069f8-cbff-4877-a4c7-d77050be7217",
+          "CreationTime": "2026-11-01T09:24:27.191135+01:00"
+        },
+        {
+          "Name": "PRE-PNP-A0462A2-AUTHENTICATED",
+          "Id": "f1ac3eb5-0ea3-419e-97a6-da244a6ea565",
+          "CreationTime": "2026-11-01T10:42:51.341648+01:00"
+        },
+        {
+          "Name": "PRE-SCM-KERMARIA-IPC-01",
+          "Id": "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+          "CreationTime": "2026-11-01T11:41:53.497901+01:00"
+        },
+        {
+          "Name": "PRE-PNP-KVP-CANDIDATE-801DC78",
+          "Id": "70ce3e23-541a-41cf-bb02-15e7a4e0b5e4",
+          "CreationTime": "2026-11-01T12:25:28.613457+01:00"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": "Running",
+      "Generation": 2,
+      "SecureBoot": "On",
+      "Networks": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "MacAddress": "00155D00D44A"
+        },
+        {
+          "Name": "KVP-Control-B",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "MacAddress": "00155D00D44B"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "PRE-IP-KVP-P10-20261101",
+          "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+          "CreationTime": "2026-11-01T19:28:30.013293+01:00"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-WDK-BUILD-LAB",
+      "Id": "e44d8b9f-0649-47e4-be63-065f9a761631",
+      "State": "Running",
+      "Generation": 2,
+      "SecureBoot": "On",
+      "Networks": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-WDK-LAB",
+          "MacAddress": "00155D00D444"
+        }
+      ],
+      "Checkpoints": []
+    }
+  ],
+  "Switches": [
+    {
+      "Name": "vSwitch-KVP-WDK-LAB",
+      "SwitchType": "Private"
+    },
+    {
+      "Name": "vSwitch-KVP-P10-NDIS-TEST",
+      "SwitchType": "Private"
+    },
+    {
+      "Name": "vSwitch-KVP-P10-B",
+      "SwitchType": "Private"
+    },
+    {
+      "Name": "vSwitch-KVP-P10-NDIS-QUAL-01",
+      "SwitchType": "Private"
+    }
+  ],
+  "ISOs": [
+    {
+      "Name": "26100.33650.261012-2322.LT_RELEASE_SVC_PROD1_SERVERSTANDARD_OEMRET_X64FRE_FR-FR.ISO",
+      "Length": 7042519040,
+      "LastWriteTimeUtc": "2026-11-01T19:32:49.844505Z"
+    },
+    {
+      "Name": "26300.9725.261024-1929.26H2_GE_RELEASE_SVC_IM_CLIENTMULTI_X64FRE_FR-FR.ISO",
+      "Length": 11096901632,
+      "LastWriteTimeUtc": "2026-10-26T23:12:00.1675164Z"
+    },
+    {
+      "Name": "debian-13.5.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-06-27T10:20:00.3259863Z"
+    },
+    {
+      "Name": "debian-13.6.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-07-31T12:44:43.7128413Z"
+    },
+    {
+      "Name": "EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+      "Length": 20002537472,
+      "LastWriteTimeUtc": "2026-10-31T21:08:46.2418559Z"
+    },
+    {
+      "Name": "fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "Length": 8730361856,
+      "LastWriteTimeUtc": "2026-08-12T12:27:59.6061959Z"
+    },
+    {
+      "Name": "fr-fr_windows_server_2025_updated_sep_2026_x64_dvd_f69d8ae5.iso",
+      "Length": 8615477248,
+      "LastWriteTimeUtc": "2026-10-18T12:23:47.2939197Z"
+    },
+    {
+      "Name": "SW_DVD9_Win_Srv_STD_CORE_2025_24H2.21_64Bit_French_DC_STD_MLF_X24-33612.ISO",
+      "Length": 8440670208,
+      "LastWriteTimeUtc": "2026-06-18T13:57:23Z"
+    },
+    {
+      "Name": "TrueNAS-SCALE-25.10.5.iso",
+      "Length": 2294433792,
+      "LastWriteTimeUtc": "2026-07-25T18:43:38.6407184Z"
+    },
+    {
+      "Name": "ubuntu-26.04-live-server-amd64.iso",
+      "Length": 2918598656,
+      "LastWriteTimeUtc": "2026-07-25T18:38:28.2099916Z"
+    }
+  ],
+  "VolumeF": {
+    "DriveLetter": "F",
+    "FileSystem": "NTFS",
+    "SizeRemaining": 4631767154688,
+    "HealthStatus": "Healthy"
+  },
+  "ClientB": {
+    "Hostname": "DESKTOP-8KVUBB1",
+    "Windows": "Microsoft Windows 11 Professionnel",
+    "Version": "10.0.26200",
+    "Build": "26200",
+    "SecureBoot": true,
+    "VBS": 0,
+    "SecurityServicesRunning": [
+      0
+    ],
+    "BcdTestSigning": [],
+    "KermariaDevices": [],
+    "Net": [
+      {
+        "Name": "Ethernet",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-49",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+      }
+    ]
+  }
+}

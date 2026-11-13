@@ -1,0 +1,14 @@
+{
+  "mode": "LAB_ONLY",
+  "publishedAt": "2026-11-13T09:11:47.5335119+00:00",
+  "revision": 2,
+  "policySha256": "79FF4E4B0895AFC9F334487B47062898340B6F2A9D5220AD77C542C64A3E5444",
+  "signatureSha256": "AA7AFBE4C9D58F854EA3F5484F436471B53EE96A012ABE0ED2EA4AEC83AD8546",
+  "revokedSubjects": [
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  ],
+  "probeState": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ff8c2f0a-4462-4f64-854c-3ff33af01b99"
+}

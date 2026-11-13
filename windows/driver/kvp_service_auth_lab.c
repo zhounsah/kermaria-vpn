@@ -2,6 +2,10 @@
  * This module is not yet connected to the device's CREATE routine. */
 #include "kvp_service_auth_lab.h"
 
+#if defined(KVP_LAB_MANAGED_TUNNEL_SERVICE) && !defined(KVP_LAB_REALDATA_TRIAL)
+#error Managed Tunnel service authorization is restricted to the separate LAB_ONLY data trial.
+#endif
+
 BOOLEAN KvpServiceSubjectAllowedLab(PSECURITY_SUBJECT_CONTEXT subject)
 {
     SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
@@ -18,11 +22,20 @@ BOOLEAN KvpServiceSubjectAllowedLab(PSECURITY_SUBJECT_CONTEXT subject)
     if (subject == NULL || KeGetCurrentIrql() != PASSIVE_LEVEL) return FALSE;
     if (!NT_SUCCESS(RtlInitializeSid(service_sid, &authority, 6))) return FALSE;
     *RtlSubAuthoritySid(service_sid, 0) = 80;
+#if defined(KVP_LAB_MANAGED_TUNNEL_SERVICE)
+    /* NT SERVICE\KermariaVpnTunnel, fixed at build time. */
+    *RtlSubAuthoritySid(service_sid, 1) = 1107441238UL;
+    *RtlSubAuthoritySid(service_sid, 2) = 1123046810UL;
+    *RtlSubAuthoritySid(service_sid, 3) = 916690085UL;
+    *RtlSubAuthoritySid(service_sid, 4) = 3504379696UL;
+    *RtlSubAuthoritySid(service_sid, 5) = 1910670467UL;
+#else
     *RtlSubAuthoritySid(service_sid, 1) = 2852719337UL;
     *RtlSubAuthoritySid(service_sid, 2) = 3089459185UL;
     *RtlSubAuthoritySid(service_sid, 3) = 2470710628UL;
     *RtlSubAuthoritySid(service_sid, 4) = 3527147677UL;
     *RtlSubAuthoritySid(service_sid, 5) = 3026622714UL;
+#endif
     if (!NT_SUCCESS(RtlCreateAcl(acl, sizeof(acl_storage), ACL_REVISION)) ||
         !NT_SUCCESS(RtlAddAccessAllowedAce(acl, ACL_REVISION, FILE_READ_DATA, service_sid)) ||
         !NT_SUCCESS(RtlCreateSecurityDescriptor(&descriptor, SECURITY_DESCRIPTOR_REVISION)) ||

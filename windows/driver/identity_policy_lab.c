@@ -2,7 +2,9 @@
 #include <string.h>
 
 static int valid(const uint8_t mac[6], size_t length) {
-    return length == 6 && (mac[0] & 3u) == 2u;
+    static const uint8_t zero[6] = {0};
+    return mac != NULL && length == 6 && (mac[0] & 1u) == 0 &&
+        memcmp(mac, zero, 6) != 0;
 }
 
 KvpIdentityResult KvpIdentityAcquire(const KvpIdentityOps *ops, uint8_t out[6]) {

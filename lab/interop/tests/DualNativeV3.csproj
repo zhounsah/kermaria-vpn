@@ -10,6 +10,9 @@
     <Compile Include="../../../windows/client/Kermaria.Agent/DriverControlLab.cs" />
     <Compile Include="../../../windows/client/Kermaria.Agent/DriverFrameEndpointLab.cs" />
     <Compile Include="../../../windows/client/Kermaria.Agent/SessionOrchestratorLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/AcceptedSessionLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/ReadinessContractLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/PreparedFramePumpsLab.cs" />
     <Compile Include="../../../windows/client/Kermaria.Agent/SessionLeaseProtocolLab.cs" />
   </ItemGroup>
 </Project>

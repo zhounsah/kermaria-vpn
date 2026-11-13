@@ -1,0 +1,168 @@
+{
+  "Utc": "2026-11-04T16:26:39.4791429Z",
+  "Guest": "WIN-A23GHFAEL9P",
+  "ProcessesBefore": [
+    {
+      "ProcessId": 1920,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-crl-host-lab.exe"
+    },
+    {
+      "ProcessId": 1512,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-server-lab.exe"
+    }
+  ],
+  "UDPBefore": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 1512
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 1512
+    }
+  ],
+  "TCPBefore": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1920
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1920
+    }
+  ],
+  "RulesBefore": [
+    {
+      "Name": "KVP-MVP-CRL-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-CRL-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    }
+  ],
+  "ProcessesAfter": [],
+  "UDPAfter": [],
+  "TCPAfter": [],
+  "RulesAfter": [
+    {
+      "Name": "KVP-MVP-CRL-A-1615",
+      "Enabled": {
+        "value": 2,
+        "Value": "False"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-CRL-B-1615",
+      "Enabled": {
+        "value": 2,
+        "Value": "False"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-A-1615",
+      "Enabled": {
+        "value": 2,
+        "Value": "False"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-B-1615",
+      "Enabled": {
+        "value": 2,
+        "Value": "False"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0905cf7e-f290-42e6-baba-cc36222b6608"
+}

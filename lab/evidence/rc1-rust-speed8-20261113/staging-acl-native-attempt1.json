@@ -1,0 +1,51 @@
+[
+  {
+    "computer": "KERMARIA-SRV-01",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-proof-20261113.zip",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544",
+      "S-1-5-32-545"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bc10a61f-10e8-419b-a603-f2e32ded2b6b",
+    "PSShowComputerName": true
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-proof-20261113.zip",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-32-544",
+      "S-1-5-18"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "05a8be3e-6b52-4f77-84d9-f6a744cd578b"
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-proof-20261113",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "05a8be3e-6b52-4f77-84d9-f6a744cd578b"
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-proof-20261113\\readme.txt",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-32-544",
+      "S-1-5-18"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "05a8be3e-6b52-4f77-84d9-f6a744cd578b"
+  }
+]

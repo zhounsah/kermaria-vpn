@@ -1,0 +1,59 @@
+{
+  "Utc": "2026-11-04T14:53:55.7755045Z",
+  "StartUtc": "2026-11-04T14:53:47.7996268Z",
+  "Guest": "KVP-P10D-C2",
+  "Instance": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+  "DisableCode": 0,
+  "DisableOutput": [
+    "Utilitaire Plug-and-Play Microsoft",
+    "",
+    "DÚsactivation de l'appareilá:          ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "L'appareil a ÚtÚ dÚsactivÚ.",
+    ""
+  ],
+  "Disabled": {
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "Status": "Error",
+    "Problem": {
+      "value": 22,
+      "Value": "CM_PROB_DISABLED"
+    }
+  },
+  "DisabledAdapter": {
+    "Name": "Ethernet 2",
+    "ifIndex": 10,
+    "MacAddress": "BA-E8-34-21-9C-57",
+    "Status": "Disabled"
+  },
+  "EnableCode": 0,
+  "EnableOutput": [
+    "Utilitaire Plug-and-Play Microsoft",
+    "",
+    "Activation de l'appareilá:          ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "Appareil activÚ.",
+    ""
+  ],
+  "After": {
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "Status": "OK",
+    "Problem": {
+      "value": 0,
+      "Value": "CM_PROB_NONE"
+    }
+  },
+  "DriverAfter": {
+    "Name": "KermariaVpnLab",
+    "State": "Running"
+  },
+  "AdapterAfter": {
+    "Name": "Ethernet 2",
+    "ifIndex": 10,
+    "MacAddress": "BA-E8-34-21-9C-57",
+    "Status": "Disconnected"
+  },
+  "SysHashAfter": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+  "SystemEvents": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "be2ccf9a-9157-4624-bf18-ad339b88b21f"
+}

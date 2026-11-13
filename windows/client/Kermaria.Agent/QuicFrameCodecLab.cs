@@ -10,6 +10,8 @@ internal sealed class QuicFrameCodecLab : IDisposable
 {
     internal const int MinimumFrame = 14;
     internal const int MaximumFrame = 1522;
+    internal const int MaximumBatchFrames = 32;
+    internal const int MaximumBatchBytes = 64 * 1024;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private readonly Stream stream;
     private readonly bool ownsStream;
@@ -60,6 +62,50 @@ internal sealed class QuicFrameCodecLab : IDisposable
                 var packet = new byte[frame.Length + 2];
                 BinaryPrimitives.WriteUInt16BigEndian(packet, (ushort)frame.Length);
                 frame.CopyTo(packet.AsMemory(2));
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(Deadline);
+                await stream.WriteAsync(packet, timeout.Token).ConfigureAwait(false);
+            }
+            catch { Dispose(); throw; }
+        }
+        finally { writeLock.Release(); }
+    }
+
+    internal async ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        if (frames.Count == 1)
+        {
+            await WriteAsync(frames[0], token).ConfigureAwait(false);
+            return;
+        }
+        await writeLock.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            EnsureOpen();
+            int count = frames.Count;
+            if (count is < 1 or > MaximumBatchFrames) throw new ArgumentOutOfRangeException(nameof(frames));
+            // Capture les références une fois : une liste mutable ne peut pas modifier les tailles après validation.
+            var snapshot = new ReadOnlyMemory<byte>[count];
+            int size = 0;
+            for (int i = 0; i < count; i++)
+            {
+                ReadOnlyMemory<byte> frame = frames[i];
+                if (frame.Length is < MinimumFrame or > MaximumFrame) throw new ArgumentOutOfRangeException(nameof(frames));
+                size += frame.Length + 2;
+                if (size > MaximumBatchBytes) throw new ArgumentOutOfRangeException(nameof(frames));
+                snapshot[i] = frame;
+            }
+            try
+            {
+                var packet = new byte[size];
+                int offset = 0;
+                foreach (ReadOnlyMemory<byte> frame in snapshot)
+                {
+                    BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(offset, 2), (ushort)frame.Length);
+                    frame.CopyTo(packet.AsMemory(offset + 2));
+                    offset += frame.Length + 2;
+                }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(Deadline);
                 await stream.WriteAsync(packet, timeout.Token).ConfigureAwait(false);

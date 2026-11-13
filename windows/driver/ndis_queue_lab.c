@@ -88,7 +88,11 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
     return status;
 }
 
-NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
+static NDIS_STATUS KvpNdisQueuePushNblImpl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    , const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number
+#endif
+    )
 {
     PNET_BUFFER buffer;
     ULONG count = 0, copied = 0, length, index, i;
@@ -122,7 +126,12 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
         NdisZeroMemory(staging, count * sizeof(*staging));
         for (buffer = NET_BUFFER_LIST_FIRST_NB(list); buffer != NULL;
              buffer = NET_BUFFER_NEXT_NB(buffer)) {
+            /* The second traversal must not escape the reserved staging batch. */
+            if (copied >= count) { status = NDIS_STATUS_INVALID_DATA; break; }
             length = NET_BUFFER_DATA_LENGTH(buffer);
+            if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_TX_FRAME_MAX) {
+                status = NDIS_STATUS_INVALID_LENGTH; break;
+            }
             source = NdisGetDataBuffer(buffer, length, staging[copied].bytes, 1, 0);
             if (source == NULL) { status = NDIS_STATUS_RESOURCES; break; }
             if (source != staging[copied].bytes)
@@ -132,10 +141,15 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
             }
             /* Staging is zeroed: Ethernet padding never exposes pool bytes. */
             staging[copied].length = length < KVP_NDIS_FRAME_MIN ? KVP_NDIS_FRAME_MIN : length;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            if (tuple) { staging[copied].trial_tuple=*tuple; staging[copied].trial_number=number; }
+#endif
             ++copied;
         }
     }
     NdisAcquireSpinLock(&queue->lock);
+    /* Inconsistent traversals must never publish uninitialized queue entries. */
+    if (status == NDIS_STATUS_SUCCESS && copied != count) status = NDIS_STATUS_INVALID_DATA;
     if (status == NDIS_STATUS_SUCCESS) {
         if (queue->closed || queue->epoch != epoch) status = NDIS_STATUS_PAUSED;
         else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
@@ -156,6 +170,23 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
     return status;
 }
 
+NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
+{
+    return KvpNdisQueuePushNblImpl(queue,list
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ,NULL,0
+#endif
+        );
+}
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_STATUS KvpNdisQueuePushNblTrial(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{
+    if (!tuple || !number) return NDIS_STATUS_INVALID_DATA;
+    return KvpNdisQueuePushNblImpl(queue,list,tuple,number);
+}
+#endif
+
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length)
 {
@@ -168,8 +199,12 @@ NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
     }
 }
 
-KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
-    ULONG capacity, ULONG *length)
+static KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopImpl(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    , const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number
+#endif
+    )
 {
     KVP_NDIS_SLOT *slot;
     KVP_QUEUE_POP_RESULT_LAB result = KVP_QUEUE_POP_FRAME;
@@ -183,6 +218,17 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destin
         result = KVP_QUEUE_POP_EMPTY;
     } else {
         slot = &queue->slots[queue->head];
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        if (tuple && (slot->trial_number!=number || !KvpTrialTupleEqual(&slot->trial_tuple,tuple))) {
+            /* The caller owns a CURRENT effect. An unmatched head belongs to
+             * an old generation/lease, never hand it out or stall forever.
+             * Purge the epoch, including any in-flight staging batch. Active
+             * KVR1 is still denied; a future renewal may drop queued copies. */
+            if(queue->epoch==~(ULONG64)0) queue->closed=1; else ++queue->epoch;
+            NdisZeroMemory(queue->slots,sizeof(queue->slots)); queue->head=0; queue->count=0;
+            NdisReleaseSpinLock(&queue->lock); return KVP_QUEUE_POP_INVALID;
+        }
+#endif
         *length = slot->length;
         if (capacity < slot->length) {
             result = KVP_QUEUE_POP_SHORT;
@@ -196,6 +242,24 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destin
     NdisReleaseSpinLock(&queue->lock);
     return result;
 }
+
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length)
+{
+    return KvpNdisQueueTryPopImpl(queue,destination,capacity,length
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ,NULL,0
+#endif
+        );
+}
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length, const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{
+    if (!tuple || !number) { if(length) *length=0; return KVP_QUEUE_POP_INVALID; }
+    return KvpNdisQueueTryPopImpl(queue,destination,capacity,length,tuple,number);
+}
+#endif
 
 VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue)
 {

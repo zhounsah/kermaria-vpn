@@ -1,0 +1,10 @@
+{
+  "rustPassed": 108,
+  "rustFailed": 0,
+  "rustIgnored": 4,
+  "dotnetWebGatePassed": 13,
+  "webTests": 55,
+  "apiHttpSuite": "PASS",
+  "wpfUi": "NON_EXECUTE",
+  "sourceCommit": "17c59ab0"
+}

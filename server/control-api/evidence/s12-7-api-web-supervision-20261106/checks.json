@@ -1,0 +1,54 @@
+{
+  "mode": "LAB_ONLY",
+  "recordedAt": "2026-11-06T12:58:57.2275106Z",
+  "featureCommit": "ec39030c642feba19194134709ec5f65b676857d",
+  "provenance": {
+    "productionChanged": false,
+    "vmUsed": false,
+    "webTests": "25 tests sur fixtures et doubles HTTP",
+    "realBrowser": "Web/Vite/.NET/Rust réels sans interception, runtime vide",
+    "browserTests": "3 parcours React/Chromium sur doubles HTTP",
+    "realEngine": "Rust/.NET/QUIC mTLS loopback réels, PKI/politique fixtures, runtime vide",
+    "nativeProviderConnected": false,
+    "holdAndQuarantine": "fixtures seulement dans cette mission"
+  },
+  "branch": "codex/s12-7-api-web-supervision-20261106",
+  "baseCommit": "932b2ded9a1873d5d2ded2206348d8b3e5b80a6c",
+  "proofs": [
+    {
+      "sha256": "309ba22a8597219c3cfa74d2f6496a647e728d9a63b5da313ed16ed8a1db343b",
+      "exitCode": 0,
+      "file": "managed-tests.txt"
+    },
+    {
+      "sha256": "bedcf7844dc4b115ba880a12dfecc7b85fe54ebbc2fd580dd39e3b518acf4354",
+      "exitCode": 0,
+      "file": "web-tests.txt"
+    },
+    {
+      "sha256": "14963de68201f854cf5bb42ed5ee2be47eecf2d7db3f50336da2285ebbca37ad",
+      "exitCode": 0,
+      "file": "browser-tests.txt"
+    },
+    {
+      "sha256": "4944d378a7d2faec1191cf50b61decb356a3c0b0da93596f33d329a1bcd6bee2",
+      "exitCode": 0,
+      "file": "real-engine-tests.txt"
+    },
+    {
+      "sha256": "50ac9cc2862b3a74ff24ac7b0f78dd259df7b95c5ab19ceef231e3d95acad5c7",
+      "exitCode": 0,
+      "file": "real-browser-tests.txt"
+    },
+    {
+      "sha256": "74533b5b1f19111e028c40167872738765d4cd21b11f9182738245b42ee136f4",
+      "exitCode": 0,
+      "file": "build-api.txt"
+    },
+    {
+      "sha256": "619642b7f92731c2051cb74936b15d585ce6ae7a1739f0d771ca7a5fa9ffb51d",
+      "exitCode": 0,
+      "file": "build-web.txt"
+    }
+  ]
+}

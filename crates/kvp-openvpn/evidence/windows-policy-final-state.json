@@ -1,0 +1,40 @@
+[
+  {
+    "Side": "wpf",
+    "Utc": "2026-11-06T12:02:25.5848144Z",
+    "Tap": [
+      {
+        "InterfaceGuid": "{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}",
+        "ifIndex": 10,
+        "Status": "Disconnected"
+      }
+    ],
+    "OpenVpn": 0,
+    "ActiveMarker": false,
+    "JournalRetained": true,
+    "JournalSecretRetained": true,
+    "FirewallRules": 0,
+    "TunAddresses": 0,
+    "ApipaRoutes": 0,
+    "SecureBoot": true
+  },
+  {
+    "Side": "server",
+    "Utc": "2026-11-06T12:02:32.8169792Z",
+    "Tap": [
+      {
+        "InterfaceGuid": "{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}",
+        "ifIndex": 14,
+        "Status": "Disconnected"
+      }
+    ],
+    "OpenVpn": 0,
+    "ActiveMarker": false,
+    "JournalRetained": true,
+    "JournalSecretRetained": true,
+    "FirewallRules": 0,
+    "TunAddresses": 0,
+    "ApipaRoutes": 0,
+    "SecureBoot": true
+  }
+]

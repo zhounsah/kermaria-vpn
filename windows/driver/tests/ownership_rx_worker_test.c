@@ -17,6 +17,13 @@ static NDIS_IO_WORKITEM_FUNCTION *pending_routine;
 static PVOID pending_context;
 static NDIS_HANDLE pending_item;
 static int dummy_adapter;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static int link_allowed=1, link_refs;
+BOOLEAN KvpDriverTrialRxEffectBegin(KVP_INSTANCE_ENTRY_LAB *entry)
+{ assert(entry); if (!link_allowed) return 0; ++link_refs; return 1; }
+VOID KvpDriverTrialRxEffectEnd(KVP_INSTANCE_ENTRY_LAB *entry)
+{ assert(entry && link_refs==1); --link_refs; }
+#endif
 NDIS_HANDLE NdisAllocateIoWorkItem(NDIS_HANDLE handle)
 {
     assert(handle == &dummy_adapter);
@@ -108,6 +115,15 @@ int main(void)
     }
     pending_routine(pending_context,pending_item); pending_item=NULL;
     assert(indications==2 && !work_count && !owner.worker_refs);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Link revoked after submission but before deferred worker starts. */
+    defer=1; stage_and_acquire(&stage,&worker);
+    assert(KvpRxWorkerSubmit(&owner,&stage,&worker)==NDIS_STATUS_SUCCESS);
+    link_allowed=0;
+    pending_routine(pending_context,pending_item); pending_item=NULL;
+    assert(indications==2 && !link_refs && !work_count && !owner.worker_refs);
+    link_allowed=1;
+#endif
     defer=1; stage_and_acquire(&stage,&worker);
     assert(KvpRxWorkerSubmit(&owner,&stage,&worker)==NDIS_STATUS_SUCCESS);
     assert(work_count==1 && pending_item && owner.worker_refs==1);

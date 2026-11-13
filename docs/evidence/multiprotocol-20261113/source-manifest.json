@@ -1,0 +1,106 @@
+{
+  "base": "3fb95089c798b98d986ce50a8b0dd8f249ae26ad",
+  "codeCommit": "e37770823a3820cdfea0ec31ad77b5d0e6756d93",
+  "files": [
+    {
+      "path": "docs/CONTRAT_SESSIONS_MULTIPROTOCOLE_20261113.md",
+      "sha256": "80B3C1BB30865FF9685EC31BB41C436C90A8E25F7AE2F36859A09168E10B9A43"
+    },
+    {
+      "path": "lab/native-protocols/Get-MultiprotocolPreflight.ps1",
+      "sha256": "A2B25E517687A1BB5281E5BA18CF957B46B9876204AA529BE64D030E8E129A47"
+    },
+    {
+      "path": "lab/native-protocols/Invoke-MultiprotocolLab.ps1",
+      "sha256": "55503C1AB0AE4248EB158CE7591522D0C7D295500217ED5C4FC777CED1FFAA06"
+    },
+    {
+      "path": "shared/Kermaria.ServiceProtocol/VpnSessions.cs",
+      "sha256": "3B906999CDA9357858D341D7397F960E9B394BDA75A30BFCB9D9F8686B36B55D"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/MultiprotocolSessionTests.cs",
+      "sha256": "B4C1D8458EC4959BC54AE3C960D2A2497D42F33B90D12451CD0AF5E6E76B4569"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/NativeSocketBindingTests.cs",
+      "sha256": "D8452D4A85F1BDC65E79B46BA0B520CDAF3D9AD94F39852DC73CAA44D7F60B9A"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/Program.cs",
+      "sha256": "2E310BF5EA17F44C76962747790C369F7134C45EC9C69D6413A67D07449BEEAC"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveSessionStatus.cs",
+      "sha256": "56C6E9196C705EDA3ECB25C801B831D7F2861C1A5FA4A34563A0ADD86B9B261F"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/AssemblyInfo.cs",
+      "sha256": "D4AED1C33F1E3EA80211BF2B5060A25BB414967F657F9933C7209E4D0B0BA376"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/BetaNetworkClient.cs",
+      "sha256": "DA74B4A720288AD26F92ECB5EC0D773BFE5067C76D2F0DB55C9A3A7D515F57AA"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ClientConnectionProfiles.cs",
+      "sha256": "0A2647F58318D67938B919EBD3B5EFD773EE254ACF35E765FB0AA4A2DEBCFDFA"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveControlPipe.cs",
+      "sha256": "067AFD2242EC44F916DEE137DEFC580294A8A5991D4FAAC01F179377465E40BA"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveSession.cs",
+      "sha256": "25BBF824682BAECD4477DBCCD23C681F569CC75E4EC9766ECD62CAEF801E1D82"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ManagedNativeBootstrap.cs",
+      "sha256": "F969522A21549EB214983B7998EDA49C6654E33F0022B2CE889A3A9C7E22A5B4"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ManagedNativeControlClient.cs",
+      "sha256": "129C2DDCCE3FFC5690A7292B57729DEFC5FA058D7F31C3BC1A1C2E1EE7CAFB64"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ManagedNativeNetwork.cs",
+      "sha256": "DAAB9A7D7AAB901937FD45E5643CFFA8F86A3D8600B94E6EA59CD712545DF494"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ManagedNativeSession.cs",
+      "sha256": "F98135793BF1F5DFF6D1DF2D7457B36002F626A4809317877DA530D3C5A03CD8"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/NativeClientProfiles.cs",
+      "sha256": "3B38A1000C85162C563474DA9F97D909223FEEF9B4F48056CFED7163126A5B93"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/NativeClientSession.cs",
+      "sha256": "23ACEE1CB1E1B72EA730F0F529A0B717EF415BC815412C068C6F718454505815"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ProtocolAvailability.cs",
+      "sha256": "2D7C75420AE18FC154A3915EED2459C62F1E333EADE45DF41C4D075C65ADF8A2"
+    },
+    {
+      "path": "windows/client/Kermaria.ManagedNative.Tests/Kermaria.ManagedNative.Tests.csproj",
+      "sha256": "53DB23A0B6260E39E700475E435DF119D60E2BF076240FF10B75173D1DC56613"
+    },
+    {
+      "path": "windows/client/Kermaria.NativeLab/MultiprotocolProof.cs",
+      "sha256": "F609FAB926C3DED02E666AF45457B08C63A7439C63BE3D96D0030E1B54F63CF4"
+    },
+    {
+      "path": "windows/client/Kermaria.NativeLab/Program.cs",
+      "sha256": "F18FA9A266AFE9B36F1058B63520A4F66C89EC0C53EFD2ED4662AA70C11EA164"
+    },
+    {
+      "path": "windows/client/Kermaria.NativeRas.Tests/Program.cs",
+      "sha256": "CC3E0D1CC231AB443BC1DB26A9FDB3AA3AD0ADFEF6A58ED061AD640D83EBC3E9"
+    },
+    {
+      "path": "windows/client/Kermaria.NativeVpn/Ras/WindowsRasEngine.cs",
+      "sha256": "2C6CEEE6EE3843732F1D3F278D52CA403ACC642C7857D452AF111FE1335A5CC3"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+PASS binaire Rust X509Chain Online via 127.0.0.1 et arrêt sockets
+PASS binaire Rust X509Chain Online via 127.0.0.2 et arrêt sockets
+PASS Ctrl+C Windows, code 0 et deux adresses TCP réattribuées
+PASS refus autorisation, hash, dossier, chemin et second bind occupé

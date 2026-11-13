@@ -1,0 +1,314 @@
+[
+  {
+    "Utc": "2026-11-04T14:32:27.2988494Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Before": {
+      "State": "Running",
+      "ProcessId": 7212
+    },
+    "ScCode": 0,
+    "ScOutput": [
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent ",
+      "        TYPE               : 10  WIN32_OWN_PROCESS  ",
+      "        STATE              : 3  STOP_PENDING ",
+      "                                (NOT_STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)",
+      "        WIN32_EXIT_CODE    : 0  (0x0)",
+      "        SERVICE_EXIT_CODE  : 0  (0x0)",
+      "        CHECKPOINT         : 0x0",
+      "        WAIT_HINT          : 0x2710"
+    ],
+    "After": {
+      "State": "Stopped",
+      "ProcessId": 0
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 18,
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "Status": "Disconnected"
+    },
+    "LastEvents": [
+      {
+        "RecordId": 1053,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:38.4938621+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=17779F96872453A2F634EA34923E69D0A97AFC3780BE9FF99BA9F053D5A07097 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1054,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:41.0106242+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=60 sha256=DD64CF15E52320F65257DD6294280885EE718365DE7DE91E3D58F9907659C9F7 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1055,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:41.0112142+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=60 sha256=DD64CF15E52320F65257DD6294280885EE718365DE7DE91E3D58F9907659C9F7 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1056,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:41.0253715+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=60 sha256=F8365D2BCE3832DBFD4FD4B101AFE626A74C70139F57EECD4F03D7CB6BFB7D05 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1057,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:41.025922+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=60 sha256=F8365D2BCE3832DBFD4FD4B101AFE626A74C70139F57EECD4F03D7CB6BFB7D05 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1058,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:45.5034483+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=C4BF1082E7C2BB3606222CAEDE227EC6CB638599808C942595454BA3EF0F46FA semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1059,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:45.5040487+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=C4BF1082E7C2BB3606222CAEDE227EC6CB638599808C942595454BA3EF0F46FA semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1060,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:45.5138415+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=F52A0B857C154123572EB6E0129DF830445C65D69A27239C1CDBF0BC98886067 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1061,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:45.5144454+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=F52A0B857C154123572EB6E0129DF830445C65D69A27239C1CDBF0BC98886067 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1062,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:46.5106592+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=6E5843A674FF9E6906DC40E58533F11CF7FFF4473196DFBC8C100B6CBF9FF00B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1063,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:46.5113265+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=6E5843A674FF9E6906DC40E58533F11CF7FFF4473196DFBC8C100B6CBF9FF00B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1064,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:46.5202367+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=F3893A7C7F7A2E0056998018ECCC6F18563BBE251ACE5D99801B9B17ABB0D025 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1065,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:46.52073+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=F3893A7C7F7A2E0056998018ECCC6F18563BBE251ACE5D99801B9B17ABB0D025 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1066,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:47.5176351+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=54CE707E5842CB34BA97A995DB5C85D4A2723C6111DB60B39173660B6C7EA5E5 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1067,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:47.5184345+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=54CE707E5842CB34BA97A995DB5C85D4A2723C6111DB60B39173660B6C7EA5E5 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1068,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:47.526734+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=86B254A1A671E636A8885B8E720BBD87F5D88AEA14BAE401DA806E3EF0C92C52 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1069,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:47.5272751+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=74 sha256=86B254A1A671E636A8885B8E720BBD87F5D88AEA14BAE401DA806E3EF0C92C52 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1070,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:49.5748249+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=C9039C90A9FF7772ADAAC27B222EB712046DF948089257B3C155B0B9E3E8AF89 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1071,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:49.575757+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=C9039C90A9FF7772ADAAC27B222EB712046DF948089257B3C155B0B9E3E8AF89 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1072,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:30:10.2399868+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=8B55AE5FE71EB529F575105D33FC7B915A5AA53C0EEC73D0850132879C36A58A semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1073,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:30:10.2406794+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=8B55AE5FE71EB529F575105D33FC7B915A5AA53C0EEC73D0850132879C36A58A semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1074,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:30:21.6058362+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=1E72979C0C3CA5F54203AE29069D479846FB6EA9E104391C8FFC2BA842F7146B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1075,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:30:21.6065653+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 epoch=1 admission=5 bytes=120 sha256=1E72979C0C3CA5F54203AE29069D479846FB6EA9E104391C8FFC2BA842F7146B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1076,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.2333049+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=pumps_cancelled\"}"
+      },
+      {
+        "RecordId": 1077,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.2365986+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"early_revoke_unconfirmed\"}"
+      },
+      {
+        "RecordId": 1078,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.237503+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"early_revoke_failure error_kind=win32 native_code=170\"}"
+      },
+      {
+        "RecordId": 1079,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.3149754+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frames session=960A91E6A5DD0EE295CE15BF0A3152D3 generation=15554632081727492963 tx_pull=68 quic_write=68 quic_read=13 rx_push=13 tx_errors=0 rx_errors=0 tx_rejected=0 rx_rejected=0 tx_incomplete_local=0 rx_incomplete_local=0 path_errors=0 loss_remote=not_measured delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 1080,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.32312+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"final_revoke_acknowledged\"}"
+      },
+      {
+        "RecordId": 1081,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.3390188+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"cancelled\"}"
+      },
+      {
+        "RecordId": 1082,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:21.3399111+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_stop\",\"result\":\"stopped\"}"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "cf55f843-b89c-4ec4-8b48-ee44fbc04901"
+  },
+  {
+    "Utc": "2026-11-04T14:32:38.5156039Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Before": {
+      "State": "Running",
+      "ProcessId": 6612
+    },
+    "ScCode": 0,
+    "ScOutput": [
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent ",
+      "        TYPE               : 10  WIN32_OWN_PROCESS  ",
+      "        STATE              : 3  STOP_PENDING ",
+      "                                (NOT_STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)",
+      "        WIN32_EXIT_CODE    : 0  (0x0)",
+      "        SERVICE_EXIT_CODE  : 0  (0x0)",
+      "        CHECKPOINT         : 0x0",
+      "        WAIT_HINT          : 0x2710"
+    ],
+    "After": {
+      "State": "Stopped",
+      "ProcessId": 0
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 10,
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Disconnected"
+    },
+    "LastEvents": [
+      {
+        "RecordId": 633,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:26.8215199+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=120 sha256=6BCA3C90CB1E0A1CF63CB9F0BCC5354A9763DF7C518055DF6E0CE03B79A54CF6 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 634,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:28.1479452+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 635,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:28.1487562+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 636,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:34.830957+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=120 sha256=227394DEDAE419504C62BB4DE7389836C8A2F13939BF81E9103A6FAC54BA9ECD semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 637,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:34.8317553+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=120 sha256=227394DEDAE419504C62BB4DE7389836C8A2F13939BF81E9103A6FAC54BA9ECD semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 638,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7093085+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=60 sha256=B1A15BD17367AB2CBBCCACC4CD215AF61E8DB27A47BAF00095D6058EAA4E28C6 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 639,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7100158+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=60 sha256=B1A15BD17367AB2CBBCCACC4CD215AF61E8DB27A47BAF00095D6058EAA4E28C6 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 640,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7258368+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=60 sha256=7952EAA159BDCFBFC78B81A00DCC17ABD660E57C3354259E009BAB8E8D008980 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 641,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7264318+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=60 sha256=7952EAA159BDCFBFC78B81A00DCC17ABD660E57C3354259E009BAB8E8D008980 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 642,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7405812+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=13BBE157BCE516B99C70DF9BED8BB68003712AC66E93123C12A15BB41DD61E5B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 643,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7410094+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=13BBE157BCE516B99C70DF9BED8BB68003712AC66E93123C12A15BB41DD61E5B semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 644,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7417682+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=4AB99BD9598FC2985382F9FA90443C0AD7FC233A76344C881105302B765169E2 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 645,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:37.7421917+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=4AB99BD9598FC2985382F9FA90443C0AD7FC233A76344C881105302B765169E2 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 646,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:38.7311911+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=ABC2C326D7AB4E69A9B30104096247DDC60AD77F1F0C14694F5E905B2CB98813 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 647,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:38.731825+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=ABC2C326D7AB4E69A9B30104096247DDC60AD77F1F0C14694F5E905B2CB98813 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 648,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:38.7333647+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=8897CEB917245E1AA683718ADB55BE1BA00595623821A48F1705F61ED0512539 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 649,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:38.7338356+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=8897CEB917245E1AA683718ADB55BE1BA00595623821A48F1705F61ED0512539 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 650,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:39.5003253+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=120 sha256=FFC94EF4C0C9AC9AF726D51D174BF97BFEA876D0FC1AFE3D6AEA20FC2F104E0E semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 651,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:39.5009506+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=120 sha256=FFC94EF4C0C9AC9AF726D51D174BF97BFEA876D0FC1AFE3D6AEA20FC2F104E0E semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 652,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:39.7372049+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_read_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=C5D476F20B11B209F8945138186AFB544B5A12EBE0B78F08309F4F5E4BCDF486 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 653,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:39.7378673+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=rx_push_local session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 epoch=1 admission=2 bytes=74 sha256=C5D476F20B11B209F8945138186AFB544B5A12EBE0B78F08309F4F5E4BCDF486 semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 654,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:29:39.7401749+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame_trace_limit_reached count=256\"}"
+      },
+      {
+        "RecordId": 655,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.1672316+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=pumps_cancelled\"}"
+      },
+      {
+        "RecordId": 656,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.1700079+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"early_revoke_unconfirmed\"}"
+      },
+      {
+        "RecordId": 657,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.1834597+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame_fault event=tx_read_error session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424\"}"
+      },
+      {
+        "RecordId": 658,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.1839919+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"early_revoke_failure error_kind=win32 native_code=170\"}"
+      },
+      {
+        "RecordId": 659,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.2329093+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frames session=B7289696B4266BE864858EF7315E1DF3 generation=11999382550014567424 tx_pull=72 quic_write=72 quic_read=68 rx_push=68 tx_errors=1 rx_errors=0 tx_rejected=0 rx_rejected=0 tx_incomplete_local=0 rx_incomplete_local=0 path_errors=0 loss_remote=not_measured delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion\"}"
+      },
+      {
+        "RecordId": 660,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.2408974+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"final_revoke_acknowledged\"}"
+      },
+      {
+        "RecordId": 661,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.2534003+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"cancelled\"}"
+      },
+      {
+        "RecordId": 662,
+        "RawJson": "{\"timestamp\":\"2026-11-04T14:32:32.2542293+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_stop\",\"result\":\"stopped\"}"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "cf55f843-b89c-4ec4-8b48-ee44fbc04901"
+  }
+]

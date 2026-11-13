@@ -1,0 +1,10 @@
+{
+  "mode": "LAB_ONLY",
+  "enginePort": 5598,
+  "configurationSha256": "C6BD5D42FA9B217C79868062780F9CB32B9158B616FD865BA275E2F0B722AABA",
+  "backupSha256": "24141AF7AA72E985CB9E09B5D5484E50B0B760323536C8B9A9ADF06785347A12",
+  "service": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1868ef67-1e3f-44d6-854c-6223d5998027"
+}

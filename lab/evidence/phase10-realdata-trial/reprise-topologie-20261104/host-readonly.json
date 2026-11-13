@@ -1,0 +1,342 @@
+{
+  "target": "KERMARIA-SRV-01.home.bzh",
+  "exit_code": 0,
+  "stderr": "",
+  "observation": {
+    "Volumes": [
+      {
+        "DeviceID": "C:",
+        "Size": 478909820928,
+        "FreeSpace": 304601210880
+      },
+      {
+        "DeviceID": "D:",
+        "Size": 1913389051904,
+        "FreeSpace": 411369254912
+      },
+      {
+        "DeviceID": "E:",
+        "Size": 1799706636288,
+        "FreeSpace": 1333981626368
+      },
+      {
+        "DeviceID": "F:",
+        "Size": 5399157665792,
+        "FreeSpace": 4631891808256
+      },
+      {
+        "DeviceID": "G:",
+        "Size": 1799706636288,
+        "FreeSpace": 241735897088
+      },
+      {
+        "DeviceID": "H:",
+        "Size": 7198883180544,
+        "FreeSpace": 726853431296
+      }
+    ],
+    "OS": {
+      "TotalVisibleMemorySize": 268044924,
+      "FreePhysicalMemory": 80254300
+    },
+    "Switches": [
+      {
+        "Name": "vSwitch-KVP-P10-NDIS-TEST",
+        "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "Type": "Private"
+      },
+      {
+        "Name": "vSwitch-KVP-P10-B",
+        "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "Type": "Private"
+      },
+      {
+        "Name": "vSwitch-KVP-P10-NDIS-QUAL-01",
+        "Id": "34a71977-6075-4bac-a93c-4946d1e8905c",
+        "Type": "Private"
+      }
+    ],
+    "Membership": [
+      {
+        "VMName": "KVP-P10-CLIENT-B",
+        "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "Name": "Carte r\u00e9seau",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "MacAddress": "00155D00D449"
+      },
+      {
+        "VMName": "KVP-P10-NDIS-QUAL-01",
+        "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+        "Name": "Network Adapter",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+        "MacAddress": "00155D00D44C"
+      },
+      {
+        "VMName": "KVP-P10-NDIS-TEST-01",
+        "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "Name": "Carte r\u00e9seau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "MacAddress": "00155D00D446"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "Carte r\u00e9seau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "MacAddress": "00155D00D44A"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "KVP-Control-B",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "MacAddress": "00155D00D44B"
+      }
+    ],
+    "Utc": "2026-11-04T06:12:38.6027025Z",
+    "VMs": [
+      {
+        "Generation": 2,
+        "Id": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "Cpu": 4,
+        "Adapters": [
+          {
+            "Name": "Carte r\u00e9seau",
+            "Id": "Microsoft:D581AF1B-7270-4374-A5DB-FE4F71283374\\D19EFF2D-841F-40CF-BF18-606929AD5362",
+            "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+            "MacAddress": "00155D00D446"
+          }
+        ],
+        "SecureBoot": "Off",
+        "State": "Running",
+        "Name": "KVP-P10-NDIS-TEST-01",
+        "Memory": 4294967296,
+        "Disks": [
+          {
+            "Active": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx",
+            "Chain": [
+              {
+                "Capacity": 85899345920,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx",
+                "Type": "Differencing",
+                "Bytes": 1614807040,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_E3FFC435-C8A1-4C59-9076-D6853D4C398A.avhdx"
+              },
+              {
+                "Capacity": 85899345920,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_E3FFC435-C8A1-4C59-9076-D6853D4C398A.avhdx",
+                "Type": "Differencing",
+                "Bytes": 1093664768,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_11AE6FAF-C3A0-4DA3-A671-1663CA8049B7.avhdx"
+              },
+              {
+                "Capacity": 85899345920,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_11AE6FAF-C3A0-4DA3-A671-1663CA8049B7.avhdx",
+                "Type": "Differencing",
+                "Bytes": 1213202432,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_B1CBF57E-D433-4280-992F-DC69DD61365D.avhdx"
+              },
+              {
+                "Capacity": 85899345920,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_B1CBF57E-D433-4280-992F-DC69DD61365D.avhdx",
+                "Type": "Differencing",
+                "Bytes": 2188378112,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01.vhdx"
+              },
+              {
+                "Capacity": 85899345920,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01.vhdx",
+                "Type": "Dynamic",
+                "Bytes": 17184063488,
+                "Parent": ""
+              }
+            ]
+          }
+        ],
+        "Checkpoints": [
+          {
+            "Name": "BASELINE-WIN11-TESTSIGNING-NO-DRIVER",
+            "Id": "337069f8-cbff-4877-a4c7-d77050be7217",
+            "Utc": "2026-11-01T08:24:27.1911350Z",
+            "Type": "Standard"
+          },
+          {
+            "Name": "PRE-PNP-A0462A2-AUTHENTICATED",
+            "Id": "f1ac3eb5-0ea3-419e-97a6-da244a6ea565",
+            "Utc": "2026-11-01T09:42:51.3416480Z",
+            "Type": "Standard"
+          },
+          {
+            "Name": "PRE-SCM-KERMARIA-IPC-01",
+            "Id": "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+            "Utc": "2026-11-01T10:41:53.4979010Z",
+            "Type": "Standard"
+          },
+          {
+            "Name": "PRE-PNP-KVP-CANDIDATE-801DC78",
+            "Id": "70ce3e23-541a-41cf-bb02-15e7a4e0b5e4",
+            "Utc": "2026-11-01T11:25:28.6134570Z",
+            "Type": "Standard"
+          }
+        ]
+      },
+      {
+        "Generation": 2,
+        "Id": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "Cpu": 2,
+        "Adapters": [
+          {
+            "Name": "Carte r\u00e9seau",
+            "Id": "Microsoft:6CCFD791-95FB-407E-8836-0F16D4F20D7E\\997583BC-8543-4121-B4D7-814BB6AE81D9",
+            "SwitchName": "vSwitch-KVP-P10-B",
+            "MacAddress": "00155D00D449"
+          }
+        ],
+        "SecureBoot": "On",
+        "State": "Running",
+        "Name": "KVP-P10-CLIENT-B",
+        "Memory": 6442450944,
+        "Disks": [
+          {
+            "Active": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx",
+            "Chain": [
+              {
+                "Capacity": 68719476736,
+                "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx",
+                "Type": "Differencing",
+                "Bytes": 1581252608,
+                "Parent": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B.vhdx"
+              },
+              {
+                "Capacity": 68719476736,
+                "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B.vhdx",
+                "Type": "Dynamic",
+                "Bytes": 18190696448,
+                "Parent": ""
+              }
+            ]
+          }
+        ],
+        "Checkpoints": [
+          {
+            "Name": "PRE-IP-KVP-P10-20261101",
+            "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+            "Utc": "2026-11-01T18:27:57.7428810Z",
+            "Type": "Standard"
+          }
+        ]
+      },
+      {
+        "Generation": 2,
+        "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+        "Cpu": 4,
+        "Adapters": [
+          {
+            "Name": "Network Adapter",
+            "Id": "Microsoft:40900DE7-8BF6-434E-8575-E626C52ECD14\\EF7D2492-9C26-43C2-9C52-5687301B5113",
+            "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+            "MacAddress": "00155D00D44C"
+          }
+        ],
+        "SecureBoot": "Off",
+        "State": "Running",
+        "Name": "KVP-P10-NDIS-QUAL-01",
+        "Memory": 8589934592,
+        "Disks": [
+          {
+            "Active": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx",
+            "Chain": [
+              {
+                "Capacity": 107374182400,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx",
+                "Type": "Differencing",
+                "Bytes": 17514364928,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_D50642C7-88F1-4FCD-8AB7-FD26CBA8AD26.avhdx"
+              },
+              {
+                "Capacity": 107374182400,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_D50642C7-88F1-4FCD-8AB7-FD26CBA8AD26.avhdx",
+                "Type": "Differencing",
+                "Bytes": 2434793472,
+                "Parent": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01.vhdx"
+              },
+              {
+                "Capacity": 107374182400,
+                "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01.vhdx",
+                "Type": "Dynamic",
+                "Bytes": 16009658368,
+                "Parent": ""
+              }
+            ]
+          }
+        ],
+        "Checkpoints": [
+          {
+            "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+            "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+            "Utc": "2026-11-03T13:47:59.5243710Z",
+            "Type": "Standard"
+          },
+          {
+            "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+            "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+            "Utc": "2026-11-03T14:22:53.6779830Z",
+            "Type": "Standard"
+          }
+        ]
+      },
+      {
+        "Generation": 2,
+        "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Cpu": 4,
+        "Adapters": [
+          {
+            "Name": "Carte r\u00e9seau",
+            "Id": "Microsoft:C31F4734-7A60-4851-8925-A4C70175A0E1\\29B3D830-8E79-4355-820B-E7A09C4B788D",
+            "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+            "MacAddress": "00155D00D44A"
+          },
+          {
+            "Name": "KVP-Control-B",
+            "Id": "Microsoft:C31F4734-7A60-4851-8925-A4C70175A0E1\\07893271-340D-49D3-8B44-CDCC0B93FFB1",
+            "SwitchName": "vSwitch-KVP-P10-B",
+            "MacAddress": "00155D00D44B"
+          }
+        ],
+        "SecureBoot": "On",
+        "State": "Running",
+        "Name": "KVP-P10-SERVER",
+        "Memory": 2147483648,
+        "Disks": [
+          {
+            "Active": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx",
+            "Chain": [
+              {
+                "Capacity": 68719476736,
+                "Path": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx",
+                "Type": "Differencing",
+                "Bytes": 1447034880,
+                "Parent": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER.vhdx"
+              },
+              {
+                "Capacity": 68719476736,
+                "Path": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER.vhdx",
+                "Type": "Dynamic",
+                "Bytes": 18291359744,
+                "Parent": ""
+              }
+            ]
+          }
+        ],
+        "Checkpoints": [
+          {
+            "Name": "PRE-IP-KVP-P10-20261101",
+            "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+            "Utc": "2026-11-01T18:28:30.0132930Z",
+            "Type": "Standard"
+          }
+        ]
+      }
+    ]
+  }
+}

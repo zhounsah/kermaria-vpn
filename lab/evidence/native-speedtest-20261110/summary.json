@@ -1,0 +1,159 @@
+{
+  "scope": "LAB_ONLY_TCP_SINGLE_STREAM_WINDOWS_VM_TO_ISOLATED_LINUX_GATEWAY",
+  "method": "3 x 15 seconds each direction, 2 second warmups excluded, 256 KiB random payload frames",
+  "host_network_unchanged": true,
+  "results": {
+    "baseline": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "baseline",
+        "localAddress": "198.18.90.2",
+        "serverAddress": "198.18.90.1",
+        "interfaceIndex": 10,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 2
+      },
+      "upload": {
+        "medianMbitPerSecond": 6376.52948503129,
+        "minimumMbitPerSecond": 6320.476550622836,
+        "maximumMbitPerSecond": 7143.644091258559,
+        "samplesMbitPerSecond": [
+          6320.476550622836,
+          7143.644091258559,
+          6376.52948503129
+        ],
+        "receivedBytes": 37207932928,
+        "medianClientVmCpuPercent": 64.79166666666667
+      },
+      "download": {
+        "medianMbitPerSecond": 405.7317392461232,
+        "minimumMbitPerSecond": 325.8871391196054,
+        "maximumMbitPerSecond": 1782.7040564712918,
+        "samplesMbitPerSecond": [
+          405.7317392461232,
+          1782.7040564712918,
+          325.8871391196054
+        ],
+        "receivedBytes": 4709416960,
+        "medianClientVmCpuPercent": 92.18342886920271
+      }
+    },
+    "wireguard": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "wireguard",
+        "localAddress": "10.254.86.2",
+        "serverAddress": "10.254.86.1",
+        "interfaceIndex": 25,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 2
+      },
+      "upload": {
+        "medianMbitPerSecond": 254.3001280343217,
+        "minimumMbitPerSecond": 250.33635848405572,
+        "maximumMbitPerSecond": 263.21725196358636,
+        "samplesMbitPerSecond": [
+          250.33635848405572,
+          254.3001280343217,
+          263.21725196358636
+        ],
+        "receivedBytes": 1442054144,
+        "medianClientVmCpuPercent": 82.24882873503384
+      },
+      "download": {
+        "medianMbitPerSecond": 678.8528805514899,
+        "minimumMbitPerSecond": 556.07457433649,
+        "maximumMbitPerSecond": 682.7410800273377,
+        "samplesMbitPerSecond": [
+          678.8528805514899,
+          682.7410800273377,
+          556.07457433649
+        ],
+        "receivedBytes": 3590324224,
+        "medianClientVmCpuPercent": 98.22916666666667
+      }
+    },
+    "ikev2": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "ikev2",
+        "localAddress": "10.254.84.2",
+        "serverAddress": "10.254.84.1",
+        "interfaceIndex": 25,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 1.1,
+        "maxMs": 10,
+        "logicalProcessors": 2
+      },
+      "upload": {
+        "medianMbitPerSecond": 95.64615005859348,
+        "minimumMbitPerSecond": 95.1776191273668,
+        "maximumMbitPerSecond": 103.84297078093465,
+        "samplesMbitPerSecond": [
+          103.84297078093465,
+          95.1776191273668,
+          95.64615005859348
+        ],
+        "receivedBytes": 554696704,
+        "medianClientVmCpuPercent": 61.694386694386694
+      },
+      "download": {
+        "medianMbitPerSecond": 165.84442796117503,
+        "minimumMbitPerSecond": 151.95846447967818,
+        "maximumMbitPerSecond": 170.11313969948168,
+        "samplesMbitPerSecond": [
+          151.95846447967818,
+          170.11313969948168,
+          165.84442796117503
+        ],
+        "receivedBytes": 913309696,
+        "medianClientVmCpuPercent": 88.00834202294057
+      }
+    },
+    "l2tp_ipsec": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "l2tp_ipsec",
+        "localAddress": "10.254.85.2",
+        "serverAddress": "10.254.85.1",
+        "interfaceIndex": 25,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 2
+      },
+      "upload": {
+        "medianMbitPerSecond": 54.05752909130392,
+        "minimumMbitPerSecond": 51.97189279450155,
+        "maximumMbitPerSecond": 54.456811530574385,
+        "samplesMbitPerSecond": [
+          54.456811530574385,
+          54.05752909130392,
+          51.97189279450155
+        ],
+        "receivedBytes": 303824896,
+        "medianClientVmCpuPercent": 90.75413223140495
+      },
+      "download": {
+        "medianMbitPerSecond": 97.11117720894936,
+        "minimumMbitPerSecond": 96.95531842006308,
+        "maximumMbitPerSecond": 98.42616202993302,
+        "samplesMbitPerSecond": [
+          96.95531842006308,
+          97.11117720894936,
+          98.42616202993302
+        ],
+        "receivedBytes": 544997376,
+        "medianClientVmCpuPercent": 95.42857142857143
+      }
+    }
+  }
+}

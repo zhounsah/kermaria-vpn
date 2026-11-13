@@ -1,0 +1,18 @@
+{
+  "Utc": "2026-11-04T23:06:03.4801206Z",
+  "Host": "KERMARIA-SRV-01",
+  "Vm": "KVP-P10-NDIS-QUAL-01",
+  "VmId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "VmState": "Running",
+  "CheckpointName": "KVP-S11-2-ROUTE-ONLY-PRE-20261105",
+  "CheckpointId": "be5334bc-f1ad-46c0-b697-582fdb0f57cb",
+  "CheckpointCreated": "2026-11-05T00:05:00.7034170+01:00",
+  "CheckpointType": "Production",
+  "ActiveDisk": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_2B27F38A-9410-45DC-90CF-B76ADDA9DEEF.avhdx",
+  "ActiveDiskParent": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx",
+  "DiskSize": 107374182400,
+  "D_FreeBytes": 413666004992,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "97f1974b-477c-438a-832f-9e5d454b40a3",
+  "PSShowComputerName": true
+}

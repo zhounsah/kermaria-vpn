@@ -1,0 +1,17 @@
+﻿{
+    "SourceCommit":  "9d45ebf00ab729c7df0ef0bef0711a839903b650",
+    "SourceArchiveSHA256":  "A487E9DC19F43982F2E53CFE238E3364B8C0273787F4141C4E11FC013FD08C08",
+    "DebugExitCode":  0,
+    "ReleaseExitCode":  0,
+    "CandidateDebugExitCode":  0,
+    "CandidateReleaseExitCode":  0,
+    "InfVerifExitCode":  0,
+    "SignMode":  "Off",
+    "DriverInstallAttempted":  false,
+    "TrialDebugOutputExists":  false,
+    "TrialReleaseOutputExists":  false,
+    "GuestVm":  "DESKTOP-SU5F9BA",
+    "PSShowComputerName":  true,
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "ebe95983-a2f8-49ef-9fe7-0447b1967126"
+}

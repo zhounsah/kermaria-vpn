@@ -1,0 +1,2 @@
+*.log -text
+server-policy-journal.txt -text

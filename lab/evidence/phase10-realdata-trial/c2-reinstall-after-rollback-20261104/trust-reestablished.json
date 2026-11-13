@@ -1,0 +1,20 @@
+{
+  "Utc": "2026-11-04T13:46:30.6046621Z",
+  "Computer": "KVP-P10D-C2",
+  "ParentExistedBefore": false,
+  "ParentExistsAfter": true,
+  "RootImportThumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "PublisherImportThumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "RootCount": 1,
+  "RootPublicOnly": true,
+  "PublisherCount": 1,
+  "PublisherPublicOnly": true,
+  "CatalogStatus": "Valid",
+  "CatalogSigner": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "ChainBuild": true,
+  "ChainStatuses": [],
+  "DriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "161f4415-31f6-46f7-8e04-51e3310b1f61"
+}

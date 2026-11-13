@@ -1,0 +1,86 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kermaria.Agent;
+
+// LAB_ONLY: existing supervisor suite plus a single scripted adapter. Real ECDSA
+// and file journals do not qualify an independent authority or a native tunnel.
+if (!args.Contains("--regressions-only")) await AlwaysOnSprint122Tests.RunAsync();
+int failures = 0;
+foreach (var state in new[] { AlwaysOnSession.Connecting, AlwaysOnSession.Connected })
+foreach (var loss in new[] { "source", "anchor", "identity", "session", "none" })
+{
+    using var fixture = new RevalidationFixture();
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    if (await supervisor.StepAsync(default) is null || fixture.Connects != 1)
+        throw new Exception("Précondition de session gérée absente");
+    fixture.State = state;
+    // Hold the actual asynchronous challenge until the source has been changed.
+    fixture.PendingChallenge = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    var step = supervisor.StepAsync(default);
+    if (step.IsCompleted) throw new Exception("Le challenge ne suspend pas le cycle");
+    switch (loss)
+    {
+        case "source": File.Delete(fixture.PolicyPath); break;
+        case "anchor": fixture.AnchorAvailable = false; break;
+        case "identity": fixture.Identity = new("machine", "other"); break;
+        case "session": fixture.State = AlwaysOnSession.Quarantine; break;
+    }
+    fixture.PendingChallenge.SetResult(true);
+    var result = await step;
+    string? reason = loss switch {
+        "source" => "policy_unavailable", "anchor" => "trust_unconfirmed",
+        "identity" => "identity", "session" => "session_unconfirmed", _ => null
+    };
+    bool passed = reason is null
+        ? result == TimeSpan.FromSeconds(5) && fixture.Cleanups == 0 && fixture.Audit.Count == 0
+        : result is null && fixture.Cleanups == 1 && fixture.Audit.SequenceEqual(new[] { reason }) &&
+            await supervisor.StepAsync(default) is null && fixture.Cleanups == 1;
+    passed &= fixture.Connects == 1;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY {state}/{loss}");
+    if (!passed) failures++;
+}
+Console.WriteLine($"Régressions après attente : {10 - failures}/10 réussies");
+return failures == 0 ? 0 : 1;
+
+sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, IAlwaysOnChallenge, IDisposable
+{
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "kvp-revalidation-" + Guid.NewGuid().ToString("N"));
+    private readonly byte[] pin;
+    internal string PolicyPath => Path.Combine(directory, "policy.json");
+    internal AlwaysOnRevisionJournal Journal { get; }
+    internal AlwaysOnIdentity Identity = new("machine", "machine-1");
+    internal AlwaysOnSession State = AlwaysOnSession.Disconnected;
+    internal bool AnchorAvailable = true;
+    internal int Connects, Cleanups;
+    internal List<string> Audit = [];
+    internal TaskCompletionSource<bool>? PendingChallenge;
+
+    internal RevalidationFixture()
+    {
+        Directory.CreateDirectory(directory);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        var policy = new AlwaysOnPolicy(1, 2, "machine", "machine-1", "profile-1",
+            "https://vpn.example:8443/", now.AddMinutes(-1), now.AddMinutes(5));
+        var document = JsonSerializer.SerializeToUtf8Bytes(policy);
+        var spki = key.ExportSubjectPublicKeyInfo();
+        pin = SHA256.HashData(spki);
+        File.WriteAllBytes(PolicyPath, JsonSerializer.SerializeToUtf8Bytes(new SignedAlwaysOnPolicy(document,
+            key.SignData(document, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation), spki, 1)));
+        foreach (var name in AlwaysOnRevisionJournal.FileNames)
+            File.WriteAllText(Path.Combine(directory, name), AlwaysOnRevisionJournal.Genesis);
+        Journal = new(directory, _ => { }); // No claim of native protected ACLs.
+    }
+
+    public Task<SignedAlwaysOnPolicy?> ReadPolicyAsync(CancellationToken stop) => Task.FromResult(
+        File.Exists(PolicyPath) ? JsonSerializer.Deserialize<SignedAlwaysOnPolicy>(File.ReadAllBytes(PolicyPath)) : null);
+    public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult<AlwaysOnIdentity?>(Identity);
+    public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => Task.FromResult(State);
+    public Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop) { Connects++; return Task.CompletedTask; }
+    public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; return Task.CompletedTask; }
+    public Task<AlwaysOnTrustMaterial?> VerifySourceAsync(SignedAlwaysOnPolicy snapshot, CancellationToken stop) =>
+        Task.FromResult<AlwaysOnTrustMaterial?>(new(pin.ToArray(), 1));
+    public Task<bool> AcceptRevisionAsync(long revision, byte[] documentHash, byte[] keyHash, CancellationToken stop) => Task.FromResult(AnchorAvailable);
+    public Task<bool> VerifyAsync(AlwaysOnPolicy policy, byte[] trustedSpki, CancellationToken stop) => PendingChallenge?.Task ?? Task.FromResult(true);
+    public void Dispose() => Directory.Delete(directory, recursive: true);
+}

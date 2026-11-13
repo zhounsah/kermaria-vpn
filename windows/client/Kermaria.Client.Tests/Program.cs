@@ -5,12 +5,153 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--initial-window-bounds"))
+{
+    InitialWindowBoundsTests.Run();
+    Console.WriteLine("Dimensions initiales WPF : OK (calculs locaux, sans interface native).");
+    return;
+}
+
+if (args.Contains("--core-v01-pilot-ui"))
+{
+    await PilotUiTests.RunAsync();
+    Console.WriteLine("IPC pilote / WPF Core V0.1 : OK (doubles et pipe local, sans SCM/NDIS).");
+    return;
+}
+
+if (args.Contains("--sprint12-7-inventory-contract"))
+{
+    await ProviderInventoryContractTests.RunAsync();
+    return;
+}
+
+if (args.Contains("--sprint12-7-provider-catalog"))
+{
+    await ProviderCatalogTests.RunAsync();
+    return;
+}
+
+if (args.Contains("--sprint12-2-supervisor"))
+{
+    await AlwaysOnSprint122Tests.RunAsync();
+    return;
+}
+
+if (args.Contains("--sprint12-2-backoff"))
+{
+    ReconnectBackoffSprint122Tests.Run();
+    return;
+}
+
+if (args.Contains("--sprint11-2-readonly-routes"))
+{
+    var routes = new WindowsRouteApi().List();
+    if (routes.Length == 0) throw new Exception("Table IPv4 vide ou illisible");
+    Console.WriteLine($"Lecture native seule : {routes.Length} routes IPv4");
+    return;
+}
+
+if (args.Contains("--sprint11-2-network"))
+{
+    NetworkChangeSetTests.Run();
+    return;
+}
+
+if (args.Contains("--sprint11-certificate-identity"))
+{
+    LabServiceSessionTests.CertificateIdentityTests();
+    Console.WriteLine("Identités de certificat LAB_ONLY : OK");
+    return;
+}
+
+if (args.Contains("--phase10d-control-probe"))
+{
+    LabKernelControlProbeTests.Run();
+    return;
+}
+if (args.Contains("--phase10d-pump-liveness"))
+{
+    await Phase10DServiceLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10d-service"))
+{
+    await Phase10DServiceLabTests.RunAsync();
+    await ReadinessAckLabTests.RunAsync();
+    await ServiceIntegration03Tests.RunPumpTestsAsync();
+    return;
+}
+if (args.Contains("--phase10e-revoke-diagnostic"))
+{
+    SessionOrchestratorLabTests.TestRevokeDiagnostics();
+    await SessionOrchestratorLabTests.TestEarlyRevokeAsync();
+    await SessionQuarantineLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-service-recovery"))
+{
+    await ServiceRecoveryFenceLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-ack-target"))
+{
+    await ReadinessAckLabTests.RunAsync();
+    await ReadinessContractLabTests.RunAsync();
+    await ReadinessServicePathTests.RunAsync();
+    await SessionQuarantineLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-ipc-lifetime"))
+{
+    await DriverEndpointLifetimeLabTests.RunAsync();
+    await DriverFrameEndpointLabTests.RunAsync();
+    await ReadinessServicePathTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-transport-lifetime"))
+{
+    await TransportLifetimeLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-contract-03"))
+{
+    await ReadinessContractLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-service-03"))
+{
+    QuicAdmissionV3LabTests.Run();
+    await ServiceIntegration03Tests.RunPumpTestsAsync();
+    await ReadinessContractLabTests.RunAsync();
+    await ReadinessServicePathTests.RunAsync();
+    await SessionQuarantineLabTests.RunAsync();
+    await SessionOrchestratorLabTests.RunAsync();
+    await SessionLeaseProtocolLabTests.RunAsync();
+    await LabServiceSessionTests.RunAsync();
+    DriverControlLabTests.Run();
+    return;
+}
+if (args.Length == 4 && args[0] == "--phase10-real-local-03")
+{
+    await ServiceIntegration03Tests.RunRealLocalAsync(args[1], int.Parse(args[2]), args[3] == "no-ack", args[3] == "loss");
+    return;
+}
+
+if (args.Contains("--phase10-access"))
+{
+    DriverProtocolLabTests.Run();
+    await FrameBridgeLabTests.RunAsync();
+    await DriverFrameEndpointLabTests.RunAsync();
+    return;
+}
+
 if (args.Contains("--probe"))
 {
     var value = await Agent.ReadSnapshotAsync();
     if (value.Mode != "LAB_ONLY" || value.VpnState != "disconnected") throw new Exception("invalid process snapshot");
     return;
 }
+NetworkChangeSetTests.Run();
 static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
 Assert(MainWindow.TranslateState("Down", false) == "Inactif", "French adapter state");
 Assert(MainWindow.TranslateState("NotPresent", true) == "Not present", "English adapter state");
@@ -122,6 +263,7 @@ using (var fakeStop = new CancellationTokenSource())
     var fake = Agent.RunAsync(fakeStop.Token, service: true);
     try { await Agent.ReadSnapshotAsync(service: true); throw new Exception("non-SYSTEM server accepted"); }
     catch (IOException) { }
+    catch (UnauthorizedAccessException) { } // ACL rejection at Connect is also fail-closed.
     fakeStop.Cancel();
     try { await fake; } catch (OperationCanceledException) { }
 }
@@ -200,13 +342,24 @@ ServiceShutdownTests.Run();
 await ServicePipeAclTests.RunAsync();
 
 DriverProtocolLabTests.Run();
+await ReadinessContractLabTests.RunAsync();
+await Phase10DServiceLabTests.RunAsync();
+await ReadinessAckLabTests.RunAsync();
+await ReadinessServicePathTests.RunAsync();
+await ServiceIntegration03Tests.RunPumpTestsAsync();
+await SessionQuarantineLabTests.RunAsync();
+await ServiceRecoveryFenceLabTests.RunAsync();
 await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();
 await QuicTransportLabTests.RunAsync();
+await TransportLifetimeLabTests.RunAsync();
 QuicAdmissionV3LabTests.Run();
 await SessionOrchestratorLabTests.RunAsync();
 await SessionLeaseProtocolLabTests.RunAsync();
 await LabServiceSessionTests.RunAsync();
 DriverControlLabTests.Run();
+LabKernelControlProbeTests.Run();
 await DriverFrameEndpointLabTests.RunAsync();
+await DriverEndpointLifetimeLabTests.RunAsync();
+await PilotUiTests.RunAsync();

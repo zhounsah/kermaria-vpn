@@ -1,0 +1,183 @@
+{
+  "Utc": "2026-11-04T09:32:06.8164160Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "VMState": "Running",
+  "Firmware": "On",
+  "NIC": [
+    {
+      "Name": "KVP-C2-Transport",
+      "MacAddress": "00155D00D44E",
+      "SwitchName": "vSwitch-KVP-P10-B",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    }
+  ],
+  "Snapshots": [
+    {
+      "Name": "KVP-C2-PRE-WITNESS-20261104",
+      "Id": "c64ff38c-d29f-41be-8496-582400930922",
+      "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b"
+    }
+  ],
+  "Guest": {
+    "License": [
+      {
+        "Name": "Windows(R), Professional edition",
+        "LicenseStatus": 5
+      }
+    ],
+    "Pilot": [],
+    "Services": [],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "198.18.20.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      }
+    ],
+    "PingQual": false,
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "ae750861-ecb8-4cfb-a95d-0c1c63cbde28",
+    "PSShowComputerName": true
+  },
+  "QUAL": {
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "169.254.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.250.112/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.0.0/16",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      }
+    ],
+    "PingC2": false,
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "2a47949f-0215-4793-9d29-4e5b6a54cc22",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "10a53f8f-9524-4958-8670-3ff2c152ce58",
+  "PSShowComputerName": true
+}

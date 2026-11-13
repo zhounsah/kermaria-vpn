@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('Install','Uninstall','Start','Stop','Status')][string]$Action,
     [Parameter(Mandatory)][Alias('ExpectedVmUuid')][string]$ExpectedGuestSmbiosUuid,
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
-    [string]$PublishDirectory
+    [string]$PublishDirectory,
+    [switch]$PilotProfiles
 )
 $ErrorActionPreference = 'Stop'
 if ($env:COMPUTERNAME -iin @('RDC-07','SRV-01','KERMARIA-SRV-01')) { throw 'Hôte interdit : VM de laboratoire autorisée obligatoire.' }
@@ -15,10 +16,16 @@ $uuid = (Get-CimInstance Win32_ComputerSystemProduct).UUID
 if (-not $computer.HypervisorPresent -or $uuid -ne $parsedUuid.ToString()) { throw 'VM et UUID attendus non vérifiés.' }
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrateur local requis.' }
 $name = 'KermariaVpnLabAgent'
+function Assert-UnrestrictedServiceSid {
+    param([string]$ServiceName)
+    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    $sidType = Get-ItemPropertyValue -LiteralPath $key -Name ServiceSidType -ErrorAction Stop
+    if ($sidType -ne 1) { throw 'SID du service non configuré en unrestricted : démarrage interdit.' }
+}
 $dir = Join-Path $env:ProgramFiles 'KermariaVpnLabAgent'
 $exe = Join-Path $dir 'Kermaria.Agent.exe'
 $existing = Get-CimInstance Win32_Service -Filter "Name='$name'"
-if ($existing -and ($existing.PathName -ne ('"' + $exe + '" --service-lab') -or $existing.StartName -ne 'LocalSystem')) { throw 'Service existant inattendu : aucune action.' }
+if ($existing -and ($existing.PathName -notin @(('"' + $exe + '" --service-lab'), ('"' + $exe + '" --service-lab-pilot')) -or $existing.StartName -ne 'LocalSystem')) { throw 'Service existant inattendu : aucune action.' }
 switch ($Action) {
     'Status' { Get-Service -Name $name -ErrorAction Stop; return }
     'Install' {
@@ -36,16 +43,17 @@ switch ($Action) {
             $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')), 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
             Set-Acl -LiteralPath $dir -AclObject $acl
             Copy-Item -Path (Join-Path $PublishDirectory '*') -Destination $dir -Recurse -Force
-            New-Service -Name $name -BinaryPathName ('"' + $exe + '" --service-lab') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
+            $serviceArgument = if ($PilotProfiles) { '--service-lab-pilot' } else { '--service-lab' }
+            New-Service -Name $name -BinaryPathName ('"' + $exe + '" ' + $serviceArgument) -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
             & sc.exe sidtype $name unrestricted | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation du SID échouée ; désinstaller pour revenir en arrière.' }
-            & sc.exe failure $name reset= 86400 actions= restart/5000/restart/30000 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Service créé, configuration de reprise échouée ; désinstaller pour revenir en arrière.' }
-            & sc.exe failureflag $name 1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation de reprise sur erreur échouée ; désinstaller pour revenir en arrière.' }
+            Assert-UnrestrictedServiceSid $name
+            # A fresh manual LAB_ONLY service keeps the SCM default of no
+            # recovery actions. Never restart automatically while a previous
+            # driver's session teardown might still be unconfirmed.
         }
     }
-    'Start' { if (-not $existing) { throw 'Service absent.' }; if ($PSCmdlet.ShouldProcess($name,'Démarrer')) { Start-Service $name } }
+    'Start' { if (-not $existing) { throw 'Service absent.' }; Assert-UnrestrictedServiceSid $name; if ($PSCmdlet.ShouldProcess($name,'Démarrer')) { Start-Service $name } }
     'Stop' { if (-not $existing) { throw 'Service absent.' }; if ($PSCmdlet.ShouldProcess($name,'Arrêter')) { Stop-Service $name } }
     'Uninstall' {
         if (-not $existing) { throw 'Service absent.' }

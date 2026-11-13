@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-04T17:00:11.0091544Z",
+  "Role": "C2",
+  "Guest": "KVP-P10D-C2",
+  "FilesVerified": 252,
+  "ExeHash": "FB409BC25FB8ADCAB8060BF7C5FB1E49739776A2BFAABE1B7EE8A88739315B27",
+  "StageAclProtected": true,
+  "ServiceState": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e9541f94-ec4f-4e0f-b186-3658057ad72c"
+}

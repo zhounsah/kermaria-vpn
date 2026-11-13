@@ -1,0 +1,31 @@
+{
+  "Utc": "2026-11-04T13:46:59.5777023Z",
+  "Computer": "KVP-P10D-C2",
+  "ToolSHA256": "AD37B38853566B750BF4B6CB21EEFE771E567E6CDB9C7A79C716A0E64BD23170",
+  "ToolAuthenticode": "Valid",
+  "Command": "devgen.exe /add /bus ROOT /hardwareid ROOT\\KERMARIAVPNLAB",
+  "ExitCode": 0,
+  "Output": "Microsoft Device Generator\r\n\r\nDevice successfully created. Device Instance ID: ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}\r\n",
+  "DevgenBefore": [],
+  "DevgenAfter": [
+    {
+      "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+      "Status": "OK",
+      "FriendlyName": null
+    }
+  ],
+  "NewDevices": [
+    {
+      "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+      "Status": "OK",
+      "FriendlyName": null,
+      "HardwareIds": [
+        "ROOT\\KERMARIAVPNLAB"
+      ]
+    }
+  ],
+  "PnpDriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4c2467a9-692a-4ee6-aad5-309e492c24f6"
+}

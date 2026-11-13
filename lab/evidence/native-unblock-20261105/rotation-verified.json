@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-11-05T10:48:41.0800472Z",
+  "NewCredentialAccepted": true,
+  "OldCredentialAccepted": false,
+  "Guest": {
+    "Name": "KVP-P10-WPF-05",
+    "Account": "kvp-p10-wpf-05\\kvpnativeadmin",
+    "UnattendPresent": true,
+    "DefaultRoutes": 0,
+    "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+    "RunspaceId": "0174968c-29b5-4976-b779-27c9f2131795",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d6c750e4-a469-4556-a67c-44d8f4c64076",
+  "PSShowComputerName": true
+}

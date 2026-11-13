@@ -36,6 +36,11 @@ impl RouterEngine {
         let mut hubs = BTreeSet::new();
         let mut networks = Vec::new();
         for i in &config.interfaces {
+            // A signed interface creates an on-link route. Never let it create
+            // an implicit default route, even when no second interface exists.
+            if i.prefix == 0 {
+                return Err(());
+            }
             // One router interface per hub prevents ambiguous port delivery and loops.
             if !hubs.insert(&i.hub_id) {
                 return Err(());
@@ -373,8 +378,10 @@ mod tests {
             port_id: port,
             vlan_id: 10,
             source_mac: mac,
+            max_unicast_frames_per_second: None,
         };
         let config = RouterConfig {
+            client_networks: vec![],
             interfaces: vec![
                 iface(
                     "a",
@@ -489,5 +496,80 @@ mod tests {
         let sum = checksum(&without_df[14..34]);
         without_df[24..26].copy_from_slice(&sum.to_be_bytes());
         assert!(e.process("a", 100, &without_df, 3).is_empty());
+    }
+
+    #[test]
+    fn signed_policy_controls_routes_acl_and_tenant_before_commit() {
+        use kvp_policy::{Error, RevisionStore, VerifiedPolicy};
+        use ring::{
+            rand::SystemRandom,
+            signature::{Ed25519KeyPair, KeyPair},
+        };
+
+        let (mut policy, a, _) = sample(true, 1500);
+        let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let key = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("revision");
+        std::fs::write(&path, []).unwrap();
+        let mut store =
+            RevisionStore::open(&path, "org", key.public_key().as_ref(), &[7; 32]).unwrap();
+        let verify = |policy: &Policy, store: &mut RevisionStore| {
+            let doc = serde_json::to_vec(policy).unwrap();
+            VerifiedPolicy::verify_and_commit_checked(
+                &doc,
+                key.sign(&doc).as_ref(),
+                key.public_key().as_ref(),
+                "org",
+                2,
+                store,
+                super::super::prepare_policy,
+            )
+        };
+
+        // A rejected tenant and default route must not consume the revision.
+        policy.bindings[0].organization_id = "other".into();
+        assert!(matches!(verify(&policy, &mut store), Err(Error::Invalid)));
+        policy.bindings[0].organization_id = "org".into();
+        let router = policy.router.as_mut().unwrap();
+        router.interfaces[0].network = Ipv4Addr::UNSPECIFIED;
+        router.interfaces[0].prefix = 0;
+        // Remove the other interface so rejection is specifically due to /0,
+        // rather than the existing overlap check.
+        let other = router.interfaces.pop().unwrap();
+        let permit = router.permits.pop().unwrap();
+        assert!(matches!(verify(&policy, &mut store), Err(Error::Invalid)));
+        let router = policy.router.as_mut().unwrap();
+        router.interfaces[0].network = Ipv4Addr::new(192, 0, 2, 0);
+        router.interfaces[0].prefix = 24;
+        router.interfaces.push(other);
+        router.permits.push(permit);
+        // An overlapping signed route or a permit referencing an unknown
+        // interface must also fail without consuming this revision.
+        router.interfaces[1].network = Ipv4Addr::new(192, 0, 2, 0);
+        assert!(matches!(verify(&policy, &mut store), Err(Error::Invalid)));
+        let router = policy.router.as_mut().unwrap();
+        router.interfaces[1].network = Ipv4Addr::new(192, 0, 3, 0);
+        router.permits[0].to = "missing".into();
+        assert!(matches!(verify(&policy, &mut store), Err(Error::Invalid)));
+        policy.router.as_mut().unwrap().permits[0].to = "b".into();
+        let verified = verify(&policy, &mut store).unwrap();
+        let mut engine = RouterEngine::new(verified.policy()).unwrap().unwrap();
+        assert_eq!(engine.process("a", 100, &packet(a, 28, 64), 1).len(), 1);
+        assert!(engine
+            .process("other", 100, &packet(a, 28, 64), 2)
+            .is_empty());
+        let mut no_route = packet(a, 28, 64);
+        no_route[30..34].copy_from_slice(&[192, 0, 4, 2]);
+        no_route[24..26].fill(0);
+        let sum = checksum(&no_route[14..34]);
+        no_route[24..26].copy_from_slice(&sum.to_be_bytes());
+        assert!(engine.process("a", 100, &no_route, 3).is_empty());
+
+        policy.revision += 1;
+        policy.router.as_mut().unwrap().permits.clear();
+        let verified = verify(&policy, &mut store).unwrap();
+        let mut engine = RouterEngine::new(verified.policy()).unwrap().unwrap();
+        assert!(engine.process("a", 100, &packet(a, 28, 64), 4).is_empty());
     }
 }

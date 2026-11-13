@@ -1,0 +1,20 @@
+{
+  "mode": "LAB_ONLY",
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 0, perdus = 3 (perte 100%),"
+  ],
+  "pingExit": 1,
+  "status": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T08:55:12.4217135+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0130c542-0536-4069-a14a-d02e835fd19e"
+}

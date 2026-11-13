@@ -1,0 +1,14 @@
+{
+  "Boot": "2026-11-04T10:30:22.828454+01:00",
+  "Errors": [
+    {
+      "TimeCreated": "2026-11-04T10:30:28.6606416+01:00",
+      "Id": 1040,
+      "ProviderName": "Microsoft-Windows-TPM-WMI",
+      "LevelDisplayName": "Erreur"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "68aa3464-1df8-4c52-843d-03c287b1da87"
+}

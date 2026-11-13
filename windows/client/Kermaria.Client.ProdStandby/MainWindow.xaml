@@ -1,0 +1,48 @@
+<Window x:Class="Kermaria.Client.ProdStandby.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kermaria VPN — PROD_STANDBY" Width="760" Height="490" MinWidth="600" MinHeight="420"
+        WindowStartupLocation="CenterScreen" Background="#F3F8FC" FontFamily="Segoe UI" FontSize="15"
+        Foreground="#1E2B49" UseLayoutRounding="True">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Resources/ClientStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource BrandBrush}" Padding="22,14">
+      <StackPanel Orientation="Horizontal">
+        <Viewbox Width="29" Height="29" Margin="0,0,15,0">
+          <Canvas Width="32" Height="32">
+            <Path Fill="White" Data="M 2,29 L 16,3 29,29 21,29 16,19 11,29 Z" />
+            <Path Fill="#0872CE" Data="M 13,23 L 19,23 21,27 11,27 Z" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Text="Kermaria VPN" Foreground="White" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock Text="PROD_STANDBY" Foreground="#D7ECFF" Margin="14,6,0,0" FontSize="12" />
+      </StackPanel>
+    </Border>
+    <StackPanel Margin="24">
+      <Border Style="{StaticResource Card}" Padding="26">
+        <StackPanel>
+          <TextBlock Text="VPN désactivé" FontSize="29" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+          <TextBlock Text="Client installé en mode passif. Aucune connexion VPN ne peut être lancée depuis cette version."
+                     TextWrapping="Wrap" Margin="0,12,0,4" />
+          <TextBlock Text="Aucun profil de connexion n’est configuré." Foreground="{StaticResource MutedBrush}"
+                     TextWrapping="Wrap" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Padding="22">
+        <StackPanel>
+          <TextBlock Text="Fonctions disponibles" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,9" />
+          <TextBlock Text="Cette application présente l’état de livraison PROD_STANDBY. Le package ne contient ni moteur de tunnel, ni pilote NDIS, ni service de mise à jour."
+                     TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+          <TextBlock Text="Le VPN existant de ce poste reste indépendant de Kermaria VPN."
+                     TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </DockPanel>
+</Window>

@@ -1,0 +1,833 @@
+{
+  "scope": "LAB_ONLY_READ_ONLY",
+  "observedAt": {
+    "DateTime": "2026-11-12T23:33:06.8169181",
+    "UtcDateTime": "2026-11-12T23:33:06.8169181Z",
+    "LocalDateTime": "2026-11-13T00:33:06.8169181+01:00",
+    "Date": "2026-11-12T00:00:00",
+    "Day": 12,
+    "DayOfWeek": "Thursday",
+    "DayOfYear": 316,
+    "Hour": 23,
+    "Millisecond": 816,
+    "Minute": 33,
+    "Month": 11,
+    "Offset": {
+      "Ticks": 0,
+      "Days": 0,
+      "Hours": 0,
+      "Milliseconds": 0,
+      "Microseconds": 0,
+      "Nanoseconds": 0,
+      "Minutes": 0,
+      "Seconds": 0,
+      "TotalDays": 0.0,
+      "TotalHours": 0.0,
+      "TotalMilliseconds": 0.0,
+      "TotalMicroseconds": 0.0,
+      "TotalNanoseconds": 0.0,
+      "TotalMinutes": 0.0,
+      "TotalSeconds": 0.0
+    },
+    "Second": 6,
+    "Ticks": 639301231868169181,
+    "UtcTicks": 639301231868169181,
+    "TimeOfDay": {
+      "Ticks": 847868169181,
+      "Days": 0,
+      "Hours": 23,
+      "Milliseconds": 816,
+      "Microseconds": 918,
+      "Nanoseconds": 100,
+      "Minutes": 33,
+      "Seconds": 6,
+      "TotalDays": 0.9813288995150463,
+      "TotalHours": 23.55189358836111,
+      "TotalMilliseconds": 84786816.9181,
+      "TotalMicroseconds": 84786816918.1,
+      "TotalNanoseconds": 84786816918100.0,
+      "TotalMinutes": 1413.1136153016666,
+      "TotalSeconds": 84786.8169181
+    },
+    "Year": 2026
+  },
+  "switch": "KVP-SPEED8",
+  "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+  "guests": [
+    {
+      "vm": "KVP-SPEED8-CLIENT-20261110",
+      "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "state": "Running",
+      "guest": {
+        "adapters": [
+          {
+            "Name": "Ethernet (débogueur du noyau)",
+            "InterfaceIndex": 14,
+            "InterfaceGuid": "{D383E7F8-55AC-4430-83AC-0024DBD05FC3}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Ethernet 2",
+            "InterfaceIndex": 11,
+            "InterfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+            "Status": "Up",
+            "MacAddress": "00-15-5D-77-AA-10"
+          },
+          {
+            "Name": "Teredo Tunneling Pseudo-Interface",
+            "InterfaceIndex": 9,
+            "InterfaceGuid": "{93123211-9629-4E04-82F0-EA2E4F221468}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Kermaria Speed8 L3",
+            "InterfaceIndex": 20,
+            "InterfaceGuid": "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Microsoft IP-HTTPS Platform Interface",
+            "InterfaceIndex": 4,
+            "InterfaceGuid": "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "6to4 Adapter",
+            "InterfaceIndex": 2,
+            "InterfaceGuid": "{07374750-E68B-490E-9330-9FD785CD71B6}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          }
+        ],
+        "labFiles": [
+          {
+            "Name": "bootstrap-error.txt",
+            "Length": 18
+          },
+          {
+            "Name": "bootstrap.ps1",
+            "Length": 4896
+          },
+          {
+            "Name": "keygen-proof.json",
+            "Length": 3359
+          },
+          {
+            "Name": "native-error.txt",
+            "Length": 0
+          },
+          {
+            "Name": "native-exit.json",
+            "Length": 178
+          },
+          {
+            "Name": "native-output.txt",
+            "Length": 18762
+          },
+          {
+            "Name": "native-results.json",
+            "Length": 907
+          },
+          {
+            "Name": "prepare-guest-error.txt",
+            "Length": 2106
+          },
+          {
+            "Name": "ready.json",
+            "Length": 181
+          },
+          {
+            "Name": "run-win-gw-ike.ps1",
+            "Length": 252
+          },
+          {
+            "Name": "run-win-gw-l2tp.ps1",
+            "Length": 255
+          },
+          {
+            "Name": "run-win-gw-wg.ps1",
+            "Length": 249
+          },
+          {
+            "Name": "win-gw-ike-error-attempt01.txt",
+            "Length": 3590
+          },
+          {
+            "Name": "win-gw-ike-error-attempt02.txt",
+            "Length": 1628
+          },
+          {
+            "Name": "win-gw-ike-error.txt",
+            "Length": 0
+          },
+          {
+            "Name": "win-gw-ike-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-ike-output.txt",
+            "Length": 1846
+          },
+          {
+            "Name": "win-gw-ike-preregression-error.txt",
+            "Length": 5424
+          },
+          {
+            "Name": "win-gw-ike-preregression-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-ike-preregression-output.txt",
+            "Length": 1600
+          },
+          {
+            "Name": "win-gw-l2tp-attempt01-error.txt",
+            "Length": 5426
+          },
+          {
+            "Name": "win-gw-l2tp-attempt01-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-l2tp-attempt01-output.txt",
+            "Length": 1634
+          },
+          {
+            "Name": "win-gw-l2tp-attempt02-error.txt",
+            "Length": 5426
+          },
+          {
+            "Name": "win-gw-l2tp-attempt02-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-l2tp-attempt02-output.txt",
+            "Length": 1632
+          },
+          {
+            "Name": "win-gw-l2tp-error.txt",
+            "Length": 0
+          },
+          {
+            "Name": "win-gw-l2tp-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-l2tp-output.txt",
+            "Length": 1886
+          },
+          {
+            "Name": "win-gw-l2tp-pre-static-error.txt",
+            "Length": 3896
+          },
+          {
+            "Name": "win-gw-l2tp-pre-static-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-l2tp-pre-static-output.txt",
+            "Length": 1634
+          },
+          {
+            "Name": "win-gw-l2tp-preregression-error.txt",
+            "Length": 5426
+          },
+          {
+            "Name": "win-gw-l2tp-preregression-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-l2tp-preregression-output.txt",
+            "Length": 2736
+          },
+          {
+            "Name": "win-gw-wg-error.txt",
+            "Length": 0
+          },
+          {
+            "Name": "win-gw-wg-exit.txt",
+            "Length": 1
+          },
+          {
+            "Name": "win-gw-wg-output.txt",
+            "Length": 1880
+          }
+        ],
+        "runningTasks": [],
+        "certificates": [
+          {
+            "Subject": "CN=KVP-NATIVE-LAB",
+            "NotBefore": "2026-11-10T14:23:58+01:00",
+            "NotAfter": "2026-11-11T14:23:58+01:00",
+            "Thumbprint": "F99A74075FEA373DDFEED647BE62E43E473C23C4",
+            "HasPrivateKey": true
+          },
+          {
+            "Subject": "CN=KVP-SPEED8-CLI.lab.home.bzh",
+            "NotBefore": "2026-11-11T18:43:28+01:00",
+            "NotAfter": "2026-11-18T18:43:28+01:00",
+            "Thumbprint": "BDCB13A7CDC7E52A1CB8144F4AEECFAE6DDF7B61",
+            "HasPrivateKey": true
+          },
+          {
+            "Subject": "CN=KVP-NATIVE-LAB",
+            "NotBefore": "2026-11-10T18:32:08+01:00",
+            "NotAfter": "2026-11-11T18:37:08+01:00",
+            "Thumbprint": "10C27B8A916827818343A4C241D5A9197CD7C66B",
+            "HasPrivateKey": true
+          }
+        ],
+        "addresses": [
+          {
+            "InterfaceIndex": 11,
+            "IPAddress": "198.18.90.2",
+            "PrefixLength": 30
+          },
+          {
+            "InterfaceIndex": 11,
+            "IPAddress": "198.18.10.2",
+            "PrefixLength": 24
+          },
+          {
+            "InterfaceIndex": 20,
+            "IPAddress": "169.254.138.7",
+            "PrefixLength": 16
+          },
+          {
+            "InterfaceIndex": 1,
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8
+          }
+        ],
+        "os": "Microsoft Windows Server 2025 Standard",
+        "computer": "KVP-SPEED8-CLI",
+        "protectedProfileFiles": [
+          {
+            "Name": "campaign-token",
+            "Length": 32
+          },
+          {
+            "Name": "invalid-grant.json",
+            "Length": 16
+          },
+          {
+            "Name": "native-grant-l2tp.json",
+            "Length": 735
+          },
+          {
+            "Name": "native-l2tp.lock",
+            "Length": 1
+          },
+          {
+            "Name": "native-ppp.key",
+            "Length": 358
+          },
+          {
+            "Name": "native-profiles.json",
+            "Length": 2449
+          },
+          {
+            "Name": "native-state-l2tp.json",
+            "Length": 179
+          },
+          {
+            "Name": "native-trust.json",
+            "Length": 256
+          },
+          {
+            "Name": "native-wg.key",
+            "Length": 262
+          },
+          {
+            "Name": "pbk.json",
+            "Length": 1201
+          },
+          {
+            "Name": "profiles.json",
+            "Length": 857
+          },
+          {
+            "Name": "speed8-authorization.json",
+            "Length": 629
+          }
+        ],
+        "uuid": "AD8B4D49-9FC3-420A-885F-636D2980675C",
+        "routes": [
+          {
+            "InterfaceIndex": 20,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 20,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.90.3/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.90.2/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.90.0/30",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.10.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.10.2/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 11,
+            "DestinationPrefix": "198.18.10.0/24",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          }
+        ],
+        "services": [
+          {
+            "Name": "KermariaVpnPolicy",
+            "Status": {
+              "value": 4,
+              "Value": "Running"
+            }
+          },
+          {
+            "Name": "KermariaVpnTunnel",
+            "Status": {
+              "value": 4,
+              "Value": "Running"
+            }
+          },
+          {
+            "Name": "RasMan",
+            "Status": {
+              "value": 1,
+              "Value": "Stopped"
+            }
+          },
+          {
+            "Name": "RemoteAccess",
+            "Status": {
+              "value": 1,
+              "Value": "Stopped"
+            }
+          }
+        ],
+        "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+        "RunspaceId": "26fd5b5d-2dfb-44ce-8bf4-3bbfdb6b0725",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "vm": "KVP-NATIVE-WIN-GW-20261110",
+      "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "state": "Running",
+      "guest": {
+        "adapters": [
+          {
+            "Name": "Connexion au réseau local* 7",
+            "InterfaceIndex": 17,
+            "InterfaceGuid": "{F3140CDC-81A4-49E4-8824-2A66F966B027}",
+            "Status": "Up",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 8",
+            "InterfaceIndex": 16,
+            "InterfaceGuid": "{E99C2F27-37F2-46EF-9DAA-804C1CA5D0C8}",
+            "Status": "Up",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Ethernet 3",
+            "InterfaceIndex": 15,
+            "InterfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+            "Status": "Up",
+            "MacAddress": "00-15-5D-00-D4-69"
+          },
+          {
+            "Name": "Ethernet (débogueur du noyau)",
+            "InterfaceIndex": 14,
+            "InterfaceGuid": "{D383E7F8-55AC-4430-83AC-0024DBD05FC3}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 2",
+            "InterfaceIndex": 13,
+            "InterfaceGuid": "{BAC83A91-0B48-4778-BA20-6BB5DB4D7411}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 3",
+            "InterfaceIndex": 12,
+            "InterfaceGuid": "{B905D45D-47D5-4F35-BF3B-A99384DC756F}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Teredo Tunneling Pseudo-Interface",
+            "InterfaceIndex": 9,
+            "InterfaceGuid": "{93123211-9629-4E04-82F0-EA2E4F221468}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 9",
+            "InterfaceIndex": 8,
+            "InterfaceGuid": "{79D97925-1B49-466A-B114-E3519C566492}",
+            "Status": "Up",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 1",
+            "InterfaceIndex": 7,
+            "InterfaceGuid": "{6CF9D95C-692F-4CA9-9CAE-55C8236F2203}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 6",
+            "InterfaceIndex": 6,
+            "InterfaceGuid": "{5E351B7D-E42D-4EC4-94E5-92C7A25315DF}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Microsoft IP-HTTPS Platform Interface",
+            "InterfaceIndex": 4,
+            "InterfaceGuid": "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          },
+          {
+            "Name": "Connexion au réseau local* 4",
+            "InterfaceIndex": 3,
+            "InterfaceGuid": "{0DD4BC44-A2DE-42AF-BB42-7309809A13B2}",
+            "Status": "Disconnected",
+            "MacAddress": ""
+          },
+          {
+            "Name": "6to4 Adapter",
+            "InterfaceIndex": 2,
+            "InterfaceGuid": "{07374750-E68B-490E-9330-9FD785CD71B6}",
+            "Status": "Not Present",
+            "MacAddress": ""
+          }
+        ],
+        "labFiles": [
+          {
+            "Name": "bootstrap.ps1",
+            "Length": 4896
+          },
+          {
+            "Name": "native-error.txt",
+            "Length": 0
+          },
+          {
+            "Name": "native-exit.json",
+            "Length": 178
+          },
+          {
+            "Name": "native-output.txt",
+            "Length": 18762
+          },
+          {
+            "Name": "native-results.json",
+            "Length": 18669
+          },
+          {
+            "Name": "prepare-guest-error.txt",
+            "Length": 134
+          },
+          {
+            "Name": "ready.json",
+            "Length": 181
+          },
+          {
+            "Name": "wfp-proof.zip",
+            "Length": 37021655
+          }
+        ],
+        "runningTasks": [],
+        "certificates": [
+          {
+            "Subject": "CN=KVP-NATIVE-LAB",
+            "NotBefore": "2026-11-10T14:23:58+01:00",
+            "NotAfter": "2026-11-11T14:23:58+01:00",
+            "Thumbprint": "F99A74075FEA373DDFEED647BE62E43E473C23C4",
+            "HasPrivateKey": true
+          },
+          {
+            "Subject": "CN=vpn-gw.lab.invalid",
+            "NotBefore": "2026-11-10T18:32:08+01:00",
+            "NotAfter": "2026-11-11T18:37:08+01:00",
+            "Thumbprint": "3964B8D3C173A3337F1C367A78F7DC87EBE83283",
+            "HasPrivateKey": true
+          },
+          {
+            "Subject": "CN=KVP-NATIVE-LAB",
+            "NotBefore": "2026-11-10T18:32:08+01:00",
+            "NotAfter": "2026-11-11T18:37:08+01:00",
+            "Thumbprint": "10C27B8A916827818343A4C241D5A9197CD7C66B",
+            "HasPrivateKey": true
+          }
+        ],
+        "addresses": [
+          {
+            "InterfaceIndex": 15,
+            "IPAddress": "198.18.90.1",
+            "PrefixLength": 30
+          },
+          {
+            "InterfaceIndex": 1,
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8
+          },
+          {
+            "InterfaceIndex": 27,
+            "IPAddress": "10.254.85.1",
+            "PrefixLength": 32
+          }
+        ],
+        "os": "Microsoft Windows Server 2025 Standard",
+        "computer": "KVP-WIN-GW",
+        "protectedProfileFiles": [
+          {
+            "Name": "campaign-token",
+            "Length": 32
+          },
+          {
+            "Name": "invalid-grant.json",
+            "Length": 16
+          },
+          {
+            "Name": "native-grant-ikev2.json",
+            "Length": 746
+          },
+          {
+            "Name": "native-grant-l2tp.json",
+            "Length": 730
+          },
+          {
+            "Name": "native-grant-wireguard.json",
+            "Length": 743
+          },
+          {
+            "Name": "native-ikev2.lock",
+            "Length": 1
+          },
+          {
+            "Name": "native-l2tp.lock",
+            "Length": 1
+          },
+          {
+            "Name": "native-ppp.key",
+            "Length": 358
+          },
+          {
+            "Name": "native-profiles.json",
+            "Length": 2449
+          },
+          {
+            "Name": "native-state-ikev2.json",
+            "Length": 180
+          },
+          {
+            "Name": "native-state-l2tp.json",
+            "Length": 179
+          },
+          {
+            "Name": "native-state-wireguard.json",
+            "Length": 184
+          },
+          {
+            "Name": "native-trust.json",
+            "Length": 261
+          },
+          {
+            "Name": "native-wg.key",
+            "Length": 262
+          },
+          {
+            "Name": "native-wireguard.lock",
+            "Length": 1
+          },
+          {
+            "Name": "pbk.json",
+            "Length": 1201
+          }
+        ],
+        "uuid": "2D11909A-9584-46B7-9903-40EC3DC5BB72",
+        "routes": [
+          {
+            "InterfaceIndex": 27,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 15,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 27,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 15,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 15,
+            "DestinationPrefix": "198.18.90.3/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 15,
+            "DestinationPrefix": "198.18.90.1/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 15,
+            "DestinationPrefix": "198.18.90.0/30",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 1,
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "InterfaceIndex": 27,
+            "DestinationPrefix": "10.254.85.1/32",
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          }
+        ],
+        "services": [
+          {
+            "Name": "RasMan",
+            "Status": {
+              "value": 1,
+              "Value": "Stopped"
+            }
+          },
+          {
+            "Name": "RemoteAccess",
+            "Status": {
+              "value": 4,
+              "Value": "Running"
+            }
+          }
+        ],
+        "PSComputerName": "KVP-NATIVE-WIN-GW-20261110",
+        "RunspaceId": "70a16597-c4d8-4f1b-9fc9-3376b1d32beb",
+        "PSShowComputerName": true
+      }
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4ae68518-e508-4fb9-b4c9-24145969b50a",
+  "PSShowComputerName": true
+}

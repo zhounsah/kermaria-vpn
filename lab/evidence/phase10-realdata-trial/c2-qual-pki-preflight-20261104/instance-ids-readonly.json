@@ -1,0 +1,34 @@
+[
+  {
+    "Utc": "2026-11-04T14:06:55.9423602Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "PnPInstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+    "HardwareIds": [
+      "ROOT\\KERMARIAVPNLAB"
+    ],
+    "PnPStatus": "OK",
+    "Mac": "C6-6D-DD-FE-5A-FB",
+    "IfIndex": 18,
+    "InstanceIdHex": "5602102EBEBEE0BF45A6B48C481CCEEA",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "ba539f66-0b97-4645-a000-76d71dba5c1f"
+  },
+  {
+    "Utc": "2026-11-04T14:07:02.7883353Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "PnPInstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "HardwareIds": [
+      "ROOT\\KERMARIAVPNLAB"
+    ],
+    "PnPStatus": "OK",
+    "Mac": "BA-E8-34-21-9C-57",
+    "IfIndex": 10,
+    "InstanceIdHex": "5C2C53D45D95464DE1D8BABEDDF432E9",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "ba539f66-0b97-4645-a000-76d71dba5c1f"
+  }
+]

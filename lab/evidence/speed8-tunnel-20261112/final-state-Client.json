@@ -1,0 +1,172 @@
+{
+  "at": "2026-11-12T18:07:40.2754885+00:00",
+  "computer": "KVP-SPEED8-CLI",
+  "services": [
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "ProcessId": 4340,
+      "PathName": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-qualified-35542820\\Kermaria.Agent.exe --service-tunnel"
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "ProcessId": 6784,
+      "PathName": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-qualified-35542820\\Kermaria.ServiceHost.exe --role policy"
+    }
+  ],
+  "ips": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "198.18.90.2",
+      "PrefixLength": 30
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "198.18.10.2",
+      "PrefixLength": 24
+    },
+    {
+      "InterfaceAlias": "Kermaria Speed8 L3",
+      "IPAddress": "10.254.88.2",
+      "PrefixLength": 30
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 20
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 20
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "198.18.90.3/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "198.18.90.2/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "198.18.90.0/30",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "198.18.10.2/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11
+    },
+    {
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "10.254.88.3/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 20
+    },
+    {
+      "DestinationPrefix": "10.254.88.2/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 20
+    },
+    {
+      "DestinationPrefix": "10.254.88.0/30",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 20
+    }
+  ],
+  "dns": [
+    {
+      "InterfaceAlias": "Kermaria Speed8 L3",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "ServerAddresses": []
+    }
+  ],
+  "mtu": [
+    {
+      "InterfaceAlias": "Kermaria Speed8 L3",
+      "NlMtu": 1500
+    }
+  ],
+  "hashes": [
+    {
+      "Path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-qualified-35542820\\Kermaria.Agent.dll",
+      "Hash": "6982B622D82040C06BDA45D85A5643BAA4CBFA2414E3B1C1E93E88971E0D3DCD"
+    }
+  ],
+  "peerLog": {},
+  "crlSync": {
+    "stampUtc": "2026-11-12T18:06:47.3358556+00:00",
+    "guest": "KVP-SPEED8-CLI",
+    "state": "ok",
+    "reason": "CRL_BASE_AND_DELTA_IMPORTED_CHAIN_ONLINE",
+    "baseSha256": "27EBEFD522701A16CB31BFA91D4A0EC503400B85FCE44CDF030A3A4D2B5726C1",
+    "deltaSha256": "78603270571F4DE816A3A8F18B5EF5455C6AA905DABA3D4CAA78BCE184DFB0F7",
+    "sourceAgeMinutes": 21.66,
+    "chainOnline": true
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "bdeeba75-6889-4b99-aa1a-8453f8b27221"
+}

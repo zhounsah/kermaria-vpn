@@ -1,0 +1,24 @@
+{
+  "Utc": "2026-11-04T18:44:33.7723829Z",
+  "Guest": "KVP-P10D-C2",
+  "ExeHash": "1B30FBF6E9B7BE20736ECF2972CD33563D5F7348B804299B02F0B98EF09102FD",
+  "RootSddl": "O:BAG:S-1-5-21-67227021-2980848525-1770505443-513D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;S-1-5-21-67227021-2980848525-1770505443-1000)(A;OICI;0x1200a9;;;S-1-5-21-67227021-2980848525-1770505443-1001)",
+  "ExeSddl": "O:BAG:S-1-5-21-67227021-2980848525-1770505443-513D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;S-1-5-21-67227021-2980848525-1770505443-1000)(A;ID;0x1200a9;;;S-1-5-21-67227021-2980848525-1770505443-1001)",
+  "TaskName": "KVP-MVP-WPF-C2-20261104",
+  "TaskState": "Running",
+  "TaskUser": "KvpC2Admin",
+  "TaskLogonType": "Interactive",
+  "TaskAction": "C:\\LAB_ONLY\\KVP-WPF-mvp-20261104-1709\\package\\Kermaria.Client.exe",
+  "TaskTriggerCount": 1,
+  "WpfProcess": [
+    {
+      "ProcessId": 3908,
+      "SessionId": 1,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-WPF-mvp-20261104-1709\\package\\Kermaria.Client.exe"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "2ade76d5-ba26-4761-b05b-38893845166a",
+  "TriggerCount": 0
+}

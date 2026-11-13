@@ -1,0 +1,226 @@
+{
+  "Utc": "2026-11-04T11:06:50.3461173Z",
+  "VMs": [
+    {
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": "Running",
+      "Adapters": [
+        {
+          "Name": "Carte réseau",
+          "MacAddress": "00155D00D44A",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST"
+        },
+        {
+          "Name": "KVP-Control-B",
+          "MacAddress": "00155D00D44B",
+          "SwitchName": "vSwitch-KVP-P10-B"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": "Running",
+      "Adapters": [
+        {
+          "Name": "Network Adapter",
+          "MacAddress": "00155D00D44C",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01"
+        },
+        {
+          "Name": "KVP-P10D-QUIC-A",
+          "MacAddress": "00155D00D44D",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "State": "Off",
+      "Adapters": [
+        {
+          "Name": "KVP-C2-Transport",
+          "MacAddress": "00155D00D44E",
+          "SwitchName": "vSwitch-KVP-P10-B"
+        }
+      ]
+    }
+  ],
+  "Switches": [
+    {
+      "Name": "vSwitch-KVP-P10-NDIS-TEST",
+      "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "SwitchType": "Private"
+    },
+    {
+      "Name": "vSwitch-KVP-P10-B",
+      "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+      "SwitchType": "Private"
+    }
+  ],
+  "Relay": {
+    "Utc": "2026-11-04T11:06:48.8075707Z",
+    "Addresses": [
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "IPAddress": "198.18.20.1",
+        "PrefixLength": 24
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "IPAddress": "198.18.10.1",
+        "PrefixLength": 24
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "IPAddress": "127.0.0.1",
+        "PrefixLength": 8
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      }
+    ],
+    "Forwarding": [
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "AddressFamily": "IPv6",
+        "Forwarding": "Disabled"
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "AddressFamily": "IPv6",
+        "Forwarding": "Disabled"
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "AddressFamily": "IPv6",
+        "Forwarding": "Disabled"
+      },
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "AddressFamily": "IPv4",
+        "Forwarding": "Disabled"
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "AddressFamily": "IPv4",
+        "Forwarding": "Disabled"
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "AddressFamily": "IPv4",
+        "Forwarding": "Disabled"
+      }
+    ],
+    "Processes": [],
+    "Udp4433": [],
+    "Tcp18080": [],
+    "Artifacts": [
+      {
+        "Path": "C:\\LAB_ONLY\\KVP-P10D-REPRISE-20261104-0640\\bin\\kvp-crl-host-lab.exe",
+        "SHA256": "FCB535F86A23A49B836BE238ED9B383D1AF6A765CB5A2FE7D04AF6864847E4E7"
+      },
+      {
+        "Path": "C:\\LAB_ONLY\\KVP-P10D-REPRISE-20261104-0640\\bin\\kvp-server-lab.exe",
+        "SHA256": "57DB08309A9B89C970C4CC0F9DC699CA29B34051EF4AD0D059D1B7F112A0911B"
+      }
+    ],
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "26996cfe-1c9a-4b24-989c-d470100537b8",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "327e19f8-7a7b-404d-bdb9-5eeb30859d72",
+  "PSShowComputerName": true
+}

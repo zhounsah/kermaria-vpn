@@ -1,0 +1,17 @@
+{
+  "purpose": "LAB_ONLY provenance historique, aucune autorisation de signer ou installer",
+  "sourceCommit": "70b1710db041ce7cc23ac3cbcc5b97ef70d6fa1a",
+  "integrationBaseline": "71295a1ba42aee2538aa30b1704cea279cd7f400",
+  "archiveSha256": "92853A5226A1C128070EA47F52950B30BDC66345B1F2CA192E98A245D75C9051",
+  "packageGuest": "KVP-WDK-BUILD-LAB",
+  "packageGuestId": "e44d8b9f-0649-47e4-be63-065f9a761631",
+  "packagePath": "C:\\LAB_ONLY\\reprise-package-20261104",
+  "files": [
+    {"name":"KermariaVpnLabDataTrial.inf","length":1414,"sha256":"1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1"},
+    {"name":"KermariaVpnLabDataTrial.sys","length":73216,"sha256":"99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267"},
+    {"name":"kermariavpnlabdatatrial.cat","length":1285,"sha256":"BF64E94E198770FDC9FC4377F516669EDD53B56BCE38084680C3455751BF9FD4"}
+  ],
+  "signatureGate":"NO_GO_UNSIGNED_AND_PREVIOUS_TOOL_REFUSAL",
+  "rollbackGate":"NO_GO_RESTORE_NOT_PROVEN",
+  "stalenessRule":"Any driver tree change requires fresh build, Inf2Cat, signature and validation for the new exact source."
+}

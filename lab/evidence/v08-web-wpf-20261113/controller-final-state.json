@@ -1,0 +1,19 @@
+{
+  "utc": "2026-11-13T06:12:23.6350885+00:00",
+  "probeStopped": true,
+  "controlApi": {
+    "Name": "KermariaVpnControlApiLab",
+    "State": "Running",
+    "PathName": "\"C:\\Program Files\\KermariaVPN\\ControlApiLab\\Kermaria.ControlApi.exe\" --service-lab",
+    "ProcessId": 7856
+  },
+  "peer": [
+    {
+      "ProcessId": 4396,
+      "ExecutablePath": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-qualified-35542820\\Speed8Peer.exe"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "82a8aa08-93af-477c-824d-2568145ba1c1"
+}

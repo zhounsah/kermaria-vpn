@@ -1,0 +1,73 @@
+{
+  "HostTime": "2026-11-04T00:04:35.5705279+01:00",
+  "VmName": "KVP-P10-NDIS-QUAL-01",
+  "VmId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "VmState": "Running",
+  "Switch": "vSwitch-KVP-P10-NDIS-QUAL-01",
+  "SwitchType": "Private",
+  "Checkpoints": [
+    {
+      "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+      "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd"
+    },
+    {
+      "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+      "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9"
+    }
+  ],
+  "Guest": {
+    "Time": "2026-11-04T00:04:33.5660319+01:00",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "ServiceSidType": 1,
+      "ExitCode": 0,
+      "EnvironmentRestored": true
+    },
+    "Driver": {
+      "Name": "KermariaVpnLab",
+      "State": "Running",
+      "Path": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+      "Sha256": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E"
+    },
+    "Adapter": {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected",
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "NetLuid": 1689399699963904
+    },
+    "AgentExeSha256": "F56F4E17D66D7CCFE6A60DDAEC993B56869DA5DF56020749D0DB86B6022EAFE9",
+    "AgentDllSha256": "D8FF31FDEB6E220BCD8D064E0CFEC12942950D94DBC9FA0372CB7BE8C9764575",
+    "Events": [
+      {
+        "TimeCreated": "2026-11-04T00:02:17.0506282+01:00",
+        "RecordId": 250,
+        "Id": 0,
+        "ProviderName": "Application",
+        "EventValue": "{\"timestamp\":\"2026-11-03T23:02:17.050417+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_stop\",\"result\":\"stopped\"}"
+      },
+      {
+        "TimeCreated": "2026-11-04T00:02:17.0499954+01:00",
+        "RecordId": 249,
+        "Id": 0,
+        "ProviderName": "Application",
+        "EventValue": "{\"timestamp\":\"2026-11-03T23:02:17.0485429+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"kernel_ipc_probe\",\"result\":\"PASS luid=1689399699963904 generation=15554632081727492963 mac=C66DDDFE5AFB exclusive=True data=Denied\"}"
+      },
+      {
+        "TimeCreated": "2026-11-04T00:02:17.0157977+01:00",
+        "RecordId": 248,
+        "Id": 0,
+        "ProviderName": "Application",
+        "EventValue": "{\"timestamp\":\"2026-11-03T23:02:16.9414521+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_start\",\"result\":\"starting\"}"
+      }
+    ],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "d4f2c2fe-ad90-402d-bac0-0734aa1aa0c2",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "bdbe9778-7baf-4897-88d0-44bd5d2f5328",
+  "PSShowComputerName": true
+}

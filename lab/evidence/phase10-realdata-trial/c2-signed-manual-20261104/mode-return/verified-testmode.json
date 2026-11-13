@@ -1,0 +1,109 @@
+{
+  "Utc": "2026-11-04T12:44:41.9740477Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "VMState": "Running",
+  "Checkpoint": "c64ff38c-d29f-41be-8496-582400930922",
+  "SecureBoot": "Off",
+  "NIC": {
+    "Name": "KVP-C2-Transport",
+    "MacAddress": "00155D00D44E",
+    "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+  },
+  "SwitchType": "Private",
+  "Guest": {
+    "Utc": "2026-11-04T12:44:36.1669130Z",
+    "Computer": "KVP-P10D-C2",
+    "Boot": "2026-11-04T13:44:03.483108+01:00",
+    "SecureBoot": false,
+    "Bcd": "\r\nChargeur de démarrage Windows\r\n-----------------------------\r\nidentificateur          {current}\r\ndevice                  partition=C:\r\npath                    \\Windows\\system32\\winload.efi\r\ndescription             Windows 11\r\nlocale                  fr-FR\r\ninherit                 {bootloadersettings}\r\nrecoverysequence        {078fd20b-d831-11f1-8675-f40270e4ce15}\r\ndisplaymessageoverride  Recovery\r\nrecoveryenabled         Yes\r\ntestsigning             Yes\r\nisolatedcontext         Yes\r\nallowedinmemorysettings 0x15000075\r\nosdevice                partition=C:\r\nsystemroot              \\Windows\r\nresumeobject            {078fd209-d831-11f1-8675-f40270e4ce15}\r\nnx                      OptIn\r\nbootmenupolicy          Standard\r\n",
+    "BcdCode": 0,
+    "CiQueryStatus": 0,
+    "CiOptions": 2621959,
+    "CiReturnLength": 8,
+    "CiTestSignEnabled": true,
+    "BitLocker": "Off",
+    "MAC": "00-15-5D-00-D4-4E",
+    "IPv4": [
+      {
+        "IPAddress": "198.18.20.3",
+        "PrefixLength": 24
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "198.18.20.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 4
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      }
+    ],
+    "DNS": [],
+    "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+    "WitnessTwo": false,
+    "Services": [
+      {
+        "Name": "EventLog",
+        "State": "Running"
+      },
+      {
+        "Name": "RpcSs",
+        "State": "Running"
+      },
+      {
+        "Name": "Winmgmt",
+        "State": "Running"
+      }
+    ],
+    "KermariaPnP": [],
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "b34b0d2a-de0b-4695-b5cf-9b99642b7cdb",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ec86f4f7-bb0f-497f-9d8d-277646f16250",
+  "PSShowComputerName": true
+}

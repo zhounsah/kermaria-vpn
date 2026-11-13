@@ -1,0 +1,139 @@
+{
+  "Relay": {
+    "Utc": "2026-11-04T14:08:01.1312167Z",
+    "Procs": [
+      {
+        "ProcessId": 4364,
+        "ExecutablePath": "C:\\LAB_ONLY\\KVP-P10D-C2-20261104-1351\\bin\\kvp-crl-host-lab.exe"
+      },
+      {
+        "ProcessId": 5928,
+        "ExecutablePath": "C:\\LAB_ONLY\\KVP-P10D-C2-20261104-1351\\bin\\kvp-server-lab.exe"
+      }
+    ],
+    "UDP": [
+      {
+        "LocalAddress": "198.18.20.1",
+        "LocalPort": 4433,
+        "OwningProcess": 5928
+      },
+      {
+        "LocalAddress": "198.18.10.1",
+        "LocalPort": 4433,
+        "OwningProcess": 5928
+      }
+    ],
+    "TCP": [
+      {
+        "LocalAddress": "198.18.20.1",
+        "LocalPort": 18080,
+        "OwningProcess": 4364
+      },
+      {
+        "LocalAddress": "198.18.10.1",
+        "LocalPort": 18080,
+        "OwningProcess": 4364
+      }
+    ],
+    "Rules": [
+      {
+        "Name": "KVP-C2-CRL-A-1351",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        }
+      },
+      {
+        "Name": "KVP-C2-CRL-B-1351",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        }
+      },
+      {
+        "Name": "KVP-C2-QUIC-A-1351",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        }
+      },
+      {
+        "Name": "KVP-C2-QUIC-B-1351",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        }
+      }
+    ],
+    "ServerStdout": [
+      "LAB_ONLY READY 198.18.10.1:4433",
+      "LAB_ONLY LISTEN 198.18.20.1:4433"
+    ],
+    "ServerStderr": [
+      "{\"event\":\"client_crl_mode\",\"enforced\":true}"
+    ],
+    "CRLStdout": [
+      "{\"event\":\"ready\",\"listeners\":[\"198.18.10.1:18080\",\"198.18.20.1:18080\"],\"mode\":\"LAB_ONLY\",\"path\":\"/kvp-p10-6831530181792968fd2403be59e88a98.crl\",\"sha256\":\"3dc2c758b1393a2c15b90ea24d75fc746b1ce1a3094ff7ddd3ba5ee9f19d948e\"}"
+    ],
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "dbc40ac9-036e-4a57-8621-e32b4858c2a0",
+    "PSShowComputerName": true
+  },
+  "Clients": [
+    {
+      "Utc": "2026-11-04T14:08:03.0821713Z",
+      "Role": "QUAL",
+      "Url": "http://198.18.10.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl",
+      "Bytes": 511,
+      "SHA256": "3DC2C758B1393A2C15B90EA24D75FC746B1CE1A3094FF7DDD3BA5EE9F19D948E",
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "fc8eb4c7-9b01-42b8-930c-28b9e9158bea",
+      "PSShowComputerName": true
+    },
+    {
+      "Utc": "2026-11-04T14:08:07.4823207Z",
+      "Role": "C2",
+      "Url": "http://198.18.20.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl",
+      "Bytes": 511,
+      "SHA256": "3DC2C758B1393A2C15B90EA24D75FC746B1CE1A3094FF7DDD3BA5EE9F19D948E",
+      "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "RunspaceId": "fbfe323d-4cc8-4531-bfe8-d96731eaea26",
+      "PSShowComputerName": true
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "79d64cb8-3ff3-4f2c-95ee-30c90023349c",
+  "PSShowComputerName": true
+}

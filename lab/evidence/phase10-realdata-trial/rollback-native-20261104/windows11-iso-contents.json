@@ -1,0 +1,72 @@
+{
+  "Utc": "2026-11-04T08:23:55.6362975Z",
+  "IsoPath": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+  "Attached": true,
+  "Root": "J:\\",
+  "ImagePath": "J:\\sources\\install.wim",
+  "Images": [
+    {
+      "ImageIndex": 1,
+      "ImageName": "Windows 11 Éducation",
+      "ImageDescription": "Windows 11 Éducation",
+      "ImageSize": 26009135999
+    },
+    {
+      "ImageIndex": 2,
+      "ImageName": "Windows 11 Éducation N",
+      "ImageDescription": "Windows 11 Éducation N",
+      "ImageSize": 25262763353
+    },
+    {
+      "ImageIndex": 3,
+      "ImageName": "Windows 11 Entreprise",
+      "ImageDescription": "Windows 11 Entreprise",
+      "ImageSize": 26009262634
+    },
+    {
+      "ImageIndex": 4,
+      "ImageName": "Windows 11 Entreprise N",
+      "ImageDescription": "Windows 11 Entreprise N",
+      "ImageSize": 25262840700
+    },
+    {
+      "ImageIndex": 5,
+      "ImageName": "Windows 11 Professionnel",
+      "ImageDescription": "Windows 11 Professionnel",
+      "ImageSize": 26012555416
+    },
+    {
+      "ImageIndex": 6,
+      "ImageName": "Windows 11 Professionnel N",
+      "ImageDescription": "Windows 11 Professionnel N",
+      "ImageSize": 25283998896
+    },
+    {
+      "ImageIndex": 7,
+      "ImageName": "Windows 11 Professionnel Éducation",
+      "ImageDescription": "Windows 11 Professionnel Éducation",
+      "ImageSize": 26009186637
+    },
+    {
+      "ImageIndex": 8,
+      "ImageName": "Windows 11 Professionnel Éducation N",
+      "ImageDescription": "Windows 11 Professionnel Éducation N",
+      "ImageSize": 25262789122
+    },
+    {
+      "ImageIndex": 9,
+      "ImageName": "Windows 11 Professionnel pour les Stations de travail",
+      "ImageDescription": "Windows 11 Professionnel pour les Stations de travail",
+      "ImageSize": 26009237275
+    },
+    {
+      "ImageIndex": 10,
+      "ImageName": "Windows 11 Professionnel N pour les Stations de travail",
+      "ImageDescription": "Windows 11 Professionnel N pour les Stations de travail",
+      "ImageSize": 25262814891
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "976328fc-a404-4a3e-b838-839e78683017",
+  "PSShowComputerName": true
+}

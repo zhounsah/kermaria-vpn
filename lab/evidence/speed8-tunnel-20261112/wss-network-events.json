@@ -1,0 +1,86 @@
+{
+  "pid": 6004,
+  "events": [
+    {
+      "timestamp": "2026-11-12T17:32:32.5248781+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_established attempt=7 failures=0 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:32:32.4535301+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=7 failures=6 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:32:12.7884598+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=6 failures=6 reason=websocket_error delay_ms=19652"
+    },
+    {
+      "timestamp": "2026-11-12T17:32:12.7855604+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=6 failures=5 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:58.9459229+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=5 failures=5 reason=websocket_error delay_ms=13832"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:58.943167+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=5 failures=4 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:51.264616+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=4 failures=4 reason=websocket_error delay_ms=7670"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:51.2616906+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=4 failures=3 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:48.6767637+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=3 failures=3 reason=websocket_error delay_ms=2582"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:48.6738408+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=3 failures=2 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:47.234971+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=2 failures=2 reason=websocket_error delay_ms=1434"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:47.2294607+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=2 failures=1 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:31:46.6204099+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_disconnected attempt=1 failures=1 reason=websocket_error delay_ms=605"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7b7eab24-54d0-4743-b66c-64ac6234434f"
+}

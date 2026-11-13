@@ -1,0 +1,24 @@
+{
+  "mode": "LAB_ONLY",
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=4 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=4 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=4 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 4ms, Maximum = 4ms, Moyenne = 4ms"
+  ],
+  "pingExit": 0,
+  "probe": [
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T09:09:01.1371163+00:00\",\"event\":\"tcp_pass\",\"data\":{\"local\":\"10.254.88.2:53072\",\"remote\":\"10.254.88.1:18888\",\"bytesEachWay\":32768,\"elapsedMs\":45.654,\"sha256\":\"E7C6DE3DC8BEE47B31E40C45D0EDAFD1596BFDECBC5A34E16F1068560D2D9984\"}}",
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T09:09:02.0623951+00:00\",\"event\":\"udp_functional\",\"data\":{\"sent\":8,\"received\":8,\"lossPercent\":0,\"rttMs\":[7.6339,5.363,4.6053,4.0744,4.4942,5.2652,5.3869,5.0665]}}"
+  ],
+  "probeExit": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "5cfd9352-269d-468f-8d95-44e66f8dcd56"
+}

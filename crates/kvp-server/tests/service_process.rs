@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! LAB_ONLY : trois processus sur loopback, trames Ethernet simulées.
 use kvp_server::{Binding, Policy, Rule, VerifiedPolicy};
 use rcgen::{
@@ -19,7 +18,7 @@ use std::{
 
 struct Process {
     child: Child,
-    input: ChildStdin,
+    input: Option<ChildStdin>,
     output: Receiver<String>,
     errors: Receiver<String>,
 }
@@ -30,6 +29,8 @@ impl Process {
     fn spawn_with_env(exe: &str, args: &[String], variables: &[(&str, &str)]) -> Self {
         let mut child = Command::new(exe)
             .args(args)
+            .env_remove("KVPN_LAB_SHUTDOWN_STDIN")
+            .env_remove("KVPN_LAB_SERVER_KEY_STDIN")
             .envs(variables.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -52,7 +53,7 @@ impl Process {
         let errors = lines(child.stderr.take().unwrap());
         Self {
             child,
-            input,
+            input: Some(input),
             output,
             errors,
         }
@@ -74,8 +75,8 @@ impl Process {
         }
     }
     fn send(&mut self, command: &str) {
-        writeln!(self.input, "{command}").unwrap();
-        self.input.flush().unwrap();
+        writeln!(self.input.as_mut().unwrap(), "{command}").unwrap();
+        self.input.as_mut().unwrap().flush().unwrap();
     }
 }
 impl Drop for Process {
@@ -157,6 +158,7 @@ impl Fixture {
                     port_id: 1,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 1],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: b.clone(),
@@ -165,6 +167,7 @@ impl Fixture {
                     port_id: 2,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 2],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: c.clone(),
@@ -173,6 +176,7 @@ impl Fixture {
                     port_id: 3,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 3],
+                    max_unicast_frames_per_second: None,
                 },
             ],
             rules: vec![
@@ -191,6 +195,9 @@ impl Fixture {
             ],
         };
         write(dir.path(), "journal-key", &[7u8; 32]);
+        // Le magasin Windows exige un fichier préexistant.
+        write(dir.path(), "revisions.log", &[]);
+        write(dir.path(), "control.log", &[]);
         let json = serde_json::to_vec(&policy).unwrap();
         let sig = signing.sign(&json);
         let paths = vec![
@@ -327,6 +334,121 @@ impl Fixture {
 }
 
 #[test]
+#[cfg(unix)]
+fn interrupt_closes_live_server_and_releases_udp_socket() {
+    let fixture = Fixture::new();
+    let mut server = fixture.server();
+    let ready = server.line();
+    let address = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let client = fixture.client(address, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    assert_eq!(
+        unsafe { libc::kill(server.child.id() as i32, libc::SIGINT) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let status = loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "arrêt serveur expiré");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(status.success(), "arrêt serveur : {status}");
+    std::net::UdpSocket::bind(address).expect("socket UDP non libérée");
+}
+
+#[test]
+fn stdin_shutdown_is_opt_in_and_closes_listener() {
+    for (flag, command, expected_success) in [
+        (true, Some(1), true),
+        (true, Some(2), false),
+        (true, None, true),
+        (false, Some(1), true),
+    ] {
+        let fixture = Fixture::new();
+        let mut args = vec!["127.0.0.1:0".into()];
+        args.extend(fixture.paths[..6].iter().cloned());
+        let state = fixture
+            ._dir
+            .path()
+            .join("revisions.log")
+            .to_string_lossy()
+            .into_owned();
+        let key = fixture
+            ._dir
+            .path()
+            .join("journal-key")
+            .to_string_lossy()
+            .into_owned();
+        let mut env = vec![
+            ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
+            ("KVPN_LAB_POLICY_STATE", state.as_str()),
+            ("KVPN_LAB_POLICY_JOURNAL_KEY", key.as_str()),
+        ];
+        if flag {
+            env.push(("KVPN_LAB_SHUTDOWN_STDIN", "LAB_ONLY"));
+        }
+        let mut server = Process::spawn_with_env(env!("CARGO_BIN_EXE_kvp-server-lab"), &args, &env);
+        let ready = server.line();
+        let address = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+        if let Some(command) = command {
+            server
+                .input
+                .as_mut()
+                .unwrap()
+                .write_all(&[command])
+                .unwrap();
+            server.input.as_mut().unwrap().flush().unwrap();
+        } else {
+            drop(server.input.take());
+        }
+        if !flag {
+            thread::sleep(Duration::from_millis(250));
+            assert!(
+                server.child.try_wait().unwrap().is_none(),
+                "stdin ne doit pas arrêter le mode historique"
+            );
+            continue;
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = server.child.try_wait().unwrap() {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "arrêt stdin expiré");
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(
+            status.success(),
+            expected_success,
+            "statut inattendu : {status}"
+        );
+        std::net::UdpSocket::bind(address).expect("socket UDP non libérée");
+    }
+}
+
+#[test]
+fn stdin_shutdown_refuses_key_stdin_before_loading_files() {
+    let output = Command::new(env!("CARGO_BIN_EXE_kvp-server-lab"))
+        .args([
+            "127.0.0.1:0",
+            "missing-cert",
+            "-",
+            "missing-ca",
+            "missing-policy",
+            "missing-signature",
+            "missing-public",
+        ])
+        .env("KVPN_LAB_SHUTDOWN_STDIN", "LAB_ONLY")
+        .env("KVPN_LAB_SERVER_KEY_STDIN", "LAB_ONLY")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("incompatible avec la clé stdin"));
+}
+
+#[test]
 fn v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames() {
     use quinn::crypto::rustls::QuicClientConfig;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -447,6 +569,7 @@ fn signature_is_required_and_invalid_topologies_fail_closed() {
     let key = std::fs::read(&f.paths[5]).unwrap();
     let verify = |document: &[u8], signature: &[u8], key: &[u8]| {
         let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("state"), []).unwrap();
         let mut store =
             kvp_policy::RevisionStore::open(&tmp.path().join("state"), "org-a", key, &[7; 32])
                 .unwrap();
@@ -495,7 +618,7 @@ fn two_clients_exchange_and_reconnect_with_signed_server_bindings() {
     server.event("session_open");
     let mut c = f.client(addr, 10, "org-a");
     server.event("session_quota_or_duplicate");
-    let _ = writeln!(c.input, "RECV");
+    let _ = writeln!(c.input.as_mut().unwrap(), "RECV");
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if c.child.try_wait().unwrap().is_some() {
@@ -628,8 +751,6 @@ fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
         )
     };
     assert!(call(&body).contains("disconnected"));
-    let journal = std::fs::read_to_string(f._dir.path().join("control.log")).unwrap();
-    assert!(journal.contains(&format!("\"target\":\"1-{generation}\"")));
     client.send("RECV");
     let deadline = Instant::now() + Duration::from_secs(15);
     while client.child.try_wait().unwrap().is_none() {
@@ -653,6 +774,10 @@ fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
     drop(next);
     drop(client);
     drop(server);
+    // Le journal est exclusif sous Windows : inspecter après l'arrêt, puis
+    // vérifier que son résultat reste rejouable au redémarrage ci-dessous.
+    let journal = std::fs::read_to_string(f._dir.path().join("control.log")).unwrap();
+    assert!(journal.contains(&format!("\"target\":\"1-{generation}\"")));
     let restarted = f.server_with_control_status();
     assert!(restarted.line().starts_with("LAB_ONLY READY "));
     let status = restarted.line();
@@ -704,7 +829,7 @@ fn signed_acl_validation_preserves_revision_for_corrected_document() {
 }
 
 #[test]
-fn control_hub_collision_does_not_commit_policy_revision() {
+fn signed_hub_promotion_preserves_control_journal_on_restart() {
     let fixture = Fixture::new();
     let server = fixture.server_with_control_status();
     assert!(server.line().starts_with("LAB_ONLY READY "));
@@ -715,15 +840,9 @@ fn control_hub_collision_does_not_commit_policy_revision() {
     next.revision = 2;
     next.bindings[2].hub_id = "empty-hub".into();
     fixture.publish(&next);
-    server.event("policy_update_refused");
-    thread::sleep(Duration::from_millis(1100));
-    let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
-    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
-    next.bindings[2].hub_id = "lab".into();
-    fixture.publish(&next);
     server.event("policy_applied");
     let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
-    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
+    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[{\"id\":3"));
     drop(server);
     let restarted = fixture.server_with_control_status();
     assert!(restarted.line().starts_with("LAB_ONLY READY "));
@@ -731,7 +850,7 @@ fn control_hub_collision_does_not_commit_policy_revision() {
     let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
     assert!(
         status_request(address, "status-token-for-lab-only-1234567890", "org-a")
-            .contains("\"id\":\"empty-hub\",\"ports\":[]")
+            .contains("\"id\":\"empty-hub\",\"ports\":[{\"id\":3")
     );
 }
 
@@ -909,6 +1028,7 @@ fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
     let f = Fixture::new();
     let key = f.signing.public_key().as_ref();
     let path = f._dir.path().join("guard-test");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
     assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
     let check = |p: &Policy, store: &mut RevisionStore, org: &str, now: u64| {
@@ -979,6 +1099,7 @@ fn journal_authentication_rejects_tampering_wrong_key_and_middle_deletion() {
     let f = Fixture::new();
     let key = f.signing.public_key().as_ref();
     let path = f._dir.path().join("integrity-test");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
     let mut p = f.policy.clone();
     let now = p.issued_at + 1;
@@ -1018,6 +1139,7 @@ fn signer_rotation_preserves_revision_floor_and_revokes_retired_key() {
     let new = next_key.public_key().as_ref();
     let both = [old, new].concat();
     let path = f._dir.path().join("rotation");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", &both, &[7; 32]).unwrap();
     let mut p = f.policy.clone();
     let now = p.issued_at + 1;
@@ -1179,6 +1301,7 @@ fn routed_two_hubs_solicited_arp_and_ttl_error_in_real_service() {
     let rb = [2, 0, 0, 0, 1, 2];
     let ip = |v: [u8; 4]| Ipv4Addr::from(v);
     p.router = Some(RouterConfig {
+        client_networks: vec![],
         interfaces: vec![
             RouterInterface {
                 id: "a".into(),
@@ -1281,6 +1404,7 @@ fn invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected() {
     let mut p = f.policy.clone();
     p.revision = 2;
     p.router = Some(RouterConfig {
+        client_networks: vec![],
         interfaces: vec![RouterInterface {
             id: "bad".into(),
             hub_id: "lab".into(),

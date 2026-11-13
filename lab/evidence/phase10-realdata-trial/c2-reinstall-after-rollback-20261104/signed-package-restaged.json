@@ -1,0 +1,33 @@
+{
+  "Utc": "2026-11-04T13:45:37.5559305Z",
+  "Computer": "KVP-P10D-C2",
+  "Target": "C:\\LAB_ONLY\\C2-25H2-SIGNED-20261104",
+  "Files": [
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 73216,
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267"
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Length": 2954,
+      "SHA256": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1"
+    },
+    {
+      "Name": "C2-LAB-signing-public.cer",
+      "Length": 1072,
+      "SHA256": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384"
+    }
+  ],
+  "CertificateThumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "PublicOnly": true,
+  "DriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7cca9d4c-290a-4a47-b225-e068a18795b5"
+}

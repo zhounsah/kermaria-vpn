@@ -1,0 +1,675 @@
+{
+  "Target": "SERVER",
+  "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "Start": "2026-11-03T23:54:05.5115707+01:00",
+  "End": "2026-11-03T23:54:32.2158398+01:00",
+  "Code": 0,
+  "Result": {
+    "GuestComputerName": "WIN-A23GHFAEL9P",
+    "Timestamp": "2026-11-03T23:54:32.1366510+01:00",
+    "Sections": {
+      "BridgeBindings": {
+        "Data": [],
+        "Code": 0
+      },
+      "Adapters": {
+        "Data": [
+          {
+            "Name": "Ethernet (débogueur du noyau)",
+            "InterfaceDescription": "Microsoft Kernel Debug Network Adapter",
+            "InterfaceGuid": "{C9DADA06-D16F-4C71-8442-8CEC2F30BFB1}",
+            "ifIndex": 7,
+            "Status": "Not Present",
+            "MacAddress": "",
+            "LinkSpeed": "0 bps"
+          },
+          {
+            "Name": "Teredo Tunneling Pseudo-Interface",
+            "InterfaceDescription": "",
+            "InterfaceGuid": "{93123211-9629-4E04-82F0-EA2E4F221468}",
+            "ifIndex": 6,
+            "Status": "Not Present",
+            "MacAddress": "",
+            "LinkSpeed": "0 bps"
+          },
+          {
+            "Name": "Ethernet 2",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+            "InterfaceGuid": "{797F7DFB-AC30-4DC6-B736-1020D31DAD9F}",
+            "ifIndex": 5,
+            "Status": "Up",
+            "MacAddress": "00-15-5D-00-D4-4B",
+            "LinkSpeed": "10 Gbps"
+          },
+          {
+            "Name": "Microsoft IP-HTTPS Platform Interface",
+            "InterfaceDescription": "",
+            "InterfaceGuid": "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+            "ifIndex": 4,
+            "Status": "Not Present",
+            "MacAddress": "",
+            "LinkSpeed": "0 bps"
+          },
+          {
+            "Name": "Ethernet",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+            "InterfaceGuid": "{0F1237B8-B84D-40AF-B58F-A871DF00E2F4}",
+            "ifIndex": 3,
+            "Status": "Up",
+            "MacAddress": "00-15-5D-00-D4-4A",
+            "LinkSpeed": "10 Gbps"
+          },
+          {
+            "Name": "6to4 Adapter",
+            "InterfaceDescription": "",
+            "InterfaceGuid": "{07374750-E68B-490E-9330-9FD785CD71B6}",
+            "ifIndex": 2,
+            "Status": "Not Present",
+            "MacAddress": "",
+            "LinkSpeed": "0 bps"
+          }
+        ],
+        "Code": 0
+      },
+      "PnP": {
+        "Data": [],
+        "Code": 0
+      },
+      "Addresses": {
+        "Data": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "IPAddress": "fe80::3196:e2e7:e98:85a%5",
+            "PrefixLength": 64,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "IPAddress": "fe80::50bd:5fb3:d32f:2ffd%3",
+            "PrefixLength": 64,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "IPAddress": "::1",
+            "PrefixLength": 128,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "IPAddress": "198.18.20.1",
+            "PrefixLength": 24,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "IPAddress": "198.18.10.1",
+            "PrefixLength": 24,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8,
+            "AddressState": {
+              "value": 4,
+              "Value": "Preferred"
+            }
+          }
+        ],
+        "Code": 0
+      },
+      "Forwarding": {
+        "Data": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            },
+            "ConnectionState": {
+              "value": 1,
+              "Value": "Connected"
+            }
+          }
+        ],
+        "Code": 0
+      },
+      "DriverServices": {
+        "Data": [],
+        "Code": 0
+      },
+      "BridgeDevices": {
+        "Data": [],
+        "Code": 0
+      },
+      "NAT": {
+        "Data": [],
+        "Code": 0
+      },
+      "Routes": {
+        "Data": [
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.20.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.20.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.20.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.10.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.10.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "198.18.10.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          },
+          {
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "DestinationPrefix": "::1/128",
+            "NextHop": "::",
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256,
+            "PolicyStore": null,
+            "State": {
+              "value": 0,
+              "Value": "Alive"
+            }
+          }
+        ],
+        "Code": 0
+      },
+      "Services": {
+        "Data": [
+          {
+            "Name": "RemoteAccess",
+            "State": "Stopped",
+            "StartMode": "Disabled",
+            "PathName": "C:\\WINDOWS\\System32\\svchost.exe -k netsvcs"
+          },
+          {
+            "Name": "SharedAccess",
+            "State": "Stopped",
+            "StartMode": "Manual",
+            "PathName": "C:\\WINDOWS\\System32\\svchost.exe -k netsvcs -p"
+          }
+        ],
+        "Code": 0
+      }
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "7bd7c5d0-d0de-4acf-8563-21d574804643"
+  }
+}

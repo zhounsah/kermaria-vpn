@@ -1,0 +1,13 @@
+{
+  "schema": "kermaria-managed-enrollment-v1",
+  "mode": "LAB_ONLY",
+  "scope": {
+    "organizationId": "org-lab",
+    "machineId": "KVP-SPEED8-CLI",
+    "enrollmentId": "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+  },
+  "endpoint": "wss://198.18.10.1:5089/machine/v1/managed-adapters/channel",
+  "serverCertificateSha256": "0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b",
+  "clientCertificateSha256": "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0",
+  "expiresAt": "2026-11-14T00:11:39.1115768+00:00"
+}

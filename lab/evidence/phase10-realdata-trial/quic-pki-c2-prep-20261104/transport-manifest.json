@@ -1,0 +1,18 @@
+{
+  "mode": "LAB_ONLY",
+  "status": "NOT_RUN",
+  "required_gates": ["two_signed_loaded_DATA_TRIAL_PnP_miniports", "C2_postinstall_restore_pass_and_controlled_reinstall", "two_real_distinct_PnP_MACs", "fresh_PKI_and_policy", "isolation_rechecked", "explicit_scope_for_relay_and_QUAL_mutations"],
+  "directions": ["QUAL_to_C2", "C2_to_QUAL"],
+  "stages": [
+    {"id":1,"name":"Windows_TX","proof":"capture of marked Ethernet frame at originating Windows miniport, timestamp and SHA256"},
+    {"id":2,"name":"TX_PULL","proof":"source agent tx_pull_local, matching frame hash, length and session"},
+    {"id":3,"name":"QUIC_write","proof":"source agent quic_write_local, matching hash and session; local completion only"},
+    {"id":4,"name":"relay","proof":"delivery_queued_local with matching hash, source/destination ports and session; local queue only"},
+    {"id":5,"name":"peer_QUIC_read","proof":"destination agent quic_read_local, matching hash and session"},
+    {"id":6,"name":"RX_PUSH","proof":"destination agent rx_push_local, matching hash; local completion only"},
+    {"id":7,"name":"NDIS_indication","proof":"independent NDIS ETW or other explicit trace establishing indication and correlation; if unavailable mark unproven"},
+    {"id":8,"name":"Windows_RX","proof":"destination Windows packet capture and reception or protocol reply matching marked frame and selected miniport"}
+  ],
+  "correlation": ["run_id", "UTC_clock_offsets", "source_and_destination_VM_ID", "miniport_instance_and_MAC", "payload_marker", "ethernet_length", "frame_sha256", "agent_sessions", "relay_ports", "process_exit_codes"],
+  "caveat": "TX_PULL, QUIC_write, relay queue and RX_PUSH are local observations and do not alone prove delivery; historical software peer is not a second miniport."
+}

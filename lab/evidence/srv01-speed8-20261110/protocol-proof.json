@@ -1,0 +1,27 @@
+{
+  "scope": "LAB_ONLY_SERVER_PROTOCOL_OBSERVATIONS",
+  "sampleCount": 801,
+  "positiveSamples": {
+    "ikev2Installed": 47,
+    "l2tpIpsecInstalled": 48,
+    "pppUpWithTraffic": 47,
+    "wireguardHandshakeAndTraffic": 166
+  },
+  "wireguardMaximumRxBytes": 9657526172,
+  "wireguardMaximumTxBytes": 17640560356,
+  "optionalPluginsNotInstalled": [
+    "af-alg",
+    "ccm",
+    "chapoly",
+    "cmac",
+    "ctr",
+    "curl",
+    "curve25519",
+    "gcrypt",
+    "ldap",
+    "ntru",
+    "pkcs11",
+    "rdrand",
+    "test-vectors"
+  ]
+}

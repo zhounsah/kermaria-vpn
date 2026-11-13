@@ -1,0 +1,269 @@
+{
+  "mode": "LAB_ONLY",
+  "criterion": "private_baseline_drift_and_sticky_cleanup",
+  "parentBaselineUnchanged": true,
+  "scenarios": [
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [
+        {
+          "phase": "stopping",
+          "reason": "requested"
+        },
+        {
+          "phase": "stopped",
+          "reason": "requested"
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "stopping",
+          "reason": "lease_expired"
+        },
+        {
+          "phase": "stopped",
+          "reason": "lease_expired"
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "stopping",
+          "reason": "authority_lost"
+        },
+        {
+          "phase": "stopped",
+          "reason": "authority_lost"
+        }
+      ],
+      "scenario": "lifecycle",
+      "testBinarySha256": "23c48e3638421220fd1584d9609e1ac58e2d09cc3bdfb6530c0dd49fa175648e",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": false,
+      "foreignRouteRetained": true,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [
+        {
+          "phase": "stopping",
+          "reason": "requested"
+        },
+        {
+          "phase": "stopped",
+          "reason": "requested"
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "stopping",
+          "reason": "lease_expired"
+        },
+        {
+          "phase": "stopped",
+          "reason": "lease_expired"
+        },
+        {
+          "phase": "held",
+          "reason": null
+        },
+        {
+          "phase": "stopping",
+          "reason": "backend_failed"
+        },
+        {
+          "phase": "quarantine",
+          "reason": "cleanup_unconfirmed"
+        }
+      ],
+      "scenario": "engine_drift",
+      "testBinarySha256": "23c48e3638421220fd1584d9609e1ac58e2d09cc3bdfb6530c0dd49fa175648e",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "route",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "rule",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "address",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "resolver",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "stop_only",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    },
+    {
+      "activation": "unavailable",
+      "childBaselineExpected": true,
+      "childBaselineUnchanged": true,
+      "foreignRouteRetained": null,
+      "mode": "LAB_ONLY",
+      "nativeTestPassed": true,
+      "openvpnSha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+      "runtimePhases": [],
+      "scenario": "namespace",
+      "testBinarySha256": "47eef9decb9c5e5372a1f8fe7b9e51a43cd60a732ec7c4a9a911a3a485e3caaa",
+      "testExitCode": 0,
+      "traffic": "not_exercised",
+      "tunnel": "not_exercised",
+      "namespaceExitCode": 0,
+      "parentBaselineUnchanged": true
+    }
+  ],
+  "activation": "unavailable",
+  "tunnel": "not_exercised",
+  "traffic": "not_exercised",
+  "passed": true
+}

@@ -1,0 +1,2 @@
+PASS TLS mTLS et admission KVP3 B certificat attendu, révocation Online, handshake_ms=119
+PASS CDP A inaccessible, seul CDP B consulté, admission KVP3 B

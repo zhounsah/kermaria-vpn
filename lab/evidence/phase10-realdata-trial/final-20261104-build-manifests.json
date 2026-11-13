@@ -1,0 +1,26 @@
+{
+  "Time": "2026-11-04T05:50:10.0135460+01:00",
+  "Branch": "lab/p10-realdata-trial-01",
+  "HEAD": "58db610ced629bfff7099169e984845f188a66f8",
+  "DriverAgentSourceChangesSince70b1710": [],
+  "Packages": [
+    {
+      "Source": "58ffeaf",
+      "Status": "LOCAL_PACKAGE_READY_NOT_DEPLOYED",
+      "DeclaredSHA256": "75232F149D5A9D820150660A3A04B062E1472AB7974EA1876A3B427FA727C1DD",
+      "ActualSHA256": "75232F149D5A9D820150660A3A04B062E1472AB7974EA1876A3B427FA727C1DD"
+    },
+    {
+      "Source": "40a394a63fc3e3e93cd2281616c9b11eb8aabe11",
+      "Status": "LOCAL_PACKAGE_READY_NOT_DEPLOYED",
+      "DeclaredSHA256": "299F48976BAFFE4E50DF19ED305840707D38F6BB0C2B724110637AA930F3EBFF",
+      "ActualSHA256": "299F48976BAFFE4E50DF19ED305840707D38F6BB0C2B724110637AA930F3EBFF"
+    }
+  ],
+  "Wdk": {
+    "ReleaseNativeCode": "0",
+    "BatchCode": null,
+    "Source": "70b1710",
+    "DebugNativeCode": "0"
+  }
+}

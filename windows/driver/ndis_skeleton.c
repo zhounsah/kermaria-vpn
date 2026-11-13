@@ -10,6 +10,12 @@
 #include "kvp_instance_registry_lab.h"
 #include "kvp_control_device_lab.h"
 #include "ndis_data_candidate_lab.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_link_owner_trial_lab.h"
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+#include "kvp_link_admission_lab.h"
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 #include "kvp_session_state_lab.h"
 #endif
@@ -37,7 +43,7 @@ static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
 static KMUTEX g_identity_mutex;
 /* Driver-owned registry: initialized before miniport registration and drained
- * by NDIS Halt callbacks before MiniportUnload. Control remains data-deny. */
+ * by NDIS Halt callbacks before MiniportUnload. Trial data requires an owner. */
 static KVP_INSTANCE_REGISTRY_LAB g_instances;
 static KVP_CONTROL_DEVICE_LAB g_control_device;
 KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID) { return &g_instances; }
@@ -55,11 +61,215 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     ULONG sends_active; /* candidate: admitted TX/RX plus Pause sentinel */
     BOOLEAN stopping;
     BOOLEAN removed;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_LINK_OWNER_TRIAL_LAB trial_link_owner;
+    BOOLEAN trial_link_initialized;
+    KVP_ADAPTER_WORK_REF_LAB trial_pause_ref;
+    NDIS_HANDLE trial_pause_workitem;
+    NDIS_HANDLE trial_pause_miniport;
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KVP_LINK_ADMISSION_LAB link_admission; /* readiness only: no Connected status */
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    BOOLEAN pause_pending; /* protected by send_lock; sends only, not RX */
+    BOOLEAN pause_pending; /* send_lock; completed after tracked TX/RX/link work */
 #endif
     KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_adapter_trial_lab.inc"
+#endif
+
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+VOID KvpDriverTrialLeasePoll(PVOID context)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    /* g_instances precedes miniport registration; adapter outlives the
+     * periodic DPC, including failed Initialize and concurrent withdrawal. */
+    KvpDataCandidatePollLeaseTrial(&g_instances,&adapter->instance_entry);
+}
+ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    ULONG64 number = 0;
+    /* Caller holds registry/session protection and an actual instance pin. */
+    if (!entry || !tuple || KeGetCurrentIrql() > DISPATCH_LEVEL ||
+        !(adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry != entry || !adapter->trial_link_initialized ||
+        !adapter->resources.initialized || !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        tuple->luid != entry->luid || tuple->instance_generation != entry->generation ||
+        tuple->availability_epoch != entry->candidate_epoch || tuple->claimant != entry->claimant ||
+        tuple->claim_generation != entry->candidate_claim_generation || !entry->candidate_session ||
+        tuple->session_token != entry->candidate_session || entry->candidate_owner != entry->candidate_session ||
+        tuple->file_token != ((KVP_SESSION_STATE_LAB *)entry->candidate_session)->lease.file)
+        return 0;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        number = KvpLinkOwnerTrialPrepare(&adapter->trial_link_owner,tuple);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return number;
+}
+BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    KVP_SESSION_STATE_LAB *state;
+    BOOLEAN accepted = FALSE;
+    /* Caller owns binding/registry/session/lease locks and the actual pin. */
+    if (!entry || !tuple || !deadline || KeGetCurrentIrql() > DISPATCH_LEVEL ||
+        !(adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter) || &adapter->instance_entry != entry ||
+        !adapter->trial_link_initialized || !adapter->resources.initialized ||
+        !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        !(state = (KVP_SESSION_STATE_LAB *)entry->candidate_session) || entry->candidate_owner != state ||
+        tuple->session_token != state || tuple->file_token != state->lease.file ||
+        tuple->luid != entry->luid || tuple->instance_generation != entry->generation ||
+        tuple->availability_epoch != entry->candidate_epoch || tuple->claimant != entry->claimant ||
+        tuple->claim_generation != entry->candidate_claim_generation) return FALSE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        accepted = KvpLinkOwnerTrialRenewPrepared(&adapter->trial_link_owner,tuple,number,ttl,
+            &state->lease.session.deadline,&state->lease.last_time,deadline);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return accepted;
+}
+ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    ULONG64 tx_deadline, ULONG64 rx_deadline)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    KVP_SESSION_STATE_LAB *state;
+    ULONG64 admitted=0;
+    /* Caller owns binding, registry, session, lease and the PnP pin. */
+    if (!entry || !tuple || !number || KeGetCurrentIrql()>DISPATCH_LEVEL ||
+        !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) || &adapter->instance_entry!=entry ||
+        !adapter->trial_link_initialized || !adapter->resources.initialized ||
+        !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        !(state=(KVP_SESSION_STATE_LAB *)entry->candidate_session) || entry->candidate_owner!=state ||
+        tuple->file_token!=state->lease.file || tuple->session_token!=state ||
+        tuple->luid!=entry->luid || tuple->instance_generation!=entry->generation ||
+        tuple->availability_epoch!=entry->candidate_epoch || tuple->claimant!=entry->claimant ||
+        tuple->claim_generation!=entry->candidate_claim_generation) return 0;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        admitted=KvpLinkOwnerTrialCommitPrepared(&adapter->trial_link_owner,tuple,number,
+            tx_deadline,rx_deadline);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return admitted;
+}
+VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;
+    /* Registry lock is held by caller across the exact session comparison.
+     * Publication and registry storage protect this adapter until return. */
+    if (adapter != NULL && &adapter->instance_entry == entry && adapter->trial_link_initialized)
+        KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
+}
+BOOLEAN KvpDriverTrialPumpHeartbeat(KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_FILE_BINDING_LAB *file, KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    BOOLEAN updated=FALSE;
+    if (!entry || !file || !state || !nonce ||
+        !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) || &adapter->instance_entry!=entry ||
+        !adapter->trial_link_initialized) return FALSE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        updated=KvpLinkOwnerTrialPumpHeartbeat(&adapter->trial_link_owner,file,state,
+            entry->generation,entry->candidate_epoch,nonce,direction,deadline);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return updated;
+}
+BOOLEAN KvpDriverTrialEffectAcquireLocked(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG kind, KVP_TRIAL_EFFECT_LAB *effect, BOOLEAN *terminal)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    BOOLEAN accepted=FALSE;
+    if(!terminal) return FALSE;
+    *terminal=(BOOLEAN)1;
+    if (!entry || !tuple || !effect || !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry!=entry || !adapter->trial_link_initialized ||
+        !adapter->resources.initialized || !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        tuple->luid!=entry->luid || tuple->instance_generation!=entry->generation ||
+        tuple->claimant!=entry->claimant || tuple->claim_generation!=entry->candidate_claim_generation ||
+        tuple->availability_epoch!=entry->candidate_epoch || tuple->session_token!=entry->candidate_session ||
+        entry->candidate_owner!=entry->candidate_session) return FALSE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    *terminal=(BOOLEAN)(adapter->stopping || adapter->removed);
+    if (!adapter->stopping && !adapter->removed &&
+        KvpLinkOwnerTrialReserveEffect(&adapter->trial_link_owner,tuple,number,kind,&effect->link)) {
+        effect->instance=entry; effect->resources=&adapter->resources; effect->miniport=adapter->miniport_handle;
+        effect->tuple=*tuple; effect->number=number; effect->release_owner=effect;
+        accepted=(BOOLEAN)1;
+    }
+    if(!accepted && !*terminal) {
+        NdisAcquireSpinLock(&adapter->trial_link_owner.lock);
+        *terminal=(BOOLEAN)(adapter->trial_link_owner.tuple_closed || adapter->trial_link_owner.stopped || adapter->trial_link_owner.removed);
+        NdisReleaseSpinLock(&adapter->trial_link_owner.lock);
+    }
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return accepted;
+}
+BOOLEAN KvpDriverTrialEffectCurrentLocked(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *current_tuple, KVP_TRIAL_EFFECT_LAB *effect, BOOLEAN *terminal)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    BOOLEAN current=FALSE;
+    if(!terminal) return FALSE;
+    *terminal=(BOOLEAN)1;
+    if (!entry || !current_tuple || !effect || effect->instance!=entry || !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry!=entry || !adapter->trial_link_initialized) return FALSE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    *terminal=(BOOLEAN)(adapter->stopping || adapter->removed);
+    if (!adapter->stopping && !adapter->removed)
+        /* The lease clock floor was freshly observed under lease.lock.
+         * Reusing the effect's older floor misses rollback between checks. */
+        current=KvpLinkOwnerTrialEffectCurrent(&adapter->trial_link_owner,current_tuple,effect->number,&effect->link);
+    if(!current && !*terminal) {
+        NdisAcquireSpinLock(&adapter->trial_link_owner.lock);
+        *terminal=(BOOLEAN)(adapter->trial_link_owner.tuple_closed || adapter->trial_link_owner.stopped || adapter->trial_link_owner.removed);
+        NdisReleaseSpinLock(&adapter->trial_link_owner.lock);
+    }
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return current;
+}
+NDIS_STATUS KvpDriverTrialEffectRelease(KVP_TRIAL_EFFECT_LAB *effect)
+{
+    KVP_INSTANCE_ENTRY_LAB *pin;
+    KVP_LINK_OWNER_TRIAL_LAB *owner;
+    NDIS_STATUS status;
+    if (!effect || KeGetCurrentIrql()>DISPATCH_LEVEL ||
+        InterlockedExchangePointer(&effect->release_owner,NULL)!=effect) return NDIS_STATUS_INVALID_DATA;
+    /* Only the single claim winner may touch adapter storage. A copy or a
+     * late duplicate cannot race a last pin release and dereference freed
+     * owner memory. Storage itself remains caller-owned through all calls. */
+    pin=effect->instance; owner=(KVP_LINK_OWNER_TRIAL_LAB *)effect->link.owner;
+    if (!pin || !owner) return NDIS_STATUS_INVALID_DATA; /* quarantine the pin on invariant failure */
+    status=KvpLinkOwnerTrialReleaseEffect(owner,&effect->link);
+    if (status!=NDIS_STATUS_SUCCESS) return status; /* retain storage/pin, fail closed */
+    NdisZeroMemory(&effect->tuple,sizeof(effect->tuple));
+    effect->instance=NULL; effect->resources=NULL; effect->miniport=NULL; effect->number=0;
+    KvpInstanceRelease(pin); /* last adapter access, no session/file dereference */
+    return status;
+}
+NDIS_STATUS KvpDriverTrialEffectDispose(KVP_TRIAL_EFFECT_LAB *effect)
+{
+    NDIS_STATUS status=KvpDriverTrialEffectRelease(effect);
+    if(status==NDIS_STATUS_SUCCESS) {
+        NdisZeroMemory(effect,sizeof(*effect)); ExFreePoolWithTag(effect,KVP_TRIAL_EFFECT_TAG);
+    }
+    return status;
+}
+BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    if (!entry || !(adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry != entry || !adapter->trial_link_initialized)
+        return FALSE;
+    return KvpLinkOwnerTrialRevocationDrained(&adapter->trial_link_owner);
+}
+#endif
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
@@ -93,7 +303,7 @@ BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
         RtlCompareMemory(adapter->current_mac, pinned->mac, 6) == 6) {
         NdisAcquireSpinLock(&adapter->send_lock);
         if (!adapter->stopping && !adapter->removed &&
-            adapter->sends_active < ~(ULONG)0 - 1) {
+            adapter->sends_active < ~(ULONG)0 - 2) {
             if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
             reference->owner_address = reference;
             reference->adapter = adapter;
@@ -183,7 +393,7 @@ BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
         RtlCompareMemory(adapter->current_mac,pin->mac,6) == 6) {
         NdisAcquireSpinLock(&adapter->send_lock);
         /* Leave space for the Pause sentinel; never wrap the work counter. */
-        if (!adapter->stopping && !adapter->removed && adapter->sends_active < ~(ULONG)0 - 1) {
+        if (!adapter->stopping && !adapter->removed && adapter->sends_active < ~(ULONG)0 - 2) {
             if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
             reference->instance=pin; reference->adapter=adapter;
             reference->resources=&adapter->resources; reference->miniport=adapter->miniport_handle;
@@ -239,6 +449,33 @@ VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
     NdisMPauseComplete(miniport);
     /* NDIS may have reentered Halt; no adapter/IRP access follows. */
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_IO_WORKITEM_FUNCTION KvpTrialLinkPauseWorker;
+_Use_decl_annotations_
+VOID KvpTrialLinkPauseWorker(PVOID context, NDIS_HANDLE workitem)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    NDIS_HANDLE miniport = adapter->trial_pause_miniport;
+    adapter->trial_pause_workitem = NULL;
+    adapter->trial_pause_miniport = NULL;
+    NdisFreeIoWorkItem(workitem);
+    NdisMPauseComplete(miniport);
+    /* NDIS may have freed adapter; no access follows. */
+}
+static VOID KvpTrialLinkPauseDrained(PVOID context)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    KVP_ADAPTER_PAUSE_TICKET_LAB ticket = {0};
+    if (KvpAdapterCandidateWorkFinish(&adapter->trial_pause_ref, &ticket) != NDIS_STATUS_SUCCESS)
+        return; /* preserve the outstanding pause on invariant failure */
+    if (ticket.miniport != NULL) {
+        NDIS_HANDLE workitem = adapter->trial_pause_workitem;
+        adapter->trial_pause_miniport = ticket.miniport;
+        /* No context access after queue: worker may run immediately. */
+        NdisQueueIoWorkItem(workitem, KvpTrialLinkPauseWorker, adapter);
+    }
+}
+#endif
 #endif
 
 static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
@@ -395,6 +632,9 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     adapter->miniport_handle = handle;
     KvpInstanceEntryInitialize(&adapter->instance_entry);
     NdisAllocateSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInitialize(&adapter->link_admission);
+#endif
     KeInitializeEvent(&adapter->sends_drained, NotificationEvent, TRUE);
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
     /* MiniportInitializeEx runs at PASSIVE_LEVEL. Never hold the spin lock
@@ -413,12 +653,33 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpSetAdapterAttributes(handle, adapter, adapter->current_mac);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (status == NDIS_STATUS_SUCCESS) {
+        status = KvpLinkOwnerTrialInitialize(&adapter->trial_link_owner, handle);
+        if (status == NDIS_STATUS_SUCCESS) {
+            adapter->trial_link_initialized = TRUE;
+            KvpLinkOwnerTrialSetLeaseObserver(&adapter->trial_link_owner,KvpDriverTrialLeasePoll,adapter);
+        }
+    }
+    if (status == NDIS_STATUS_SUCCESS) {
+        adapter->trial_pause_workitem = NdisAllocateIoWorkItem(handle);
+        if (!adapter->trial_pause_workitem) status = NDIS_STATUS_RESOURCES;
+    }
+#endif
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpInstancePublishWithIdentity(&g_instances, &adapter->instance_entry,
                                     parameters->NetLuid.Value, adapter,
                                     adapter->instance_id, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) return status;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (adapter->trial_pause_workitem) NdisFreeIoWorkItem(adapter->trial_pause_workitem);
+    if (adapter->trial_link_initialized) KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
+#endif
     KvpResourcesDestroy(&adapter->resources);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionRemove(&adapter->link_admission);
+    KvpLinkAdmissionDestroy(&adapter->link_admission);
+#endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     NdisFreeSpinLock(&adapter->send_lock);
@@ -431,6 +692,13 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Close link admission before any possibly blocking rundown in Halt. */
+    KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionRemove(&adapter->link_admission);
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     NdisAcquireSpinLock(&adapter->send_lock);
     adapter->stopping = TRUE;
@@ -445,9 +713,16 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 #endif
     /* Keep the LUID reserved until users have drained, before freeing adapter. */
     (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
+    if (adapter->trial_pause_workitem) NdisFreeIoWorkItem(adapter->trial_pause_workitem);
+#endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionDestroy(&adapter->link_admission);
+#endif
     NdisFreeSpinLock(&adapter->send_lock);
     ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
 }
@@ -475,7 +750,26 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         NdisAcquireSpinLock(&adapter->send_lock);
         adapter->stopping = TRUE;
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ++adapter->sends_active;
+        adapter->trial_pause_ref.owner_address = &adapter->trial_pause_ref;
+        adapter->trial_pause_ref.adapter = adapter;
+        adapter->trial_pause_ref.resources = &adapter->resources;
+        adapter->trial_pause_ref.miniport = adapter->miniport_handle;
+#endif
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        {
+            int link_pending = KvpLinkOwnerTrialBeginPause(&adapter->trial_link_owner,
+                KvpTrialLinkPauseDrained, adapter);
+            if (link_pending == 0) KvpTrialLinkPauseDrained(adapter);
+            /* A duplicate registration is an invariant failure: retain the
+             * reference and leave Pause pending rather than free live state. */
+        }
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+        KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
         KvpDataCandidateStopByInstance(&adapter->instance_entry);
         NdisAcquireSpinLock(&adapter->send_lock);
         if (--adapter->sends_active == 0) KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
@@ -487,6 +781,9 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         return NDIS_STATUS_SUCCESS;
     }
 #else
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
     KvpDrainSends(adapter);
     return NDIS_STATUS_SUCCESS;
 #endif
@@ -498,6 +795,12 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     NDIS_STATUS status = NDIS_STATUS_SUCCESS;
     UNREFERENCED_PARAMETER(parameters);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (!adapter->trial_pause_workitem) {
+        adapter->trial_pause_workitem = NdisAllocateIoWorkItem(adapter->miniport_handle);
+        if (!adapter->trial_pause_workitem) return NDIS_STATUS_RESOURCES;
+    }
+#endif
     NdisAcquireSpinLock(&adapter->send_lock);
     if (adapter->removed) status = NDIS_STATUS_FAILURE;
 #if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
@@ -517,6 +820,29 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
             if (status != NDIS_STATUS_SUCCESS)
                 KvpDataCandidateStopByInstance(&adapter->instance_entry);
         } else status = NDIS_STATUS_FAILURE;
+    }
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    /* Restart alone never proves QUIC: the new epoch has zero admission flags. */
+    if (status == NDIS_STATUS_SUCCESS &&
+        KvpLinkAdmissionResume(&adapter->link_admission) == 0) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->stopping = TRUE;
+        NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
+        status = NDIS_STATUS_FAILURE;
+    }
+#endif
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (status == NDIS_STATUS_SUCCESS && !KvpLinkOwnerTrialResume(&adapter->trial_link_owner)) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->stopping = TRUE;
+        NdisReleaseSpinLock(&adapter->send_lock);
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+        KvpLinkAdmissionInvalidate(&adapter->link_admission);
+        status = NDIS_STATUS_FAILURE;
     }
 #endif
     return status;
@@ -563,13 +889,16 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
     KVP_NDIS_QUEUE *purge_queue = NULL;
     KVP_SESSION_RESERVATION_LAB tx_reservation;
     KVP_ADAPTER_DATA_VIEW_LAB view;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *tx_effect=NULL;
+#endif
     NdisZeroMemory(&tx_reservation,sizeof(tx_reservation));
     NdisZeroMemory(&view,sizeof(view));
 #endif
     UNREFERENCED_PARAMETER(port);
     NdisAcquireSpinLock(&adapter->send_lock);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    if (!adapter->stopping && adapter->sends_active < ~(ULONG)0 - 1) {
+    if (!adapter->stopping && adapter->sends_active < ~(ULONG)0 - 2) {
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
         tracked = TRUE;
     } else if (!adapter->stopping) counter_full = TRUE;
@@ -593,8 +922,27 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
             /* Session acquisition is not the admission point: serialize the
              * final TX decision with the Pause transition after acquisition. */
             NdisAcquireSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            /* This is only a cheap adapter snapshot. The typed effect below
+             * requires the exact committed owner and live pump deadlines
+             * before a queue push can succeed. */
             tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
+#else
+            tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
+#endif
             NdisReleaseSpinLock(&adapter->send_lock);
+        }
+    }
+#endif
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if(tx_ready) {
+        tx_effect=(KVP_TRIAL_EFFECT_LAB *)ExAllocatePool2(POOL_FLAG_NON_PAGED,sizeof(*tx_effect),KVP_TRIAL_EFFECT_TAG);
+        if(!tx_effect) tx_ready=FALSE;
+        else {
+            NdisZeroMemory(tx_effect,sizeof(*tx_effect));
+            if(!KvpDataCandidateEffectAcquireTrial(tx_reservation.session,tx_reservation.instance,KVP_LINK_EFFECT_TX_TRIAL,tx_effect)) {
+                ExFreePoolWithTag(tx_effect,KVP_TRIAL_EFFECT_TAG); tx_effect=NULL; tx_ready=FALSE;
+            } else if(!KvpDataCandidateEffectCurrentTrial(tx_effect)) tx_ready=FALSE;
         }
     }
 #endif
@@ -608,9 +956,13 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
             NDIS_STATUS queue_status;
             /* All NB in one NBL are copied atomically; no NBL is retained.
              * SUCCESS reports local queue acceptance, not tunnel delivery.
-             * Resolving must stay denied until a live TX consumer and link
-             * lifecycle are verified; a stranded queue must not report send. */
+             * The trial typed effect requires a live owner and pump deadlines;
+             * a stranded queue must not report send. */
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            queue_status = KvpNdisQueuePushNblTrial(tx_effect->resources->tx,entry,&tx_effect->tuple,tx_effect->number);
+#else
             queue_status = KvpNdisQueuePushNbl(view.resources->tx,entry);
+#endif
             if (queue_status != NDIS_STATUS_SUCCESS && queue_status != NDIS_STATUS_PAUSED &&
                 queue_status != NDIS_STATUS_RESOURCES && queue_status != NDIS_STATUS_INVALID_LENGTH)
                 queue_status = NDIS_STATUS_FAILURE;
@@ -630,6 +982,11 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
      * reentrant CLEANUP/REVOKE cannot wait for this callback's own token. */
     if (tx_reserved) KvpDataCandidateTxRelease(&tx_reservation);
     NdisMSendNetBufferListsComplete(completion_handle, lists, complete_flags);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* The NBL chain belongs to NDIS now. No NBL access follows; the detached
+     * effect and pin stay live through SendComplete, without file/session. */
+    if(tx_effect && KvpDriverTrialEffectDispose(tx_effect)!=NDIS_STATUS_SUCCESS) return;
+#endif
     /* A send rejected after stopping was not counted and has no session ref;
      * NDIS can reenter Halt here, so do not touch its adapter after completion. */
     if (!tracked) return;
@@ -690,6 +1047,12 @@ VOID KvpDevicePnpEvent(NDIS_HANDLE context, PNET_DEVICE_PNP_EVENT event)
         adapter->removed = TRUE;
         adapter->stopping = TRUE;
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        KvpLinkOwnerTrialRemove(&adapter->trial_link_owner);
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+        KvpLinkAdmissionRemove(&adapter->link_admission);
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         KvpDataCandidateStopByInstance(&adapter->instance_entry);
 #endif
@@ -702,6 +1065,15 @@ VOID KvpShutdown(NDIS_HANDLE context, NDIS_SHUTDOWN_ACTION action)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     /* Bugcheck callbacks can run above DISPATCH_LEVEL with frozen CPUs. */
     if (action == NdisShutdownBugCheck) return;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Stop link admission before shutdown can race a timer indication. */
+    KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+    /* A stopped link alone must not leave the published lease usable. */
+    KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
     NdisAcquireSpinLock(&adapter->send_lock);
     adapter->stopping = TRUE;
     NdisReleaseSpinLock(&adapter->send_lock);

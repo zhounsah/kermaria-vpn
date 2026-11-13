@@ -1,0 +1,18 @@
+{
+  "utc": "2026-11-12T23:49:52.2417749+00:00",
+  "pid": 860,
+  "firewallRule": "KVP-V08-Speed8-Outage",
+  "icmp": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Délai d'attente de la demande dépassé.",
+    "Délai d'attente de la demande dépassé.",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 2, reçus = 0, perdus = 2 (perte 100%),"
+  ],
+  "icmpExit": 1,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "849f912a-6140-4181-9ea7-19378f945fb1"
+}

@@ -1,0 +1,15 @@
+{
+  "utc": "2026-11-12T23:46:17.7123141+00:00",
+  "addresses": [],
+  "routes": [],
+  "interface": {
+    "NlMtu": 65535,
+    "ConnectionState": {
+      "value": 0,
+      "Value": "Disconnected"
+    }
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "79a25a05-bb24-4a75-9299-b227229bfd90"
+}

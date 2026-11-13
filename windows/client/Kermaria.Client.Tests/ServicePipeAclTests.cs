@@ -2,24 +2,24 @@ using System.IO.Pipes;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Reflection;
 using Kermaria.Client;
 
 internal static class ServicePipeAclTests
 {
-    internal static async Task RunAsync()
+    internal static Task RunAsync()
     {
-        using var stop = new CancellationTokenSource();
-        var server = Agent.RunAsync(stop.Token, service: true);
-        try
+        // Remote test tokens need not carry INTERACTIVE SID and must not
+        // gain extra ACL rights. Inspect the production server handle directly.
+        var factory = typeof(Agent).GetMethod("CreateServicePipe", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new Exception("Production service pipe factory not found");
+        using var server = factory.Invoke(null, null) as NamedPipeServerStream
+            ?? throw new Exception("Production service pipe not created");
         {
             const PipeAccessRights rights = PipeAccessRights.ReadData | PipeAccessRights.WriteData |
                 PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes |
                 PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
-            await using var client = new NamedPipeClientStream(".", "KermariaVpnLabServiceReadOnlyV1",
-                rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification, HandleInheritability.None);
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            await client.ConnectAsync(deadline.Token);
-            var acl = client.GetAccessControl();
+            var acl = server.GetAccessControl();
             if (!acl.AreAccessRulesProtected) throw new Exception("Service pipe DACL unexpectedly inherits rules");
             var rules = acl.GetAccessRules(true, true, typeof(SecurityIdentifier))
                 .Cast<PipeAccessRule>().ToArray();
@@ -35,11 +35,8 @@ internal static class ServicePipeAclTests
                 (rule.PipeAccessRights & PipeAccessRights.CreateNewInstance) != 0))
                 throw new Exception("Interactive client may create a pipe instance");
         }
-        finally
-        {
-            stop.Cancel();
-            try { await server; } catch (OperationCanceledException) { }
-        }
-        Console.WriteLine("OK: actual service pipe DACL is protected and has expected individual rights (same process)");
+
+        Console.WriteLine("OK: actual service pipe DACL verified through server handle (no client rights weakened)");
+        return Task.CompletedTask;
     }
 }

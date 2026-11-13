@@ -1,0 +1,12 @@
+{
+  "utc": "2026-11-13T00:03:11.2744542+00:00",
+  "pidBefore": 6672,
+  "adapter": {
+    "Name": "Ethernet 2",
+    "Status": "Disabled",
+    "InterfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}"
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ee1cb542-ae90-46a6-bf9d-f8624392206b"
+}

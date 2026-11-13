@@ -1,0 +1,14 @@
+{
+  "ObservedAtUtc": "2026-11-06T08:56:04.9654678Z",
+  "VmName": "KVP-P10-WPF-NATIVE-20261105",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "CheckpointName": "KVP-OPENVPN-PREINSTALL-20261106",
+  "CheckpointId": "93168de6-02ad-4eb9-99fe-df7ca1ff79fe",
+  "SnapshotType": "Standard",
+  "WitnessCreated": {
+    "value": true,
+    "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+    "RunspaceId": "783dce30-1ca8-4fbb-a6b8-42d751baddfc",
+    "PSShowComputerName": true
+  }
+}

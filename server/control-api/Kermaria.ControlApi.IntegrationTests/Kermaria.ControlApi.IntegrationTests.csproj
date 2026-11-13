@@ -1,7 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Kermaria.ControlApi\Kermaria.ControlApi.csproj" />
+    <ProjectReference Include="..\Kermaria.UpdateSigner\Kermaria.UpdateSigner.csproj" />
+    <ProjectReference Include="..\..\..\windows\client\Kermaria.Update\Kermaria.Update.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

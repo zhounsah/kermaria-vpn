@@ -1,0 +1,135 @@
+{
+    "Schema":  "kvp.openvpn.windows.inventory.v1",
+    "Scope":  "LAB_ONLY",
+    "ObservedAtUtc":  "2026-11-06T09:08:12.7441133Z",
+    "Computer":  "WIN-A23GHFAEL9P",
+    "BinaryStatus":  "Observed",
+    "Binary":  {
+                   "Name":  "openvpn.exe",
+                   "Bytes":  1077680,
+                   "Sha256":  "02D1F147E58DE4E12735D9D4614A40D69A87A4874928B962AA235264FA364EA1",
+                   "PeMachine":  34404,
+                   "SignatureStatus":  "Valid",
+                   "Publisher":  "OpenVPN Inc.",
+                   "SignerThumbprint":  "32BF9F103192726DAA416FEF348066E5F2D831CF",
+                   "ProductName":  "OpenVPN",
+                   "ProductVersion":  "2.7.8.0",
+                   "FileVersion":  "2.7.8.0"
+               },
+    "DependencyStatus":  "ObservedDirectoryOnly",
+    "DirectoryDependencies":  [
+                                  {
+                                      "Name":  "libcrypto-3-x64.dll",
+                                      "Bytes":  5290504,
+                                      "Sha256":  "1BBECECB5CCB120A2003D105ACE388FEC5FFA174DD8268BA51A6D4F29D41A94F",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "Valid",
+                                      "Publisher":  "OpenVPN Inc.",
+                                      "SignerThumbprint":  "32BF9F103192726DAA416FEF348066E5F2D831CF",
+                                      "ProductName":  "The OpenSSL Toolkit",
+                                      "ProductVersion":  "3.6.5",
+                                      "FileVersion":  "3.6.5"
+                                  },
+                                  {
+                                      "Name":  "libopenvpn_plap.dll",
+                                      "Bytes":  1221048,
+                                      "Sha256":  "813D1A9774B6E0EFEE6A8BD345BAE265BD43003F8583E85633AF1AF22B5A8DCE",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "Valid",
+                                      "Publisher":  "OpenVPN Inc.",
+                                      "SignerThumbprint":  "32BF9F103192726DAA416FEF348066E5F2D831CF",
+                                      "ProductName":  "OpenVPN PLAP",
+                                      "ProductVersion":  "11.66.0.0",
+                                      "FileVersion":  "11.66.0.0"
+                                  },
+                                  {
+                                      "Name":  "libpkcs11-helper-1.dll",
+                                      "Bytes":  112048,
+                                      "Sha256":  "6636876CF2682A45B411D516BF592F40C3C811FE1F415FBE17EF363DA6A63E35",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "Valid",
+                                      "Publisher":  "OpenVPN Inc.",
+                                      "SignerThumbprint":  "32BF9F103192726DAA416FEF348066E5F2D831CF",
+                                      "ProductName":  "pkcs11-helper",
+                                      "ProductVersion":  "1,31,0,0",
+                                      "FileVersion":  "1.0.0.0"
+                                  },
+                                  {
+                                      "Name":  "libssl-3-x64.dll",
+                                      "Bytes":  923656,
+                                      "Sha256":  "434801BBECC42F2B861C9DA535BAACB8D8720D3F463F92129A1667EDDA8AAD9C",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "Valid",
+                                      "Publisher":  "OpenVPN Inc.",
+                                      "SignerThumbprint":  "32BF9F103192726DAA416FEF348066E5F2D831CF",
+                                      "ProductName":  "The OpenSSL Toolkit",
+                                      "ProductVersion":  "3.6.5",
+                                      "FileVersion":  "3.6.5"
+                                  },
+                                  {
+                                      "Name":  "openvpnservmsg.dll",
+                                      "Bytes":  2560,
+                                      "Sha256":  "DAA140AC8686A49EE1A78A346047074CCFB0F6F6C28EE28787874E5FC816A2D0",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "NotSigned",
+                                      "Publisher":  null,
+                                      "SignerThumbprint":  null,
+                                      "ProductName":  null,
+                                      "ProductVersion":  null,
+                                      "FileVersion":  null
+                                  },
+                                  {
+                                      "Name":  "vcruntime140.dll",
+                                      "Bytes":  97152,
+                                      "Sha256":  "C51C64DFB7C445ECF0001F69C27E13299DDCFBA0780EFA72B866A7487B7491C7",
+                                      "PeMachine":  34404,
+                                      "SignatureStatus":  "Valid",
+                                      "Publisher":  "Microsoft Corporation",
+                                      "SignerThumbprint":  "C774204049D25D30AF9AC2F116B3C1FB88EE00A4",
+                                      "ProductName":  "Microsoft® Visual Studio®",
+                                      "ProductVersion":  "14.29.30037.0",
+                                      "FileVersion":  "14.29.30037.0 built by: vcwrkspc"
+                                  }
+                              ],
+    "ServiceStatus":  "Observed",
+    "Services":  [
+                     {
+                         "Name":  "OpenVPNService",
+                         "State":  "Running",
+                         "StartMode":  "Auto"
+                     },
+                     {
+                         "Name":  "OpenVPNServiceInteractive",
+                         "State":  "Running",
+                         "StartMode":  "Auto"
+                     }
+                 ],
+    "DriverStatus":  "Observed",
+    "Drivers":  [
+                    {
+                        "DeviceName":  "TAP-Windows Adapter V9",
+                        "DriverVersion":  "9.27.0.0",
+                        "DriverProviderName":  "TAP-Windows Provider V9",
+                        "IsSigned":  true,
+                        "InfName":  "oem0.inf"
+                    }
+                ],
+    "AdapterStatus":  "Observed",
+    "Adapters":  [
+                     {
+                         "Description":  "TAP-Windows Adapter V9",
+                         "Status":  "Disconnected",
+                         "InterfaceIndex":  14
+                     }
+                 ],
+    "Readiness":  "AdmissionDenied",
+    "LaunchEnabled":  false,
+    "Connection":  "Unknown",
+    "Blockers":  [
+                     "InstallerGpgProvenanceNotEstablishedByCollector",
+                     "DependencyLoadClosureUnqualified",
+                     "AuthenticatedManagementUnavailable",
+                     "AtomicContainedOpenVpnLaunchUnqualified",
+                     "AuthorizedIdentityAndProfileUnqualified"
+                 ]
+}

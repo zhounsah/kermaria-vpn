@@ -1,0 +1,21 @@
+# Contrôle final nocturne — 4 novembre 2026, 5 h 47–49 (Paris)
+
+Lecture seule depuis RDC-07, hôte Hyper-V `KERMARIA-SRV-01.home.bzh` et PowerShell Direct par VMId. Les fichiers DPAPI locaux ont été utilisés en mémoire comme `PSCredential`, sans secret imprimé ni archivé. Aucun service, pilote, switch, disque, checkpoint, port, route ou protection Windows n'a été modifié.
+
+| Preuve | SHA-256 | Portée |
+| --- | --- | --- |
+| [final-20261104-host.json](final-20261104-host.json) | `556C18B369555DFFC5BDE42AB37477274D69E0127A3C23B726A6776A0ABA3843` | `Get-VM`, firmware, cartes, checkpoints et disques des quatre VM, commande 0. |
+| [final-20261104-switches.json](final-20261104-switches.json) | `3F5D7F910F88CED0AA3A0B0D2DE2D30DEE54E3C15CBF5E2D8A7F0DC2363306B4` | Type et attaches de tous les VM adapters sur les trois vSwitch, commande 0. |
+| [final-20261104-guests.json](final-20261104-guests.json) | `FA135F5E1163405046D8BA89612C46361F9EA2A05BD920E7717421C3FDDC47DD` | Service/pilote/PnP, cartes et IPv4, hashes EXE/SYS, ports connus ; commande 0. |
+| [final-20261104-events.json](final-20261104-events.json) | `E697F589AF0CD84FA7AB24BD0EB7C552B6A89F944F3E3059E2ACF0F030C728AB` | Accès System vérifié par `-MaxEvents 1`, filtre `Level=1,2` depuis 00:32, persistance de l'événement Application 249 dans QUAL ; commande 0. |
+| [final-20261104-build-manifests.json](final-20261104-build-manifests.json) | `D2BF4E54A11219C2C666553B84BCC2C2B28F5E282DF40FDD8906FFC9CD872ACB` | HEAD prévol `58db610`, packages locaux, codes WDK et diff source ; commande 0. |
+
+Les quatre VM sont `Running`, sur les mêmes vSwitch privés : A sur TEST, B sur B, QUAL sur QUAL, serveur sur TEST et B. Checkpoints : A 4, B 1, QUAL 2, serveur 1 ; mêmes nombres que les relevés de 00:31 pour A/B/QUAL. A et QUAL ont Secure Boot `Off`, B et serveur `On`. Aucune restauration de l'état courant n'a été vérifiée.
+
+À 5 h 48, A a le service `Stopped`, le pilote Scaffold `Running`, PnP `OK`, lien Kermaria `Disconnected`, EXE SHA-256 `80A9E5FCB4067A162749EEA4164713F97B25174BB2CB46424C455615B2ECA939`, SYS `56B313190F9561253DC60EEB8C53F3B73A11E0B2757147E23D5A7CAAA42ED49F`. B n'a toujours aucun service/pilote/périphérique Kermaria retourné par les recherches ciblées. QUAL a le service `Stopped`, pilote DATA_TRIAL `Running`, PnP `OK`, lien `Disconnected`, EXE `F56F4E17D66D7CCFE6A60DDAEC993B56869DA5DF56020749D0DB86B6022EAFE9`, SYS `178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E`. La valeur `Environment` par service est absente dans QUAL ; elle existe dans A, dont le contenu n'a pas été relevé. Le serveur conserve `198.18.10.1/24` et `198.18.20.1/24`, sans listener retourné aux anciens ports UDP 4433 et TCP 18080. Le filtre de ports ne prouve pas l'absence de tout relais.
+
+Pour les quatre invités, la lecture du dernier événement System a réussi. Le filtre System `Level=1,2` depuis 00:32 a donné `NoMatchingEventsFound`, et aucun enregistrement ne lui correspond. Ce contrôle ciblé ne prouve pas l'absence de tout incident hors de ce journal, de ces niveaux ou de cette fenêtre. Dans QUAL, la lecture directe d'Application `EventRecordID=249` retrouve le JSON `kernel_ipc_probe: PASS luid=1689399699963904 generation=15554632081727492963 mac=C66DDDFE5AFB exclusive=True data=Denied`. C'est la persistance de la preuve de 00:02, **pas une nouvelle exécution** ni une preuve d'admission.
+
+Les archives locales `58ffeaf` et `40a394a` ont toujours un SHA-256 égal à leur manifeste (`75232F...` et `299F48...`) et le statut `LOCAL_PACKAGE_READY_NOT_DEPLOYED`. Les codes natifs MSBuild DATA_TRIAL Debug/Release du lot `70b1710` sont chacun `0`, mais le code global du batch reste inconnu et les SYS produits sont non signés. `git diff --name-only 70b1710 58db610 -- windows/driver windows/client/Kermaria.Agent` est vide : les sources pilote/agent de ce build n'ont pas changé dans ces commits. Cela ne prouve pas une identité binaire reconstruite ni un déploiement.
+
+**Décision :** IPC SCM GO limité à KVC1/KVO2/KVB1 et refus sans admission ; transport QUIC/NDIS NO-GO ; Ethernet A↔B NO-GO ; stabilité, déchargement, réinstallation et retour arrière 10E NO-GO. Le fonctionnement réseau et le retour arrière vérifié requis avant les essais destructifs restent absents.

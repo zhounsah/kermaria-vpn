@@ -1,0 +1,38 @@
+{
+    "ObservedAt":  "2026-11-10T06:38:55.8751249+01:00",
+    "HostVerified":  true,
+    "LaunchFlag":  "-ExecutionPolicy Bypass",
+    "Scope":  "Process",
+    "StopPreviouslyReported":  true,
+    "OriginalPid":  25700,
+    "OriginalPidCurrentlyPresent":  false,
+    "CurrentPidName":  null,
+    "CurrentPidCreationDate":  null,
+    "PersistentPolicyBaselineKnown":  false,
+    "PersistentPolicyBeforeLaunchObserved":  false,
+    "PoliciesObservedNow":  [
+                                {
+                                    "Scope":  "MachinePolicy",
+                                    "ExecutionPolicy":  "Unrestricted"
+                                },
+                                {
+                                    "Scope":  "UserPolicy",
+                                    "ExecutionPolicy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "Process",
+                                    "ExecutionPolicy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "CurrentUser",
+                                    "ExecutionPolicy":  "Undefined"
+                                },
+                                {
+                                    "Scope":  "LocalMachine",
+                                    "ExecutionPolicy":  "RemoteSigned"
+                                }
+                            ],
+    "Note":  "La date provient de la dernière écriture du fichier du lanceur ; le lancement suit sa création mais son heure exacte est inconnue. Aucune comparaison des politiques avant/après sans baseline ; le contrôle immédiat avait indiqué le helper arrêté.",
+    "LauncherScriptLastWriteObservedAt":  "2026-11-10T06:01:58.380+01:00",
+    "LauncherStartExactTimeKnown":  false
+}

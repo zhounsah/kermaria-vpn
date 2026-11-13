@@ -1,0 +1,43 @@
+{
+  "C2": {
+    "Utc": "2026-11-04T18:34:22.6783661Z",
+    "Guest": "KVP-P10D-C2",
+    "ServiceState": "Running",
+    "ServicePid": 4320,
+    "ServiceImagePath": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab",
+    "MiniportStatus": "Up",
+    "MiniportMac": "BA-E8-34-21-9C-57",
+    "MiniportIfIndex": 4,
+    "Wpf": {
+      "ProcessId": 3908,
+      "SessionId": 1,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-WPF-mvp-20261104-1709\\package\\Kermaria.Client.exe"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "d493faa1-e2a2-484e-a5c1-af4a75e4836e"
+  },
+  "Relay": {
+    "Utc": "2026-11-04T18:34:26.4207792Z",
+    "Guest": "WIN-A23GHFAEL9P",
+    "ServerStderr": [
+      "{\"event\":\"client_crl_mode\",\"enforced\":true}",
+      "{\"event\":\"session_open\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793817178122}"
+    ],
+    "Udp": [
+      {
+        "LocalAddress": "198.18.20.1",
+        "LocalPort": 4433,
+        "OwningProcess": 4608
+      },
+      {
+        "LocalAddress": "198.18.10.1",
+        "LocalPort": 4433,
+        "OwningProcess": 4608
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9465b86e-9fe2-4e0a-934a-9523c2a6b451"
+  }
+}

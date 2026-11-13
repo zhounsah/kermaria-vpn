@@ -1,0 +1,14 @@
+[
+  {
+    "role": "Controller",
+    "certificateSha256": "0C8BACC480A5A45C9DBCF52F6335456BEB4947038C45BA7EC9900BCEDA99D37B",
+    "privateKeyExported": false,
+    "exportPolicy": "None"
+  },
+  {
+    "role": "Client",
+    "certificateSha256": "F2BBBD5B73E5D6CE53411AC313B0F373FD34187BC91B0D94B19CE5F76668DCD0",
+    "privateKeyExported": false,
+    "exportPolicy": "None"
+  }
+]

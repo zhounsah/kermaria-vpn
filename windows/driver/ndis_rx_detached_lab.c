@@ -103,8 +103,8 @@ NDIS_STATUS KvpRxDetachedDiscard(KVP_RX_DETACHED_QUEUE *q,
     NdisReleaseSpinLock(&q->lock);
     return status;
 }
-NDIS_STATUS KvpRxDetachedTake(KVP_RX_DETACHED_QUEUE *q, UCHAR *destination,
-    ULONG capacity, ULONG *length, KVP_RX_DETACHED_TICKET *ticket)
+static NDIS_STATUS KvpRxDetachedTakeImpl(KVP_RX_DETACHED_QUEUE *q, UCHAR *destination,
+    ULONG capacity, ULONG *length, KVP_RX_DETACHED_TICKET *ticket, const KVP_RX_DETACHED_TICKET *expected)
 {
     ULONG i, index = KVP_RX_DETACHED_CAPACITY;
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
@@ -114,7 +114,8 @@ NDIS_STATUS KvpRxDetachedTake(KVP_RX_DETACHED_QUEUE *q, UCHAR *destination,
     if (!q->open) status = NDIS_STATUS_PAUSED;
     else {
       for (i=0; i<KVP_RX_DETACHED_CAPACITY; ++i) {
-        if (q->slots[i].state == SLOT_READY &&
+        if (q->slots[i].state == SLOT_READY && (!expected ||
+            (i==expected->slot && q->slots[i].serial==expected->serial)) &&
             (index == KVP_RX_DETACHED_CAPACITY ||
              q->slots[i].ready_order < q->slots[index].ready_order)) index = i;
       }
@@ -133,6 +134,15 @@ NDIS_STATUS KvpRxDetachedTake(KVP_RX_DETACHED_QUEUE *q, UCHAR *destination,
     }
     NdisReleaseSpinLock(&q->lock);
     return status;
+}
+NDIS_STATUS KvpRxDetachedTake(KVP_RX_DETACHED_QUEUE *q,UCHAR *destination,
+    ULONG capacity,ULONG *length,KVP_RX_DETACHED_TICKET *ticket)
+{ return KvpRxDetachedTakeImpl(q,destination,capacity,length,ticket,NULL); }
+NDIS_STATUS KvpRxDetachedTakeExpected(KVP_RX_DETACHED_QUEUE *q,const KVP_RX_DETACHED_TICKET *expected,
+    UCHAR *destination,ULONG capacity,ULONG *length,KVP_RX_DETACHED_TICKET *ticket)
+{
+    if(!expected || expected->slot>=KVP_RX_DETACHED_CAPACITY || !expected->serial) return NDIS_STATUS_INVALID_DATA;
+    return KvpRxDetachedTakeImpl(q,destination,capacity,length,ticket,expected);
 }
 NDIS_STATUS KvpRxDetachedRelease(KVP_RX_DETACHED_QUEUE *q,
     const KVP_RX_DETACHED_TICKET *ticket)

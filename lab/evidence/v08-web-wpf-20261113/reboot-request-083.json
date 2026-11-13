@@ -1,0 +1,10 @@
+{
+  "utc": "2026-11-13T00:58:05.3776330+00:00",
+  "guest": "KVP-SPEED8-CLI",
+  "bootBefore": "2026-11-11T09:10:04.081772+01:00",
+  "requested": true,
+  "reason": "Kermaria VPN 0.8.3 LAB_ONLY configuration persistence",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e7f4819f-839f-4d19-befa-a60379bf1f81"
+}

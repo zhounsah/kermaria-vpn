@@ -1,0 +1,23 @@
+{
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "VmState": "Running",
+  "SwitchType": "Private",
+  "Guest": {
+    "Utc": "2026-11-05T11:06:10.2369000Z",
+    "Guest": "KVP-P10-WPF-05",
+    "ServiceState": null,
+    "ServicePath": null,
+    "PipeReadonly": false,
+    "PipePilot": false,
+    "DefaultRoutes": 0,
+    "MiniportCount": 0,
+    "UnattendPresent": true,
+    "WitnessPresent": false,
+    "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+    "RunspaceId": "3a13affd-1ec9-4317-9afb-b230d3bb2b0a",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "598e43a4-7c44-49c0-a315-9fac6d41c6ef",
+  "PSShowComputerName": true
+}

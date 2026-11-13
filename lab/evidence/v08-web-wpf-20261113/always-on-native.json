@@ -1,0 +1,35 @@
+{
+  "utc": "2026-11-13T00:55:04.8761905+00:00",
+  "source": "native_always_on",
+  "state": "Connected",
+  "version": "0.8.2",
+  "profiles": [
+    {
+      "Id": "88222222-2222-4222-8222-222222222222",
+      "Name": "Speed8 Web vers WPF 0.8 LAB_ONLY",
+      "Server": "KVP-MCTRL-LAB.lab.home.bzh",
+      "Organization": "org-lab",
+      "ConfiguredAddress": "10.254.88.2",
+      "DnsServers": [],
+      "Authentication": "Certificate",
+      "Protocol": "kermaria"
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 1ms, Moyenne = 1ms"
+  ],
+  "pingExit": 0,
+  "servicePid": 780,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8afde126-619b-4484-8dee-c0c3ce78bca7"
+}

@@ -21,6 +21,15 @@ static NDIS_HANDLE pending_item;
 static int dummy_adapter;
 static int pause_on_allocate;
 static atomic_int halt_done;
+static pthread_mutex_t indication_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t indication_cond = PTHREAD_COND_INITIALIZER;
+static int block_indication, indication_entered, release_indication;
+static void *run_pending(void *unused)
+{
+    (void)unused;
+    pending_routine(pending_context, pending_item);
+    return NULL;
+}
 static KVP_INSTANCE_REGISTRY_LAB *halt_registry;
 static KVP_INSTANCE_ENTRY_LAB *halt_entry;
 static void *fake_halt(void *unused) { (void)unused; assert(KvpInstanceWithdrawAndDrain(halt_registry,halt_entry)==NDIS_STATUS_SUCCESS); atomic_store(&halt_done,1); return NULL; }
@@ -70,7 +79,18 @@ VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULO
 { assert(state == &resources.oid && destination && length==60); }
 VOID KvpOidRecordRxDiscard(KVP_OID_STATE *state) { assert(state == &resources.oid); }
 NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE pool, const UCHAR *frame, ULONG length)
-{ assert(adapter==&dummy_adapter && pool==&resources && frame && length==60); ++indications; return NDIS_STATUS_SUCCESS; }
+{
+    assert(adapter==&dummy_adapter && pool==&resources && frame && length==60);
+    assert(pthread_mutex_lock(&indication_lock)==0);
+    ++indications;
+    if (block_indication) {
+        indication_entered=1;
+        assert(pthread_cond_broadcast(&indication_cond)==0);
+        while (!release_indication) assert(pthread_cond_wait(&indication_cond,&indication_lock)==0);
+    }
+    assert(pthread_mutex_unlock(&indication_lock)==0);
+    return NDIS_STATUS_SUCCESS;
+}
 static void stage_and_acquire(KVP_RX_RETIREMENT_TICKET *stage, KVP_RX_RETIREMENT_WORKER_TICKET *worker)
 {
     UCHAR frame[60]={0}; frame[0]=2;
@@ -95,6 +115,26 @@ int main(void)
     assert(KvpRxWorkerSubmit(&owner,&stage,&worker)==NDIS_STATUS_SUCCESS);
     assert(indications==1 && completions==1 && !work_count && !owner.worker_refs);
     pause_on_allocate=0; pause_requested=0;
+    /* New ordering: the actual worker is inside the indication stub when
+     * Pause is requested. PauseComplete must wait for indication return and
+     * both adapter/worker references to drain. No Windows scheduler involved. */
+    defer=1; block_indication=1; stage_and_acquire(&stage,&worker);
+    assert(KvpRxWorkerSubmit(&owner,&stage,&worker)==NDIS_STATUS_SUCCESS);
+    {
+        pthread_t rx;
+        assert(pthread_create(&rx,NULL,run_pending,NULL)==0);
+        assert(pthread_mutex_lock(&indication_lock)==0);
+        while (!indication_entered) assert(pthread_cond_wait(&indication_cond,&indication_lock)==0);
+        pause_requested=1;
+        assert(indications==2 && completions==1 && work_count==1 && owner.worker_refs==1);
+        release_indication=1;
+        assert(pthread_cond_broadcast(&indication_cond)==0);
+        assert(pthread_mutex_unlock(&indication_lock)==0);
+        assert(pthread_join(rx,NULL)==0);
+    }
+    pending_item=NULL; block_indication=0; pause_requested=0;
+    assert(indications==2 && completions==2 && !work_count && !owner.worker_refs);
+    puts("LAB_ONLY: Pause attend le retour de l'indication RX bloquee");
     /* Queue one callback, then pretend Halt withdraws PnP. The real registry
      * waits for the retirement worker pin; no real NDIS Halt is invoked. */
     defer=1; stage_and_acquire(&stage,&worker);
@@ -110,7 +150,7 @@ int main(void)
       pending_routine(pending_context,pending_item); pending_item=NULL;
       assert(pthread_join(halt,NULL)==0 && atomic_load(&halt_done));
     }
-    assert(indications==1 && completions==2 && !work_count && !owner.worker_refs);
+    assert(indications==2 && completions==3 && !work_count && !owner.worker_refs);
     assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_DONE);
     KvpRxRetirementDestroy(&owner); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: Pause apres admission et retrait PnP bloque par worker sous doublures"); return 0;

@@ -1,0 +1,33 @@
+{
+  "mode": "LAB_ONLY",
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.2 avec 32 octets de données :",
+    "Réponse de 10.254.88.2 : octets=32 temps=3 ms TTL=128",
+    "Réponse de 10.254.88.2 : octets=32 temps=5 ms TTL=128",
+    "Réponse de 10.254.88.2 : octets=32 temps=5 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.2:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 3ms, Maximum = 5ms, Moyenne = 4ms"
+  ],
+  "pingExit": 0,
+  "probe": [
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T08:51:02.7066028+00:00\",\"event\":\"tcp_pass\",\"data\":{\"local\":\"10.254.88.1:50479\",\"remote\":\"10.254.88.2:18888\",\"bytesEachWay\":32768,\"elapsedMs\":57.0185,\"sha256\":\"2543D78E64BE84F6E3FA772DD22F2C292FA48880092B2F09F8154701A0070CBE\"}}",
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T08:51:03.650083+00:00\",\"event\":\"udp_functional\",\"data\":{\"sent\":8,\"received\":8,\"lossPercent\":0,\"rttMs\":[7.9839,5.268,4.7278,5.1595,5.213,5.3245,3.475,4.3449]}}"
+  ],
+  "probeExit": 0,
+  "probeSha256": "62275E1BA7A16617867014C0DE8DF909B111388C450B83C4C71BAA1247CB50EF",
+  "engineSha256": "C735DFA4BAE316C8137BD5184442DC8A3242C49C44A4DE15F1DFAFD85BCF9BBC",
+  "logs": [
+    "{\"drop_rx\":60,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":180,\"rx_packets\":3,\"timestamp_unix_ms\":1794559843064,\"tx_bytes\":180,\"tx_packets\":3}",
+    "{\"drop_rx\":60,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":180,\"rx_packets\":3,\"timestamp_unix_ms\":1794559848083,\"tx_bytes\":180,\"tx_packets\":3}",
+    "{\"drop_rx\":60,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":180,\"rx_packets\":3,\"timestamp_unix_ms\":1794559853101,\"tx_bytes\":180,\"tx_packets\":3}",
+    "{\"drop_rx\":60,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":38900,\"rx_packets\":50,\"timestamp_unix_ms\":1794559858121,\"tx_bytes\":38980,\"tx_packets\":52}",
+    "{\"drop_rx\":60,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":75500,\"rx_packets\":94,\"timestamp_unix_ms\":1794559863143,\"tx_bytes\":75500,\"tx_packets\":94}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "37c135d4-c0fa-4f6b-9036-7ce3dfa96315"
+}

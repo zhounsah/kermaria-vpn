@@ -1,0 +1,11 @@
+KVPN_LAB_WINDOWS_READY 
+{"timestamp":"2026-11-10T14:28:42.0068921+00:00","stage":"preparing","protocol":null,"cycle":null,"errorType":null,"pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:03.8294276+00:00","stage":"connected","protocol":"l2tp_ipsec","cycle":1,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:03.9358169+00:00","stage":"probe","protocol":"l2tp_ipsec","cycle":1,"errorType":null,"pingSuccess":3,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:19.1313769+00:00","stage":"disconnected","protocol":"l2tp_ipsec","cycle":1,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:22.6713118+00:00","stage":"connected","protocol":"l2tp_ipsec","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:22.7621758+00:00","stage":"probe","protocol":"l2tp_ipsec","cycle":2,"errorType":null,"pingSuccess":3,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:38.1186554+00:00","stage":"revoked","protocol":"l2tp_ipsec","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:38.186335+00:00","stage":"disconnected","protocol":"l2tp_ipsec","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T14:29:41.7762758+00:00","stage":"complete","protocol":null,"cycle":null,"errorType":null,"pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+KVPN_NATIVE_EXIT_0 

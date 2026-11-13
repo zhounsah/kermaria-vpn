@@ -1,0 +1,1 @@
+PASS 22 contrôles : signature, machine, SID, profil/protocole, échéance, réseaux et confinement LAB_ONLY (sans mutation OS).

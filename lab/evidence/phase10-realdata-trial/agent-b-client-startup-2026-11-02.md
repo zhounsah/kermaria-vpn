@@ -1,0 +1,19 @@
+# Phase 10 — préparation client LAB_ONLY et disponibilité, 2 novembre
+
+Base intégrée `7d631ff` ; travail dans le worktree dédié `p10-agent-b-quic`, branche `lab/p10-agent-b-client-readiness`. Aucun fichier non commité de l'agent A n'a été modifié. Le document `windows/client/Kermaria.Agent/PHASE10-CONTRAT-DISPONIBILITE.md` contient une proposition logique de version 1 pour revue A/C, sans octets, IOCTL ni activation. L'accord de A n'est pas constaté dans cette preuve.
+
+## Obstacles traités
+
+1. `LabServiceSettings.Read` interprétait une configuration de session partielle sans marqueur `KVPN_LAB_SESSION_ENABLED` comme une session désactivée et démarrait silencieusement l'inventaire. Test RED : `LabServiceSessionTests` attendait `InvalidDataException` et échouait avant correction. Maintenant, l'absence complète des paramètres connus seule permet le mode inventaire ; un marqueur vide ou un champ connu, même vide, sans marqueur explicite est refusé. Les couples d'adresses A et B du laboratoire passent la validation de configuration avec des profils de test. Aucune validation d'isolation réseau ou de certificat réel n'en découle.
+2. Le script de nouvelle installation configurait deux redémarrages SCM automatiques après erreur, incompatibles avec l'interdiction d'une nouvelle session pendant un drainage pilote non confirmé. Il conserve désormais le démarrage manuel et ne configure pas de reprise automatique pour un service nouvellement créé. `test-service-config.ps1` inspecte le script et passe sans appeler SCM. Les services déjà installés ne sont pas modifiés ; relever `sc.exe qfailure KermariaVpnLabAgent` et traiter toute configuration existante par la voie autorisée avant une recette. La valeur réelle du défaut SCM et l'effet de ce script restent à constater dans une VM.
+
+Le chemin service conserve `UnavailableKernelReadinessGateLab` : il échoue avant KVA1. Les IOCTL DATA_TRIAL restent interdits et aucune indication Connected n'est déclenchée. La proposition A/C exige une identité et génération d'instance, un epoch noyau, un bail et son nonce, la session KVP3, des ressources TX/RX et un accusé noyau liés à une même durée de vie ; les assertions du service ne prouvent pas cryptographiquement la politique au noyau. Les détails de contrat et le drainage Pause/Halt restent ouverts.
+
+## Validation locale et blocage QUIC constaté
+
+- `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release` : code 0 ; tests de configuration, supervision, IPC et pompes avec doubles, et vérification de DACL du pipe local. Pas de service SCM ni pilote lancé.
+- `pwsh -NoProfile -File windows/client/Kermaria.Client.Tests/test-service-config.ps1` : code 0, vérification statique uniquement.
+- `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release` : code 0, zéro avertissement et zéro erreur. Le premier essai avec `--no-restore` a échoué car `project.assets.json` manquait dans ce worktree ; la restauration locale puis la compilation ont réussi.
+- Contrôle Windows de chaîne `CustomRootTrust`, révocation `Online/ExcludeRoot`, téléchargements AIA désactivés, sur le certificat serveur de `agent-b-final-01` alors non expiré : `Valid=False`, `RevocationStatusUnknown`, extension CDP absente. Le générateur `phase10_guest_fixture.py` ne fournit pas actuellement de point de distribution CRL pour le serveur. Le client `QuicTransportLab` exige la révocation en ligne ; le certificat généré ne permet donc pas de conclure à un handshake Windows réussi. Préparer une CRL temporaire signée et son accès réellement autorisé depuis chacun des deux segments, puis tester avec la même politique Windows ; ne pas désactiver la révocation ni inventer une connectivité entre segments.
+
+Les résultats ne prouvent ni sessions QUIC inter-VM ni installation du nouveau pilote, disponibilité des pompes réelles, ARP, ICMP ou tunnel. Aucun certificat n'a été transféré et aucune VM n'a été modifiée.

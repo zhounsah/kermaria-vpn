@@ -50,8 +50,10 @@ NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE nbl_pool,
     PMDL mdl;
     PNET_BUFFER_LIST nbl;
     ULONG flags = NDIS_RECEIVE_FLAGS_RESOURCES;
+    NDIS_STATUS access_status;
     if (adapter == NULL || nbl_pool == NULL || frame == NULL) return NDIS_STATUS_INVALID_DATA;
-    if (length < 60 || length > 1518) return NDIS_STATUS_INVALID_LENGTH;
+    access_status = KvpRxValidateAccessFrameLab(frame, length);
+    if (access_status != NDIS_STATUS_SUCCESS) return access_status;
     if (KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
     copy = (UCHAR *)ExAllocatePool2(POOL_FLAG_NON_PAGED, length, KVP_RX_TAG);
     if (copy == NULL) return NDIS_STATUS_RESOURCES;
@@ -66,7 +68,8 @@ NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE nbl_pool,
         IoFreeMdl(mdl); NdisZeroMemory(copy, length); ExFreePoolWithTag(copy, KVP_RX_TAG); return NDIS_STATUS_RESOURCES;
     }
     nbl->SourceHandle = adapter;
-    /* Unknown caller IRQL: leave the optional dispatch hint clear. */
+    /* NDIS must receive the actual IRQL hint when indicating at DISPATCH_LEVEL. */
+    if (KeGetCurrentIrql() == DISPATCH_LEVEL) flags |= NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL;
     NdisMIndicateReceiveNetBufferLists(adapter, nbl, NDIS_DEFAULT_PORT_NUMBER, 1, flags);
     NdisFreeNetBufferList(nbl);
     IoFreeMdl(mdl);

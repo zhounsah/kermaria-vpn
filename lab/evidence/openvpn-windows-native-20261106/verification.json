@@ -1,0 +1,138 @@
+{
+  "Scope": "RecordedNativeEvidenceConsistencyOnly",
+  "Sides": {
+    "server": {
+      "IdentityTopologyAndProtectionPreserved": true,
+      "Tls13Aes256GcmTunAndIcmp3of3": true,
+      "ActiveRouteDelta": {
+        "Removed": [],
+        "Added": [
+          {
+            "DestinationPrefix": "10.253.125.0/30",
+            "InterfaceIndex": 14,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "10.253.125.1/32",
+            "InterfaceIndex": 14,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "10.253.125.3/32",
+            "InterfaceIndex": 14,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          }
+        ]
+      },
+      "ActiveRoutesExactlyExpected": true,
+      "FinalDeltas": {
+        "Routes": {
+          "Removed": [],
+          "Added": []
+        },
+        "Addresses": {
+          "Removed": [],
+          "Added": []
+        },
+        "IpInterfaces": {
+          "Removed": [],
+          "Added": []
+        },
+        "Adapters": {
+          "Removed": [],
+          "Added": []
+        },
+        "Services": {
+          "Removed": [],
+          "Added": []
+        },
+        "FirewallProfiles": {
+          "Removed": [],
+          "Added": []
+        },
+        "FirewallRules": {
+          "Removed": [],
+          "Added": []
+        },
+        "StoreThumbprints": {
+          "Removed": [],
+          "Added": []
+        }
+      },
+      "BaselineRestored": true,
+      "BothRunsCleaned": true,
+      "Passed": true
+    },
+    "wpf": {
+      "IdentityTopologyAndProtectionPreserved": true,
+      "Tls13Aes256GcmTunAndIcmp3of3": true,
+      "ActiveRouteDelta": {
+        "Removed": [],
+        "Added": [
+          {
+            "DestinationPrefix": "10.253.125.0/30",
+            "InterfaceIndex": 10,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "10.253.125.2/32",
+            "InterfaceIndex": 10,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "10.253.125.3/32",
+            "InterfaceIndex": 10,
+            "NextHop": "0.0.0.0",
+            "RouteMetric": 256
+          }
+        ]
+      },
+      "ActiveRoutesExactlyExpected": true,
+      "FinalDeltas": {
+        "Routes": {
+          "Removed": [],
+          "Added": []
+        },
+        "Addresses": {
+          "Removed": [],
+          "Added": []
+        },
+        "IpInterfaces": {
+          "Removed": [],
+          "Added": []
+        },
+        "Adapters": {
+          "Removed": [],
+          "Added": []
+        },
+        "Services": {
+          "Removed": [],
+          "Added": []
+        },
+        "FirewallProfiles": {
+          "Removed": [],
+          "Added": []
+        },
+        "FirewallRules": {
+          "Removed": [],
+          "Added": []
+        },
+        "StoreThumbprints": {
+          "Removed": [],
+          "Added": []
+        }
+      },
+      "BaselineRestored": true,
+      "BothRunsCleaned": true,
+      "Passed": true
+    }
+  },
+  "WrongServerPinRejected": true,
+  "ProductAdmission": false,
+  "Passed": true
+}

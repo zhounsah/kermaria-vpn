@@ -1,0 +1,12 @@
+{
+  "schema": "kvp.phase10d.correlation.v1",
+  "run_id": "exemple-synthetique",
+  "events": [{
+    "stage": "tx_pull", "role": "source", "host": "fixture-source",
+    "session": "fixture-session", "epoch": "fixture-epoch", "port": 1, "vlan": 10,
+    "organization": "fixture-org", "hub": "fixture-hub", "evidence_ref": "fixture-1",
+    "kind": "synthetic", "bytes": 100,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "timestamp": "2026-11-03T20:00:00Z"
+  }]
+}

@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-05T09:58:23.2337991Z",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "CheckpointId": "0dbee468-ef77-4e2b-9210-efe0ba65513b",
+  "Name": "KVP-WPF-NATIVE-BASELINE-20261105",
+  "Type": "Standard",
+  "VmState": "Off",
+  "NicCount": 0,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0925265f-2e47-4d2a-a14a-40e3ee488987",
+  "PSShowComputerName": true
+}

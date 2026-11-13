@@ -1,0 +1,87 @@
+{
+  "Utc": "2026-11-04T13:30:59.7433336Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "SnapshotName": "KVP-C2-PRE-WITNESS-20261104",
+  "SwitchType": "Private",
+  "Guest": {
+    "Utc": "2026-11-04T13:30:58.0108468Z",
+    "Computer": "KVP-P10D-C2",
+    "OS": "Microsoft Windows 11 Professionnel",
+    "OSVersion": "10.0.26200",
+    "SecureBoot": false,
+    "Bcd": "\r\nChargeur de démarrage Windows\r\n-----------------------------\r\nidentificateur          {current}\r\ndevice                  partition=C:\r\npath                    \\Windows\\system32\\winload.efi\r\ndescription             Windows 11\r\nlocale                  fr-FR\r\ninherit                 {bootloadersettings}\r\nrecoverysequence        {078fd20b-d831-11f1-8675-f40270e4ce15}\r\ndisplaymessageoverride  Recovery\r\nrecoveryenabled         Yes\r\ntestsigning             Yes\r\nisolatedcontext         Yes\r\nallowedinmemorysettings 0x15000075\r\nosdevice                partition=C:\r\nsystemroot              \\Windows\r\nresumeobject            {078fd209-d831-11f1-8675-f40270e4ce15}\r\nnx                      OptIn\r\nbootmenupolicy          Standard\r\n",
+    "BcdCode": 0,
+    "BitLocker": "Off",
+    "DeviceGuard": {
+      "VirtualizationBasedSecurityStatus": 0,
+      "SecurityServicesRunning": [
+        0
+      ],
+      "SecurityServicesConfigured": [
+        0
+      ]
+    },
+    "Hashes": [
+      {
+        "Name": "KermariaVpnLabDataTrial.sys",
+        "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Match": true
+      },
+      {
+        "Name": "kermariavpnlabdatatrial.cat",
+        "SHA256": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B",
+        "Match": true
+      },
+      {
+        "Name": "KermariaVpnLabDataTrial.inf",
+        "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+        "Match": true
+      },
+      {
+        "Name": "C2-LAB-signing-public.cer",
+        "SHA256": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384",
+        "Match": true
+      }
+    ],
+    "Stores": [
+      {
+        "Store": "Root",
+        "Count": 1,
+        "PublicOnly": true
+      },
+      {
+        "Store": "TrustedPublisher",
+        "Count": 1,
+        "PublicOnly": true
+      }
+    ],
+    "CatalogSignature": "Valid",
+    "VerifierCode": 0,
+    "VerifierOutput": "\r\nIndicateurs de vérificateur : 0x00000000\r\n\r\n  Indicateurs standard :\r\n\r\n    [ ] 0x00000001 Pool spécial.\r\n    [ ] 0x00000002 Vérification IRQL forcée.\r\n    [ ] 0x00000008 Suivi de pool.\r\n    [ ] 0x00000010 Vérification d'E/S.\r\n    [ ] 0x00000020 Détection de blocage.\r\n    [ ] 0x00000080 Test DMA.\r\n    [ ] 0x00000100 Vérifications de sécurité.\r\n    [ ] 0x00000800 Vérifications diverses.\r\n    [ ] 0x00020000 Vérification de la conformité DDI.\r\n\r\n  Indicateurs supplémentaires :\r\n\r\n    [ ] 0x00000004 Simulation de ressources faibles aléatoires.\r\n    [ ] 0x00000200 Forcez les demandes d'E/S en attente.\r\n    [ ] 0x00000400 Journalisation IRP.\r\n    [ ] 0x00002000 Vérification MDL invariante pour la pile.\r\n    [ ] 0x00004000 Vérification MDL invariante pour le pilote.\r\n    [ ] 0x00008000 Test à données aléatoires des retards d'alimentation de l'infrastructure.\r\n    [ ] 0x00010000 Vérification de l'interface port/miniport.\r\n    [ ] 0x00040000 Simulation de ressources faibles systématiques.\r\n    [ ] 0x00080000 Vérification de la conformité DDI (supplémentaire).\r\n    [ ] 0x00200000 Vérification NDIS/WIFI.\r\n    [ ] 0x00800000 Test à données aléatoires (fuzzing) des retards de synchronisation de noyau.\r\n    [ ] 0x01000000 Vérification du commutateur d'ordinateur virtuel.\r\n    [ ] 0x02000000 Vérifications de l'intégrité du code.\r\n\r\n    [X] Indique que l'indicateur est activé.\r\n\r\n Classes de règles actives :\r\n\r\n    Aucun\r\n\r\n  Mode de démarrage :\r\n\r\n    Persistent\r\n\r\n  Règles :\r\n\r\n    Toutes les règles utilisent les paramètres par défaut\r\n\r\n  Pilotes vérifiés :\r\n\r\n    Aucun\r\n",
+    "DriverStoreCode": 0,
+    "DriverStoreKermariaMention": false,
+    "PnP": [],
+    "SystemDrivers": [],
+    "NetAdapters": [
+      {
+        "Name": "Ethernet",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+        "MacAddress": "00-15-5D-00-D4-4E",
+        "Status": "Up",
+        "InterfaceGuid": "{89807C6A-CC38-4B1D-B570-80AD42532C96}",
+        "ifIndex": 4
+      }
+    ],
+    "SetupApi": {
+      "Length": 6096,
+      "SHA256": "838A03A71A5A50D9E583BAA40666E718DDFE89D0351A28E659CAF346907F237B"
+    },
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "50683d88-19f8-4114-858e-501ae808129b",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b774120e-564e-4dd1-b843-0954d639507b",
+  "PSShowComputerName": true
+}

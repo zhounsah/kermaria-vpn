@@ -1,0 +1,19 @@
+{
+  "ObservedUtc": "2026-11-04T08:21:07.3534153Z",
+  "Files": [
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "ExactMatch": true
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "ExactMatch": true
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "ExactMatch": true
+    }
+  ],
+  "AllMatch": true,
+  "InstallationGate": "NO_GO_SIGNATURE_AND_ROLLBACK_NOT_PROVEN"
+}

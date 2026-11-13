@@ -1,0 +1,115 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Kermaria.Agent;
+
+// LAB_ONLY: this is an assertion from the authenticated TLS server after its
+// signed-policy check. The client does not independently verify Ed25519 here.
+internal sealed class QuicAdmissionV3Lab
+{
+    private const int FixedResponseSize = 102;
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
+    private readonly byte[] mac, sessionId;
+    private readonly string organization, hub;
+    private readonly object clockLock = new();
+    private readonly long admissionTimestamp, admissionRemainingMilliseconds;
+    private long lastWallMilliseconds, lastTimestamp;
+    internal ReadOnlyMemory<byte> Mac => mac;
+    internal ReadOnlyMemory<byte> SessionId => sessionId;
+    internal ushort Vlan { get; }
+    internal uint Port { get; }
+    internal ulong Revision { get; }
+    internal ulong ExpiresAtUnixSeconds { get; }
+
+    private QuicAdmissionV3Lab(byte[] mac, byte[] sessionId, ushort vlan, uint port,
+        ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp, string organization, string hub)
+    {
+        this.mac = mac; this.sessionId = sessionId;
+        this.organization = organization; this.hub = hub;
+        Vlan = vlan; Port = port; Revision = revision; ExpiresAtUnixSeconds = expiresAt;
+        admissionTimestamp = timestamp; lastTimestamp = timestamp;
+        lastWallMilliseconds = checked(nowUnixSeconds * 1000);
+        // Parse receives whole seconds. Round admission time upward to avoid
+        // granting the fractional second already elapsed at receipt.
+        ulong remainingSeconds = expiresAt - (ulong)nowUnixSeconds - 1;
+        admissionRemainingMilliseconds = remainingSeconds > (ulong)(long.MaxValue / 1000)
+            ? long.MaxValue : checked((long)remainingSeconds * 1000);
+    }
+
+    internal static byte[] Request(string organization, string hub, ReadOnlySpan<byte> nonce)
+    {
+        _ = QuicAdmissionLab.Request(organization, hub);
+        if (nonce.Length != 16 || nonce.ToArray().All(b => b == 0))
+            throw new ArgumentException("Nonce d'admission LAB_ONLY invalide", nameof(nonce));
+        var request = new byte[24 + organization.Length + hub.Length];
+        "KVP3"u8.CopyTo(request);
+        BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(4), 3);
+        request[6] = checked((byte)organization.Length);
+        request[7] = checked((byte)hub.Length);
+        nonce.CopyTo(request.AsSpan(8));
+        Encoding.ASCII.GetBytes(organization, request.AsSpan(24));
+        Encoding.ASCII.GetBytes(hub, request.AsSpan(24 + organization.Length));
+        return request;
+    }
+
+    internal static QuicAdmissionV3Lab Parse(ReadOnlySpan<byte> fixedResponse, ReadOnlySpan<byte> names,
+        ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> clientCertificateDer, string organization, string hub,
+        long nowUnixSeconds, long? monotonicTimestamp = null)
+    {
+        if (fixedResponse.Length != FixedResponseSize || nonce.Length != 16 ||
+            !fixedResponse[..4].SequenceEqual("KVA3"u8) || fixedResponse[4] != 3 ||
+            fixedResponse[5] != 1 || fixedResponse[6] != 0 || fixedResponse[7] != 0 ||
+            !CryptographicOperations.FixedTimeEquals(fixedResponse.Slice(8, 16), nonce))
+            throw new AuthenticationException("Admission KVP3 invalide");
+        int orgLength = fixedResponse[100], hubLength = fixedResponse[101];
+        if (orgLength is < 1 or > 64 || hubLength is < 1 or > 64 ||
+            names.Length != orgLength + hubLength ||
+            !names[..orgLength].SequenceEqual(Encoding.ASCII.GetBytes(organization)) ||
+            !names[orgLength..].SequenceEqual(Encoding.ASCII.GetBytes(hub)) ||
+            !CryptographicOperations.FixedTimeEquals(fixedResponse.Slice(68, 32),
+                SHA256.HashData(clientCertificateDer)))
+            throw new AuthenticationException("Périmètre KVP3 incohérent");
+        var mac = fixedResponse.Slice(24, 6).ToArray();
+        var sessionId = fixedResponse.Slice(52, 16).ToArray();
+        var vlan = BinaryPrimitives.ReadUInt16BigEndian(fixedResponse.Slice(30, 2));
+        var port = BinaryPrimitives.ReadUInt32BigEndian(fixedResponse.Slice(32, 4));
+        var revision = BinaryPrimitives.ReadUInt64BigEndian(fixedResponse.Slice(36, 8));
+        var expires = BinaryPrimitives.ReadUInt64BigEndian(fixedResponse.Slice(44, 8));
+        if (mac.All(b => b == 0) || (mac[0] & 1) != 0 || sessionId.All(b => b == 0) ||
+            vlan is < 1 or > 4094 || port == 0 || revision == 0 ||
+            nowUnixSeconds < 0 || nowUnixSeconds > long.MaxValue / 1000 ||
+            expires <= (ulong)nowUnixSeconds)
+            throw new AuthenticationException("Liaison KVP3 invalide ou expirée");
+        if (!Stopwatch.IsHighResolution) throw new AuthenticationException("Horloge monotone KVP3 indisponible");
+        return new QuicAdmissionV3Lab(mac, sessionId, vlan, port, revision, expires,
+            nowUnixSeconds, monotonicTimestamp ?? Stopwatch.GetTimestamp(), organization, hub);
+    }
+
+    internal static async Task<QuicAdmissionV3Lab> AdmitAsync(Stream stream, string organization, string hub,
+        ReadOnlyMemory<byte> clientCertificateDer, CancellationToken token)
+    {
+        byte[] nonce;
+        do { nonce = RandomNumberGenerator.GetBytes(16); } while (nonce.All(b => b == 0));
+        var request = Request(organization, hub, nonce);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(Deadline);
+        await stream.WriteAsync(request, timeout.Token).ConfigureAwait(false);
+        var response = new byte[FixedResponseSize];
+        await stream.ReadExactlyAsync(response, timeout.Token).ConfigureAwait(false);
+        int namesLength = response[100] + response[101];
+        if (namesLength is < 2 or > 128) throw new AuthenticationException("Longueur KVP3 invalide");
+        var names = new byte[namesLength];
+        await stream.ReadExactlyAsync(names, timeout.Token).ConfigureAwait(false);
+        // Capture the monotonic counter first: a pause between the two reads
+        // must shorten, never extend, the permitted admission lifetime.
+        long timestamp = Stopwatch.GetTimestamp();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return Parse(response, names, nonce, clientCertificateDer.Span,
+            organization, hub, now, timestamp);
+    }
+
+}

@@ -1,0 +1,16 @@
+{
+  "mode": "LAB_ONLY",
+  "utc": "2026-11-13T09:24:10.8478515+00:00",
+  "source": "native_windows_session_inventory",
+  "quserExit": 1,
+  "quser": "quser.exe : Aucun utilisateur pour *\r\nAu caractère Ligne:1 : 77\r\n+ ... $ErrorActionPreference='Continue';$sessions=(& quser.exe 2>&1 |Out-St ...\r\n+                                                  ~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (Aucun utilisateur pour *:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n",
+  "wpfProcesses": [],
+  "os": {
+    "Caption": "Microsoft Windows Server 2025 Standard",
+    "Version": "10.0.26100",
+    "BuildNumber": "26100"
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "931850f7-bf56-4fbf-be85-f65714c4db2a"
+}

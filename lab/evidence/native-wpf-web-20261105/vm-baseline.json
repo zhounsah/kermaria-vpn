@@ -1,0 +1,33 @@
+{
+  "Utc": "2026-11-05T09:57:13.8538408Z",
+  "VmName": "KVP-P10-WPF-NATIVE-20261105",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "Cpu": 4,
+  "MemoryStart": 2147483648,
+  "MemoryMin": 2147483648,
+  "MemoryMax": 4294967296,
+  "NicCount": 0,
+  "SecureBoot": "On",
+  "Guest": {
+    "Utc": "2026-11-05T09:57:04.4335287Z",
+    "Name": "KVP-P10-WPF-05",
+    "OS": {
+      "Caption": "Microsoft Windows 11 Professionnel",
+      "Version": "10.0.26200",
+      "BuildNumber": "26200"
+    },
+    "SecureBoot": true,
+    "TPM": true,
+    "NetworkAdapters": [],
+    "DefaultRoutes": 0,
+    "VpnServices": [],
+    "VpnPnP": [],
+    "UnattendPresent": true,
+    "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+    "RunspaceId": "bbdc0c1e-7e85-487c-b4f8-21ef73ea4358",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "f15e3984-1258-4dcc-aafb-6dc51d574137",
+  "PSShowComputerName": true
+}

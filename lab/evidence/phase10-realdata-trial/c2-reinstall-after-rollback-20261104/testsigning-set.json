@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-04T13:43:15.5137147Z",
+  "Action": "bcdedit /set {current} testsigning on",
+  "Code": 0,
+  "Output": "L'opération a réussi.\r\n",
+  "ReadCode": 0,
+  "Bcd": "\r\nChargeur de démarrage Windows\r\n-----------------------------\r\nidentificateur          {current}\r\ndevice                  partition=C:\r\npath                    \\Windows\\system32\\winload.efi\r\ndescription             Windows 11\r\nlocale                  fr-FR\r\ninherit                 {bootloadersettings}\r\nrecoverysequence        {078fd20b-d831-11f1-8675-f40270e4ce15}\r\ndisplaymessageoverride  Recovery\r\nrecoveryenabled         Yes\r\ntestsigning             Yes\r\nisolatedcontext         Yes\r\nallowedinmemorysettings 0x15000075\r\nosdevice                partition=C:\r\nsystemroot              \\Windows\r\nresumeobject            {078fd209-d831-11f1-8675-f40270e4ce15}\r\nnx                      OptIn\r\nbootmenupolicy          Standard\r\n",
+  "SecureBoot": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "637431af-f5ae-4a57-bf49-5ade2928f9e6"
+}

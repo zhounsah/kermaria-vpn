@@ -1,0 +1,69 @@
+{
+  "mode": "LAB_ONLY",
+  "baseCommit": "932b2ded9a1873d5d2ded2206348d8b3e5b80a6c",
+  "sourceCommit": "e64784533523d289af76364632f19858a18f5296",
+  "branch": "codex/s12-7-engine-openvpn-owner-20261106",
+  "platform": "WSL Ubuntu-26.04 / Cargo 1.93.1 / Linux",
+  "sourceWorkingTreeByteSha256": {
+    "crates/kvp-server/native-runtime-lab/src/lib.rs": "9784f2b93103f7a764dbd7f485d5103908d0d4d79d5a0b914d1b45b85ef02624",
+    "crates/kvp-server/native-runtime-lab/src/network_baseline.rs": "a7aa523b98d3da48caaba5e5e8429c2d7769292b5c48e84a516d1fb9ff5ba75d",
+    "crates/kvp-server/native-runtime-lab/tests/baseline.rs": "2dbf4608f8d6afccb0ac1a488f2f0fd052b51eaca07cb20ee80e07e17e2d439e",
+    "crates/kvp-server/native-runtime-lab/tests/lifecycle.rs": "19216fcb624a7d9ff66cc1752d55276fc81eeafa92690c031a93a6bbbe55ba46",
+    "crates/kvp-server/src/provider_runtime.rs": "8b592e03077ca47549bb299952be620e40216e69782ab70ab75a0a9e0f0f7391",
+    "crates/kvp-server/tests/run_provider_baseline_native.py": "44d4bf2f2c83eb2ff9c162f19b89e47d2872c5770ee16422c46ebe08728f2e48"
+  },
+  "checks": [
+    {
+      "command": "cargo test --locked --offline -p kvp-server",
+      "passed": 38,
+      "ignored": 0,
+      "scope": "real_engine_and_local_protocol_tests_no_openvpn_activation",
+      "exitCode": 0
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path crates/kvp-server/native-runtime-lab/Cargo.toml",
+      "passed": 1,
+      "ignored": 3,
+      "scope": "real_mtls_signed_fixture_policy_explicit_backend_double",
+      "exitCode": 0
+    },
+    {
+      "exitCode": 0,
+      "command": "cargo clippy --locked --offline -p kvp-server --lib -- -D warnings"
+    },
+    {
+      "exitCode": 0,
+      "command": "cargo clippy --locked --offline --manifest-path crates/kvp-server/native-runtime-lab/Cargo.toml --all-targets -- -D warnings"
+    },
+    {
+      "exitCode": 0,
+      "command": "cargo fmt -p kvp-server --check"
+    },
+    {
+      "exitCode": 0,
+      "command": "cargo fmt --manifest-path crates/kvp-server/native-runtime-lab/Cargo.toml --check"
+    },
+    {
+      "exitCode": 0,
+      "command": "python3 -m py_compile crates/kvp-server/tests/run_provider_baseline_native.py"
+    },
+    {
+      "exitCode": 0,
+      "command": "git diff --check"
+    },
+    {
+      "command": "KVPN_SERVER_NATIVE_HOLD=LAB_ONLY python3 crates/kvp-server/tests/run_provider_baseline_native.py (explicit pinned image and two test binaries)",
+      "passedNativeScenarios": 8,
+      "parentBaselineUnchanged": true,
+      "scope": "real_community_hold_native_drift_engine_quarantine_no_tunnel_or_vpn_traffic",
+      "exitCode": 0
+    }
+  ],
+  "nativeEvidence": "native-attempt01.json",
+  "nativeEvidenceSha256": "04beb01b86f76fad2e5ebf8b721cffb864013f42ee15c5a904bd4b363fe0d39c",
+  "activation": "unavailable",
+  "planningAuthoritySnapshot": "None",
+  "nativeTunnel": "not_exercised",
+  "vpnTraffic": "not_exercised",
+  "independentAttestation": false
+}

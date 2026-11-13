@@ -1,0 +1,30 @@
+{
+  "Utc": "2026-11-04T11:14:40.3954780Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "VMState": "Running",
+  "CheckpointPresent": true,
+  "HostSecureBoot": "On",
+  "NicName": "KVP-C2-Transport",
+  "NicMac": "00155D00D44E",
+  "Switch": "vSwitch-KVP-P10-B",
+  "Guest": {
+    "Computer": "KVP-P10D-C2",
+    "SecureBoot": true,
+    "TestSigningPresent": false,
+    "Stage25H2Present": false,
+    "KermariaPnp": [],
+    "Ip": [
+      {
+        "IPAddress": "198.18.20.3",
+        "PrefixLength": 24
+      }
+    ],
+    "DefaultRouteCount": 0,
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "e26a0856-0893-4d85-b563-f88a8b4f80d7",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "5c355cd4-620f-491f-8045-19b89bc69e4f",
+  "PSShowComputerName": true
+}

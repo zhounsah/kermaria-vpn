@@ -1,0 +1,28 @@
+﻿cargo.exe :    Compiling serde_core v1.0.229
+Au caractère Ligne:1 : 802
++ ... STEXITCODE);& $cargo +1.88.0 test -p kvp-policy --lib --release --off ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling serde_core v1.0.229:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling serde_json v1.0.154
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.9
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.229
+   Compiling kvp-policy v0.1.0 
+(C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\crates\kvp-policy)
+    Finished `release` profile [optimized] target(s) in 5.88s
+     Running unittests src\lib.rs 
+(C:\Users\zhounsah\AppData\Local\Temp\kvp-p10-server-1ef6260\release\deps\kvp_policy-6db47dc730197771.exe)
+
+running 4 tests
+test revision_store_tests::missing_file_is_not_recreated ... ok
+test revision_store_tests::oversized_file_is_rejected_before_replay ... ok
+test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_was_written ... ok
+test revision_store_tests::partial_write_poison_is_terminal_and_partial_record_fails_reopen ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

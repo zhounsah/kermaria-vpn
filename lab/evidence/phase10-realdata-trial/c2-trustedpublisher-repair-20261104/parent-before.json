@@ -1,0 +1,113 @@
+{
+  "Utc": "2026-11-04T13:24:41.5119901Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "SwitchType": "Private",
+  "Guest": {
+    "Utc": "2026-11-04T13:24:40.3166218Z",
+    "Computer": "KVP-P10D-C2",
+    "User": "KVP-P10D-C2\\KvpC2Admin",
+    "IsAdmin": true,
+    "Keys": [
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates",
+        "Exists": true,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": "Impossible de trouver le chemin d'accès « HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\SystemCertificates », car il n'existe pas.",
+        "Children": [
+          "AuthRoot",
+          "CA",
+          "Disallowed",
+          "eSIM Certification Authorities",
+          "FlightRoot",
+          "MY",
+          "OemEsim",
+          "PasspointTrustedRoots",
+          "Remote Desktop",
+          "ROOT",
+          "SmartCardRoot",
+          "TestSignRoot",
+          "trust",
+          "TrustedAppRoot",
+          "TrustedDevices",
+          "TrustedPeople",
+          "Windows Live ID Token Issuer",
+          "WindowsServerUpdateServices"
+        ]
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\TrustedPublisher",
+        "Exists": false,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": null,
+        "Children": []
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\TrustedPublisher\\Certificates",
+        "Exists": false,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": null,
+        "Children": []
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates",
+        "Exists": true,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": "Impossible de trouver le chemin d'accès « HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates », car il n'existe pas.",
+        "Children": [
+          "CA",
+          "Disallowed",
+          "Root",
+          "trust",
+          "TrustedPeople"
+        ]
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates\\TrustedPublisher",
+        "Exists": false,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": null,
+        "Children": []
+      },
+      {
+        "Path": "HKLM:\\SOFTWARE\\Microsoft\\EnterpriseCertificates\\TrustedPublisher",
+        "Exists": true,
+        "Owner": null,
+        "Sddl": null,
+        "AclError": "Impossible de trouver le chemin d'accès « HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\EnterpriseCertificates\\TrustedPublisher », car il n'existe pas.",
+        "Children": []
+      }
+    ],
+    "Stores": [
+      {
+        "Store": "Root",
+        "Count": 1,
+        "PublicOnly": true
+      },
+      {
+        "Store": "TrustedPublisher",
+        "Count": 0,
+        "PublicOnly": false
+      },
+      {
+        "Store": "My",
+        "Count": 0,
+        "PublicOnly": false
+      }
+    ],
+    "CertificateFileHash": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384",
+    "SecureBoot": false,
+    "KermariaPnpCount": 0,
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "62f828ac-9499-46e4-b6e4-0cd2ab651c01",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b3a943e9-5af8-454b-a28b-7c1d288c4611",
+  "PSShowComputerName": true
+}

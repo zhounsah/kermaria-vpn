@@ -45,7 +45,10 @@ VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB
 /* PASSIVE_LEVEL: Stop denies new operations and waits existing operations but
  * retains the exclusive claim. After session revoke/drain/purge, ReleaseClaim
  * releases it. Calls to Stop/ReleaseClaim/Destroy must be externally serialized.
- * The convenience Close is only for a file without a session/data pipeline. */
+ * DATA_TRIAL closes the exact associated session/link before the wait, under
+ * binding -> registry -> session -> lease/owner locks. This is invalidation,
+ * not proof of RX/link drainage. The convenience Close is only for a file
+ * without a session/data pipeline. */
 NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 /* Caller owns authenticated binding/session rundown and a private, stable

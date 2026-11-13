@@ -1,0 +1,30 @@
+[
+  {
+    "Path": "crates/kvp-openvpn/windows/Invoke-NativeTunnelLab.ps1",
+    "Sha256": "694C23DC3237A39BE395C6C09C8ADE98645CB31737C76BFD47E0097A87E7D745"
+  },
+  {
+    "Path": "crates/kvp-openvpn/windows/Restore-NativeTapBaseline.ps1",
+    "Sha256": "6684D1F271B914290A25015CC1BDE710A64BBFA5EDA92C864E7545F0E3872E50"
+  },
+  {
+    "Path": "lab/evidence/openvpn-windows-native-20261106/Read-Baseline.ps1",
+    "Sha256": "3125F16C6CEF70B566BC879971E6B9512695DD05EAAE1B95B8F385874D8FD903"
+  },
+  {
+    "Path": "lab/evidence/openvpn-windows-native-20261106/Read-AttemptOneTimeline.ps1",
+    "Sha256": "E347C79393EC26F3AC04B2238BAA0F7E6B26A269963191F96E80BF7FC5BBDF6F"
+  },
+  {
+    "Path": "crates/kvp-openvpn/WINDOWS_NATIVE_LAB_20261106.md",
+    "Sha256": "E76773CA5DAE3D9EBFE843EA80F6851AFD1C38AC0FDC734EA6E5589C307BCA91"
+  },
+  {
+    "Path": "lab/evidence/openvpn-windows-native-20261106/README.md",
+    "Sha256": "AD1758BDCEED95A3203775E7BAA14B269045A0F16C93A6B3EC59366E6478ABE7"
+  },
+  {
+    "Path": "lab/evidence/openvpn-windows-native-20261106/verify_evidence.py",
+    "Sha256": "9CC65E6B72FBBB6F152132716CB2941F231A193D57D09C40C7E42D8CA068C9DE"
+  }
+]

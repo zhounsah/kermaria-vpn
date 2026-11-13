@@ -1,0 +1,24 @@
+{
+  "Utc": "2026-11-04T09:22:56.0171405Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+  "NIC": "KVP-C2-Transport",
+  "Mac": "000000000000",
+  "SwitchName": "vSwitch-KVP-P10-B",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "SwitchType": "Private",
+  "RelayForwardingDisabled": true,
+  "ExistingMembers": [
+    {
+      "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "Name": "KVP-P10-CLIENT-B"
+    },
+    {
+      "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "Name": "KVP-P10-SERVER"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "53e2f463-348a-40d7-b66d-8085bc9edf0f",
+  "PSShowComputerName": true
+}

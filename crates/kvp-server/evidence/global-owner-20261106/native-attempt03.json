@@ -1,0 +1,27 @@
+{
+  "mode": "LAB_ONLY",
+  "criterion": "namespace_global_exclusion_tun_routes_crash_tombstone",
+  "sourceHead": "245b85d1dfc81ec904ea8b003fda5bcca6c4b4a6",
+  "sourceHashes": {
+    "crates/kvp-server/src/global_resource_owner_lab.rs": "c0c98b041ee94da479a76dafd5780d37d4456720daed0465882609ac09b6061a",
+    "crates/kvp-server/src/bin/kvp-global-owner-lab.rs": "e6a5c3ec6648d43a03924e0e2aba790346fd73af30a4e842b35b5a5ca17eeb78",
+    "crates/kvp-server/tests/global_resource_owner_native.py": "265a1d675cbb3a1bb5c68f91c26f3b751c4311f6740306dfdfaca2b9258e74a8"
+  },
+  "binarySha256": "1f10958c6af6896e91367c333a7920cc1c3e595911db0b3c6a192a8944236c26",
+  "parentBaselineBeforeSha256": "366c5a2da7239f08581d574a067268542cbe073ea5d440e19152d53394b22e72",
+  "activation": "unavailable",
+  "openvpn": "not_exercised",
+  "traffic": "not_exercised",
+  "scenarios": [
+    {
+      "scenario": "global_conflicts",
+      "passed": false,
+      "stderr": "Traceback (most recent call last):\n  File \"/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/s12-7-first-provider-20261106/source/crates/kvp-server/tests/global_resource_owner_native.py\", line 224, in <module>\n    sys.exit(main())\n             ~~~~^^\n  File \"/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/s12-7-first-provider-20261106/source/crates/kvp-server/tests/global_resource_owner_native.py\", line 182, in main\n    return child(args)\n  File \"/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/s12-7-first-provider-20261106/source/crates/kvp-server/tests/global_resource_owner_native.py\", line 103, in child\n    owner.command(reservation())\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/s12-7-first-provider-20261106/source/crates/kvp-server/tests/global_resource_owner_native.py\", line 45, in command\n    assert response[\"result\"] == result, response\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: {'activation': 'unavailable', 'event': 'reserve', 'reason': 'native_ip_failed', 'result': 'refused'}\n",
+      "exitCode": 1,
+      "parentBaselineUnchanged": false
+    }
+  ],
+  "parentBaselineAfterSha256": "958268b76784478e1d21143221c8a00068401f345c4a35ad6c15f9cd9c3d0104",
+  "parentBaselineUnchanged": false,
+  "passed": false
+}

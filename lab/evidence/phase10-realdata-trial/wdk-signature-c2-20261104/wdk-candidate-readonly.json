@@ -1,0 +1,63 @@
+{
+  "Utc": "2026-11-04T11:06:45.9325994Z",
+  "WDKVMId": "e44d8b9f-0649-47e4-be63-065f9a761631",
+  "Computer": "DESKTOP-SU5F9BA",
+  "Source": "C:\\LAB_ONLY\\C2-25H2-package-20261104",
+  "IsolatedCopy": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-wdk-signature-c2-20261104\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-signature-c2-20261104\\unsigned-copy",
+  "SignToolPresent": true,
+  "SignTool": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\signtool.exe",
+  "Certificates": [
+    {
+      "Store": "Cert:\\CurrentUser\\My",
+      "Thumbprint": "F4C0F6BCC1AE24F496E4A53C6333A6FE3B3EC779",
+      "Subject": "CN=\"WDKTestCert KVPBuild,134379604084695321\"",
+      "Issuer": "CN=\"WDKTestCert KVPBuild,134379604084695321\"",
+      "NotBefore": "2026-10-31T23:46:49+01:00",
+      "NotAfter": "2036-10-31T01:00:00+01:00",
+      "HasPrivateKey": true,
+      "EnhancedKeyUsageList": [
+        {
+          "FriendlyName": "Signature du code",
+          "ObjectId": "1.3.6.1.5.5.7.3.3"
+        }
+      ]
+    },
+    {
+      "Store": "Cert:\\CurrentUser\\My",
+      "Thumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+      "Subject": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+      "Issuer": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+      "NotBefore": "2026-11-01T09:51:32+01:00",
+      "NotAfter": "2026-12-01T09:56:32+01:00",
+      "HasPrivateKey": true,
+      "EnhancedKeyUsageList": [
+        {
+          "FriendlyName": "Signature du code",
+          "ObjectId": "1.3.6.1.5.5.7.3.3"
+        }
+      ]
+    }
+  ],
+  "Files": [
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Length": 1243,
+      "SHA256": "3A4183F203621952D90570D750C7A60082360ADB76933923A535835B701199A5",
+      "SourceAuthenticode": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "SourceAuthenticode": "UnknownError"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 73216,
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "SourceAuthenticode": "NotSigned"
+    }
+  ],
+  "SigningAttempted": false,
+  "InstallGate": "NO_GO_UNSIGNED"
+}

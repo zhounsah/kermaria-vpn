@@ -1,0 +1,6 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- À inclure uniquement dans le Package client de qualification LAB_ONLY. -->
+  <InstallExecuteSequence>
+    <ScheduleReboot After="InstallFinalize" Condition="NOT Installed" />
+  </InstallExecuteSequence>
+</Include>

@@ -1,0 +1,14 @@
+{
+  "StartUtc": "2026-11-04T13:53:24.8560505Z",
+  "EndUtc": "2026-11-04T13:53:26.5525263Z",
+  "RunId": "p10c2-20261104-1351",
+  "ExitCode": 0,
+  "Output": [
+    "LAB_ONLY_FIXTURES_CREATED 20",
+    "LAB_ONLY dossier protégé : C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\Phase10PolicySigning\\p10c2-20261104-1351"
+  ],
+  "Error": null,
+  "Target": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\Phase10PolicySigning\\p10c2-20261104-1351",
+  "Exists": true,
+  "FileCount": 20
+}

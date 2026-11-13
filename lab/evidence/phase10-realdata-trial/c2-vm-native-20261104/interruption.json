@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-11-04T09:14:35.4768047Z",
+  "Path": "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-system.vhdx",
+  "DiskNumber": 8,
+  "Action": "dismount-interrupted-C2-only",
+  "Attached": false,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4fe3f45f-1d59-42c2-9fe2-cdb3f34e37dd",
+  "PSShowComputerName": true
+}

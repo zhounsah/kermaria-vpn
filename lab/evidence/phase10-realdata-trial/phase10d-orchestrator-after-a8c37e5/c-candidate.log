@@ -1,0 +1,3 @@
+LAB_ONLY: KVA1 sets data_ready without a QUIC/consumer attestation; synthetic NDIS
+LAB_ONLY: TX queue, Pause/Restart lease recheck and RX completion with simulated NDIS
+EXIT_CODE=0

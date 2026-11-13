@@ -1,0 +1,48 @@
+{
+  "Utc": "2026-11-04T18:37:52.1452960Z",
+  "ConnectCode": 0,
+  "Connect": {
+    "utc": "2026-11-04T18:37:45.9178192+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "connect",
+    "reply": {
+      "Result": "accepted",
+      "State": "Connecting",
+      "ObservedAtUtc": "2026-11-04T18:37:45.8581714+00:00",
+      "Profiles": [],
+      "SessionId": "9d0fe9ff-2110-4c71-ac24-4d5aae21fc90",
+      "ErrorCode": null,
+      "ProfileId": "qual-lab"
+    }
+  },
+  "StatusCode": 0,
+  "Status": {
+    "utc": "2026-11-04T18:37:50.7905336+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "status",
+    "reply": {
+      "Result": "accepted",
+      "State": "Connected",
+      "ObservedAtUtc": "2026-11-04T18:37:50.7474217+00:00",
+      "Profiles": [],
+      "SessionId": "9d0fe9ff-2110-4c71-ac24-4d5aae21fc90",
+      "ErrorCode": null,
+      "ProfileId": "qual-lab"
+    }
+  },
+  "Miniport": {
+    "Name": "Ethernet 2",
+    "Status": "Up",
+    "MacAddress": "C6-6D-DD-FE-5A-FB",
+    "ifIndex": 12
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a208be03-058e-4010-b2d8-af56a21f39dc"
+}

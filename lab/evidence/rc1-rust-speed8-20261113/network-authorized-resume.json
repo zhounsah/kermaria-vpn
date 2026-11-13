@@ -1,0 +1,24 @@
+{
+  "mode": "LAB_ONLY",
+  "automaticRecoveryProven": false,
+  "authorizedConnect": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T08:56:04.2827556+00:00\",\"operation\":\"Connect\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "connectExit": 0,
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=5 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=6 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=6 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 5ms, Maximum = 6ms, Moyenne = 5ms"
+  ],
+  "pingExit": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b7fd3772-590b-4f47-b432-7f97452ec4f5"
+}

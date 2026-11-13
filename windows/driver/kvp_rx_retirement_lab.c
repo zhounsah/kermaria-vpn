@@ -1,5 +1,23 @@
 /* LAB_ONLY: nonblocking retirement mechanics, not wired to control/NDIS. */
 #include "kvp_rx_retirement_lab.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static KVP_TRIAL_EFFECT_LAB *KvpRxTrialDetachLocked(KVP_RX_RETIREMENT_LAB *owner, ULONG slot, ULONG64 serial)
+{
+    KVP_TRIAL_EFFECT_LAB *effect=NULL;
+    if (slot<KVP_RX_DETACHED_CAPACITY && owner->trial_serials[slot]==serial) {
+        effect=owner->trial_effects[slot]; owner->trial_effects[slot]=NULL;
+        owner->trial_serials[slot]=0; owner->trial_states[slot]=0;
+    }
+    return effect;
+}
+static NDIS_STATUS KvpRxTrialFreeEffect(KVP_TRIAL_EFFECT_LAB *effect)
+{
+    NDIS_STATUS status;
+    if (!effect) return NDIS_STATUS_SUCCESS;
+    status=KvpDriverTrialEffectDispose(effect);
+    return status; /* failure quarantines storage and pin */
+}
+#endif
 
 static VOID KvpRxRetirementFinish(KVP_RX_RETIREMENT_LAB *owner)
 {
@@ -20,6 +38,11 @@ static VOID KvpRxRetirementFinish(KVP_RX_RETIREMENT_LAB *owner)
 }
 static int KvpRxRetirementTryFinishLocked(KVP_RX_RETIREMENT_LAB *owner)
 {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    ULONG i;
+    for(i=0;i<KVP_RX_DETACHED_CAPACITY;++i)
+        if(owner->trial_effects[i] || owner->trial_serials[i] || owner->trial_states[i]) return 0;
+#endif
     if (owner->phase != KVP_RX_RETIRE_SEALED || owner->pending_stages || owner->worker_refs ||
         KvpRxDetachedStop(&owner->queue) != 0)
         return 0;
@@ -193,13 +216,24 @@ VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner)
     NdisFreeSpinLock(&owner->lock);
     NdisZeroMemory(owner, sizeof(*owner));
 }
-NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
-    ULONG length, KVP_RX_RETIREMENT_TICKET *ticket)
+static NDIS_STATUS KvpRxRetirementStageImpl(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
+    ULONG length, KVP_RX_RETIREMENT_TICKET *ticket
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    ,KVP_TRIAL_EFFECT_LAB *effect
+#endif
+    )
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!owner || !ticket) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
-    if (owner->phase == KVP_RX_RETIRE_LIVE)
+    if (owner->phase == KVP_RX_RETIRE_LIVE
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        && (!effect || (owner->require_active_session && effect->release_owner==effect && effect->instance &&
+            effect->number && effect->link.kind==KVP_LINK_EFFECT_RX_TRIAL &&
+            effect->tuple.claimant==owner->claimant && effect->tuple.claim_generation==owner->incarnation &&
+            effect->tuple.luid==owner->luid && effect->tuple.instance_generation==owner->generation))
+#endif
+        )
         status = KvpRxDetachedStage(&owner->queue, frame, length, &ticket->inner);
     if (status == NDIS_STATUS_SUCCESS) {
         ULONG slot = ticket->inner.slot;
@@ -210,11 +244,34 @@ NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *fram
             owner->pending_serials[slot] = ticket->inner.serial;
             ++owner->pending_stages;
             ticket->owner = owner; ticket->incarnation = owner->incarnation;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            if (effect) {
+                owner->trial_effects[slot]=effect; owner->trial_serials[slot]=ticket->inner.serial;
+                owner->trial_states[slot]=1;
+            }
+#endif
         }
     }
     NdisReleaseSpinLock(&owner->lock);
     return status;
 }
+NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
+    ULONG length, KVP_RX_RETIREMENT_TICKET *ticket)
+{
+    return KvpRxRetirementStageImpl(owner,frame,length,ticket
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ,NULL
+#endif
+        );
+}
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_STATUS KvpRxRetirementStageTrial(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
+    ULONG length, KVP_TRIAL_EFFECT_LAB *effect, KVP_RX_RETIREMENT_TICKET *ticket)
+{
+    if (!effect) return NDIS_STATUS_INVALID_DATA;
+    return KvpRxRetirementStageImpl(owner,frame,length,ticket,effect);
+}
+#endif
 NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket,
     const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
@@ -222,6 +279,9 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     KVP_INSTANCE_ENTRY_LAB *check = NULL;
     int finish = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *discarded=NULL;
+#endif
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     if (ticket->incarnation == owner->incarnation &&
@@ -237,15 +297,26 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
         }
         if (status != NDIS_STATUS_SUCCESS)
             (VOID)KvpRxDetachedDiscard(&owner->queue, &ticket->inner);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        if (status!=NDIS_STATUS_SUCCESS) discarded=KvpRxTrialDetachLocked(owner,ticket->inner.slot,ticket->inner.serial);
+        else if (owner->trial_effects[ticket->inner.slot]) owner->trial_states[ticket->inner.slot]=2;
+#endif
         finish = KvpRxRetirementTryFinishLocked(owner);
     }
     NdisReleaseSpinLock(&owner->lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (KvpRxTrialFreeEffect(discarded)!=NDIS_STATUS_SUCCESS) return NDIS_STATUS_FAILURE;
+#endif
     if (finish) KvpRxRetirementFinish(owner);
     return status;
 }
-NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
+static NDIS_STATUS KvpRxRetirementTakeImpl(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
     ULONG capacity, ULONG *length, const KVP_RX_RETIREMENT_WORKER_TICKET *worker,
-    KVP_RX_RETIREMENT_TICKET *ticket)
+    KVP_RX_RETIREMENT_TICKET *ticket
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    ,KVP_TRIAL_EFFECT_LAB **effect, const KVP_RX_RETIREMENT_TICKET *expected
+#endif
+    )
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     KVP_INSTANCE_ENTRY_LAB *check = NULL;
@@ -254,8 +325,15 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE && KvpRxRetirementWorkerMatchesLocked(owner, worker)) {
         check = KvpRxRetirementAcquireCurrent(owner);
-        if (check && check == worker->instance)
+        if (check && check == worker->instance) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            if(expected) {
+                if(expected->owner==owner && expected->incarnation==owner->incarnation)
+                    status=KvpRxDetachedTakeExpected(&owner->queue,&expected->inner,destination,capacity,length,&ticket->inner);
+            } else
+#endif
             status = KvpRxDetachedTake(&owner->queue, destination, capacity, length, &ticket->inner);
+        }
         if (check) KvpInstanceRelease(check);
     }
     if (status == NDIS_STATUS_SUCCESS) {
@@ -263,15 +341,41 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
         owner->effect_worker_slots[ticket->inner.slot] = worker->slot;
         owner->effect_worker_serials[ticket->inner.slot] = worker->serial;
         ++owner->worker_effects[worker->slot];
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        if (effect) *effect=KvpRxTrialDetachLocked(owner,ticket->inner.slot,ticket->inner.serial);
+        else if (owner->trial_effects[ticket->inner.slot]) owner->trial_states[ticket->inner.slot]=3;
+#endif
     }
     NdisReleaseSpinLock(&owner->lock);
     return status;
 }
+NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
+    ULONG capacity, ULONG *length, const KVP_RX_RETIREMENT_WORKER_TICKET *worker, KVP_RX_RETIREMENT_TICKET *ticket)
+{
+    return KvpRxRetirementTakeImpl(owner,destination,capacity,length,worker,ticket
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ,NULL,NULL
+#endif
+        );
+}
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_STATUS KvpRxRetirementTakeTrial(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
+    ULONG capacity, ULONG *length, const KVP_RX_RETIREMENT_WORKER_TICKET *worker,
+    const KVP_RX_RETIREMENT_TICKET *expected, KVP_RX_RETIREMENT_TICKET *ticket, KVP_TRIAL_EFFECT_LAB **effect)
+{
+    if (!effect || !expected) return NDIS_STATUS_INVALID_DATA;
+    *effect=NULL;
+    return KvpRxRetirementTakeImpl(owner,destination,capacity,length,worker,ticket,effect,expected);
+}
+#endif
 NDIS_STATUS KvpRxRetirementDiscard(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket)
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     int finish = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *discarded=NULL;
+#endif
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     if (ticket->incarnation == owner->incarnation &&
@@ -282,9 +386,25 @@ NDIS_STATUS KvpRxRetirementDiscard(KVP_RX_RETIREMENT_LAB *owner,
         if (owner->phase == KVP_RX_RETIRE_LIVE)
             status = KvpRxDetachedDiscard(&owner->queue, &ticket->inner);
         else status = NDIS_STATUS_SUCCESS; /* Stop already wiped the copy. */
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        discarded=KvpRxTrialDetachLocked(owner,ticket->inner.slot,ticket->inner.serial);
+#endif
         finish = KvpRxRetirementTryFinishLocked(owner);
     }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    else if(ticket->incarnation==owner->incarnation && ticket->inner.slot<KVP_RX_DETACHED_CAPACITY &&
+        owner->trial_states[ticket->inner.slot]==2 && owner->trial_serials[ticket->inner.slot]==ticket->inner.serial) {
+        status=KvpRxDetachedDiscard(&owner->queue,&ticket->inner);
+        if(status==NDIS_STATUS_SUCCESS) {
+            discarded=KvpRxTrialDetachLocked(owner,ticket->inner.slot,ticket->inner.serial);
+            finish=KvpRxRetirementTryFinishLocked(owner);
+        }
+    }
+#endif
     NdisReleaseSpinLock(&owner->lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (KvpRxTrialFreeEffect(discarded)!=NDIS_STATUS_SUCCESS) return NDIS_STATUS_FAILURE;
+#endif
     if (finish) KvpRxRetirementFinish(owner);
     return status;
 }
@@ -367,13 +487,26 @@ NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
 VOID KvpRxRetirementSeal(KVP_RX_RETIREMENT_LAB *owner)
 {
     int finish = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *discarded[KVP_RX_DETACHED_CAPACITY]={0};
+    ULONG i; int released=1;
+#endif
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE) {
         owner->phase = KVP_RX_RETIRE_SEALED;
         (VOID)KvpRxDetachedStop(&owner->queue);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        for(i=0;i<KVP_RX_DETACHED_CAPACITY;++i)
+            if(owner->trial_states[i]==2) discarded[i]=KvpRxTrialDetachLocked(owner,i,owner->trial_serials[i]);
+#endif
         finish = KvpRxRetirementTryFinishLocked(owner);
     }
     NdisReleaseSpinLock(&owner->lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    for(i=0;i<KVP_RX_DETACHED_CAPACITY;++i)
+        if(KvpRxTrialFreeEffect(discarded[i])!=NDIS_STATUS_SUCCESS) released=0;
+    if(!released) return; /* FINALIZING/quarantined instead of premature free */
+#endif
     if (finish) KvpRxRetirementFinish(owner);
 }
 NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
@@ -381,6 +514,9 @@ NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
 {
     int finish = 0;
     NDIS_STATUS status;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *discarded=NULL;
+#endif
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     status = ticket->incarnation == owner->incarnation
@@ -395,9 +531,15 @@ NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
             --owner->worker_effects[worker_slot];
         owner->effect_worker_serials[effect_slot] = 0;
         owner->effect_worker_slots[effect_slot] = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        discarded=KvpRxTrialDetachLocked(owner,effect_slot,ticket->inner.serial);
+#endif
         finish = KvpRxRetirementTryFinishLocked(owner);
     }
     NdisReleaseSpinLock(&owner->lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (KvpRxTrialFreeEffect(discarded)!=NDIS_STATUS_SUCCESS) return NDIS_STATUS_FAILURE;
+#endif
     if (finish) KvpRxRetirementFinish(owner);
     return status;
 }

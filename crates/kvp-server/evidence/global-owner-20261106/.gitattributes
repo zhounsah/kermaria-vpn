@@ -1,0 +1,3 @@
+# Journaux bruts : conserver les octets et les lignes finales émises par Cargo.
+*.log -text whitespace=-blank-at-eof
+*.json text eol=lf

@@ -1,0 +1,104 @@
+[
+  {
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Utc": "2026-11-04T16:34:02.8837617Z",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartName": "LocalSystem",
+      "StartMode": "Manual",
+      "PathName": "C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe --service-lab"
+    },
+    "ImagePath": "C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe --service-lab",
+    "ImageKind": "ExpandString",
+    "EnvironmentKind": "MultiString",
+    "Environment": [
+      "KVPN_LAB_SESSION_ENABLED=LAB_ONLY",
+      "KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY",
+      "KVPN_LAB_SESSION_LOCAL_IP=198.18.10.3",
+      "KVPN_LAB_SESSION_REMOTE_IP=198.18.10.1",
+      "KVPN_LAB_SESSION_REMOTE_PORT=4433",
+      "KVPN_LAB_SESSION_LUID=1689399699963904",
+      "KVPN_LAB_SESSION_INSTANCE_ID=5602102EBEBEE0BF45A6B48C481CCEEA",
+      "KVPN_LAB_SESSION_MAC=C66DDDFE5AFB",
+      "KVPN_LAB_SESSION_ORGANIZATION=lab-org",
+      "KVPN_LAB_SESSION_HUB=lab",
+      "KVPN_LAB_SESSION_PORT=1",
+      "KVPN_LAB_SESSION_VLAN=10",
+      "KVPN_LAB_SESSION_SERVER_NAME=kvp-p10-server.lab.invalid",
+      "KVPN_LAB_SESSION_ROOT_SHA256=6561C42A1F44D409559F71700F4132D88381E21C58C0969A526C3E0982C97E0B",
+      "KVPN_LAB_SESSION_CLIENT_SHA256=004748F7BA2A651D50F6B371141F2A206A2877BACFF4DD5F8CE6B30AD98F0F0D"
+    ],
+    "DriverPath": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+    "DriverHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+    "PnP": {
+      "InstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+      "Status": "OK"
+    },
+    "ProfileHash": "6D702565921590D45273937DFC39B05BBAF7BB2348534BEBDAC2230166F7A9AE",
+    "AgentHash": "BAF5EDF4F8B53D09AFCB58ABAA7A2EDE586E6C53E5B1E7DF822F26118AFC56C0",
+    "DefaultRoutes": [],
+    "IPv4": [
+      {
+        "InterfaceAlias": "Ethernet 3",
+        "IPAddress": "198.18.10.3"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "7e8763f1-ab5a-4237-9805-5659e1c0efbe"
+  },
+  {
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Utc": "2026-11-04T16:34:11.4398046Z",
+    "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartName": "LocalSystem",
+      "StartMode": "Manual",
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "ImagePath": "\"C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe\" --service-lab",
+    "ImageKind": "ExpandString",
+    "EnvironmentKind": "MultiString",
+    "Environment": [
+      "KVPN_LAB_SESSION_ENABLED=LAB_ONLY",
+      "KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY",
+      "KVPN_LAB_SESSION_LOCAL_IP=198.18.20.3",
+      "KVPN_LAB_SESSION_REMOTE_IP=198.18.20.1",
+      "KVPN_LAB_SESSION_REMOTE_PORT=4433",
+      "KVPN_LAB_SESSION_LUID=1689399649632256",
+      "KVPN_LAB_SESSION_INSTANCE_ID=5C2C53D45D95464DE1D8BABEDDF432E9",
+      "KVPN_LAB_SESSION_MAC=BAE834219C57",
+      "KVPN_LAB_SESSION_ORGANIZATION=lab-org",
+      "KVPN_LAB_SESSION_HUB=lab",
+      "KVPN_LAB_SESSION_PORT=2",
+      "KVPN_LAB_SESSION_VLAN=10",
+      "KVPN_LAB_SESSION_SERVER_NAME=kvp-p10-server.lab.invalid",
+      "KVPN_LAB_SESSION_ROOT_SHA256=6561C42A1F44D409559F71700F4132D88381E21C58C0969A526C3E0982C97E0B",
+      "KVPN_LAB_SESSION_CLIENT_SHA256=1F853A33624DC53659A114BC024E359C013D3C9DF761C2997E3F51F32D4CA5C3"
+    ],
+    "DriverPath": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+    "DriverHash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+    "PnP": {
+      "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+      "Status": "OK"
+    },
+    "ProfileHash": "9FD0C6F7E431C0BD0194A6AD4043290529AAB55E3F364B3EE95094E8588F0D3E",
+    "AgentHash": "BAF5EDF4F8B53D09AFCB58ABAA7A2EDE586E6C53E5B1E7DF822F26118AFC56C0",
+    "DefaultRoutes": [],
+    "IPv4": [
+      {
+        "InterfaceAlias": "Ethernet",
+        "IPAddress": "198.18.20.3"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "dbe72d0c-a4bd-4c22-80dc-6508d93640a7"
+  }
+]

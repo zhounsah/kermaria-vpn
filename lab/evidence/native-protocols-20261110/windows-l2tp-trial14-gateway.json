@@ -1,0 +1,74 @@
+{
+  "mode": "LAB_ONLY_WINDOWS_INTEROP",
+  "guest_pid": 419,
+  "server_to_client": [
+    {
+      "protocol": "l2tp_ipsec",
+      "cycle": 1,
+      "icmp_3_of_3": true
+    },
+    {
+      "protocol": "l2tp_ipsec",
+      "cycle": 2,
+      "icmp_3_of_3": true
+    }
+  ],
+  "guest_exit_marker": "KVPN_NATIVE_EXIT_0",
+  "lab_links_at_stop": [
+    {
+      "ifindex": 1,
+      "ifname": "lo",
+      "flags": [
+        "LOOPBACK",
+        "UP",
+        "LOWER_UP"
+      ],
+      "mtu": 65536,
+      "qdisc": "noqueue",
+      "operstate": "UNKNOWN",
+      "linkmode": "DEFAULT",
+      "group": "default",
+      "txqlen": 1000,
+      "link_type": "loopback",
+      "address": "00:00:00:00:00:00",
+      "broadcast": "00:00:00:00:00:00"
+    },
+    {
+      "ifindex": 2,
+      "ifname": "kvp-win-tap",
+      "flags": [
+        "BROADCAST",
+        "MULTICAST",
+        "UP",
+        "LOWER_UP"
+      ],
+      "mtu": 1500,
+      "qdisc": "fq_codel",
+      "operstate": "UP",
+      "linkmode": "DEFAULT",
+      "group": "default",
+      "txqlen": 1000,
+      "link_type": "ether",
+      "address": "b2:de:c2:4a:b3:2a",
+      "broadcast": "ff:ff:ff:ff:ff:ff"
+    },
+    {
+      "ifindex": 3,
+      "ifname": "kvpwg",
+      "flags": [
+        "POINTOPOINT",
+        "NOARP",
+        "UP",
+        "LOWER_UP"
+      ],
+      "mtu": 1420,
+      "qdisc": "noqueue",
+      "operstate": "UNKNOWN",
+      "linkmode": "DEFAULT",
+      "group": "default",
+      "txqlen": 1000,
+      "link_type": "none"
+    }
+  ],
+  "host_network_unchanged": true
+}

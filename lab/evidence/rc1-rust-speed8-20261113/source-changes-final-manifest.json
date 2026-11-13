@@ -1,0 +1,259 @@
+{
+  "mode": "LAB_ONLY",
+  "base": "0e1c79339fc2844acad6deaedcff5677d1333723",
+  "functionalNativeReference": "17c59ab03b0d7ed5d04ddaf4055dcd27ed171047",
+  "stagingFixCommit": "0e47dd0c",
+  "representation": "Final working-tree bytes; evidence excluded to avoid self-reference",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "96ded9e26e948cd9fcce84faf1364ce39c348e9f628c9de2ba21151617ce248f",
+      "bytes": 165
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "69f5c0b51779a5ac68935b24ae392517179b84648c544b5d62320ab4bf094708",
+      "bytes": 28456
+    },
+    {
+      "path": "backlog/LOTS_CODEX.md",
+      "sha256": "e0d15fe5402bba5bcdc6ea0a67ddf85e5b08f1101dfc5e5c928b723ec21c267a",
+      "bytes": 78490
+    },
+    {
+      "path": "crates/kvp-policy/src/lib.rs",
+      "sha256": "dd6163c0f76ea462cd365fa29d31f16b883d19e06efb932529f65082697cf59c",
+      "bytes": 63104
+    },
+    {
+      "path": "crates/kvp-policy/tests/port_change.rs",
+      "sha256": "b2a5fff2a18359f5f29c9c0e41456a0c70dd3553c6ca11ec46cace29f2389a75",
+      "bytes": 4580
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-port-change-approve-lab.rs",
+      "sha256": "245f277b3a5a9474f2c4d888e8535d7358bd46f658aa8576aad8e55793575066",
+      "bytes": 7300
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-active.rs",
+      "sha256": "7c1da7a709a48a6a29fa8960001420940ee57a657a6a0db25abde2d5acfcba53",
+      "bytes": 14740
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-lab.rs",
+      "sha256": "70db17fe89ae86c605f9002ee9614f0032a77051ad7204826b665d77d3449f49",
+      "bytes": 16539
+    },
+    {
+      "path": "crates/kvp-server/src/control.rs",
+      "sha256": "12bce038387f4e68790f97bb11355f6b7d02b92a82da6a1d1cec19c4c4b60731",
+      "bytes": 30805
+    },
+    {
+      "path": "crates/kvp-server/src/enrollment.rs",
+      "sha256": "5155b4fbcbe731bbb27fbe4baf383e646026c70bfb7cba8dcad41f101af8aa84",
+      "bytes": 8519
+    },
+    {
+      "path": "crates/kvp-server/src/lib.rs",
+      "sha256": "a3b0ec5c831391cd727f15883b1a81cf685d1e3d06611e54a9f378b13b46eb19",
+      "bytes": 58867
+    },
+    {
+      "path": "crates/kvp-server/src/listeners.rs",
+      "sha256": "9051a8ccf89ba8e2202bf94c443d05cb2ed316e101d73bea7d6114dd878e3da3",
+      "bytes": 14324
+    },
+    {
+      "path": "crates/kvp-server/src/status.rs",
+      "sha256": "4124a35fdf8b5a78120d3d205ba6e5a320b00b7e8536c7403f4af8205ca01a90",
+      "bytes": 100896
+    },
+    {
+      "path": "crates/kvp-server/src/windows_host_port.rs",
+      "sha256": "f674f59c779e1b0d4b6325737f5d787d6a575169c833c397356647f386048555",
+      "bytes": 34384
+    },
+    {
+      "path": "crates/kvp-server/tests/port_change.rs",
+      "sha256": "2171e2ad5bd0269ee5be7eae57bb982d63645e162f0900635133974fee981e34",
+      "bytes": 10322
+    },
+    {
+      "path": "crates/kvp-transport-quic/Cargo.toml",
+      "sha256": "de6ec1523c35310e9f8d0a294ed339b1cd2726664ae843ef3cb08ad573c217d6",
+      "bytes": 873
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/lib.rs",
+      "sha256": "78c8220eb81acb7db12b41a2ebe781b6f06a98355eaf65dd8506b5ed72f66a84",
+      "bytes": 40107
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/server_identity.rs",
+      "sha256": "ac7e68f5a7731c30731cc06db37bb333a58466c607d2fc24a78f27c41e95a87f",
+      "bytes": 2801
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/tls_tcp.rs",
+      "sha256": "85bc6fb096af74046f992816593f8d4b6baef1771b27abb25422fd2373a96673",
+      "bytes": 9422
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/windows_chain.rs",
+      "sha256": "9490a7effa0ca60a04d06526949ecb11703e77b9f9f0d2709e48fa5c7f654092",
+      "bytes": 1772
+    },
+    {
+      "path": "docs/DEMONSTRATION_RC1_RUST_SPEED8.md",
+      "sha256": "2d1cdd0eb61f9848bd6c672951b5ae00371e5379217235c2191aeb14398f2de2",
+      "bytes": 6053
+    },
+    {
+      "path": "docs/ETAT_IMPLEMENTATION.md",
+      "sha256": "c2317c25e085074779e115a1e1fa4afb11d15e364e5eb599b282229be5c5cfe4",
+      "bytes": 298016
+    },
+    {
+      "path": "docs/RC1_CNG_WINDOWS_20261113.md",
+      "sha256": "872f9142c7d931a4275b22b7c303127990f210d7c0c8dd6582c13c6b15e95d21",
+      "bytes": 3423
+    },
+    {
+      "path": "docs/RC1_PROVISIONNEMENT_INITIAL_PREPARATION.md",
+      "sha256": "630fcfcd8ffe976d51414be772d98ccaa251a68f9108721bf7a594a854734e02",
+      "bytes": 3255
+    },
+    {
+      "path": "docs/RC1_RUST_SPEED8_RESULTATS_20261113.md",
+      "sha256": "4437401fc47b9273854d96f111a67753039cb52302d224662ddbacac2eada4f6",
+      "bytes": 14802
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Get-Speed8PublicTrust.ps1",
+      "sha256": "d84bb462d8b69dd2b3de84eaaaaac3e8f5b72686186f8197733b4550c49b37de",
+      "bytes": 2054
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Install-Speed8Api.ps1",
+      "sha256": "e56b9108a82b8d603fb25962812ae5ae8fe74d48cd6b3a80601164b049078890",
+      "bytes": 2231
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Publish-Speed8Engine.ps1",
+      "sha256": "6fdff67358c3a2e2df95a308a245445aed82288fb79b9b3e68fa114edfe47ef4",
+      "bytes": 1723
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Publish-Speed8Policy.ps1",
+      "sha256": "e3d72fd4d2f9cbc6cfe9474391607dbbc6899b9bd6630a3aa83d29dce768e832",
+      "bytes": 2142
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Renew-Speed8Access.ps1",
+      "sha256": "0279d99bb31585ee34021b99f2eee723e7e4b7ac313aec319b6d6d0776defb02",
+      "bytes": 3136
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Restore-Speed8Baseline.ps1",
+      "sha256": "27b274a985ef3170d2c51db8a12faf2d63727248c858f6c20f87948beedd8ceb",
+      "bytes": 5180
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Run-Speed8Rust.ps1",
+      "sha256": "9cf6f237d45e77b66200d113e6a64dff2feb8b44a8211e44526d5c76ab4a4e84",
+      "bytes": 2585
+    },
+    {
+      "path": "lab/rc1-rust-speed8/Test-Speed8PolicyPersistence.ps1",
+      "sha256": "dfad2bbccfe7a03df8fbd60c18b88d8f939cb153d9badd5efefb66657e80aac8",
+      "bytes": 2045
+    },
+    {
+      "path": "lab/rc1-rust-speed8/prepare_policy.py",
+      "sha256": "ad849503f008f1a5327ce856108f8a114615986f9dcb43c2c2dc39d4d19964e7",
+      "bytes": 2669
+    },
+    {
+      "path": "lab/rc1-rust-speed8/service-probe/Program.cs",
+      "sha256": "7b72355afc0279e0f0456246448bd379128d86046bb77b829eca91453753267a",
+      "bytes": 1211
+    },
+    {
+      "path": "lab/rc1-rust-speed8/service-probe/ServiceProbe.csproj",
+      "sha256": "87f6ba41cc203aaa9b0aa3ac4d968ad8b4f96022600eca5ca39760000111aa95",
+      "bytes": 627
+    },
+    {
+      "path": "lab/rc1-rust-speed8/verify_evidence.py",
+      "sha256": "372a3d0c6eb8631ef5fb8c131f16403aa7053be2f5c7b00e384eb076e7cea37e",
+      "bytes": 5370
+    },
+    {
+      "path": "lab/rc1-rust-speed8/web-native.mjs",
+      "sha256": "622b58b9f4438c432755d83d8c17b93133bb75b3938a5da92ef66b99d2fb25f3",
+      "bytes": 5095
+    },
+    {
+      "path": "lab/speed8-qualification/Copy-Speed8Payload.ps1",
+      "sha256": "4adbeb7ed9983f19838fbe83ffd57f299b5175602bd758fec0dc474e36b1d0bd",
+      "bytes": 5768
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/ActiveEngineBridgeTests.cs",
+      "sha256": "16b270e4be61e431f75c9242167adaca0a5d57770d92d9fcdbb1d0ea9564e7d5",
+      "bytes": 4072
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/PortChangeApiTests.cs",
+      "sha256": "9633cd0dfea009e5914429d765ab124775411f7453facd1398c5a543734c0220",
+      "bytes": 4391
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs",
+      "sha256": "fb67c41e8219e8c4556d11512c7d0384f2133074f0f8216bfce2bf66af227f4a",
+      "bytes": 101072
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/PortChangeEndpoints.cs",
+      "sha256": "bfbf45240975e9ab6afea8b37632ffa3bdd231dd5104ac1554c42771a2df6328",
+      "bytes": 11021
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/Program.cs",
+      "sha256": "b5d9cbb1b62eded72f65258a64e169057db3ba562af0ca4c7d6ad24fd7cd5891",
+      "bytes": 114122
+    },
+    {
+      "path": "server/web/src/App.tsx",
+      "sha256": "3fe37471efc5312616f0942fb687c3ae07354af6878b27bf746198f4160c6adf",
+      "bytes": 50744
+    },
+    {
+      "path": "server/web/src/PortChangesSection.tsx",
+      "sha256": "cfebdfd3d05165d2e34a2f0c3e3bc6de222e859b7c467df63b255285f2b958c8",
+      "bytes": 9252
+    },
+    {
+      "path": "server/web/src/api.ts",
+      "sha256": "faafcfcba811b33993302acfcda9dc07a7865c75215b70355d84639a28292811",
+      "bytes": 34682
+    },
+    {
+      "path": "server/web/src/portChangeApi.ts",
+      "sha256": "dd75e473a8dfe69a92058b88b37a66a960cd892b6168aebc7e92d29e2b7175b9",
+      "bytes": 7466
+    },
+    {
+      "path": "server/web/tests/api.test.mjs",
+      "sha256": "ba0cc4071d430795781078872001dc378fdb80c1a0a75c7377026f58685ed9d4",
+      "bytes": 37764
+    },
+    {
+      "path": "server/web/tests/port-change.test.mjs",
+      "sha256": "cefd4471670456e1a9427ff04c1864b3af11fc5e026d5068138829f8aec63c30",
+      "bytes": 3542
+    }
+  ]
+}

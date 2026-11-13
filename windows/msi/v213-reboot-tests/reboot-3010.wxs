@@ -1,0 +1,12 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kermaria V2-13 reboot 3010 LAB_ONLY" Manufacturer="Kermaria LAB_ONLY" Version="1.0.0" UpgradeCode="E712A58B-8B01-469C-9CA8-CE958508C37B" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="Version supérieure présente." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria V2-13 3010 LAB_ONLY" /></StandardDirectory>
+    <Feature Id="Main"><ComponentRef Id="Witness" /></Feature>
+    <Component Id="Witness" Directory="INSTALLFOLDER" Guid="CB3B6CCC-EBB6-4D34-B9FD-903D3AF0A128">
+      <RegistryValue Root="HKLM" Key="Software\KermariaVPN\V213RebootTest3010" Name="Installed" Value="1" Type="integer" KeyPath="yes" />
+    </Component>
+    <InstallExecuteSequence><ScheduleReboot After="InstallFinalize" Condition="NOT Installed" /></InstallExecuteSequence>
+  </Package>
+</Wix>

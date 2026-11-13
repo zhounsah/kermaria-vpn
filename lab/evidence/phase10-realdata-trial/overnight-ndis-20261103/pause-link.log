@@ -1,0 +1,2 @@
+OBSERVED LAB_ONLY: worker PauseComplete avant retour physique PENDING dans le scheduler double
+LAB_ONLY: Pause attend lien et envois; completion du lien differee sur work item

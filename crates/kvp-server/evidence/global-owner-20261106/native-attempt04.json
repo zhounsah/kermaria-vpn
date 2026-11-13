@@ -1,0 +1,117 @@
+{
+  "mode": "LAB_ONLY",
+  "criterion": "namespace_global_exclusion_tun_routes_crash_tombstone",
+  "sourceHead": "51d0f9103e5541d2a5994ae325e03709277971f9",
+  "sourceHashes": {
+    "crates/kvp-server/src/global_resource_owner_lab.rs": "c6ec01bbb544c80768034f738f5c1419a85a35c5b7512d831e283102d51429c7",
+    "crates/kvp-server/src/bin/kvp-global-owner-lab.rs": "e6a5c3ec6648d43a03924e0e2aba790346fd73af30a4e842b35b5a5ca17eeb78",
+    "crates/kvp-server/tests/global_resource_owner_native.py": "3f74db8becf8b6580d84c990f410f33b6d19d3c790337329fa822e5179b3ea5e"
+  },
+  "binarySha256": "201e654198deec9aea4368f6ec4a0a4a701df148ac6098f24c4039acc4be2745",
+  "parentBaselineBeforeSha256": "cecd7dbbf8268c06db6c194114273c4b69ae5448ea3de85221d3eb83e3439161",
+  "activation": "unavailable",
+  "openvpn": "not_exercised",
+  "traffic": "not_exercised",
+  "scenarios": [
+    {
+      "scenario": "global_conflicts",
+      "passed": true,
+      "checks": [
+        "cross_mount_process_exclusion",
+        "native_tun_and_reserved_route",
+        "cross_org_provider_overlap_refused",
+        "atomic_tuple_no_partial_effect",
+        "disjoint_concurrent_tuples",
+        "targeted_fd_cleanup",
+        "generation_replay_refused",
+        "complete_baseline_restored",
+        "clean_domain_reopened"
+      ],
+      "markerRetained": false,
+      "foreignRouteRetained": false,
+      "baselineRestored": true,
+      "activation": "unavailable",
+      "exitCode": 0,
+      "parentBaselineUnchanged": true,
+      "parentDifferences": []
+    },
+    {
+      "scenario": "crash_tombstone",
+      "passed": true,
+      "checks": [
+        "cross_mount_process_exclusion",
+        "native_tun_and_reserved_route",
+        "kernel_fd_cleanup_on_exit",
+        "cross_mount_restart_quarantined",
+        "no_implicit_marker_cleanup"
+      ],
+      "markerRetained": true,
+      "foreignRouteRetained": false,
+      "baselineRestored": false,
+      "activation": "unavailable",
+      "exitCode": 0,
+      "parentBaselineUnchanged": true,
+      "parentDifferences": []
+    },
+    {
+      "scenario": "drift_quarantine",
+      "passed": true,
+      "checks": [
+        "cross_mount_process_exclusion",
+        "native_tun_and_reserved_route",
+        "foreign_route_retained_sticky_quarantine",
+        "kernel_fd_cleanup_on_exit",
+        "cross_mount_restart_quarantined",
+        "no_implicit_marker_cleanup"
+      ],
+      "markerRetained": true,
+      "foreignRouteRetained": true,
+      "baselineRestored": false,
+      "activation": "unavailable",
+      "exitCode": 0,
+      "parentBaselineUnchanged": true,
+      "parentDifferences": []
+    },
+    {
+      "scenario": "failed_tun",
+      "passed": true,
+      "checks": [
+        "cross_mount_process_exclusion",
+        "partial_effect_failure_sticky",
+        "kernel_fd_cleanup_on_exit",
+        "cross_mount_restart_quarantined",
+        "no_implicit_marker_cleanup"
+      ],
+      "markerRetained": true,
+      "foreignRouteRetained": false,
+      "baselineRestored": false,
+      "activation": "unavailable",
+      "exitCode": 0,
+      "parentBaselineUnchanged": true,
+      "parentDifferences": []
+    },
+    {
+      "scenario": "eof_quarantine",
+      "passed": true,
+      "checks": [
+        "cross_mount_process_exclusion",
+        "native_tun_and_reserved_route",
+        "eof_without_finish_retains_marker",
+        "kernel_fd_cleanup_on_exit",
+        "cross_mount_restart_quarantined",
+        "no_implicit_marker_cleanup"
+      ],
+      "markerRetained": true,
+      "foreignRouteRetained": false,
+      "baselineRestored": false,
+      "activation": "unavailable",
+      "exitCode": 0,
+      "parentBaselineUnchanged": true,
+      "parentDifferences": []
+    }
+  ],
+  "parentBaselineAfterSha256": "cecd7dbbf8268c06db6c194114273c4b69ae5448ea3de85221d3eb83e3439161",
+  "parentBaselineUnchanged": true,
+  "parentDifferences": [],
+  "passed": true
+}

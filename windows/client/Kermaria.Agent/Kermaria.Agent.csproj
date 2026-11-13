@@ -3,5 +3,14 @@
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup><Compile Remove="AlwaysOn.Tests/**/*.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="ManagedNativeTests.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Client/Agent.cs" Link="Agent.cs" /></ItemGroup>
+  <ItemGroup><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../server/pki/Kermaria.Crl/Kermaria.Crl.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../shared/Kermaria.ServiceProtocol/Kermaria.ServiceProtocol.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Kermaria.NativeVpn/Kermaria.NativeVpn.csproj" /></ItemGroup>
+  <ItemGroup><PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" /></ItemGroup>
 </Project>

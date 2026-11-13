@@ -1,0 +1,100 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+
+namespace Kermaria.Agent;
+
+/// <summary>
+/// Conversion sans E/S entre paquets IPv4 Wintun et trames Ethernet access KVP3.
+/// Les deux MAC et les deux adresses IPv4 proviennent d'une politique autorisée ;
+/// la MAC locale doit correspondre à celle de l'admission KVP3 active. L'appelant
+/// doit vérifier cette liaison, l'autorisation et sa durée de vie à chaque E/S.
+/// Aucun contrôle d'admission, routage, DNS ou état de connexion n'est effectué ici.
+/// Profil volontairement limité : un pair IPv4 unicast, sans options ni fragments.
+/// </summary>
+public sealed class IpOverEthernetAdapter
+{
+    private const int HeaderLength = 14;
+    private const int IpHeaderLength = 20;
+    private const int MaxIpLength = 1500;
+    private readonly byte[] localMac, peerMac, localIp, peerIp;
+
+    public IpOverEthernetAdapter(ReadOnlySpan<byte> localPolicyMac, ReadOnlySpan<byte> peerPolicyMac,
+        IPAddress localPolicyIp, IPAddress peerPolicyIp)
+    {
+        localMac = ValidateMac(localPolicyMac, nameof(localPolicyMac));
+        peerMac = ValidateMac(peerPolicyMac, nameof(peerPolicyMac));
+        localIp = ValidateIp(localPolicyIp, nameof(localPolicyIp));
+        peerIp = ValidateIp(peerPolicyIp, nameof(peerPolicyIp));
+        if (localMac.AsSpan().SequenceEqual(peerMac) || localIp.AsSpan().SequenceEqual(peerIp))
+            throw new ArgumentException("Les identités locale et distante doivent être distinctes");
+    }
+
+    /// <summary>Lecture Wintun vers écriture KVP3 : retourne une nouvelle trame access sans FCS.</summary>
+    public byte[] EncodePacket(ReadOnlySpan<byte> ipv4Packet)
+    {
+        ValidatePacket(ipv4Packet, localIp, peerIp);
+        byte[] frame = new byte[Math.Max(DriverProtocolLab.MinimumFrame, HeaderLength + ipv4Packet.Length)];
+        peerMac.CopyTo(frame, 0);
+        localMac.CopyTo(frame, 6);
+        frame[12] = 0x08; frame[13] = 0x00;
+        ipv4Packet.CopyTo(frame.AsSpan(HeaderLength));
+        return frame;
+    }
+
+    /// <summary>Lecture KVP3 vers écriture Wintun : retourne une nouvelle copie du paquet IPv4 seul.</summary>
+    public byte[] DecodeFrame(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumAccessFrame ||
+            !frame[..6].SequenceEqual(localMac) || !frame.Slice(6, 6).SequenceEqual(peerMac) ||
+            frame[12] != 0x08 || frame[13] != 0x00)
+            throw new InvalidDataException("Enveloppe Ethernet IPv4 non autorisée");
+        var payload = frame[HeaderLength..];
+        int length = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(2, 2));
+        if (length < IpHeaderLength || length > MaxIpLength ||
+            frame.Length != Math.Max(DriverProtocolLab.MinimumFrame, HeaderLength + length))
+            throw new InvalidDataException("Longueur de trame IPv4 invalide");
+        foreach (byte b in payload[length..])
+            if (b != 0) throw new InvalidDataException("Bourrage Ethernet non nul");
+        var packet = payload[..length];
+        ValidatePacket(packet, peerIp, localIp);
+        return packet.ToArray();
+    }
+
+    private static void ValidatePacket(ReadOnlySpan<byte> packet, byte[] source, byte[] destination)
+    {
+        if (packet.Length is < IpHeaderLength or > MaxIpLength || packet[0] != 0x45 ||
+            BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(2, 2)) != packet.Length ||
+            packet[8] == 0 || packet[9] == 0 ||
+            !packet.Slice(12, 4).SequenceEqual(source) || !packet.Slice(16, 4).SequenceEqual(destination))
+            throw new InvalidDataException("Paquet IPv4 ou adresses non autorisés");
+        // Reserved bit, MF, and fragment offset must be zero; DF is permitted.
+        if ((BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(6, 2)) & 0xBFFF) != 0)
+            throw new InvalidDataException("Fragmentation IPv4 non prise en charge");
+        uint sum = 0;
+        for (int i = 0; i < IpHeaderLength; i += 2)
+            sum += BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(i, 2));
+        while (sum > 0xffff) sum = (sum & 0xffff) + (sum >> 16);
+        if (sum != 0xffff) throw new InvalidDataException("Somme de contrôle IPv4 invalide");
+    }
+
+    private static byte[] ValidateMac(ReadOnlySpan<byte> mac, string name)
+    {
+        // Unicast nonzero MAC selected by policy: the local-admin 02 prefix is optional.
+        if (mac.Length != 6 || (mac[0] & 1) != 0 || mac.ToArray().All(b => b == 0))
+            throw new ArgumentException("MAC synthétique locale unicast invalide", name);
+        return mac.ToArray();
+    }
+
+    private static byte[] ValidateIp(IPAddress address, string name)
+    {
+        ArgumentNullException.ThrowIfNull(address, name);
+        if (address.AddressFamily != AddressFamily.InterNetwork)
+            throw new ArgumentException("Adresse IPv4 requise", name);
+        byte[] bytes = address.GetAddressBytes();
+        if (bytes[0] == 0 || bytes[0] == 127 || bytes[0] >= 224 ||
+            (bytes[0] == 169 && bytes[1] == 254))
+            throw new ArgumentException("Adresse IPv4 unicast non prise en charge", name);
+        return bytes;
+    }
+}

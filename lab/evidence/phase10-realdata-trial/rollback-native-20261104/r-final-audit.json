@@ -1,0 +1,54 @@
+{
+  "Utc": "2026-11-04T08:41:26.4862903Z",
+  "VMId": "06f935d6-4d99-4162-88a4-d347faa6e928",
+  "State": "Running",
+  "NICCount": 0,
+  "Checkpoint": [
+    {
+      "Id": "744b62c6-d18e-49e4-8816-d0ac381cfcaa",
+      "Name": "KVP-R-PRE-WITNESS-20261104"
+    }
+  ],
+  "Chain": [
+    {
+      "Path": "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system_E1AA7CBA-FE79-4C19-8051-3FDA856AAEA8.avhdx",
+      "Parent": "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system.vhdx",
+      "Type": "Differencing"
+    },
+    {
+      "Path": "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system.vhdx",
+      "Parent": "",
+      "Type": "Dynamic"
+    }
+  ],
+  "Guest": {
+    "Utc": "2026-11-04T08:41:25.6462154Z",
+    "Events": [
+      {
+        "TimeCreated": "2026-11-04T09:40:03.7120698+01:00",
+        "Id": 1040,
+        "ProviderName": "Microsoft-Windows-TPM-WMI",
+        "Message": "Les vérifications d’intégrité de pré-attestation confirment qu’un composant critique a échoué et que l’appareil n’est pas censé réussir l’attestation.\r\n Consultez C:\\Windows\\Logs\\MeasuredBoot\\0000000003-0000000000.json pour plus d’informations sur les vérifications effectuées."
+      }
+    ],
+    "WindowsLicenses": [
+      {
+        "Name": "Windows(R), Professional edition",
+        "Description": "Windows(R) Operating System, VOLUME_KMSCLIENT channel",
+        "LicenseStatus": 5
+      }
+    ],
+    "TPM": {
+      "TpmPresent": true,
+      "TpmReady": true,
+      "TpmEnabled": true,
+      "TpmActivated": true
+    },
+    "PSComputerName": "KVP-P10E-ROLLBACK-R-20261104",
+    "RunspaceId": "2042f4f2-8e93-43cc-8742-5cbeabe72047",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "dfac602a-f6e0-47e1-a0a5-2dbb359b1b66",
+  "PSShowComputerName": true
+}

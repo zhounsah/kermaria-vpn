@@ -1,0 +1,238 @@
+{
+  "Utc": "2026-11-04T13:50:32.8097848Z",
+  "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "VMState": "Running",
+  "Nics": [
+    {
+      "Name": "Network Adapter",
+      "MacAddress": "00155D00D44C",
+      "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+      "SwitchId": "34a71977-6075-4bac-a93c-4946d1e8905c"
+    },
+    {
+      "Name": "KVP-P10D-QUIC-A",
+      "MacAddress": "00155D00D44D",
+      "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+    }
+  ],
+  "PrivateSwitch": "vSwitch-KVP-P10-NDIS-TEST",
+  "Guest": {
+    "Utc": "2026-11-04T13:50:31.4199307Z",
+    "Computer": "KVP-P10-NDISQ1",
+    "OS": "Microsoft Windows 11 Entreprise",
+    "OSVersion": "10.0.26200",
+    "Adapters": [
+      {
+        "Name": "Ethernet",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+        "MacAddress": "00-15-5D-00-D4-4C",
+        "Status": "Up",
+        "InterfaceGuid": "{B4D4F1F4-ABDB-4C75-8F0B-30A960F0B060}",
+        "ifIndex": 11,
+        "NetLuid": 1689399616077824,
+        "DriverFileName": "netvsc.sys",
+        "DriverVersion": "10.0.26100.8875",
+        "DriverName": "\\SystemRoot\\System32\\drivers\\netvsc.sys"
+      },
+      {
+        "Name": "Ethernet 2",
+        "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+        "MacAddress": "C6-6D-DD-FE-5A-FB",
+        "Status": "Disconnected",
+        "InterfaceGuid": "{A804CF2C-28B6-4705-BBCC-D71B583D6E57}",
+        "ifIndex": 18,
+        "NetLuid": 1689399699963904,
+        "DriverFileName": "KermariaVpnLabDataTrial.sys",
+        "DriverVersion": "0.0.1.4",
+        "DriverName": "\\SystemRoot\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+      },
+      {
+        "Name": "Ethernet 3",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+        "MacAddress": "00-15-5D-00-D4-4D",
+        "Status": "Up",
+        "InterfaceGuid": "{8962B096-8E9F-4B49-9213-7780C4DAF2F9}",
+        "ifIndex": 22,
+        "NetLuid": 1689399716741120,
+        "DriverFileName": "netvsc.sys",
+        "DriverVersion": "10.0.26100.8875",
+        "DriverName": "\\SystemRoot\\System32\\drivers\\netvsc.sys"
+      }
+    ],
+    "PnP": [
+      {
+        "Status": "OK",
+        "Class": "Net",
+        "FriendlyName": "Kermaria VPN Ethernet LAB_ONLY",
+        "InstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}"
+      }
+    ],
+    "PnPProperties": [
+      {
+        "InstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+        "Properties": [
+          {
+            "Key": "DEVPKEY_Device_HardwareIds",
+            "Data": [
+              "ROOT\\KERMARIAVPNLAB"
+            ],
+            "Error": null
+          },
+          {
+            "Key": "DEVPKEY_Device_DriverInfPath",
+            "Data": "oem1.inf",
+            "Error": null
+          },
+          {
+            "Key": "DEVPKEY_Device_ProblemCode",
+            "Data": 0,
+            "Error": null
+          },
+          {
+            "Key": "DEVPKEY_Device_Service",
+            "Data": "KermariaVpnLab",
+            "Error": null
+          }
+        ]
+      }
+    ],
+    "SystemDriver": [
+      {
+        "Name": "KermariaVpnLab",
+        "State": "Running",
+        "StartMode": "Manual",
+        "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+      }
+    ],
+    "InstalledSysSHA256": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+    "AgentService": [
+      {
+        "Name": "KermariaVpnLabAgent",
+        "State": "Stopped",
+        "StartMode": "Manual",
+        "StartName": "LocalSystem",
+        "PathName": "\"C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.exe\" --service-lab"
+      }
+    ],
+    "IPv4": [
+      {
+        "InterfaceAlias": "Ethernet 3",
+        "InterfaceIndex": 22,
+        "IPAddress": "198.18.10.3",
+        "PrefixLength": 24
+      },
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "InterfaceIndex": 18,
+        "IPAddress": "169.254.129.35",
+        "PrefixLength": 16
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "InterfaceIndex": 11,
+        "IPAddress": "169.254.250.112",
+        "PrefixLength": 16
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "InterfaceIndex": 1,
+        "IPAddress": "127.0.0.1",
+        "PrefixLength": 8
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "169.254.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.250.112/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.0.0/16",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      }
+    ],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "91d882e1-28e8-40fd-b4b1-f2998db1ee40",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "eefb2335-1f86-484b-8bd4-877d0bb78d22",
+  "PSShowComputerName": true
+}

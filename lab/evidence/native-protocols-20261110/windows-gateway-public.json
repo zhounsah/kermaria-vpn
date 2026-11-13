@@ -1,0 +1,7 @@
+{
+  "mode": "LAB_ONLY",
+  "machine_id": "02012172-1452-4f8c-b8a0-a782ebac3b81",
+  "endpoint": "198.18.90.1",
+  "wireguard_dll_sha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3",
+  "server_certificate_thumbprint": "9B7F3EFB4DE91B5DA513DDB71D49DE1F61ECFB11"
+}

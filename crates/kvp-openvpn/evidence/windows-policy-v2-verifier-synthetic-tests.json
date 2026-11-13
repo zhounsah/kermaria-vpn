@@ -1,0 +1,7 @@
+{
+  "Result": "PASS",
+  "Kind": "SYNTHETIC verifier tests only",
+  "ValidFixtures": 1,
+  "RejectedMutations": 16,
+  "NativeTunnelProven": false
+}

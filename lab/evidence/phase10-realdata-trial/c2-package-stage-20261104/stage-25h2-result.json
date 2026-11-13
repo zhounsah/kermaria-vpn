@@ -1,0 +1,42 @@
+{
+  "Utc": "2026-11-04T09:43:15.5409116Z",
+  "Host": "KERMARIA-SRV-01",
+  "WDKVMId": "e44d8b9f-0649-47e4-be63-065f9a761631",
+  "C2VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "C2CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "Stage": {
+    "Utc": "2026-11-04T09:43:15.4513917Z",
+    "ComputerName": "KVP-P10D-C2",
+    "Target": "C:\\LAB_ONLY\\DATA_TRIAL-25H2-stage-20261104",
+    "Files": [
+      {
+        "Name": "kermariavpnlabdatatrial.cat",
+        "Length": 1243,
+        "SHA256": "3A4183F203621952D90570D750C7A60082360ADB76933923A535835B701199A5",
+        "Authenticode": "NotSigned"
+      },
+      {
+        "Name": "KermariaVpnLabDataTrial.inf",
+        "Length": 1414,
+        "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+        "Authenticode": "UnknownError"
+      },
+      {
+        "Name": "KermariaVpnLabDataTrial.sys",
+        "Length": 73216,
+        "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Authenticode": "NotSigned"
+      }
+    ],
+    "KermariaPnp": [],
+    "InstallGate": "NO_GO_UNSIGNED",
+    "DriverInstallAttempted": false,
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "dff2aace-20d6-4758-8b8d-f9077c63d652",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "9cda29dc-bb56-41b9-a501-bbe8bcfe9f83",
+  "PSShowComputerName": true
+}

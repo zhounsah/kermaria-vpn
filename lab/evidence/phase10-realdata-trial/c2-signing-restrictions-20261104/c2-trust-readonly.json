@@ -1,0 +1,21 @@
+{
+  "Utc": "2026-11-04T10:29:45.4233940Z",
+  "Computer": "KVP-P10D-C2",
+  "Matches": [
+    {
+      "Store": "Cert:\\LocalMachine\\Root",
+      "Matches": []
+    },
+    {
+      "Store": "Cert:\\LocalMachine\\TrustedPublisher",
+      "Matches": []
+    },
+    {
+      "Store": "Cert:\\LocalMachine\\My",
+      "Matches": []
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4074e3c0-0d70-4e25-925b-71c8d55f3950"
+}

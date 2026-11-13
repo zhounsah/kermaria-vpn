@@ -1,0 +1,144 @@
+{
+  "mode": "LAB_ONLY",
+  "capturedUtc": "2026-11-06T14:29:49.784334+00:00",
+  "base": "95ed86191903a717cda8e63f9c945562b402d10a",
+  "branch": "codex/s12-independent-policy-authority-20261106",
+  "checks": [
+    {
+      "name": "windows-library-final",
+      "argv": [
+        "C:\\Users\\zhounsah\\.cargo\\bin\\cargo.exe",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "kvp-server",
+        "--lib",
+        "--",
+        "--skip",
+        "signed_grant_live_session_and_lab_owner_are_required_for_plan"
+      ],
+      "exitCode": 0,
+      "log": "windows-library-final.log"
+    },
+    {
+      "name": "windows-process-final",
+      "argv": [
+        "C:\\Users\\zhounsah\\.cargo\\bin\\cargo.exe",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "kvp-server",
+        "--test",
+        "policy_authority_process"
+      ],
+      "exitCode": 0,
+      "log": "windows-process-final.log"
+    },
+    {
+      "name": "windows-clippy-final",
+      "argv": [
+        "C:\\Users\\zhounsah\\.cargo\\bin\\cargo.exe",
+        "clippy",
+        "--locked",
+        "--offline",
+        "-p",
+        "kvp-server",
+        "--lib",
+        "--bin",
+        "kvp-policy-authority-lab",
+        "--test",
+        "policy_authority_process",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exitCode": 0,
+      "log": "windows-clippy-final.log"
+    },
+    {
+      "name": "fmt-final",
+      "argv": [
+        "C:\\Users\\zhounsah\\.cargo\\bin\\cargo.exe",
+        "fmt",
+        "-p",
+        "kvp-server",
+        "--check"
+      ],
+      "exitCode": 0,
+      "log": "fmt-final.log"
+    },
+    {
+      "name": "diff-check-final",
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exitCode": 0,
+      "log": "diff-check-final.log"
+    }
+  ],
+  "sourceSha256": {
+    "crates/kvp-server/src/lib.rs": "8dd6951043dcc025ec4b9feacc32ca559607eaec10272c197ea6e8ecb4b7cda9",
+    "crates/kvp-server/src/policy_authority_lab.rs": "032396567bc9964d26bbeba5bacd18da0aac5749c8da5139710ad025baf88c8f",
+    "crates/kvp-server/src/policy_authority_lab/transport.rs": "4eb547a118c47c67ef4cd6ce13594e9edf58d5ec8b461d897dc885abb8ede4c2",
+    "crates/kvp-server/src/policy_authority_lab/tests.rs": "594a0eb08682f08f7a3f52497f536e6147fe680d5cc82d1b5260e2de06426555",
+    "crates/kvp-server/src/bin/kvp-policy-authority-lab.rs": "c93c461e334e9b49d1635f278668eebe5f7bbfc4c6e5a12559384cda6873bcac",
+    "crates/kvp-server/tests/policy_authority_process.rs": "969eb3a46c106ec5b3b87ab8f2f6b4184c001803ea1d5d90e6fb66b72cb6444a"
+  },
+  "binarySha256": "a8b308abc551a9d93e9827d73d99daa70faefcf103285e9a6ac809efbc1a03bb",
+  "limits": {
+    "issuer": "ephemeral_test_fixture_only",
+    "externalCheckpointProvisioned": false,
+    "productIntegration": false,
+    "activation": "unavailable",
+    "openvpn": "standby",
+    "vmCampaign": "not_run"
+  },
+  "earlierChecks": [
+    {
+      "name": "windows-full-server-suite",
+      "toolExitCode": 1,
+      "result": "14 passed, 1 failed before integration targets",
+      "failure": "pre-existing status_plan_tests.rs:134: missing preprovisioned revision file; no product fix or test suppression committed"
+    },
+    {
+      "name": "linux-full-server-suite-intermediate",
+      "exitCode": 0,
+      "passed": 47,
+      "failed": 0,
+      "ignored": 0,
+      "scope": "source iteration before final client-validation tests and transport extraction; not final HEAD qualification",
+      "evidence": "observed Cargo output in current chat; no raw log retained"
+    },
+    {
+      "name": "initial-windows-link",
+      "toolExitCode": 1,
+      "result": "libgcc/libgcc_eh unavailable until existing documented link-self-contained=yes option applied"
+    },
+    {
+      "name": "initial-malformed-rpc-assertion",
+      "toolExitCode": 1,
+      "result": "one test expected transport error but QUIC close may return empty stream; corrected test parses complete Reply before accepting response"
+    },
+    {
+      "name": "first-evidence-wrapper",
+      "toolExitCode": 1,
+      "result": "Windows Python did not resolve cargo through child env PATH; absolute cargo executable used in final wrapper"
+    }
+  ],
+  "logNormalization": "Only terminal empty lines removed from windows-library-final.log and windows-process-final.log for Git whitespace checks; content lines and exit codes unchanged.",
+  "pilotFinalRead": {
+    "head": "03ee15c4f95cda3bca6f591debadcc09467d00c6",
+    "clean": true,
+    "parallelCommits": [
+      "f419dbd",
+      "03ee15c"
+    ],
+    "changedScope": "crates/kvp-openvpn/**",
+    "integratedByThisTask": false,
+    "combinedRevisionTested": false
+  }
+}

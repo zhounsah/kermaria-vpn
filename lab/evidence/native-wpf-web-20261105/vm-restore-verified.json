@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-05T09:59:55.5623078Z",
+  "Guest": "KVP-P10-WPF-05",
+  "WitnessPresent": false,
+  "SecureBoot": true,
+  "TpmReady": true,
+  "Nics": 0,
+  "VpnServices": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "f4542afe-7a1d-4a8c-8849-b84c83c44cce"
+}

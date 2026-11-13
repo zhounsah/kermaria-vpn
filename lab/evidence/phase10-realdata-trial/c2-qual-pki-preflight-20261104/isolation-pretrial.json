@@ -1,0 +1,1098 @@
+{
+  "Utc": "2026-11-04T14:01:25.0267754Z",
+  "Switches": [
+    {
+      "Name": "vSwitch-KVP-P10-NDIS-TEST",
+      "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "SwitchType": "Private"
+    },
+    {
+      "Name": "vSwitch-KVP-P10-B",
+      "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+      "SwitchType": "Private"
+    }
+  ],
+  "VMs": [
+    {
+      "Role": "QUAL",
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": "Running",
+      "NICs": [
+        {
+          "Name": "Network Adapter",
+          "MacAddress": "00155D00D44C",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+          "SwitchId": "34a71977-6075-4bac-a93c-4946d1e8905c"
+        },
+        {
+          "Name": "KVP-P10D-QUIC-A",
+          "MacAddress": "00155D00D44D",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+        }
+      ]
+    },
+    {
+      "Role": "C2",
+      "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "State": "Running",
+      "NICs": [
+        {
+          "Name": "KVP-C2-Transport",
+          "MacAddress": "00155D00D44E",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+        }
+      ]
+    },
+    {
+      "Role": "Relay",
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": "Running",
+      "NICs": [
+        {
+          "Name": "Carte réseau",
+          "MacAddress": "00155D00D44A",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+        },
+        {
+          "Name": "KVP-Control-B",
+          "MacAddress": "00155D00D44B",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+        }
+      ]
+    }
+  ],
+  "TransportMembers": [
+    {
+      "VM": "KVP-P10-CLIENT-B",
+      "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "NIC": "Carte réseau",
+      "MAC": "00155D00D449",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    },
+    {
+      "VM": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "NIC": "KVP-C2-Transport",
+      "MAC": "00155D00D44E",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    },
+    {
+      "VM": "KVP-P10-NDIS-QUAL-01",
+      "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "NIC": "KVP-P10D-QUIC-A",
+      "MAC": "00155D00D44D",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+    },
+    {
+      "VM": "KVP-P10-NDIS-TEST-01",
+      "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+      "NIC": "Carte réseau",
+      "MAC": "00155D00D446",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+    },
+    {
+      "VM": "KVP-P10-SERVER",
+      "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "NIC": "Carte réseau",
+      "MAC": "00155D00D44A",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+    },
+    {
+      "VM": "KVP-P10-SERVER",
+      "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "NIC": "KVP-Control-B",
+      "MAC": "00155D00D44B",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    }
+  ],
+  "OtherTransportMembers": [
+    {
+      "VM": "KVP-P10-CLIENT-B",
+      "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "NIC": "Carte réseau",
+      "MAC": "00155D00D449",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    },
+    {
+      "VM": "KVP-P10-NDIS-TEST-01",
+      "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+      "NIC": "Carte réseau",
+      "MAC": "00155D00D446",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+    }
+  ],
+  "Guests": [
+    {
+      "Role": "QUAL",
+      "Guest": {
+        "Utc": "2026-11-04T14:01:05.0395340Z",
+        "Computer": "KVP-P10-NDISQ1",
+        "Adapters": [
+          {
+            "Name": "Ethernet",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+            "MacAddress": "00-15-5D-00-D4-4C",
+            "Status": "Up",
+            "ifIndex": 11
+          },
+          {
+            "Name": "Ethernet 2",
+            "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+            "MacAddress": "C6-6D-DD-FE-5A-FB",
+            "Status": "Disconnected",
+            "ifIndex": 18
+          },
+          {
+            "Name": "Ethernet 3",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+            "MacAddress": "00-15-5D-00-D4-4D",
+            "Status": "Up",
+            "ifIndex": 22
+          }
+        ],
+        "IPv4": [
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "InterfaceIndex": 22,
+            "IPAddress": "198.18.10.3",
+            "PrefixLength": 24
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 18,
+            "IPAddress": "169.254.129.35",
+            "PrefixLength": 16
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 11,
+            "IPAddress": "169.254.250.112",
+            "PrefixLength": 16
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8
+          }
+        ],
+        "IPv6": [
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "InterfaceIndex": 22,
+            "IPAddress": "fe80::5ee8:42dc:af9c:36ed%22",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 18,
+            "IPAddress": "fe80::3bad:f8d6:a15:e854%18",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 11,
+            "IPAddress": "fe80::78cc:e6a8:ba69:35c5%11",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "::1",
+            "PrefixLength": 128
+          }
+        ],
+        "IPv4Routes": [
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 18
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 18
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "198.18.10.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "198.18.10.3/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "198.18.10.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "169.254.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "169.254.250.112/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "169.254.0.0/16",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          }
+        ],
+        "IPv6Routes": [
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 18
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "fe80::78cc:e6a8:ba69:35c5/128",
+            "NextHop": "::",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "fe80::5ee8:42dc:af9c:36ed/128",
+            "NextHop": "::",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "fe80::3bad:f8d6:a15:e854/128",
+            "NextHop": "::",
+            "InterfaceIndex": 18
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 22
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 18
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 11
+          },
+          {
+            "DestinationPrefix": "::1/128",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          }
+        ],
+        "Forwarding": [
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          }
+        ],
+        "DNS": [
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          }
+        ],
+        "Nat": null,
+        "NatError": "Get-NetNat unavailable or failed",
+        "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+        "RunspaceId": "b1cb5c8a-1d63-41a1-8851-cbc547758e47",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "Role": "C2",
+      "Guest": {
+        "Utc": "2026-11-04T14:01:13.3730109Z",
+        "Computer": "KVP-P10D-C2",
+        "Adapters": [
+          {
+            "Name": "Ethernet",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+            "MacAddress": "00-15-5D-00-D4-4E",
+            "Status": "Up",
+            "ifIndex": 4
+          },
+          {
+            "Name": "Ethernet 2",
+            "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+            "MacAddress": "BA-E8-34-21-9C-57",
+            "Status": "Disconnected",
+            "ifIndex": 10
+          }
+        ],
+        "IPv4": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 10,
+            "IPAddress": "169.254.123.247",
+            "PrefixLength": 16
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 4,
+            "IPAddress": "198.18.20.3",
+            "PrefixLength": 24
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8
+          }
+        ],
+        "IPv6": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 10,
+            "IPAddress": "fe80::94f7:e7ff:52da:a948%10",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 4,
+            "IPAddress": "fe80::a448:30a1:1b9e:e204%4",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "::1",
+            "PrefixLength": 128
+          }
+        ],
+        "IPv4Routes": [
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 10
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 10
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "198.18.20.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "198.18.20.3/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "198.18.20.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          }
+        ],
+        "IPv6Routes": [
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 10
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "fe80::a448:30a1:1b9e:e204/128",
+            "NextHop": "::",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "fe80::94f7:e7ff:52da:a948/128",
+            "NextHop": "::",
+            "InterfaceIndex": 10
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 10
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 4
+          },
+          {
+            "DestinationPrefix": "::1/128",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          }
+        ],
+        "Forwarding": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          }
+        ],
+        "DNS": [
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          }
+        ],
+        "Nat": null,
+        "NatError": "Get-NetNat unavailable or failed",
+        "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+        "RunspaceId": "06469518-1ae2-4667-8e33-1e205d27e22b",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "Role": "Relay",
+      "Guest": {
+        "Utc": "2026-11-04T14:01:21.2118307Z",
+        "Computer": "WIN-A23GHFAEL9P",
+        "Adapters": [
+          {
+            "Name": "Ethernet 2",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+            "MacAddress": "00-15-5D-00-D4-4B",
+            "Status": "Up",
+            "ifIndex": 5
+          },
+          {
+            "Name": "Ethernet",
+            "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+            "MacAddress": "00-15-5D-00-D4-4A",
+            "Status": "Up",
+            "ifIndex": 3
+          }
+        ],
+        "IPv4": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "IPAddress": "198.18.20.1",
+            "PrefixLength": 24
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "IPAddress": "198.18.10.1",
+            "PrefixLength": 24
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8
+          }
+        ],
+        "IPv6": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "InterfaceIndex": 5,
+            "IPAddress": "fe80::3196:e2e7:e98:85a%5",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "InterfaceIndex": 3,
+            "IPAddress": "fe80::50bd:5fb3:d32f:2ffd%3",
+            "PrefixLength": 64
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "InterfaceIndex": 1,
+            "IPAddress": "::1",
+            "PrefixLength": 128
+          }
+        ],
+        "IPv4Routes": [
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "198.18.20.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "198.18.20.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "198.18.20.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "198.18.10.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "198.18.10.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "198.18.10.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1
+          }
+        ],
+        "IPv6Routes": [
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "ff00::/8",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          },
+          {
+            "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+            "NextHop": "::",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+            "NextHop": "::",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 5
+          },
+          {
+            "DestinationPrefix": "fe80::/64",
+            "NextHop": "::",
+            "InterfaceIndex": 3
+          },
+          {
+            "DestinationPrefix": "::1/128",
+            "NextHop": "::",
+            "InterfaceIndex": 1
+          }
+        ],
+        "Forwarding": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 23,
+              "Value": "IPv6"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": {
+              "value": 2,
+              "Value": "IPv4"
+            },
+            "Forwarding": {
+              "value": 0,
+              "Value": "Disabled"
+            }
+          }
+        ],
+        "DNS": [
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 2,
+            "ServerAddresses": []
+          },
+          {
+            "InterfaceAlias": "Loopback Pseudo-Interface 1",
+            "AddressFamily": 23,
+            "ServerAddresses": [
+              "fec0:0:0:ffff::1",
+              "fec0:0:0:ffff::2",
+              "fec0:0:0:ffff::3"
+            ]
+          }
+        ],
+        "Nat": {},
+        "NatError": "Get-NetNat unavailable or failed",
+        "PSComputerName": "KVP-P10-SERVER",
+        "RunspaceId": "4afb639e-29a6-413e-ad7d-ea5158c0dce2",
+        "PSShowComputerName": true
+      }
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1d1a82dd-c5b5-4b45-b464-ad34051fe096",
+  "PSShowComputerName": true
+}

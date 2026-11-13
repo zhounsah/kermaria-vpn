@@ -1,0 +1,156 @@
+{
+  "utc": "2026-11-13T00:39:38.5495125+00:00",
+  "inspection": {
+    "Version": 1,
+    "Mode": "ACTIVE_CANDIDATE",
+    "State": "Idle",
+    "Result": "accepted",
+    "Profiles": null,
+    "Info": {
+      "ProductVersion": "0.8.1",
+      "DeviceName": "KVP-SPEED8-CLI",
+      "EnrollmentState": "configured",
+      "CertificateSubject": "KVP-SPEED8-CLI.lab.home.bzh",
+      "CertificateIssuer": "CN=home-KERMARIA-SRV-03-CA, DC=home, DC=bzh",
+      "CertificateExpiresAt": "2026-11-18T17:43:28+00:00",
+      "UpdaterState": "Stopped",
+      "Profiles": [
+        {
+          "Id": "88222222-2222-4222-8222-222222222222",
+          "Name": "Speed8 Web vers WPF 0.8 LAB_ONLY",
+          "Server": "KVP-MCTRL-LAB.lab.home.bzh",
+          "Organization": "org-lab",
+          "ConfiguredAddress": "10.254.88.2",
+          "DnsServers": [],
+          "Authentication": "Certificate",
+          "Protocol": "kermaria"
+        }
+      ],
+      "Protocols": [
+        {
+          "Id": "kermaria",
+          "Label": "Kermaria (QUIC / TLS)",
+          "State": "implemented",
+          "Detail": "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation."
+        },
+        {
+          "Id": "ikev2",
+          "Label": "IKEv2",
+          "State": "implemented",
+          "Detail": "Connexion IKEv2 selon le profil du hub, l'identité Kerberos et l'autorisation du serveur."
+        },
+        {
+          "Id": "l2tp_ipsec",
+          "Label": "L2TP/IPsec",
+          "State": "implemented",
+          "Detail": "Connexion L2TP protégée par IPsec selon le profil du hub, l'identité Kerberos et l'autorisation du serveur."
+        },
+        {
+          "Id": "wireguard",
+          "Label": "WireGuard",
+          "State": "implemented",
+          "Detail": "Connexion WireGuard selon le profil du hub, l'identité Kerberos et l'autorisation du serveur."
+        }
+      ],
+      "AuthenticationMethods": [
+        {
+          "Method": "Certificate",
+          "Available": true,
+          "Detail": "Identité du poste installée ; autorisation vérifiée par le serveur à la connexion."
+        },
+        {
+          "Method": "Windows",
+          "Available": false,
+          "Detail": "Authentification Windows non configurée."
+        },
+        {
+          "Method": "Account",
+          "Available": false,
+          "Detail": "Authentification par compte utilisateur non disponible dans cette version."
+        },
+        {
+          "Method": "Sso",
+          "Available": false,
+          "Detail": "Authentification SSO par navigateur non disponible dans cette version."
+        }
+      ],
+      "ServicesHealth": {
+        "ObservedAt": "2026-11-13T00:39:41.4235994+00:00",
+        "Services": [
+          {
+            "Name": "KermariaVpnService",
+            "ScmState": "Running",
+            "IpcResponsive": true,
+            "Detail": "État SCM et réponse IPC distincts"
+          },
+          {
+            "Name": "KermariaVpnTunnel",
+            "ScmState": "Running",
+            "IpcResponsive": true,
+            "Detail": "État SCM et réponse IPC distincts"
+          },
+          {
+            "Name": "KermariaVpnPolicy",
+            "ScmState": "Running",
+            "IpcResponsive": true,
+            "Detail": "État SCM et réponse IPC distincts"
+          },
+          {
+            "Name": "KermariaVpnTrayManager",
+            "ScmState": "Running",
+            "IpcResponsive": true,
+            "Detail": "État SCM et réponse IPC distincts"
+          },
+          {
+            "Name": "KermariaVpnUpdater",
+            "ScmState": "Stopped",
+            "IpcResponsive": null,
+            "Detail": "Disponibilité de mise à jour non attestée par le seul état SCM"
+          }
+        ],
+        "TunnelState": "Idle",
+        "DataPlaneState": "NotMeasured"
+      }
+    },
+    "ManagedAdapters": {
+      "State": "available",
+      "ObservedAt": "2026-11-13T00:39:40.6245553+00:00",
+      "Adapters": [
+        {
+          "Name": "Kermaria Speed8 L3",
+          "Kind": "L3",
+          "State": "Present",
+          "Addresses": [
+            "fe80::62ce:a001:7e6:74fc/64",
+            "169.254.138.7/16"
+          ],
+          "Profiles": [
+            "Speed8 Web vers WPF 0.8 LAB_ONLY"
+          ],
+          "Session": null
+        }
+      ],
+      "ErrorCode": null,
+      "CanSuspend": false,
+      "OverrideUntil": null,
+      "AssignmentRevision": null,
+      "Assignments": null,
+      "AssignmentCards": null,
+      "OverrideProfileRevision": null,
+      "OverrideProfiles": null,
+      "OverrideCards": null,
+      "TrafficProfiles": null,
+      "PendingRetirement": []
+    }
+  },
+  "native": [
+    {
+      "Name": "Kermaria Speed8 L3",
+      "Status": "Disconnected",
+      "InterfaceGuid": "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8aaf1a6e-9738-4cab-be02-55e2c144ade5"
+}

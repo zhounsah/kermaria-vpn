@@ -1,0 +1,24 @@
+{
+  "mode": "LAB_ONLY",
+  "stateBeforeRequest": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:01:43.1044221+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "connect": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:01:43.6762036+00:00\",\"operation\":\"Connect\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "exit": 0,
+  "ip": [
+    {
+      "IPAddress": "10.254.88.2",
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      },
+      "PrefixLength": 30,
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "31077461-c567-456a-9045-b0b6432ee4eb"
+}

@@ -1,0 +1,151 @@
+{
+  "Utc": "2026-11-04T09:20:47.6817554Z",
+  "VM": "KVP-P10-NDIS-QUAL-01",
+  "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "Adapters": [
+    {
+      "Name": "Network Adapter",
+      "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+      "MacAddress": "00155D00D44C"
+    },
+    {
+      "Name": "KVP-P10D-QUIC-A",
+      "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+      "MacAddress": "00155D00D44D"
+    }
+  ],
+  "Guest": {
+    "Addresses": [
+      {
+        "IPAddress": "198.18.10.3",
+        "PrefixLength": 24,
+        "InterfaceIndex": 22
+      },
+      {
+        "IPAddress": "169.254.129.35",
+        "PrefixLength": 16,
+        "InterfaceIndex": 18
+      },
+      {
+        "IPAddress": "169.254.250.112",
+        "PrefixLength": 16,
+        "InterfaceIndex": 11
+      },
+      {
+        "IPAddress": "127.0.0.1",
+        "PrefixLength": 8,
+        "InterfaceIndex": 1
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 18
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 22
+      },
+      {
+        "DestinationPrefix": "169.254.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.250.112/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "169.254.0.0/16",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 11
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1
+      }
+    ],
+    "Interfaces": [
+      {
+        "Name": "Ethernet",
+        "MacAddress": "00-15-5D-00-D4-4C",
+        "ifIndex": 11
+      },
+      {
+        "Name": "Ethernet 2",
+        "MacAddress": "C6-6D-DD-FE-5A-FB",
+        "ifIndex": 18
+      },
+      {
+        "Name": "Ethernet 3",
+        "MacAddress": "00-15-5D-00-D4-4D",
+        "ifIndex": 22
+      }
+    ],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "e93f7b78-1a80-443d-8a39-7427384e9762",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b5de91b2-5083-4630-8278-6c79d49ea5f4",
+  "PSShowComputerName": true
+}

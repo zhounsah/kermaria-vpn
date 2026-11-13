@@ -1,0 +1,135 @@
+{
+  "mode": "LAB_ONLY_NATIVE_IPERF3_RECEIVER",
+  "results": [
+    {
+      "backend": "kermaria",
+      "protocol": "tcp",
+      "direction": "forward",
+      "passes": 3,
+      "receiver_mbps_median": 828.5661344539706,
+      "receiver_mbps_min": 776.7941488479695,
+      "receiver_mbps_max": 889.5251786125116,
+      "iperf_client_cpu_percent_median": 11.414153882943479,
+      "iperf_server_cpu_percent_median": 35.2213744441835
+    },
+    {
+      "backend": "kermaria",
+      "protocol": "tcp",
+      "direction": "reverse",
+      "passes": 3,
+      "receiver_mbps_median": 499.9658029485953,
+      "receiver_mbps_min": 490.3265002763672,
+      "receiver_mbps_max": 509.56183343572536,
+      "iperf_client_cpu_percent_median": 20.60498862402901,
+      "iperf_server_cpu_percent_median": 9.01191359439397
+    },
+    {
+      "backend": "kermaria",
+      "protocol": "udp",
+      "direction": "forward",
+      "passes": 3,
+      "receiver_mbps_median": 99.98845228460227,
+      "receiver_mbps_min": 99.9204621216938,
+      "receiver_mbps_max": 100.09399809606087,
+      "iperf_client_cpu_percent_median": 4.517004580042875,
+      "iperf_server_cpu_percent_median": 6.253255052502352,
+      "jitter_ms_median": 0.00323315876179237,
+      "loss_percent_median": 0,
+      "loss_percent_max": 0
+    },
+    {
+      "backend": "kermaria",
+      "protocol": "udp",
+      "direction": "reverse",
+      "passes": 3,
+      "receiver_mbps_median": 99.9896075241525,
+      "receiver_mbps_min": 99.79677880281197,
+      "receiver_mbps_max": 100.00509138408962,
+      "iperf_client_cpu_percent_median": 5.72526389194785,
+      "iperf_server_cpu_percent_median": 8.14280844131892,
+      "jitter_ms_median": 0.0496344702934602,
+      "loss_percent_median": 0.0359608745684695,
+      "loss_percent_max": 0.07795727941088283
+    },
+    {
+      "backend": "wireguard",
+      "protocol": "tcp",
+      "direction": "forward",
+      "passes": 3,
+      "receiver_mbps_median": 2610.3221918004256,
+      "receiver_mbps_min": 2509.03568618535,
+      "receiver_mbps_max": 2688.3808538432377,
+      "iperf_client_cpu_percent_median": 38.45250616537372,
+      "iperf_server_cpu_percent_median": 25.848859674446494
+    },
+    {
+      "backend": "wireguard",
+      "protocol": "tcp",
+      "direction": "reverse",
+      "passes": 3,
+      "receiver_mbps_median": 2555.65178416015,
+      "receiver_mbps_min": 2492.9700194412153,
+      "receiver_mbps_max": 2579.192235787915,
+      "iperf_client_cpu_percent_median": 26.99749622317546,
+      "iperf_server_cpu_percent_median": 39.91368249698399
+    },
+    {
+      "backend": "wireguard",
+      "protocol": "udp",
+      "direction": "forward",
+      "passes": 3,
+      "receiver_mbps_median": 99.81804471222927,
+      "receiver_mbps_min": 99.7880814871492,
+      "receiver_mbps_max": 99.9938143425527,
+      "iperf_client_cpu_percent_median": 16.98369376813808,
+      "iperf_server_cpu_percent_median": 6.410771160314088,
+      "jitter_ms_median": 0.03333731279481032,
+      "loss_percent_median": 0.13564611968069143,
+      "loss_percent_max": 0.2012819744803211
+    },
+    {
+      "backend": "wireguard",
+      "protocol": "udp",
+      "direction": "reverse",
+      "passes": 3,
+      "receiver_mbps_median": 99.86128542175837,
+      "receiver_mbps_min": 99.76147054855777,
+      "receiver_mbps_max": 100.03580174461915,
+      "iperf_client_cpu_percent_median": 7.629494027037685,
+      "iperf_server_cpu_percent_median": 17.867826691847355,
+      "jitter_ms_median": 0.0310977130982814,
+      "loss_percent_median": 0.1332741003998223,
+      "loss_percent_max": 0.17752401971956
+    }
+  ],
+  "kermaria_guest_cpu": {
+    "Client": {
+      "tcp": {
+        "samples": 20,
+        "logical_processors": 8,
+        "guest_percent_mean": 33.25,
+        "guest_percent_max": 59
+      },
+      "udp": {
+        "samples": 26,
+        "logical_processors": 8,
+        "guest_percent_mean": 5.115384615384615,
+        "guest_percent_max": 32
+      }
+    },
+    "Controller": {
+      "tcp": {
+        "samples": 19,
+        "logical_processors": 4,
+        "guest_percent_mean": 76.94736842105263,
+        "guest_percent_max": 93
+      },
+      "udp": {
+        "samples": 25,
+        "logical_processors": 4,
+        "guest_percent_mean": 8.16,
+        "guest_percent_max": 51
+      }
+    }
+  }
+}

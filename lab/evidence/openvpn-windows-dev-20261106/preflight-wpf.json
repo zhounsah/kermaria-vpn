@@ -1,0 +1,161 @@
+{
+  "ObservedAtUtc": "2026-11-06T08:54:53.4512251Z",
+  "VmName": "KVP-P10-WPF-NATIVE-20261105",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "Generation": 2,
+  "State": "Running",
+  "SecureBoot": "On",
+  "Checkpoints": [
+    {
+      "Name": "KVP-WPF-NATIVE-ROTATED-20261105",
+      "Id": "68d7ed83-87e3-4aa1-b8e5-bc314889f922",
+      "CreationTime": "2026-11-05T11:55:01.527295+01:00"
+    }
+  ],
+  "Topology": [
+    {
+      "SwitchName": "vSwitch-KVP-P10-B",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+      "Type": "Private",
+      "MacAddress": "00155D00D44F"
+    }
+  ],
+  "Storage": [
+    {
+      "Capacity": 68719476736,
+      "FileSize": 1729101824,
+      "Type": "Differencing",
+      "HostFreeBytes": 4555015553024,
+      "Health": "Healthy"
+    }
+  ],
+  "Guest": {
+    "Computer": "KVP-P10-WPF-05",
+    "OS": "Microsoft Windows 11 Professionnel",
+    "Build": "26200",
+    "Architecture": "64 bits",
+    "FreeBytes": 42341683200,
+    "SecureBoot": true,
+    "DefaultRoutes": [],
+    "Routes": [
+      {
+        "DestinationPrefix": "::1/128",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "InterfaceIndex": 6,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "InterfaceIndex": 6,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.4/32",
+        "InterfaceIndex": 6,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 6,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 6,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 6,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::2429:f66a:7ce8:51e6/128",
+        "InterfaceIndex": 6,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 6,
+        "NextHop": "::",
+        "RouteMetric": 256
+      }
+    ],
+    "Adapters": [
+      {
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4F",
+        "ifIndex": 6
+      }
+    ],
+    "Services": [
+      {
+        "Name": "IKEEXT",
+        "Status": "Stopped",
+        "StartType": "Manual"
+      },
+      {
+        "Name": "KermariaVpnLabAgent",
+        "Status": "Running",
+        "StartType": "Manual"
+      },
+      {
+        "Name": "RemoteAccess",
+        "Status": "Stopped",
+        "StartType": "Disabled"
+      }
+    ],
+    "CommunityPresent": false,
+    "ConnectPresent": false,
+    "PendingReboot": false
+  }
+}

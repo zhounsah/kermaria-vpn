@@ -1,0 +1,29 @@
+{
+  "VM": "KVP-P10-WPF-NATIVE-20261105",
+  "RouteDelta": [
+    {
+      "InputObject": "10|224.0.0.0/4|0.0.0.0|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "10|255.255.255.255/32|0.0.0.0|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "10|fe80::/64|::|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "10|fe80::1ae0:61d2:39c:5064/128|::|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "10|ff00::/8|::|256",
+      "SideIndicator": "=>"
+    }
+  ],
+  "BaselineServicesUnchanged": true,
+  "PrivateNICCount": 1,
+  "Checkpoints": 2,
+  "SecureBoot": true
+}

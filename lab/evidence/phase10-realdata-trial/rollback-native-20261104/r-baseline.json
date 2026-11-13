@@ -1,0 +1,70 @@
+{
+  "VMId": "06f935d6-4d99-4162-88a4-d347faa6e928",
+  "Disk": "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system.vhdx",
+  "NICCount": 0,
+  "Guest": {
+    "Utc": "2026-11-04T08:37:38.9370745Z",
+    "Computer": "KVP-P10E-R",
+    "DisplayVersion": "25H2",
+    "Build": "26200",
+    "UBR": 8875,
+    "SecureBoot": true,
+    "Tpm": {
+      "TpmPresent": true,
+      "TpmReady": true
+    },
+    "BitLocker": {
+      "VolumeStatus": {
+        "value": 0,
+        "Value": "FullyDecrypted"
+      },
+      "ProtectionStatus": {
+        "value": 0,
+        "Value": "Off"
+      }
+    },
+    "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+    "WitnessTwo": false,
+    "Services": [
+      {
+        "Name": "EventLog",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      },
+      {
+        "Name": "RpcSs",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      },
+      {
+        "Name": "Winmgmt",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      }
+    ],
+    "PSComputerName": "KVP-P10E-ROLLBACK-R-20261104",
+    "RunspaceId": "053121c2-131c-4da5-8ccd-85106a6a539a",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "cfa562ad-2b40-460f-bbbe-0518f93b86c3",
+  "PSShowComputerName": true
+}

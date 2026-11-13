@@ -1,0 +1,74 @@
+[
+  {
+    "computer": "KERMARIA-SRV-01",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-private-20261113-transfer",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3956e76a-d629-407d-b93d-a7ff78c1a8c1",
+    "PSShowComputerName": true
+  },
+  {
+    "computer": "KERMARIA-SRV-01",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-private-20261113-transfer\\rc1-acl-private-20261113.zip",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-32-544",
+      "S-1-5-18"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3956e76a-d629-407d-b93d-a7ff78c1a8c1",
+    "PSShowComputerName": true
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\.incoming-rc1-acl-private-20261113",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "52067ae5-48ee-4711-8c3c-77216719c231"
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\.incoming-rc1-acl-private-20261113\\rc1-acl-private-20261113.zip",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-32-544",
+      "S-1-5-18"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "52067ae5-48ee-4711-8c3c-77216719c231"
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-private-20261113",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "52067ae5-48ee-4711-8c3c-77216719c231"
+  },
+  {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-acl-private-20261113\\readme.txt",
+    "protected": false,
+    "allowedSids": [
+      "S-1-5-32-544",
+      "S-1-5-18"
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "52067ae5-48ee-4711-8c3c-77216719c231"
+  }
+]

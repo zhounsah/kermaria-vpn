@@ -1,0 +1,19 @@
+{
+  "Utc": "2026-11-04T14:09:02.9392914Z",
+  "Pfx": [
+    {
+      "Role": "A",
+      "File": "clientA.pfx",
+      "Bytes": 4734,
+      "SHA256": "F4BE763125F33E9698535B88FB77856BD370E85E2D396F31AE5E5364CB8CE64B",
+      "PasswordStoredWithDpapi": true
+    },
+    {
+      "Role": "B",
+      "File": "clientB.pfx",
+      "Bytes": 4734,
+      "SHA256": "294C634AA0158F8B484952DC7402EBE0C06CDF692A3115E8350ECC1A2AE8A1C4",
+      "PasswordStoredWithDpapi": true
+    }
+  ]
+}

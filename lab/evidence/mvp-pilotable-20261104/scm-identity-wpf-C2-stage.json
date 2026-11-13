@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-04T17:12:48.3140786Z",
+  "Guest": "KVP-P10D-C2",
+  "Package": "C:\\LAB_ONLY\\KVP-WPF-mvp-20261104-1709\\package",
+  "NewExeHash": "1B30FBF6E9B7BE20736ECF2972CD33563D5F7348B804299B02F0B98EF09102FD",
+  "VerifiedBaseFiles": 252,
+  "VerifiedChangedFiles": 3,
+  "Service": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "22b43056-0c21-407a-97cf-2821ba2fb91e"
+}

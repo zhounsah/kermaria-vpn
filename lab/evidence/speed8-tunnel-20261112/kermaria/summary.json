@@ -1,0 +1,638 @@
+﻿[
+    {
+        "backend":  "Kermaria",
+        "pass":  1,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:00:23.9059455+00:00",
+        "ended":  "2026-11-12T18:00:33.2241288+00:00",
+        "mbps":  776.79414884796953,
+        "senderMbps":  776.695007009727,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  11.414153882943479,
+                    "host_user":  2.4134680373246153,
+                    "host_system":  9.0006858456188645,
+                    "remote_total":  33.462779702960141,
+                    "remote_user":  7.9773669119457349,
+                    "remote_system":  25.4854127910144
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  7.890625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  18.90625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  1,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:00:34.2938039+00:00",
+        "ended":  "2026-11-12T18:00:43.5463093+00:00",
+        "mbps":  499.96580294859529,
+        "senderMbps":  501.32303920373529,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  21.456741016803608,
+                    "host_user":  4.4973860881890886,
+                    "host_system":  16.95935492861452,
+                    "remote_total":  9.01191359439397,
+                    "remote_user":  1.0321526653677822,
+                    "remote_system":  7.9797609290261864
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  18.9375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  34.578125
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  1,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:00:44.5871466+00:00",
+        "ended":  "2026-11-12T18:00:53.8358331+00:00",
+        "mbps":  99.98845228460227,
+        "senderMbps":  99.981947270265877,
+        "jitterMs":  0.0352395203504883,
+        "lostPercent":  0,
+        "cpu":  {
+                    "host_total":  4.5170045800428751,
+                    "host_user":  1.2208120486602365,
+                    "host_system":  3.2961925313826383,
+                    "remote_total":  6.253255052502352,
+                    "remote_user":  1.9104082931268287,
+                    "remote_system":  4.3428467593755231
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  34.59375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  35.671875
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  1,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:00:54.8765988+00:00",
+        "ended":  "2026-11-12T18:01:04.4558866+00:00",
+        "mbps":  99.9896075241525,
+        "senderMbps":  100.161633691745,
+        "jitterMs":  0.14295558432263863,
+        "lostPercent":  0,
+        "cpu":  {
+                    "host_total":  5.886612534959383,
+                    "host_user":  2.5941004391346434,
+                    "host_system":  3.29251209582474,
+                    "remote_total":  8.14280844131892,
+                    "remote_user":  1.7306241373920315,
+                    "remote_system":  6.4121843039268862
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  35.703125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  37.96875
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  2,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:01:05.4888736+00:00",
+        "ended":  "2026-11-12T18:01:14.7484599+00:00",
+        "mbps":  828.56613445397055,
+        "senderMbps":  828.619223973787,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  10.042786037335,
+                    "host_user":  1.906577481701567,
+                    "host_system":  8.13620855563343,
+                    "remote_total":  35.2213744441835,
+                    "remote_user":  7.11756022027794,
+                    "remote_system":  28.103814223905566
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  37.984375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  48.234375
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  2,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:01:15.7833149+00:00",
+        "ended":  "2026-11-12T18:01:25.0722107+00:00",
+        "mbps":  490.32650027636719,
+        "senderMbps":  491.36442065873039,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  20.604988624029009,
+                    "host_user":  3.81286502779235,
+                    "host_system":  16.792123596236657,
+                    "remote_total":  8.32907717489696,
+                    "remote_user":  0.69964248269134477,
+                    "remote_system":  7.6294346922056171
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  48.25
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  61.90625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  2,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:01:26.1076349+00:00",
+        "ended":  "2026-11-12T18:01:35.3441623+00:00",
+        "mbps":  100.09399809606087,
+        "senderMbps":  100.08314286797476,
+        "jitterMs":  0.00323315876179237,
+        "lostPercent":  0,
+        "cpu":  {
+                    "host_total":  5.3694164032342968,
+                    "host_user":  1.3867294429840642,
+                    "host_system":  3.9826869602502328,
+                    "remote_total":  6.5828553362590219,
+                    "remote_user":  2.59761913774808,
+                    "remote_system":  3.9852361985109428
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  61.9375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  63.265625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  2,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:01:36.3755238+00:00",
+        "ended":  "2026-11-12T18:01:45.5866459+00:00",
+        "mbps":  100.00509138408963,
+        "senderMbps":  100.18017442162412,
+        "jitterMs":  0.018069676542552315,
+        "lostPercent":  0.0359608745684695,
+        "cpu":  {
+                    "host_total":  5.533455002808866,
+                    "host_user":  1.89623407911887,
+                    "host_system":  3.6372209236899962,
+                    "remote_total":  9.0216903407435858,
+                    "remote_user":  1.5646474022691825,
+                    "remote_system":  7.4570429384744026
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  63.28125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  65.765625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  3,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:01:46.6227062+00:00",
+        "ended":  "2026-11-12T18:01:55.8471293+00:00",
+        "mbps":  889.52517861251163,
+        "senderMbps":  889.19569410783362,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  11.77237867722098,
+                    "host_user":  1.9048439628240907,
+                    "host_system":  9.86753471439689,
+                    "remote_total":  37.620857420500556,
+                    "remote_user":  6.4125200793421779,
+                    "remote_system":  31.208337341158384
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  65.796875
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  77.390625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  3,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:01:56.9517350+00:00",
+        "ended":  "2026-11-12T18:02:06.2069331+00:00",
+        "mbps":  509.56183343572539,
+        "senderMbps":  509.59598206080675,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  18.5254475053413,
+                    "host_user":  1.7284508437997865,
+                    "host_system":  16.796996661541513,
+                    "remote_total":  10.922892261985572,
+                    "remote_user":  1.0323465247608314,
+                    "remote_system":  9.89054573722474
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  77.390625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  90.8125
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  3,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T18:02:07.2455090+00:00",
+        "ended":  "2026-11-12T18:02:16.5223149+00:00",
+        "mbps":  99.9204621216938,
+        "senderMbps":  99.9809003758095,
+        "jitterMs":  0.0027248940432771482,
+        "lostPercent":  0,
+        "cpu":  {
+                    "host_total":  4.5001906484708218,
+                    "host_user":  1.3855266774848589,
+                    "host_system":  3.1146639709859629,
+                    "remote_total":  4.5174217087530542,
+                    "remote_user":  1.0433357263459142,
+                    "remote_system":  3.47408598240714
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  90.8125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  91.921875
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "Kermaria",
+        "pass":  3,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T18:02:17.5590905+00:00",
+        "ended":  "2026-11-12T18:02:26.7925964+00:00",
+        "mbps":  99.796778802811965,
+        "senderMbps":  100.16398870902328,
+        "jitterMs":  0.0496344702934602,
+        "lostPercent":  0.077957279410882832,
+        "cpu":  {
+                    "host_total":  5.72526389194785,
+                    "host_user":  3.1178278171266385,
+                    "host_system":  2.60743607482121,
+                    "remote_total":  6.23962883756603,
+                    "remote_user":  0.8659983084166375,
+                    "remote_system":  5.37363052914939
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  4340,
+                                          "CPU":  91.953125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  4340,
+                                         "CPU":  94.453125
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+        "nativeExitCode":  0
+    }
+]

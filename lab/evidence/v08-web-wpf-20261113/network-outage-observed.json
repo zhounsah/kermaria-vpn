@@ -1,0 +1,18 @@
+[
+  {
+    "utc": "2026-11-12T23:50:44.9820771+00:00",
+    "servicePid": 860,
+    "ipv4": [],
+    "rule": "True",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "e831cc27-7e06-4ffa-bc8a-143c1f996930"
+  },
+  {
+    "utc": "2026-11-12T23:50:47.2198770+00:00",
+    "ruleRemoved": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "e831cc27-7e06-4ffa-bc8a-143c1f996930"
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "Utc": "2026-11-04T16:43:04.4966957Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Package": "C:\\LAB_ONLY\\KVP-PILOTCLI-mvp-20261104-1615\\package",
+    "FilesVerified": 192,
+    "ExeHash": "7CA64BF88AE2E5CD18AE638734793B9B757E29A2EC1A0FDD9FA383C914312712",
+    "StageAclProtected": true,
+    "UserSid": "S-1-5-21-970465483-1468859008-545827334-500",
+    "ServiceState": "Running",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bffa06a7-287a-413a-9ce3-b90a264cb613"
+  },
+  {
+    "Utc": "2026-11-04T16:43:23.7519867Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Package": "C:\\LAB_ONLY\\KVP-PILOTCLI-mvp-20261104-1615\\package",
+    "FilesVerified": 192,
+    "ExeHash": "7CA64BF88AE2E5CD18AE638734793B9B757E29A2EC1A0FDD9FA383C914312712",
+    "StageAclProtected": true,
+    "UserSid": "S-1-5-21-67227021-2980848525-1770505443-1001",
+    "ServiceState": "Running",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bffa06a7-287a-413a-9ce3-b90a264cb613"
+  }
+]

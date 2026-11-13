@@ -1,0 +1,41 @@
+# Client de recette inter-VM — LAB_ONLY
+
+Prototype logiciel de recette KVP3, un processus par VM A/B. Il réutilise les fichiers de l'agent par liens de compilation ; il ne lance aucun serveur ni pilote. Il ne configure ni réseau, ni route, ni interface et n'installe rien. Il ne démontre pas le chemin de données NDIS, ARP/ICMP Windows ou un VPN opérationnel. Aucun essai inter-VM n'a été effectué pour cette livraison.
+
+## Préparation par l'opérateur
+
+- Prévoir deux VM et un serveur **effectivement isolés** ; `198.18.0.0/15` n'est qu'un filtre d'adresses et ne démontre pas l'isolation. Les sockets QUIC locaux et distants sont explicites et leur port est non nul ; chaque VM utilise son endpoint fixe et l'endpoint serveur qui lui a été attribué. Le pair doit être admis sur le même hub avec les ACL permettant les deux directions.
+- Préprovisionner hors de ce projet l'autorité serveur dans `LocalMachine/Root` et le certificat client avec clé privée dans `LocalMachine/My`, accessibles au compte exécutant le client. Le contrôle préalable détecte la présence d'une clé associée ; seul son usage effectif pendant l'authentification peut confirmer son accès par ce compte. Fournir l'empreinte **SHA-256 du DER du certificat**, 64 chiffres hexadécimaux sans séparateur, pour chaque certificat. Aucun PFX, clé privée ou secret dans Git ou les paramètres. Les identités et certificats A/B, MAC, ports et VLAN doivent correspondre aux bindings autorisés sur le serveur. Le nom serveur doit correspondre au certificat serveur.
+- `--provisioning-proof` est une référence textuelle explicite, non vide, à une voie de provisionnement autorisée par l'opérateur (par exemple un identifiant de procédure). Elle n'est ni vérifiée auprès d'une autorité, ni une preuve cryptographique, ni un secret. Le programme ne l'affiche pas ; les arguments peuvent néanmoins être visibles localement. L'opérateur reste responsable de sa validité et de l'isolation.
+- Le transport existant exige TLS 1.3, mTLS, ALPN KVP3, chaîne serveur sur la racine choisie, nom valide et révocation en ligne. Les URL CRL/OCSP issues des certificats peuvent provoquer des connexions hors endpoints QUIC : la PKI et ces destinations doivent aussi être isolées et accessibles. La signature de politique serveur n'est pas vérifiée indépendamment par ce client : l'admission est une assertion du serveur TLS authentifié.
+
+## Exécution future, uniquement après préparation autorisée
+
+Compiler localement `dotnet build Phase10Client.csproj`. Les exemples ci-dessous comportent les adresses de contrôle attendues des VM désignées ; les ports, empreintes et noms restent à renseigner. Le programme refuse toute autre adresse pour le rôle sélectionné, mais ne vérifie pas lui-même l'identité Hyper-V de la VM. Utiliser la même valeur `--run-id` hexadécimale non nulle de 16 octets sur A et B pour une recette donnée, puis une nouvelle valeur à chaque recette. Les deux durées doivent se recouvrir suffisamment ; lancer les deux processus de façon coordonnée.
+
+```powershell
+# A : remplacer les empreintes, le nom et les endpoints par les valeurs prévues.
+dotnet run --project Phase10Client.csproj -- --lab-only LAB_ONLY --provisioning-proof PROCEDURE-AUTORISEE --role A --local 198.18.10.2:45001 --remote 198.18.10.1:4433 --server-name kvp-p10-server.lab.invalid --root-sha256 <SHA256_CA> --client-sha256 <SHA256_CLIENT_A> --org lab-org --hub lab --local-mac 020000000001 --peer-mac 020000000002 --port 1 --vlan 10 --run-id <RUN_ID_32_HEX_NOUVEAU> --seconds 30
+# B : utiliser son endpoint serveur, son certificat et sa liaison propres.
+dotnet run --project Phase10Client.csproj -- --lab-only LAB_ONLY --provisioning-proof PROCEDURE-AUTORISEE --role B --local 198.18.20.2:45002 --remote 198.18.20.1:4433 --server-name kvp-p10-server.lab.invalid --root-sha256 <SHA256_CA> --client-sha256 <SHA256_CLIENT_B> --org lab-org --hub lab --local-mac 020000000002 --peer-mac 020000000001 --port 2 --vlan 10 --run-id <RUN_ID_32_HEX_NOUVEAU> --seconds 30
+```
+
+Les chevrons sont des marqueurs à remplacer, pas une syntaxe PowerShell à exécuter. Tous les paramètres sont obligatoires, une seule fois. Durée : 2 à 120 secondes. Les MAC sont des hexadécimaux de 12 caractères. La trame Ethernet access synthétique fait 60 octets, EtherType expérimental `0x88b5`, MAC destination du pair ; elle porte le rôle et l'identifiant de recette. Le programme envoie toutes les 250 ms tout en recevant ; une réception identique est comptée, les autres sont comptées séparément. Il ne prétend pas valider un protocole Ethernet réel.
+
+Une admission est acceptée si les MAC, port et VLAN renvoyés par KVP3 correspondent aux valeurs attendues localement. Les écritures terminées sont des remises locales au transport, pas des accusés distants. Code 0 : au moins une trame attendue reçue par ce processus pendant la période et émission locale terminée ; code 2 : période terminée sans trame attendue ; code 1 : erreur, interruption ou fermeture prématurée. **La preuve bidirectionnelle nécessite les résultats 0 et les compteurs de réception positifs des deux côtés pour le même run-id**, ainsi que les éléments indépendants établissant les VM, endpoints et l'absence de chemin direct. Même alors, cela reste une preuve de trames synthétiques applicatives. Il n'y a pas d'accusé par trame, mesure de perte, reconnexion, surveillance de révocation en cours de session ni authenticité de bout en bout de la charge synthétique contre un serveur ou pair malveillant.
+
+## Vérification locale sans réseau
+
+`Phase10Client.exe --check-quic` contrôle la disponibilité locale de QUIC et affiche les diagnostics d'initialisation .NET avant leur mise en cache. Code 0 : runtime disponible ; code 2 : indisponible ; code 1 : erreur. Ce mode ne lit aucun certificat et ne crée ni connexion, ni listener, ni session VPN. Il initialise la bibliothèque native et la vérification des capacités de sockets du runtime ; ce n'est pas une preuve de handshake. Il existe uniquement dans les sources corrigées, pas dans l'EXE historique `0cd203f`.
+
+Pour publier un paquet Windows autonome, utiliser un dossier neuf :
+
+```powershell
+dotnet publish Phase10Client.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o <DOSSIER_NEUF>
+```
+
+Le paquet d'exécution contient **`Phase10Client.exe` et `msquic.dll` dans le même dossier** ; relever les deux SHA-256. Le PDB est facultatif pour l'exécution. Le pack .NET observé marque MsQuic `DropFromSingleFile=true` : l'option d'extraction native ne suffit pas à la livrer. La cible du projet retient uniquement cet artefact du pack résolu et le conserve hors du bundle ; aucune DLL n'est choisie dans le PATH, un autre runtime ou une source externe. Ne pas installer la DLL dans System32. Windows 11/Server 2022 ou ultérieur et les prérequis de sockets/MsQuic restent nécessaires.
+
+`powershell -NoProfile -File ./test-quic-publish.ps1` publie dans un dossier local neuf, exécute `--check-quic` et `--self-test`, puis vérifie dans un autre processus que l'EXE seul refuse QUIC. Ce test exige un poste local compatible QUIC, ne transfère rien et conserve ses résultats hors Git. Voir le [diagnostic de publication](../../evidence/phase10-realdata-trial/client-quic-runtime-02.md) pour la preuve, les limites et la procédure de lecture seule destinée à l'orchestrateur. Modifier/recompiler l'EXE invalide son empreinte de livraison antérieure ; l'ajout séparé de la DLL préserve les octets de l'ancien EXE mais modifie le contenu du paquet et doit être tracé.
+
+`dotnet run --project Phase10Client.csproj -- --self-test` vérifie le parseur, plusieurs refus, la structure d'une trame et le drainage des tâches après arrêt normal ou erreur de l'un des deux sens, sans charger de certificat ni ouvrir de socket. Le programme attend désormais la fin des deux tâches avant de rendre la session QUIC, conserve l'erreur initiale et refuse une erreur de réception survenant pendant le drainage. Ces tests utilisent des tâches simulées ; ils ne prouvent pas le comportement d'un IO QUIC réellement bloqué. Ce mode ne constitue pas un essai QUIC ou inter-VM. Les sorties `bin/` et `obj/` restent locales et ignorées par Git.

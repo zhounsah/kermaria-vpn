@@ -1,0 +1,257 @@
+{
+  "Utc": "2026-11-04T09:16:23.6660185Z",
+  "Switch": {
+    "Name": "vSwitch-KVP-P10-B",
+    "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+    "Type": "Private"
+  },
+  "VMs": [
+    {
+      "VM": "KVP-P10-CLIENT-B",
+      "Id": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "Adapters": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "MacAddress": "00155D00D449"
+        }
+      ],
+      "Guest": {
+        "Addresses": [
+          {
+            "IPAddress": "198.18.20.2",
+            "PrefixLength": 24,
+            "InterfaceIndex": 4
+          },
+          {
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8,
+            "InterfaceIndex": 1
+          }
+        ],
+        "Adapters": [
+          {
+            "Name": "Ethernet",
+            "MacAddress": "00-15-5D-00-D4-49",
+            "ifIndex": 4,
+            "Status": "Up"
+          }
+        ],
+        "Routes": [
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.2/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 4,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          }
+        ],
+        "Neighbor": [],
+        "PSComputerName": "KVP-P10-CLIENT-B",
+        "RunspaceId": "c2db9995-a33a-4023-91b2-c695fd1d567f",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "VM": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "Adapters": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "MacAddress": "00155D00D44A"
+        },
+        {
+          "Name": "KVP-Control-B",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "MacAddress": "00155D00D44B"
+        }
+      ],
+      "Guest": {
+        "Addresses": [
+          {
+            "IPAddress": "198.18.20.1",
+            "PrefixLength": 24,
+            "InterfaceIndex": 5
+          },
+          {
+            "IPAddress": "198.18.10.1",
+            "PrefixLength": 24,
+            "InterfaceIndex": 3
+          },
+          {
+            "IPAddress": "127.0.0.1",
+            "PrefixLength": 8,
+            "InterfaceIndex": 1
+          }
+        ],
+        "Adapters": [
+          {
+            "Name": "Ethernet 2",
+            "MacAddress": "00-15-5D-00-D4-4B",
+            "ifIndex": 5,
+            "Status": "Up"
+          },
+          {
+            "Name": "Ethernet",
+            "MacAddress": "00-15-5D-00-D4-4A",
+            "ifIndex": 3,
+            "Status": "Up"
+          }
+        ],
+        "Routes": [
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "255.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "224.0.0.0/4",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.20.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 5,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.10.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.10.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "198.18.10.0/24",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 3,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.255.255.255/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.0.0.1/32",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          },
+          {
+            "DestinationPrefix": "127.0.0.0/8",
+            "NextHop": "0.0.0.0",
+            "InterfaceIndex": 1,
+            "RouteMetric": 256
+          }
+        ],
+        "Neighbor": [],
+        "PSComputerName": "KVP-P10-SERVER",
+        "RunspaceId": "5af42490-0dd0-4013-a41c-450a56179399",
+        "PSShowComputerName": true
+      }
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "68b4a0b9-5a96-41e4-bcd7-68e1d9ef613a",
+  "PSShowComputerName": true
+}

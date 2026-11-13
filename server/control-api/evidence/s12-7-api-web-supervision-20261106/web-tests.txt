@@ -1,0 +1,37 @@
+
+> kermaria-vpn-admin-lab@0.1.0 test
+> node --test tests/api.test.mjs tests/provider-runtime.test.mjs
+
+✔ liste isolée, observation du port et moteur indisponible (20.6437ms)
+✔ contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge (1.5743ms)
+✔ contrôle connexion : 503 honnête, idempotence et interaction concurrente (2.3765ms)
+✔ planification : refus réel lié à l'organisation, sans faux candidat (0.8853ms)
+✔ connexion : aucun état connecté ni repli accepté (0.7107ms)
+✔ inventaire moteur lié à l'organisation, sans repli ni état connecté (4.716ms)
+✔ ACL vide explicitement réservée à la proposition du premier port (0.8187ms)
+✔ session admin : le secret est limité à l'ouverture et les mutations portent le CSRF (0.9588ms)
+✔ lit uniquement un état moteur indisponible et des hubs simulés (0.7472ms)
+✔ signale un jeton refusé (0.4062ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (0.3732ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.3906ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.7583ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.6334ms)
+✔ déconnexion : cible et clé restent liées à la génération (1.0318ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (0.4186ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (2.6938ms)
+✔ enrôlement : reprise et réponse liée au client et à son organisation (0.6902ms)
+✔ confirmation et manifeste public gardent les données liées à la demande (1.6426ms)
+✔ lecture Web des sessions et droits L3 effectifs liés au moteur (8.0628ms)
+✔ planification : cible relue, idempotence et refus fermés (7.2613ms)
+✔ runtime : capture fraîche et observation historique, limites temporelles exactes (1.583ms)
+✔ runtime : refuse cross-org, Connected, repli, ambiguïtés et précision perdue (0.784ms)
+✔ runtime : conserve Quarantine et ses motifs exacts, sans prétendre un arrêt réussi (0.598ms)
+✔ runtime : GET sans effets, 401/403/503 exacts, no-store et réponse bornée (24.4225ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 204.7284

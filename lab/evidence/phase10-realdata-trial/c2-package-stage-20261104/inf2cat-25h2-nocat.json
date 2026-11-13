@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-04T09:41:47.4967596Z",
+  "Tool": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x86\\Inf2Cat.exe",
+  "Target": "10_25H2_X64",
+  "NoCat": true,
+  "ExitCode": 0,
+  "Output": ".............................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d9472a2f-5cc0-401a-bbf2-4c20b3541e9b"
+}

@@ -1,0 +1,32 @@
+{
+  "mode": "LAB_ONLY",
+  "observed_utc": "2026-11-04T13:51:16.5427016Z",
+  "clients": [
+    {
+      "vm_id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "pnp_instance_id": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+      "hardware_id": "ROOT\\KERMARIAVPNLAB",
+      "pnp_status": "OK",
+      "driver_status": "Running",
+      "interface_guid": "{A804CF2C-28B6-4705-BBCC-D71B583D6E57}",
+      "net_luid": "1689399699963904",
+      "mac": "C6-6D-DD-FE-5A-FB",
+      "installed_sys_sha256": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+      "proof_path": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\c2-qual-pki-preflight-20261104\\qual-pnp-readonly.json",
+      "proof_sha256": "958BFAAFE9BF8D2504AB1B45B85B6359620F1DD7FC3F181F489F14D9DEA32325"
+    },
+    {
+      "vm_id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "pnp_instance_id": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+      "hardware_id": "ROOT\\KERMARIAVPNLAB",
+      "pnp_status": "OK",
+      "driver_status": "Running",
+      "interface_guid": "{7E6769FA-829B-4E62-9C5D-C9BE4FF04019}",
+      "net_luid": "1689399649632256",
+      "mac": "BA-E8-34-21-9C-57",
+      "installed_sys_sha256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "proof_path": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\c2-reinstall-after-rollback-20261104\\c2-installed-readonly.json",
+      "proof_sha256": "415568B3A8958D3284FA65655E326EA6D27F1F7705F6245C7FAD383F16EBE18F"
+    }
+  ]
+}

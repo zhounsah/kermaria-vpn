@@ -1,0 +1,34 @@
+﻿cargo.exe :    Compiling time-core v0.1.9
+Au caractère Ligne:1 : 607
++ ... STEXITCODE);& $cargo +1.88.0 test -p kvp-server --lib --release --off ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling time-core v0.1.9:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling deranged v0.5.9
+   Compiling num-conv v0.2.2
+   Compiling powerfmt v0.2.1
+   Compiling base64 v0.22.1
+   Compiling fastrand v2.5.0
+   Compiling tempfile v3.27.0
+   Compiling pem v3.0.6
+   Compiling time v0.3.55
+   Compiling yasna v0.5.2
+   Compiling rcgen v0.13.2
+   Compiling kvp-server v0.1.0 
+(C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 12.54s
+     Running unittests src\lib.rs 
+(C:\Users\zhounsah\AppData\Local\Temp\kvp-p10-server-1ef6260\release\deps\kvp_server-a320381764ab4a79.exe)
+
+running 7 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+

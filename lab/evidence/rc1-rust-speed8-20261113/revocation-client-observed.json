@@ -1,0 +1,29 @@
+{
+  "mode": "LAB_ONLY",
+  "utc": "2026-11-13T09:12:13.2733384+00:00",
+  "status": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:12:11.213328+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 0, perdus = 3 (perte 100%),"
+  ],
+  "pingExit": 1,
+  "vpnAddresses": [],
+  "transportUp": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Up"
+    }
+  ],
+  "probeTask": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3190748a-fbf5-4e53-ba39-9bf6c9c13010"
+}

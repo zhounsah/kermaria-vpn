@@ -1,0 +1,18 @@
+{
+  "mode": "LAB_ONLY",
+  "baseHead": "b977b3ef0042045e9159803106b246eedfe101a8",
+  "archiveSha256": "c070d1d2440b5a6fca6c2c68645c98cd492116ac36ef4f0946177115532c8e36",
+  "binarySha256": "deab639c7976ae2f929b14fe67f927834b3fd828a74cf7aeba701bc94ca35a45",
+  "version": "OpenVPN 2.7.8 x86_64-pc-linux-gnu",
+  "tlsLibrary": "OpenSSL 3.5.5",
+  "archiveHashMatchesOwningSource": true,
+  "dependenciesVerifiedAgainstSignedLocalUbuntuIndexes": true,
+  "networkIsolatedBuild": true,
+  "globalPackageInstall": false,
+  "script": "tests/build_openvpn_isolated.py",
+  "buildExitCode": 0,
+  "historicalBuildFailures": [
+    "bwrap target mount path missing on read-only root; corrected to private /tmp",
+    "OpenSSL multiarch include missing; corrected CPPFLAGS"
+  ]
+}

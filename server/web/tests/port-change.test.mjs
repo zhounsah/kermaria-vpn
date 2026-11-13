@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readBase,parseAcl,writeChange,getPending} from "../src/portChangeApi.ts";
+const digest=x=>createHash("sha256").update(x).digest("hex");
+const response=x=>new Response(JSON.stringify(x),{status:200,headers:{"Content-Type":"application/json"}});
+const key="11111111-1111-4111-8111-111111111111";
+const org="org-lab",reason="motif essai";
+const cert=[1,2,3];
+const policy={version:2,lab_only:true,organization_id:org,revision:7,bindings:[{organization_id:org,hub_id:"hub",port_id:4,vlan_id:1,source_mac:[2,0,0,0,0,4],certificate_der:cert}],rules:[{organization_id:org,hub_id:"hub",from_port:4,to_port:5}],revoked_subjects:[]};
+const doc=Buffer.from(JSON.stringify(policy));
+const base={mode:"LAB_ONLY",organization:org,revision:7,policySha256:digest(doc),policyDocumentBase64:doc.toString("base64"),policySignatureBase64:Buffer.alloc(64).toString("base64")};
+const input={hubId:"hub",portId:4,certificateThumbprint:digest(Buffer.from(cert)),baseRevision:7,baseSha256:base.policySha256,change:{operation:"edit",mac:"02:00:00:00:00:04",acl:[{fromPort:4,toPort:5}]}};
+test("base réelle, empreintes, ACL et refus de réponses altérées",async t=>{const old=globalThis.fetch;t.after(()=>globalThis.fetch=old);globalThis.fetch=async()=>response(base);const result=await readBase(org);assert.equal(result.ports[0].certificateThumbprint,input.certificateThumbprint);assert.deepEqual(result.ports[0].acl,[{fromPort:4,toPort:5}]);globalThis.fetch=async()=>response({...base,policySha256:"0".repeat(64)});await assert.rejects(readBase(org),/Empreinte/);globalThis.fetch=async()=>response({...base,organization:"other"});await assert.rejects(readBase(org),/incohérente/);});
+test("ACL directionnelles liées au port et sans doublons",()=>{assert.deepEqual(parseAcl("4:5\n6:4",4),[{fromPort:4,toPort:5},{fromPort:6,toPort:4}]);for(const s of ["4:5,4:5","5:6","4:4","0:4"])assert.throws(()=>parseAcl(s,4));});
+test("intention et confirmation gardent clé, motif, CSRF et corps identiques",async t=>{const old=globalThis.fetch;t.after(()=>globalThis.fetch=old);const calls=[];globalThis.fetch=async(url,options)=>{calls.push({url,options});return response({mode:"LAB_ONLY",organization:org,idempotencyKey:key,state:url.endsWith("/confirm")?"applied":"requested",revision:url.endsWith("/confirm")?8:7,policySha256:base.policySha256});};await writeChange("csrf",org,input,reason,key,false);await writeChange("csrf",org,input,reason,key,true);assert.deepEqual(calls.map(c=>c.url),["/api/v1/engine/port-changes","/api/v1/engine/port-changes/confirm"]);for(const c of calls){assert.equal(c.options.headers["X-KVPN-CSRF"],"csrf");assert.equal(c.options.headers["Idempotency-Key"],key);assert.equal(c.options.headers["X-Action-Reason"],reason);assert.deepEqual(JSON.parse(c.options.body),input);}globalThis.fetch=async()=>response({mode:"LAB_ONLY",organization:org,idempotencyKey:key,state:"requested",revision:7});await assert.rejects(writeChange("csrf",org,input,reason,key,true),/incohérente/);});
+test("relecture exige organisation, clé et motif d’origine",async t=>{const old=globalThis.fetch;t.after(()=>globalThis.fetch=old);globalThis.fetch=async()=>response({...input,organization:org,idempotencyKey:key,reasonHash:digest(reason)});assert.equal((await getPending(org,key,reason)).portId,4);await assert.rejects(getPending(org,key,"autre motif"),/incohérent/);await assert.rejects(getPending("autre",key,reason),/incohérent/);});

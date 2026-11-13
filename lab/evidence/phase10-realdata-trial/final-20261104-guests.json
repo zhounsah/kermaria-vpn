@@ -1,0 +1,265 @@
+[
+  {
+    "Role": "A",
+    "VM": "KVP-P10-NDIS-TEST-01",
+    "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "Guest": {
+      "Time": "2026-11-04T05:48:10.2367783+01:00",
+      "Host": "DESKTOP-L13G3A9",
+      "Service": [
+        {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "ExitCode": 1077
+        }
+      ],
+      "ServiceEnvironmentPresent": true,
+      "Driver": [
+        {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlab.inf_amd64_3935eae0d944100b\\KermariaVpnLabScaffold.sys"
+        }
+      ],
+      "Pnp": [
+        {
+          "FriendlyName": "Kermaria VPN Ethernet LAB_ONLY",
+          "Status": "OK",
+          "InstanceId": "ROOT\\NET\\0000"
+        }
+      ],
+      "Adapters": [
+        {
+          "Name": "Ethernet 2",
+          "Status": "Disconnected",
+          "MacAddress": "7E-40-3C-AF-22-8E",
+          "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY"
+        },
+        {
+          "Name": "Ethernet",
+          "Status": "Up",
+          "MacAddress": "00-15-5D-00-D4-46",
+          "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+        }
+      ],
+      "IPv4": [
+        {
+          "InterfaceAlias": "Ethernet 2",
+          "IPAddress": "169.254.254.201",
+          "PrefixLength": 16
+        },
+        {
+          "InterfaceAlias": "Ethernet",
+          "IPAddress": "198.18.10.2",
+          "PrefixLength": 24
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "IPAddress": "127.0.0.1",
+          "PrefixLength": 8
+        }
+      ],
+      "Hashes": [
+        {
+          "Path": "C:\\LAB_ONLY\\ipc-agent-probe-01\\Kermaria.Agent.exe",
+          "Hash": "80A9E5FCB4067A162749EEA4164713F97B25174BB2CB46424C455615B2ECA939"
+        },
+        {
+          "Path": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlab.inf_amd64_3935eae0d944100b\\KermariaVpnLabScaffold.sys",
+          "Hash": "56B313190F9561253DC60EEB8C53F3B73A11E0B2757147E23D5A7CAAA42ED49F"
+        }
+      ],
+      "SystemErrors": [],
+      "Udp4433": [],
+      "Tcp18080": [],
+      "PSComputerName": "KVP-P10-NDIS-TEST-01",
+      "RunspaceId": "f780b257-e4f6-4fe0-ad6b-394fb91ded38",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61bd0b11-cdeb-4944-81b7-7f8b29b4a164",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "B",
+    "VM": "KVP-P10-CLIENT-B",
+    "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "Guest": {
+      "Time": "2026-11-04T05:48:16.6295418+01:00",
+      "Host": "DESKTOP-8KVUBB1",
+      "Service": [],
+      "ServiceEnvironmentPresent": false,
+      "Driver": [],
+      "Pnp": [],
+      "Adapters": [
+        {
+          "Name": "Ethernet",
+          "Status": "Up",
+          "MacAddress": "00-15-5D-00-D4-49",
+          "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+        }
+      ],
+      "IPv4": [
+        {
+          "InterfaceAlias": "Ethernet",
+          "IPAddress": "198.18.20.2",
+          "PrefixLength": 24
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "IPAddress": "127.0.0.1",
+          "PrefixLength": 8
+        }
+      ],
+      "Hashes": [],
+      "SystemErrors": [],
+      "Udp4433": [],
+      "Tcp18080": [],
+      "PSComputerName": "KVP-P10-CLIENT-B",
+      "RunspaceId": "bf4d6a0c-4c0e-415f-896a-93af9bfc1186",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61bd0b11-cdeb-4944-81b7-7f8b29b4a164",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "QUAL",
+    "VM": "KVP-P10-NDIS-QUAL-01",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "Guest": {
+      "Time": "2026-11-04T05:48:23.7009079+01:00",
+      "Host": "KVP-P10-NDISQ1",
+      "Service": [
+        {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "ExitCode": 0
+        }
+      ],
+      "ServiceEnvironmentPresent": false,
+      "Driver": [
+        {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+        }
+      ],
+      "Pnp": [
+        {
+          "FriendlyName": "Kermaria VPN Ethernet LAB_ONLY",
+          "Status": "OK",
+          "InstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}"
+        }
+      ],
+      "Adapters": [
+        {
+          "Name": "Ethernet",
+          "Status": "Up",
+          "MacAddress": "00-15-5D-00-D4-4C",
+          "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+        },
+        {
+          "Name": "Ethernet 2",
+          "Status": "Disconnected",
+          "MacAddress": "C6-6D-DD-FE-5A-FB",
+          "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY"
+        }
+      ],
+      "IPv4": [
+        {
+          "InterfaceAlias": "Ethernet 2",
+          "IPAddress": "169.254.129.35",
+          "PrefixLength": 16
+        },
+        {
+          "InterfaceAlias": "Ethernet",
+          "IPAddress": "169.254.250.112",
+          "PrefixLength": 16
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "IPAddress": "127.0.0.1",
+          "PrefixLength": 8
+        }
+      ],
+      "Hashes": [
+        {
+          "Path": "C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.exe",
+          "Hash": "F56F4E17D66D7CCFE6A60DDAEC993B56869DA5DF56020749D0DB86B6022EAFE9"
+        },
+        {
+          "Path": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+          "Hash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E"
+        }
+      ],
+      "SystemErrors": [],
+      "Udp4433": [],
+      "Tcp18080": [],
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "607c81cd-5b49-4e82-bfb8-ee96104055dd",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61bd0b11-cdeb-4944-81b7-7f8b29b4a164",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "SERVER",
+    "VM": "KVP-P10-SERVER",
+    "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "Guest": {
+      "Time": "2026-11-04T05:48:34.3766774+01:00",
+      "Host": "WIN-A23GHFAEL9P",
+      "Service": [],
+      "ServiceEnvironmentPresent": false,
+      "Driver": [],
+      "Pnp": [],
+      "Adapters": [
+        {
+          "Name": "Ethernet 2",
+          "Status": "Up",
+          "MacAddress": "00-15-5D-00-D4-4B",
+          "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2"
+        },
+        {
+          "Name": "Ethernet",
+          "Status": "Up",
+          "MacAddress": "00-15-5D-00-D4-4A",
+          "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+        }
+      ],
+      "IPv4": [
+        {
+          "InterfaceAlias": "Ethernet 2",
+          "IPAddress": "198.18.20.1",
+          "PrefixLength": 24
+        },
+        {
+          "InterfaceAlias": "Ethernet",
+          "IPAddress": "198.18.10.1",
+          "PrefixLength": 24
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "IPAddress": "127.0.0.1",
+          "PrefixLength": 8
+        }
+      ],
+      "Hashes": [],
+      "SystemErrors": [],
+      "Udp4433": [],
+      "Tcp18080": [],
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "b22e6c6f-fb7d-4762-a898-edd36949d210",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61bd0b11-cdeb-4944-81b7-7f8b29b4a164",
+    "PSShowComputerName": true
+  }
+]

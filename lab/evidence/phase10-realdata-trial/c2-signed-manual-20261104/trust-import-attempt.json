@@ -1,0 +1,13 @@
+{
+  "date_utc": "2026-11-04",
+  "target": "KVP-P10D-C2 / LocalMachine\\TrustedPublisher",
+  "operation": "Import-Certificate of public test-signing certificate",
+  "result": "E_ACCESSDENIED",
+  "hresult": "0x80070005",
+  "source": "Observed console error from Trust-C2PublicCertificate.ps1; the script exited 1 before writing c2-trust-result.json",
+  "after_readonly": "trust-denied-readonly.json",
+  "root_present": true,
+  "trusted_publisher_present": false,
+  "retry_or_alternate_channel": false,
+  "driver_install_attempted": false
+}

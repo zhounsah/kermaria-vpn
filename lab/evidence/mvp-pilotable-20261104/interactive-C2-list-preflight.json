@@ -1,0 +1,16 @@
+{
+  "Utc": "2026-11-04T16:44:21.5106485Z",
+  "Role": "C2",
+  "Guest": "KVP-P10D-C2",
+  "Console": "KVP-P10D-C2\\defaultuser0",
+  "TaskName": "KVP-MVP-C2-list-preflight-1615",
+  "TaskState": "Queued",
+  "LastRunTime": "2026-11-04T17:44:19+01:00",
+  "LastTaskResult": 0,
+  "WitnessPath": "C:\\Users\\defaultuser0\\AppData\\Local\\KermariaVPN\\MVP-20261104-1615\\pilot-list.json",
+  "Witness": null,
+  "ServiceState": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "50363b8e-312f-47d2-b96d-1e1ef60e5d6a"
+}

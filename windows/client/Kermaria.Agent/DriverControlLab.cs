@@ -40,8 +40,13 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint ActivateCode = (DeviceType << 16) | (FileWriteData << 14) | (0x806u << 2) | MethodBuffered;
     internal const uint RenewCode = (DeviceType << 16) | (FileWriteData << 14) | (0x807u << 2) | MethodBuffered;
     internal const uint RevokeCode = (DeviceType << 16) | (FileWriteData << 14) | (0x808u << 2) | MethodBuffered;
+    internal const uint RecoverBindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Bu << 2) | MethodBuffered;
+    internal const uint PumpReserveCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Cu << 2) | MethodBuffered;
+    internal const uint PumpCancelCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Du << 2) | MethodBuffered;
+    internal const uint PumpPresenceCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Eu << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
+    private bool readinessCapable;
 
     internal DriverControlLab(IDriverControlIoLab io) => this.io = io ?? throw new ArgumentNullException(nameof(io));
     internal static DriverControlLab Open() => new(WindowsDriverControlIoLab.Open());
@@ -49,11 +54,21 @@ internal sealed class DriverControlLab : IDisposable
     internal void VerifyCapabilities()
     {
         ThrowIfDisposed();
+        readinessCapable = false; // A failed or repeated negotiation must fail closed.
         var output = new byte[16];
         var written = io.Call(CapsCode, "KVQ1\u0001\0\0\0"u8.ToArray(), output);
         ReadOnlySpan<byte> expected = "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8;
-        if (written != output.Length || !output.AsSpan().SequenceEqual(expected))
+        var capability = output[8]; output[8] = 0;
+        if (written != output.Length || capability is not (0 or 1) ||
+            !output.AsSpan().SequenceEqual(expected))
             throw new InvalidDataException("Réponse de capacités pilote invalide");
+        readinessCapable = capability == 1;
+    }
+
+    internal void RequireReadinessCapability()
+    {
+        ThrowIfDisposed();
+        if (!readinessCapable) throw new NotSupportedException("Capacité KVL0 non annoncée");
     }
 
     internal DriverInstanceLab QueryInstance(ulong luid)
@@ -105,7 +120,7 @@ internal sealed class DriverControlLab : IDisposable
         var generation = BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16));
         var instanceId = output.AsSpan(24, 16).ToArray();
         var mac = output.AsSpan(40, 6).ToArray();
-        if (generation == 0 || instanceId.All(b => b == 0) || (mac[0] & 3) != 2)
+        if (generation == 0 || instanceId.All(b => b == 0) || (mac[0] & 1) != 0 || mac.All(b => b == 0))
             throw new InvalidDataException("Identité ou MAC pilote invalide");
         return new DriverIdentityLab(luid, generation, instanceId, mac);
     }
@@ -120,6 +135,28 @@ internal sealed class DriverControlLab : IDisposable
         BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), identity.Generation);
         _ = io.Call(BindCode, input, null);
         return identity;
+    }
+
+    // KVB2 claims the exact instance and returns the kernel's identity on
+    // this same FILE_OBJECT. It is a recovery fence, not pump readiness.
+    internal DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(expected);
+        if (expected.Luid == 0 || expected.Generation == 0)
+            throw new InvalidDataException("Identité de récupération invalide");
+        var input = new byte[24];
+        "KVB2"u8.CopyTo(input); input[4] = 2;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), expected.Luid);
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), expected.Generation);
+        var output = new byte[48];
+        var written = io.Call(RecoverBindCode, input, output);
+        if (written != output.Length || !output.AsSpan(0, 8).SequenceEqual("KBR0\u0001\0\0\0"u8) ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(8)) != expected.Luid ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16)) != expected.Generation ||
+            !output.AsSpan(24, 16).SequenceEqual(expected.InstanceId.Span) ||
+            !output.AsSpan(40, 6).SequenceEqual(expected.Mac.Span) || output[46] != 0 || output[47] != 0)
+            throw new InvalidDataException("Accusé noyau de récupération incohérent");
+        return expected;
     }
 
     internal void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl)
@@ -155,6 +192,107 @@ internal sealed class DriverControlLab : IDisposable
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(proposal);
         _ = io.Call(RevokeCode, proposal.Revoke(), null);
     }
+
+    internal CandidateEpochLab QueryReadinessCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        var snapshot = lease.ReadinessSnapshot(identity);
+        try
+        {
+            var reply = new byte[32];
+            var request = ReadinessContractLab.EncodeEpochQuery(snapshot.Nonce);
+            uint count;
+            try { count = io.Call(ReadinessContractLab.QueryIoctl, request, reply); }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            return ReadinessContractLab.ParseEpochResponse(reply, count, identity.Generation, snapshot.Deadline);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx) => SendPumpObservation(lease, identity, candidate, tx, false);
+
+    internal void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx) => SendPumpObservation(lease, identity, candidate, tx, true);
+
+    private void SendPumpObservation(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx, bool presence)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        var snapshot = lease.ReadinessSnapshot(identity, presence);
+        try
+        {
+            if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
+                (!presence && candidate.Deadline != snapshot.Deadline))
+                throw new InvalidDataException("Réservation de pompe périmée");
+            var request = new byte[56];
+            try
+            {
+                (presence ? "KPH1"u8 : "KPR1"u8).CopyTo(request);
+                request[4] = 1; request[8] = tx ? (byte)1 : (byte)2;
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(16), identity.Luid);
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(24), identity.Generation);
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(32), candidate.Epoch);
+                snapshot.Nonce.CopyTo(request, 40);
+                _ = io.Call(presence ? PumpPresenceCode : PumpReserveCode, request, null);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline, presence);
+            }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal void CancelPumps(ReadOnlySpan<byte> leaseNonce)
+    {
+        ThrowIfDisposed();
+        if (leaseNonce.Length != 16 || leaseNonce.IndexOfAnyExcept((byte)0) < 0)
+            throw new ArgumentException("Nonce de réservation invalide", nameof(leaseNonce));
+        var request = new byte[24];
+        try
+        {
+            "KPC1"u8.CopyTo(request); request[4] = 1;
+            leaseNonce.CopyTo(request.AsSpan(8));
+            _ = io.Call(PumpCancelCode, request, null);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+    }
+
+    internal ReadinessAckLab SubmitReadiness(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        FrameBridgeBinding binding, CandidateEpochLab candidate)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        RequireReadinessCapability();
+        if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
+            binding.Generation != identity.Generation || candidate.Generation != identity.Generation ||
+            binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Liaison KVL1 incohérente");
+        var snapshot = lease.ReadinessSnapshot(identity);
+        try
+        {
+            if (snapshot.Deadline != candidate.Deadline) throw new InvalidDataException("Échéance KVE0 périmée");
+            var request = ReadinessContractLab.Encode(identity.Luid, identity.Generation, candidate.Epoch,
+                snapshot.Nonce, Convert.FromHexString(binding.Session));
+            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            var reply = new byte[ReadinessAckLab.Size];
+            try
+            {
+                var written = io.Call(ReadinessContractLab.Ioctl, request, reply);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+                return ReadinessAckLab.Parse(reply, written,
+                    new(identity.Luid, identity.Generation, candidate.Epoch, snapshot.Nonce,
+                        Convert.FromHexString(binding.Session)), snapshot.Deadline);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(request);
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(reply);
+            }
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => !disposed && endpoint.UsesControl(io);
 
     internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding)
     {

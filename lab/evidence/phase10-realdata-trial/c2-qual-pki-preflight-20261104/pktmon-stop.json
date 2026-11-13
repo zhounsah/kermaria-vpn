@@ -1,0 +1,96 @@
+[
+  {
+    "Utc": "2026-11-04T14:23:30.8879804Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "StopCode": 0,
+    "StopOutput": [
+      "Journaux de vidage...",
+      "Fusion des m├®tadonn├®es...",
+      "Fichier journal┬á: C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-QUAL.etl (aucun ├®v├®nement perdu)"
+    ],
+    "PcapCode": 0,
+    "PcapOutput": [
+      "Traitement en cours...",
+      "",
+      "Nombre total de paquets┬á: 91",
+      "Nombre de paquets rejet├®s┬á: 4",
+      "Paquets mis en forme┬á: 91",
+      "Fichier format├®┬á:    C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-QUAL.pcapng"
+    ],
+    "TxtCode": 0,
+    "TxtOutput": [
+      "Traitement en cours...",
+      "",
+      "├ëv├®nements mis en forme┬á: 630",
+      "Fichier format├®┬á:    C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-QUAL.txt"
+    ],
+    "Files": [
+      {
+        "Name": "ethernet-QUAL.etl",
+        "Bytes": 77755,
+        "SHA256": "775F2F0D22980DAB491CF531C8BA0AD9633B045070BDD1D0B60D8DF0A5CED431"
+      },
+      {
+        "Name": "ethernet-QUAL.pcapng",
+        "Bytes": 41000,
+        "SHA256": "6D4478614B608ADC8F95901BB9CEF0D8DB6A6EDFEC7FFC438976F18B0FB578F1"
+      },
+      {
+        "Name": "ethernet-QUAL.txt",
+        "Bytes": 332878,
+        "SHA256": "F0D72A735FA346F1DEEEEB2731E3806C1DDB60C5C89EE883E927D1AAFF2960CD"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "107351be-619c-4e57-a76b-b8ee8e6dfc27"
+  },
+  {
+    "Utc": "2026-11-04T14:23:36.7396790Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "StopCode": 0,
+    "StopOutput": [
+      "Journaux de vidage...",
+      "Fusion des m├®tadonn├®es...",
+      "Fichier journal┬á: C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-C2.etl (aucun ├®v├®nement perdu)"
+    ],
+    "PcapCode": 0,
+    "PcapOutput": [
+      "Traitement en cours...",
+      "",
+      "Nombre total de paquets┬á: 100",
+      "Nombre de paquets rejet├®s┬á: 6",
+      "Paquets mis en forme┬á: 100",
+      "Fichier format├®┬á:    C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-C2.pcapng"
+    ],
+    "TxtCode": 0,
+    "TxtOutput": [
+      "Traitement en cours...",
+      "",
+      "├ëv├®nements mis en forme┬á: 321",
+      "Fichier format├®┬á:    C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\logs\\ethernet-C2.txt"
+    ],
+    "Files": [
+      {
+        "Name": "ethernet-C2.etl",
+        "Bytes": 70478,
+        "SHA256": "EB2C0E498461B3B670CFE141A68A85210DC9E77DBFA6341ACD0EE9603FC05936"
+      },
+      {
+        "Name": "ethernet-C2.pcapng",
+        "Bytes": 43092,
+        "SHA256": "8D875193D306BF14ACA8D23B5EC62E4FA12799398D3E8732368401AFB199C854"
+      },
+      {
+        "Name": "ethernet-C2.txt",
+        "Bytes": 244352,
+        "SHA256": "1FA045374297304C0E5DDA96C4FE2C1364D05C328D0838D0E13DD07920C6CCA9"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "107351be-619c-4e57-a76b-b8ee8e6dfc27"
+  }
+]

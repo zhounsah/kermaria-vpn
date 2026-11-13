@@ -1,0 +1,208 @@
+{
+  "Utc": "2026-11-04T16:04:03.8448664Z",
+  "Mode": "LAB_ONLY",
+  "Clients": [
+    {
+      "Role": "QUAL",
+      "VM": {
+        "Name": "KVP-P10-NDIS-QUAL-01",
+        "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+        "State": {
+          "value": 2,
+          "Value": "Running"
+        }
+      },
+      "NICs": [
+        {
+          "Name": "Network Adapter",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+          "SwitchId": "34a71977-6075-4bac-a93c-4946d1e8905c",
+          "MacAddress": "00155D00D44C"
+        },
+        {
+          "Name": "KVP-P10D-QUIC-A",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+          "MacAddress": "00155D00D44D"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+          "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+          "CreationTime": "2026-11-03T14:47:59.524371+01:00"
+        },
+        {
+          "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+          "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+          "CreationTime": "2026-11-03T15:22:53.677983+01:00"
+        }
+      ],
+      "Guest": {
+        "Utc": "2026-11-04T16:03:46.0138040Z",
+        "Computer": "KVP-P10-NDISQ1",
+        "PnP": {
+          "InstanceId": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+          "Status": "OK",
+          "Problem": {
+            "value": 0,
+            "Value": "CM_PROB_NONE"
+          }
+        },
+        "Miniport": [
+          {
+            "Name": "Ethernet 2",
+            "ifIndex": 18,
+            "MacAddress": "C6-6D-DD-FE-5A-FB",
+            "Status": "Disconnected"
+          }
+        ],
+        "Driver": {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+        },
+        "SysHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+        "Service": {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "PathName": "C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe --service-lab"
+        },
+        "DefaultRoutes": [],
+        "ForwardingEnabled": [],
+        "LabCertificates": [
+          {
+            "Store": "Root",
+            "Thumbprint": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+            "NotBefore": "2025-10-23T09:23:21+02:00",
+            "NotAfter": "2045-10-23T09:33:20+02:00",
+            "HasPrivateKey": false
+          }
+        ],
+        "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+        "RunspaceId": "161cc51c-db0c-4c3d-8522-bea9ab501e65",
+        "PSShowComputerName": true
+      },
+      "ExpectedSysHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "73b27711-6275-4940-9c25-2ace532850d8",
+      "PSShowComputerName": true
+    },
+    {
+      "Role": "C2",
+      "VM": {
+        "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+        "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+        "State": {
+          "value": 2,
+          "Value": "Running"
+        }
+      },
+      "NICs": [
+        {
+          "Name": "KVP-C2-Transport",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+          "MacAddress": "00155D00D44E"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Id": "c64ff38c-d29f-41be-8496-582400930922",
+          "Name": "KVP-C2-PRE-WITNESS-20261104",
+          "CreationTime": "2026-11-04T10:29:08.669841+01:00"
+        }
+      ],
+      "Guest": {
+        "Utc": "2026-11-04T16:03:56.4259321Z",
+        "Computer": "KVP-P10D-C2",
+        "PnP": {
+          "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+          "Status": "OK",
+          "Problem": {
+            "value": 0,
+            "Value": "CM_PROB_NONE"
+          }
+        },
+        "Miniport": [
+          {
+            "Name": "Ethernet 2",
+            "ifIndex": 10,
+            "MacAddress": "BA-E8-34-21-9C-57",
+            "Status": "Disconnected"
+          }
+        ],
+        "Driver": {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+        },
+        "SysHash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Service": {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe\" --service-lab"
+        },
+        "DefaultRoutes": [],
+        "ForwardingEnabled": [],
+        "LabCertificates": [
+          {
+            "Store": "Root",
+            "Thumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+            "NotBefore": "2026-11-01T09:51:32+01:00",
+            "NotAfter": "2026-12-01T09:56:32+01:00",
+            "HasPrivateKey": false
+          }
+        ],
+        "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+        "RunspaceId": "51ac154b-0687-4d67-8ae9-152babe2f498",
+        "PSShowComputerName": true
+      },
+      "ExpectedSysHash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "61687aa4-673f-4c2c-bbe7-1ebec835a59b",
+      "PSShowComputerName": true
+    }
+  ],
+  "Relay": {
+    "VM": {
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      }
+    },
+    "NICs": [
+      {
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "MacAddress": "00155D00D44A"
+      },
+      {
+        "Name": "KVP-Control-B",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "MacAddress": "00155D00D44B"
+      }
+    ],
+    "Guest": {
+      "Computer": "WIN-A23GHFAEL9P",
+      "UDP4433": [],
+      "TCP18080": [],
+      "DefaultRoutes": [],
+      "ForwardingEnabled": [],
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "50d429b6-cfae-44eb-b135-f97c27d1f5b4",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "85aa94c1-05d6-4789-bc2f-a03013248bc0",
+    "PSShowComputerName": true
+  }
+}

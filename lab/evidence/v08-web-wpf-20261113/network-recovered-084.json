@@ -1,0 +1,55 @@
+{
+  "utc": "2026-11-13T06:08:14.1139562+00:00",
+  "source": "native_network_recovery_final_084",
+  "version": "0.8.4",
+  "pid": 308,
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.2",
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=4 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 4ms, Moyenne = 2ms"
+  ],
+  "pingExit": 0,
+  "probe": [
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T06:08:16.915753+00:00\",\"event\":\"tcp_pass\",\"data\":{\"local\":\"10.254.88.2:61944\",\"remote\":\"10.254.88.1:18888\",\"bytesEachWay\":32768,\"elapsedMs\":7.7188,\"sha256\":\"EA3C08CCCE6E1D4CB0DE9612382A8E650614672F0AC05722ADE6A4C71FCFE909\"}}",
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T06:08:17.8575817+00:00\",\"event\":\"udp_functional\",\"data\":{\"sent\":8,\"received\":8,\"lossPercent\":0,\"rttMs\":[3.1209,2.8384,1.4978,1.2824,1.5802,1.184,1.2977,1.5358]}}"
+  ],
+  "probeExit": 0,
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T07:05:48.7457505+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T06:05:48.7454486+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_connected\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T07:05:00.2751352+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T06:05:00.2749277+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:IOException:80131620\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T07:04:39.2596414+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T06:04:39.2594317+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:IOException:80131620\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T07:04:28.2630025+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T06:04:28.2628037+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:IOException:80131620\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T07:04:18.2741354+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T06:04:18.2739394+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:IOException:80131620\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ce096c92-0ff6-4b21-af9b-407ba3c88969"
+}

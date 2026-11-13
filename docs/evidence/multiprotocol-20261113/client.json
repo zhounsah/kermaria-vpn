@@ -1,0 +1,8 @@
+{
+  "task": "KVP-MULTIPROTOCOL-20261113-client",
+  "stage": "started",
+  "machine": "KVP-SPEED8-CLI",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "5683fd7e-043d-4568-988d-ebafb5d2be1d"
+}

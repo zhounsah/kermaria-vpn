@@ -1,0 +1,21 @@
+{
+  "scope": "LAB_ONLY_WINDOWS_NATIVE_CLIENT_LINUX_GATEWAY",
+  "protocols": {
+    "wireguard": {
+      "bidirectional_icmp": "3/3 each way, two cycles",
+      "normal_disconnect": true,
+      "grant_revocation_disconnect": true
+    },
+    "ikev2": {
+      "bidirectional_icmp": "3/3 each way, two cycles",
+      "normal_disconnect": true,
+      "grant_revocation_disconnect": true
+    },
+    "l2tp_ipsec": {
+      "bidirectional_icmp": "3/3 each way, two cycles",
+      "normal_disconnect": true,
+      "grant_revocation_disconnect": true
+    }
+  },
+  "host_network_unchanged": true
+}

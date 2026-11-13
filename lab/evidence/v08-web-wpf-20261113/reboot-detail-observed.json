@@ -1,0 +1,16 @@
+{
+  "utc": "2026-11-13T01:13:24.0195180+00:00",
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T02:13:14.7641994+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:13:14.7639031+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:InvalidDataException:80131501:detail=C5E70F8F171001B7\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T02:12:20.4038365+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:12:20.4034979+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_connected\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ab33fc77-827e-44a0-9675-2588f66dbe78"
+}

@@ -1,0 +1,33 @@
+{
+  "Utc": "2026-11-04T12:38:06.3421686Z",
+  "Computer": "KVP-P10D-C2",
+  "Paths": [
+    {
+      "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\TrustedPublisher\\Certificates",
+      "Exists": false,
+      "Owner": null,
+      "Rules": {}
+    },
+    {
+      "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\Root\\Certificates",
+      "Exists": true,
+      "Owner": null,
+      "Rules": {}
+    },
+    {
+      "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates\\TrustedPublisher",
+      "Exists": false,
+      "Owner": null,
+      "Rules": {}
+    },
+    {
+      "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates\\Root",
+      "Exists": true,
+      "Owner": null,
+      "Rules": {}
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "75fab679-6fcb-4ff9-85b0-0c54087bc594"
+}

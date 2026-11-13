@@ -1,0 +1,14 @@
+{
+  "Utc": "2026-11-05T10:02:48.0047591Z",
+  "Guest": "KVP-P10-WPF-05",
+  "Service": "KermariaVpnLabAgent",
+  "State": "Running",
+  "StartName": "LocalSystem",
+  "ProcessId": 1520,
+  "PathName": "\"C:\\LAB_ONLY\\KVP-Agent-8e3fa15-20261105\\package\\Kermaria.Agent.exe\" --service-lab",
+  "ExeHash": "26EF09F74F51EDA12D219D870AAE9A42484A474CAE5B80DB223A01E0F0028464",
+  "Miniports": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4b2c7ea7-d1a9-4a81-8989-da333bf95f35"
+}

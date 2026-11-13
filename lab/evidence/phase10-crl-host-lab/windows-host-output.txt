@@ -1,0 +1,4 @@
+PASS X509Chain Online CustomRootTrust via 127.0.0.1 + arrêt PID et sockets
+PASS X509Chain Online CustomRootTrust via 127.0.0.2 + arrêt PID et sockets
+PASS refus sans autorisation et second bind occupe avec restitution du premier
+PASS deux binds explicites, hash, chemin exact, 404 et dossier public dédié

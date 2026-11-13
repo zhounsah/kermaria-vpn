@@ -1,0 +1,79 @@
+{
+  "utc": "2026-11-13T01:23:51.9308401+00:00",
+  "source": "native_windows_after_final_reboot",
+  "boot": "2026-11-13T02:22:41.594973+01:00",
+  "state": "Connected",
+  "version": "0.8.4",
+  "profileHash": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "channelHash": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+  "agentHash": "8C17BF4CBDD48612593551C381D54FDBD745033D54913CECA6C0CE3D9F774E77",
+  "services": [
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 3740
+    },
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4948
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 3748
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4988
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "ProcessId": 0
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=13 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 13ms, Moyenne = 5ms"
+  ],
+  "pingExit": 0,
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.2",
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "wpf": [],
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T02:23:36.2901433+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:23:36.2898331+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_connected\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T02:23:18.5746059+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:23:18.5743479+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:TimeoutException:80131505\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T02:21:29.0426875+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:21:29.042394+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_connected\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "fc6daaea-c947-42c3-accc-3782ea6768a6"
+}

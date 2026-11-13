@@ -1,0 +1,7 @@
+{
+  "recorded_native_evidence_consistent": true,
+  "source_commit": "355428203ddb53157474fc3390049977116fbaac",
+  "desired_applied_revision": 1,
+  "outer_quic_packets": 367,
+  "offline_check_is_not_live_test": true
+}

@@ -1,0 +1,35 @@
+{
+  "Utc": "2026-11-04T13:41:28.5972631Z",
+  "Computer": "KVP-P10D-C2",
+  "SecureBoot": true,
+  "BcdCode": 0,
+  "TestSigningPresent": false,
+  "PnP": [],
+  "SystemDrivers": [],
+  "DriverStoreCode": 0,
+  "DriverStoreKermariaMention": false,
+  "SignedStagePresent": false,
+  "DevGenStagePresent": false,
+  "Stores": [
+    {
+      "Store": "Root",
+      "Count": 0
+    },
+    {
+      "Store": "TrustedPublisher",
+      "Count": 0
+    }
+  ],
+  "NetAdapters": [
+    {
+      "Name": "Ethernet",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+      "MacAddress": "00-15-5D-00-D4-4E",
+      "Status": "Up"
+    }
+  ],
+  "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d61f0794-e749-43fb-8734-e2a08b166dcd"
+}

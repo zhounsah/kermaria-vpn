@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.00s
+     Running tests/dual_endpoint_security.rs (/tmp/kvp-p10d-cont-c-target/debug/deps/dual_endpoint_security-7155e6aa0dedff0a)
+
+running 1 test
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1793738313934}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1793738313939}
+{"event":"session_quota_or_duplicate","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1793738313944}
+{"event":"session_refused","hub_id":"","mode":"LAB_ONLY","organization_id":"","port_id":0,"timestamp_unix_ms":1793738313947}
+{"bytes":60,"event":"frame_trace","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"semantics":"local_stage_completion","session":"443E27336A91C85407286E07CCC053E9","sha256":"1537E209025016910BCD3003F0EAE518D3F4BC8ED2BF49AF73232F9BD4F61FA2","stage":"quic_read_local","timestamp_unix_ms":1793738313948}
+{"bytes":60,"event":"frame_trace","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"semantics":"local_stage_completion","session":"173295AF2ADABE9C2C02D71C39CBB7F9","sha256":"1537E209025016910BCD3003F0EAE518D3F4BC8ED2BF49AF73232F9BD4F61FA2","stage":"delivery_queued_local","timestamp_unix_ms":1793738313948}
+{"bytes":60,"event":"frame_trace","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"semantics":"local_stage_completion","session":"173295AF2ADABE9C2C02D71C39CBB7F9","sha256":"C02EE18FD0A17E1D24055E53E4F53EABB35804BBCA8EE6ED1FEB8AD1F38C493D","stage":"quic_read_local","timestamp_unix_ms":1793738313949}
+{"bytes":60,"event":"frame_trace","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"semantics":"local_stage_completion","session":"443E27336A91C85407286E07CCC053E9","sha256":"C02EE18FD0A17E1D24055E53E4F53EABB35804BBCA8EE6ED1FEB8AD1F38C493D","stage":"delivery_queued_local","timestamp_unix_ms":1793738313949}
+{"entries":1,"event":"port_fdb_purged","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1793738313949}
+{"event":"session_closed","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1793738313949}
+{"entries":1,"event":"port_fdb_purged","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1793738313949}
+{"event":"session_closed","hub_id":"lab","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1793738313949}
+test both_listeners_share_acl_claims_and_close_on_shutdown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.03s

@@ -1,0 +1,16 @@
+{
+    "Time":  "2026-11-10T06:28:53.5608445+01:00",
+    "RemainingVMs":  [
+
+                     ],
+    "RemainingRelayAdapter":  [
+
+                              ],
+    "RemainingSwitch":  [
+
+                        ],
+    "KeyPresent":  false,
+    "RelayVMState":  "Running",
+    "GuestNetworkResidue":  "Non vérifié sans accès invité",
+    "FilesAndDisksPreserved":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110"
+}

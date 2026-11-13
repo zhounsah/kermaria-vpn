@@ -1,0 +1,1 @@
+PASS : plan IPv4 par hub, reservations existantes, pools RAS partages et refus des conflits ; aucune adresse attribuee

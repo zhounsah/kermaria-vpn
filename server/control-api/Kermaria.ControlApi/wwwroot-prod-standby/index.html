@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kermaria VPN — serveur passif</title>
+  <link rel="stylesheet" href="/standby.css">
+  <script src="/standby.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Administration locale · Windows Server</p>
+      <h1>Kermaria VPN</h1>
+      <p class="subtitle">Serveur de production passif</p>
+    </header>
+    <section aria-labelledby="state-heading">
+      <h2 id="state-heading">État du service</h2>
+      <p id="message" role="status">Lecture de l’état authentifié…</p>
+      <dl id="status" hidden>
+        <div><dt>API</dt><dd id="api-state">—</dd></div>
+        <div><dt>VPN</dt><dd id="vpn-state">—</dd></div>
+        <div><dt>Providers</dt><dd id="providers-state">—</dd></div>
+        <div><dt>Routage</dt><dd id="routing-state">—</dd></div>
+        <div><dt>Endpoint machine</dt><dd id="machine-state">—</dd></div>
+      </dl>
+      <button id="refresh" type="button">Actualiser</button>
+    </section>
+    <section aria-labelledby="rights-heading">
+      <h2 id="rights-heading">Droits administratifs</h2>
+      <p id="rights">Lecture en cours…</p>
+    </section>
+    <section aria-labelledby="audit-heading">
+      <h2 id="audit-heading">Audit récent</h2>
+      <p id="audit">Lecture en cours…</p>
+    </section>
+    <footer>Cette instance ne crée aucun tunnel et n’active aucun fournisseur réseau.</footer>
+  </main>
+</body>
+</html>

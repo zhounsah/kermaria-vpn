@@ -3,6 +3,11 @@
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
 pub mod datagram;
+pub mod server_identity;
+pub mod tls_tcp;
+pub mod transport;
+#[cfg(windows)]
+pub mod windows_chain;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -15,13 +20,14 @@ use quinn::{
     Connection, Endpoint, RecvStream, SendStream,
 };
 use rustls::{
-    pki_types::{CertificateDer, PrivateKeyDer},
+    pki_types::{CertificateDer, CertificateRevocationListDer, PrivateKeyDer},
     RootCertStore,
 };
 use thiserror::Error;
 
 const ALPN: &[u8] = b"kermaria-lab/2";
 pub const ALPN_V3: &[u8] = b"kermaria-lab/3";
+pub const ALPN_ACTIVE_V3: &[u8] = b"kermaria/3";
 const MAGIC: &[u8; 4] = b"KVP2";
 const VERSION: u16 = 2;
 const MAX_ID: usize = 64;
@@ -43,6 +49,10 @@ pub enum Error {
     Transport,
     #[error("délai de connexion ou d'entrée dépassé")]
     Timeout,
+    #[error("chemin réseau indisponible avant authentification")]
+    Connectivity,
+    #[error("conflit ou échec de bind : {0}")]
+    Bind(String),
     #[error("protocole ou version incompatible")]
     Protocol,
     #[error("association certificat/organisation/hub refusée")]
@@ -164,7 +174,40 @@ fn roots(ca: CertificateDer<'static>) -> Result<RootCertStore, Error> {
     Ok(roots)
 }
 
+/// Valide le format CRL avant toute mutation du journal de politique.
+/// La signature et le statut restent vérifiés pendant le handshake.
+pub fn validate_client_crl_lab(
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<(), Error> {
+    if crl.as_ref().is_empty() {
+        return Err(Error::TlsConfiguration);
+    }
+    rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(ca)?))
+        .with_crls([crl])
+        .enforce_revocation_expiration()
+        .build()
+        .map_err(|_| Error::TlsConfiguration)?;
+    Ok(())
+}
+
 /// Construit une écoute exclusivement locale. Aucun certificat n'est généré ici.
+pub fn validate_active_crl_with_client(
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+    leaf: CertificateDer<'static>,
+) -> Result<(), Error> {
+    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(ca)?))
+        .with_crls([crl])
+        .enforce_revocation_expiration()
+        .build()
+        .map_err(|_| Error::TlsConfiguration)?;
+    verifier
+        .verify_client_cert(&leaf, &[], rustls::pki_types::UnixTime::now())
+        .map_err(|_| Error::TlsConfiguration)?;
+    Ok(())
+}
+
 pub fn server_endpoint(
     addr: SocketAddr,
     server_chain: Vec<CertificateDer<'static>>,
@@ -172,7 +215,16 @@ pub fn server_endpoint(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
+    build_server_endpoint(
+        addr,
+        server_chain,
+        server_key,
+        client_ca,
+        None,
+        false,
+        false,
+        None,
+    )
 }
 
 /// Ouverture explicite sur 198.18.0.0/15, uniquement dans un réseau isolé.
@@ -183,7 +235,16 @@ pub fn server_endpoint_isolated_lab(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
+    build_server_endpoint(
+        addr,
+        server_chain,
+        server_key,
+        client_ca,
+        None,
+        false,
+        false,
+        None,
+    )
 }
 
 /// MTU de chemin déclaré par l'opérateur du banc isolé, non détecté automatiquement.
@@ -210,7 +271,7 @@ pub fn server_endpoint_isolated_lab_fixed_mtu(
     mtu: LabPathMtu,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, Some(mtu), false)
+    build_server_endpoint(addr, chain, key, ca, Some(mtu), false, false, None)
 }
 
 /// Endpoint du serveur de politique : V2 historique et V3 sans repli client.
@@ -221,7 +282,7 @@ pub fn server_endpoint_policy_lab(
     ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, None, true)
+    build_server_endpoint(addr, chain, key, ca, None, true, false, None)
 }
 
 /// Même négociation, exclusivement sur le réseau de laboratoire explicite.
@@ -232,7 +293,61 @@ pub fn server_endpoint_policy_isolated_lab(
     ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, None, true)
+    build_server_endpoint(addr, chain, key, ca, None, true, false, None)
+}
+
+/// Mode expérimental strict : une CRL DER est obligatoire pour le certificat client.
+pub fn server_endpoint_policy_lab_with_client_crl(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true, false, Some(crl))
+}
+
+/// Même vérification stricte sur les seules adresses du laboratoire isolé.
+pub fn server_endpoint_policy_isolated_lab_with_client_crl(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_lab_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true, false, Some(crl))
+}
+
+/// Candidate addresses are explicit unicast IPv4, excluding benchmark space.
+pub fn is_active_candidate_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            !v.is_unspecified()
+                && !v.is_loopback()
+                && !v.is_multicast()
+                && !v.is_broadcast()
+                && !v.is_link_local()
+                && !is_isolated_lab_ip(ip)
+        }
+        _ => false,
+    }
+}
+
+/// ACTIVE_CANDIDATE only. Caller must supervise CRL changes and shut down on failure.
+pub fn server_endpoint_active_candidate(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<Endpoint, Error> {
+    if !is_active_candidate_ip(addr.ip()) || addr.port() == 0 {
+        return Err(Error::LabAddressDenied);
+    }
+    validate_client_crl_lab(ca.clone(), crl.clone())?;
+    build_server_endpoint(addr, chain, key, ca, None, true, true, Some(crl))
 }
 
 fn configure_lab_mtu(transport: &mut quinn::TransportConfig, mtu: Option<LabPathMtu>) {
@@ -249,20 +364,102 @@ fn build_server_endpoint(
     client_ca: CertificateDer<'static>,
     lab_mtu: Option<LabPathMtu>,
     policy_v3: bool,
+    active: bool,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
 ) -> Result<Endpoint, Error> {
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?))
-        .build()
-        .map_err(|_| Error::TlsConfiguration)?;
+    let certificate = server_identity::from_pkcs8(server_chain, server_key)?;
+    build_server_endpoint_certified(
+        addr,
+        certificate,
+        client_ca,
+        lab_mtu,
+        ServerProtocol {
+            policy_v3,
+            active,
+            lab_active_alpn: false,
+        },
+        client_crl,
+    )
+}
+
+/// Identité opaque utilisable avec CNG; mêmes frontières IP et mTLS. La voie
+/// administrée exige une CRL et ne permet pas la reprise TLS sans certificat.
+pub fn server_endpoint_certified(
+    addr: SocketAddr,
+    certificate: Arc<rustls::sign::CertifiedKey>,
+    client_ca: CertificateDer<'static>,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
+    active: bool,
+    lab_active_alpn: bool,
+) -> Result<Endpoint, Error> {
+    if (active || lab_active_alpn) && client_crl.is_none() {
+        return Err(Error::TlsConfiguration);
+    }
+    if active && lab_active_alpn {
+        return Err(Error::TlsConfiguration);
+    }
+    if active {
+        if !is_active_candidate_ip(addr.ip()) || addr.port() == 0 {
+            return Err(Error::LabAddressDenied);
+        }
+    } else if !addr.ip().is_loopback() {
+        check_lab_addr(addr)?;
+    }
+    build_server_endpoint_certified(
+        addr,
+        certificate,
+        client_ca,
+        None,
+        ServerProtocol {
+            policy_v3: true,
+            active,
+            lab_active_alpn,
+        },
+        client_crl,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct ServerProtocol {
+    policy_v3: bool,
+    active: bool,
+    lab_active_alpn: bool,
+}
+
+fn build_server_endpoint_certified(
+    addr: SocketAddr,
+    certificate: Arc<rustls::sign::CertifiedKey>,
+    client_ca: CertificateDer<'static>,
+    lab_mtu: Option<LabPathMtu>,
+    protocol: ServerProtocol,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
+) -> Result<Endpoint, Error> {
+    let ServerProtocol {
+        policy_v3,
+        active,
+        lab_active_alpn,
+    } = protocol;
+    let mut builder = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?));
+    if let Some(crl) = client_crl {
+        if crl.as_ref().is_empty() {
+            return Err(Error::TlsConfiguration);
+        }
+        builder = builder.with_crls([crl]).enforce_revocation_expiration();
+    }
+    let verifier = builder.build().map_err(|_| Error::TlsConfiguration)?;
     let mut tls = rustls::ServerConfig::builder()
         .with_client_cert_verifier(verifier)
-        .with_single_cert(server_chain, server_key)
-        .map_err(|_| Error::TlsConfiguration)?;
-    tls.alpn_protocols = if policy_v3 {
+        .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
+    tls.alpn_protocols = if active || lab_active_alpn {
+        vec![ALPN_ACTIVE_V3.to_vec()]
+    } else if policy_v3 {
         vec![ALPN_V3.to_vec(), ALPN.to_vec()]
     } else {
         vec![ALPN.to_vec()]
     };
     tls.max_early_data_size = 0;
+    tls.send_tls13_tickets = 0;
+    tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     let crypto = QuicServerConfig::try_from(tls).map_err(|_| Error::TlsConfiguration)?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
     let mut transport = quinn::TransportConfig::default();
@@ -271,7 +468,7 @@ fn build_server_endpoint(
     transport.max_concurrent_uni_streams(0u8.into());
     transport.keep_alive_interval(Some(Duration::from_secs(5)));
     config.transport_config(Arc::new(transport));
-    Endpoint::server(config, addr).map_err(|_| Error::Transport)
+    Endpoint::server(config, addr).map_err(|error| Error::Bind(format!("quic_udp {addr}: {error}")))
 }
 
 /// Valide la chaîne TLS, puis l'association certificat/organisation/hub.
@@ -292,7 +489,7 @@ pub async fn accept_with_identity(
     endpoint: &Endpoint,
     grants: &[Grant],
 ) -> Result<AuthenticatedSession, Error> {
-    accept_with_identity_allowed(endpoint, grants, None, false).await
+    accept_with_identity_allowed(endpoint, grants, None, false, false, false).await
 }
 
 /// Refuse toute source non explicitement listée, même avec un certificat valide.
@@ -307,7 +504,7 @@ pub async fn accept_with_identity_isolated_lab(
     {
         return Err(Error::LabAddressDenied);
     }
-    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers), false).await
+    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers), false, false, false).await
 }
 
 /// Exclusivement pour un serveur qui applique ensuite la politique et envoie
@@ -322,7 +519,37 @@ pub async fn accept_policy_with_identity(
             return Err(Error::LabAddressDenied);
         }
     }
-    accept_with_identity_allowed(endpoint, grants, allowed_peers, true).await
+    accept_with_identity_allowed(endpoint, grants, allowed_peers, true, false, false).await
+}
+
+pub async fn accept_active_candidate_policy_with_identity(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    peers: &[IpAddr],
+) -> Result<AuthenticatedSession, Error> {
+    if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_active_candidate_ip(*ip)) {
+        return Err(Error::LabAddressDenied);
+    }
+    accept_with_identity_allowed(endpoint, grants, Some(peers), true, true, false).await
+}
+
+/// Client Windows existant, ALPN produit, uniquement avec pairs du laboratoire.
+pub async fn accept_policy_windows_isolated_lab(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    peers: &[IpAddr],
+) -> Result<AuthenticatedSession, Error> {
+    if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_isolated_lab_ip(*ip)) {
+        return Err(Error::LabAddressDenied);
+    }
+    let authenticated =
+        accept_with_identity_allowed(endpoint, grants, Some(peers), true, false, true).await?;
+    #[cfg(windows)]
+    if windows_chain::verify(&authenticated.certificate).is_err() {
+        authenticated.session.close();
+        return Err(Error::Unauthorized);
+    }
+    Ok(authenticated)
 }
 
 async fn accept_with_identity_allowed(
@@ -330,6 +557,8 @@ async fn accept_with_identity_allowed(
     grants: &[Grant],
     allowed_peers: Option<&[IpAddr]>,
     policy_v3: bool,
+    active: bool,
+    lab_active_alpn: bool,
 ) -> Result<AuthenticatedSession, Error> {
     let incoming = tokio::time::timeout(DEADLINE, endpoint.accept())
         .await
@@ -344,14 +573,24 @@ async fn accept_with_identity_allowed(
         .and_then(|data| data.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
         .and_then(|data| data.protocol.clone())
         .ok_or(Error::Protocol)?;
-    let is_v3 = negotiated == ALPN_V3 && policy_v3;
-    if negotiated != ALPN && !is_v3 {
+    let is_v3 = policy_v3
+        && if active || lab_active_alpn {
+            negotiated == ALPN_ACTIVE_V3
+        } else {
+            negotiated == ALPN_V3
+        };
+    if !is_v3 && (active || lab_active_alpn || negotiated != ALPN) {
         connection.close(1u8.into(), b"ALPN denied");
         return Err(Error::Protocol);
     }
     let remote = connection.remote_address();
     if let Some(peers) = allowed_peers {
-        if !is_isolated_lab_ip(remote.ip()) || !peers.contains(&remote.ip()) {
+        if !(if active {
+            is_active_candidate_ip(remote.ip())
+        } else {
+            is_isolated_lab_ip(remote.ip())
+        }) || !peers.contains(&remote.ip())
+        {
             connection.close(1u8.into(), b"lab peer denied");
             return Err(Error::LabAddressDenied);
         }
@@ -580,8 +819,11 @@ async fn connect_from(
         .map_err(|_| Error::Transport)?;
     let connection = tokio::time::timeout(DEADLINE, connecting)
         .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(|_| Error::Transport)?;
+        .map_err(|_| Error::Connectivity)?
+        .map_err(|error| match error {
+            quinn::ConnectionError::TimedOut | quinn::ConnectionError::Reset => Error::Connectivity,
+            _ => Error::Transport,
+        })?;
     let (mut send, mut recv) = tokio::time::timeout(DEADLINE, connection.open_bi())
         .await
         .map_err(|_| Error::Timeout)?
@@ -822,4 +1064,127 @@ mod lab_path_mtu_tests {
         assert_eq!(LabPathMtu::new(1280).unwrap().udp_payload(), 1232);
         assert_eq!(LabPathMtu::new(1500).unwrap().udp_payload(), 1452);
     }
+}
+#[cfg(test)]
+mod active_candidate_tests {
+    use super::*;
+    #[test]
+    fn active_addresses_exclude_benchmark_and_non_unicast() {
+        for good in ["10.253.10.1", "10.253.20.3", "192.168.4.1"] {
+            assert!(is_active_candidate_ip(good.parse().unwrap()), "{good}");
+        }
+        for bad in [
+            "198.18.0.1",
+            "198.19.255.254",
+            "0.0.0.0",
+            "127.0.0.1",
+            "169.254.1.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+        ] {
+            assert!(!is_active_candidate_ip(bad.parse().unwrap()), "{bad}");
+        }
+        assert_ne!(ALPN_ACTIVE_V3, ALPN_V3);
+        assert_ne!(ALPN_ACTIVE_V3, ALPN);
+    }
+}
+#[test]
+#[ignore = "requires KVPN_ACTIVE_TEST_PKI fixture"]
+fn active_crl_fixture_signature_and_revocation() {
+    let dir = std::env::var("KVPN_ACTIVE_TEST_PKI").expect("KVPN_ACTIVE_TEST_PKI required");
+    let read = |name: &str| std::fs::read(std::path::Path::new(&dir).join(name)).unwrap();
+    let ca = CertificateDer::from(read("ca.der"));
+    let a = CertificateDer::from(read("clientA.der"));
+    let b = CertificateDer::from(read("clientB.der"));
+    let original = CertificateRevocationListDer::from(read("ca.crl"));
+    let revoked = CertificateRevocationListDer::from(read("ca-revoke-clientA.crl"));
+    assert!(validate_active_crl_with_client(ca.clone(), original.clone(), a.clone()).is_ok());
+    assert!(validate_active_crl_with_client(ca.clone(), revoked.clone(), a).is_err());
+    assert!(validate_active_crl_with_client(ca.clone(), revoked.clone(), b.clone()).is_ok());
+    let mut bad = read("ca.crl");
+    let end = bad.len() - 1;
+    bad[end] ^= 1;
+    assert!(
+        validate_active_crl_with_client(ca, CertificateRevocationListDer::from(bad), b).is_err()
+    );
+}
+#[tokio::test]
+async fn active_tls_loopback_handshake_uses_exclusive_alpn() {
+    use quinn::crypto::rustls::QuicClientConfig;
+    use rcgen::{
+        date_time_ymd, BasicConstraints, CertificateParams, CertificateRevocationListParams,
+        ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber,
+    };
+    use rustls::pki_types::PrivatePkcs8KeyDer;
+    let ca_key = KeyPair::generate().unwrap();
+    let mut cp = CertificateParams::new(Vec::<String>::new()).unwrap();
+    cp.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    cp.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::CrlSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    let ca = cp.self_signed(&ca_key).unwrap();
+    let issue = |name: &str, usage| {
+        let key = KeyPair::generate().unwrap();
+        let mut p = CertificateParams::new(vec![name.to_string()]).unwrap();
+        p.extended_key_usages = vec![usage];
+        let cert = p.signed_by(&key, &ca, &ca_key).unwrap();
+        (cert.der().clone(), key.serialize_der())
+    };
+    let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
+    let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
+    let crl = CertificateRevocationListParams {
+        this_update: date_time_ymd(2020, 1, 1),
+        next_update: date_time_ymd(2040, 1, 1),
+        crl_number: SerialNumber::from(1),
+        issuing_distribution_point: None,
+        revoked_certs: vec![],
+        key_identifier_method: KeyIdMethod::Sha256,
+    }
+    .signed_by(&ca, &ca_key)
+    .unwrap();
+    let endpoint = build_server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![server_cert],
+        PrivatePkcs8KeyDer::from(server_key).into(),
+        ca.der().clone(),
+        None,
+        true,
+        true,
+        Some(CertificateRevocationListDer::from(crl.der().to_vec())),
+    )
+    .unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca.der().clone()).unwrap();
+    let mut tls = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(
+            vec![client_cert],
+            PrivatePkcs8KeyDer::from(client_key).into(),
+        )
+        .unwrap();
+    tls.alpn_protocols = vec![ALPN_ACTIVE_V3.to_vec()];
+    let mut client = Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+    client.set_default_client_config(quinn::ClientConfig::new(Arc::new(
+        QuicClientConfig::try_from(tls).unwrap(),
+    )));
+    let server = async { endpoint.accept().await.unwrap().await.unwrap() };
+    let connect = client
+        .connect(endpoint.local_addr().unwrap(), "localhost")
+        .unwrap();
+    let (server_conn, client_conn) = tokio::join!(server, connect);
+    let client_conn = client_conn.unwrap();
+    let hs = server_conn
+        .handshake_data()
+        .unwrap()
+        .downcast::<quinn::crypto::rustls::HandshakeData>()
+        .unwrap();
+    assert_eq!(hs.protocol.as_deref(), Some(ALPN_ACTIVE_V3));
+    assert!(server_conn.peer_identity().is_some());
+    endpoint.close(0u8.into(), b"test shutdown");
+    tokio::time::timeout(Duration::from_secs(2), client_conn.closed())
+        .await
+        .unwrap();
 }

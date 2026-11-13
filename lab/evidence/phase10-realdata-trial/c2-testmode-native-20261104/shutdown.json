@@ -1,0 +1,9 @@
+{
+  "Utc": "2026-11-04T11:10:10.0188662Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Action": "Stop-VM (shutdown guest)",
+  "State": "Off",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0c35e001-045f-4b6b-9253-17dac05050f5",
+  "PSShowComputerName": true
+}

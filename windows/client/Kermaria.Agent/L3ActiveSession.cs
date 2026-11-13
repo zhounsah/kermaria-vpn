@@ -1,0 +1,206 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kermaria.ManagedAdapters;
+
+namespace Kermaria.Agent;
+
+internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
+    uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null);
+internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
+internal static class L3ActiveProfiles
+{
+    internal static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnL3Active");
+    internal static IReadOnlyList<L3ActiveProfile> Load()
+    {
+        var file = new FileInfo(Path.Combine(DirectoryPath, "profiles.json"));
+        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Profils absents ou redirigés");
+        PilotProfilesLab.CheckDirectory(file.Directory!); PilotProfilesLab.CheckAcl(file.GetAccessControl());
+        L3ServiceLab.RequireDacl(file.GetAccessControl());
+        using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profils invalide");
+        using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
+        var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
+        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || p.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
+        return doc.Profiles;
+    }
+    internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+}
+internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId, NetworkSettings Network, TrafficMode Mode);
+
+internal static class L3ActiveSession
+{
+    internal static bool RequirePolicyService;
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
+        Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null)
+    {
+        var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
+        if (managed is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
+        if (managed is not null)
+        {
+            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus, observe);
+            return;
+        }
+        var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);
+        if (native is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
+        if (native is not null)
+        {
+            string sid = windowsIdentity?.User?.Value ?? throw new UnauthorizedAccessException("Identité Windows explicite requise pour le laboratoire natif");
+            await NativeClientSession.RunAsync(native, sid, ready, stop, transportStatus, observe);
+            return;
+        }
+        var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        var labAuthorization = p.LabAuthorization is null ? null : SignedLabL3Authorization.Validate(p);
+        if (managedAdapter is not null)
+        {
+            if (p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is null &&
+                (!managedAdapter.Network.Routes.IsEmpty || !managedAdapter.Network.DnsServers.IsEmpty))
+                throw new InvalidDataException("Profil machine L3 incompatible avec les droits de gestion demandés.");
+        }
+        string interfaceAlias = managedAdapter?.InterfaceAlias ?? p.AdapterName;
+        ActiveProtocolSelection.RequireImplemented(p.Protocol);
+        if(RequirePolicyService)await InstalledPolicy.Require(p,stop);
+        static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
+        static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
+        var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
+        var rip = Ip(p.TransportRemoteIp);var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias },rip):Ip(p.TransportLocalIp);
+        if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
+        byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
+        using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
+        using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
+        if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
+        var freshRevocation=CandidateVpnRevocation.Load(p);
+        var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
+        using var network = p.NetworkAccessEndpoint is null ? null :
+            await BetaNetworkClient.OpenAsync(networkProfile, client, root, freshRevocation, stop, windowsIdentity,
+                managedAdapter?.Network.Routes.ToArray(), managedAdapter?.Mode == TrafficMode.FullTunnel);
+        if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
+        var tlsEndpoints = p.TlsEndpoints ?? [];
+        if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||
+            tlsEndpoints.Select(e => (Ip(e.Address), e.Port)).Distinct().Count() != tlsEndpoints.Length)
+            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        foreach (var endpoint in tlsEndpoints)
+        {
+            var address = Ip(endpoint.Address);
+            QuicTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName);
+        }
+        IActiveTransport connected;
+        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation, allowBenchmarkTransport: labAuthorization is not null); }
+        catch (ActiveConnectivityException) when (tlsEndpoints.Length > 0 && !stop.IsCancellationRequested)
+        {
+            connected = null!;
+            foreach (var endpoint in tlsEndpoints)
+            {
+                var address = Ip(endpoint.Address);
+                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, address) : lip;
+                try
+                {
+                    connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, stop);
+                    lip = binding; rip = address;
+                    break;
+                }
+                catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && endpoint != tlsEndpoints[^1]) { }
+            }
+        }
+        await using var transport = connected;
+        var a = transport.Admission;
+        void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
+        CheckAdmission();
+        using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        if (managedAdapter is null)
+            device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id));
+        else
+        {
+            device.Open(managedAdapter.InternalName, create: false);
+            if (device.GetInterfaceGuid() != managedAdapter.WindowsInterfaceId)
+                throw new InvalidDataException("Identité de carte Wintun administrée incohérente.");
+        }
+        device.Start();
+        await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
+        using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
+        CheckAdmission(); transport.CheckRevocation();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        async Task Tx()
+        {
+            await Task.Yield();
+            var batch = new List<ReadOnlyMemory<byte>>(QuicFrameCodecLab.MaximumBatchFrames);
+            while (true)
+            {
+                linked.Token.ThrowIfCancellationRequested();
+                var packet = await device.ReadPacketAsync(linked.Token);
+                batch.Clear();
+                // Aucun délai d'agrégation : drainer seulement ce qui est déjà prêt.
+                for (int count = 0; count < QuicFrameCodecLab.MaximumBatchFrames; count++)
+                {
+                    CheckAdmission();
+                    try { batch.Add(network?.Encode(packet) ?? codec.EncodePacket(packet)); }
+                    catch (InvalidDataException) { }
+                    if (count + 1 == QuicFrameCodecLab.MaximumBatchFrames) break;
+                    packet = device.TryReadPacket();
+                    if (packet is null) break;
+                }
+                CheckAdmission();
+                if (batch.Count != 0) await transport.WriteBatchAsync(batch, linked.Token);
+            }
+        }
+        async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
+         void Publish()
+        {
+            if (observe is null) return;
+            var rights = network?.SessionGrant();
+            observe(ActiveSessionEvidence.Capture(p.Protocol, transport.Kind, p.Id, p.Organization, p.Hub,
+                device.GetInterfaceIndex(), p.LocalIp, rights?.AllowedPrefixes ?? [], p.DeploymentScope ?? "ACTIVE_CANDIDATE",
+                expires: rights?.ExpiresAt, revision: rights?.ConfigurationRevision, certificate: p.ClientSha256,
+                authorizedDns: network?.DnsServers().Select(address => address.ToString()).ToArray() ?? []));
+        }
+        async Task Watch()
+        {
+            await Task.Yield();
+            var nextPolicy = DateTimeOffset.UtcNow.AddSeconds(15);
+            while (true)
+            {
+                labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+                CheckAdmission();
+                if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
+                    throw new IOException("Réseau physique modifié");
+                transport.CheckRevocation();
+                if (RequirePolicyService && DateTimeOffset.UtcNow >= nextPolicy)
+                {
+                    await InstalledPolicy.Require(p, linked.Token);
+                    nextPolicy = DateTimeOffset.UtcNow.AddSeconds(15);
+                }
+                if (network is not null) await network.RefreshIfDue(linked.Token);
+                Publish();
+                await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+            }
+        }
+        async Task CheckLabExpiry()
+        {
+            while (true)
+            {
+                labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+                await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+            }
+        }
+        Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
+        try
+        {
+            Publish();
+            transportStatus?.Invoke(transport.Kind);
+            ready(true);
+            await await Task.WhenAny(tx, rx, watch, expiry);
+        }
+        finally
+        {
+            ready(false);
+            transportStatus?.Invoke(null);
+            linked.Cancel();
+            try { await Task.WhenAll(tx, rx, watch, expiry); } catch { }
+        }
+    }
+}

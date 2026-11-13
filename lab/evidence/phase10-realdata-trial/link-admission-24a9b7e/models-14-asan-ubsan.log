@@ -1,0 +1,14 @@
+﻿LAB_ONLY: mod├¿le de deux adaptateurs test├®
+LAB_ONLY: validation des trames IPC test├®e
+LAB_ONLY: file NDIS simul├®e, saturation et acc├¿s concurrents test├®s
+LAB_ONLY: OID simul├®s valid├®s
+LAB_ONLY: ressources d'instances simul├®es test├®es
+LAB_ONLY: admission TX simul├®e test├®e
+LAB_ONLY: attributs simul├®s et refus MAC test├®s
+LAB_ONLY: indication RX simul├®e et lib├®ration test├®es
+LAB_ONLY: cycle NDIS simul├® test├®
+LAB_ONLY: filtrage RX et pause simul├®s
+LAB_ONLY: concurrence des lib├®rations de pause test├®e
+LAB_ONLY: fermeture concurrente de la file testee
+LAB_ONLY: changing NBL chain rejected without publication
+LAB_ONLY link admission: stale epochs, partial consumers and teardown fail closed

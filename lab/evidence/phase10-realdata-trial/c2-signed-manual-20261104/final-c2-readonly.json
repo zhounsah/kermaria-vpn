@@ -1,0 +1,72 @@
+{
+  "Utc": "2026-11-04T12:45:54.6628198Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "VMState": "Running",
+  "SecureBoot": "Off",
+  "NicMac": "00155D00D44E",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "SwitchType": "Private",
+  "Guest": {
+    "Utc": "2026-11-04T12:45:54.3298723Z",
+    "Computer": "KVP-P10D-C2",
+    "Files": [
+      {
+        "Name": "KermariaVpnLabDataTrial.sys",
+        "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Expected": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Match": true
+      },
+      {
+        "Name": "kermariavpnlabdatatrial.cat",
+        "SHA256": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B",
+        "Expected": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B",
+        "Match": true
+      },
+      {
+        "Name": "KermariaVpnLabDataTrial.inf",
+        "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+        "Expected": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+        "Match": true
+      },
+      {
+        "Name": "C2-LAB-signing-public.cer",
+        "SHA256": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384",
+        "Expected": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384",
+        "Match": true
+      }
+    ],
+    "Stores": [
+      {
+        "Store": "LocalMachine\\Root",
+        "Count": 1,
+        "PublicOnly": true
+      },
+      {
+        "Store": "LocalMachine\\TrustedPublisher",
+        "Count": 0,
+        "PublicOnly": false
+      },
+      {
+        "Store": "LocalMachine\\My",
+        "Count": 0,
+        "PublicOnly": false
+      }
+    ],
+    "CatalogStatus": "Valid",
+    "CatalogSigner": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+    "SecureBoot": false,
+    "BcdTestSigning": true,
+    "BcdCode": 0,
+    "KermariaPnp": [],
+    "KermariaSystemDrivers": [],
+    "DriverStoreCode": 0,
+    "DriverStoreKermariaMention": false,
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "2bd3e0a2-1c2e-4c23-9025-35f64ae89db5",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "440244ba-df4f-4fee-8d17-6b33d7e8bec0",
+  "PSShowComputerName": true
+}

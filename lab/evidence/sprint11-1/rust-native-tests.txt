@@ -1,0 +1,95 @@
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\crates\kvp-policy)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.03s
+     Running unittests src\lib.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_policy-e08c450f9aa1c5fc.exe)
+
+running 5 tests
+test enrollment_proposal_tests::proposal_enforces_scope_certificate_acl_vlan_and_time ... ok
+test revision_store_tests::missing_file_is_not_recreated ... ok
+test revision_store_tests::oversized_file_is_rejected_before_replay ... ok
+test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_was_written ... ok
+test revision_store_tests::partial_write_poison_is_terminal_and_partial_record_fails_reopen ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\windows_revision_adversarial.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\windows_revision_adversarial-4846911a6f695a6f.exe)
+
+running 4 tests
+test child_open_rejected ... ok
+test authentic_prefix_rollback_is_not_detectable_by_this_journal ... ok
+test torn_and_modified_journals_fail_closed ... ok
+test process_exclusive_open_and_release ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_server-3aea5442fd04c62c.exe)
+
+running 10 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test control::windows_control_tests::crlf_record_cannot_be_silently_normalized ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src\bin\kvp-crl-host-lab.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_crl_host_lab-62e27902de72e0b5.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-enrollment-approve-lab.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_enrollment_approve_lab-760a5997ebf151fb.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-probe-lab.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_probe_lab-7e3eff43b1cf6c86.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-server-lab.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\kvp_server_lab-87d6298e2712585f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\dual_endpoint_security.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\dual_endpoint_security-8344f5f1c54b55fe.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\enrollment_approval.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\enrollment_approval-49ec6be5fccb3263.exe)
+
+running 1 test
+test approval_recovers_after_publication_interruption ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests\service_process.rs (C:\Users\zhounsah\AppData\Local\Temp\kvp-sprint11-native-target\debug\deps\service_process-834fba20efa7c3e3.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_policy
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,84 @@
+{
+  "Utc": "2026-11-04T18:40:24.3263160Z",
+  "C2": {
+    "ExitCode": 0,
+    "Witness": {
+      "utc": "2026-11-04T18:40:13.0137266+00:00",
+      "computer": "KVP-P10D-C2",
+      "user": "KVP-P10D-C2\\KvpC2Admin",
+      "sid": "S-1-5-21-67227021-2980848525-1770505443-1000",
+      "interactive": true,
+      "operation": "status",
+      "reply": {
+        "Result": "accepted",
+        "State": "Connected",
+        "ObservedAtUtc": "2026-11-04T18:40:12.9582419+00:00",
+        "Profiles": [],
+        "SessionId": "dc1a3ace-d575-4ca7-aabf-2b3cfc1a479e",
+        "ErrorCode": null,
+        "ProfileId": "c2-lab"
+      }
+    },
+    "Service": {
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "Miniport": {
+      "Status": "Up",
+      "MacAddress": "BA-E8-34-21-9C-57"
+    },
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "e68d1f8e-d469-4546-b97d-670615c646e3",
+    "PSShowComputerName": true
+  },
+  "QUAL": {
+    "ExitCode": 0,
+    "Witness": {
+      "utc": "2026-11-04T18:40:17.9410538+00:00",
+      "computer": "KVP-P10-NDISQ1",
+      "user": "KVP-P10-NDISQ1\\admin",
+      "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+      "interactive": true,
+      "operation": "status",
+      "reply": {
+        "Result": "accepted",
+        "State": "Connected",
+        "ObservedAtUtc": "2026-11-04T18:40:17.8836186+00:00",
+        "Profiles": [],
+        "SessionId": "9d0fe9ff-2110-4c71-ac24-4d5aae21fc90",
+        "ErrorCode": null,
+        "ProfileId": "qual-lab"
+      }
+    },
+    "Service": {
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "Miniport": {
+      "Status": "Up",
+      "MacAddress": "C6-6D-DD-FE-5A-FB"
+    },
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "5af70d13-70f4-4eb7-9a6a-9eef5ad15219",
+    "PSShowComputerName": true
+  },
+  "Relay": {
+    "Guest": "WIN-A23GHFAEL9P",
+    "ServerStderr": [
+      "{\"event\":\"client_crl_mode\",\"enforced\":true}",
+      "{\"event\":\"session_open\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793817178122}",
+      "{\"entries\":1,\"event\":\"port_fdb_purged\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793817276583}",
+      "{\"event\":\"session_closed\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793817276618}",
+      "{\"event\":\"session_open\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":1,\"timestamp_unix_ms\":1793817466414}",
+      "{\"event\":\"session_open\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793817489714}"
+    ],
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "187dc0bb-2738-4588-ad96-1fee186dae0f",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "62ccb263-638e-4759-81a2-789fd813b577",
+  "PSShowComputerName": true
+}

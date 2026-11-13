@@ -1,0 +1,13 @@
+{
+  "ExitCode": 0,
+  "FilesVerified": 322,
+  "SourceArchiveSHA256": "3DC6652808F56EAA75FA72473785F088DAB73BAD7259E66C11EF4F27248F4C20",
+  "RunnerSHA256": "2E595F85103C25C7E3F9E520EE5E9E0C2561700E8C99A034687ADE14B2FF8A8F",
+  "GuestRunPath": "C:\\LAB_ONLY\\wdk-p10-final-ndis-e2a8b1c-01",
+  "Computer": "DESKTOP-SU5F9BA",
+  "DebugExitCode": 0,
+  "ReleaseExitCode": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "743e22bd-9f62-4357-bea7-2303cce0d9f7"
+}

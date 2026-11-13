@@ -1,0 +1,28 @@
+{
+  "Utc": "2026-11-04T11:07:00.4182221Z",
+  "Computer": "RDC-07",
+  "Directory": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-wdk-signature-c2-20261104\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-signature-c2-20261104\\unsigned-copy",
+  "ExpectedSigner": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "Status": "NO_GO",
+  "Files": [
+    {
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "Length": 1414,
+      "Name": "KermariaVpnLabDataTrial.inf"
+    },
+    {
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "Length": 73216,
+      "Name": "KermariaVpnLabDataTrial.sys"
+    },
+    {
+      "SHA256": "3A4183F203621952D90570D750C7A60082360ADB76933923A535835B701199A5",
+      "Length": 1243,
+      "Name": "kermariavpnlabdatatrial.cat"
+    }
+  ],
+  "CatalogAuthenticode": "NotSigned",
+  "CatalogSigner": null,
+  "Verifications": [],
+  "Error": "catalog trust or signer mismatch"
+}

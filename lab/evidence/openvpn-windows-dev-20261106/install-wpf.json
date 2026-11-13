@@ -1,0 +1,11 @@
+{
+  "ObservedAtUtc": "2026-11-06T09:00:14.6581402Z",
+  "Computer": "KVP-P10-WPF-05",
+  "MsiSha256": "33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F",
+  "MsiSignature": "Valid",
+  "MsiPublisher": "OpenVPN Inc.",
+  "Features": "OpenVPN,OpenVPN.Service,Drivers,Drivers.TAPWindows6",
+  "ExitCode": 0,
+  "CommunityPresent": true,
+  "RebootRequired": false
+}

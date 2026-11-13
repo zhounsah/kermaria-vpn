@@ -1,0 +1,68 @@
+{
+  "mode": "LAB_ONLY",
+  "dashboard": {
+    "version": 2,
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "engineState": "available",
+    "hubs": [
+      {
+        "id": "speed8-l3",
+        "ports": [
+          {
+            "id": 800,
+            "state": "connected"
+          },
+          {
+            "id": 801,
+            "state": "connected"
+          }
+        ],
+        "counters": {
+          "received": "0",
+          "receivedBytes": "0",
+          "forwarded": "0",
+          "forwardedBytes": "0",
+          "dropped": "0",
+          "rateLimited": "0",
+          "macFlaps": "0"
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 801,
+        "state": "connected",
+        "clientId": null,
+        "role": null,
+        "transport": "quic_udp",
+        "listenerId": "speed8-quic-dcced38d6c679b5a-r1"
+      }
+    ],
+    "connectedClients": null,
+    "localPorts": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 800,
+        "type": "local_wintun"
+      }
+    ]
+  },
+  "policyBase": {
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "revision": 1,
+    "policySha256": "ee1cedebf101b919c872d51f940bda15ef47a4716a27148ba2a4d76670fd4a0a"
+  },
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.1",
+      "PrefixLength": 30,
+      "InterfaceAlias": "KVP Speed8 LAB 7a91355a5023443b9fecd71845eb17ab"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "73af2292-95c7-4308-85fb-800ed50f1b4d"
+}

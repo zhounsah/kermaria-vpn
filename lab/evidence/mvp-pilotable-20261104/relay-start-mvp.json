@@ -1,0 +1,45 @@
+{
+  "Utc": "2026-11-04T16:17:39.4586272Z",
+  "CrLPid": 1920,
+  "ServerPid": 1512,
+  "CrlHash": "73B7D7AF87EC9B3953462A6E60555AA472A6CA6D260D83BC3941BBF00F43CE3D",
+  "FirewallRules": [
+    "KVP-MVP-CRL-A-1615",
+    "KVP-MVP-CRL-B-1615",
+    "KVP-MVP-QUIC-A-1615",
+    "KVP-MVP-QUIC-B-1615"
+  ],
+  "SocketsTCP": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1920
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1920
+    }
+  ],
+  "SocketsUDP": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 1512
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 1512
+    }
+  ],
+  "ServerStderr": [
+    "{\"event\":\"client_crl_mode\",\"enforced\":true}"
+  ],
+  "CrlStdout": [
+    "{\"event\":\"ready\",\"listeners\":[\"198.18.10.1:18080\",\"198.18.20.1:18080\"],\"mode\":\"LAB_ONLY\",\"path\":\"/kvp-p10-cb730551225ccd5fc026aead3bfbd154.crl\",\"sha256\":\"73b7d7af87ec9b3953462a6e60555aa472a6ca6d260d83bc3941bbf00f43ce3d\"}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3c438d16-0661-43e8-b729-69bbac45163c"
+}

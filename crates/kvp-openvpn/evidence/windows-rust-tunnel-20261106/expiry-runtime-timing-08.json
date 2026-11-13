@@ -1,0 +1,18 @@
+[
+  {
+    "Side": "server",
+    "StartEpoch": 1793962813,
+    "NativeStopEpoch": 1793962822,
+    "ObservedUtc": "2026-11-06T11:01:51.4481063Z",
+    "OpenVpnRemaining": 0,
+    "ProductConnected": false
+  },
+  {
+    "Side": "wpf",
+    "StartEpoch": 1793962814,
+    "NativeStopEpoch": 1793962821,
+    "ObservedUtc": "2026-11-06T11:01:52.5551092Z",
+    "OpenVpnRemaining": 0,
+    "ProductConnected": false
+  }
+]

@@ -30,7 +30,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let ca = CertificateDer::from(std::fs::read(&args[4])?);
     let chain = vec![CertificateDer::from(std::fs::read(&args[5])?)];
     let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(std::fs::read(&args[6])?));
-    let mut session = if let Ok(value) = std::env::var("KVPN_LAB_LOCAL_IP") {
+    let fallback = match std::env::var("KVPN_LAB_TRANSPORT_FALLBACK") {
+        Ok(x) if x == "LAB_ONLY" => true,
+        Err(std::env::VarError::NotPresent) => false,
+        _ => return Err("LAB_ONLY : activation fallback invalide".into()),
+    };
+    let local_value = std::env::var("KVPN_LAB_LOCAL_IP").ok();
+    let tcp_local = local_value
+        .as_deref()
+        .unwrap_or("127.0.0.1")
+        .parse::<std::net::IpAddr>()?;
+    let tls_ca = ca.clone();
+    let tls_chain = chain.clone();
+    let tls_key = key.clone_key();
+    let connected = if let Some(value) = local_value {
         let local_ip: std::net::IpAddr = value.parse()?;
         kvp_transport_quic::connect_isolated_lab(
             kvp_transport_quic::IsolatedLabAddresses {
@@ -44,12 +57,36 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             &args[7],
             &args[8],
         )
-        .await?
+        .await
     } else {
-        kvp_transport_quic::connect(server_addr, &args[3], ca, chain, key, &args[7], &args[8])
+        kvp_transport_quic::connect(server_addr, &args[3], ca, chain, key, &args[7], &args[8]).await
+    };
+    let mut session = match connected {
+        Ok(quic) => kvp_transport_quic::transport::Session::quic(quic),
+        Err(kvp_transport_quic::Error::Connectivity) if fallback => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"event":"transport_fallback","mode":"LAB_ONLY","reason":"connectivity","from":"quic_udp","to":"tls_tcp"})
+            );
+            kvp_transport_quic::tls_tcp::connect(
+                std::net::SocketAddr::new(tcp_local, 0),
+                server_addr,
+                &args[3],
+                tls_ca,
+                tls_chain,
+                tls_key,
+                &args[7],
+                &args[8],
+            )
             .await?
+        }
+        Err(error) => return Err(error.into()),
     };
     session.await_admission().await?;
+    eprintln!(
+        "{}",
+        serde_json::json!({"event":"transport_connected","mode":"LAB_ONLY","transport":session.kind().as_str()})
+    );
     let tap = TapProvider::create(&args[1])?;
     eprintln!(
         "{{\"event\":\"tap_open\",\"mode\":\"LAB_ONLY\",\"interface\":{:?}}}",

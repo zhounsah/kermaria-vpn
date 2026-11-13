@@ -1,0 +1,89 @@
+{
+  "OffCopies-20261110": {
+    "removedVms": [
+      "KVP-P10-CLIENT-B-RESTORE-20261107",
+      "KVP-P10-NDIS-QUAL-RESTORE-20261107",
+      "KVP-P10-NDIS-TEST-RESTORE-20261107",
+      "KVP-P10-SERVER-CURRENT-VERIFY-20261107",
+      "KVP-RC2-MSI-QUAL-01",
+      "KVP-RC2-MSI-QUAL-CLONE-20261107"
+    ],
+    "removedDiskCount": 28,
+    "remainingDiskFiles": 0,
+    "completedBaseDisks": [
+      "F:\\KermariaVPN\\Recovery\\Restores-20261107\\KVP-P10-CLIENT-B\\Disks\\KVP-P10-CLIENT-B.vhdx",
+      "F:\\KermariaVPN\\Recovery\\Restores-20261107\\KVP-P10-NDIS-QUAL-01\\Disks\\KVP-P10-NDIS-QUAL-01.vhdx",
+      "F:\\KermariaVPN\\Recovery\\Restores-20261107\\KVP-P10-NDIS-TEST-01\\Disks\\KVP-P10-NDIS-TEST-01.vhdx",
+      "F:\\KermariaVPN\\Recovery\\Restores-20261107\\KVP-P10-SERVER-CURRENT-VERIFY-20261107\\Disks\\KVP-P10-SERVER.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-RC2-MSI-QUAL-01\\KVP-RC2-MSI-QUAL-01.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-RC2-MSI-QUAL-CLONE-20261107\\Disks\\KVP-P10-NDIS-QUAL-01.vhdx"
+    ],
+    "outsideVhdChecked": 81,
+    "fFree": 4067092201472,
+    "missingOutsidePreserved": "D:\\rdc-07.home.bzh.vhdx"
+  },
+  "OldP10-20261110": {
+    "removedVms": [
+      "KVP-P10-CLIENT-B",
+      "KVP-P10D-C2-DISPOSABLE-20261104",
+      "KVP-P10E-ROLLBACK-R-20261104",
+      "KVP-P10-NDIS-QUAL-01",
+      "KVP-P10-NDIS-TEST-01",
+      "KVP-P10-SERVER",
+      "KVP-P10-WPF-NATIVE-20261105"
+    ],
+    "removedDiskCount": 34,
+    "removedDisks": [
+      "F:\\KermariaVPN\\VM\\KVP-P10-CLIENT-B\\Virtual Hard Disks\\KVP-P10-CLIENT-B.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-CLIENT-B\\Virtual Hard Disks\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system.vhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system_01452D90-B112-4CDD-8402-2A8351E7E49E.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system_2061CD70-A434-4F07-AC46-20DB222CABB2.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system_9DBDB23C-1DBD-43EA-BD63-A246B02089B5.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system_E0D7E425-7F27-422C-94CD-3B7B412F67C4.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system_E2D307B6-33BB-456D-8ED7-6AC20FA3BA55.avhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-system.vhdx",
+      "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system.vhdx",
+      "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system_E1AA7CBA-FE79-4C19-8051-3FDA856AAEA8.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01_1E0BD6B7-0D5C-4DAD-9B40-1536CA301CBE.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01_2B27F38A-9410-45DC-90CF-B76ADDA9DEEF.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01_D50642C7-88F1-4FCD-8AB7-FD26CBA8AD26.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01_11AE6FAF-C3A0-4DA3-A671-1663CA8049B7.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01_B1CBF57E-D433-4280-992F-DC69DD61365D.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01_E3FFC435-C8A1-4C59-9076-D6853D4C398A.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_17442AD5-4492-4F10-9907-D26959C7FAF9.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_36CBBD5C-0FC1-40E9-986B-A9134EAEB8C7.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_43C5CAB1-A419-4C04-9453-59C84E232517.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_50BA723D-2967-4432-B7DB-8B16ED4B46E6.avhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER_A464B217-58F0-458F-BDBA-CCA74384D93B.avhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system.vhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system_3A264C1B-524A-49C4-8409-142634CA0258.avhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system_7E8EAD9E-6C63-4F3B-87D4-836858CC1DCF.avhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system_95DC0679-2528-4FC7-B68B-34AAAD34E98A.avhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system_A9A993F5-0897-452C-8F0E-3F7FEBF304B4.avhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system_D15FAE79-67F8-46E0-A931-C9A1DC3A2A3A.avhdx"
+    ],
+    "explicitlyDeletedInCompletion": [
+      "F:\\KermariaVPN\\VM\\KVP-P10-CLIENT-B\\Virtual Hard Disks\\KVP-P10-CLIENT-B.vhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system.vhdx",
+      "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-system.vhdx",
+      "F:\\KVP-P10E-ROLLBACK-R-20261104\\R-system.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-QUAL-01\\Virtual Hard Disks\\KVP-P10-NDIS-QUAL-01.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-NDIS-TEST-01\\Virtual Hard Disks\\KVP-P10-NDIS-TEST-01.vhdx",
+      "F:\\KermariaVPN\\VM\\KVP-P10-SERVER\\Virtual Hard Disks\\KVP-P10-SERVER.vhdx",
+      "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system.vhdx"
+    ],
+    "freeBeforeCompletion": 4158101782528,
+    "freeAfter": 4300875890688,
+    "outsideUniquePathsChecked": 48,
+    "remainingVmCount": 0,
+    "remainingDiskCount": 0,
+    "preserved": "WDK V213 production; non-disk files retained"
+  }
+}

@@ -15,7 +15,10 @@ int main(void) {
     assert(acquire(&s,b)==KVP_ID_OK && !memcmp(a,b,6) && s.writes==1);
     s.len=5; assert(acquire(&s,b)==KVP_ID_INVALID);
     s.len=6; s.mac[0]=3; assert(acquire(&s,b)==KVP_ID_INVALID);
-    s.mac[0]=0; assert(acquire(&s,b)==KVP_ID_INVALID);
+    s.mac[0]=0; assert(acquire(&s,b)==KVP_ID_OK && b[0]==0);
+    s.mac[0]=0xAC; assert(acquire(&s,b)==KVP_ID_OK && b[0]==0xAC);
+    memset(s.mac,0,6); assert(acquire(&s,b)==KVP_ID_INVALID);
+    s.mac[5]=1;
     s.mac[0]=2; s.reserve=0; assert(acquire(&s,b)==KVP_ID_COLLISION);
     s.reserve=1; s.state=KVP_ID_READ_ERROR; assert(acquire(&s,b)==KVP_ID_IO_ERROR);
     s.state=KVP_ID_ABSENT; s.rng=0; assert(acquire(&s,b)==KVP_ID_RANDOM_ERROR);

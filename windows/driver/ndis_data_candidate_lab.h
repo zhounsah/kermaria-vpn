@@ -8,7 +8,8 @@
 
 /* LAB_ONLY candidate interface. A caller MUST already own a PnP reference and
  * independently hold session/file rundown; no input pointer comes from user
- * mode. Even in a candidate build the resolver is currently hard-deny because
+ * mode. The ordinary candidate resolver is hard-deny. REALDATA_TRIAL may
+ * resolve resource views, but its admission/data gates stay hard-denied:
  * Pause/Halt, service rundown and a usable TX consumer are not verified.
  * Enqueue success alone is not tunnel delivery. No link state is changed. */
 typedef struct _KVP_ADAPTER_DATA_VIEW_LAB {
@@ -18,6 +19,13 @@ typedef struct _KVP_ADAPTER_DATA_VIEW_LAB {
     ULONG64 luid, generation;
 } KVP_ADAPTER_DATA_VIEW_LAB;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Requires a caller-held live PnP reference; kernel-only snapshot. */
+BOOLEAN KvpDriverResolvePinnedAdapterTrialLab(KVP_INSTANCE_ENTRY_LAB *instance,
+    KVP_ADAPTER_DATA_VIEW_LAB *view);
+/* Typed effects carry an independent pin and the exact admission identity. */
+#include "ndis_effect_trial_lab.h"
+#endif
 BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_ADAPTER_DATA_VIEW_LAB *view);
 /* Control-only cleanup; caller owns a PnP reference for the entire call,

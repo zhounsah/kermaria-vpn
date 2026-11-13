@@ -1,0 +1,10 @@
+{
+  "RunId": "v2-positive-diag-05",
+  "SourceRevision": "ecb92accc17d9b1bc1ca7111ea70f421777e2e6e",
+  "Outcome": "TransportObjectSizeLimit",
+  "GuestScriptStarted": false,
+  "LimitBytes": 10485760,
+  "ReportedObjectBytes": 11974656,
+  "Mutation": "None observed: remote argument deserialization failed before script execution",
+  "Resolution": "Build normal release executables within existing transport limits; no quota, protection, endpoint or policy change"
+}

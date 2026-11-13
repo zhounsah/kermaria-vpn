@@ -1,0 +1,62 @@
+{
+  "engine": {
+    "version": 2,
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "engineState": "available",
+    "hubs": [
+      {
+        "id": "speed8-l3",
+        "ports": [
+          {
+            "id": 800,
+            "state": "connected"
+          },
+          {
+            "id": 801,
+            "state": "connected"
+          }
+        ],
+        "counters": {
+          "received": "0",
+          "receivedBytes": "0",
+          "forwarded": "0",
+          "forwardedBytes": "0",
+          "dropped": "0",
+          "rateLimited": "0",
+          "macFlaps": "0"
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 800,
+        "state": "connected",
+        "transport": "local_wintun",
+        "listenerId": "local-wintun"
+      },
+      {
+        "hubId": "speed8-l3",
+        "portId": 801,
+        "state": "connected",
+        "transport": "quic_udp",
+        "listenerId": "speed8-quic-dcced38d6c679b5a-r1"
+      }
+    ]
+  },
+  "logs": [
+    "{\"event\":\"session_open\",\"hub_id\":\"speed8-l3\",\"listener_id\":\"speed8-quic-dcced38d6c679b5a-r1\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"org-lab\",\"port_id\":801,\"timestamp_unix_ms\":1794559757846,\"transport\":\"quic_udp\"}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559762738,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559767759,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559772780,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559777798,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559782819,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559787842,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559792859,\"tx_bytes\":0,\"tx_packets\":0}"
+  ],
+  "certExportPolicy": "None",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "f56f11d8-79fb-4237-8fa3-49ce6277154c"
+}

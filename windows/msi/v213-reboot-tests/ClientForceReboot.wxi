@@ -1,0 +1,7 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Qualification isolée : MSI peut être suspendu et repris après le boot. -->
+  <InstallExecuteSequence>
+    <InstallExecute After="PublishProduct" />
+    <ForceReboot After="InstallExecute" Condition="NOT Installed AND NOT AFTERREBOOT" />
+  </InstallExecuteSequence>
+</Include>

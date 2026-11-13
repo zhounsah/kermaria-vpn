@@ -1,0 +1,43 @@
+{
+  "utc": "2026-11-13T06:23:41.0189884+00:00",
+  "status": "refused_before_execution",
+  "reason": "blocked by policy",
+  "scope": "recursive cleanup of this worktree build outputs",
+  "requested": [
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts",
+      "exists": true,
+      "logicalBytes": 3061438799.0
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.0",
+      "exists": true,
+      "logicalBytes": 644590763.0
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.1",
+      "exists": true,
+      "logicalBytes": 644859143.0
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.2",
+      "exists": true,
+      "logicalBytes": 514981796.0
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.2-final",
+      "exists": true,
+      "logicalBytes": 644871885.0
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.3",
+      "exists": true,
+      "logicalBytes": 644868087.0
+    }
+  ],
+  "deletedByCleanup": false,
+  "cleanupSpaceGainBytes": 0,
+  "temporaryTokenRetained": true,
+  "tokenDirectoryAclProtected": true,
+  "finalMsiKept": true
+}

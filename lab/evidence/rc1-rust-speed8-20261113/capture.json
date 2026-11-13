@@ -1,0 +1,18 @@
+{
+  "mode": "LAB_ONLY",
+  "stop": [
+    "Journaux de vidage...",
+    "Fusion des m├®tadonn├®es...",
+    "Fichier journal┬á: C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-rust-20261113-a1\\rc1-quic.etl (aucun ├®v├®nement perdu)"
+  ],
+  "convert": [
+    "Traitement en cours...",
+    "",
+    "Nombre total de paquets┬á: 529",
+    "Nombre de paquets rejet├®s┬á: 0",
+    "Paquets mis en forme┬á: 529",
+    "Fichier format├®┬á:    C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-rust-20261113-a1\\rc1-quic.pcapng"
+  ],
+  "sha256": "2FF2BF309DE5CA003762C5589778072E631F12F9C1A9D367E92E8C63B236183B",
+  "length": 72968
+}

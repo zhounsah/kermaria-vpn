@@ -1,0 +1,9 @@
+{
+  "source": "native_supervisor_mtls_bootstrap",
+  "mode": "LAB_ONLY",
+  "utc": "2026-11-13T00:26:08.2075818+00:00",
+  "Result": "accepted",
+  "State": "Idle",
+  "passed": true,
+  "wpfButtonTested": false
+}

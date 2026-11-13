@@ -1,0 +1,10 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 265 ms).
+  Sur l'ensemble des projets, 5 sur 6 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\win-x64\Kermaria.Agent.dll
+  Kermaria.NativeLab -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\windows\client\Kermaria.NativeLab\bin\Release\net10.0-windows\win-x64\Kermaria.NativeLab.dll
+  Kermaria.NativeLab -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-multiprotocol\artifacts\multiprotocol-lab\app\

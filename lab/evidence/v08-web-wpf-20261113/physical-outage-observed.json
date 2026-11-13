@@ -1,0 +1,21 @@
+[
+  {
+    "utc": "2026-11-13T00:04:09.1464156+00:00",
+    "servicePid": 6672,
+    "addresses": [],
+    "adapter": {
+      "Name": "Ethernet 2",
+      "Status": "Disabled"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bb8eb278-19be-4f58-af10-8accf5341efc"
+  },
+  {
+    "utc": "2026-11-13T00:04:10.8046649+00:00",
+    "transportRestored": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bb8eb278-19be-4f58-af10-8accf5341efc"
+  }
+]

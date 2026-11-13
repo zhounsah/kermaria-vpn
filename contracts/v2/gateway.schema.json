@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kermaria.invalid/contracts/v2/gateway.schema.json",
+  "title": "Kermaria VPN gateway v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "data"],
+  "properties": {
+    "version": {"const": 2},
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "organization_id", "node_id", "protocol", "enabled"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+        "node_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+        "protocol": {"enum": ["QUIC", "IKEV2", "OPENVPN", "SSTP", "WIREGUARD"]},
+        "enabled": {"type": "boolean"}
+      }
+    }
+  }
+}

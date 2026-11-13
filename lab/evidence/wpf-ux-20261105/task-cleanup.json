@@ -1,0 +1,16 @@
+{
+  "Utc": "2026-11-05T00:02:27.2877596Z",
+  "RemovedTask": "KVP-WPF-UX-20261105-0100",
+  "Absent": true,
+  "PackageRetained": true,
+  "Service": "Running",
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e15d4071-e526-4c73-9a39-704660eb5a63"
+}

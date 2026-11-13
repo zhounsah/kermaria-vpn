@@ -1,0 +1,78 @@
+{
+  "mode": "LAB_ONLY",
+  "completedUtc": "2026-11-13T09:27:13.4221726+00:00",
+  "controller": {
+    "role": "Controller",
+    "mode": "LAB_ONLY",
+    "os": {
+      "Caption": "Microsoft Windows Server 2025 Standard",
+      "Version": "10.0.26100"
+    },
+    "restoredBinaryFiles": 350,
+    "binaryHashFailures": 0,
+    "apiSha256": "2348D78ED3CB742CA5D06377AE2171FCE743BA276936CB9110BEEEFB9E71D187",
+    "configurationSha256": "24141AF7AA72E985CB9E09B5D5484E50B0B760323536C8B9A9ADF06785347A12",
+    "health": {
+      "mode": "LAB_ONLY",
+      "engineState": "unavailable",
+      "apiState": "available"
+    },
+    "service": "Running",
+    "hostAddressCount": 0,
+    "hostAdapterCount": 0,
+    "udpListenerCount": 0,
+    "privatePolicyJournalPreserved": "A190F0B53583F6D269EC4C20C6AF41073EF6723BEF165398421B75E221A680CD",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "34a71376-b88c-49aa-8c44-a76962bae000"
+  },
+  "client": {
+    "role": "Client",
+    "mode": "LAB_ONLY",
+    "authorizationSha256": "C0F0F3BF5D9F350E7FA5D4E4922FE135C073609DC298C2A79A08C22C0361D3A9",
+    "profileSha256": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+    "vpnAddressCount": 0,
+    "vpnRoutes": [],
+    "defaultRoutes": 0,
+    "mtu": [
+      {
+        "InterfaceAlias": "Kermaria Speed8 L3",
+        "NlMtu": 65535,
+        "ConnectionState": {
+          "value": 0,
+          "Value": "Disconnected"
+        }
+      }
+    ],
+    "services": [
+      {
+        "Name": "KermariaVpnService",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor"
+      },
+      {
+        "Name": "KermariaVpnPolicy",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy"
+      },
+      {
+        "Name": "KermariaVpnTrayManager",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray"
+      },
+      {
+        "Name": "KermariaVpnTunnel",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel"
+      },
+      {
+        "Name": "KermariaVpnUpdater",
+        "State": "Stopped",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "94917189-40fa-4bc2-9668-d3803500f541"
+  }
+}

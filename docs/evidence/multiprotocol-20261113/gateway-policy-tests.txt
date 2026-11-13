@@ -1,0 +1,7 @@
+PASS plan WFP : 16 vérifications de politique et refus, aucune mutation native
+PASS transactions simulées : succès, échec et abort, double échec, autorisation refusée
+PASS contrôles managés ABI x64 (comparaison C/SDK natif non effectuée)
+PASS LUID obligatoire et contrat d'attestation principal/session
+PASS cycle permis : expiration et révocation ferment la ressource simulée
+PASS refus backend avant ouverture WFP : autorisation et reçu incomplet
+PASS bootstrap5093 et sous-blocs hub disjoints avec exclusion legacy/30

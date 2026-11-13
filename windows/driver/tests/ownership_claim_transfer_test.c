@@ -8,6 +8,10 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
+/* This fixture exercises claim transfer only; no live lease may admit data. */
+BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease, const KVP_INSTANCE_ENTRY_LAB *instance)
+{ (void)lease; (void)instance; return 0; }
+
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static KVP_INSTANCE_ENTRY_LAB entry;
 static int adapter, old_owner, first_owner, second_owner, contender;

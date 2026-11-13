@@ -1,0 +1,24 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kermaria VPN Client PROD_STANDBY" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128" Scope="perMachine" Language="1036">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente du client passif est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />
+    <UIRef Id="KermariaPassiveUI" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Kermaria VPN Client PROD_STANDBY" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN PROD_STANDBY" />
+    </StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN Client PROD_STANDBY">
+      <ComponentGroupRef Id="Payload" />
+      <ComponentRef Id="Shortcut" />
+    </Feature>
+    <Component Id="Shortcut" Directory="PROGRAMMENUFOLDER" Guid="5CF111A7-EB9B-4BF6-B574-9242822D8BF1">
+      <Shortcut Id="ClientShortcut" Name="Kermaria VPN PROD_STANDBY" Target="[INSTALLFOLDER]Kermaria.Client.ProdStandby.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveProgramMenu" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClientProdStandby" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

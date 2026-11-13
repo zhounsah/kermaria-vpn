@@ -59,6 +59,17 @@ struct SessionStatus {
     hub_id: String,
     port_id: u32,
     state: &'static str,
+    transport: &'static str,
+    listener_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalPortStatus {
+    hub_id: String,
+    port_id: u32,
+    #[serde(rename = "type")]
+    kind: &'static str,
 }
 
 #[derive(Serialize)]
@@ -70,6 +81,16 @@ struct Snapshot {
     engine_state: &'static str,
     hubs: Vec<HubStatus>,
     sessions: Vec<SessionStatus>,
+    local_ports: Vec<LocalPortStatus>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderStatus {
+    id: &'static str,
+    state: &'static str,
+    l2: bool,
+    l3: bool,
 }
 
 #[derive(Deserialize)]
@@ -78,9 +99,12 @@ struct StatusQuery {
 }
 
 struct StatusState {
+    mode: &'static str,
+    active: bool,
     organization_id: String,
     token: String,
     engine: Arc<Mutex<State>>,
+    authority: Arc<dyn PlanningAuthority>,
 }
 
 pub struct StatusService {
@@ -93,6 +117,7 @@ impl StatusService {
         config: StatusConfig,
         policy: Policy,
         engine: Arc<Mutex<State>>,
+        active: bool,
     ) -> Result<Self, ServerError> {
         if !super::valid_id(&config.organization_id)
             || !policy
@@ -114,9 +139,16 @@ impl StatusService {
         }
         Ok(Self {
             state: Arc::new(StatusState {
+                mode: if active {
+                    "ACTIVE_CANDIDATE"
+                } else {
+                    "LAB_ONLY"
+                },
+                active,
                 organization_id: config.organization_id,
                 token: config.token,
                 engine,
+                authority: Arc::new(crate::provider_authority::EngineAuthority::new()?),
             }),
             port: config.port,
         })
@@ -127,6 +159,15 @@ impl StatusService {
     }
 
     pub async fn serve(self, listener: TcpListener) -> io::Result<()> {
+        self.serve_with_shutdown(listener, std::future::pending())
+            .await
+    }
+
+    pub async fn serve_with_shutdown(
+        self,
+        listener: TcpListener,
+        shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> io::Result<()> {
         if !listener.local_addr()?.ip().is_loopback() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -134,15 +175,1073 @@ impl StatusService {
             ));
         }
         let app = Router::new()
+            .route(
+                "/internal/v1/listeners",
+                get(listener_status).put(update_listeners),
+            )
             .route("/internal/v1/status", get(status))
-            .route("/internal/v1/hubs", post(create_hub))
-            .route("/internal/v1/hubs/delete", post(delete_hub))
+            .route("/internal/v1/providers", get(providers))
             .route("/internal/v1/session-targets", get(session_targets))
-            .route("/internal/v1/sessions/disconnect", post(disconnect_session))
-            .layer(DefaultBodyLimit::max(8192))
+            .route("/internal/v1/effective-sessions", get(effective_sessions))
+            .route("/internal/v1/sessions/disconnect", post(disconnect_session));
+        let app = if self.state.active {
+            app
+        } else {
+            app.route(
+                "/internal/v1/provider-planning-evidence",
+                get(provider_planning_evidence),
+            )
+            .route("/internal/v1/providers/plan", post(provider_plan))
+            .route("/internal/v1/provider-authority", get(provider_authority))
+            .route("/internal/v1/provider-runtime", get(provider_runtime))
+            .route("/internal/v1/hubs", post(create_hub))
+            .route("/internal/v1/enrollments", post(request_enrollment))
+            .route("/internal/v1/enrollments/pending", get(pending_enrollment))
+            .route("/internal/v1/enrollments/apply", post(confirm_enrollment))
+            .route("/internal/v1/port-changes/base", get(port_change_base))
+            .route("/internal/v1/port-changes", post(request_port_change))
+            .route(
+                "/internal/v1/port-changes/pending",
+                get(pending_port_change),
+            )
+            .route("/internal/v1/port-changes/apply", post(confirm_port_change))
+            .route("/internal/v1/hubs/delete", post(delete_hub))
+            .route("/internal/v1/effective-l3", get(effective_l3))
+            .route("/internal/v1/owned-resources", get(owned_resources))
+        };
+        let app = app
+            .layer(DefaultBodyLimit::max(16384))
             .with_state(self.state);
-        axum::serve(listener, app).await
+        axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await
     }
+}
+
+// The installed source observes resources held by this engine. A machine-wide
+// snapshot is a separate prerequisite, never inferred from this local scope.
+trait PlanningAuthority: Send + Sync {
+    fn snapshot(
+        &self,
+        engine: &State,
+    ) -> Option<(
+        kvp_core::provider_selection::ResourceSnapshot,
+        Vec<kvp_core::provider_selection::Provider>,
+    )>;
+    fn current_epoch(&self, engine: &State) -> Option<(String, u64)>;
+    fn inventory(&self, _engine: &State) -> Option<crate::provider_authority::EngineInventory> {
+        None
+    }
+}
+
+impl PlanningAuthority for crate::provider_authority::EngineAuthority {
+    fn snapshot(
+        &self,
+        _engine: &State,
+    ) -> Option<(
+        kvp_core::provider_selection::ResourceSnapshot,
+        Vec<kvp_core::provider_selection::Provider>,
+    )> {
+        // The opt-in Linux namespace owner is LAB-scoped, not a machine-wide
+        // authority. Signed client routes are permissions, not OS ownership.
+        None
+    }
+    fn current_epoch(&self, engine: &State) -> Option<(String, u64)> {
+        let inventory = self.inventory(engine)?;
+        Some((inventory.provenance, inventory.epoch))
+    }
+    fn inventory(&self, engine: &State) -> Option<crate::provider_authority::EngineInventory> {
+        crate::provider_authority::EngineAuthority::inventory(self, engine)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProviderPlanRequest {
+    organization: String,
+    hub_id: String,
+    port_id: u32,
+    generation: String,
+    policy_revision: u64,
+    policy_sha256: String,
+    provider_id: String,
+    protocol: kvp_policy::ProviderProtocol,
+    layer: kvp_policy::ProviderLayer,
+    routes: Vec<kvp_policy::ClientRoute>,
+    dns: Vec<kvp_policy::ClientDns>,
+    idempotency_key: String,
+    reason_hash: String,
+    // Serialization is used only for the durable intent fingerprint.
+    // Keep transport metadata out of that pre-existing canonical format.
+    #[serde(skip_serializing)]
+    correlation_id: String,
+}
+
+fn valid_plan_correlation(value: &str) -> bool {
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+async fn provider_plan(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let mut correlation_id = None;
+    let mut blocker = None;
+    let result = provider_plan_inner(
+        AxumState(source.clone()),
+        headers,
+        body,
+        &mut correlation_id,
+        &mut blocker,
+    )
+    .await;
+    let status = result.as_ref().map_or_else(|code| code.as_u16(), |_| 200);
+    eprintln!(
+        "{}",
+        serde_json::json!({"event":"provider_plan", "mode":"LAB_ONLY",
+        "organization":source.organization_id, "correlation_id":correlation_id, "status":status,
+        "blocker":blocker, "timestamp_unix_seconds":super::unix_now()})
+    );
+    result
+}
+
+async fn provider_plan_inner(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+    correlation_id: &mut Option<String>,
+    blocker: &mut Option<&'static str>,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    use kvp_core::provider_selection::{
+        self as selection, Layer, SelectionPolicy, SelectionRequest,
+    };
+    use kvp_policy::{ProviderLayer as L, ProviderProtocol as P};
+    use kvp_protocol::v2::AccessProtocol;
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let input: ProviderPlanRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if input.organization != source.organization_id
+        || input.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !valid_plan_correlation(&input.correlation_id)
+        || !super::valid_id(&input.provider_id)
+        || !super::valid_id(&input.hub_id)
+        || input.port_id == 0
+        || input.generation.len() != 32
+        || !input
+            .generation
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !crate::control::hex_hash(&input.policy_sha256)
+        || !crate::control::hex_hash(&input.reason_hash)
+        || !crate::control::valid_key(&input.idempotency_key)
+        || input.routes.len() > 32
+        || input.dns.len() > 16
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    // Only publish authenticated, parsed and validated bounded correlation text.
+    *correlation_id = Some(input.correlation_id.clone());
+    // Correlation is transport metadata, not intent: retries use a fresh ID.
+    // Preserve the existing canonical intent (and durable replay fingerprints).
+    let canonical = serde_json::to_vec(&input).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let intent = crate::control::CreateRequest {
+        organization: source.organization_id.clone(),
+        id: input.provider_id.clone(),
+        name: kvp_policy::fingerprint(&canonical),
+        reason_hash: input.reason_hash.clone(),
+        key: input.idempotency_key.clone(),
+    };
+    let replay = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .inspect_action(&intent, "provider.plan")
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if replay {
+        return Err(StatusCode::CONFLICT);
+    }
+    let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if input.policy_revision != engine.policy.revision
+        || input.policy_sha256 != applied_policy_digest(&engine, &source.organization_id)?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let store = engine
+        .revision_store
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let session = engine
+        .sessions
+        .get(&(
+            source.organization_id.clone(),
+            input.hub_id.clone(),
+            input.port_id,
+        ))
+        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let generation: String = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if generation != input.generation {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let binding = verified
+        .policy()
+        .bindings
+        .iter()
+        .find(|b| {
+            b.organization_id == source.organization_id
+                && b.hub_id == input.hub_id
+                && b.port_id == input.port_id
+                && kvp_policy::fingerprint(&b.certificate_der) == certificate
+        })
+        .ok_or(StatusCode::FORBIDDEN)?;
+    verified
+        .authorize_provider(
+            &kvp_policy::ProviderRequest {
+                organization_id: &source.organization_id,
+                certificate_der: &binding.certificate_der,
+                hub_id: &input.hub_id,
+                port_id: input.port_id,
+                provider_id: &input.provider_id,
+                protocol: input.protocol,
+                layer: input.layer,
+                routes: &input.routes,
+                dns: &input.dns,
+            },
+            now,
+            &store,
+        )
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    // The real authority validates this same journal. Never recursively lock
+    // RevisionStore while collecting under the engine lock.
+    drop(store);
+    let authority = &source.authority;
+    *blocker = Some(if authority.inventory(&engine).is_some() {
+        "machine_ownership_unavailable"
+    } else {
+        "engine_inventory_unavailable"
+    });
+    let (snapshot, providers) = authority
+        .snapshot(&engine)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    *blocker = Some("resource_snapshot_rejected");
+    let (provenance, current_epoch) = authority
+        .current_epoch(&engine)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let protocol = match input.protocol {
+        P::Quic => AccessProtocol::Quic,
+        P::Wireguard => AccessProtocol::Wireguard,
+        P::Openvpn => AccessProtocol::OpenVpn,
+        P::Ikev2 => AccessProtocol::Ikev2,
+        P::Sstp => AccessProtocol::Sstp,
+    };
+    let layer = match input.layer {
+        L::L2 => Layer::L2,
+        L::L3 => Layer::L3,
+    };
+    let policy = SelectionPolicy {
+        organization_id: source.organization_id.clone(),
+        provider_id: input.provider_id.clone(),
+        protocol,
+        l2: layer == Layer::L2,
+        l3: layer == Layer::L3,
+    };
+    let request = SelectionRequest {
+        organization_id: source.organization_id.clone(),
+        provider_id: input.provider_id.clone(),
+        protocol,
+        layer,
+        routes: input.routes.iter().map(|r| r.prefix.clone()).collect(),
+        dns_suffixes: input.dns.iter().map(|d| d.suffix.clone()).collect(),
+    };
+    let current = selection::ResourceSnapshotContext {
+        provenance,
+        current_epoch,
+        now,
+    };
+    let candidate = selection::plan(
+        &source.organization_id,
+        &policy,
+        &request,
+        &providers,
+        &snapshot,
+        &current,
+    )
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    // Long-running source reads must not extend the signed policy or snapshot lifetime.
+    let after = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if after < now
+        || after >= verified.policy().expires_at
+        || after >= candidate.resource_expires_at
+        || authority.current_epoch(&engine)
+            != Some((
+                candidate.resource_provenance.clone(),
+                candidate.resource_epoch,
+            ))
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    // Persist the acceptance and exact request fingerprint before any 200.
+    // All replays, including identical ones, are refused instead of caching a
+    // candidate whose session, policy or resource epoch may have changed.
+    let policy_expires_at = verified.policy().expires_at;
+    let store = engine
+        .revision_store
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    verified
+        .check_current(after, &store)
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    drop(store);
+    *blocker = Some("candidate_journal_unavailable");
+    let control = engine
+        .control
+        .as_mut()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    control
+        .commit_action(&intent, "provider.plan")
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    let committed_at = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let revision_current = {
+        let store = engine
+            .revision_store
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+            .lock()
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        engine
+            .verified_policy
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+            .check_current(committed_at, &store)
+            .is_ok()
+    };
+    if committed_at < after
+        || !revision_current
+        || committed_at >= policy_expires_at
+        || committed_at >= candidate.resource_expires_at
+        || authority.current_epoch(&engine)
+            != Some((
+                candidate.resource_provenance.clone(),
+                candidate.resource_epoch,
+            ))
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    *blocker = None;
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        response_headers,
+        Json(
+            serde_json::json!({"version":1,"mode":"LAB_ONLY", "organization":source.organization_id,
+        "result":"candidate", "fallback":false, "providerId":candidate.provider_id, "protocol":input.protocol,
+        "layer":input.layer, "routes":input.routes, "dns":input.dns, "policyRevision":input.policy_revision,
+        "policySha256":input.policy_sha256, "generation":generation, "resourceProvenance":candidate.resource_provenance,
+        "resourceEpoch":candidate.resource_epoch, "resourceExpiresAt":candidate.resource_expires_at}),
+        ),
+    ))
+}
+
+// This endpoint intentionally has its own schema: the existing .NET evidence
+// reader requires exactly ten fields and must not silently accept new authority.
+async fn provider_authority(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    applied_policy_digest(&engine, &query.organization)?;
+    let inventory = source
+        .authority
+        .inventory(&engine)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+        "source":"engine", "scope":"engine_virtual_resources",
+        "coverage":"configured_resources_only", "inventory":inventory,
+            "machineOwnership":"unavailable", "activation":"unavailable", "fallback":false,
+            "blockers":["machine_provider_inventory_missing", "os_route_ownership_missing",
+                "os_dns_ownership_missing", "atomic_resource_reservation_missing",
+                "continuous_certificate_revocation_missing", "independent_revision_anchor_missing"]
+        })),
+    ))
+}
+
+// Distinct schema: never changes provider-authority or upgrades a plan candidate.
+async fn provider_runtime(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+            "source":"engine", "scope":"provider_held_lifecycle", "activation":"unavailable",
+            "fallback":false, "capturedAt":super::unix_now(), "runs":engine.provider_runs.values().collect::<Vec<_>>()
+        })),
+    ))
+}
+
+// Read-only planning evidence, under the control credential and engine lock.
+// Server::new_inner and policy reload install document/signature exclusively from
+// VerifiedPolicy; this handler itself does not verify the signature again.
+// There is no complete OS/provider ownership snapshot, so no candidate is made.
+async fn provider_planning_evidence(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let policy_sha256 = applied_policy_digest(&engine, &query.organization)?;
+    Ok(Json(serde_json::json!({
+        "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+        "source":"engine", "policyRevision":engine.policy.revision.to_string(),
+        "policyExpiresAt":engine.policy.expires_at.to_string(),
+        "policySha256":policy_sha256,
+        "ownershipSnapshot":"unavailable", "candidate":"unavailable", "fallback":false
+    })))
+}
+
+// The caller holds the engine lock and has already authorized organization/time.
+// Policy bytes and signature are installed together from VerifiedPolicy.
+fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
+    if engine.policy.revision == 0
+        || engine.policy_document.is_empty()
+        || engine.policy_document.len() > 131_072
+        || engine.policy_signature.len() != 64
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    if let Some(verified) = &engine.verified_policy {
+        if verified.document() != engine.policy_document
+            || verified.signature() != engine.policy_signature
+            || serde_json::to_value(verified.policy())
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                != serde_json::to_value(&engine.policy)
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            || verified.policy().organization_id != organization
+        {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        return Ok(kvp_policy::fingerprint(verified.document()));
+    }
+    let document: Policy = serde_json::from_slice(&engine.policy_document)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if document.organization_id != organization
+        || document.revision != engine.policy.revision
+        || document.issued_at != engine.policy.issued_at
+        || document.expires_at != engine.policy.expires_at
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    if serde_json::to_value(&document).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        != serde_json::to_value(&engine.policy).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    Ok(kvp_policy::fingerprint(&engine.policy_document))
+}
+
+// The status endpoint authenticates, checks the organization and current policy,
+// and counts admitted sessions. It does not measure listener readiness.
+async fn providers(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let Json(snapshot) = status(AxumState(source), Query(query), headers).await?;
+    let providers = [
+        ProviderStatus {
+            id: "quic",
+            state: "unavailable",
+            l2: true,
+            l3: true,
+        },
+        ProviderStatus {
+            id: "ikev2",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "openvpn",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "sstp",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "wireguard",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+    ];
+    Ok(Json(
+        serde_json::json!({"version":1, "mode":snapshot.mode, "organization":snapshot.organization,
+        "source":"engine", "fallback":false, "quicObservedSessions":snapshot.sessions.len(), "providers":providers}),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PendingQuery {
+    organization: String,
+    client_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PortChangeQuery {
+    organization: String,
+    idempotency_key: String,
+}
+
+async fn port_change_base(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use base64::Engine as _;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization,
+        "revision":verified.policy().revision, "policySha256":kvp_policy::fingerprint(verified.document()),
+        "policyDocumentBase64":base64::engine::general_purpose::STANDARD.encode(verified.document()),
+        "policySignatureBase64":base64::engine::general_purpose::STANDARD.encode(verified.signature())}),
+    ))
+}
+
+async fn pending_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<PortChangeQuery>,
+    headers: HeaderMap,
+) -> Result<Json<crate::enrollment::PortChangeRequest>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = authorize_control(&engine, &headers, &query.organization)?;
+    if !crate::control::valid_key(&query.idempotency_key) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(Json(
+        control
+            .port_changes
+            .get(&query.idempotency_key)
+            .ok_or(StatusCode::NOT_FOUND)?
+            .clone(),
+    ))
+}
+
+fn port_change_body(
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<crate::enrollment::PortChangeRequest, StatusCode> {
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::PortChangeRequest =
+        serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    request.validate().map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(request)
+}
+
+async fn request_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    let request = port_change_body(&headers, &body)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let replay = engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_port_change(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if !replay {
+        let policy = engine
+            .verified_policy
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        request
+            .propose(policy, now, policy.policy().expires_at)
+            .map_err(|e| match e {
+                kvp_policy::Error::Denied => StatusCode::FORBIDDEN,
+                kvp_policy::Error::Replay => StatusCode::CONFLICT,
+                kvp_policy::Error::Time => StatusCode::SERVICE_UNAVAILABLE,
+                _ => StatusCode::BAD_REQUEST,
+            })?;
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit_port_change(&request)
+            .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    }
+    Ok((
+        if replay {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(serde_json::json!({
+        "mode":"LAB_ONLY", "organization":request.organization, "idempotencyKey":request.idempotency_key,
+        "state":"requested", "revision":request.base_revision })),
+    ))
+}
+
+async fn confirm_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    let request = port_change_body(&headers, &body)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_port_change(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if !request.matches_applied(verified) {
+        return Err(StatusCode::CONFLICT);
+    }
+    if matches!(
+        request.change,
+        crate::enrollment::PortChange::RevokeCertificate
+    ) && engine.sessions.values().any(|s| {
+        s.certificate_sha256.is_some_and(|hash| {
+            hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                == request.certificate_thumbprint
+        })
+    }) {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":request.organization,
+        "idempotencyKey":request.idempotency_key, "state":"applied", "revision":verified.policy().revision,
+        "policySha256":kvp_policy::fingerprint(verified.document())}),
+    ))
+}
+
+async fn pending_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<PendingQuery>,
+    headers: HeaderMap,
+) -> Result<Json<crate::enrollment::EnrollmentRequest>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let entry = control
+        .enrollments
+        .get(&query.client_id)
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(entry.request.clone()))
+}
+
+// Confirmation only: PolicySource is the single verifier and publisher. This
+// handler never creates grants or mutates the switch itself.
+async fn confirm_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::EnrollmentRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (cert, mac) = request
+        .certificate_and_mac()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let record = engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_enrollment(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+        .ok_or(StatusCode::CONFLICT)?;
+    let p = &engine.policy;
+    if p.revision <= record.revision
+        || !p.bindings.iter().any(|b| {
+            b.organization_id == request.organization
+                && b.hub_id == request.hub_id
+                && b.port_id == request.port_id
+                && b.vlan_id == request.vlan_id
+                && b.source_mac == mac
+                && b.certificate_der == cert
+        })
+        || p.revoked_subjects.contains(&request.certificate_thumbprint)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let expected: std::collections::BTreeSet<_> = request
+        .acl
+        .iter()
+        .map(|r| (r.from_port, r.to_port))
+        .collect();
+    let actual: std::collections::BTreeSet<_> = p
+        .rules
+        .iter()
+        .filter(|r| {
+            r.organization_id == request.organization
+                && r.hub_id == request.hub_id
+                && (r.from_port == request.port_id || r.to_port == request.port_id)
+        })
+        .map(|r| (r.from_port, r.to_port))
+        .collect();
+    if actual != expected {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":request.organization,
+        "clientId":request.client_id, "state":"applied", "revision":p.revision}),
+    ))
+}
+
+async fn request_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::EnrollmentRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (cert, mac) = request
+        .certificate_and_mac()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let control = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let replay = control
+        .inspect_enrollment(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+        .map(|record| record.revision);
+    let revision = if let Some(revision) = replay {
+        revision
+    } else {
+        if control.enrollments.values().any(|entry| {
+            let other = &entry.request;
+            (other.hub_id == request.hub_id
+                && (other.port_id == request.port_id || other.mac == request.mac))
+                || other.certificate_thumbprint == request.certificate_thumbprint
+        }) {
+            return Err(StatusCode::CONFLICT);
+        }
+        let policy = &engine.policy;
+        let bindings: Vec<_> = policy
+            .bindings
+            .iter()
+            .filter(|b| b.hub_id == request.hub_id)
+            .collect();
+        if (bindings.is_empty()
+            && (!control.hubs.contains(&request.hub_id) || !request.acl.is_empty()))
+            || (!bindings.is_empty() && request.acl.is_empty())
+            || bindings.iter().any(|b| b.vlan_id != request.vlan_id)
+            || bindings.iter().any(|b| {
+                b.port_id == request.port_id || b.source_mac == mac || b.certificate_der == cert
+            })
+            || policy
+                .revoked_subjects
+                .contains(&request.certificate_thumbprint)
+            || policy.router.as_ref().is_some_and(|r| {
+                r.interfaces.iter().any(|i| {
+                    i.hub_id == request.hub_id
+                        && (i.port_id == request.port_id
+                            || (i.vlan_id == request.vlan_id && i.mac == mac))
+                })
+            })
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+        let mut pairs = std::collections::BTreeSet::new();
+        for rule in &request.acl {
+            let other = if rule.from_port == request.port_id {
+                rule.to_port
+            } else if rule.to_port == request.port_id {
+                rule.from_port
+            } else {
+                return Err(StatusCode::BAD_REQUEST);
+            };
+            if other == request.port_id
+                || !bindings.iter().any(|b| b.port_id == other)
+                || !pairs.insert((rule.from_port, rule.to_port))
+            {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+        }
+        let revision = policy.revision;
+        if revision == 0 {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit_enrollment(&request, revision)
+            .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+        revision
+    };
+    Ok((
+        if replay.is_some() {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(serde_json::json!({
+            "mode":"LAB_ONLY", "organization":request.organization, "clientId":request.client_id,
+            "state":"requested", "revision":revision
+        })),
+    ))
+}
+
+fn listener_read_authorized(
+    source: &StatusState,
+    query: &StatusQuery,
+    headers: &HeaderMap,
+) -> Result<(), StatusCode> {
+    let token = headers
+        .get(AUTHORIZATION)
+        .and_then(|x| x.to_str().ok())
+        .and_then(|x| x.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if token.as_bytes().ct_eq(source.token.as_bytes()).unwrap_u8() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(())
+}
+async fn listener_status(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    listener_read_authorized(&source, &query, &headers)?;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let controller = engine
+        .listeners
+        .as_ref()
+        .ok_or(StatusCode::NOT_IMPLEMENTED)?;
+    let runtime = controller.runtime();
+    let listeners:Vec<_>=runtime.live.iter().map(|x|(x,"listening")).chain(runtime.draining.iter().map(|x|(x,"draining"))).map(|(entry,state)|{
+        let counts=entry.metrics.snapshot();
+        let active=engine.sessions.values().filter(|x|x.admitted&&x.listener_id==entry.instance_id&&x.transport==entry.spec.transport).count();
+        serde_json::json!({"id":entry.spec.id,"instance_id":entry.instance_id,"type":entry.spec.transport,"bind":entry.spec.bind,"port":entry.spec.port,"state":state,"last_error":null,"active_sessions":active,"frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]})
+    }).chain(runtime.config.listeners.iter().filter(|x|!x.enabled).map(|x|serde_json::json!({"id":x.id,"instance_id":format!("disabled-{}",x.id),"type":x.transport,"bind":x.bind,"port":x.port,"state":"disabled","last_error":null,"active_sessions":0,"frames_sent":0,"frames_received":0,"bytes_sent":0,"bytes_received":0}))).collect();
+    Ok(Json(
+        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"listeners":listeners,"configuration":runtime.config}),
+    ))
+}
+async fn update_listeners(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+    Json(config): Json<crate::listeners::ListenerConfig>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    let controller = {
+        let engine = source.engine.lock().map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error":"engine_unavailable"})),
+            )
+        })?;
+        authorize_control(&engine, &headers, &query.organization).map_err(|code| {
+            (
+                code,
+                Json(serde_json::json!({"error":"authorization_denied"})),
+            )
+        })?;
+        if query.organization != source.organization_id {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error":"organization_denied"})),
+            ));
+        }
+        engine.listeners.clone().ok_or((
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({"error":"listeners_not_configured"})),
+        ))?
+    };
+    let runtime = controller.apply(config).await.map_err(|error| {
+        (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"listener_configuration_rejected","detail":error})),
+        )
+    })?;
+    Ok(Json(
+        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"configuration":runtime.config}),
+    ))
 }
 
 async fn status(
@@ -185,11 +1284,14 @@ async fn status(
     let mut hubs: BTreeMap<String, Vec<PortStatus>> = BTreeMap::new();
     for binding in &engine.policy.bindings {
         if binding.organization_id == source.organization_id {
-            let connected = engine.sessions.contains_key(&(
-                binding.organization_id.clone(),
-                binding.hub_id.clone(),
-                binding.port_id,
-            ));
+            let connected = engine
+                .sessions
+                .get(&(
+                    binding.organization_id.clone(),
+                    binding.hub_id.clone(),
+                    binding.port_id,
+                ))
+                .is_some_and(|session| session.admitted);
             hubs.entry(binding.hub_id.clone())
                 .or_default()
                 .push(PortStatus {
@@ -236,22 +1338,229 @@ async fn status(
         .collect::<Result<Vec<_>, StatusCode>>()?;
     let sessions = engine
         .sessions
-        .keys()
-        .filter(|(organization, _, _)| organization == &source.organization_id)
-        .map(|(_, hub_id, port_id)| SessionStatus {
+        .iter()
+        .filter(|((organization, _, _), session)| {
+            organization == &source.organization_id
+                && session.admitted
+                && session.transport != "local_wintun"
+        })
+        .map(|((_, hub_id, port_id), session)| SessionStatus {
             hub_id: hub_id.clone(),
             port_id: *port_id,
             state: "connected",
+            transport: session.transport,
+            listener_id: session.listener_id.clone(),
+        })
+        .collect();
+    let local_ports = engine
+        .sessions
+        .iter()
+        .filter(|((organization, _, _), session)| {
+            organization == &source.organization_id
+                && session.admitted
+                && session.transport == "local_wintun"
+        })
+        .map(|((_, hub_id, port_id), _)| LocalPortStatus {
+            hub_id: hub_id.clone(),
+            port_id: *port_id,
+            kind: "local_wintun",
         })
         .collect();
     Ok(Json(Snapshot {
         version: 2,
-        mode: "LAB_ONLY",
+        mode: source.mode,
         organization: source.organization_id.clone(),
         engine_state: "available",
         hubs,
         sessions,
+        local_ports,
     }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EffectiveL3Query {
+    organization: String,
+    hub_id: String,
+    port_id: u32,
+    certificate_sha256: String,
+    revision: String,
+    generation: String,
+}
+
+// A policy grant is not OS ownership. The server has no complete snapshot of
+// routes/DNS owned by clients or other local providers, so this endpoint never
+// exposes an empty list as evidence of absence and never returns a candidate.
+async fn owned_resources(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<EffectiveL3Query>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let digest = applied_policy_digest(&engine, &query.organization)?;
+    let session = engine
+        .sessions
+        .get(&(
+            query.organization.clone(),
+            query.hub_id.clone(),
+            query.port_id,
+        ))
+        .filter(|session| session.admitted && session.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let generation = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if query.certificate_sha256 != certificate
+        || query.generation != generation
+        || query.revision != engine.policy.revision.to_string()
+        || engine.policy.revoked_subjects.contains(&certificate)
+        || !engine.policy.bindings.iter().any(|binding| {
+            binding.organization_id == query.organization
+                && binding.hub_id == query.hub_id
+                && binding.port_id == query.port_id
+                && kvp_policy::fingerprint(&binding.certificate_der) == certificate
+        })
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        response_headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+            "hubId":query.hub_id, "portId":query.port_id, "generation":generation,
+            "policyRevision":engine.policy.revision.to_string(), "policySha256":digest,
+            "policyExpiresAt":engine.policy.expires_at.to_string(),
+            "availability":"unavailable", "reason":"ownership_not_observable"
+        })),
+    ))
+}
+
+async fn effective_l3(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<EffectiveL3Query>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use base64::Engine as _;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let session = engine
+        .sessions
+        .get(&(
+            query.organization.clone(),
+            query.hub_id.clone(),
+            query.port_id,
+        ))
+        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let generation = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if query.certificate_sha256 != certificate
+        || query.generation != generation
+        || query.revision != engine.policy.revision.to_string()
+        || engine.policy_document.is_empty()
+        || engine.policy_signature.is_empty()
+        || engine.policy.revoked_subjects.contains(&certificate)
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let grant = engine
+        .policy
+        .router
+        .as_ref()
+        .and_then(|r| {
+            r.client_networks.iter().find(|g| {
+                g.hub_id == query.hub_id
+                    && g.port_id == query.port_id
+                    && g.certificate_sha256 == certificate
+            })
+        })
+        .ok_or(StatusCode::FORBIDDEN)?;
+    Ok(Json(serde_json::json!({
+        "mode":"LAB_ONLY", "organization":query.organization, "hubId":query.hub_id,
+        "portId":query.port_id, "certificateSha256":certificate,
+        "revision":engine.policy.revision.to_string(), "generation":generation,
+        "policySha256":kvp_policy::fingerprint(&engine.policy_document),
+        "policyDocumentBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_document),
+        "policySignatureBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_signature),
+        "routes":grant.routes, "dns":grant.dns
+    })))
+}
+
+async fn effective_sessions(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let sessions: Vec<_> = engine.sessions.iter()
+        .filter(|(key, session)| {
+            key.0 == query.organization
+                && session.admitted
+                && session.certificate_sha256.is_some_and(|hash| {
+                    let certificate = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                    !engine.policy.revoked_subjects.contains(&certificate)
+                })
+        })
+        .map(|(key, session)| serde_json::json!({
+            "hubId": key.1,
+            "portId": key.2,
+            "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "certificateThumbprint": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
+            "state": "connected"
+        })).collect();
+    Ok(Json(
+        serde_json::json!({"mode":source.mode, "organization":query.organization,
+        "revision":engine.policy.revision.to_string(), "sessions":sessions}),
+    ))
 }
 
 fn authorize_control<'a>(
@@ -304,7 +1613,9 @@ async fn session_targets(
     let sessions: Vec<_> = engine
         .sessions
         .iter()
-        .filter(|(key, _)| key.0 == query.organization)
+        .filter(|(key, session)| {
+            key.0 == query.organization && session.admitted && session.transport != "local_wintun"
+        })
         .map(|(key, value)| {
             let generation: String = value
                 .generation
@@ -315,7 +1626,7 @@ async fn session_targets(
         })
         .collect();
     Ok(Json(
-        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization, "sessions":sessions}),
+        serde_json::json!({"mode":source.mode, "organization":query.organization, "sessions":sessions}),
     ))
 }
 
@@ -369,11 +1680,9 @@ async fn disconnect_session(
         .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     if !replay {
         let key = (source.organization_id.clone(), request.id.clone(), port);
-        if engine
-            .sessions
-            .get(&key)
-            .is_none_or(|session| session.generation != generation)
-        {
+        if engine.sessions.get(&key).is_none_or(|session| {
+            session.generation != generation || session.transport == "local_wintun"
+        }) {
             return Err(StatusCode::CONFLICT);
         }
         engine
@@ -391,12 +1700,12 @@ async fn disconnect_session(
             let purged = hub.forget_port(port).unwrap_or(0);
             eprintln!(
                 "{}",
-                serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":port, "entries":purged, "mode":"LAB_ONLY"})
+                serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":port, "entries":purged, "mode":source.mode})
             );
         }
     }
     Ok(Json(
-        serde_json::json!({"mode":"LAB_ONLY", "organization":source.organization_id, "id":request.id, "result":if replay {"replayed"} else {"disconnected"}}),
+        serde_json::json!({"mode":source.mode, "organization":source.organization_id, "id":request.id, "result":if replay {"replayed"} else {"disconnected"}}),
     ))
 }
 
@@ -476,7 +1785,15 @@ async fn change_hub(
             &request.id,
         );
         if delete {
-            if !existing.is_ok_and(|hub| hub.is_empty()) {
+            // A durable enrollment references this hub identity. Prevent
+            // delete/recreate from turning an old signed intention into a
+            // binding for a different incarnation of the same name.
+            if control
+                .enrollments
+                .values()
+                .any(|entry| entry.request.hub_id == request.id)
+                || !existing.is_ok_and(|hub| hub.is_empty())
+            {
                 return Err(StatusCode::CONFLICT);
             }
         } else {
@@ -537,10 +1854,39 @@ mod tests {
     };
 
     async fn request(address: std::net::SocketAddr, token: &str, organization: &str) -> String {
+        get_request(
+            address,
+            token,
+            &format!("/internal/v1/status?organization={organization}"),
+        )
+        .await
+    }
+
+    async fn get_request(address: std::net::SocketAddr, token: &str, path: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
         let message = format!(
-            "GET /internal/v1/status?organization={organization} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
         );
+        stream.write_all(message.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            stream.read_to_end(&mut response),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        String::from_utf8(response).unwrap()
+    }
+
+    async fn post_request(
+        address: std::net::SocketAddr,
+        token: &str,
+        path: &str,
+        body: &str,
+    ) -> String {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let message = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         stream.write_all(message.as_bytes()).await.unwrap();
         let mut response = Vec::new();
         tokio::time::timeout(
@@ -574,6 +1920,7 @@ mod tests {
                     port_id: 1,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 1],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: vec![2],
@@ -582,6 +1929,7 @@ mod tests {
                     port_id: 2,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 2],
+                    max_unicast_frames_per_second: None,
                 },
             ],
             rules: Vec::<Rule>::new(),
@@ -593,7 +1941,11 @@ mod tests {
             crate::ActiveSession {
                 sender,
                 generation: [1; 16],
+                certificate_sha256: None,
+                admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         let mut fabric = crate::Fabric::new(2);
@@ -612,10 +1964,18 @@ mod tests {
             start: Instant::now(),
             epoch: 0,
             policy: policy.clone(),
+            policy_document: vec![],
+            policy_signature: vec![],
+            verified_policy: None,
+            revision_store: None,
             control: None,
             router: None,
+            provider_runs: BTreeMap::new(),
+            listeners: None,
         }));
         let dir = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        std::fs::File::create(dir.path().join("control.log")).unwrap();
         let control_config = || crate::ControlConfig {
             organization_id: "org-a".into(),
             token: "b".repeat(32),
@@ -623,6 +1983,171 @@ mod tests {
         };
         engine.lock().unwrap().control =
             Some(crate::control::ControlStore::open(control_config()).unwrap());
+        let active = StatusService::new(
+            StatusConfig {
+                organization_id: "org-a".into(),
+                token: "a".repeat(32),
+                port: 0,
+            },
+            policy.clone(),
+            engine.clone(),
+            true,
+        )
+        .unwrap();
+        let listener = active.bind().await.unwrap();
+        let active_address = listener.local_addr().unwrap();
+        let active_task = tokio::spawn(active.serve(listener));
+        for (path, token) in [
+            ("/internal/v1/status?organization=org-a", "a"),
+            ("/internal/v1/providers?organization=org-a", "a"),
+            ("/internal/v1/effective-sessions?organization=org-a", "b"),
+            ("/internal/v1/session-targets?organization=org-a", "b"),
+        ] {
+            let response = get_request(active_address, &token.repeat(32), path).await;
+            assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+            let value: serde_json::Value =
+                serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+            assert_eq!(value["mode"], "ACTIVE_CANDIDATE");
+            if path.starts_with("/internal/v1/status?") {
+                assert_eq!(value["version"], 2);
+                assert_eq!(value["sessions"][0]["state"], "connected");
+                let counters = value["hubs"][0]["counters"].as_object().unwrap();
+                assert_eq!(counters.len(), 7);
+                assert!(counters.values().all(|v| v.is_string()));
+                assert_eq!(counters["received"], "1");
+            }
+            assert!(get_request(active_address, "wrong", path)
+                .await
+                .starts_with("HTTP/1.1 401"));
+            assert!(get_request(
+                active_address,
+                &token.repeat(32),
+                &path.replace("org-a", "org-b")
+            )
+            .await
+            .starts_with("HTTP/1.1 403"));
+        }
+        {
+            let mut state = engine.lock().unwrap();
+            let mut binding = state.policy.bindings[0].clone();
+            binding.port_id = 3;
+            state.policy.bindings.push(binding);
+            let (sender, _receiver) = mpsc::channel(1);
+            state.sessions.insert(
+                ("org-a".into(), "hub".into(), 3),
+                crate::ActiveSession {
+                    sender,
+                    generation: [3; 16],
+                    certificate_sha256: None,
+                    admitted: true,
+                    closer: None,
+                    transport: "local_wintun",
+                    listener_id: "local-wintun".into(),
+                },
+            );
+        }
+        let local_status = request(active_address, &"a".repeat(32), "org-a").await;
+        let local_json: serde_json::Value =
+            serde_json::from_str(local_status.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(local_json["hubs"][0]["ports"][1]["state"], "connected");
+        assert_eq!(local_json["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(local_json["sessions"][0]["portId"], 1);
+        assert_eq!(
+            local_json["localPorts"],
+            serde_json::json!([{"hubId":"hub","portId":3,"type":"local_wintun"}])
+        );
+        let targets = get_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/session-targets?organization=org-a",
+        )
+        .await;
+        let targets_json: serde_json::Value =
+            serde_json::from_str(targets.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(targets_json["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(targets_json["sessions"][0]["portId"], 1);
+        let local_disconnect = format!("{{\"organization\":\"org-a\",\"id\":\"hub\",\"name\":\"3-{}\",\"reasonHash\":\"{}\",\"key\":\"22222222-2222-2222-2222-222222222222\"}}", "03".repeat(16), "a".repeat(64));
+        assert!(post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &local_disconnect
+        )
+        .await
+        .starts_with("HTTP/1.1 409"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.remove(&("org-a".into(), "hub".into(), 3));
+            state.policy.bindings.pop();
+        }
+        assert!(get_request(
+            active_address,
+            &"a".repeat(32),
+            "/internal/v1/session-targets?organization=org-a"
+        )
+        .await
+        .starts_with("HTTP/1.1 401"));
+        for path in [
+            "/internal/v1/hubs",
+            "/internal/v1/enrollments",
+            "/internal/v1/providers/plan",
+            "/internal/v1/effective-l3",
+        ] {
+            assert!(post_request(active_address, &"b".repeat(32), path, "{}")
+                .await
+                .starts_with("HTTP/1.1 404"));
+        }
+        let body = format!("{{\"organization\":\"org-a\",\"id\":\"hub\",\"name\":\"1-{}\",\"reasonHash\":\"{}\",\"key\":\"11111111-1111-1111-1111-111111111111\"}}", "01".repeat(16), "a".repeat(64));
+        assert!(post_request(
+            active_address,
+            &"a".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body
+        )
+        .await
+        .starts_with("HTTP/1.1 401"));
+        assert!(post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body.replace("org-a", "org-b")
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let disconnected = post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body,
+        )
+        .await;
+        assert!(disconnected.starts_with("HTTP/1.1 200"), "{disconnected}");
+        let value: serde_json::Value =
+            serde_json::from_str(disconnected.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["mode"], "ACTIVE_CANDIDATE");
+        assert_eq!(value["result"], "disconnected");
+        let replay = post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body,
+        )
+        .await;
+        assert!(replay.contains("\"replayed\""));
+        active_task.abort();
+        let (sender, _receiver) = mpsc::channel(1);
+        engine.lock().unwrap().sessions.insert(
+            ("org-a".into(), "hub".into(), 1),
+            crate::ActiveSession {
+                sender,
+                generation: [1; 16],
+                certificate_sha256: None,
+                admitted: true,
+                closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
+            },
+        );
         let service = StatusService::new(
             StatusConfig {
                 organization_id: "org-a".into(),
@@ -631,6 +2156,7 @@ mod tests {
             },
             policy,
             engine.clone(),
+            false,
         )
         .unwrap();
         let listener = service.bind().await.unwrap();
@@ -647,6 +2173,7 @@ mod tests {
         let body = response.split("\r\n\r\n").nth(1).unwrap();
         let snapshot: serde_json::Value = serde_json::from_str(body).unwrap();
         assert_eq!(snapshot["version"], 2);
+        assert_eq!(snapshot["mode"], "LAB_ONLY");
         assert_eq!(snapshot["organization"], "org-a");
         assert_eq!(snapshot["sessions"][0]["portId"], 1);
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");
@@ -656,6 +2183,279 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["counters"]["forwarded"], "0");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
+        let inventory_path = "/internal/v1/providers?organization=org-a";
+        assert!(get_request(address, "wrong", inventory_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"a".repeat(32),
+            "/internal/v1/providers?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let inventory = get_request(address, &"a".repeat(32), inventory_path).await;
+        let inventory: serde_json::Value =
+            serde_json::from_str(inventory.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(inventory["organization"], "org-a");
+        assert_eq!(inventory["quicObservedSessions"], 1);
+        assert_eq!(inventory["fallback"], false);
+        assert_eq!(inventory["providers"][0]["state"], "unavailable");
+        assert_eq!(inventory["providers"][1]["state"], "unsupported");
+        let evidence_path = "/internal/v1/provider-planning-evidence?organization=org-a";
+        assert!(get_request(address, &"a".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/provider-planning-evidence?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        let original_policy = engine.lock().unwrap().policy.clone();
+        {
+            use ring::signature::{Ed25519KeyPair, KeyPair};
+            let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+            let mut signed = original_policy.clone();
+            signed
+                .bindings
+                .retain(|binding| binding.organization_id == "org-a");
+            let document = serde_json::to_vec(&signed).unwrap();
+            let signature = signer.sign(&document);
+            let journal = dir.path().join("evidence-revision.log");
+            std::fs::File::create(&journal).unwrap();
+            let mut store = kvp_policy::RevisionStore::open(
+                &journal,
+                "org-a",
+                signer.public_key().as_ref(),
+                &[4; 32],
+            )
+            .unwrap();
+            let verified = kvp_policy::VerifiedPolicy::verify_and_commit(
+                &document,
+                signature.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                super::super::unix_now().unwrap(),
+                &mut store,
+            )
+            .unwrap();
+            let mut state = engine.lock().unwrap();
+            state.policy = verified.policy().clone();
+            state.policy_document = verified.document().to_vec();
+            state.policy_signature = verified.signature().to_vec();
+        }
+        let evidence = get_request(address, &"b".repeat(32), evidence_path).await;
+        assert!(evidence.starts_with("HTTP/1.1 200"));
+        let evidence: serde_json::Value =
+            serde_json::from_str(evidence.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(evidence["organization"], "org-a");
+        assert_eq!(evidence["policyRevision"], "1");
+        assert_eq!(evidence["policyExpiresAt"], u64::MAX.to_string());
+        assert_eq!(
+            evidence["policySha256"],
+            kvp_policy::fingerprint(&engine.lock().unwrap().policy_document)
+        );
+        assert_eq!(evidence["ownershipSnapshot"], "unavailable");
+        assert_eq!(evidence["candidate"], "unavailable");
+        assert_eq!(evidence["fallback"], false);
+        let owned_session = ("org-a".to_owned(), "hub".to_owned(), 1);
+        let certificate_hash = kvp_policy::fingerprint(&[1]);
+        let generation = "01".repeat(16);
+        let ownership_path = format!("/internal/v1/owned-resources?organization=org-a&hubId=hub&portId=1&certificateSha256={certificate_hash}&revision=1&generation={generation}");
+        assert!(get_request(address, &"a".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            &ownership_path.replace("org-a", "org-b")
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        // No identity was associated with this synthetic session yet.
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        {
+            use ring::digest::{digest, SHA256};
+            let mut state = engine.lock().unwrap();
+            state
+                .sessions
+                .get_mut(&owned_session)
+                .unwrap()
+                .certificate_sha256 = Some(digest(&SHA256, &[1]).as_ref().try_into().unwrap());
+        }
+        let unavailable = get_request(address, &"b".repeat(32), &ownership_path).await;
+        assert!(unavailable.starts_with("HTTP/1.1 200"));
+        assert!(unavailable
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store"));
+        let resource_state: serde_json::Value =
+            serde_json::from_str(unavailable.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(resource_state["availability"], "unavailable");
+        assert_eq!(resource_state["reason"], "ownership_not_observable");
+        assert_eq!(resource_state["generation"], generation);
+        assert_eq!(resource_state["policyRevision"], "1");
+        assert_eq!(resource_state["policySha256"], evidence["policySha256"]);
+        assert_eq!(
+            resource_state["policyExpiresAt"],
+            evidence["policyExpiresAt"]
+        );
+        assert!(
+            resource_state.get("routes").is_none()
+                && resource_state.get("dns").is_none()
+                && resource_state.get("candidate").is_none()
+        );
+        for bad in [
+            ownership_path.replace("revision=1", "revision=2"),
+            ownership_path.replace(&generation, &"02".repeat(16)),
+            ownership_path.replace(&certificate_hash, &"0".repeat(64)),
+            format!("{ownership_path}&extra=1"),
+        ] {
+            assert!(!get_request(address, &"b".repeat(32), &bad)
+                .await
+                .starts_with("HTTP/1.1 200"));
+        }
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.get_mut(&owned_session).unwrap().admitted = false;
+        }
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.get_mut(&owned_session).unwrap().admitted = true;
+            state.policy.revoked_subjects.push(certificate_hash.clone());
+        }
+        // An inconsistent policy is unavailable even before revocation is evaluated.
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.revoked_subjects.clear();
+            state
+                .sessions
+                .get_mut(&owned_session)
+                .unwrap()
+                .certificate_sha256 = None;
+        }
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.max_sessions = 1;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.max_sessions = 2;
+            state.policy.revision = 2;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.revision = 1;
+            state.policy.expires_at = 1;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.expires_at = u64::MAX;
+            state.policy_signature.clear();
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy_document.clear();
+            state.policy = original_policy;
+        }
+        let effective_path = "/internal/v1/effective-sessions?organization=org-a";
+        assert!(get_request(address, &"a".repeat(32), effective_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/effective-sessions?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let effective = get_request(address, &"b".repeat(32), effective_path).await;
+        assert!(effective.starts_with("HTTP/1.1 200"));
+        let snapshot: serde_json::Value =
+            serde_json::from_str(effective.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(snapshot["revision"], "1");
+        assert!(snapshot["sessions"].as_array().unwrap().is_empty());
+        assert!(!effective.contains("org-b"));
+        let session_key = ("org-a".to_owned(), "hub".to_owned(), 1);
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .certificate_sha256 = Some([7; 32]);
+        let authenticated = get_request(address, &"b".repeat(32), effective_path).await;
+        let authenticated: serde_json::Value =
+            serde_json::from_str(authenticated.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(authenticated["sessions"][0]["generation"], "01".repeat(16));
+        assert_eq!(authenticated["sessions"][0]["state"], "connected");
+        assert_eq!(
+            authenticated["sessions"][0]["certificateThumbprint"],
+            "07".repeat(32)
+        );
+        engine
+            .lock()
+            .unwrap()
+            .policy
+            .revoked_subjects
+            .push("07".repeat(32));
+        let revoked = get_request(address, &"b".repeat(32), effective_path).await;
+        let revoked: serde_json::Value =
+            serde_json::from_str(revoked.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert!(revoked["sessions"].as_array().unwrap().is_empty());
+        engine.lock().unwrap().policy.revoked_subjects.clear();
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = false;
+        let pending = get_request(address, &"b".repeat(32), effective_path).await;
+        let pending: serde_json::Value =
+            serde_json::from_str(pending.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert!(pending["sessions"].as_array().unwrap().is_empty());
+        let inventory = get_request(address, &"a".repeat(32), inventory_path).await;
+        let inventory: serde_json::Value =
+            serde_json::from_str(inventory.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(inventory["quicObservedSessions"], 0);
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = true;
         async fn call(
             address: std::net::SocketAddr,
             token: &str,
@@ -672,6 +2472,55 @@ mod tests {
         async fn create(address: std::net::SocketAddr, token: &str, body: &str) -> String {
             call(address, token, body, "/internal/v1/hubs").await
         }
+        use base64::Engine as _;
+        let cert_key = rcgen::KeyPair::generate().unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["client.test".into()])
+            .unwrap()
+            .self_signed(&cert_key)
+            .unwrap();
+        let cert_der = cert.der().as_ref();
+        let enrollment = serde_json::json!({"organization":"org-a", "hubId":"hub", "portId":2, "vlanId":10,
+            "clientId":"client-a", "mac":"02:00:00:00:00:02", "certificateThumbprint":kvp_policy::fingerprint(cert_der),
+            "certificateDerBase64":base64::engine::general_purpose::STANDARD.encode(cert_der),
+            "acl":[{"fromPort":1,"toPort":2},{"fromPort":2,"toPort":1}],
+            "idempotencyKey":"491a568f-bec0-4924-badd-94c5fa0b8caa", "reasonHash":"a".repeat(64)});
+        let enrollment_body = enrollment.to_string();
+        let ep = "/internal/v1/enrollments";
+        assert!(call(address, &"a".repeat(32), &enrollment_body, ep)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        let mut mismatch = enrollment.clone();
+        mismatch["vlanId"] = 11.into();
+        assert!(call(address, &"b".repeat(32), &mismatch.to_string(), ep)
+            .await
+            .starts_with("HTTP/1.1 409"));
+        let first = call(address, &"b".repeat(32), &enrollment_body, ep).await;
+        assert!(first.starts_with("HTTP/1.1 201"));
+        assert!(first.contains("\"state\":\"requested\""));
+        assert!(call(address, &"b".repeat(32), &enrollment_body, ep)
+            .await
+            .starts_with("HTTP/1.1 200"));
+        mismatch = enrollment.clone();
+        mismatch["reasonHash"] = "b".repeat(64).into();
+        assert!(call(address, &"b".repeat(32), &mismatch.to_string(), ep)
+            .await
+            .starts_with("HTTP/1.1 409"));
+        assert!(call(
+            address,
+            &"b".repeat(32),
+            &enrollment_body,
+            "/internal/v1/enrollments/apply"
+        )
+        .await
+        .starts_with("HTTP/1.1 409"));
+        let pending = get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/enrollments/pending?organization=org-a&clientId=client-a",
+        )
+        .await;
+        assert!(pending.starts_with("HTTP/1.1 200"));
+        assert!(pending.contains("\"clientId\":\"client-a\""));
         let body = r#"{"organization":"org-a","id":"new-hub","name":"New","reasonHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","key":"391a568f-bec0-4924-badd-94c5fa0b8caa"}"#;
         assert!(create(address, &"a".repeat(32), body)
             .await
@@ -763,6 +2612,89 @@ mod tests {
         assert!(!request(address, &"a".repeat(32), "org-a")
             .await
             .contains("new-hub"));
+        let cert_hash = kvp_policy::fingerprint(&[1]);
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy_document = b"captured signed policy bytes".to_vec();
+            state.policy_signature = vec![9; 64];
+            state.policy.router = Some(kvp_policy::RouterConfig {
+                interfaces: vec![],
+                permits: vec![],
+                client_networks: vec![kvp_policy::ClientNetwork {
+                    hub_id: "hub".into(),
+                    port_id: 1,
+                    certificate_sha256: cert_hash.clone(),
+                    routes: vec![kvp_policy::ClientRoute {
+                        prefix: "10.2.0.0/24".into(),
+                        next_hop: "10.1.0.1".parse().unwrap(),
+                    }],
+                    dns: vec![],
+                }],
+            });
+            state
+                .sessions
+                .get_mut(&session_key)
+                .unwrap()
+                .certificate_sha256 = Some(
+                ring::digest::digest(&ring::digest::SHA256, &[1])
+                    .as_ref()
+                    .try_into()
+                    .unwrap(),
+            );
+        }
+        let l3_path = format!("/internal/v1/effective-l3?organization=org-a&hubId=hub&portId=1&certificateSha256={cert_hash}&revision=1&generation={}", "01".repeat(16));
+        assert!(get_request(address, &"a".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        for bad in [
+            l3_path.replace("org-a", "org-b"),
+            l3_path.replace("revision=1", "revision=2"),
+            l3_path.replace(&"01".repeat(16), &"02".repeat(16)),
+            l3_path.replace(&cert_hash, &"0".repeat(64)),
+        ] {
+            assert!(get_request(address, &"b".repeat(32), &bad)
+                .await
+                .starts_with("HTTP/1.1 403"));
+        }
+        let l3 = get_request(address, &"b".repeat(32), &l3_path).await;
+        assert!(l3.starts_with("HTTP/1.1 200"));
+        let data: serde_json::Value =
+            serde_json::from_str(l3.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            data["policySha256"],
+            kvp_policy::fingerprint(b"captured signed policy bytes")
+        );
+        assert_eq!(data["routes"][0]["prefix"], "10.2.0.0/24");
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = false;
+        assert!(get_request(address, &"b".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        engine.lock().unwrap().sessions.remove(&session_key);
+        assert!(get_request(address, &"b".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
         task.abort();
+        engine.lock().unwrap().control.take();
+        let reopened = crate::control::ControlStore::open(control_config()).unwrap();
+        let parsed: crate::enrollment::EnrollmentRequest =
+            serde_json::from_str(&enrollment_body).unwrap();
+        assert_eq!(
+            reopened
+                .inspect_enrollment(&parsed)
+                .unwrap()
+                .unwrap()
+                .revision,
+            1
+        );
     }
 }
+
+#[cfg(test)]
+#[path = "status_plan_tests.rs"]
+mod plan_tests;

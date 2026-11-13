@@ -1,0 +1,9 @@
+{
+  "Utc": "2026-11-04T12:43:20.1077733Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Action": "Start-VM",
+  "State": "Running",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1c546fd5-1f25-4fdb-82b9-57d3e60a1455",
+  "PSShowComputerName": true
+}

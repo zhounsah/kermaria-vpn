@@ -1,0 +1,9 @@
+# Chemin de contrôle QUAL → serveur : relevé du 4 novembre 2026
+
+Lecture seule à 00:28 Europe/Paris. [Attaches Hyper-V](overnight-host-qual-server-links-20261104.json), SHA-256 `D70BEF2FB09BD00EDA545A391C105A26EBFD9B348BB7B7A36B3E5910B720CFF0` ; [interfaces et routes dans QUAL](overnight-qual-route-20261104.json), SHA-256 `1AF79DFE7B89DFB740CBF4E4BFF680D9009AD77F6221DB69497C361A77748413`. Les VM ont été identifiées par VMId ; aucun trafic, changement de route, switch, service ou pilote n'a été lancé.
+
+`KVP-P10-NDIS-QUAL-01` (`40900de7-8bf6-434e-8575-e626c52ecd14`) a une seule carte Hyper-V sur `vSwitch-KVP-P10-NDIS-QUAL-01`. `KVP-P10-SERVER` (`c31f4734-7a60-4851-8925-a4c70175a0e1`) a deux cartes, sur `vSwitch-KVP-P10-NDIS-TEST` et `vSwitch-KVP-P10-B`. Les trois switches étaient inventoriés comme `Private` dans le [relevé hôte 10E](../../../docs/PHASE10E_GUEST_READONLY_20261103.md).
+
+Dans QUAL, `Ethernet` a `169.254.250.112/16` et l'adaptateur Kermaria déconnecté `Ethernet 2` a `169.254.129.35/16`. La table IPv4 retournée ne contient que loopback, multicast, broadcast et le préfixe connecté `169.254.0.0/16` ; **aucune route vers `198.18.10.1` ou `198.18.20.1` et aucune route par défaut**. Cela corrobore l'absence d'un chemin de contrôle routé vers les adresses connues du relais dans cet état. Cette observation ne prouve pas l'absence de tout mécanisme non répertorié ; aucun essai de paquet n'a été effectué. Les filtres System `Level=1` des deux heures précédentes n'ont rien retourné.
+
+Le transport QUIC 10D sur le pilote DATA_TRIAL de QUAL ne peut donc pas être qualifié avec le serveur aux adresses connues, sans établir un nouveau chemin et sans relancer le serveur/PKI. La mission interdit le changement de switch et ne dispose pas d'un retour arrière vérifié pour un déploiement de pilote sur A/B. Aucun de ces changements n'est entrepris ici.

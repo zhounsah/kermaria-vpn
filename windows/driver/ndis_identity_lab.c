@@ -16,7 +16,8 @@ typedef struct _KVP_ID_VALUE {
 static NTSTATUS KvpReadIdentity(HANDLE key, PUNICODE_STRING name, UCHAR mac[6])
 {
     KVP_ID_VALUE value;
-    ULONG bytes = 0;
+    ULONG bytes = 0, i;
+    UCHAR nonzero = 0;
     NTSTATUS status;
     RtlZeroMemory(&value, sizeof(value));
     status = ZwQueryValueKey(key, name, KeyValuePartialInformation, &value,
@@ -24,7 +25,9 @@ static NTSTATUS KvpReadIdentity(HANDLE key, PUNICODE_STRING name, UCHAR mac[6])
     if (!NT_SUCCESS(status)) return status;
     if (bytes != FIELD_OFFSET(KVP_ID_VALUE, data) + KVP_MAC_SIZE ||
         value.type != REG_BINARY || value.data_length != KVP_MAC_SIZE ||
-        (value.data[0] & 3u) != 2u) return STATUS_DATA_ERROR;
+        (value.data[0] & 1u) != 0u) return STATUS_DATA_ERROR;
+    for (i = 0; i < KVP_MAC_SIZE; ++i) nonzero = (UCHAR)(nonzero | value.data[i]);
+    if (!nonzero) return STATUS_DATA_ERROR;
     RtlCopyMemory(mac, value.data, KVP_MAC_SIZE);
     return STATUS_SUCCESS;
 }

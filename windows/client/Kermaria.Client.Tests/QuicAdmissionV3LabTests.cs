@@ -39,6 +39,14 @@ internal static class QuicAdmissionV3LabTests
         Check(accepted.Port == 7 && accepted.Vlan == 10 && accepted.Revision == 9 &&
               accepted.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }) &&
               accepted.SessionId.Length == 16, "KVA3 binding decoded");
+        var id = Enumerable.Range(1, 16).Select(i => (byte)i).ToArray();
+        var identity = new DriverIdentityLab(42, 5, id, [2, 0, 0, 0, 0, 1]);
+        AuthorizedSessionProfileLab Profile(string org = "org-a", string hub = "hub", uint port = 7, ushort vlan = 10,
+            byte[]? mac = null) => new(42, id, mac ?? [2, 0, 0, 0, 0, 1], org, hub, port, vlan);
+        Check(accepted.Matches(Profile(), identity), "exact MAC/port/VLAN binding refused");
+        foreach (var wrong in new[] { Profile(port: 8), Profile(vlan: 11), Profile(org: "org-b"), Profile(hub: "hub-b"),
+            Profile(mac: [2, 0, 0, 0, 0, 2]), Profile(port: 0, vlan: 0) })
+            Check(!accepted.Matches(wrong, identity), "foreign or unspecified KVP3 binding accepted");
         var fiveSecondsBefore = DateTimeOffset.FromUnixTimeSeconds(checked((long)future - 5));
         Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMinutes(-1), SessionLeaseProtocolLab.MaximumTtl) == SessionLeaseProtocolLab.MaximumTtl,
             "lease exceeds requested maximum");

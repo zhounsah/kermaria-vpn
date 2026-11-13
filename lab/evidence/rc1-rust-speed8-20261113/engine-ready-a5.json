@@ -1,0 +1,62 @@
+{
+  "error": [
+    "{\"drop_rx\":48,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559712543,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559717562,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559722580,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559727601,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":56,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559732619,\"tx_bytes\":0,\"tx_packets\":0}"
+  ],
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.1",
+      "PrefixLength": 30,
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      },
+      "InterfaceAlias": "KVP Speed8 LAB 7a91355a5023443b9fecd71845eb17ab"
+    }
+  ],
+  "engine": {
+    "version": 2,
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "engineState": "available",
+    "hubs": [
+      {
+        "id": "speed8-l3",
+        "ports": [
+          {
+            "id": 800,
+            "state": "connected"
+          },
+          {
+            "id": 801,
+            "state": "disconnected"
+          }
+        ],
+        "counters": {
+          "received": "0",
+          "receivedBytes": "0",
+          "forwarded": "0",
+          "forwardedBytes": "0",
+          "dropped": "0",
+          "rateLimited": "0",
+          "macFlaps": "0"
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 800,
+        "state": "connected",
+        "transport": "local_wintun",
+        "listenerId": "local-wintun"
+      }
+    ]
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0a53fe16-49df-4227-94ae-dbfa52f5ed5a"
+}

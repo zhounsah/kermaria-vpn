@@ -1,0 +1,272 @@
+{
+  "Mode": "LAB_ONLY_READ_ONLY",
+  "Host": "KERMARIA-SRV-01",
+  "VmName": "KVP-P10-NDIS-QUAL-01",
+  "VmId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "Switches": [
+    {
+      "Adapter": "Network Adapter",
+      "Id": "34a71977-6075-4bac-a93c-4946d1e8905c",
+      "Name": "vSwitch-KVP-P10-NDIS-QUAL-01",
+      "Type": "Private"
+    },
+    {
+      "Adapter": "KVP-P10D-QUIC-A",
+      "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "Name": "vSwitch-KVP-P10-NDIS-TEST",
+      "Type": "Private"
+    }
+  ],
+  "Snapshots": [
+    {
+      "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+      "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+      "CreationTime": "2026-11-03T14:47:59.524371+01:00"
+    },
+    {
+      "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+      "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+      "CreationTime": "2026-11-03T15:22:53.677983+01:00"
+    }
+  ],
+  "Guest": {
+    "Computer": "KVP-P10-NDISQ1",
+    "Utc": "2026-11-04T22:54:51.6486880Z",
+    "DefaultRouteCount": 0,
+    "ForwardingCount": 0,
+    "PrivateAddresses": [
+      {
+        "IPAddress": "198.18.10.3",
+        "PrefixLength": 24,
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3"
+      },
+      {
+        "IPAddress": "198.19.10.1",
+        "PrefixLength": 24,
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2"
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1,
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1,
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1,
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "169.254.0.0/16",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 13,
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "169.254.250.112/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 13,
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "169.254.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 13,
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.18.10.3/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.19.10.0/24",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.19.10.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "198.19.10.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1,
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 13,
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 1,
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 7,
+        "InterfaceAlias": "Ethernet 3",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 12,
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceIndex": 13,
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256,
+        "Protocol": "Local",
+        "PolicyStore": ""
+      }
+    ],
+    "Miniports": [
+      {
+        "Name": "Ethernet 2",
+        "Status": "Disconnected",
+        "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+        "InterfaceGuid": "{A804CF2C-28B6-4705-BBCC-D71B583D6E57}",
+        "InterfaceIndex": 12,
+        "MacAddress": "C6-6D-DD-FE-5A-FB",
+        "PnPDeviceID": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}"
+      }
+    ],
+    "Drivers": [
+      {
+        "Name": "KermariaVpnLab",
+        "State": "Running",
+        "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+      }
+    ],
+    "DriverHashes": [
+      {
+        "Name": "KermariaVpnLab",
+        "Sha256": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E"
+      }
+    ],
+    "Service": [
+      {
+        "Name": "KermariaVpnLabAgent",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+      }
+    ],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "e9d37398-465e-4fee-8a88-757d8c228031",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "94e19db8-d0b4-48c0-b703-a1f5930c66e4",
+  "PSShowComputerName": true
+}

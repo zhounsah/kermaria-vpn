@@ -1,8 +1,12 @@
 #ifndef KVP_NDIS_QUEUE_LAB_H
 #define KVP_NDIS_QUEUE_LAB_H
 
-/* LAB_ONLY: unvalidated kernel prototype. Not wired to the miniport. */
+/* LAB_ONLY bounded copy queues. Preparatory trial producers are wired below
+ * closed data gates; Windows callback lifetime is not qualified. */
 #include "kvp_ndis.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_effect_trial_lab.h"
+#endif
 
 #define KVP_NDIS_FRAME_MIN 60u
 #define KVP_NDIS_ETHERNET_HEADER_SIZE 14u
@@ -15,6 +19,10 @@
 typedef struct _KVP_NDIS_SLOT {
     ULONG length;
     UCHAR bytes[KVP_NDIS_FRAME_MAX];
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_LINK_TUPLE_TRIAL_LAB trial_tuple;
+    ULONG64 trial_number;
+#endif
 } KVP_NDIS_SLOT;
 
 typedef struct _KVP_NDIS_QUEUE {
@@ -38,6 +46,8 @@ VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
 NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer);
 /* Atomically copy all NET_BUFFERs from one NBL (at most queue capacity).
  * Frames of 14..59 bytes are padded with zeros to 60; <14 and >1514 fail.
+ * The second traversal verifies length and reserved count again; a changed
+ * NB chain fails closed and cannot publish a partial batch.
  * Access-mode TX rejects 802.1Q/802.1ad tags in bytes and nonzero 802.1Q OOB,
  * and unsupported checksum, LSO and applicable IPsec/USO offload requests.
  * NEXT_NBL is not traversed. No NBL or NET_BUFFER survives the call.
@@ -48,6 +58,12 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
  * prevents subsequent commit. Commit still copies under the spinlock and its
  * duration is not qualified. Pause requires externally drained producers. */
 NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Call only with a current, independently pinned typed TX effect. Queued
+ * copies retain opaque identity bytes, never session/file or NBL references. */
+NDIS_STATUS KvpNdisQueuePushNblTrial(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+#endif
 /* Destination is trusted nonpaged kernel storage, never a user-mode pointer. */
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length);
@@ -59,6 +75,10 @@ typedef enum _KVP_QUEUE_POP_RESULT_LAB {
 } KVP_QUEUE_POP_RESULT_LAB;
 KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
     ULONG capacity, ULONG *length);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length, const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+#endif
 /* Purges queued copies and invalidates in-flight staging; does not drain
  * consumers which already popped a frame or protect object lifetime.
  * At epoch exhaustion closes permanently instead of wrapping. */

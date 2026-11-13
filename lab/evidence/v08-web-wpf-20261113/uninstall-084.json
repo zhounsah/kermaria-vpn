@@ -1,0 +1,26 @@
+{
+  "utc": "2026-11-13T05:55:49.2931530+00:00",
+  "source": "native_msi_uninstall_active_tunnel",
+  "msiExit": 0,
+  "before": {
+    "channel": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+    "profile": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+    "addresses": [
+      {
+        "IPAddress": "10.254.88.2"
+      }
+    ]
+  },
+  "after": {
+    "addresses": [],
+    "routes": [],
+    "trayRun": null,
+    "services": [],
+    "exePresent": false,
+    "channel": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+    "profile": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7"
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "cfdd13c8-3cc6-400e-976f-5cb0f3646587"
+}

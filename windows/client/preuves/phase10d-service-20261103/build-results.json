@@ -1,0 +1,72 @@
+{
+  "sdk": "10.0.403",
+  "commands": [
+    {
+      "name": "build-agent-debug-x64",
+      "arguments": [
+        "build",
+        "windows/client/Kermaria.Agent/Kermaria.Agent.csproj",
+        "-c",
+        "Debug",
+        "-p:PlatformTarget=x64",
+        "--nologo",
+        "-v",
+        "minimal"
+      ],
+      "exit_code": 0,
+      "started_utc": "2026-11-03T17:47:30.7378482+00:00",
+      "ended_utc": "2026-11-03T17:47:32.3659296+00:00"
+    },
+    {
+      "name": "build-agent-release-x64",
+      "arguments": [
+        "build",
+        "windows/client/Kermaria.Agent/Kermaria.Agent.csproj",
+        "-c",
+        "Release",
+        "-p:PlatformTarget=x64",
+        "--nologo",
+        "-v",
+        "minimal"
+      ],
+      "exit_code": 0,
+      "started_utc": "2026-11-03T17:47:32.3703626+00:00",
+      "ended_utc": "2026-11-03T17:47:33.8761742+00:00"
+    },
+    {
+      "name": "build-tests-debug-x64",
+      "arguments": [
+        "build",
+        "windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj",
+        "-c",
+        "Debug",
+        "-p:PlatformTarget=x64",
+        "--nologo",
+        "-v",
+        "minimal"
+      ],
+      "exit_code": 0,
+      "started_utc": "2026-11-03T17:47:33.8762057+00:00",
+      "ended_utc": "2026-11-03T17:47:35.8387856+00:00"
+    },
+    {
+      "name": "build-tests-release-x64",
+      "arguments": [
+        "build",
+        "windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj",
+        "-c",
+        "Release",
+        "-p:PlatformTarget=x64",
+        "--nologo",
+        "-v",
+        "minimal"
+      ],
+      "exit_code": 0,
+      "started_utc": "2026-11-03T17:47:35.8388060+00:00",
+      "ended_utc": "2026-11-03T17:47:37.8290209+00:00"
+    }
+  ],
+  "source_commit": "eb95d6fb881a864b8bd870e05eeafcbce6d24f07",
+  "mode": "LAB_ONLY",
+  "platform_target": "x64"
+}

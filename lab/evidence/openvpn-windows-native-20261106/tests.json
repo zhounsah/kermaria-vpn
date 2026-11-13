@@ -1,0 +1,12 @@
+{
+  "ObservedAtUtc": "2026-11-06T09:34:49.1920275Z",
+  "Computer": "RDC-07",
+  "RustTarget": "x86_64-pc-windows-gnu",
+  "RustTestCommand": "cargo test --manifest-path crates/kvp-openvpn/Cargo.toml --all-features --locked",
+  "RustPassed": 51,
+  "RustExitCode": 0,
+  "FmtExitCode": 0,
+  "ClippyExitCode": 0,
+  "RustFlags": "-C link-self-contained=yes",
+  "Scope": "Existing Windows OS controls and fake backends. DEV TLS/TUN/ICMP evidence is recorded separately in attempt-05-final-positive.json."
+}

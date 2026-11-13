@@ -1,0 +1,29 @@
+{
+  "Utc": "2026-11-04T14:33:29.1347317Z",
+  "OldPid": 5928,
+  "NewPid": 4768,
+  "ServerHash": "57DB08309A9B89C970C4CC0F9DC699CA29B34051EF4AD0D059D1B7F112A0911B",
+  "Sockets": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 4768
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 4768
+    }
+  ],
+  "Stdout": [
+    "LAB_ONLY READY 198.18.10.1:4433",
+    "LAB_ONLY LISTEN 198.18.20.1:4433"
+  ],
+  "Stderr": [
+    "{\"event\":\"client_crl_mode\",\"enforced\":true}"
+  ],
+  "TraceEnabled": "LAB_ONLY",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4c48d27c-2d29-4bff-a9d7-95617ac07490"
+}

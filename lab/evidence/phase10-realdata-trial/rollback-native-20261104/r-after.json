@@ -1,0 +1,45 @@
+{
+  "VMId": "06f935d6-4d99-4162-88a4-d347faa6e928",
+  "NICCount": 0,
+  "Guest": {
+    "Utc": "2026-11-04T08:40:31.0117923Z",
+    "Computer": "KVP-P10E-R",
+    "DisplayVersion": "25H2",
+    "Build": "26200",
+    "UBR": 8875,
+    "SecureBoot": true,
+    "Tpm": {
+      "TpmPresent": true,
+      "TpmReady": true
+    },
+    "BitLocker": {
+      "VolumeStatus": "FullyDecrypted",
+      "ProtectionStatus": "Off"
+    },
+    "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+    "WitnessTwo": false,
+    "Services": [
+      {
+        "Name": "EventLog",
+        "StatusName": "Running",
+        "StartTypeName": "Automatic"
+      },
+      {
+        "Name": "RpcSs",
+        "StatusName": "Running",
+        "StartTypeName": "Automatic"
+      },
+      {
+        "Name": "Winmgmt",
+        "StatusName": "Running",
+        "StartTypeName": "Automatic"
+      }
+    ],
+    "PSComputerName": "KVP-P10E-ROLLBACK-R-20261104",
+    "RunspaceId": "d96963f0-b3d3-4953-ae39-a0e0eead84fd",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "864e008f-a1c0-4b3e-84c8-5f8d7f028767",
+  "PSShowComputerName": true
+}

@@ -9,7 +9,12 @@ license.workspace = true
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 thiserror = "2"
-tokio = { version = "1", features = ["io-util", "time", "rt", "net"] }
+tokio = { version = "1", features = ["io-util", "time", "rt", "net", "sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+
+[target.'cfg(windows)'.dependencies]
+rustls-cng = { version = "=0.7.1", default-features = false, features = ["ring"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
 rcgen = "0.13"

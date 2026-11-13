@@ -1,4 +1,6 @@
 /target/
+/.wix/
+**/target/
 /.codex/
 **/bin/
 !crates/*/src/bin/

@@ -1,0 +1,21 @@
+{
+  "ObservedAtUtc": "2026-11-06T09:10:47.3632228Z",
+  "Computer": "RDC-07",
+  "HostTarget": "x86_64-pc-windows-gnu",
+  "RustVersion": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "Command": "cargo test --manifest-path crates/kvp-openvpn/Cargo.toml --all-features --locked",
+  "TestExitCode": 0,
+  "Passed": 51,
+  "Failed": 0,
+  "RustFlags": "-C link-self-contained=yes",
+  "Compiler": "Existing Kermaria LLVM-MinGW 20261020 UCRT x86_64",
+  "EarlierFailures": [
+    "gcc.exe absent from process PATH",
+    "libgcc/libgcc_eh unavailable without self-contained link"
+  ],
+  "FmtExitCode": 0,
+  "ClippyExitCode": 0,
+  "ClippyCommand": "cargo clippy --manifest-path crates/kvp-openvpn/Cargo.toml --all-targets --all-features --locked -- -D warnings",
+  "Scope": "Existing Windows OS controls and test doubles; no new tunnel or DEV VM Rust runtime evidence",
+  "LinuxOptInExecuted": false
+}

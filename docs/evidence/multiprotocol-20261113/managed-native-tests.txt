@@ -1,0 +1,1 @@
+PASS: 94 assertions client natif géré ; documents signés, identités, refus de droits divergents et gate. Aucune mutation OS.

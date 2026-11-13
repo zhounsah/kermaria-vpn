@@ -1,0 +1,2 @@
+# Conserver les espaces des sentinelles CMD dans les captures série brutes.
+*-serial.jsonl whitespace=-blank-at-eol

@@ -1,0 +1,8 @@
+{
+  "SourceCommit": "70b1710db041ce7cc23ac3cbcc5b97ef70d6fa1a",
+  "IntegrationCommit": "71295a1ba42aee2538aa30b1704cea279cd7f400",
+  "DriverTreeUnchanged": true,
+  "DriverWorktreeClean": true,
+  "DirtyPaths": [],
+  "Gate": "PROVENANCE_MATCH_ONLY"
+}

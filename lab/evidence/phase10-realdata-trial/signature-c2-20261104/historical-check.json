@@ -1,0 +1,25 @@
+{
+    "HistoricalFilesMatch":  true,
+    "InstallGate":  "NO_GO",
+    "Reason":  "Fichiers historiques non signés ; ce contrôle ne valide ni signature ni retour arrière",
+    "Files":  [
+                  {
+                      "Name":  "KermariaVpnLabDataTrial.inf",
+                      "Length":  1414,
+                      "SHA256":  "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+                      "Authenticode":  "UnknownError"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabDataTrial.sys",
+                      "Length":  73216,
+                      "SHA256":  "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+                      "Authenticode":  "NotSigned"
+                  },
+                  {
+                      "Name":  "kermariavpnlabdatatrial.cat",
+                      "Length":  1285,
+                      "SHA256":  "BF64E94E198770FDC9FC4377F516669EDD53B56BCE38084680C3455751BF9FD4",
+                      "Authenticode":  "NotSigned"
+                  }
+              ]
+}

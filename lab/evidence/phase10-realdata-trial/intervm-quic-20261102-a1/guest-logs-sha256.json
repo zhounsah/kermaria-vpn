@@ -1,0 +1,100 @@
+[
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-client-A.stdout.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-client-A.stderr.log",
+    "Bytes": 68,
+    "Sha256": "D93EBB5EED0358294C9EB729A9C751CD8B183C999044055C0C62D12488C183B4"
+  },
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-client-A-2.stdout.log",
+    "Bytes": 358,
+    "Sha256": "A4D2119334EDDC6F143CB0B16EF9B83F8E7AB09D7247EEEE6479DA57543BB8EF"
+  },
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-client-A-2.stderr.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-deny-mac.stdout.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Role": "A",
+    "Guest": "KVP-P10-NDIS-TEST-01",
+    "File": "a-deny-mac.stderr.log",
+    "Bytes": 88,
+    "Sha256": "6D4A5A693AA35D4E15200AC5A41C44105B2CBC4DD43A983B7F2B1A14AEF4E39D"
+  },
+  {
+    "Role": "B",
+    "Guest": "KVP-P10-CLIENT-B",
+    "File": "b-client-B.stdout.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Role": "B",
+    "Guest": "KVP-P10-CLIENT-B",
+    "File": "b-client-B.stderr.log",
+    "Bytes": 68,
+    "Sha256": "D93EBB5EED0358294C9EB729A9C751CD8B183C999044055C0C62D12488C183B4"
+  },
+  {
+    "Role": "B",
+    "Guest": "KVP-P10-CLIENT-B",
+    "File": "b-client-B-2.stdout.log",
+    "Bytes": 358,
+    "Sha256": "2895C4217137B59F09072A139D49595F75C4F42D5283FCAF0B9034F2947CF5F9"
+  },
+  {
+    "Role": "B",
+    "Guest": "KVP-P10-CLIENT-B",
+    "File": "b-client-B-2.stderr.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Role": "SERVER",
+    "Guest": "KVP-P10-SERVER",
+    "File": "server-server.stdout.log",
+    "Bytes": 65,
+    "Sha256": "8BD11360661ECC571DC552676DE5CE5D2D5501F187F69E191ECA860F0ABEB728"
+  },
+  {
+    "Role": "SERVER",
+    "Guest": "KVP-P10-SERVER",
+    "File": "server-server.stderr.log",
+    "Bytes": 977,
+    "Sha256": "7248B9D317792A9EC73044B308DE6DE9B6E5601808A3AEC76BA3ECE865DF7CBB"
+  },
+  {
+    "Role": "SERVER",
+    "Guest": "KVP-P10-SERVER",
+    "File": "server-crl.stdout.log",
+    "Bytes": 446,
+    "Sha256": "85832F603A6D47F030C9839B1A3792D4FE983D2A49B5D172233B2B5F334DE915"
+  },
+  {
+    "Role": "SERVER",
+    "Guest": "KVP-P10-SERVER",
+    "File": "server-crl.stderr.log",
+    "Bytes": 0,
+    "Sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  }
+]

@@ -1,0 +1,2 @@
+LAB_ONLY: worker perime refuse apres Pause/Restart; stage et claim liberes apres Seal/Discard
+EXIT_CODE=0

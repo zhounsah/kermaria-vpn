@@ -1,0 +1,5 @@
+PASS contrat runtime : phases HOLD/arrêt, corrélation, fraîcheur et refus Connected
+PASS contrat autorité moteur : fraîcheur, portée, sessions, champs, doublons et limites
+LAB_ONLY Web → API → moteur double : lecture authentifiée ; plan et connexion refusés, sécurité et audit vérifiés
+
+LAB_ONLY : tests HTTP authentification, rôle, organisation, idempotence persistante et audit réussis.

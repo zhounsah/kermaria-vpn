@@ -8,6 +8,14 @@ public static class DriverProtocolLab
     public const int HeaderSize = 56;
     public const int MinimumFrame = 60;
     public const int MaximumFrame = 1518;
+    // KVK1 wire ceiling remains 1518 for compatibility; the access miniport
+    // advertises a 1500-byte MTU, no VLAN tag and no FCS: 14 + 1500.
+    public const int MaximumAccessFrame = 1514;
+
+    public static bool IsUntaggedAccessFrame(ReadOnlySpan<byte> frame) =>
+        frame.Length >= MinimumFrame && frame.Length <= MaximumAccessFrame &&
+        !(frame[12] == 0x81 && frame[13] == 0x00) &&
+        !(frame[12] == 0x88 && frame[13] == 0xa8);
 
     public static byte[] TxPull(ReadOnlySpan<byte> instance, ReadOnlySpan<byte> organization, ulong generation) =>
         Encode(1, instance, organization, generation, ReadOnlySpan<byte>.Empty);

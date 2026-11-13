@@ -1,0 +1,126 @@
+{
+  "Side": "server",
+  "Diagnostics": [
+    {
+      "Token": "Initialization Sequence Completed",
+      "Count": 1
+    },
+    {
+      "Token": "Control Channel: TLSv1\\.3",
+      "Count": 1
+    },
+    {
+      "Token": "VERIFY OK",
+      "Count": 2
+    },
+    {
+      "Token": "VERIFY ERROR",
+      "Count": 0
+    },
+    {
+      "Token": "peer-fingerprint",
+      "Count": 0
+    },
+    {
+      "Token": "fingerprint",
+      "Count": 1
+    },
+    {
+      "Token": "Options error",
+      "Count": 0
+    },
+    {
+      "Token": "Unrecognized option",
+      "Count": 0
+    },
+    {
+      "Token": "TUN subnet mode",
+      "Count": 1
+    },
+    {
+      "Token": "TAP-WIN32 device",
+      "Count": 0
+    },
+    {
+      "Token": "DHCP",
+      "Count": 3
+    },
+    {
+      "Token": "TLS Error",
+      "Count": 0
+    },
+    {
+      "Token": "TLS key negotiation failed",
+      "Count": 0
+    },
+    {
+      "Token": "TLS handshake failed",
+      "Count": 0
+    },
+    {
+      "Token": "AUTH_FAILED",
+      "Count": 0
+    },
+    {
+      "Token": "SIGTERM",
+      "Count": 1
+    },
+    {
+      "Token": "SIGUSR1",
+      "Count": 0
+    },
+    {
+      "Token": "ping-exit",
+      "Count": 1
+    },
+    {
+      "Token": "Connection reset",
+      "Count": 0
+    },
+    {
+      "Token": "Access is denied",
+      "Count": 0
+    },
+    {
+      "Token": "ERROR:",
+      "Count": 0
+    },
+    {
+      "Token": "Exiting due to fatal error",
+      "Count": 0
+    },
+    {
+      "Token": "UDPv4 link local",
+      "Count": 1
+    },
+    {
+      "Token": "UDPv4 link remote",
+      "Count": 1
+    },
+    {
+      "Token": "--service",
+      "Count": 0
+    },
+    {
+      "Token": "cannot locate",
+      "Count": 0
+    },
+    {
+      "Token": "Cannot load",
+      "Count": 0
+    },
+    {
+      "Token": "unsupported",
+      "Count": 0
+    },
+    {
+      "Token": "Unrecognized",
+      "Count": 0
+    },
+    {
+      "Token": "service failed",
+      "Count": 0
+    }
+  ],
+  "OptionsMessages": []
+}

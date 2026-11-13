@@ -1,0 +1,57 @@
+{
+  "utc": "2026-11-13T00:59:53.0221772+00:00",
+  "source": "native_windows_after_reboot",
+  "boot": "2026-11-13T01:58:21.434745+01:00",
+  "state": "Idle",
+  "version": "0.8.3",
+  "profileHash": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "channelHash": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+  "services": [
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4056
+    },
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4844
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4064
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "StartMode": "Auto",
+      "ProcessId": 4916
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "ProcessId": 0
+    }
+  ],
+  "wpf": [],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 0, perdus = 3 (perte 100%),"
+  ],
+  "pingExit": 1,
+  "addresses": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "9b14229c-d0af-4745-9ff7-f0e680dac2e9"
+}

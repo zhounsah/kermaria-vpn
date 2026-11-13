@@ -1,0 +1,16 @@
+{
+  "mode": "LAB_ONLY_OUTER_CAPTURE_NOT_QUIC_DECRYPTION",
+  "file": "quic-functional.pcapng",
+  "sha256": "5fc4aa6e7b8e712f31d039bf73dd381c828aa33642d9483069c8ce6736666fb8",
+  "counts": {
+    "captured_packets": 295,
+    "captured_bytes": 181093,
+    "quic_udp_packets": 295,
+    "quic_fixed_bit_packets": 295
+  },
+  "endpoints": {
+    "198.18.10.2:55313 -> 198.18.10.1:4438": 123,
+    "198.18.10.1:4438 -> 198.18.10.2:55313": 172
+  },
+  "outer_scope_valid": true
+}

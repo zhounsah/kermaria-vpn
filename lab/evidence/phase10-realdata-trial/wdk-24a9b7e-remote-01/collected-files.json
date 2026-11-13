@@ -1,0 +1,65 @@
+[
+  {
+    "Name": "trial-authorized-remote.cmd",
+    "Length": 1486,
+    "SHA256": "59F821E272716EBFC5E5AB2728D2C90A80D32A0D65E0B736A41E8FE18556AB8B",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-authorized-remote.cmd"
+  },
+  {
+    "Name": "trial-setup.log",
+    "Length": 420,
+    "SHA256": "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-setup.log"
+  },
+  {
+    "Name": "trial-Debug.exitcode",
+    "Length": 5,
+    "SHA256": "B6626DDE5FEADBB3302A67528088E8F7CF8536DE683F152639D3727AC4B24B3A",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-Debug.exitcode"
+  },
+  {
+    "Name": "trial-Debug.log",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-Debug.log"
+  },
+  {
+    "Name": "trial-Debug.binlog",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-Debug.binlog"
+  },
+  {
+    "Name": "trial-Release.log",
+    "Length": 12309,
+    "SHA256": "2648F8CC70AB20C42E1CA543DF9694EBE055AFB0922E15B92BAA83DDDCA7D9F5",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-Release.log"
+  },
+  {
+    "Name": "trial-Release.binlog",
+    "Length": 325869,
+    "SHA256": "BD0DC58417508DC6250C31DF2F79EF1D6B1A271CD076866709EDA0A7427EEC2A",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\wdk-24a9b7e-remote-01\\trial-Release.binlog"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.sys",
+    "Length": 51200,
+    "SHA256": "7382AD43343D7747C3B14A4B3EB487158A59B8A924D073C36EFA6F66697506D7",
+    "Signature": "NotSigned",
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-datatrial-24a9b7e-remote-01\\artifacts\\KermariaVpnLabDataTrial.sys"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.pdb",
+    "Length": 815104,
+    "SHA256": "8720B9122EE1795B08042A65DE04CB24D270FD42CB04F0581429634378ADE926",
+    "Signature": null,
+    "LocalPath": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-datatrial-24a9b7e-remote-01\\artifacts\\KermariaVpnLabDataTrial.pdb"
+  }
+]

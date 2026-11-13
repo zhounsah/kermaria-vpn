@@ -1,0 +1,6 @@
+{
+  "StandardOutput": "ROLLBACK_C2_PASS",
+  "Note": "Code et sortie observes depuis la session PowerShell native ; details dans les JSON de cette campagne.",
+  "ExitCode": 0,
+  "ExecutedScript": "restore-c2.ps1"
+}

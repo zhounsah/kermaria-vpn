@@ -1,0 +1,182 @@
+{
+  "at": "2026-11-12T17:04:30.6233986+00:00",
+  "computer": "KVP-SPEED8-CLI",
+  "uuid": "AD8B4D49-9FC3-420A-885F-636D2980675C",
+  "services": [
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "PathName": "\"C:\\LAB_ONLY\\managed-enrollment-20261111\\Agent\\Kermaria.Agent.exe\" --service-tunnel",
+      "ProcessId": 7484
+    }
+  ],
+  "ips": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "198.18.90.2",
+      "PrefixLength": 30
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "198.18.10.2",
+      "PrefixLength": 24
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.90.3/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.90.2/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.90.0/30",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.2/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 11,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    }
+  ],
+  "dns": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "ServerAddresses": []
+    }
+  ],
+  "certificates": [
+    {
+      "Subject": "CN=KVP-NATIVE-LAB",
+      "NotAfter": "2026-11-11T14:23:58+01:00",
+      "HasPrivateKey": true
+    },
+    {
+      "Subject": "CN=KVP-SPEED8-CLI.lab.home.bzh",
+      "NotAfter": "2026-11-18T18:43:28+01:00",
+      "HasPrivateKey": true
+    },
+    {
+      "Subject": "CN=KVP-NATIVE-LAB",
+      "NotAfter": "2026-11-11T18:37:08+01:00",
+      "HasPrivateKey": true
+    }
+  ],
+  "files": [
+    {
+      "Name": "campaign-token",
+      "Length": 32
+    },
+    {
+      "Name": "invalid-grant.json",
+      "Length": 16
+    },
+    {
+      "Name": "native-grant-l2tp.json",
+      "Length": 735
+    },
+    {
+      "Name": "native-l2tp.lock",
+      "Length": 1
+    },
+    {
+      "Name": "native-ppp.key",
+      "Length": 358
+    },
+    {
+      "Name": "native-profiles.json",
+      "Length": 2449
+    },
+    {
+      "Name": "native-state-l2tp.json",
+      "Length": 179
+    },
+    {
+      "Name": "native-trust.json",
+      "Length": 256
+    },
+    {
+      "Name": "native-wg.key",
+      "Length": 262
+    },
+    {
+      "Name": "pbk.json",
+      "Length": 1201
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e609b85d-f621-4d35-a6f0-90b361c2c6ee"
+}

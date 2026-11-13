@@ -1,0 +1,32 @@
+{
+  "scope": "LAB_ONLY Windows DEV; records consistency, not independent OS attestation",
+  "results": [
+    {
+      "file": "native-positive-01.json",
+      "source": "385cff8dc6fb798fec0d0805fac946d67f313b22",
+      "binary_hashes": {
+        "kvp-openvpn-windows-tunnel-lab.exe": "DCE614743CDB80A0F072F40086EC917C132C62C92786119D7253C369552AB173",
+        "kvp-openvpn-tunnel-grant-lab.exe": "5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B"
+      },
+      "verified": true
+    },
+    {
+      "file": "native-positive-02.json",
+      "source": "0ce7e660f122d78e01ac41184413911f57d40bc4",
+      "binary_hashes": {
+        "kvp-openvpn-tunnel-grant-lab.exe": "5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B",
+        "kvp-openvpn-windows-tunnel-lab.exe": "DCE614743CDB80A0F072F40086EC917C132C62C92786119D7253C369552AB173"
+      },
+      "verified": true
+    },
+    {
+      "file": "native-expiry-01.json",
+      "source": "0ce7e660f122d78e01ac41184413911f57d40bc4",
+      "binary_hashes": {
+        "kvp-openvpn-tunnel-grant-lab.exe": "5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B",
+        "kvp-openvpn-windows-tunnel-lab.exe": "DCE614743CDB80A0F072F40086EC917C132C62C92786119D7253C369552AB173"
+      },
+      "verified": true
+    }
+  ]
+}

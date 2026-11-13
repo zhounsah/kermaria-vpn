@@ -1,0 +1,1220 @@
+[
+  {
+    "utc": "2026-11-12T18:00:29.6700638+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 59,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 4964,
+        "CPU": 0.6875,
+        "WorkingSet64": 10743808
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 23.953125,
+        "WorkingSet64": 118902784
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:39.1947141+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 43,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 4964,
+        "CPU": 1.109375,
+        "WorkingSet64": 10743808
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 27.765625,
+        "WorkingSet64": 122388480
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:41.4836103+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 37,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 4964,
+        "CPU": 1.5625,
+        "WorkingSet64": 10743808
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 31.453125,
+        "WorkingSet64": 123281408
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:43.7633226+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 4,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 34.578125,
+        "WorkingSet64": 122507264
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:46.0523820+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 7,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3660,
+        "CPU": 0.09375,
+        "WorkingSet64": 10641408
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 34.6875,
+        "WorkingSet64": 122564608
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:48.3318565+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 3,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3660,
+        "CPU": 0.203125,
+        "WorkingSet64": 10641408
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 34.9375,
+        "WorkingSet64": 122728448
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:50.6093959+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 6,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3660,
+        "CPU": 0.328125,
+        "WorkingSet64": 10641408
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 35.296875,
+        "WorkingSet64": 123920384
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:52.8911307+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 3,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3660,
+        "CPU": 0.4375,
+        "WorkingSet64": 10641408
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 35.671875,
+        "WorkingSet64": 122122240
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:55.1827478+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 8,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5896,
+        "CPU": 0.078125,
+        "WorkingSet64": 10600448
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 35.71875,
+        "WorkingSet64": 122617856
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:57.4746399+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 5,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5896,
+        "CPU": 0.203125,
+        "WorkingSet64": 10625024
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 36.296875,
+        "WorkingSet64": 122642432
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:00:59.7712591+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 9,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5896,
+        "CPU": 0.296875,
+        "WorkingSet64": 10625024
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 36.75,
+        "WorkingSet64": 122642432
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:02.0508655+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5896,
+        "CPU": 0.46875,
+        "WorkingSet64": 10625024
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 37.515625,
+        "WorkingSet64": 122753024
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:04.3331021+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 7,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 37.96875,
+        "WorkingSet64": 123457536
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:06.6143431+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 31,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3832,
+        "CPU": 0.265625,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 39.46875,
+        "WorkingSet64": 123740160
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:08.9111428+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 27,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3832,
+        "CPU": 0.453125,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 41.9375,
+        "WorkingSet64": 122503168
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:11.1958269+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 32,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3832,
+        "CPU": 0.65625,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 44.765625,
+        "WorkingSet64": 122564608
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:13.4786017+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 25,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3832,
+        "CPU": 0.84375,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 47.359375,
+        "WorkingSet64": 122634240
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:15.7639825+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 19,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5156,
+        "CPU": 0.03125,
+        "WorkingSet64": 10711040
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 48.34375,
+        "WorkingSet64": 124796928
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:18.0460456+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 41,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5156,
+        "CPU": 0.53125,
+        "WorkingSet64": 10735616
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 51.8125,
+        "WorkingSet64": 123146240
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:20.3248113+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 40,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5156,
+        "CPU": 0.9375,
+        "WorkingSet64": 10735616
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 55.359375,
+        "WorkingSet64": 123158528
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:22.6558565+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 43,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5156,
+        "CPU": 1.359375,
+        "WorkingSet64": 10735616
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 58.578125,
+        "WorkingSet64": 124645376
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:24.9422423+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 8,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 61.921875,
+        "WorkingSet64": 124788736
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:27.2319610+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 1304,
+        "CPU": 0.109375,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 62.078125,
+        "WorkingSet64": 125104128
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:29.5117444+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 1304,
+        "CPU": 0.25,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 62.34375,
+        "WorkingSet64": 124432384
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:31.8055714+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 3,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 1304,
+        "CPU": 0.34375,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 62.765625,
+        "WorkingSet64": 125042688
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:34.0872064+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 1304,
+        "CPU": 0.5,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 63.203125,
+        "WorkingSet64": 125042688
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:36.3660192+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 21,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 7144,
+        "CPU": 0.046875,
+        "WorkingSet64": 10596352
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 63.28125,
+        "WorkingSet64": 125063168
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:38.6505166+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 7144,
+        "CPU": 0.1875,
+        "WorkingSet64": 10620928
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 64.03125,
+        "WorkingSet64": 125067264
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:40.9418632+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 7144,
+        "CPU": 0.375,
+        "WorkingSet64": 10620928
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 64.71875,
+        "WorkingSet64": 123912192
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:43.2401986+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 7144,
+        "CPU": 0.4375,
+        "WorkingSet64": 10620928
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 65.296875,
+        "WorkingSet64": 123875328
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:45.5210370+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 4,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 65.78125,
+        "WorkingSet64": 124891136
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:47.8076628+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 34,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5216,
+        "CPU": 0.234375,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 67.484375,
+        "WorkingSet64": 124850176
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:50.1168113+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 31,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5216,
+        "CPU": 0.453125,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 70.578125,
+        "WorkingSet64": 124899328
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:52.4037174+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 24,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5216,
+        "CPU": 0.65625,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 73.390625,
+        "WorkingSet64": 123904000
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:54.6898202+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 36,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5216,
+        "CPU": 1.015625,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 76.421875,
+        "WorkingSet64": 123887616
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:56.9700393+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 26,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 2692,
+        "CPU": 0.0625,
+        "WorkingSet64": 10727424
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 77.65625,
+        "WorkingSet64": 124444672
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:01:59.2545731+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 35,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 2692,
+        "CPU": 0.5,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 81.09375,
+        "WorkingSet64": 124555264
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:01.5481970+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 43,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 2692,
+        "CPU": 0.96875,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 84.421875,
+        "WorkingSet64": 124571648
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:03.8326222+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 45,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 2692,
+        "CPU": 1.375,
+        "WorkingSet64": 10752000
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 87.84375,
+        "WorkingSet64": 126201856
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:06.1145605+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 5,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 90.8125,
+        "WorkingSet64": 126189568
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:08.4134767+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3816,
+        "CPU": 0.125,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 91.046875,
+        "WorkingSet64": 126177280
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:10.6936282+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 15,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3816,
+        "CPU": 0.1875,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 91.359375,
+        "WorkingSet64": 124174336
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:12.9788104+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3816,
+        "CPU": 0.25,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 91.53125,
+        "WorkingSet64": 124174336
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:15.2792902+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 3816,
+        "CPU": 0.359375,
+        "WorkingSet64": 10633216
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 91.6875,
+        "WorkingSet64": 124129280
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:17.5646125+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 11,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 6020,
+        "CPU": 0.015625,
+        "WorkingSet64": 10604544
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 91.953125,
+        "WorkingSet64": 124903424
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:19.8550966+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 6020,
+        "CPU": 0.203125,
+        "WorkingSet64": 10629120
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 92.625,
+        "WorkingSet64": 124903424
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:22.1576329+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 32,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 6020,
+        "CPU": 0.3125,
+        "WorkingSet64": 10629120
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 93.328125,
+        "WorkingSet64": 123637760
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:24.4547201+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 6,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 6020,
+        "CPU": 0.40625,
+        "WorkingSet64": 10629120
+      },
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 93.828125,
+        "WorkingSet64": 124063744
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:26.7360773+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 6,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.484375,
+        "WorkingSet64": 124063744
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:29.0287562+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 8,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.484375,
+        "WorkingSet64": 124063744
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:31.3252288+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.53125,
+        "WorkingSet64": 124186624
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:33.6111384+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.71875,
+        "WorkingSet64": 130117632
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:35.8999676+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 8,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.75,
+        "WorkingSet64": 130117632
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:38.1885523+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 3,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.796875,
+        "WorkingSet64": 124387328
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:40.4799052+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.8125,
+        "WorkingSet64": 124477440
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:42.7819828+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.8125,
+        "WorkingSet64": 124481536
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:45.0678232+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 4,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.859375,
+        "WorkingSet64": 124428288
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:47.3644159+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.859375,
+        "WorkingSet64": 124465152
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:49.6557401+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.921875,
+        "WorkingSet64": 125038592
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  },
+  {
+    "utc": "2026-11-12T18:02:51.9473652+00:00",
+    "logicalProcessors": 8,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "Kermaria.Agent",
+        "Id": 4340,
+        "CPU": 94.953125,
+        "WorkingSet64": 125042688
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721f6efc-74e6-402f-af82-04afb359c52a"
+  }
+]

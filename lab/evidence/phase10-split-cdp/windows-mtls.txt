@@ -1,0 +1,3 @@
+PASS TLS mTLS et admission KVP3 A certificat attendu, révocation Online, handshake_ms=102
+PASS TLS mTLS et admission KVP3 B certificat attendu, révocation Online, handshake_ms=33
+PASS deux certificats distincts présentés sur les écouteurs attendus, CRL locales consultées

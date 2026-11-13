@@ -1,0 +1,1 @@
+PASS: répertoire existant vide 401, fichier ajouté après démarrage 200 et octets identiques, API anonyme 401 (fixture locale).

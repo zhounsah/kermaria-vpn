@@ -1,0 +1,158 @@
+{
+  "pid": 7428,
+  "events": [
+    {
+      "timestamp": "2026-11-12T17:22:17.6413769+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_established attempt=14 failures=0 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:22:17.552352+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=14 failures=12 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:21:32.1419666+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=13 failures=12 reason=websocket_error delay_ms=45397"
+    },
+    {
+      "timestamp": "2026-11-12T17:21:32.0978924+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=13 failures=11 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:20:53.1575375+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=12 failures=11 reason=websocket_error delay_ms=38927"
+    },
+    {
+      "timestamp": "2026-11-12T17:20:53.1242925+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=12 failures=10 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:20:00.3292709+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=11 failures=10 reason=websocket_error delay_ms=52788"
+    },
+    {
+      "timestamp": "2026-11-12T17:20:00.2922088+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=11 failures=9 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:19:03.8730842+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=10 failures=9 reason=websocket_error delay_ms=56402"
+    },
+    {
+      "timestamp": "2026-11-12T17:19:03.8214985+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=10 failures=8 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:18:04.0209481+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=9 failures=8 reason=websocket_error delay_ms=59789"
+    },
+    {
+      "timestamp": "2026-11-12T17:18:03.9798071+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=9 failures=7 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:17:31.3367154+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=8 failures=7 reason=websocket_error delay_ms=32636"
+    },
+    {
+      "timestamp": "2026-11-12T17:17:31.292422+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=8 failures=6 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:17:05.2805742+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=7 failures=6 reason=websocket_error delay_ms=25996"
+    },
+    {
+      "timestamp": "2026-11-12T17:17:05.223508+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=7 failures=5 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:53.7134094+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=6 failures=5 reason=websocket_error delay_ms=11503"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:53.6820197+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=6 failures=4 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:49.2424754+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=5 failures=4 reason=websocket_error delay_ms=4428"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:49.2059327+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=5 failures=3 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:46.2899694+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=4 failures=3 reason=websocket_error delay_ms=2912"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:30.8735375+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=4 failures=2 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:29.4901794+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=3 failures=2 reason=timeout delay_ms=1371"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:09.4806989+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=3 failures=1 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:16:08.6946879+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_disconnected attempt=2 failures=1 reason=websocket_error delay_ms=781"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b11a8011-eb7f-429c-ac67-34f08962a6be"
+}

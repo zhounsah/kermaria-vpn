@@ -1,0 +1,1 @@
+PASS: SAN client exact et refus SAN/pin/chaîne, KVP3 Agent, signatures fixtures et cadrage; aucune connexion ni pilote

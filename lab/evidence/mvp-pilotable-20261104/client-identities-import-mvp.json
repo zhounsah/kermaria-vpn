@@ -1,0 +1,34 @@
+[
+  {
+    "Utc": "2026-11-04T16:19:51.4639337Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "CAThumbprint": "BE4D4A983FE2CDEA723C4C50748FD33037FC1658",
+    "CA_SHA256": "3E1E34B175B59A101381618DC008C9EB39404A38F18CE64594DF0A33D9688A70",
+    "ClientThumbprint": "67D33147AB5D7643AED587AA71210D1A0202DB21",
+    "Client_SHA256": "183C26E5607B83E71C76D1A11075B3D3C3565E93F60784A55D441F909593C00E",
+    "ClientHasPrivateKey": true,
+    "ClientNotAfter": "2026-11-04T20:14:01.0000000Z",
+    "RootImportCount": 1,
+    "PfxImportCount": 1,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "23fceb9e-5adc-4d81-89a8-274f45819f5b"
+  },
+  {
+    "Utc": "2026-11-04T16:19:57.4201822Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "CAThumbprint": "BE4D4A983FE2CDEA723C4C50748FD33037FC1658",
+    "CA_SHA256": "3E1E34B175B59A101381618DC008C9EB39404A38F18CE64594DF0A33D9688A70",
+    "ClientThumbprint": "64278BF90B0DA93FC0A45391E7B3E78CCE7F8BBB",
+    "Client_SHA256": "1BFB7CC9272724AC50E3D76AD72DE947D62245D59F8F0E73DF66FB1496286619",
+    "ClientHasPrivateKey": true,
+    "ClientNotAfter": "2026-11-04T20:14:01.0000000Z",
+    "RootImportCount": 1,
+    "PfxImportCount": 1,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "5f33dad2-c6a5-4170-9ad3-e47a218908f1"
+  }
+]

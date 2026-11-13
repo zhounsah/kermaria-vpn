@@ -1,0 +1,50 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kermaria VPN" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="765DFBBE-AB8C-4849-BB07-126909B0BE96" Scope="perMachine" Language="1036">
+    <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente est déjà installée." />
+    <CustomAction Id="ConfigureKermariaRecovery" FileRef="HostExe" ExeCommand="--configure-recovery" Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence><Custom Action="ConfigureKermariaRecovery" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" /></InstallExecuteSequence>
+    <MediaTemplate EmbedCab="yes" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />
+    <UIRef Id="KermariaActiveUI" />
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria VPN"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="HOSTDIR" Name="host" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN" /></StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN"><ComponentGroupRef Id="Payload" /><ComponentRef Id="HostServices" /><ComponentRef Id="TunnelService" /><ComponentRef Id="UpdaterService" /><ComponentRef Id="Shortcut" /><ComponentRef Id="TrayLogon" /></Feature>
+    <Component Id="HostServices" Directory="HOSTDIR" Guid="5DB59C3B-8EB2-4E71-8F43-4B3DBA9496C1">
+      <File Id="HostExe" Source="$(var.PayloadDir)\host\Kermaria.ServiceHost.exe" KeyPath="yes" />
+      <ServiceInstall Id="InstallSupervisor" Name="KermariaVpnService" DisplayName="Kermaria VPN — superviseur" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role supervisor">
+        <ServiceDependency Id="KermariaVpnPolicy" />
+        <ServiceDependency Id="KermariaVpnTrayManager" />
+      </ServiceInstall>
+      <ServiceControl Id="RemoveSupervisor" Name="KermariaVpnService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceInstall Id="InstallPolicy" Name="KermariaVpnPolicy" DisplayName="Kermaria VPN — politique" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role policy">
+      </ServiceInstall>
+      <ServiceControl Id="RemovePolicy" Name="KermariaVpnPolicy" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceInstall Id="InstallTrayManager" Name="KermariaVpnTrayManager" DisplayName="Kermaria VPN — gestion de notification" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role tray">
+      </ServiceInstall>
+      <ServiceControl Id="RemoveTrayManager" Name="KermariaVpnTrayManager" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+    <Component Id="TunnelService" Directory="SERVICEDIR" Guid="960B541F-208A-4D19-94EE-CFE38A38AA6F">
+      <File Id="ServiceExe" Source="$(var.PayloadDir)\service\Kermaria.Agent.exe" KeyPath="yes" />
+      <ServiceInstall Id="InstallTunnel" Name="KermariaVpnTunnel" DisplayName="Kermaria VPN — tunnel" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-tunnel">
+        <ServiceDependency Id="KermariaVpnPolicy" />
+      </ServiceInstall>
+      <ServiceControl Id="RemoveTunnel" Name="KermariaVpnTunnel" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+    <Component Id="UpdaterService" Directory="UPDATERDIR" Guid="D0C84544-85F3-414A-8D86-56FCB73AA033">
+      <File Id="UpdateExe" Source="$(var.PayloadDir)\updater\Kermaria.Update.Service.exe" KeyPath="yes" />
+      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnUpdater" DisplayName="Kermaria VPN — mises à jour" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--service-updater">
+      </ServiceInstall>
+      <ServiceControl Id="RemoveUpdater" Name="KermariaVpnUpdater" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+    <Component Id="TrayLogon" Directory="INSTALLFOLDER" Guid="CA778BEF-29EC-4717-8778-D4C4B41C4D01">
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Kermaria VPN" Type="string" Value="&quot;[INSTALLFOLDER]Kermaria.L3Active.Client.exe&quot; --tray" KeyPath="yes" />
+    </Component>
+    <Component Id="Shortcut" Directory="PROGRAMMENUFOLDER" Guid="E4106E9F-A98D-4D00-B1F6-DBAE2917D65C">
+      <Shortcut Id="ClientShortcut" Name="Kermaria VPN" Target="[INSTALLFOLDER]Kermaria.L3Active.Client.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveProgramMenu" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClient" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

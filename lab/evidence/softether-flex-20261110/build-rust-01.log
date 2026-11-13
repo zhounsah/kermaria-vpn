@@ -1,0 +1,88 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling thiserror v2.0.21
+   Compiling itoa v1.0.18
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.191
+   Compiling rustls v0.23.46
+   Compiling getrandom v0.4.3
+   Compiling subtle v2.6.1
+   Compiling futures-core v0.3.34
+   Compiling cc v1.10.0
+   Compiling windows-sys v0.61.2
+   Compiling quinn-udp v0.5.16
+   Compiling serde v1.0.229
+   Compiling quinn v0.11.12
+   Compiling zmij v1.0.23
+   Compiling tracing v0.1.44
+   Compiling httparse v1.10.1
+   Compiling tower-service v0.3.3
+   Compiling serde_json v1.0.154
+   Compiling memchr v2.8.3
+   Compiling httpdate v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling percent-encoding v2.3.2
+   Compiling smallvec v1.16.4
+   Compiling futures-task v0.3.34
+   Compiling sync_wrapper v1.0.2
+   Compiling http v1.5.0
+   Compiling tower-layer v0.3.3
+   Compiling form_urlencoded v1.2.2
+   Compiling ryu v1.0.23
+   Compiling futures-util v0.3.34
+   Compiling mime v0.3.17
+   Compiling matchit v0.8.4
+   Compiling base64 v0.22.1
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-switch)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-router)
+   Compiling http-body v1.1.0
+   Compiling rand v0.10.3
+   Compiling http-body-util v0.1.5
+   Compiling ring v0.17.14
+   Compiling axum-core v0.5.6
+   Compiling syn v3.0.9
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling serde_path_to_error v0.1.20
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling tokio v1.54.1
+   Compiling rustls-webpki v0.103.16
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-policy)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-core)
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling quinn-proto v0.11.19
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-transport-quic)
+   Compiling kvp-tap-linux v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-tap-linux)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-server)
+warning: fields `transport` and `listener_id` are never read
+  --> crates\kvp-server\src\lib.rs:70:5
+   |
+63 | struct ActiveSession {
+   |        ------------- fields in this struct
+...
+70 |     transport: &'static str,
+   |     ^^^^^^^^^
+71 |     listener_id: String,
+   |     ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `listeners` is never read
+  --> crates\kvp-server\src\lib.rs:93:16
+   |
+80 | pub(crate) struct State {
+   |                   ----- field in this struct
+...
+93 |     pub(crate) listeners: Option<listeners::ListenerController>,
+   |                ^^^^^^^^^
+
+warning: `kvp-server` (lib) generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.45s

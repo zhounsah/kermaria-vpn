@@ -1,0 +1,20 @@
+{
+  "ip": "10.254.88.1",
+  "prefix": 32,
+  "adapter": {
+    "Name": "Kermaria VPN ff65006d4a274deaa21e787a96de5282",
+    "InterfaceDescription": "Kermaria VPN Tunnel",
+    "InterfaceGuid": "{FF65006D-4A27-4DEA-A21E-787A96DE5282}"
+  },
+  "mtu": 1420,
+  "defaultRoutes": [],
+  "processes": [
+    {
+      "Id": 5696,
+      "CPU": 1.203125
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "f3d8f461-6bd1-4c73-bdc4-02c2bb9fb5f1"
+}

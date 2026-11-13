@@ -1,0 +1,12 @@
+{
+  "Target": "KVP-P10-WPF-NATIVE-20261105",
+  "Action": "Import-Module CommunityInventory.psm1",
+  "Result": "Refused",
+  "Control": "Windows PowerShell execution policy",
+  "Diagnostic": "Script execution is disabled on this system",
+  "PolicyChanged": false,
+  "RetriedOnThisTarget": false,
+  "CollectorQualifiedOnThisTarget": false,
+  "RecordedAtUtc": "2026-11-06T09:08:30.3050904Z",
+  "EffectiveExecutionPolicy": "Restricted"
+}

@@ -1,0 +1,58 @@
+{
+  "baseCommit": "4d555087d745cc38c99236491ba1793d7faad464",
+  "scope": "LOCAL_TESTS_ONLY_NO_NATIVE_TUNNEL",
+  "files": [
+    {
+      "path": "shared/Kermaria.ServiceProtocol/VpnProtocols.cs",
+      "sha256": "DAFFEEF0FFA22549C32B9E3320D42337AF5C9A7BED4D6CC6B589C9932B49CD30"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveProtocolSelection.cs",
+      "sha256": "E9728141D4D3C58E7541832B4670EAB4975EDEB114247E8B9EF97EEA66A48CA8"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveControlPipe.cs",
+      "sha256": "D5DD9A4C42470B4D2A23D8E23586ED6BDC7CAD3B2A1AB0C81423A34EF3B7B72B"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveSession.cs",
+      "sha256": "DDCD5075BCAA9C86EBF3973DABD5EE79F72EF0B976D4F1FF736B8D57CBE23D65"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/InstalledPolicy.cs",
+      "sha256": "60CBBC449CCF7F5C18A0FEAD5F792100288A2BD08C51F4142193A98E130538A0"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ClientInformation.cs",
+      "sha256": "D41C5FC16A425A4E23A401400344E27164F1A6416366C40C3CC478180068A7BD"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/Program.cs",
+      "sha256": "1C08E39B0E31153E6E51DB09A9A7151F87E2EB85CF5C6D8AA893BF80FE1BBE31"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/ProtocolSelectionTests.cs",
+      "sha256": "EF1480BE380D6EE2CEDFC82C72E757F26041FAE6E64A7EEA99B8763480649263"
+    },
+    {
+      "path": "windows/client/Kermaria.L3Active.Client/ActiveProtocol.cs",
+      "sha256": "AD5298DA4D020C7BA3CC2A7CD2A2D077D99439BDBDD500829F741B29B56D8010"
+    },
+    {
+      "path": "windows/client/Kermaria.L3Active.Client/Program.cs",
+      "sha256": "CECFAD8A42F7B7C3EB8F30EDA098AC650691665743FE0699CAC1B180495DFCB8"
+    },
+    {
+      "path": "windows/client/Kermaria.L3Active.Client.Tests/Program.cs",
+      "sha256": "C29A9980F6FEA7067B48FD3FA5FBAD5942154A410D02E549B3429D88C782A017"
+    },
+    {
+      "path": "windows/client/Kermaria.Client/ViewModels/MainViewModel.cs",
+      "sha256": "114D82C6FF5C0D3E13D3DEFC1588BF7546646A551FE29DA6DB712D248913A76B"
+    },
+    {
+      "path": "windows/client/Kermaria.Client.Tests/ProviderCatalogTests.cs",
+      "sha256": "8A27965F5CCF0A782D4CDF5E5C41B96D6CBA025934DF8D6BAE6542E4E86CFF3A"
+    }
+  ]
+}

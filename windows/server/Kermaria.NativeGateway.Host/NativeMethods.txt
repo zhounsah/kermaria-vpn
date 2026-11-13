@@ -1,0 +1,8 @@
+GetIpInterfaceEntry
+SetIpInterfaceEntry
+InitializeIpInterfaceEntry
+GetIfEntry2
+ConvertInterfaceLuidToGuid
+MIB_IPINTERFACE_ROW
+MIB_IF_ROW2
+ADDRESS_FAMILY

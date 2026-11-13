@@ -48,6 +48,10 @@ NDIS_STATUS KvpRxDetachedDiscard(KVP_RX_DETACHED_QUEUE *queue,
  * Take reserves an effect; it may finish after Stop, before any next Open. */
 NDIS_STATUS KvpRxDetachedTake(KVP_RX_DETACHED_QUEUE *queue, UCHAR *destination,
     ULONG capacity, ULONG *length, KVP_RX_DETACHED_TICKET *ticket);
+/* Exact committed stage, used by a typed worker; no other slot may be taken. */
+NDIS_STATUS KvpRxDetachedTakeExpected(KVP_RX_DETACHED_QUEUE *queue,
+    const KVP_RX_DETACHED_TICKET *expected, UCHAR *destination,
+    ULONG capacity, ULONG *length, KVP_RX_DETACHED_TICKET *ticket);
 NDIS_STATUS KvpRxDetachedRelease(KVP_RX_DETACHED_QUEUE *queue,
     const KVP_RX_DETACHED_TICKET *ticket);
 #endif

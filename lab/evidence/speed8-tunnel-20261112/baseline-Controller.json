@@ -1,0 +1,108 @@
+{
+  "at": "2026-11-12T17:04:35.0197964+00:00",
+  "computer": "KVP-MCTRL-LAB",
+  "uuid": "28A326A2-2BB1-4480-899E-71825C2B9405",
+  "services": [
+    {
+      "Name": "KermariaVpnControlApiLab",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\KermariaVPN\\ControlApiLab\\Kermaria.ControlApi.exe\" --service-lab",
+      "ProcessId": 7320
+    }
+  ],
+  "ips": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "198.18.10.1",
+      "PrefixLength": 24
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1,
+      "RouteMetric": 256
+    }
+  ],
+  "dns": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "ServerAddresses": []
+    }
+  ],
+  "certificates": [
+    {
+      "Subject": "CN=KVP-MCTRL-LAB.lab.home.bzh",
+      "NotAfter": "2026-11-18T18:43:41+01:00",
+      "HasPrivateKey": true
+    }
+  ],
+  "files": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "9fc866c4-a300-49a9-a6a5-99b91412f3f4"
+}

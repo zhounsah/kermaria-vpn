@@ -1,0 +1,13 @@
+# Qualification visuelle de la taille initiale WPF — RC2
+
+Le 7 novembre 2026, la vérification a concerné exclusivement la clone `KVP-RC2-MSI-QUAL-CLONE-20261107`, UUID `a7dc1752-04e2-4854-9e35-e293e7ba4345`, sur `KERMARIA-SRV-01.home.bzh`. Les contrôles avant et après l'essai ont trouvé deux cartes Hyper-V déconnectées. Le produit enregistré avait le ProductCode `{0C5A9B8E-13FD-4218-A250-158B6ABBBFA8}` et la version `0.1.2`.
+
+L'exécutable WPF installé avait le SHA-256 `9c0649f988097f0a712fb4f1043f28b9f10b0f0b7eb6ed118743eca8ae8a39f7`. Il correspond à l'entrée WPF du manifeste de livraison source `e8690f508d4c8d79022edf8cd4372dcd32dd362c`. Le SHA-256 de l'artefact MSI local a été vérifié : `d51a26a76bd99195a4b13d762278e0f371f7767f9c39e53c177974d08561523b`. La validation Authenticode sur la clone est une preuve antérieure rapportée dans `docs/RC2_REPRISE_20261107.md` de la branche d'intégration ; elle n'a pas été répétée ici.
+
+Le client a été ouvert depuis le raccourci MSI du menu Démarrer, dans la session console `1`, **sans maximisation**. La fenêtre initiale apparaît entière dans la surface de 1024 pixels de large : ses bords, sa barre de titre et ses commandes de droite sont visibles ; le contenu inférieur utilise la barre de défilement verticale. La mesure sur la capture de la fenêtre VMConnect donne approximativement les bornes `x=8..1016`, `y=80..791`, soit une image recadrée de `1009 × 712` pixels. Ce sont des coordonnées de capture, pas une mesure native `GetWindowRect` ou une preuve de dimensions indépendantes du facteur d'échelle.
+
+La [capture de la fenêtre initiale](evidence/WPF_RC2_TAILLE_INITIALE_e8690f5.png) exclut le bureau et la barre des tâches ; le bandeau de l'utilisateur a été masqué. SHA-256 : `630d1d7e5a341a4dc548841ed1c14ae9038ff8cb212d5e3cdbdecf1c4863bdc5`. L'écran affiche « Service indisponible » et les champs de session, profil et statistiques « Non disponible ». Aucun clic sur `Connecter` ou `Déconnecter` n'a été effectué.
+
+Le processus installé PID `1764`, lancé à 04:43:33 heure de Paris dans la session `1`, répondait encore au contrôle de 04:44:36. La fenêtre a ensuite été fermée par sa commande de fermeture puis par la confirmation « Oui » pour quitter. À 04:45:26, aucun processus `Kermaria.Client` ne subsistait ; `KermariaVpnLabAgent` et `KermariaVpnUpdate` étaient tous deux arrêtés. La fenêtre OneDrive préexistante n'a pas été manipulée et le pilote n'a pas été modifié.
+
+Cette validation porte sur l'ouverture et la taille initiale de l'interface installée en état de service indisponible. Elle ne prouve ni connexion VPN, ni fonctionnement des services, ni trafic, ni mise à jour automatique.

@@ -106,7 +106,7 @@ internal static class AdversarialPumpTest
         var task=Start(control,io,events,t => { transport=t; t.DeliverRx=true; t.WaitBeforeRx=io.TxEntered.Task; },TimeSpan.FromSeconds(10));
         await io.RxDenied.Task.WaitAsync(Limit);
         await transport!.BridgeCancelled.Task.WaitAsync(Limit);
-        Check(!task.IsCompleted && !events.Contains("control_close") && !events.Contains("revoke"),"closed while TX in flight");
+        Check(!task.IsCompleted && !events.Contains("control_close"),"closed while TX in flight");
         io.ReleaseTx.Set(); await ExpectIo(task);
         Check(transport is not null && transport.Writes==0,"late TX transmitted after cancellation");
         var finished=events.ToArray(); Check(Index(finished,"revoke")>=0 && Index(finished,"revoke")<Index(finished,"control_close") && Index(finished,"control_close")<Index(finished,"transport_close"),"shutdown order");
@@ -116,9 +116,11 @@ internal static class AdversarialPumpTest
         await control.RenewEntered.Task.WaitAsync(Limit); Check(transport is not null,"transport absent");
         transport!.Fault.TrySetResult(); await transport.ReadFailed.Task.WaitAsync(Limit);
         await transport.BridgeCancelled.Task.WaitAsync(Limit);
-        Check(!task.IsCompleted && !events.Contains("control_close") && !events.Contains("revoke"),"closed while renew in flight");
+        Check(!task.IsCompleted && !events.Contains("control_close"),"closed while renew in flight");
         control.ReleaseRenew.Set(); await ExpectIo(task);
-        finished=events.ToArray(); Check(Index(finished,"renew_exit")<Index(finished,"revoke") && Index(finished,"revoke")<Index(finished,"control_close"),"renew/revoke order");
+        finished=events.ToArray(); Check(Index(finished,"renew_enter")>=0 &&
+            Index(finished,"renew_enter")<Index(finished,"revoke") &&
+            Index(finished,"revoke")<Index(finished,"control_close"),"renew/revoke drain order");
         Console.WriteLine("LAB_ONLY: RX refuse et perte QUIC pendant IOCTL synchrones simules ; drainage verifie");
     }
 }

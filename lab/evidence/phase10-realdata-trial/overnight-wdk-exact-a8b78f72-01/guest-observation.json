@@ -1,0 +1,23 @@
+{
+    "Time":  "2026-11-03T23:55:54.9631250+01:00",
+    "ActiveProcesses":  [
+
+                        ],
+    "TrialArtifacts":  [
+                           {
+                               "Path":  "C:\\LAB_ONLY\\wdk-overnight-a8b78f72-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.pdb",
+                               "Hash":  "ADC599359E1A8B92AF61DC28232C5E6A54C87C25212D6702C6920BA992708A54",
+                               "Size":  905216
+                           },
+                           {
+                               "Path":  "C:\\LAB_ONLY\\wdk-overnight-a8b78f72-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.sys",
+                               "Hash":  "BD1F9433BCBA45002642A5B68AA0818CA53DCBB27F2F078ABE115E9018F46F79",
+                               "Size":  73216
+                           },
+                           {
+                               "Path":  "C:\\LAB_ONLY\\wdk-overnight-a8b78f72-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\obj\\x64\\Release\\vc143.pdb",
+                               "Hash":  "7B16953B7753E105DA519DE9D25EA27ED79D5F5E1A4386E641FD603EA8F0C813",
+                               "Size":  266240
+                           }
+                       ]
+}

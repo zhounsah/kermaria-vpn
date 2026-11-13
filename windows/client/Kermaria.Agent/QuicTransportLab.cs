@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Quic;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -9,12 +10,15 @@ using System.Text;
 
 namespace Kermaria.Agent;
 
+// Created only for positively classified connectivity failures; never trust or admission errors.
+internal sealed class ActiveConnectivityException(string message, Exception inner) : IOException(message, inner);
+
 // LAB_ONLY: local loopback or an explicitly named 198.18.0.0/15 pair.
 // The address restriction does not establish that the OS network is isolated.
 internal sealed record QuicTransportOptionsLab(
     IPEndPoint LocalEndPoint, IPEndPoint RemoteEndPoint, string ServerName,
     X509Certificate2 ServerRoot, X509Certificate2 ClientCertificate,
-    FrameBridgeBinding Binding);
+    FrameBridgeBinding Binding, IReadOnlyList<IPEndPoint>? TlsEndpoints = null);
 
 internal static class QuicAdmissionLab
 {
@@ -52,22 +56,26 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
 {
     private static readonly SslApplicationProtocol AlpnV2 = new("kermaria-lab/2");
     private static readonly SslApplicationProtocol AlpnV3 = new("kermaria-lab/3");
-    private readonly QuicConnection connection;
-    private readonly QuicStream stream;
-    private readonly QuicFrameCodecLab codec;
-    private int closing;
+    private readonly QuicFrameLifetimeLab lifetime;
     public FrameBridgeBinding Binding { get; }
     internal QuicAdmissionV3Lab? AdmissionV3 { get; }
+    internal string Kind { get; } = "quic_udp";
 
     private QuicTransportLab(QuicConnection connection, QuicStream stream, FrameBridgeBinding binding,
         QuicAdmissionV3Lab? admissionV3)
     {
-        this.connection = connection;
-        this.stream = stream;
-        codec = new QuicFrameCodecLab(stream, ownsStream: false);
+        lifetime = new QuicFrameLifetimeLab(stream, connection.DisposeAsync, stream.DisposeAsync);
         AdmissionV3 = admissionV3;
         Binding = admissionV3 is null ? binding :
             binding with { Session = Convert.ToHexString(admissionV3.SessionId.Span) };
+    }
+
+    private QuicTransportLab(Socket socket, SslStream stream, FrameBridgeBinding binding, QuicAdmissionV3Lab admission)
+    {
+        lifetime = new QuicFrameLifetimeLab(stream, () => { socket.Dispose(); return ValueTask.CompletedTask; }, stream.DisposeAsync);
+        AdmissionV3 = admission;
+        Binding = binding with { Session = Convert.ToHexString(admission.SessionId.Span) };
+        Kind = "tls_tcp";
     }
 
     internal static bool IsLabPair(IPEndPoint local, IPEndPoint remote)
@@ -140,20 +148,90 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
     internal static Task<QuicTransportLab> ConnectAsync(QuicTransportOptionsLab options, CancellationToken token) =>
         ConnectCoreAsync(options, token, useV3: false);
 
-    internal static Task<QuicTransportLab> ConnectV3Async(QuicTransportOptionsLab options, CancellationToken token) =>
-        ConnectCoreAsync(options, token, useV3: true);
+    internal static async Task<QuicTransportLab> ConnectV3Async(QuicTransportOptionsLab options, CancellationToken token)
+    {
+        var endpoints = options.TlsEndpoints ?? [];
+        if (endpoints.Count > 8 || endpoints.Any(e => e is null || !IsLabPair(options.LocalEndPoint, e)) || endpoints.Distinct().Count() != endpoints.Count)
+            throw new InvalidDataException("Endpoints TLS LAB_ONLY invalides");
+        try { return await ConnectCoreAsync(options, token, useV3: true).ConfigureAwait(false); }
+        catch (ActiveConnectivityException) when (endpoints.Count > 0 && !token.IsCancellationRequested)
+        {
+            for (int i = 0; i < endpoints.Count; i++)
+            {
+                try { return await ConnectTlsV3Async(options, endpoints[i], token).ConfigureAwait(false); }
+                catch (ActiveConnectivityException) when (i + 1 < endpoints.Count && !token.IsCancellationRequested) { }
+            }
+            throw;
+        }
+    }
+
+    private static async Task<QuicTransportLab> ConnectTlsV3Async(QuicTransportOptionsLab options, IPEndPoint remote, CancellationToken token)
+    {
+        var config = CreateOptions(options with { RemoteEndPoint = remote }, AlpnV3);
+        var socket = new Socket(remote.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        SslStream? stream = null;
+        try
+        {
+            socket.Bind(options.LocalEndPoint);
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                deadline.CancelAfter(TimeSpan.FromSeconds(5));
+                try { await socket.ConnectAsync(remote, deadline.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException e) when (!token.IsCancellationRequested) { throw new ActiveConnectivityException("Délai TCP LAB_ONLY dépassé", e); }
+                catch (SocketException e) when (e.SocketErrorCode is SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut)
+                { throw new ActiveConnectivityException("Connectivité TCP LAB_ONLY indisponible", e); }
+            }
+            stream = new SslStream(new NetworkStream(socket, ownsSocket: false), leaveInnerStreamOpen: false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try { await stream.AuthenticateAsClientAsync(config.ClientAuthenticationOptions, timeout.Token).ConfigureAwait(false); }
+            catch (Exception e) when (!token.IsCancellationRequested) { throw new AuthenticationException("Négociation TLS LAB_ONLY refusée ou indéterminée", e); }
+            if (stream.SslProtocol != SslProtocols.Tls13 || stream.NegotiatedApplicationProtocol != AlpnV3)
+                throw new AuthenticationException("TLS ou ALPN LAB_ONLY invalide");
+            QuicAdmissionV3Lab admission;
+            try { admission = await QuicAdmissionV3Lab.AdmitAsync(stream, options.Binding.Organization, options.Binding.Hub, options.ClientCertificate.RawData, timeout.Token).ConfigureAwait(false); }
+            catch (Exception e) when (!token.IsCancellationRequested) { throw new AuthenticationException("Admission KVP3 LAB_ONLY refusée ou indéterminée", e); }
+            return new QuicTransportLab(socket, stream, options.Binding, admission);
+        }
+        catch (Exception original)
+        {
+            try { if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false); socket.Dispose(); }
+            catch (Exception cleanup) { socket.Dispose(); throw new AuthenticationException("Fermeture TLS LAB_ONLY non confirmée", new AggregateException(original, cleanup)); }
+            throw;
+        }
+    }
 
     private static async Task<QuicTransportLab> ConnectCoreAsync(QuicTransportOptionsLab options,
         CancellationToken token, bool useV3)
     {
         var alpn = useV3 ? AlpnV3 : AlpnV2;
         var config = CreateOptions(options, alpn);
+        int trustFailed = 0, certificateSeen = 0;
+        if (useV3 && options.TlsEndpoints is { Count: > 0 })
+        {
+            var validate = config.ClientAuthenticationOptions.RemoteCertificateValidationCallback!;
+            config.ClientAuthenticationOptions.RemoteCertificateValidationCallback = (sender, cert, chain, errors) => {
+                Interlocked.Exchange(ref certificateSeen, 1);
+                try { if (validate(sender, cert, chain, errors)) return true; }
+                catch { }
+                Interlocked.Exchange(ref trustFailed, 1); return false;
+            };
+        }
         if (!QuicConnection.IsSupported) throw new PlatformNotSupportedException("QUIC indisponible");
         QuicConnection? connection = null;
         QuicStream? stream = null;
         try
         {
-            connection = await QuicConnection.ConnectAsync(config, token).ConfigureAwait(false);
+            try { connection = await QuicConnection.ConnectAsync(config, token).ConfigureAwait(false); }
+            catch (Exception e) when (useV3 && options.TlsEndpoints is { Count: > 0 } && !token.IsCancellationRequested)
+            {
+                if (Volatile.Read(ref trustFailed) != 0) throw new AuthenticationException("Certificat QUIC LAB_ONLY refusé", e);
+                if (Volatile.Read(ref certificateSeen) == 0 && (e is QuicException { QuicError: QuicError.ConnectionTimeout or QuicError.ConnectionRefused } ||
+                    e is SocketException { SocketErrorCode: SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut }))
+                    throw new ActiveConnectivityException("Connectivité QUIC LAB_ONLY indisponible", e);
+                throw new AuthenticationException("Négociation QUIC LAB_ONLY refusée ou indéterminée", e);
+            }
+            if (Volatile.Read(ref trustFailed) != 0) throw new AuthenticationException("Certificat QUIC LAB_ONLY refusé");
             if (connection.SslProtocol != SslProtocols.Tls13 || connection.NegotiatedApplicationProtocol != alpn)
                 throw new AuthenticationException("Négociation TLS ou ALPN invalide");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -168,29 +246,141 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
                     options.Binding.Hub, timeout.Token).ConfigureAwait(false);
             return new QuicTransportLab(connection, stream, options.Binding, admissionV3);
         }
-        catch
+        catch (Exception original)
         {
-            if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
-            if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false);
+            try { try { if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false); } finally { if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false); } }
+            catch (Exception cleanup) { throw new AuthenticationException("Fermeture QUIC LAB_ONLY non confirmée", new AggregateException(original, cleanup)); }
             throw;
         }
     }
 
-    public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
+    public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
+        await lifetime.ReadAsync(token).ConfigureAwait(false);
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => lifetime.WriteAsync(frame, token);
+    internal ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token) => lifetime.WriteBatchAsync(frames, token);
+    public ValueTask DisposeAsync() => lifetime.DisposeAsync();
+}
+
+// One owner closes QUIC, and every caller awaits that same completion. A frame
+// failure seals/cancels both directions immediately; it never waits for native
+// disposal before the session can request KVX1. The session owns final disposal.
+internal sealed class QuicFrameLifetimeLab : IAsyncDisposable
+{
+    private readonly object sync = new();
+    private readonly QuicFrameCodecLab codec;
+    private readonly Func<ValueTask> closeConnection, closeStream;
+    private readonly CancellationTokenSource stop = new();
+    private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly List<Exception> closeErrors = [];
+    private TaskCompletionSource? close;
+    private bool sealedForFrames;
+    private int operations;
+
+    internal QuicFrameLifetimeLab(Stream stream, Func<ValueTask> closeConnection, Func<ValueTask> closeStream)
     {
-        try { return await codec.ReadAsync(token).ConfigureAwait(false); }
-        catch { await DisposeAsync().ConfigureAwait(false); throw; }
+        codec = new QuicFrameCodecLab(stream, ownsStream: false);
+        this.closeConnection = closeConnection ?? throw new ArgumentNullException(nameof(closeConnection));
+        this.closeStream = closeStream ?? throw new ArgumentNullException(nameof(closeStream));
     }
-    public async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+    private void Begin()
     {
-        try { await codec.WriteAsync(frame, token).ConfigureAwait(false); }
-        catch { await DisposeAsync().ConfigureAwait(false); throw; }
+        lock (sync)
+        {
+            if (sealedForFrames) throw new ObjectDisposedException(nameof(QuicFrameLifetimeLab));
+            ++operations;
+        }
     }
-    public async ValueTask DisposeAsync()
+    private void End()
     {
-        if (Interlocked.Exchange(ref closing, 1) != 0) return;
+        lock (sync)
+        {
+            --operations;
+            if (close is not null && operations == 0) drained.TrySetResult();
+        }
+    }
+    private void Seal()
+    {
+        lock (sync) sealedForFrames = true;
         codec.Dispose();
-        try { await connection.DisposeAsync().ConfigureAwait(false); }
-        finally { await stream.DisposeAsync().ConfigureAwait(false); }
+        try { stop.Cancel(); }
+        catch (Exception error) { Record(error); }
+    }
+    private void Record(Exception error) { lock (sync) closeErrors.Add(error); }
+    internal async ValueTask<byte[]> ReadAsync(CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                var frame = await codec.ReadAsync(linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                return frame;
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    internal async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                await codec.WriteAsync(frame, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    internal async ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                await codec.WriteBatchAsync(frames, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    public ValueTask DisposeAsync()
+    {
+        TaskCompletionSource completion;
+        lock (sync)
+        {
+            if (close is not null) return new ValueTask(close.Task);
+            close = completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            sealedForFrames = true;
+        }
+        _ = CloseAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+    private async Task CloseAsync(TaskCompletionSource completion)
+    {
+        // Cancellation callbacks may run synchronously: publish the completion
+        // before calling them, and never invoke native cleanup under sync.
+        Seal();
+        lock (sync) { if (operations == 0) drained.TrySetResult(); }
+        try { await closeConnection().ConfigureAwait(false); }
+        catch (Exception error) { Record(error); }
+        try { await closeStream().ConfigureAwait(false); }
+        catch (Exception error) { Record(error); }
+        // Closing QUIC also interrupts native reads. Completion still waits
+        // for all frame continuations to return, even after a disposal error.
+        await drained.Task.ConfigureAwait(false);
+        stop.Dispose();
+        Exception[] errors;
+        lock (sync) errors = closeErrors.ToArray();
+        if (errors.Length == 0) completion.TrySetResult();
+        else completion.TrySetException(new AggregateException("Fermeture QUIC non confirmée", errors));
     }
 }

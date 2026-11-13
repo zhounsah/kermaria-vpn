@@ -1,0 +1,5 @@
+PASS architecture : cinq rôles, messages bornés, politique liée/fraîche, refus sans politique, reprises bornées sans repli d’authentification (fixtures ; aucun service installé).
+OK: 6 ports virtuels uint service → client, 36 entrées invalides refusées, sans session ni réseau (LAB_ONLY).
+OK: huit profils v2 et réponse IPC supérieure à 8192 octets (doubles, sans connexion)
+PASS contrôle local : compte explicitement autorisé, UUID, refus réseau/anonyme/autre compte sur fixtures.
+OK: le service LAB_ONLY exige une admission structurée et refuse un ACK diagnostique ou expiré (doubles, sans NDIS).

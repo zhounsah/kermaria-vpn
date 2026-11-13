@@ -1,0 +1,43 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "91b9dbb9db74c6a71c48cba9fa0ef00ee3a49241",
+    "BinaryPath":  "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-p10-server-91b9dbb\\release\\kvp-server-lab.exe",
+    "BinaryBytes":  8538624,
+    "BinarySHA256":  "1912DFC0DCD14D5223758F22FA26692953BB6FB63EB9CFA1DC9E8AA240E9764A",
+    "BuildExitCode":  0,
+    "WindowsServerTestsPassed":  8,
+    "LinuxServerTestsPassed":  9,
+    "QuicLoopbackWithAdminJournalExitCode":  0,
+    "RustfmtExitCode":  0,
+    "NativeDriverDataTrialBuilt":  false,
+    "VmServerUpdatedWithThisBuild":  false,
+    "VpnABTested":  false,
+    "RecordedUtc":  "2026-11-01T22:23:40.3780518Z",
+    "EvidenceLogFiles":  [
+                             {
+                                 "Name":  "build.log",
+                                 "Bytes":  426,
+                                 "SHA256":  "F9CECEF6E405D8A7D9A16151501BB9AD7D20E932645F9655B6B6809ADF67E14E"
+                             },
+                             {
+                                 "Name":  "linux-server-tests.log",
+                                 "Bytes":  4792,
+                                 "SHA256":  "DDFA33A0FE736562DF82101639D615C80F2419846DCE49DBD46D177B86A0A78C"
+                             },
+                             {
+                                 "Name":  "quic-loopback-journal-canonical.log",
+                                 "Bytes":  1360,
+                                 "SHA256":  "246673DCE7F306CFDD9A5B3C74A4DF1B7208EE1F9E0B30213981BEFC716E2410"
+                             },
+                             {
+                                 "Name":  "rustfmt-check.log",
+                                 "Bytes":  85,
+                                 "SHA256":  "925DA4C567AFF0AEE57699D117B8E0C9597B0EE8C898E7196263E6B3F2E8B2C3"
+                             },
+                             {
+                                 "Name":  "windows-server-tests.log",
+                                 "Bytes":  1789,
+                                 "SHA256":  "3B29EE896CEECF5BE6719FBBA2C2C05A86F909B6D2837BE31C2281E79E2B28A2"
+                             }
+                         ]
+}

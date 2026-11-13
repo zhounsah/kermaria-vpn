@@ -1,0 +1,11 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "native_wpf_uia",
+  "startedAt": "2026-11-13T00:22:40.5289302+00:00",
+  "completedAt": "2026-11-13T00:22:56.9505087+00:00",
+  "operation": "enroll",
+  "passed": false,
+  "failure": "TimeoutException: R\u00E9sultat WPF attendu non observ\u00E9.",
+  "texts": [],
+  "interfaces": []
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "utc": "2026-11-13T06:05:17.3746269+00:00",
+    "pid": 308,
+    "addresses": [],
+    "transportState": "Disabled",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "8aa90eaa-82b2-4678-bf71-7d1d6afde712"
+  },
+  {
+    "utc": "2026-11-13T06:05:18.4587405+00:00",
+    "transportRestored": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "8aa90eaa-82b2-4678-bf71-7d1d6afde712"
+  }
+]

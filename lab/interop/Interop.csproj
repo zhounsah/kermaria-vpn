@@ -4,8 +4,13 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="BridgeInteropControlLab.cs" />
+    <Compile Include="BridgeInteropIoLab.cs" />
+    <Compile Include="FullServerRelay.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" />
@@ -13,6 +18,9 @@
     <Compile Include="../../windows/client/Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/AcceptedSessionLab.cs" Link="AcceptedSessionLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/ReadinessContractLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/PreparedFramePumpsLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/SessionLeaseProtocolLab.cs" Link="SessionLeaseProtocolLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" />
   </ItemGroup>

@@ -1,0 +1,29 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "DriverSourceCommit":  "24a9b7edc05a940e98ee391de49fc18e88385564",
+    "ConcurrentGateTestExitCode":  0,
+    "NdisModelCount":  14,
+    "NdisModelsExitCode":  0,
+    "WiringSourceCheckExitCode":  0,
+    "KernelRuntimeTested":  false,
+    "NdisConnectedIndicated":  false,
+    "DataTrialCompiled":  false,
+    "RecordedUtc":  "2026-11-02T08:17:18.2628535Z",
+    "Logs":  [
+                 {
+                     "Name":  "link-admission-concurrency.log",
+                     "Bytes":  86,
+                     "SHA256":  "3D7520E36BA9576D65333FC8878F96401A1D3483A18B1115B8B6CEB9DA26A169"
+                 },
+                 {
+                     "Name":  "models-14-asan-ubsan.log",
+                     "Bytes":  796,
+                     "SHA256":  "B79E27042702695D93B5E96EFBB214255A664D2804558675D691EDEA550A1D8F"
+                 },
+                 {
+                     "Name":  "static-lifecycle-wiring.log",
+                     "Bytes":  101,
+                     "SHA256":  "A585F63918710A79EECD2A3C1289319DAB54888CAAE6C89A9668F0AE6E217E43"
+                 }
+             ]
+}

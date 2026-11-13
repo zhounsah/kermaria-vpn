@@ -11,3 +11,29 @@ Tests : `cargo test --offline -p kvp-ha-lab` ; `cargo clippy --offline -p kvp-ha
 ## Banc multiprocessus LAB_ONLY
 
 Quatre processus séparés (A, B, témoin, point d'accès) échangent par pipes locaux sous le contrôle d'un orchestrateur de test. La terminaison et le redémarrage du processus A, la partition et la restauration d'une époque périmée sont exercés ; le point d'accès refuse l'ancienne époque avant la bascule puis après reprise. Cette partition et les votes sont simulés par l'orchestrateur, sans consensus distribué ni isolation physique. Voir [preuve et limites](../../lab/evidence/phase8-ha-multiprocess/README.md).
+
+Les rôles durables ouvrent leurs journaux préexistants en exclusivité pendant toute leur durée de vie : partage interdit sous Windows et verrou `flock` non bloquant sous Linux sur ext2/3/4 ou tmpfs. Le point d'accès acquiert les deux journaux avant de lire son état ; un échec ferme le processus. Les tests multiprocessus couvrent les détenteurs concurrents, l'inversion des fichiers, un lien physique et la reprise après arrêt brutal. Sous Linux le verrou est consultatif : un programme qui l'ignore peut modifier les fichiers. Le remplacement des fichiers ou une restauration cohérente des deux journaux n'est pas empêché ; ces verrous locaux ne constituent ni un consensus distribué ni un fencing d'infrastructure. Sur les autres systèmes et systèmes de fichiers Linux l'ouverture durable est refusée.
+
+Un scénario combine maintenant la partition simulée d'un propriétaire encore vivant, le crash et la reprise séparés du témoin et du point d'accès durables, puis un nouveau crash après bascule. L'orchestrateur vérifie le refus du vote conflictuel, de l'activation avant fencing, des trames d'ancienne époque et d'une reprise sans fencing du propriétaire courant. Après redémarrage le point d'accès reste fermé. Ce contrôle porte uniquement sur les processus et fichiers du banc : l'orchestrateur simule la partition et les votes, aucun bridge ou fencing externe réel n'est exercé.
+
+Le témoin durable refuse également les journaux non canoniques, incomplets ou dépassant 1 Mio et tout fichier non régulier. Sous Linux, le dernier composant ne peut pas être un lien symbolique ; aucun ancrage de chemin ou protection contre la substitution des ancêtres n'est démontré. Les tests locaux distinguent reprise après arrêt normal et après crash.
+
+Le banc refuse en particulier le montage Windows `9p` de WSL : un essai local y a montré que des liens physiques pouvaient contourner l'exclusion `flock`. La sélection ext2/3/4 et tmpfs ne qualifie pas la résistance aux restaurations, renommages ou écritures non coopérantes.
+
+## Consolidation 12.3 du 6 novembre 2026 — journaux de fencing bornés
+
+Base examinée : `c257eb12aeaf15193b90f310895ec363b44e5adf`. La lecture du journal du point d'accès utilisait `lines()`, qui normalisait les fins CRLF, alors que l'écriture produit exclusivement LF. Elle n'avait pas non plus la limite de taille déjà présente pour le témoin. Un test multiprocessus Windows natif a d'abord échoué sur le code initial : un journal CRLF était accepté.
+
+Les deux journaux du point d'accès sont maintenant lus avec une limite de 1 Mio plus un octet de détection et exigent les enregistrements LF exacts. Avant une nouvelle écriture, le processus vérifie la capacité des deux fichiers ; une saturation termine le processus avant toute écriture ou réponse `FENCED`/`ENABLED`. Les erreurs d'écriture/synchronisation restent fatales et une paire divergente reste refusée au redémarrage. Aucun compactage, réparation ou réinitialisation automatique n'est ajouté.
+
+Validation locale sur Windows, Rust `1.99.1`, cible `x86_64-pc-windows-gnu` : **compilé et testé**. Commandes depuis la racine du worktree, après ajout de `C:\Users\zhounsah\.cargo\bin` au `PATH` de la session :
+
+```text
+cargo fmt -p kvp-ha-lab -- --check
+cargo test --offline --locked -p kvp-ha-lab --target-dir crates/kvp-ha-lab/target
+cargo clippy --offline --locked -p kvp-ha-lab --all-targets --target-dir crates/kvp-ha-lab/target -- -D warnings
+```
+
+Résultat : **13 tests multiprocessus et 6 scénarios réussis**, Clippy strict réussi. Les deux nouveaux tests exécutent réellement `ha-lab-worker.exe` avec fichiers locaux : refus CRLF/fichiers surdimensionnés sans modification ; saturation sur une suite de transitions valides, absence d'acquittement et d'ajout partiel, puis redémarrage fermé. Ils réutilisent le banc existant, sans nouveau double. Les tests de verrous, crash, vote conflictuel et ancienne époque sont également passés sur Windows ; les cas conditionnels Linux n'ont pas été exécutés dans cette campagne.
+
+**État exact : prototype LAB_ONLY consolidé, HA produit NO-GO.** L'autorité des votes et la partition restent pilotées par l'orchestrateur ; aucun quorum distribué, fencing d'infrastructure, bridge, trafic réseau ou bascule entre VM n'est validé. Ces essais natifs de processus/fichiers Windows n'établissent aucune connectivité VPN. Aucune VM, service installé, protection Windows ou infrastructure HOME.BZH n'a été modifié ; 10E reste suspendue. L'état est consigné ici pour respecter le périmètre d'écriture exclusif, sans modifier les documents globaux ni le pilote.

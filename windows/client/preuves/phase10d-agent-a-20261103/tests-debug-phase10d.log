@@ -1,0 +1,4 @@
+OK: perte KPH1 signalée et annulation avant drainage TX bloqué (doublures LAB_ONLY)
+OK: erreurs lecture/écriture, rejet MAC, trames locales incomplètes et cause typée conservés (doubles)
+OK: KVL0 strict, ordre pompes/ACK, KPH1 durant KVR1, TX suspendu jusqu'à KVR0 et révocation terminale (driver/QUIC doublés)
+OK: pompes readiness MAC TX/RX, VLAN access, génération/session, expiration et compteurs des étapes locales (doubles)

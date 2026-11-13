@@ -1,0 +1,10 @@
+{
+  "mode": "LAB_ONLY",
+  "runtimeTokensRotatedWhileStopped": true,
+  "fileSha256": "EA692F888B09EA49B2E12191E7CD63E2134946283E6C667CFFEACC0585A9ED67",
+  "privateTlsKeysChanged": false,
+  "policyJournalSha256": "A190F0B53583F6D269EC4C20C6AF41073EF6723BEF165398421B75E221A680CD",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "55490be9-143e-47cf-9bbf-3080b918b08f"
+}

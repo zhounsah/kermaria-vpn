@@ -1,5 +1,8 @@
 /* LAB_ONLY; no active control or data path. */
 #include "kvp_file_binding_lab.h"
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "kvp_session_state_lab.h"
+#endif
 VOID KvpFileBindingInitialize(KVP_FILE_BINDING_LAB *binding,
     KVP_INSTANCE_REGISTRY_LAB *registry)
 {
@@ -89,6 +92,9 @@ NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding)
     NdisAcquireSpinLock(&binding->lock);
     if (binding->closed) { NdisReleaseSpinLock(&binding->lock); return NDIS_STATUS_NOT_ACCEPTED; }
     binding->closed = 1;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KvpDataCandidateCloseBindingTrialLocked(binding);
+#endif
     NdisReleaseSpinLock(&binding->lock);
     ExWaitForRundownProtectionRelease(&binding->operations);
     NdisAcquireSpinLock(&binding->lock);
@@ -160,6 +166,11 @@ NDIS_STATUS KvpFileBindingStopCandidate(KVP_FILE_BINDING_LAB *binding,
     if (binding->closed) { NdisReleaseSpinLock(&binding->lock); return NDIS_STATUS_NOT_ACCEPTED; }
     /* Prevent a concurrent BIND from publishing a claim after our snapshot. */
     binding->closed = 1;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Close the exact publication/link BEFORE waiting on already admitted
+     * file operations. Independent RX workers do not hold that rundown. */
+    KvpDataCandidateCloseBindingTrialLocked(binding);
+#endif
     NdisReleaseSpinLock(&binding->lock);
     status = KvpFileBindingCaptureCandidate(binding, entry, retired);
     ExWaitForRundownProtectionRelease(&binding->operations);

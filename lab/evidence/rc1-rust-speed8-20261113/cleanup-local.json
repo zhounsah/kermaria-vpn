@@ -1,0 +1,170 @@
+{
+  "mode": "LAB_ONLY",
+  "status": "NOT_EXECUTED_POLICY_DENIED",
+  "requestedTargets": [
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\browser-qa",
+      "bytes": 19038292
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\build\\cargo",
+      "bytes": 6907749889
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-api",
+      "bytes": 112682446
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-patch-a2",
+      "bytes": 11767896
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-payload",
+      "bytes": 149139118
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\service-probe",
+      "bytes": 74425841
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\lab\\rc1-rust-speed8\\service-probe\\bin",
+      "bytes": 81444784
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\lab\\rc1-rust-speed8\\service-probe\\obj",
+      "bytes": 10428912
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\web\\dist",
+      "bytes": 437413
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\web\\node_modules",
+      "bytes": 96337617
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.ControlApi.IntegrationTests\\bin",
+      "bytes": 8890676
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.ControlApi.IntegrationTests\\obj",
+      "bytes": 2187917
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.ControlApi\\bin",
+      "bytes": 118819926
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.ControlApi\\obj",
+      "bytes": 5333019
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.UpdateSigner\\bin",
+      "bytes": 6563178
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\control-api\\Kermaria.UpdateSigner\\obj",
+      "bytes": 793537
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\pki\\Kermaria.Crl\\bin",
+      "bytes": 94692
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\server\\pki\\Kermaria.Crl\\obj",
+      "bytes": 186623
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.ManagedAdapters\\bin",
+      "bytes": 445392
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.ManagedAdapters\\obj",
+      "bytes": 721072
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.NetworkAccess\\bin",
+      "bytes": 237652
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.NetworkAccess\\obj",
+      "bytes": 426152
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.ServiceProtocol\\bin",
+      "bytes": 95339
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\shared\\Kermaria.ServiceProtocol\\obj",
+      "bytes": 211592
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Agent.Tests\\bin",
+      "bytes": 3305241
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Agent.Tests\\obj",
+      "bytes": 591699
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Agent\\bin",
+      "bytes": 2976340
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Agent\\obj",
+      "bytes": 2061163
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.L3Active.Client\\bin",
+      "bytes": 1003882
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.L3Active.Client\\obj",
+      "bytes": 453607
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.NativeVpn\\bin",
+      "bytes": 528349
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.NativeVpn\\obj",
+      "bytes": 1063047
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Update\\bin",
+      "bytes": 800760
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\windows\\client\\Kermaria.Update\\obj",
+      "bytes": 1067603
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-rust-patch-a3",
+      "bytes": 11813658
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-rust-patch-a4",
+      "bytes": 11813739
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-rust-patch-a5",
+      "bytes": 11813550
+    },
+    {
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\rc1-rust-speed8\\.codex\\rc1-rust-patch-a6",
+      "bytes": 11827477
+    }
+  ],
+  "plannedFileBytes": 7669579090,
+  "deleted": [],
+  "verifiedBytesFreed": 0,
+  "reason": "exec_command CreateProcess rejected: blocked by policy",
+  "retained": [
+    ".codex/delivery-rc1",
+    ".codex/private-rc1",
+    ".codex/private-web-qa/admin-token (ACL restreintes)",
+    ".codex/target-policy",
+    "all refused build/cache targets"
+  ],
+  "retryAttempted": false
+}

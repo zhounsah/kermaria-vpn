@@ -1,0 +1,1 @@
+"{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T08:49:23.6653413+00:00\",\"operation\":\"Connect\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"

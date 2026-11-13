@@ -1,0 +1,34 @@
+{
+  "guest": {
+    "computer": "KVP-MCTRL-LAB",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-rust-20261113-a1.zip",
+    "sha256": "E111BC0DDA439C9536D727A05D12A0705393FE0B5D33815E407BBDF134B9B481",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "previouslyProtected": false,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "bbce1036-8da6-40dc-bd34-0298956945b9"
+  },
+  "priorHostArchiveInheritedUsersRead": true,
+  "mode": "LAB_ONLY",
+  "scope": "existing exact LAB archive only",
+  "containsTlsPrivateKey": false,
+  "host": {
+    "computer": "KERMARIA-SRV-01",
+    "path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-rust-20261113-a1.zip",
+    "sha256": "E111BC0DDA439C9536D727A05D12A0705393FE0B5D33815E407BBDF134B9B481",
+    "protected": true,
+    "allowedSids": [
+      "S-1-5-18",
+      "S-1-5-32-544"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "fc070d99-ab3f-4349-ab6a-5848f1f390fb",
+    "PSShowComputerName": true
+  },
+  "historicalReadsAudited": false
+}

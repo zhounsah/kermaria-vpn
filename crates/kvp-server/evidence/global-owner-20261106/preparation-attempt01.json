@@ -1,0 +1,9 @@
+{
+  "nativeScenariosStarted": 0,
+  "exitCode": 1,
+  "stage": "source_revision_before_namespace",
+  "gitExitCode": 128,
+  "passed": false,
+  "reason": "Git WSL ne résout pas le gitdir absolu Windows du worktree lié. Aucune opération réseau commencée.",
+  "mode": "LAB_ONLY"
+}

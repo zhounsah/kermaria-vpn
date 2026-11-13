@@ -1,0 +1,19 @@
+{
+  "out": [
+    "LAB_ONLY READY 198.18.10.1:4438",
+    "LAB_ONLY STATUS 127.0.0.1:5598"
+  ],
+  "error": [
+    "{\"event\":\"client_crl_mode\",\"enforced\":true}",
+    "{\"context\":\"configuration IP\",\"event\":\"windows_host_port_powershell_error\",\"mode\":\"LAB_ONLY\",\"status\":\"code=Some(1)\",\"stderr\":\"stage=locate_adapter; error=GUID introuvable ou ambigu (nombre=0); category=GUID introuvable ou ambigu (nombre=0)  \",\"stderr_truncated\":false}",
+    "{\"context\":\"retour arriÃ¨re IP\",\"event\":\"windows_host_port_powershell_error\",\"mode\":\"LAB_ONLY\",\"status\":\"code=Some(1)\",\"stderr\":\"stage=locate_adapter; error=GUID introuvable ou ambigu (nombre=0); category=GUID introuvable ou ambigu (nombre=0)  \",\"stderr_truncated\":false}",
+    "{\"drop_rx\":0,\"drop_tx\":0,\"event\":\"windows_host_port_counters_final\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794559453066,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"event\":\"host_port_error\",\"mode\":\"LAB_ONLY\",\"reason\":\"port Wintun indisponible : port Wintun indisponible : configuration IP : code=Some(1); stderr=stage=locate_adapter; error=GUID introuvable ou ambigu (nombre=0); category=GUID introuvable ou ambigu (nombre=0)  ; retour arriÃ¨re IP : port Wintun indisponible : retour arriÃ¨re IP : code=Some(1); stderr=stage=locate_adapter; error=GUID introuvable ou ambigu (nombre=0); category=GUID introuvable ou ambigu (nombre=0)  \"}",
+    "{\"event\":\"host_port_stopped\",\"hub_id\":\"\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794559453967}",
+    "{\"event\":\"host_port_cleanup_failed\",\"hub_id\":\"\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794559453978}"
+  ],
+  "addresses": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "07e4f16f-5358-4f24-a5c9-b27ced2315d0"
+}

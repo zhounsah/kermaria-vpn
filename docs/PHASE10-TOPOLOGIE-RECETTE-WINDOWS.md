@@ -1,5 +1,30 @@
 # Phase 10 — topologie et recette Windows `LAB_ONLY`
 
+> **Actualisation du 2 novembre 2026 :** les trois VM et les deux vSwitch `Private` décrits comme « proposés » dans l'historique ci-dessous existent désormais et leur réseau de contrôle a passé un [contrôle en lecture seule](../lab/evidence/phase10-realdata-trial/control-plane-2026-11-02.md). La VM A réutilisée s'appelle `KVP-P10-NDIS-TEST-01` (UUID `d581af1b-7270-4374-a5db-fe4f71283374`), et non le nom proposé `KVP-P10-CLIENT-A`. B et le serveur sont `KVP-P10-CLIENT-B` (`6ccfd791-95fb-407e-8836-0f16d4f20d7e`) et `KVP-P10-SERVER` (`c31f4734-7a60-4851-8925-a4c70175a0e1`). Les adresses de contrôle sont `198.18.10.2/24`, `198.18.20.2/24`, `198.18.10.1/24` et `198.18.20.1/24`. A garde Secure Boot Off ; B et le serveur l'ont On. Aucun tunnel Ethernet Windows n'est validé, le serveur QUIC n'écoute pas dans la VM et aucun pilote DATA_TRIAL n'est installé. Pour l'état courant et le retour arrière, lire [l'inventaire](../lab/evidence/phase10-realdata-trial/driver-baseline-2026-11-02.md) et le [plan NDIS](PHASE10-NDIS-QUALIFICATION-PLAN.md) plutôt que les hypothèses de création ci-dessous.
+
+### Provisionnement QUIC à préparer avant recette inter-VM
+
+Générer **une campagne neuve non expirée** avec [l'outil LAB_ONLY](../lab/interop/tests/Phase10-PolicySigning-LAB.ps1), hors Git et sous DACL protégée. Après accord explicite sur un mécanisme de transfert, la VM serveur reçoit uniquement `ca.der`, `server.der`, `server.key.der`, `policy.json`, `policy.sig`, `public.bin`, `journal-key.bin`, les deux journaux préprovisionnés et la CRL publique `ca.crl` à publier **séparément** du dossier de clés ; `crl-endpoints.json` sert à vérifier les URL. A reçoit `ca.der`, `clientA.der`, `clientA.key.der` ; B reçoit `ca.der`, `clientB.der`, `clientB.key.der`. La clé `policy-signing-private.der` reste dans l'environnement de signature autorisé. Vérifier SHA-256 source/destination et DACL de chaque fichier dans chaque invité avant de lancer le serveur. Ne jamais diffuser une clé privée vers l'autre client ou dans Git. Le [refus antérieur de `ca.der`](../lab/evidence/phase10-native-server-build/1ef6260/fixture-preflight.md) interdit de présumer que PowerShell Direct autorise ces transferts. La [procédure CRL](../lab/interop/tests/PHASE10-CRL-LAB.md) exige une récupération et une chaîne Windows réussies depuis chaque segment privé ; la preuve locale loopback ne remplace pas cet essai.
+
+Sans paramètres MAC, le générateur affecte les MAC synthétiques `02-00-00-00-00-01` et `02-00-00-00-00-02` aux ports de ses essais. **Ces valeurs ne correspondent pas au miniport déjà observé sur A** (`7E-40-3C-AF-22-8E`) et l'identité du futur miniport B n'est pas encore connue. Pour la recette NDIS, relever les deux MAC réelles installées, puis créer une campagne neuve avec `-Action Init -RunId <identifiant> -MacA <MAC-A> -MacB <MAC-B>` ; les deux paramètres sont obligatoires ensemble et les adresses doivent être unicast locales et distinctes, comme l'exige le profil du service. Vérifier ensuite les liaisons MAC/certificat/port de `policy.json` et la réponse KVP3 côté service. Les jeux synthétiques ne sont valables que pour le banc QUIC sans miniport. Le serveur devra lier uniquement `198.18.10.1:<port>` et `198.18.20.1:<port>` avec les pairs autorisés `198.18.10.2,198.18.20.2`, puis lier les deux sockets au PID exact et constater leur disparition à l'arrêt. Aucun de ces démarrages n'a été effectué dans la VM au 2 novembre.
+
+Une fois le provisionnement autorisé, les empreintes/ACL contrôlées et la règle entrante UDP limitée aux deux IP/clients du laboratoire posée, la commande de recette prévue dans la **seule VM serveur** est :
+
+```powershell
+$labConfig = 'C:\LAB_ONLY\KermariaVPN-Phase10\config'
+$env:KVPN_LAB_POLICY_ORGANIZATION = 'lab-org'
+$env:KVPN_LAB_POLICY_STATE = Join-Path $labConfig 'policy-journal'
+$env:KVPN_LAB_POLICY_JOURNAL_KEY = Join-Path $labConfig 'journal-key.bin'
+$env:KVPN_LAB_ALLOWED_PEERS = '198.18.10.2,198.18.20.2'
+& 'C:\LAB_ONLY\KermariaVPN-Phase10\kvp-server-lab-<revision-verifiee>.exe' `
+  '198.18.10.1:4433' (Join-Path $labConfig 'server.der') `
+  (Join-Path $labConfig 'server.key.der') (Join-Path $labConfig 'ca.der') `
+  (Join-Path $labConfig 'policy.json') (Join-Path $labConfig 'policy.sig') `
+  (Join-Path $labConfig 'public.bin') --second-listen '198.18.20.1:4433'
+```
+
+`<revision-verifiee>` est un emplacement à remplacer par le **nom réellement livré et haché dans l'invité**. Les variables de contrôle administratif restent absentes jusqu'au provisionnement de leur journal et de deux jetons distincts par voie protégée. À l'arrêt par Ctrl+C, relever le code retour, les événements et la disparition des deux sockets par PID. La recette QUIC synthétique peut précéder la pose du pilote ; elle ne prouve ni `Connected` ni ARP/ICMP Windows. Cette commande est une procédure, **pas une exécution constatée**.
+
 **État : préparation, sans installation de pilote ni essai réseau Windows.** La preuve Linux L2/L3 ne démontre pas le fonctionnement d'une carte Windows. Les VM, adresses, UUID, contrôles de signature et captures ci-dessous doivent être renseignés avec les valeurs observées avant l'essai.
 
 ## Relevé de capacité et cibles au 1er novembre 2026

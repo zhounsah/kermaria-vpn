@@ -4,23 +4,35 @@ use std::{
     future::Future,
     net::IpAddr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock,
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use kvp_switch::{Fabric, Limits, Port, PortKind};
-use kvp_transport_quic::{
-    accept_policy_with_identity, is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant,
-    Session,
-};
+use kvp_transport_quic::transport::Session;
+use kvp_transport_quic::{is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant};
 use quinn::Endpoint;
 use rustls::pki_types::CertificateDer;
 use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+pub mod enrollment;
+#[cfg(target_os = "linux")]
+pub mod global_resource_owner_lab;
+pub mod listeners;
+#[cfg(target_os = "linux")]
+pub mod machine_owner_lab;
+pub mod policy_authority_lab;
+mod provider_authority;
+pub mod provider_runtime;
 mod router;
 mod status;
+pub mod windows_host_port;
+pub mod wireguard_binding;
 pub use control::ControlConfig;
 pub use status::{StatusConfig, StatusService};
 
@@ -51,7 +63,11 @@ struct ActiveSession {
     sender: mpsc::Sender<Vec<u8>>,
     // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
     generation: [u8; 16],
-    closer: Option<kvp_transport_quic::SessionCloseHandle>,
+    certificate_sha256: Option<[u8; 32]>,
+    admitted: bool,
+    closer: Option<kvp_transport_quic::transport::CloseHandle>,
+    transport: &'static str,
+    listener_id: String,
 }
 impl Drop for ActiveSession {
     fn drop(&mut self) {
@@ -66,8 +82,14 @@ pub(crate) struct State {
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
+    pub(crate) policy_document: Vec<u8>,
+    pub(crate) policy_signature: Vec<u8>,
+    pub(crate) verified_policy: Option<VerifiedPolicy>,
+    pub(crate) revision_store: Option<Arc<Mutex<kvp_policy::RevisionStore>>>,
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
+    pub(crate) provider_runs: BTreeMap<String, provider_runtime::RuntimeObservation>,
+    pub(crate) listeners: Option<listeners::ListenerController>,
 }
 
 // Doit être appelé sous le verrou moteur ; un ordre ancien ne retire jamais une nouvelle admission.
@@ -93,14 +115,102 @@ pub struct Server {
     grants: Vec<Grant>,
     state: Arc<Mutex<State>>,
     allowed_lab_peers: Option<Vec<IpAddr>>,
+    active_candidate: bool,
     source: Option<PolicySource>,
+    listeners: Option<listeners::ListenerController>,
+    host_port: Option<(windows_host_port::Spec, CertificateDer<'static>)>,
+    windows_trust: bool,
 }
 
-fn event(name: &str, org: &str, hub: &str, port: u32) {
-    eprintln!(
-        "{}",
-        serde_json::json!({"event":name,"organization_id":org,"hub_id":hub,"port_id":port,"mode":"LAB_ONLY"})
-    );
+#[derive(Clone, Copy)]
+enum AuditMode {
+    Lab,
+    ActiveCandidate,
+}
+impl AuditMode {
+    fn from_verified(policy: &VerifiedPolicy) -> Self {
+        if policy.policy().lab_only {
+            Self::Lab
+        } else {
+            Self::ActiveCandidate
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Lab => "LAB_ONLY",
+            Self::ActiveCandidate => "ACTIVE_CANDIDATE",
+        }
+    }
+}
+fn event_record(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) -> serde_json::Value {
+    let timestamp_unix_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64);
+    serde_json::json!({"event":name,"organization_id":org,"hub_id":hub,"port_id":port,"mode":mode.label(),"timestamp_unix_ms":timestamp_unix_ms})
+}
+
+fn event(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) {
+    eprintln!("{}", event_record(mode, name, org, hub, port));
+}
+
+// Opt-in only: digests can still identify repeated traffic. The bound applies to
+// the whole process, and a queue event never asserts delivery to the peer.
+fn frame_trace_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("KVPN_LAB_FRAME_TRACE").as_deref() == Ok("LAB_ONLY"))
+}
+
+fn frame_trace_record(
+    mode: AuditMode,
+    stage: &str,
+    org: &str,
+    hub: &str,
+    port: u32,
+    generation: [u8; 16],
+    frame: &[u8],
+) -> serde_json::Value {
+    use std::fmt::Write;
+    let digest = ring::digest::digest(&ring::digest::SHA256, frame);
+    let mut sha256 = String::with_capacity(64);
+    let mut session = String::with_capacity(32);
+    for b in digest.as_ref() {
+        write!(&mut sha256, "{b:02X}").expect("string write");
+    }
+    for b in generation {
+        write!(&mut session, "{b:02X}").expect("string write");
+    }
+    let mut record = event_record(mode, "frame_trace", org, hub, port);
+    record["stage"] = stage.into();
+    record["session"] = session.into();
+    record["bytes"] = frame.len().into();
+    record["sha256"] = sha256.into();
+    record["semantics"] = "local_stage_completion".into();
+    record
+}
+
+fn trace_frame(
+    mode: AuditMode,
+    stage: &str,
+    org: &str,
+    hub: &str,
+    port: u32,
+    generation: [u8; 16],
+    frame: &[u8],
+) {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    if !frame_trace_enabled() {
+        return;
+    }
+    let index = COUNT.fetch_add(1, Ordering::Relaxed);
+    if index < 256 {
+        eprintln!(
+            "{}",
+            frame_trace_record(mode, stage, org, hub, port, generation, frame)
+        );
+    } else if index == 256 {
+        event(mode, "frame_trace_limit_reached", "", "", 0);
+    }
 }
 
 fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
@@ -121,6 +231,7 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
             .hub_mut(&b.organization_id, &b.organization_id, &b.hub_id)
             .map_err(|_| ServerError::InvalidPolicy)?;
         let mut port = Port::access(PortKind::Client, b.vlan_id);
+        port.max_unicast_frames_per_second = b.max_unicast_frames_per_second;
         port.allowed_sources = Some([b.source_mac].into_iter().collect());
         hub.attach_port(b.port_id, port)
             .map_err(|_| ServerError::InvalidPolicy)?;
@@ -161,7 +272,7 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
     Ok((fabric, grants))
 }
 
-fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
+pub fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
     prepare_policy_with_control_hubs(policy, None)
 }
 
@@ -172,15 +283,25 @@ fn prepare_policy_with_control_hubs(
     let (mut fabric, _) = build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
     router::RouterEngine::new(policy).map_err(|_| kvp_policy::Error::Invalid)?;
     if let Some(control_hubs) = control_hubs {
-        for id in control_hubs {
+        merge_control_hubs(&mut fabric, &policy.organization_id, control_hubs)
+            .map_err(|_| kvp_policy::Error::Invalid)?;
+    }
+    Ok(())
+}
+
+// The journal owns only the existence of an empty administrative hub. A hub
+// with the same identity from verified policy already contains its signed ports;
+// preserve it unchanged. This deterministic merge also works after a crash.
+fn merge_control_hubs(
+    fabric: &mut Fabric,
+    organization: &str,
+    hubs: &BTreeSet<String>,
+) -> Result<(), ServerError> {
+    for id in hubs {
+        if fabric.hub(organization, organization, id).is_err() {
             fabric
-                .create_hub(
-                    &policy.organization_id,
-                    &policy.organization_id,
-                    id,
-                    Limits::default(),
-                )
-                .map_err(|_| kvp_policy::Error::Invalid)?;
+                .create_hub(organization, organization, id, Limits::default())
+                .map_err(|_| ServerError::InvalidPolicy)?;
         }
     }
     Ok(())
@@ -192,8 +313,10 @@ pub struct PolicySource {
     signature: PathBuf,
     public_key: Vec<u8>,
     organization: String,
-    store: kvp_policy::RevisionStore,
+    store: Arc<Mutex<kvp_policy::RevisionStore>>,
     seen: String,
+    active_candidate: bool,
+    audit_mode: AuditMode,
 }
 impl PolicySource {
     pub fn open(
@@ -204,6 +327,43 @@ impl PolicySource {
         state_path: PathBuf,
         journal_secret: &[u8],
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        Self::open_mode(
+            document,
+            signature,
+            public_key,
+            organization,
+            state_path,
+            journal_secret,
+            false,
+        )
+    }
+    pub fn open_active_candidate(
+        document: PathBuf,
+        signature: PathBuf,
+        public_key: Vec<u8>,
+        organization: String,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        Self::open_mode(
+            document,
+            signature,
+            public_key,
+            organization,
+            state_path,
+            journal_secret,
+            true,
+        )
+    }
+    fn open_mode(
+        document: PathBuf,
+        signature: PathBuf,
+        public_key: Vec<u8>,
+        organization: String,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+        active_candidate: bool,
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
         let mut store = kvp_policy::RevisionStore::open(
             &state_path,
             &organization,
@@ -213,14 +373,19 @@ impl PolicySource {
         let bytes = std::fs::read(&document).map_err(|_| kvp_policy::Error::Store)?;
         let sig = std::fs::read(&signature).map_err(|_| kvp_policy::Error::Store)?;
         let now = unix_now().ok_or(kvp_policy::Error::Time)?;
-        let verified = VerifiedPolicy::verify_and_commit_checked(
+        let verify = if active_candidate {
+            VerifiedPolicy::verify_active_candidate_and_commit_checked
+        } else {
+            VerifiedPolicy::verify_and_commit_checked
+        };
+        let verified = verify(
             &bytes,
             &sig,
             &public_key,
             &organization,
             now,
             &mut store,
-            prepare_policy,
+            prepare_policy as fn(&kvp_policy::Policy) -> Result<(), kvp_policy::Error>,
         )?;
         let seen = format!(
             "{}:{}",
@@ -233,8 +398,10 @@ impl PolicySource {
                 signature,
                 public_key,
                 organization,
-                store,
+                store: Arc::new(Mutex::new(store)),
                 seen,
+                active_candidate,
+                audit_mode: AuditMode::from_verified(&verified),
             },
             verified,
         ))
@@ -260,58 +427,65 @@ impl PolicySource {
             return Ok(None);
         }
         self.seen = seen;
-        let result = VerifiedPolicy::verify_and_commit_checked(
+        let prepare =
+            |policy: &kvp_policy::Policy| prepare_policy_with_control_hubs(policy, control_hubs);
+        let verify = if self.active_candidate {
+            VerifiedPolicy::verify_active_candidate_and_commit_checked
+        } else {
+            VerifiedPolicy::verify_and_commit_checked
+        };
+        let result = verify(
             &bytes,
             &sig,
             &self.public_key,
             &self.organization,
             unix_now().ok_or(kvp_policy::Error::Time)?,
-            &mut self.store,
-            |policy| prepare_policy_with_control_hubs(policy, control_hubs),
+            &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
+            prepare,
         );
         match result {
             Ok(p) => Ok(Some(p)),
             Err(kvp_policy::Error::Store) => Err(kvp_policy::Error::Store),
             Err(_) => {
-                event("policy_update_refused", "", "", 0);
+                event(self.audit_mode, "policy_update_refused", "", "", 0);
                 Ok(None)
             }
         }
     }
 }
 
+// Chaque négociation inclut mTLS et la lecture KVP2/KVP3, avec délais transport.
+// Un pair incomplet ne doit pas monopoliser l'écoute des deux clients. Ce pool
+// reste borné indépendamment du quota signé de sessions effectivement admises.
+const PENDING_ADMISSIONS_PER_ENDPOINT: usize = 4;
+
 fn start_accepts(
-    endpoints: &[Endpoint],
+    endpoints: &[listeners::BoundListener],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
+    active: bool,
 ) -> tokio::task::JoinSet<(
     usize,
-    Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
+    Result<kvp_transport_quic::transport::AuthenticatedSession, kvp_transport_quic::Error>,
 )> {
     let mut accepting = tokio::task::JoinSet::new();
-    for (index, endpoint) in endpoints.iter().enumerate() {
-        let endpoint = endpoint.clone();
-        let grants = grants.to_vec();
-        let peers = peers.clone();
-        accepting.spawn(async move {
-            (
-                index,
-                accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
-            )
-        });
+    for index in 0..endpoints.len() {
+        for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
+            restart_accept(&mut accepting, index, endpoints, grants, peers, active);
+        }
     }
     accepting
 }
-
 fn restart_accept(
     accepting: &mut tokio::task::JoinSet<(
         usize,
-        Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
+        Result<kvp_transport_quic::transport::AuthenticatedSession, kvp_transport_quic::Error>,
     )>,
     index: usize,
-    endpoints: &[Endpoint],
+    endpoints: &[listeners::BoundListener],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
+    active: bool,
 ) {
     let endpoint = endpoints[index].clone();
     let grants = grants.to_vec();
@@ -319,7 +493,7 @@ fn restart_accept(
     accepting.spawn(async move {
         (
             index,
-            accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
+            endpoint.accept(&grants, peers.as_deref(), active).await,
         )
     });
 }
@@ -340,12 +514,32 @@ fn valid_listener_addresses(addresses: &[std::net::SocketAddr], isolated: bool) 
 }
 
 impl Server {
+    /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
+    /// modification OS. Aucune nouvelle route HTTP n'est exposée.
+    pub fn wireguard_binding_monitor(
+        &self,
+        token: &str,
+        target: wireguard_binding::WireGuardBindingTarget,
+    ) -> Result<wireguard_binding::WireGuardBindingMonitor, wireguard_binding::BindingError> {
+        wireguard_binding::WireGuardBindingMonitor::new(self.state.clone(), token, target)
+    }
+
     /// Vue de supervision en lecture seule, liée à une seule organisation du labo.
+    /// Contrôleur opt-in : aucun démarrage implicite, aucune admission positive.
+    pub fn provider_runtime(&self) -> provider_runtime::ProviderRuntime {
+        provider_runtime::ProviderRuntime::new(self.state.clone())
+    }
+
     pub fn status_service(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
-        StatusService::new(config, self.policy.policy().clone(), self.state.clone())
+        StatusService::new(
+            config,
+            self.policy.policy().clone(),
+            self.state.clone(),
+            self.active_candidate,
+        )
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
-        Self::new_inner(vec![endpoint], verified, None)
+        Self::new_inner(vec![endpoint], verified, None, false, None)
     }
 
     /// Uniquement dans un namespace/VM isolé, avec des pairs exacts 198.18/15.
@@ -360,7 +554,7 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(vec![endpoint], verified, Some(allowed_peers))
+        Self::new_inner(vec![endpoint], verified, Some(allowed_peers), false, None)
     }
 
     /// Plusieurs points d'écoute explicites, partageant un seul commutateur LAB_ONLY.
@@ -368,7 +562,7 @@ impl Server {
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
     ) -> Result<Self, ServerError> {
-        Self::new_inner(endpoints, verified, None)
+        Self::new_inner(endpoints, verified, None, false, None)
     }
 
     /// Variante isolée : chaque adresse et chaque pair doit appartenir à 198.18/15.
@@ -383,13 +577,68 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(endpoints, verified, Some(allowed_peers))
+        Self::new_inner(endpoints, verified, Some(allowed_peers), false, None)
     }
 
+    pub fn new_active_candidate(
+        endpoints: Vec<Endpoint>,
+        verified: VerifiedPolicy,
+        peers: Vec<IpAddr>,
+    ) -> Result<Self, ServerError> {
+        if verified.policy().lab_only
+            || peers.is_empty()
+            || peers.len() > 32
+            || !peers
+                .iter()
+                .all(|ip| kvp_transport_quic::is_active_candidate_ip(*ip))
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        Self::new_inner(endpoints, verified, Some(peers), true, None)
+    }
+
+    pub async fn with_listener_config(
+        path: PathBuf,
+        identity: listeners::Identity,
+        verified: VerifiedPolicy,
+        peers: Option<Vec<IpAddr>>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let active = identity.active;
+        if peers.as_ref().is_some_and(|p| {
+            p.is_empty()
+                || p.len() > 32
+                || !p.iter().all(|ip| {
+                    if active {
+                        kvp_transport_quic::is_active_candidate_ip(*ip)
+                    } else {
+                        is_isolated_lab_ip(*ip)
+                    }
+                })
+        }) {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        if active && peers.is_none() {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        let controller = listeners::ListenerController::open(path, identity).await?;
+        if controller
+            .runtime()
+            .config
+            .listeners
+            .iter()
+            .any(|x| x.enabled && !x.bind.is_loopback())
+            && peers.is_none()
+        {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        Self::new_inner(vec![], verified, peers, active, Some(controller)).map_err(Into::into)
+    }
     fn new_inner(
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
         allowed_lab_peers: Option<Vec<IpAddr>>,
+        active_candidate: bool,
+        listeners: Option<listeners::ListenerController>,
     ) -> Result<Self, ServerError> {
         let mut addresses = Vec::with_capacity(endpoints.len());
         for endpoint in &endpoints {
@@ -398,10 +647,23 @@ impl Server {
                 .map_err(|_| ServerError::InvalidPolicy)?;
             addresses.push(address);
         }
-        if !valid_listener_addresses(&addresses, allowed_lab_peers.is_some()) {
+        if listeners.is_none()
+            && if active_candidate {
+                addresses.is_empty()
+                    || addresses.len() > 2
+                    || !addresses.iter().all(|a| {
+                        a.port() != 0 && kvp_transport_quic::is_active_candidate_ip(a.ip())
+                    })
+            } else {
+                !valid_listener_addresses(&addresses, allowed_lab_peers.is_some())
+            }
+        {
             return Err(ServerError::InvalidPolicy);
         }
         let policy = verified.policy();
+        if policy.lab_only == active_candidate {
+            return Err(ServerError::InvalidPolicy);
+        }
         let (fabric, grants) = build_fabric(policy)?;
         let router = router::RouterEngine::new(policy).map_err(|_| ServerError::InvalidPolicy)?;
         Ok(Self {
@@ -414,11 +676,21 @@ impl Server {
                 start: Instant::now(),
                 epoch: 0,
                 policy: verified.policy().clone(),
+                policy_document: verified.document().to_vec(),
+                policy_signature: verified.signature().to_vec(),
+                verified_policy: Some(verified.clone()),
+                revision_store: None,
                 control: None,
                 router,
+                provider_runs: BTreeMap::new(),
+                listeners: listeners.clone(),
             })),
             allowed_lab_peers,
+            active_candidate,
             source: None,
+            listeners,
+            host_port: None,
+            windows_trust: false,
         })
     }
 
@@ -434,58 +706,136 @@ impl Server {
         }
         prepare_policy_with_control_hubs(&state.policy, Some(&store.hubs))
             .map_err(|_| std::io::Error::other("hubs du contrôle incompatibles"))?;
-        for id in &store.hubs {
-            state
-                .fabric
-                .create_hub(
-                    &store.organization,
-                    &store.organization,
-                    id,
-                    Limits::default(),
-                )
-                .map_err(|_| std::io::Error::other("limite hubs"))?;
-        }
+        merge_control_hubs(&mut state.fabric, &store.organization, &store.hubs)
+            .map_err(|_| std::io::Error::other("limite hubs"))?;
         state.control = Some(store);
         Ok(())
     }
 
+    pub fn listener_addresses(&self) -> Vec<std::net::SocketAddr> {
+        if let Some(controller) = &self.listeners {
+            controller
+                .runtime()
+                .live
+                .iter()
+                .map(|x| std::net::SocketAddr::new(x.spec.bind, x.spec.port))
+                .collect()
+        } else {
+            self.endpoints
+                .iter()
+                .filter_map(|e| e.local_addr().ok())
+                .collect()
+        }
+    }
     pub fn set_policy_source(&mut self, source: PolicySource) {
+        if let Ok(mut state) = self.state.lock() {
+            state.revision_store = Some(source.store.clone());
+        }
         self.source = Some(source);
     }
 
+    /// LAB_ONLY : carte locale, séparée des sessions authentifiées distantes.
+    /// Le certificat du serveur et le port/MAC doivent déjà être dans la politique signée.
+    pub fn set_windows_host_port(
+        &mut self,
+        spec: windows_host_port::Spec,
+        certificate: CertificateDer<'static>,
+    ) -> Result<(), ServerError> {
+        spec.validate().map_err(|_| ServerError::InvalidPolicy)?;
+        if !self.policy.policy().lab_only
+            || !self.policy.policy().bindings.iter().any(|b| {
+                b.hub_id == spec.hub_id
+                    && b.port_id == spec.port_id
+                    && b.source_mac == spec.local_mac
+                    && b.certificate_der.as_slice() == certificate.as_ref()
+            })
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        self.host_port = Some((spec, certificate));
+        Ok(())
+    }
+
+    pub fn require_windows_trust(&mut self) {
+        self.windows_trust = true;
+    }
+
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
+        let audit_mode = AuditMode::from_verified(&self.policy);
         tokio::pin!(shutdown);
         let mut timer = tokio::time::interval(Duration::from_secs(1));
-        let mut accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
+        let mut configured = self.listeners.as_ref().map(|x| x.subscribe());
+        let mut live = self
+            .listeners
+            .as_ref()
+            .map(|x| x.runtime().live.clone())
+            .unwrap_or_else(|| listeners::legacy(&self.endpoints));
+        let mut accepting = start_accepts(
+            &live,
+            &self.grants,
+            &self.allowed_lab_peers,
+            self.active_candidate,
+        );
+        let mut host = self
+            .host_port
+            .as_ref()
+            .map(|(spec, cert)| start_host_port(spec.clone(), cert.clone(), self.state.clone()));
+        let mut trust_tick = 0u32;
         'server: loop {
-            let mut authenticated = tokio::select! {
+            let (listener_index, mut authenticated) = tokio::select! {
+                biased;
                 _ = &mut shutdown => break,
+                changed=async {
+                    if let Some(receiver)=&mut configured {receiver.changed().await.is_ok()}
+                    else {std::future::pending::<bool>().await}
+                }=>{
+                    if !changed {break}
+                    live=configured.as_mut().expect("listener watch").borrow_and_update().live.clone();
+                    accepting.abort_all();
+                    accepting=start_accepts(&live,&self.grants,&self.allowed_lab_peers,self.active_candidate);
+                    continue;
+                },
                 _ = timer.tick() => {
+                    #[cfg(windows)]
+                    if self.windows_trust {
+                        trust_tick = trust_tick.wrapping_add(1);
+                        if trust_tick % 15 == 1 && self.policy.policy().bindings.iter().any(|b|
+                            kvp_transport_quic::windows_chain::verify(&CertificateDer::from(b.certificate_der.clone())).is_err()) {
+                            event(audit_mode, "windows_chain_revocation_failed", "", "", 0);
+                            break;
+                        }
+                    }
+                    if host.as_ref().is_some_and(|(_, task)| task.is_finished()) {
+                        event(audit_mode, "host_port_stopped", "", "", 0);
+                        break;
+                    }
+                    if let Some(controller)=&self.listeners {
+                        let active=self.state.lock().expect("state lock").sessions.values().map(|x|x.listener_id.clone()).collect();
+                        controller.retire_idle(&active);
+                    }
                     if let Some(source) = &mut self.source {
-                        // Garde le même verrou du contrôle jusqu'à l'application : une commande
-                        // de création ne peut pas introduire une collision après validation.
-                        let mut state = self.state.lock().expect("state lock");
-                        let next = match source.reload(state.control.as_ref().map(|c| &c.hubs)) {
+                        let next = match {
+                            let state = self.state.lock().expect("state lock");
+                            source.reload(state.control.as_ref().map(|c| &c.hubs))
+                        } {
                             Ok(value) => value,
-                            Err(_) => { event("policy_store_failed", "", "", 0); break; }
+                            Err(_) => { event(audit_mode, "policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
+                            if let Some((stop, task)) = host.take() {
+                                stop.send_replace(true);
+                                if !matches!(task.await, Ok(Ok(()))) {
+                                    event(audit_mode, "host_port_cleanup_failed", "", "", 0);
+                                    break;
+                                }
+                            }
+                            let mut state = self.state.lock().expect("state lock");
                             match (build_fabric(next.policy()), router::RouterEngine::new(next.policy())) {
                                 (Ok((mut fabric, grants)), Ok(router)) => {
                                     if let Some(control) = &state.control {
-                                        for id in &control.hubs {
-                                            if fabric
-                                                .create_hub(
-                                                    &control.organization,
-                                                    &control.organization,
-                                                    id,
-                                                    Limits::default(),
-                                                )
-                                                .is_err()
-                                            {
-                                                event("control_restore_failed", "", "", 0);
-                                                break 'server;
-                                            }
+                                        if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() {
+                                            event(audit_mode, "control_restore_failed", "", "", 0);
+                                            break 'server;
                                         }
                                     }
                                     state.epoch = state.epoch.wrapping_add(1);
@@ -493,34 +843,40 @@ impl Server {
                                     state.fabric = fabric;
                                     state.router = router;
                                     state.policy = next.policy().clone();
+                                    state.policy_document = next.document().to_vec();
+                                    state.policy_signature = next.signature().to_vec();
+                                    state.verified_policy = Some(next.clone());
                                     self.grants = grants;
                                     self.policy = next;
                                     accepting.abort_all();
-                                    accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
-                                    event("policy_applied", "", "", 0);
+                                    accepting = start_accepts(&live, &self.grants, &self.allowed_lab_peers, self.active_candidate);
+                                    event(audit_mode, "policy_applied", "", "", 0);
                                 }
-                                _ => { event("policy_build_failed", "", "", 0); break; }
+                                _ => { event(audit_mode, "policy_build_failed", "", "", 0); break; }
+                            }
+                            if let Some((spec, cert)) = &self.host_port {
+                                host = Some(start_host_port(spec.clone(), cert.clone(), self.state.clone()));
                             }
                         }
                     }
                     let p = self.policy.policy();
                     if unix_now().is_none_or(|now| now < p.issued_at || now >= p.expires_at) {
                         let mut state = self.state.lock().expect("state lock");
-                        if !state.sessions.is_empty() { state.epoch = state.epoch.wrapping_add(1); state.sessions.clear(); event("policy_expired", "", "", 0); }
+                        if !state.sessions.is_empty() { state.epoch = state.epoch.wrapping_add(1); state.sessions.clear(); event(audit_mode, "policy_expired", "", "", 0); }
                     }
                     continue;
                 },
                 result = accepting.join_next() => {
                     match result {
                         Some(Ok((index, result))) => {
-                            restart_accept(&mut accepting, index, &self.endpoints, &self.grants, &self.allowed_lab_peers);
+                            restart_accept(&mut accepting, index, &live, &self.grants, &self.allowed_lab_peers, self.active_candidate);
                             match result {
-                                Ok(session) => session,
+                                Ok(session) => (index,session),
                                 Err(kvp_transport_quic::Error::Timeout) => continue,
-                                _ => { event("session_refused", "", "", 0); continue; }
+                                _ => { event(audit_mode, "session_refused", "", "", 0); continue; }
                             }
                         }
-                        _ => { event("accept_failed", "", "", 0); break; }
+                        _ => { event(audit_mode, "accept_failed", "", "", 0); break; }
                     }
                 },
             };
@@ -541,6 +897,12 @@ impl Server {
                     binding.port_id,
                 );
                 let (tx, rx) = mpsc::channel(self.policy.policy().queue_capacity);
+                // This leaf is the identity returned by the authenticated TLS
+                // connection, not a lookup of the policy binding for the port.
+                let digest =
+                    ring::digest::digest(&ring::digest::SHA256, authenticated.certificate.as_ref());
+                let mut certificate_sha256 = [0u8; 32];
+                certificate_sha256.copy_from_slice(digest.as_ref());
                 let mut generation = [0u8; 16];
                 use ring::rand::SecureRandom;
                 if ring::rand::SystemRandom::new()
@@ -562,7 +924,11 @@ impl Server {
                             ActiveSession {
                                 sender: tx,
                                 generation,
+                                certificate_sha256: Some(certificate_sha256),
+                                admitted: false,
                                 closer: Some(authenticated.session.close_handle()),
+                                transport: authenticated.session.kind().as_str(),
+                                listener_id: live[listener_index].instance_id.clone(),
                             },
                         );
                         Some(state.epoch)
@@ -572,12 +938,6 @@ impl Server {
                     let result = match authenticated.admission {
                         AdmissionRequest::V2 => authenticated.session.send_admission(true).await,
                         AdmissionRequest::V3 { nonce } => {
-                            let digest = ring::digest::digest(
-                                &ring::digest::SHA256,
-                                authenticated.certificate.as_ref(),
-                            );
-                            let mut certificate_sha256 = [0u8; 32];
-                            certificate_sha256.copy_from_slice(digest.as_ref());
                             authenticated
                                 .session
                                 .send_admission_v3(&AdmissionBindingV3 {
@@ -601,9 +961,33 @@ impl Server {
                         authenticated.session.close();
                         continue;
                     }
-                    event("session_open", &key.0, &key.1, key.2);
+                    let still_current = {
+                        let mut state = self.state.lock().expect("state lock");
+                        if state.epoch != epoch {
+                            false
+                        } else if let Some(session) = state.sessions.get_mut(&key) {
+                            if session.generation == generation {
+                                session.admitted = true;
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                    };
+                    if !still_current {
+                        authenticated.session.close();
+                        continue;
+                    }
+                    let mut record =
+                        event_record(audit_mode, "session_open", &key.0, &key.1, key.2);
+                    record["transport"] = authenticated.session.kind().as_str().into();
+                    record["listener_id"] = live[listener_index].instance_id.clone().into();
+                    eprintln!("{record}");
                     tokio::spawn(serve_session(
                         authenticated.session,
+                        audit_mode,
                         epoch,
                         generation,
                         key,
@@ -611,7 +995,13 @@ impl Server {
                         rx,
                     ));
                 } else {
-                    event("session_quota_or_duplicate", &key.0, &key.1, key.2);
+                    event(
+                        audit_mode,
+                        "session_quota_or_duplicate",
+                        &key.0,
+                        &key.1,
+                        key.2,
+                    );
                     if authenticated.admission == AdmissionRequest::V2 {
                         let _ = authenticated.session.send_admission(false).await;
                     }
@@ -622,18 +1012,160 @@ impl Server {
             }
         }
         accepting.abort_all();
+        self.state.lock().expect("state lock").sessions.clear();
+        if let Some((stop, task)) = host {
+            stop.send_replace(true);
+            if !matches!(task.await, Ok(Ok(()))) {
+                event(audit_mode, "host_port_cleanup_failed", "", "", 0);
+            }
+        }
         for endpoint in &self.endpoints {
             endpoint.close(0u8.into(), b"shutdown");
         }
     }
 }
 
-fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Vec<u8>, now: u64) {
+fn start_host_port(
+    spec: windows_host_port::Spec,
+    certificate: CertificateDer<'static>,
+    state: Arc<Mutex<State>>,
+) -> (
+    tokio::sync::watch::Sender<bool>,
+    tokio::task::JoinHandle<Result<(), windows_host_port::Error>>,
+) {
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let task = tokio::spawn(async move {
+        let (to_switch, mut frames) = mpsc::channel(128);
+        let (to_host, from_switch) = mpsc::channel(128);
+        let mut generation = [0u8; 16];
+        use ring::rand::SecureRandom;
+        ring::rand::SystemRandom::new()
+            .fill(&mut generation)
+            .map_err(|_| windows_host_port::Error::Invalid("aléa de génération"))?;
+        let (key, epoch) = {
+            let mut shared = state.lock().expect("state lock");
+            let binding = shared
+                .policy
+                .bindings
+                .iter()
+                .find(|b| {
+                    b.hub_id == spec.hub_id
+                        && b.port_id == spec.port_id
+                        && b.source_mac == spec.local_mac
+                        && b.certificate_der.as_slice() == certificate.as_ref()
+                })
+                .ok_or(windows_host_port::Error::Invalid(
+                    "port local absent de la politique",
+                ))?;
+            let key = (
+                binding.organization_id.clone(),
+                spec.hub_id.clone(),
+                spec.port_id,
+            );
+            if shared.sessions.contains_key(&key) {
+                return Err(windows_host_port::Error::Invalid("port occupé"));
+            }
+            shared.sessions.insert(
+                key.clone(),
+                ActiveSession {
+                    sender: to_host,
+                    generation,
+                    certificate_sha256: None,
+                    admitted: false,
+                    closer: None,
+                    transport: "local_wintun",
+                    listener_id: "local-wintun".into(),
+                },
+            );
+            (key, shared.epoch)
+        };
+        let pump = async {
+            while let Some(frame) = frames.recv().await {
+                let mut shared = state.lock().expect("state lock");
+                if shared.epoch != epoch
+                    || shared
+                        .sessions
+                        .get(&key)
+                        .is_none_or(|s| s.generation != generation)
+                {
+                    break;
+                }
+                let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+                dispatch_frame(
+                    &mut shared,
+                    AuditMode::Lab,
+                    &key.0,
+                    &key.1,
+                    key.2,
+                    generation,
+                    frame,
+                    now,
+                    "local_wintun",
+                );
+            }
+        };
+        let (ready, readiness) = tokio::sync::oneshot::channel();
+        let backend =
+            windows_host_port::run(spec, to_switch, from_switch, shutdown.clone(), Some(ready));
+        tokio::pin!(backend);
+        tokio::pin!(pump);
+        let result = tokio::select! {
+            result = &mut backend => result,
+            _ = &mut pump => backend.await,
+            ready = readiness => {
+                if ready.is_ok() {
+                    let mut shared = state.lock().expect("state lock");
+                    if shared.epoch == epoch {
+                        if let Some(session) = shared.sessions.get_mut(&key) {
+                            if session.generation == generation { session.admitted = true; }
+                        }
+                    }
+                }
+                tokio::select! { result = &mut backend => result, _ = &mut pump => backend.await }
+            }
+        };
+        let mut shared = state.lock().expect("state lock");
+        remove_session_generation(&mut shared.sessions, &key, generation);
+        if let Err(error) = &result {
+            eprintln!(
+                "{}",
+                serde_json::json!({"event":"host_port_error","mode":"LAB_ONLY","reason":error.to_string()})
+            );
+        }
+        result
+    });
+    (stop, task)
+}
+
+fn dispatch_frame(
+    shared: &mut State,
+    audit_mode: AuditMode,
+    org: &str,
+    hub: &str,
+    port: u32,
+    generation: [u8; 16],
+    frame: Vec<u8>,
+    now: u64,
+    transport: &'static str,
+) {
+    trace_frame(
+        audit_mode,
+        if transport == "tls_tcp" {
+            "tls_read_local"
+        } else {
+            "quic_read_local"
+        },
+        org,
+        hub,
+        port,
+        generation,
+        &frame,
+    );
     let mut queue = std::collections::VecDeque::from([(hub.to_owned(), port, frame)]);
     let mut budget = 128usize;
     while let Some((hub, port, frame)) = queue.pop_front() {
         if budget == 0 {
-            event("router_budget_exceeded", org, &hub, port);
+            event(audit_mode, "router_budget_exceeded", org, &hub, port);
             break;
         }
         budget -= 1;
@@ -644,7 +1176,7 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
         let deliveries = match result {
             Ok(v) => v,
             Err(_) => {
-                event("frame_refused", org, &hub, port);
+                event(audit_mode, "frame_refused", org, &hub, port);
                 continue;
             }
         };
@@ -664,8 +1196,23 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
                     .sessions
                     .get(&(org.to_owned(), hub.clone(), delivery.port))
             {
-                if tx.sender.try_send(delivery.frame).is_err() {
-                    event("delivery_queue_full", org, &hub, delivery.port);
+                // The optional copy is only for the bounded diagnostic trace.
+                let trace = frame_trace_enabled().then(|| delivery.frame.clone());
+                match tx.sender.try_send(delivery.frame) {
+                    Ok(()) => {
+                        if let Some(frame) = trace {
+                            trace_frame(
+                                audit_mode,
+                                "delivery_queued_local",
+                                org,
+                                &hub,
+                                delivery.port,
+                                tx.generation,
+                                &frame,
+                            );
+                        }
+                    }
+                    Err(_) => event(audit_mode, "delivery_queue_full", org, &hub, delivery.port),
                 }
             }
         }
@@ -674,12 +1221,14 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
 
 async fn serve_session(
     session: Session,
+    audit_mode: AuditMode,
     epoch: u64,
     generation: [u8; 16],
     key: Key,
     state: Arc<Mutex<State>>,
     mut outgoing: mpsc::Receiver<Vec<u8>>,
 ) {
+    let transport = session.kind().as_str();
     let (mut sender, mut receiver) = session.split();
     {
         let incoming = async {
@@ -698,12 +1247,44 @@ async fn serve_session(
                     break;
                 }
                 let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-                dispatch_frame(&mut shared, &key.0, &key.1, key.2, frame, now);
+                dispatch_frame(
+                    &mut shared,
+                    audit_mode,
+                    &key.0,
+                    &key.1,
+                    key.2,
+                    generation,
+                    frame,
+                    now,
+                    transport,
+                );
             }
         };
         let outgoing_task = async {
             while let Some(frame) = outgoing.recv().await {
-                if sender.send_frame(&frame).await.is_err() {
+                // Chaque poll de l'écriture est sérialisé avec l'application de
+                // politique. Aucun nouvel octet ne peut être confié au transport
+                // après le changement d'epoch, même si une file était pleine.
+                // Les octets déjà transmis avant la barrière restent en vol.
+                let sending = sender.send_frame(&frame);
+                tokio::pin!(sending);
+                let sent = std::future::poll_fn(|cx| {
+                    let shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch
+                        || shared
+                            .sessions
+                            .get(&key)
+                            .is_none_or(|entry| entry.generation != generation || !entry.admitted)
+                    {
+                        return std::task::Poll::Ready(Err(
+                            kvp_transport_quic::Error::Unauthorized,
+                        ));
+                    }
+                    sending.as_mut().poll(cx)
+                })
+                .await;
+                if sent.is_err() {
+                    outgoing.close();
                     break;
                 }
             }
@@ -720,18 +1301,192 @@ async fn serve_session(
         }
         if let Ok(hub) = shared.fabric.hub_mut(&key.0, &key.0, &key.1) {
             let purged = hub.forget_port(key.2).unwrap_or(0);
-            eprintln!(
-                "{}",
-                serde_json::json!({"event":"port_fdb_purged","organization_id":key.0,"hub_id":key.1,"port_id":key.2,"entries":purged,"mode":"LAB_ONLY"})
-            );
+            let mut record = event_record(audit_mode, "port_fdb_purged", &key.0, &key.1, key.2);
+            record["entries"] = purged.into();
+            eprintln!("{record}");
         }
     }
-    event("session_closed", &key.0, &key.1, key.2);
+    event(audit_mode, "session_closed", &key.0, &key.1, key.2);
 }
 
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let key = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let document = |quota: Option<u32>| {
+            let mut binding = serde_json::json!({"certificate_der":[1],"organization_id":"org-a",
+                "hub_id":"hub","port_id":1,"vlan_id":1,"source_mac":[2,0,0,0,0,1]});
+            if let Some(n) = quota {
+                binding["max_unicast_frames_per_second"] = n.into();
+            }
+            serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a",
+                "revision":1,"issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":4,
+                "revoked_subjects":[],"bindings":[binding,{"certificate_der":[2],"organization_id":"org-a",
+                "hub_id":"hub","port_id":2,"vlan_id":1,"source_mac":[2,0,0,0,0,2]}],"rules":[]})).unwrap()
+        };
+        for quota in [None, Some(1), Some(10_000), Some(65_536)] {
+            let bytes = document(quota);
+            let verified = VerifiedPolicy::verify_active_candidate_readonly(
+                &bytes,
+                key.sign(&bytes).as_ref(),
+                key.public_key().as_ref(),
+                "org-a",
+                20,
+                |_| Ok(()),
+            )
+            .unwrap();
+            let (fabric, _) = build_fabric(verified.policy()).unwrap();
+            let hub = fabric.hub("org-a", "org-a", "hub").unwrap();
+            assert_eq!(hub.port(1).unwrap().max_unicast_frames_per_second, quota);
+            assert_eq!(hub.port(2).unwrap().max_unicast_frames_per_second, None);
+            if quota.is_none() {
+                let serialized = serde_json::to_value(&verified.policy().bindings[0]).unwrap();
+                assert!(serialized.get("max_unicast_frames_per_second").is_none());
+            }
+        }
+        for quota in [0, 65_537] {
+            let bytes = document(Some(quota));
+            assert!(matches!(
+                VerifiedPolicy::verify_active_candidate_readonly(
+                    &bytes,
+                    key.sign(&bytes).as_ref(),
+                    key.public_key().as_ref(),
+                    "org-a",
+                    20,
+                    |_| Ok(())
+                ),
+                Err(kvp_policy::Error::Invalid)
+            ));
+        }
+        let original = document(None);
+        let modified = document(Some(10_000));
+        assert!(matches!(
+            VerifiedPolicy::verify_active_candidate_readonly(
+                &modified,
+                key.sign(&original).as_ref(),
+                key.public_key().as_ref(),
+                "org-a",
+                20,
+                |_| Ok(())
+            ),
+            Err(kvp_policy::Error::Signature)
+        ));
+    }
+    #[test]
+    fn event_has_usable_timestamp_and_context() {
+        let before = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let record = event_record(AuditMode::Lab, "frame_refused", "org-a", "hub-a", 7);
+        let after = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let time = u128::from(record["timestamp_unix_ms"].as_u64().unwrap());
+        assert!((before..=after).contains(&time));
+        assert_eq!(record["event"], "frame_refused");
+        assert_eq!(record["organization_id"], "org-a");
+        assert_eq!(record["hub_id"], "hub-a");
+        assert_eq!(record["port_id"], 7);
+        assert_eq!(record["mode"], "LAB_ONLY");
+    }
+    #[test]
+    fn audit_mode_comes_from_verified_policy_for_all_event_types() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let key = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let document = |lab| {
+            serde_json::to_vec(&serde_json::json!({
+                "version":2,"lab_only":lab,"organization_id":"org-a","revision":1,
+                "issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":4,
+                "revoked_subjects":[],"bindings":[{"certificate_der":[1],"organization_id":"org-a",
+                "hub_id":"hub", "port_id":1,"vlan_id":1,"source_mac":[2,0,0,0,0,1]}],"rules":[]
+            }))
+            .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state");
+        std::fs::write(&path, []).unwrap();
+        let mut store =
+            kvp_policy::RevisionStore::open(&path, "org-a", key.public_key().as_ref(), &[4; 32])
+                .unwrap();
+        let lab = document(true);
+        let verified_lab = VerifiedPolicy::verify_and_commit(
+            &lab,
+            key.sign(&lab).as_ref(),
+            key.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut store,
+        )
+        .unwrap();
+        let active = document(false);
+        let verified_active = VerifiedPolicy::verify_active_candidate_readonly(
+            &active,
+            key.sign(&active).as_ref(),
+            key.public_key().as_ref(),
+            "org-a",
+            20,
+            |_| Ok(()),
+        )
+        .unwrap();
+        for (verified, expected) in [
+            (&verified_lab, "LAB_ONLY"),
+            (&verified_active, "ACTIVE_CANDIDATE"),
+        ] {
+            let mode = AuditMode::from_verified(verified);
+            for name in [
+                "session_open",
+                "session_refused",
+                "session_closed",
+                "port_fdb_purged",
+                "frame_refused",
+                "delivery_queue_full",
+            ] {
+                assert_eq!(
+                    event_record(mode, name, "org-a", "hub", 1)["mode"],
+                    expected
+                );
+            }
+            assert_eq!(
+                frame_trace_record(
+                    mode,
+                    "quic_read_local",
+                    "org-a",
+                    "hub",
+                    1,
+                    [1; 16],
+                    b"frame"
+                )["mode"],
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn frame_trace_identifies_local_stage_without_payload() {
+        let frame = b"abc";
+        let record = frame_trace_record(
+            AuditMode::Lab,
+            "delivery_queued_local",
+            "org-a",
+            "hub-a",
+            7,
+            [0xab; 16],
+            frame,
+        );
+        assert_eq!(
+            record["sha256"],
+            "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+        );
+        assert_eq!(record["session"], "ABABABABABABABABABABABABABABABAB");
+        assert_eq!(record["bytes"], 3);
+        assert_eq!(record["semantics"], "local_stage_completion");
+        assert!(!record.to_string().contains("abc"));
+    }
     #[test]
     fn dual_listener_addresses_require_distinct_ips() {
         let addr = |s: &str| s.parse().unwrap();
@@ -763,7 +1518,11 @@ mod generation_tests {
             ActiveSession {
                 sender: old_sender,
                 generation: [1; 16],
+                certificate_sha256: Some([1; 32]),
+                admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         assert!(remove_session_generation(&mut sessions, &key, [1; 16]));
@@ -777,10 +1536,15 @@ mod generation_tests {
             ActiveSession {
                 sender: new_sender,
                 generation: [2; 16],
+                certificate_sha256: Some([2; 32]),
+                admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         assert!(!remove_session_generation(&mut sessions, &key, [1; 16]));
+        assert_eq!(sessions[&key].certificate_sha256, Some([2; 32]));
         assert!(matches!(
             new_rx.try_recv(),
             Err(mpsc::error::TryRecvError::Empty)

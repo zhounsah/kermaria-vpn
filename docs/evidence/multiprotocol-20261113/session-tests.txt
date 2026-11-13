@@ -1,0 +1,1 @@
+PASS : 105 assertions multiprotocoles sur fixtures ; isolation profil/organisation/hub, observation exacte, copies, fermeture, catalogue sans autorisation implicite. Aucun tunnel natif.

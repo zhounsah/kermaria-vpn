@@ -1,0 +1,8 @@
+{
+  "SourceCommit": "70b1710db041ce7cc23ac3cbcc5b97ef70d6fa1a",
+  "IntegrationCommit": "24a9b7edc05a940e98ee391de49fc18e88385564",
+  "DriverTreeUnchanged": false,
+  "DriverWorktreeClean": true,
+  "DirtyPaths": [],
+  "Gate": "STALE_OR_DIRTY_NO_GO"
+}

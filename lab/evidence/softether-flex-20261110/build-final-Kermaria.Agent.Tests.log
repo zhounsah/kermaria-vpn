@@ -1,0 +1,14 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\windows\client\Kermaria.Agent.Tests\Kermaria.Agent.Tests.csproj (en 207 ms).
+  Sur l'ensemble des projets, 4 sur 5 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\final-dotnet-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\final-dotnet-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\final-dotnet-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.Agent -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\final-dotnet-artifacts\bin\Kermaria.Agent\release\Kermaria.Agent.dll
+  Kermaria.Agent.Tests -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\final-dotnet-artifacts\bin\Kermaria.Agent.Tests\release\Kermaria.Agent.Tests.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.85

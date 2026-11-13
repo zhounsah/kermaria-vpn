@@ -1,0 +1,57 @@
+{
+  "Utc": "2026-11-04T08:23:33.7318407Z",
+  "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "Security": {
+    "TpmEnabled": true
+  },
+  "Firmware": {
+    "SecureBoot": {
+      "value": 1,
+      "Value": "Off"
+    }
+  },
+  "Guest": {
+    "Computer": "KVP-P10-NDISQ1",
+    "Product": "Windows 10 Enterprise",
+    "DisplayVersion": "25H2",
+    "Build": "26200",
+    "UBR": 8875,
+    "SecureBoot": false,
+    "TPM": {
+      "TpmPresent": true,
+      "TpmReady": true
+    },
+    "Bitlocker": {
+      "VolumeStatus": {
+        "value": 1,
+        "Value": "FullyEncrypted"
+      },
+      "ProtectionStatus": {
+        "value": 0,
+        "Value": "Off"
+      }
+    },
+    "WinServices": [
+      {
+        "Name": "KermariaVpnLab",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        }
+      },
+      {
+        "Name": "KermariaVpnLabAgent",
+        "Status": {
+          "value": 1,
+          "Value": "Stopped"
+        }
+      }
+    ],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "55cb97c6-cc4f-4152-9e2e-5401a3353519",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d733b61f-6f66-45d1-be76-b20190b9db91",
+  "PSShowComputerName": true
+}

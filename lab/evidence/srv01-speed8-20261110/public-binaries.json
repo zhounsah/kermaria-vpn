@@ -1,0 +1,41 @@
+{
+  "sourceCommit": "02bf3ee7cbc2854095017466fce9e8731ecf3405",
+  "clientSmbiosUuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+  "publicFiles": [
+    {
+      "name": "Kermaria.NativeLab.exe",
+      "length": 162816,
+      "sha256": "BE146FDC1F81263313A9B1AB0E1788DE2B5C14ECE963827721E76FDE23CFE16E"
+    },
+    {
+      "name": "Kermaria.NativeLab.dll",
+      "length": 64512,
+      "sha256": "0803A137426520A7DAB09EAEA8923FD29863C60125673F41A9E9F0BD7C21A46B"
+    },
+    {
+      "name": "Kermaria.Agent.dll",
+      "length": 582656,
+      "sha256": "07009083875602E01F6F0FB8BCBD560EAFE9E1BEFB4011340CB3D91B29A78732"
+    },
+    {
+      "name": "Kermaria.NativeVpn.dll",
+      "length": 330752,
+      "sha256": "3DECB9DBE51C4F62CC838F423F338FC53CD2BF98359A0B175B049E75CBE46670"
+    },
+    {
+      "name": "wireguard.dll",
+      "length": 1352800,
+      "sha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3"
+    },
+    {
+      "name": "Prepare-GuestNative.ps1",
+      "length": 6995,
+      "sha256": "0622E5C6707F45B206B323813E8EC5B6B254ACF6BC20B044E22B958A674FA33C"
+    },
+    {
+      "name": "Provisionner-Pbk-Lab.ps1",
+      "length": 7981,
+      "sha256": "307025AC83022A7DC4338560F8E5176E00D69F0E2436FB17BB3523E073FE70BF"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "mode": "LAB_ONLY",
+  "verifiedAtUtc": "2026-11-06T14:03:33.909041+00:00",
+  "sourceHead": "51d0f9103e5541d2a5994ae325e03709277971f9",
+  "basePilotHead": "2fba93e59354c6c5fd9780ab05c9bbee2b5f74a6",
+  "deliveryBranch": "codex/s12-7-first-provider-20261106",
+  "activation": "unavailable",
+  "connected": false,
+  "openvpn": "not_exercised",
+  "traffic": "not_exercised",
+  "scope": "participating_providers_private_network_namespace_only",
+  "nativeScenariosPassed": 5,
+  "serverTestsPassed": 40,
+  "cargoCommands": [
+    {
+      "name": "server-tests-final",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "kvp-server"
+      ],
+      "exitCode": 0,
+      "outputSha256": "e32fffd1151ca0324c72b654c7f599230a7034f39c8df6da1a8ba99fe324ffb4",
+      "summaries": [
+        "test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.40s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.13s",
+        "test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.39s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ]
+    },
+    {
+      "name": "clippy-final",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--offline",
+        "-p",
+        "kvp-server",
+        "--lib",
+        "--bin",
+        "kvp-global-owner-lab",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exitCode": 0,
+      "outputSha256": "b416c0aa83cff2836d7f641a71d6adc3ad67df31d9c10ae06c4938bd891b5ffb"
+    },
+    {
+      "name": "format-final",
+      "argv": [
+        "cargo",
+        "fmt",
+        "-p",
+        "kvp-server",
+        "--check"
+      ],
+      "exitCode": 0,
+      "outputSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "pythonSyntax": "pass",
+  "nativeSourceAndBinaryDigests": "pass",
+  "historicalNativeAttempt03": "failed_parent_difference_undetermined",
+  "historicalShellWrappers": {
+    "testsExitCode": 1,
+    "clippyExitCode": 1,
+    "cause": "empty_exit_status_shell_expansion",
+    "cargoExitCodes": "not_captured_by_those_wrappers"
+  },
+  "environment": {
+    "kernel": "6.18.33.2-microsoft-standard-WSL2",
+    "python": "3.14.4",
+    "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)",
+    "cargo": "cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)",
+    "iproute2": "ip utility, iproute2-6.19.0, libbpf 1.6.3"
+  },
+  "sourceHashes": {
+    "crates/kvp-server/src/global_resource_owner_lab.rs": "c6ec01bbb544c80768034f738f5c1419a85a35c5b7512d831e283102d51429c7",
+    "crates/kvp-server/src/bin/kvp-global-owner-lab.rs": "e6a5c3ec6648d43a03924e0e2aba790346fd73af30a4e842b35b5a5ca17eeb78",
+    "crates/kvp-server/tests/global_resource_owner_native.py": "3f74db8becf8b6580d84c990f410f33b6d19d3c790337329fa822e5179b3ea5e",
+    "crates/kvp-server/src/lib.rs": "246a33796d6dbcde4d95b3baf647d1930f671e8e7ae77e1512f22a5372a29beb",
+    "crates/kvp-server/SPRINT12_7_FIRST_PROVIDER_20261106.md": "5d0ec0a76291fe567b2cf28f4cbd7acadec421825ec5c7c96a694d57ca63e056",
+    "backlog/LOTS_CODEX.md": "a3ca485d5ffd8a335d8ace1d23053f0443f8cacc8323d11f4aa3ef0c313a0d9a",
+    "docs/ETAT_IMPLEMENTATION.md": "4363997af0f468c9341703ac2470efb80daca2b93c306887849a9c370dd4235b",
+    "docs/SPRINT12_5_12_7_RESULTATS.md": "899078cfa5219188a837ba7728a4af87b4a48e7dfda906aa597d56d70cb64c4e"
+  },
+  "evidenceHashes": {
+    "clippy-final.log": "b416c0aa83cff2836d7f641a71d6adc3ad67df31d9c10ae06c4938bd891b5ffb",
+    "clippy.log": "7c4e4971ecd932e33213571d5404903f7b87f3014fbb3ba625b7f234139d2de7",
+    "command-results.json": "a8038e4483b6fa047735bf3e12fad65ef1cce0f37afa221936cced88d5b0068a",
+    "format-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-attempt03.json": "56cce7d44008647b39ace64301430b88c3af6f1f97b72fed08f46d36df4f3657",
+    "native-attempt04.json": "dcd0680ddd4db06c9493068c5366a3a55da23f55efceb11971fe4562772b5b36",
+    "parent-readonly-diagnostic.json": "394a58d0f20fc18abbe228bcc795867b37f32f48165b386ac4e4bdeafb8a4bce",
+    "preparation-attempt01.json": "1f4a9f1d6de756ea7d24e5acd99dd11f64e21ac68f73a8dd47934a6179cac7fa",
+    "preparation-attempt02.json": "4c3a9f24bbb242b00263bed23ca363de8228cfd47d9f2150f6bd8ef3a8df360b",
+    "server-tests-final.log": "e32fffd1151ca0324c72b654c7f599230a7034f39c8df6da1a8ba99fe324ffb4",
+    "server-tests.log": "51f8e743c6f6ec0ab76e3ff69605d75589faff8f27880fa1c4b83c1dec5d8a62"
+  }
+}

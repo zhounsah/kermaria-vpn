@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-11-04T13:25:58.0116631Z",
+  "Computer": "KVP-P10D-C2",
+  "Path": "HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\TrustedPublisher",
+  "ExistedBefore": false,
+  "ExistsAfter": true,
+  "CreatedName": "TrustedPublisher",
+  "RootCount": 1,
+  "TrustedPublisherCount": 0,
+  "CertificateSHA256": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384",
+  "SecureBoot": false,
+  "TestSigningBcd": true,
+  "KermariaPnpCount": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7302ef9f-4a76-4590-a68b-eb0a3b8616a8"
+}

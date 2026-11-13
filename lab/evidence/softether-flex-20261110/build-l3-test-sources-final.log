@@ -1,0 +1,15 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 76 ms).
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 76 ms).
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 183 ms).
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\windows\client\L3ActiveTransport.Tests\L3ActiveTransport.Tests.csproj (en 183 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\l3-transport-final-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\l3-transport-final-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\l3-transport-final-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  L3ActiveTransport.Tests -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\l3-transport-final-artifacts\bin\L3ActiveTransport.Tests\release\L3ActiveTransport.Tests.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.68

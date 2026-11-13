@@ -1,0 +1,63 @@
+[
+  {
+    "Side": "server",
+    "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "PrivateSwitches": [
+      "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    ],
+    "Guest": {
+      "Computer": "WIN-A23GHFAEL9P",
+      "Utc": "2026-11-06T12:35:21.1821829Z",
+      "SecureBoot": true,
+      "BitLocker": "Unknown",
+      "TapGuid": "{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}",
+      "TapStatus": "Disconnected",
+      "OpenVpnRemaining": 0,
+      "ActiveMarkerRemaining": false,
+      "JournalPresent": true,
+      "JournalSecretPresent": true,
+      "CampaignFirewallRules": 0,
+      "TunnelAddresses": 0,
+      "TunnelRoutes": 0,
+      "DefaultRoutes": 0,
+      "ForwardingInterfaces": 0,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "41487c9d-7ce7-417a-aa1e-e7b6c0e8fa62",
+      "PSShowComputerName": true
+    },
+    "ProductConnected": false
+  },
+  {
+    "Side": "wpf",
+    "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+    "PrivateSwitches": [
+      "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+    ],
+    "Guest": {
+      "Computer": "KVP-P10-WPF-05",
+      "Utc": "2026-11-06T12:35:26.3651424Z",
+      "SecureBoot": true,
+      "BitLocker": {
+        "DriveLetter": "C:",
+        "ProtectionStatus": 0,
+        "ConversionStatus": 1
+      },
+      "TapGuid": "{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}",
+      "TapStatus": "Disconnected",
+      "OpenVpnRemaining": 0,
+      "ActiveMarkerRemaining": false,
+      "JournalPresent": true,
+      "JournalSecretPresent": true,
+      "CampaignFirewallRules": 0,
+      "TunnelAddresses": 0,
+      "TunnelRoutes": 0,
+      "DefaultRoutes": 0,
+      "ForwardingInterfaces": 0,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "0c67c562-13d1-422e-8288-cd0ad1a4959e",
+      "PSShowComputerName": true
+    },
+    "ProductConnected": false
+  }
+]

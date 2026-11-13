@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-11-04T09:30:19.4671387Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "State": "Off",
+  "Action": "restored",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "68aa3464-1df8-4c52-843d-03c287b1da87",
+  "PSShowComputerName": true
+}

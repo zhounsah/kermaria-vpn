@@ -1,0 +1,19 @@
+{
+  "Schema": "kvp.openvpn.windows.inventory.tests.v1",
+  "ObservedAtUtc": "2026-11-06T09:08:17.4815304Z",
+  "Computer": "RDC-07",
+  "NativeCommunity": false,
+  "Passed": 10,
+  "Checks": [
+    "native-system-image-sha256",
+    "native-system-image-authenticode",
+    "native-system-image-amd64",
+    "invalid-scope-refused",
+    "fixture-truncated-pe-refused",
+    "fixture-untrusted-path-refused",
+    "fixture-untrusted-path-refused",
+    "fixture-untrusted-path-refused",
+    "fixture-untrusted-path-refused",
+    "fixture-untrusted-path-refused"
+  ]
+}

@@ -1,0 +1,108 @@
+[
+  {
+    "Role": "A",
+    "VM": "KVP-P10-NDIS-TEST-01",
+    "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "State": "Running",
+    "Guest": {
+      "Time": "2026-11-04T00:24:53.1731336+01:00",
+      "Service": [
+        {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "PathName": "\"C:\\LAB_ONLY\\ipc-agent-probe-01\\Kermaria.Agent.exe\" --service-lab"
+        }
+      ],
+      "Driver": [
+        {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlab.inf_amd64_3935eae0d944100b\\KermariaVpnLabScaffold.sys"
+        }
+      ],
+      "Hashes": [
+        {
+          "Path": "C:\\LAB_ONLY\\ipc-agent-probe-01\\Kermaria.Agent.exe",
+          "Hash": "80A9E5FCB4067A162749EEA4164713F97B25174BB2CB46424C455615B2ECA939"
+        },
+        {
+          "Path": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlab.inf_amd64_3935eae0d944100b\\KermariaVpnLabScaffold.sys",
+          "Hash": "56B313190F9561253DC60EEB8C53F3B73A11E0B2757147E23D5A7CAAA42ED49F"
+        },
+        {
+          "Path": "C:\\LAB_ONLY\\ipc-agent-probe-01\\Kermaria.Agent.dll",
+          "Hash": "84E5F56D500D67C80D751942765B889BCCD4563074A88372CA8E33DCC517D051"
+        }
+      ],
+      "CriticalEvents": [],
+      "Adapter": [
+        {
+          "Name": "Ethernet 2",
+          "Status": "Disconnected",
+          "MacAddress": "7E-40-3C-AF-22-8E"
+        }
+      ],
+      "PSComputerName": "KVP-P10-NDIS-TEST-01",
+      "RunspaceId": "bf8a59bf-7676-4517-a816-3f07bfe5fcb4",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "ef9f898b-7775-4de3-a150-8514abf4ed71",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "QUAL",
+    "VM": "KVP-P10-NDIS-QUAL-01",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "State": "Running",
+    "Guest": {
+      "Time": "2026-11-04T00:25:00.8180926+01:00",
+      "Service": [
+        {
+          "Name": "KermariaVpnLabAgent",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "StartName": "LocalSystem",
+          "PathName": "\"C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.exe\" --service-lab"
+        }
+      ],
+      "Driver": [
+        {
+          "Name": "KermariaVpnLab",
+          "State": "Running",
+          "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+        }
+      ],
+      "Hashes": [
+        {
+          "Path": "C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.exe",
+          "Hash": "F56F4E17D66D7CCFE6A60DDAEC993B56869DA5DF56020749D0DB86B6022EAFE9"
+        },
+        {
+          "Path": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+          "Hash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E"
+        },
+        {
+          "Path": "C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.dll",
+          "Hash": "D8FF31FDEB6E220BCD8D064E0CFEC12942950D94DBC9FA0372CB7BE8C9764575"
+        }
+      ],
+      "CriticalEvents": [],
+      "Adapter": [
+        {
+          "Name": "Ethernet 2",
+          "Status": "Disconnected",
+          "MacAddress": "C6-6D-DD-FE-5A-FB"
+        }
+      ],
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "44945a18-81fc-4b84-95ef-7504d4a9a452",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "ef9f898b-7775-4de3-a150-8514abf4ed71",
+    "PSShowComputerName": true
+  }
+]

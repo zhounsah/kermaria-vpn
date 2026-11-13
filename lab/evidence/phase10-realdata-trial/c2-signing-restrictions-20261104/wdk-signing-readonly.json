@@ -1,0 +1,22 @@
+{
+  "Utc": "2026-11-04T10:28:53.3585177Z",
+  "Computer": "DESKTOP-SU5F9BA",
+  "SignToolPresent": true,
+  "SignToolPath": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\signtool.exe",
+  "LocalCodeSigningPrivateKeyCerts": [
+    {
+      "Thumbprint": "F4C0F6BCC1AE24F496E4A53C6333A6FE3B3EC779",
+      "NotAfter": "2036-10-31T01:00:00+01:00",
+      "HasPrivateKey": true
+    },
+    {
+      "Thumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+      "NotAfter": "2026-12-01T09:56:32+01:00",
+      "HasPrivateKey": true
+    }
+  ],
+  "PackagePresent": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "833a6646-3d56-4620-a1ca-cab65f30fdde"
+}

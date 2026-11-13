@@ -1,0 +1,21 @@
+{
+  "Computer": "WIN-A23GHFAEL9P",
+  "ObservedAtUtc": "2026-11-06T08:58:33.3310094Z",
+  "RestoredCredentialAccepted": true,
+  "WitnessAbsent": true,
+  "CommunityAbsent": true,
+  "SecureBoot": true,
+  "DefaultRouteCount": 0,
+  "Services": [
+    {
+      "Name": "IKEEXT",
+      "State": "Stopped",
+      "StartType": "Manual"
+    },
+    {
+      "Name": "RemoteAccess",
+      "State": "Stopped",
+      "StartType": "Disabled"
+    }
+  ]
+}

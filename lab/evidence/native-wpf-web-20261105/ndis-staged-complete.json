@@ -1,0 +1,25 @@
+{
+  "Utc": "2026-11-05T10:06:27.6358680Z",
+  "Guest": "KVP-P10-WPF-05",
+  "Files": [
+    {
+      "Name": "C2-LAB-signing-public.cer",
+      "Hash": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384"
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Hash": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Hash": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Hash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d2365c58-4524-4f6d-bd61-f8edef3c97bc"
+}

@@ -1,0 +1,11 @@
+{
+  "utc": "2026-11-13T00:37:50.0357936+00:00",
+  "source": "50a35c27702f7e76c440f25912af40be45e1cd37",
+  "baseline": "9a203998cc0793f89c0c0d5ba27e5301db902b51",
+  "changedFiles": 12,
+  "service": "Running",
+  "privateKeyExported": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "eddc19ce-f553-4542-a72b-822734c2df68"
+}

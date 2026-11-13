@@ -1,0 +1,16 @@
+{
+  "mode": "LAB_ONLY",
+  "observedUtc": "2026-11-04T21:31:11.3637900Z",
+  "source": "lab/sprint11-nrpt-readonly.ps1",
+  "guest": "KVP-P10D-C2",
+  "os": "Microsoft Windows 11 Professionnel",
+  "privateSwitchVerified": true,
+  "noDefaultRouteOrForwarding": true,
+  "nrptClass": "PS_DnsClientNrptRule",
+  "nrptMethods": ["Add", "Get", "Remove", "Set"],
+  "localRuleCount": 0,
+  "effectivePolicyCount": 0,
+  "miniportCount": 1,
+  "networkMutation": false,
+  "interpretation": "Lecture de disponibilité de la classe CIM seulement ; aucune règle créée ou supprimée, aucun DNS ou routage VPN testé."
+}

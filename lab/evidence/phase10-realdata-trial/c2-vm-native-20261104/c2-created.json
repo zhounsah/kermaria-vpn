@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-11-04T09:22:06.6881518Z",
+  "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+  "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Disk": "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system.vhdx",
+  "DiskSha256BeforeFirstBoot": "4440FF76808F5FFE055A5D4ECC1D60E676BCCF629F7B82EC6FF8A828FBA97D76",
+  "NICs": 0,
+  "InitialSecureBoot": "On",
+  "SecureBoot": "On",
+  "TPM": true,
+  "Memory": 6442450944,
+  "ISO": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+  "ImageVersion": "10.0.26200.8875",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3834ca43-741d-4fbe-bbce-1ab8cecfbb89",
+  "PSShowComputerName": true
+}

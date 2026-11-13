@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-11-04T12:43:17.6448925Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Action": "Set-VMFirmware -EnableSecureBoot Off",
+  "State": "Off",
+  "SecureBoot": "Off",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0b7c83fd-5084-4850-95d9-9abdc6c6828d",
+  "PSShowComputerName": true
+}

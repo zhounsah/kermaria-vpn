@@ -1,0 +1,42 @@
+{
+  "Utc": "2026-11-04T12:37:23.0035656Z",
+  "Computer": "KVP-P10D-C2",
+  "User": "KVP-P10D-C2\\KvpC2Admin",
+  "IsAdminRole": true,
+  "Groups": [
+    {
+      "Nom du groupe": "BUILTIN\\Administrateurs",
+      "SID": "S-1-5-32-544",
+      "Attributs": "Groupe obligatoire, Activé par défaut, Groupe activé, Propriétaire du groupe"
+    },
+    {
+      "Nom du groupe": "Étiquette obligatoire\\Niveau obligatoire élevé",
+      "SID": "S-1-16-12288",
+      "Attributs": ""
+    }
+  ],
+  "Stores": [
+    {
+      "Store": "Cert:\\LocalMachine\\Root",
+      "Matches": [
+        {
+          "Thumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+          "HasPrivateKey": false
+        }
+      ]
+    },
+    {
+      "Store": "Cert:\\LocalMachine\\TrustedPublisher",
+      "Matches": []
+    },
+    {
+      "Store": "Cert:\\LocalMachine\\My",
+      "Matches": []
+    }
+  ],
+  "SecureBoot": true,
+  "KermariaPnp": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8bf78911-d3e9-4b53-a2a2-a7dfd59aeaa7"
+}

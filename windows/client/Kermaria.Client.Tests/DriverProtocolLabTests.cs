@@ -15,6 +15,15 @@ internal static class DriverProtocolLabTests
         var rx = DriverProtocolLab.RxPush(instance, organization, 1, frame);
         if (!rx.AsSpan(0, 56).SequenceEqual(expected) || !rx.AsSpan(56).SequenceEqual(frame)) throw new Exception("RX contract vector mismatch");
         _ = DriverProtocolLab.RxPush(instance, organization, 1, new byte[1518]);
+        if (!DriverProtocolLab.IsUntaggedAccessFrame(new byte[60]) ||
+            !DriverProtocolLab.IsUntaggedAccessFrame(new byte[1514]) ||
+            DriverProtocolLab.IsUntaggedAccessFrame(new byte[59]) ||
+            DriverProtocolLab.IsUntaggedAccessFrame(new byte[1515]))
+            throw new Exception("Access MTU mismatch");
+        var tagged = new byte[60]; tagged[12] = 0x81; tagged[13] = 0x00;
+        if (DriverProtocolLab.IsUntaggedAccessFrame(tagged)) throw new Exception("802.1Q accepted");
+        tagged[12] = 0x88; tagged[13] = 0xa8;
+        if (DriverProtocolLab.IsUntaggedAccessFrame(tagged)) throw new Exception("802.1ad accepted");
         ExpectInvalid(() => DriverProtocolLab.RxPush(instance, organization, 1, new byte[59]));
         ExpectInvalid(() => DriverProtocolLab.RxPush(instance, organization, 1, new byte[1519]));
         ExpectInvalid(() => DriverProtocolLab.TxPull(new byte[16], organization, 1));

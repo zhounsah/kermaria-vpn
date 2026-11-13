@@ -1,0 +1,21 @@
+# Journal local des ordres et résultats machine
+
+Cette bibliothèque n'est raccordée à aucun endpoint et n'envoie aucun ordre. La distribution reste fermée : le client ne vérifie pas encore directement le catalogue signé et la validation Authenticode de livraison n'est pas démontrée. Les données sont des preuves locales d'enregistrement, pas une preuve d'envoi, de réception, de connexion ou d'installation.
+
+## Contrat local
+
+`UpdateMachineJournal` requiert un répertoire Windows local préexistant protégé par SYSTEM/Administrateurs et une clé publique P-256 d'ordres. L'initialisation est explicite (`initialize: true`) et échoue si l'état existe ; l'ouverture normale refuse un état absent, invalide, une liaison de clé différente et un verrou concurrent. La clé privée n'est pas utilisée ni enregistrée. Les contrôles Windows vérifient propriétaires, ACL et reparse points ; leur qualification positive dans une VM reste nécessaire.
+
+`RecordIssued` valide et conserve l'enveloppe signée exacte, ses champs de déploiement et la liaison locale organisation/client/empreinte SHA-256 du certificat/déploiement/séquence/version. L'organisation et le certificat ne figurent pas dans cette enveloppe : leur liaison est une décision du futur appelant, qui doit préalablement vérifier l'identité mTLS, l'organisation, l'enrôlement unique, le catalogue, le paquet et les autorisations. Une entrée `issued` signifie que l'émission a été enregistrée avant toute future remise ; elle n'établit pas que la remise a eu lieu. Ne pas appeler cette méthode depuis un chemin réseau tant que ces conditions ne sont pas réalisées.
+
+Une séquence doit croître strictement par organisation et client. Un certificat ne peut pas être associé à deux clients ou organisations dans ce journal ; un changement de certificat pour un client est refusé, faute de procédure de rotation qualifiée. Un rejeu de l'enveloppe et de la liaison identiques retourne `false`, même après expiration : cela confirme uniquement l'enregistrement historique et n'autorise pas une remise tardive. Une collision d'identifiant ou un rejeu modifié est refusé.
+
+`RecordResult` utilise le parseur strict existant et exige un ordre préalablement enregistré ainsi que la correspondance exacte des six éléments de liaison. L'identifiant d'événement est une clé d'idempotence globale et le rejeu exige les mêmes octets JSON. Un premier résultat peut être `installed` ou `failed` ; après `failed`, un unique résultat `rollback_succeeded` ou `rollback_failed` peut suivre. Ces valeurs sont des déclarations machine à authentifier avant appel, non une attestation indépendante. Un résultat inconnu, contradictoire, mal lié ou ayant une clé réutilisée avec d'autres octets est refusé.
+
+## Durabilité et limites
+
+L'état et les événements d'audit sont enregistrés ensemble dans un instantané borné, synchronisé avant remplacement atomique local ; le verrou est conservé pendant toute la durée de vie du journal. Une écriture incertaine ferme l'instance jusqu'à réouverture et validation. La reprise rejoue les événements, revalide la signature d'ordre à la date de son enregistrement et reconstruit les séquences, associations et idempotences. L'instantané est limité à 10 000 événements et 16 Mio ; saturation et corruption refusent les opérations. Une panne peut laisser un fichier temporaire, non supprimé automatiquement après redémarrage.
+
+Ce journal et l'audit HTTP existant sont deux stockages distincts : il n'existe pas de transaction atomique entre eux. Les refus ne sont pas eux-mêmes inscrits dans cet instantané ; une future route doit les auditer et refuser tout effet si l'audit requis est indisponible. Le journal dépend des ACL et ne résiste pas à une suppression, modification ou restauration privilégiée ; prévoir sauvegarde, ancrage anti-retour arrière et procédure de récupération avant activation. La comparaison anti-rollback de version installée, le catalogue et la signature Authenticode ne sont pas validés par ce journal.
+
+Les tests utilisent des clés éphémères, un répertoire temporaire et des contrôles d'ACL positifs simulés. Ils couvrent signature, liaisons, collisions, séquence, transitions, rejeu après redémarrage, corruption et échec d'écriture simulé. Ils ne qualifient ni ACL Windows positives, ni crash/panne électrique réelle, ni mTLS, ni livraison ou installation.

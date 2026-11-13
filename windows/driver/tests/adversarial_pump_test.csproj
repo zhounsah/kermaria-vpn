@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="adversarial_pump_test.cs" />
     <Compile Include="../../client/Kermaria.Agent/SessionOrchestratorLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/ReadinessContractLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/PreparedFramePumpsLab.cs" />
     <Compile Include="../../client/Kermaria.Agent/SessionLeaseProtocolLab.cs" />
     <Compile Include="../../client/Kermaria.Agent/DriverControlLab.cs" />
     <Compile Include="../../client/Kermaria.Agent/DriverProtocolLab.cs" />
@@ -14,5 +16,6 @@
     <Compile Include="../../client/Kermaria.Agent/FrameBridgeLab.cs" />
     <Compile Include="../../client/Kermaria.Agent/QuicFrameCodecLab.cs" />
     <Compile Include="../../client/Kermaria.Agent/QuicTransportLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/QuicAdmissionV3Lab.cs" />
   </ItemGroup>
 </Project>

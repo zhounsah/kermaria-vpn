@@ -1,0 +1,44 @@
+{
+  "utc": "2026-11-13T00:15:57.0209147+00:00",
+  "source": "9a203998cc0793f89c0c0d5ba27e5301db902b51",
+  "version": "0.8.1",
+  "msiExit": 0,
+  "msiSha256": "446E29A462AD7AD05A355415EB58160B01DB27A4E7EBC73A8A88C3D0222AC100",
+  "profileBefore": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "profileAfter": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "services": [
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+      "ProcessId": 7544
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy",
+      "ProcessId": 5960
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray",
+      "ProcessId": 2396
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel",
+      "ProcessId": 4896
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+      "ProcessId": 0
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "392d2ba6-fe79-4997-a7d5-b7d0ac7729ad"
+}

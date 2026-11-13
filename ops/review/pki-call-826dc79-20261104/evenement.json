@@ -1,0 +1,15 @@
+{
+  "callId": "call_826dc79af7e548669fde43a252ac1523",
+  "timestampUtc": "2026-11-04T20:18:18.618Z",
+  "timestampParis": "2026-11-04T21:18:18.618+01:00",
+  "sourceSession": "rollout-2026-11-04T19-59-37-01a1a7ee-5789-7b83-94ab-d2e69de404ca.jsonl",
+  "sourceCallLine": 2960,
+  "sourceResultLine": 2962,
+  "status": "blocked by policy",
+  "detailedReason": null,
+  "execution": "rejected_before_process_creation",
+  "originalToolInputSha256": "100986e83280f4b10ade1bab6a768ebac4170b52bd5798f80e0c2b715fe26344",
+  "commandSha256": "81aa13abc8ab1d017fde71e4b1cd2b18bcc13faab6e5ad3bb56ad359fdcf08f4",
+  "originalOutputSha256": "75820cd43a62e4a0e5c46d3423640a81ce48d16e232118ecb9385fdc29170dd5",
+  "secrets": "Aucun secret littéral dans la commande; chemins, noms et générations aléatoires conservés. Aucun contenu de clé privée."
+}

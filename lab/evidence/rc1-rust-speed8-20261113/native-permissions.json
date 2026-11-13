@@ -1,0 +1,10 @@
+{
+  "mode": "LAB_ONLY",
+  "anonymous": 401,
+  "auditor": 403,
+  "wrongOrganization": 403,
+  "admin": 200,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "99308ed8-7f5c-4cb0-b4a1-f1c7091984e7"
+}

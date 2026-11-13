@@ -1,0 +1,287 @@
+{
+    "ObservedAt":  "2026-11-10T06:26:18.8322464+01:00",
+    "Host":  "KERMARIA-SRV-01",
+    "VMs":  [
+                {
+                    "Name":  "KVP-SOFTETHER-FLEX-LINUX-A-20261110",
+                    "Id":  "15583512-da2a-48b5-a663-79cb10c88b0a",
+                    "State":  "Off",
+                    "Generation":  1,
+                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\KVP-SOFTETHER-FLEX-LINUX-A-20261110",
+                    "MemoryAssigned":  0,
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "MacAddress":  "00155DFA100A",
+                                         "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110",
+                                         "IPAddresses":  [
+
+                                                         ]
+                                     }
+                                 ],
+                    "Disks":  [
+                                  {
+                                      "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\linux-a.vhd"
+                                  }
+                              ],
+                    "DVD":  [
+                                {
+                                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\kvp-flex-a.iso"
+                                },
+                                {
+                                    "Path":  null
+                                }
+                            ],
+                    "Com":  [
+                                {
+                                    "Number":  null,
+                                    "Path":  "\\\\.\\pipe\\KVP-SOFTETHER-FLEX-A-20261110"
+                                },
+                                {
+                                    "Number":  null,
+                                    "Path":  ""
+                                }
+                            ]
+                },
+                {
+                    "Name":  "KVP-SOFTETHER-FLEX-LINUX-B-20261110",
+                    "Id":  "cc3c952e-48bf-4c1b-8d1c-272fde803030",
+                    "State":  "Running",
+                    "Generation":  1,
+                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\KVP-SOFTETHER-FLEX-LINUX-B-20261110",
+                    "MemoryAssigned":  2147483648,
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "MacAddress":  "00155DFA100B",
+                                         "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110",
+                                         "IPAddresses":  [
+                                                             "fe80::215:5dff:fefa:100b"
+                                                         ]
+                                     }
+                                 ],
+                    "Disks":  [
+                                  {
+                                      "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\linux-b.vhd"
+                                  }
+                              ],
+                    "DVD":  [
+                                {
+                                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\kvp-flex-b.iso"
+                                },
+                                {
+                                    "Path":  null
+                                }
+                            ],
+                    "Com":  [
+                                {
+                                    "Number":  null,
+                                    "Path":  "\\\\.\\pipe\\KVP-SOFTETHER-FLEX-B-20261110"
+                                },
+                                {
+                                    "Number":  null,
+                                    "Path":  ""
+                                }
+                            ]
+                },
+                {
+                    "Name":  "KVP-SOFTETHER-FLEX-GENERIC-A-20261110",
+                    "Id":  "1fdd3eb3-7db6-46f4-804d-6f6e7ed5ff30",
+                    "State":  "Running",
+                    "Generation":  2,
+                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\KVP-SOFTETHER-FLEX-GENERIC-A-20261110",
+                    "MemoryAssigned":  2147483648,
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "MacAddress":  "00155DFA100A",
+                                         "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110",
+                                         "IPAddresses":  [
+
+                                                         ]
+                                     }
+                                 ],
+                    "Disks":  [
+                                  {
+                                      "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\linux-generic-a.vhdx"
+                                  }
+                              ],
+                    "DVD":  [
+                                {
+                                    "Path":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110\\kvp-flex-a.iso"
+                                }
+                            ],
+                    "Com":  [
+                                {
+                                    "Number":  null,
+                                    "Path":  "\\\\.\\pipe\\KVP-SOFTETHER-FLEX-GENERIC-A-20261110"
+                                },
+                                {
+                                    "Number":  null,
+                                    "Path":  ""
+                                }
+                            ]
+                }
+            ],
+    "Switch":  {
+                   "Name":  "vSwitch-KVP-SOFTETHER-FLEX-20261110",
+                   "Id":  "f9385e6e-ac3d-4e59-9738-104ae547332a",
+                   "SwitchType":  0
+               },
+    "SwitchAttachments":  [
+                              {
+                                  "VMName":  "KVP-SOFTETHER-FLEX-GENERIC-A-20261110",
+                                  "Name":  "Network Adapter",
+                                  "MacAddress":  "00155DFA100A",
+                                  "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110"
+                              },
+                              {
+                                  "VMName":  "KVP-SOFTETHER-FLEX-LINUX-A-20261110",
+                                  "Name":  "Network Adapter",
+                                  "MacAddress":  "00155DFA100A",
+                                  "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110"
+                              },
+                              {
+                                  "VMName":  "KVP-SOFTETHER-FLEX-LINUX-B-20261110",
+                                  "Name":  "Network Adapter",
+                                  "MacAddress":  "00155DFA100B",
+                                  "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110"
+                              },
+                              {
+                                  "VMName":  "KVP-V213-SERVER-CLEAN-20261108",
+                                  "Name":  "KVP-FLEX-LAB-20261110",
+                                  "MacAddress":  "00155DFA1001",
+                                  "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110"
+                              }
+                          ],
+    "Relay":  {
+                  "Name":  "KVP-V213-SERVER-CLEAN-20261108",
+                  "Id":  "5e5f9cc6-3c44-47db-b4b4-80926b87e78d",
+                  "State":  "Running",
+                  "Adapter":  [
+                                  {
+                                      "Name":  "KVP-FLEX-LAB-20261110",
+                                      "MacAddress":  "00155DFA1001",
+                                      "SwitchName":  "vSwitch-KVP-SOFTETHER-FLEX-20261110",
+                                      "IPAddresses":  [
+                                                          "198.18.250.1",
+                                                          "fe80::5039:a8c:9a4a:e2ae"
+                                                      ]
+                                  }
+                              ]
+              },
+    "Root":  "F:\\KermariaVPN\\LAB_ONLY\\softether-flex-20261110",
+    "SSHKeyPresent":  true,
+    "Artifacts":  [
+                      {
+                          "Name":  "capturer-ethernet.py",
+                          "Length":  1510,
+                          "LastWriteTime":  "\/Date(1794288299502)\/"
+                      },
+                      {
+                          "Name":  "console-a.rgb565",
+                          "Length":  1572868,
+                          "LastWriteTime":  "\/Date(1794287394121)\/"
+                      },
+                      {
+                          "Name":  "console-generic.rgb565",
+                          "Length":  1572868,
+                          "LastWriteTime":  "\/Date(1794288072626)\/"
+                      },
+                      {
+                          "Name":  "download.stderr",
+                          "Length":  0,
+                          "LastWriteTime":  "\/Date(1794286939730)\/"
+                      },
+                      {
+                          "Name":  "generer-identites-lab.py",
+                          "Length":  7624,
+                          "LastWriteTime":  "\/Date(1794288299892)\/"
+                      },
+                      {
+                          "Name":  "iperf3_3.16-1build2_amd64.deb",
+                          "Length":  19014,
+                          "LastWriteTime":  "\/Date(1794288339378)\/"
+                      },
+                      {
+                          "Name":  "kvp-flex-a.iso",
+                          "Length":  69632,
+                          "LastWriteTime":  "\/Date(1794287188483)\/"
+                      },
+                      {
+                          "Name":  "kvp-flex-b.iso",
+                          "Length":  69632,
+                          "LastWriteTime":  "\/Date(1794287189110)\/"
+                      },
+                      {
+                          "Name":  "libiperf0_3.16-1build2_amd64.deb",
+                          "Length":  87060,
+                          "LastWriteTime":  "\/Date(1794288341551)\/"
+                      },
+                      {
+                          "Name":  "libsctp1_1.0.19+dfsg-2build1_amd64.deb",
+                          "Length":  9146,
+                          "LastWriteTime":  "\/Date(1794288343591)\/"
+                      },
+                      {
+                          "Name":  "linux-a.vhd",
+                          "Length":  88395776,
+                          "LastWriteTime":  "\/Date(1794287942993)\/"
+                      },
+                      {
+                          "Name":  "linux-b.vhd",
+                          "Length":  115646464,
+                          "LastWriteTime":  "\/Date(1794288375220)\/"
+                      },
+                      {
+                          "Name":  "linux-generic-a.vhdx",
+                          "Length":  104857600,
+                          "LastWriteTime":  "\/Date(1794288363778)\/"
+                      },
+                      {
+                          "Name":  "livecd.ubuntu-cpc.azure.vhd",
+                          "Length":  32213303808,
+                          "LastWriteTime":  "\/Date(1792211019000)\/"
+                      },
+                      {
+                          "Name":  "nettoyer-banc.ps1",
+                          "Length":  2887,
+                          "LastWriteTime":  "\/Date(1794288300552)\/"
+                      },
+                      {
+                          "Name":  "recette-unique.py",
+                          "Length":  15143,
+                          "LastWriteTime":  "\/Date(1794288299081)\/"
+                      },
+                      {
+                          "Name":  "RECETTE_LAB_ONLY.md",
+                          "Length":  6155,
+                          "LastWriteTime":  "\/Date(1794288300216)\/"
+                      },
+                      {
+                          "Name":  "SHA256SUMS",
+                          "Length":  7843,
+                          "LastWriteTime":  "\/Date(1794286939691)\/"
+                      },
+                      {
+                          "Name":  "ubuntu-24.04-server-cloudimg-amd64.img",
+                          "Length":  621284352,
+                          "LastWriteTime":  "\/Date(1794287476690)\/"
+                      },
+                      {
+                          "Name":  "ubuntu-azure.vhd.tar.gz",
+                          "Length":  843188381,
+                          "LastWriteTime":  "\/Date(1794286981555)\/"
+                      },
+                      {
+                          "Name":  "ubuntu-cloud-vhdx.tar.gz",
+                          "Length":  569092218,
+                          "LastWriteTime":  "\/Date(1794287849876)\/"
+                      },
+                      {
+                          "Name":  "ubuntu-cloud.vhdx",
+                          "Length":  2189426688,
+                          "LastWriteTime":  "\/Date(1794287665000)\/"
+                      }
+                  ]
+}

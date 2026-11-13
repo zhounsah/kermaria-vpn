@@ -1,0 +1,1 @@
+﻿rustfmt +1.88.0 --check --edition 2021 crates/kvp-server/src/control.rs : exit 0

@@ -24,6 +24,10 @@ public static class FrameBridgeLab
     // One in-flight frame per direction; there is no intermediate unbounded queue.
     // The caller owns endpoints and must close/drain them after this task returns.
     public static async Task RunAsync(FrameBridgeBinding expected, ILabFrameEndpoint adapter, ILabFrameEndpoint transport, CancellationToken cancellationToken)
+        => await RunAsync(expected, adapter, transport, cancellationToken, null, null).ConfigureAwait(false);
+
+    internal static async Task RunAsync(FrameBridgeBinding expected, ILabFrameEndpoint adapter, ILabFrameEndpoint transport,
+        CancellationToken cancellationToken, Action? onDirectionStopped, Action<string>? observe)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(adapter);
@@ -32,11 +36,12 @@ public static class FrameBridgeLab
             throw new InvalidOperationException("LAB_ONLY binding mismatch");
         cancellationToken.ThrowIfCancellationRequested();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var outgoing = PumpAsync(adapter, transport, stop.Token);
-        var incoming = PumpAsync(transport, adapter, stop.Token);
+        var outgoing = PumpAsync(adapter, transport, stop.Token, observe, "tx_pull", "quic_write");
+        var incoming = PumpAsync(transport, adapter, stop.Token, observe, "quic_read", "rx_push");
         try
         {
             var first = await Task.WhenAny(outgoing, incoming).ConfigureAwait(false);
+            onDirectionStopped?.Invoke();
             await first.ConfigureAwait(false);
         }
         finally
@@ -47,7 +52,8 @@ public static class FrameBridgeLab
         }
     }
 
-    private static async Task PumpAsync(ILabFrameEndpoint source, ILabFrameEndpoint destination, CancellationToken cancellationToken)
+    private static async Task PumpAsync(ILabFrameEndpoint source, ILabFrameEndpoint destination, CancellationToken cancellationToken,
+        Action<string>? observe, string readEvent, string writeEvent)
     {
         await Task.Yield(); // start both directions even with synchronously completing endpoints
         while (true)
@@ -55,9 +61,11 @@ public static class FrameBridgeLab
             var frame = await source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (frame is null) throw new IOException("LAB_ONLY endpoint closed");
-            if (frame.Length is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumFrame)
+            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame))
                 throw new InvalidDataException("LAB_ONLY invalid frame length");
+            observe?.Invoke(readEvent);
             await destination.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+            observe?.Invoke(writeEvent);
         }
     }
 }

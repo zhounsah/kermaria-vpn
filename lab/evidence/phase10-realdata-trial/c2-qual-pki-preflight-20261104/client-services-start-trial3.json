@@ -1,0 +1,70 @@
+[
+  {
+    "Utc": "2026-11-04T14:34:24.5066756Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "ScCode": 0,
+    "ScOutput": [
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent ",
+      "        TYPE               : 10  WIN32_OWN_PROCESS  ",
+      "        STATE              : 2  START_PENDING ",
+      "                                (NOT_STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)",
+      "        WIN32_EXIT_CODE    : 0  (0x0)",
+      "        SERVICE_EXIT_CODE  : 0  (0x0)",
+      "        CHECKPOINT         : 0x0",
+      "        WAIT_HINT          : 0x7d0",
+      "        PID                : 5560",
+      "        FLAGS              : "
+    ],
+    "BeforeApplicationRecordId": 662,
+    "Service": {
+      "State": "Running",
+      "ProcessId": 5560,
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 10,
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Up"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "7a1046a1-0adb-4a20-ac94-41c83bfa27e4"
+  },
+  {
+    "Utc": "2026-11-04T14:34:34.7281973Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "ScCode": 0,
+    "ScOutput": [
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent ",
+      "        TYPE               : 10  WIN32_OWN_PROCESS  ",
+      "        STATE              : 2  START_PENDING ",
+      "                                (NOT_STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)",
+      "        WIN32_EXIT_CODE    : 0  (0x0)",
+      "        SERVICE_EXIT_CODE  : 0  (0x0)",
+      "        CHECKPOINT         : 0x0",
+      "        WAIT_HINT          : 0x7d0",
+      "        PID                : 536",
+      "        FLAGS              : "
+    ],
+    "BeforeApplicationRecordId": 1083,
+    "Service": {
+      "State": "Running",
+      "ProcessId": 536,
+      "PathName": "C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe --service-lab"
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 18,
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "Status": "Up"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "99ec66ed-f758-4f31-9972-c765cd1e2632"
+  }
+]

@@ -1,0 +1,97 @@
+[
+  {
+    "Utc": "2026-11-04T11:16:18.6129268Z",
+    "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+    "State": "Running",
+    "NICs": [
+      {
+        "Name": "KVP-C2-Transport",
+        "MacAddress": "00155D00D44E",
+        "SwitchName": "vSwitch-KVP-P10-B"
+      }
+    ],
+    "Checkpoints": [
+      {
+        "Id": "c64ff38c-d29f-41be-8496-582400930922",
+        "Name": "KVP-C2-PRE-WITNESS-20261104"
+      }
+    ],
+    "SecureBoot": "On",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9982bfe1-eafc-46af-a051-0545f1469ed2",
+    "PSShowComputerName": true
+  },
+  {
+    "Utc": "2026-11-04T11:16:19.1394923Z",
+    "Name": "KVP-P10-CLIENT-B",
+    "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "State": "Running",
+    "NICs": [
+      {
+        "Name": "Carte réseau",
+        "MacAddress": "00155D00D449",
+        "SwitchName": "vSwitch-KVP-P10-B"
+      }
+    ],
+    "Checkpoints": [
+      {
+        "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+        "Name": "PRE-IP-KVP-P10-20261101"
+      }
+    ],
+    "SecureBoot": "On",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9982bfe1-eafc-46af-a051-0545f1469ed2",
+    "PSShowComputerName": true
+  },
+  {
+    "Utc": "2026-11-04T11:16:19.6644937Z",
+    "Name": "KVP-P10-NDIS-QUAL-01",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "State": "Running",
+    "NICs": [
+      {
+        "Name": "Network Adapter",
+        "MacAddress": "00155D00D44C",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01"
+      },
+      {
+        "Name": "KVP-P10D-QUIC-A",
+        "MacAddress": "00155D00D44D",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST"
+      }
+    ],
+    "Checkpoints": [
+      {
+        "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+        "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING"
+      },
+      {
+        "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+        "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103"
+      }
+    ],
+    "SecureBoot": "Off",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9982bfe1-eafc-46af-a051-0545f1469ed2",
+    "PSShowComputerName": true
+  },
+  {
+    "Utc": "2026-11-04T11:16:20.3110527Z",
+    "Name": "KVP-P10E-ROLLBACK-R-20261104",
+    "VMId": "06f935d6-4d99-4162-88a4-d347faa6e928",
+    "State": "Running",
+    "NICs": [],
+    "Checkpoints": [
+      {
+        "Id": "744b62c6-d18e-49e4-8816-d0ac381cfcaa",
+        "Name": "KVP-R-PRE-WITNESS-20261104"
+      }
+    ],
+    "SecureBoot": "On",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9982bfe1-eafc-46af-a051-0545f1469ed2",
+    "PSShowComputerName": true
+  }
+]
