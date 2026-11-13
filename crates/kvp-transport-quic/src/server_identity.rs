@@ -55,7 +55,7 @@ pub fn parse_sha256(value: &str) -> Result<[u8; 32], Error> {
         return Err(Error::TlsConfiguration);
     }
     let mut pin = [0; 32];
-    for (byte, pair) in pin.iter_mut().zip(value.as_bytes().chunks_exact(2)) {
+    for (byte, pair) in pin.iter_mut().zip(value.as_bytes().as_chunks::<2>().0.iter()) {
         *byte = u8::from_str_radix(
             std::str::from_utf8(pair).map_err(|_| Error::TlsConfiguration)?,
             16,

@@ -13,6 +13,7 @@ if(args.SequenceEqual(new[]{"--native-windows-policy"})) { NativeWindowsAuthoriz
 if(args.SequenceEqual(new[]{"--native-hub-address-plan"})) { NativeHubAddressPlanTests.Run(); return; }
 ActiveEngineMetadataTests.Run();
 await ActiveEngineBridgeTests.Run();
+await PortChangeApiTests.Run();
 if(args.SequenceEqual(new[]{"--kerberos-policy"})) { NetworkComputerGroupTests.Run();return; }
 
 if(args.Length==6&&args[0]=="--validate-adcs-native"){
@@ -730,13 +731,23 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             Check((await linkedClient.SendAsync(list)).StatusCode == HttpStatusCode.OK, "liste initiale accessible");
         }
         Check((await linkedClient.GetAsync("/api/v1/enrollments")).StatusCode == HttpStatusCode.Unauthorized, "liste refusée sans authentification");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":2}""";
         var enrolled = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));
-        Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("applied"), "réponse d'enrôlement moteur");
+        Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("requested"), "demande moteur sans application présumée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-b", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.Conflict && enrollmentCalls == 1, "anti-rejeu avant transfert");
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.OK && enrollmentCalls == 2, "reprise moteur idempotente");
         Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Forbidden, "confirmation refusée à l'auditeur");
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, Guid.NewGuid().ToString(), true))).StatusCode == HttpStatusCode.Conflict, "confirmation sans intention initiale refusée");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":2}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.ServiceUnavailable, "confirmation sans nouvelle révision refusée");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.ServiceUnavailable, "création ne peut déclarer la politique appliquée");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":2,"Revision":3}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse moteur ambiguë refusée");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""";
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.OK, "confirmation moteur appliquée");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":2}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.OK, "rejeu de demande accepté sans effacer la confirmation");
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
             list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
             var body = await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
@@ -913,7 +924,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         using var restartedClient = new HttpClient { BaseAddress = new Uri(restartedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
         restartedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var restartedList = await restartedClient.GetStringAsync("/api/v1/enrollments");
-        Check(restartedList.Contains("\"clientId\":\"client-a\"") && restartedList.Contains("\"lastConfirmedState\":\"requested\"") && restartedList.Contains("\"portSession\":\"connected\"") && !restartedList.Contains(certBase64), "liste HTTP reprise après redémarrage de l'API");
+        Check(restartedList.Contains("\"clientId\":\"client-a\"") && restartedList.Contains("\"lastConfirmedState\":\"applied\"") && restartedList.Contains("\"portSession\":\"connected\"") && !restartedList.Contains(certBase64), "confirmation conservée après rejeu et redémarrage de l'API");
         restartedClient.DefaultRequestHeaders.Authorization = null;
         using (var restartConnect = Plan(admin, connectKey, planInput)) {
             restartConnect.RequestUri = new Uri("/api/v1/engine/providers/connect", UriKind.Relative);

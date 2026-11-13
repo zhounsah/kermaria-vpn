@@ -14,7 +14,8 @@ internal static class ActiveEngineBridgeTests
         await using var app=builder.Build();string mode="ACTIVE_CANDIDATE";const string org="org";string read=new('r',32),control=new('c',32);
         app.Use(async(c,next)=>{if(c.Request.Headers.Authorization!="Bearer "+(c.Request.Path=="/internal/v1/status"?read:control)){c.Response.StatusCode=401;return;}await next(c);});
         static IResult Body(object value)=>Results.Bytes(JsonSerializer.SerializeToUtf8Bytes(value,new JsonSerializerOptions(JsonSerializerDefaults.Web)),"application/json");
-        app.MapGet("/internal/v1/status",()=>Body(new EngineSnapshot(2,mode,org,"available",[new("hub",[new(1,"connected")],new("1","64","0","0","0","0","0"))],[new("hub",1,"connected")])));
+        bool includeLocal = false; bool duplicateLocal = false;
+        app.MapGet("/internal/v1/status",()=>Body(new EngineSnapshot(2,mode,org,"available",[new("hub",includeLocal ? [new(1,"connected"),new(800,"connected")] : [new(1,"connected")],new("1","64","0","0","0","0","0"))],[new("hub",1,"connected")],LocalPorts: includeLocal ? [new("hub",duplicateLocal ? 1u : 800u,"local_wintun")] : null)));
         app.MapGet("/internal/v1/effective-sessions",()=>Body(new EffectiveSessions(mode,org,"8",[new("hub",1,new string('1',32),"connected",new string('a',64))])));
         app.MapGet("/internal/v1/session-targets",()=>Body(new SessionTargets(mode,org,[new("hub",1,new string('1',32))])));
         app.MapPost("/internal/v1/sessions/disconnect",()=>Body(new EngineCreateResult(mode,org,"hub","disconnected")));
@@ -25,6 +26,10 @@ internal static class ActiveEngineBridgeTests
             static void Check(bool value){if(!value)throw new Exception("Contrat du moteur actif incorrect");}
             using var client=new EngineStatusClient(settings);
             Check(await client.Read(org,default) is {Mode:"PREPRODUCTION_CANDIDATE",ConnectedClients:null});
+            includeLocal = true;
+            var local = await client.Read(org, default);
+            Check(local is { Sessions.Length: 1, LocalPorts.Length: 1 } && local.LocalPorts[0].PortId == 800 && local.Hubs[0].Ports.Length == 2);
+            duplicateLocal = true; Check(await client.Read(org, default) is null); duplicateLocal = false; includeLocal = false;
             Check(await client.ReadEffectiveSessions(org,default) is {Mode:"PREPRODUCTION_CANDIDATE",Revision:"8"});
             Check(await client.ReadTargets(org,default) is {Mode:"PREPRODUCTION_CANDIDATE"});
             var result=await client.Disconnect(org,new("hub",1,new string('1',32)),new string('d',64),Guid.NewGuid(),default);Check(result.Status==200&&result.Result is EngineCreateResult{Mode:"PREPRODUCTION_CANDIDATE"});

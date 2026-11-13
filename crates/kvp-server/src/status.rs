@@ -65,6 +65,15 @@ struct SessionStatus {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct LocalPortStatus {
+    hub_id: String,
+    port_id: u32,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Snapshot {
     version: u16,
     mode: &'static str,
@@ -72,6 +81,7 @@ struct Snapshot {
     engine_state: &'static str,
     hubs: Vec<HubStatus>,
     sessions: Vec<SessionStatus>,
+    local_ports: Vec<LocalPortStatus>,
 }
 
 #[derive(Serialize)]
@@ -188,6 +198,13 @@ impl StatusService {
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
             .route("/internal/v1/enrollments/apply", post(confirm_enrollment))
+            .route("/internal/v1/port-changes/base", get(port_change_base))
+            .route("/internal/v1/port-changes", post(request_port_change))
+            .route(
+                "/internal/v1/port-changes/pending",
+                get(pending_port_change),
+            )
+            .route("/internal/v1/port-changes/apply", post(confirm_port_change))
             .route("/internal/v1/hubs/delete", post(delete_hub))
             .route("/internal/v1/effective-l3", get(effective_l3))
             .route("/internal/v1/owned-resources", get(owned_resources))
@@ -760,6 +777,178 @@ struct PendingQuery {
     client_id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PortChangeQuery {
+    organization: String,
+    idempotency_key: String,
+}
+
+async fn port_change_base(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use base64::Engine as _;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization,
+        "revision":verified.policy().revision, "policySha256":kvp_policy::fingerprint(verified.document()),
+        "policyDocumentBase64":base64::engine::general_purpose::STANDARD.encode(verified.document()),
+        "policySignatureBase64":base64::engine::general_purpose::STANDARD.encode(verified.signature())}),
+    ))
+}
+
+async fn pending_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<PortChangeQuery>,
+    headers: HeaderMap,
+) -> Result<Json<crate::enrollment::PortChangeRequest>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = authorize_control(&engine, &headers, &query.organization)?;
+    if !crate::control::valid_key(&query.idempotency_key) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(Json(
+        control
+            .port_changes
+            .get(&query.idempotency_key)
+            .ok_or(StatusCode::NOT_FOUND)?
+            .clone(),
+    ))
+}
+
+fn port_change_body(
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Result<crate::enrollment::PortChangeRequest, StatusCode> {
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::PortChangeRequest =
+        serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    request.validate().map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(request)
+}
+
+async fn request_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    let request = port_change_body(&headers, &body)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let replay = engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_port_change(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if !replay {
+        let policy = engine
+            .verified_policy
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        request
+            .propose(policy, now, policy.policy().expires_at)
+            .map_err(|e| match e {
+                kvp_policy::Error::Denied => StatusCode::FORBIDDEN,
+                kvp_policy::Error::Replay => StatusCode::CONFLICT,
+                kvp_policy::Error::Time => StatusCode::SERVICE_UNAVAILABLE,
+                _ => StatusCode::BAD_REQUEST,
+            })?;
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit_port_change(&request)
+            .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    }
+    Ok((
+        if replay {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(serde_json::json!({
+        "mode":"LAB_ONLY", "organization":request.organization, "idempotencyKey":request.idempotency_key,
+        "state":"requested", "revision":request.base_revision })),
+    ))
+}
+
+async fn confirm_port_change(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    let request = port_change_body(&headers, &body)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_port_change(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if !request.matches_applied(verified) {
+        return Err(StatusCode::CONFLICT);
+    }
+    if matches!(
+        request.change,
+        crate::enrollment::PortChange::RevokeCertificate
+    ) && engine.sessions.values().any(|s| {
+        s.certificate_sha256.is_some_and(|hash| {
+            hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                == request.certificate_thumbprint
+        })
+    }) {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":request.organization,
+        "idempotencyKey":request.idempotency_key, "state":"applied", "revision":verified.policy().revision,
+        "policySha256":kvp_policy::fingerprint(verified.document())}),
+    ))
+}
+
 async fn pending_enrollment(
     AxumState(source): AxumState<Arc<StatusState>>,
     Query(query): Query<PendingQuery>,
@@ -1151,7 +1340,9 @@ async fn status(
         .sessions
         .iter()
         .filter(|((organization, _, _), session)| {
-            organization == &source.organization_id && session.admitted
+            organization == &source.organization_id
+                && session.admitted
+                && session.transport != "local_wintun"
         })
         .map(|((_, hub_id, port_id), session)| SessionStatus {
             hub_id: hub_id.clone(),
@@ -1161,6 +1352,20 @@ async fn status(
             listener_id: session.listener_id.clone(),
         })
         .collect();
+    let local_ports = engine
+        .sessions
+        .iter()
+        .filter(|((organization, _, _), session)| {
+            organization == &source.organization_id
+                && session.admitted
+                && session.transport == "local_wintun"
+        })
+        .map(|((_, hub_id, port_id), _)| LocalPortStatus {
+            hub_id: hub_id.clone(),
+            port_id: *port_id,
+            kind: "local_wintun",
+        })
+        .collect();
     Ok(Json(Snapshot {
         version: 2,
         mode: source.mode,
@@ -1168,6 +1373,7 @@ async fn status(
         engine_state: "available",
         hubs,
         sessions,
+        local_ports,
     }))
 }
 
@@ -1407,7 +1613,9 @@ async fn session_targets(
     let sessions: Vec<_> = engine
         .sessions
         .iter()
-        .filter(|(key, session)| key.0 == query.organization && session.admitted)
+        .filter(|(key, session)| {
+            key.0 == query.organization && session.admitted && session.transport != "local_wintun"
+        })
         .map(|(key, value)| {
             let generation: String = value
                 .generation
@@ -1472,11 +1680,9 @@ async fn disconnect_session(
         .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     if !replay {
         let key = (source.organization_id.clone(), request.id.clone(), port);
-        if engine
-            .sessions
-            .get(&key)
-            .is_none_or(|session| session.generation != generation)
-        {
+        if engine.sessions.get(&key).is_none_or(|session| {
+            session.generation != generation || session.transport == "local_wintun"
+        }) {
             return Err(StatusCode::CONFLICT);
         }
         engine
@@ -1820,6 +2026,59 @@ mod tests {
             )
             .await
             .starts_with("HTTP/1.1 403"));
+        }
+        {
+            let mut state = engine.lock().unwrap();
+            let mut binding = state.policy.bindings[0].clone();
+            binding.port_id = 3;
+            state.policy.bindings.push(binding);
+            let (sender, _receiver) = mpsc::channel(1);
+            state.sessions.insert(
+                ("org-a".into(), "hub".into(), 3),
+                crate::ActiveSession {
+                    sender,
+                    generation: [3; 16],
+                    certificate_sha256: None,
+                    admitted: true,
+                    closer: None,
+                    transport: "local_wintun",
+                    listener_id: "local-wintun".into(),
+                },
+            );
+        }
+        let local_status = request(active_address, &"a".repeat(32), "org-a").await;
+        let local_json: serde_json::Value =
+            serde_json::from_str(local_status.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(local_json["hubs"][0]["ports"][1]["state"], "connected");
+        assert_eq!(local_json["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(local_json["sessions"][0]["portId"], 1);
+        assert_eq!(
+            local_json["localPorts"],
+            serde_json::json!([{"hubId":"hub","portId":3,"type":"local_wintun"}])
+        );
+        let targets = get_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/session-targets?organization=org-a",
+        )
+        .await;
+        let targets_json: serde_json::Value =
+            serde_json::from_str(targets.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(targets_json["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(targets_json["sessions"][0]["portId"], 1);
+        let local_disconnect = format!("{{\"organization\":\"org-a\",\"id\":\"hub\",\"name\":\"3-{}\",\"reasonHash\":\"{}\",\"key\":\"22222222-2222-2222-2222-222222222222\"}}", "03".repeat(16), "a".repeat(64));
+        assert!(post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &local_disconnect
+        )
+        .await
+        .starts_with("HTTP/1.1 409"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.remove(&("org-a".into(), "hub".into(), 3));
+            state.policy.bindings.pop();
         }
         assert!(get_request(
             active_address,

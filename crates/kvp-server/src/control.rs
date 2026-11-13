@@ -97,6 +97,7 @@ pub(crate) struct ControlStore {
     keys: BTreeMap<String, (String, String)>,
     held_providers: BTreeSet<String>,
     pub enrollments: BTreeMap<String, EnrollmentRecord>,
+    pub port_changes: BTreeMap<String, crate::enrollment::PortChangeRequest>,
     last_hash: String,
     poisoned: bool,
     #[cfg(test)]
@@ -177,6 +178,7 @@ impl ControlStore {
         let mut hubs = BTreeSet::new();
         let mut keys = BTreeMap::new();
         let mut enrollments = BTreeMap::new();
+        let mut port_changes = BTreeMap::new();
         let mut held_providers = BTreeSet::new();
         let mut last_hash = "0".repeat(64);
         for (i, line) in data.split_terminator('\n').enumerate() {
@@ -201,6 +203,7 @@ impl ControlStore {
                         | "hub.delete"
                         | "session.disconnect"
                         | "enrollment.request"
+                        | "port.change"
                         | "provider.plan"
                         | "provider.hold"
                 )
@@ -231,6 +234,21 @@ impl ControlStore {
                                 .is_ok_and(|v| sha(&v) == p.request_hash)
                             && enrollments.insert(p.id.clone(), entry).is_none()
                     }))
+                || (p.action == "port.change"
+                    && !p.target.as_ref().is_some_and(|s| {
+                        let Ok(request) =
+                            serde_json::from_str::<crate::enrollment::PortChangeRequest>(s)
+                        else {
+                            return false;
+                        };
+                        request.validate().is_ok()
+                            && request.organization == config.organization_id
+                            && request.hub_id == p.id
+                            && request.idempotency_key == p.key
+                            && serde_json::to_string(&request).is_ok_and(|v| v == *s)
+                            && serde_json::to_vec(&request).is_ok_and(|v| sha(&v) == p.request_hash)
+                            && port_changes.insert(p.key.clone(), request).is_none()
+                    }))
                 || p.previous != last_hash
                 || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
                 || !(match p.action.as_str() {
@@ -238,7 +256,7 @@ impl ControlStore {
                     "hub.delete" => hubs.remove(&p.id),
                     "session.disconnect" => true,
                     "provider.hold" => held_providers.insert(p.id.clone()),
-                    "enrollment.request" | "provider.plan" => true,
+                    "enrollment.request" | "port.change" | "provider.plan" => true,
                     _ => false,
                 })
                 || keys
@@ -258,6 +276,7 @@ impl ControlStore {
             hubs,
             keys,
             enrollments,
+            port_changes,
             held_providers,
             last_hash,
             poisoned: false,
@@ -330,6 +349,79 @@ impl ControlStore {
             return Err(429);
         }
         Ok(None)
+    }
+    pub fn inspect_port_change(
+        &self,
+        request: &crate::enrollment::PortChangeRequest,
+    ) -> Result<bool, u16> {
+        if self.poisoned {
+            return Err(503);
+        }
+        if request.organization != self.organization {
+            return Err(403);
+        }
+        request.validate().map_err(|_| 400u16)?;
+        let hash = sha(&serde_json::to_vec(request).map_err(|_| 503u16)?);
+        if let Some((id, previous)) = self.keys.get(&request.idempotency_key) {
+            return if id == &request.hub_id
+                && previous == &hash
+                && self.port_changes.contains_key(&request.idempotency_key)
+            {
+                Ok(true)
+            } else {
+                Err(409)
+            };
+        }
+        if self.keys.len() >= MAX_RECORDS {
+            return Err(429);
+        }
+        Ok(false)
+    }
+
+    pub fn commit_port_change(
+        &mut self,
+        request: &crate::enrollment::PortChangeRequest,
+    ) -> Result<(), u16> {
+        if self.inspect_port_change(request)? {
+            return Err(409);
+        }
+        let bytes = serde_json::to_vec(request).map_err(|_| 503u16)?;
+        let hash = sha(&bytes);
+        let payload = Payload {
+            version: 1,
+            sequence: self.keys.len() as u64 + 1,
+            organization: self.organization.clone(),
+            actor: "lab-control".into(),
+            action: "port.change".into(),
+            id: request.hub_id.clone(),
+            key: request.idempotency_key.clone(),
+            request_hash: hash.clone(),
+            result: None,
+            target: Some(String::from_utf8(bytes).map_err(|_| 503u16)?),
+            previous: self.last_hash.clone(),
+        };
+        let entry_hash = sha(&serde_json::to_vec(&payload).map_err(|_| 503u16)?);
+        let mut entry = serde_json::to_vec(&Record {
+            payload,
+            hash: entry_hash.clone(),
+        })
+        .map_err(|_| 503u16)?;
+        entry.push(b'\n');
+        if self.file.metadata().map_err(|_| 503u16)?.len() + entry.len() as u64 > MAX_BYTES {
+            return Err(429);
+        }
+        if self.write_and_sync(&entry).is_err() {
+            self.poisoned = true;
+            return Err(503);
+        }
+        self.last_hash = entry_hash;
+        self.keys.insert(
+            request.idempotency_key.clone(),
+            (request.hub_id.clone(), hash),
+        );
+        self.port_changes
+            .insert(request.idempotency_key.clone(), request.clone());
+        Ok(())
     }
     pub fn commit_enrollment(
         &mut self,
@@ -625,6 +717,38 @@ mod windows_control_tests {
             reason_hash: sha(b"reason"),
             key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
         }
+    }
+    #[test]
+    fn port_change_is_durable_scoped_and_idempotent() {
+        use crate::enrollment::{PortChange, PortChangeRequest};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        std::fs::write(&path, b"").unwrap();
+        let mut request = PortChangeRequest {
+            organization: "org-a".into(),
+            hub_id: "hub".into(),
+            port_id: 1,
+            certificate_thumbprint: "a".repeat(64),
+            base_revision: 4,
+            base_sha256: "b".repeat(64),
+            idempotency_key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
+            reason_hash: "c".repeat(64),
+            change: PortChange::RevokeCertificate,
+        };
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.inspect_port_change(&request), Ok(false));
+        store.commit_port_change(&request).unwrap();
+        assert_eq!(store.inspect_port_change(&request), Ok(true));
+        request.port_id = 2;
+        assert_eq!(store.inspect_port_change(&request), Err(409));
+        request.organization = "org-b".into();
+        assert_eq!(store.inspect_port_change(&request), Err(403));
+        request.organization = "org-a".into();
+        request.port_id = 1;
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.inspect_port_change(&request), Ok(true));
+        assert_eq!(store.port_changes.len(), 1);
     }
     #[test]
     fn crlf_record_cannot_be_silently_normalized() {

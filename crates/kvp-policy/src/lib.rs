@@ -231,6 +231,140 @@ pub struct EnrollmentProposal<'a> {
     pub acl: &'a [(u32, u32)],
 }
 
+/// Administrative changes are proposals only; the caller must sign, publish,
+/// reload and independently confirm the resulting verified policy.
+pub enum PortChange<'a> {
+    RevokeCertificate,
+    Edit { mac: [u8; 6], acl: &'a [(u32, u32)] },
+}
+
+/// Bind a change to an exact verified base, target and certificate. Revocation
+/// is certificate-wide within the organization, including other hubs.
+pub fn propose_port_change(
+    effective: &VerifiedPolicy,
+    organization: &str,
+    hub_id: &str,
+    port_id: u32,
+    certificate_sha256: &str,
+    base_revision: u64,
+    base_sha256: &str,
+    change: PortChange<'_>,
+    now: u64,
+    expires_at: u64,
+) -> Result<Policy, Error> {
+    let old = effective.policy();
+    if organization != old.organization_id {
+        return Err(Error::Denied);
+    }
+    if base_revision != old.revision || base_sha256 != fingerprint(effective.document()) {
+        return Err(Error::Replay);
+    }
+    if now < old.issued_at || now >= old.expires_at || expires_at <= now {
+        return Err(Error::Time);
+    }
+    // Policy alone cannot represent these signed extensions. Refuse instead of
+    // silently discarding unrelated grants during serialization.
+    if !effective.3.is_empty() || !effective.4.is_empty() {
+        return Err(Error::Invalid);
+    }
+    if !valid_id(hub_id) || port_id == 0 || !is_hex_digest(certificate_sha256) {
+        return Err(Error::Invalid);
+    }
+    let binding = old
+        .bindings
+        .iter()
+        .find(|b| {
+            b.hub_id == hub_id
+                && b.port_id == port_id
+                && fingerprint(&b.certificate_der) == certificate_sha256
+        })
+        .ok_or(Error::Denied)?;
+    if old.revoked_subjects.iter().any(|s| s == certificate_sha256) {
+        return Err(Error::Denied);
+    }
+    let mut next = old.clone();
+    match change {
+        PortChange::RevokeCertificate => {
+            if next.revoked_subjects.len() >= 256 {
+                return Err(Error::Invalid);
+            }
+            next.revoked_subjects.push(certificate_sha256.to_owned());
+            if let Some(router) = &mut next.router {
+                router
+                    .client_networks
+                    .retain(|g| g.certificate_sha256 != certificate_sha256);
+            }
+        }
+        PortChange::Edit { mac, acl } => {
+            if mac == [0; 6]
+                || mac[0] & 1 != 0
+                || acl.len() > 4096
+                || old.bindings.iter().any(|b| {
+                    b.hub_id == hub_id
+                        && b.port_id != port_id
+                        && b.vlan_id == binding.vlan_id
+                        && b.source_mac == mac
+                })
+                || old.router.as_ref().is_some_and(|r| {
+                    r.interfaces.iter().any(|i| {
+                        i.hub_id == hub_id
+                            && i.vlan_id == binding.vlan_id
+                            && (i.mac == mac
+                                || (mac != binding.source_mac
+                                    && i.neighbors.iter().any(|n| n.mac == binding.source_mac)))
+                    })
+                })
+            {
+                return Err(Error::Invalid);
+            }
+            let mut rules = BTreeSet::new();
+            for &(from, to) in acl {
+                let other = if from == port_id {
+                    to
+                } else if to == port_id {
+                    from
+                } else {
+                    return Err(Error::Invalid);
+                };
+                let exists = old.bindings.iter().any(|b| {
+                    b.hub_id == hub_id && b.port_id == other && b.vlan_id == binding.vlan_id
+                }) || old.router.as_ref().is_some_and(|r| {
+                    r.interfaces.iter().any(|i| {
+                        i.hub_id == hub_id && i.port_id == other && i.vlan_id == binding.vlan_id
+                    })
+                });
+                if other == port_id || !exists || !rules.insert((from, to)) {
+                    return Err(Error::Invalid);
+                }
+            }
+            next.bindings
+                .iter_mut()
+                .find(|b| b.hub_id == hub_id && b.port_id == port_id)
+                .ok_or(Error::Invalid)?
+                .source_mac = mac;
+            next.rules
+                .retain(|r| r.hub_id != hub_id || (r.from_port != port_id && r.to_port != port_id));
+            if next.rules.len() + rules.len() > 4096 {
+                return Err(Error::Invalid);
+            }
+            next.rules
+                .extend(rules.into_iter().map(|(from_port, to_port)| Rule {
+                    organization_id: organization.to_owned(),
+                    hub_id: hub_id.to_owned(),
+                    from_port,
+                    to_port,
+                }));
+            if let Some(router) = &next.router {
+                validate_client_networks(&next, router)?;
+            }
+        }
+    }
+    next.revision = old.revision.checked_add(1).ok_or(Error::Replay)?;
+    next.issued_at = now;
+    next.expires_at = expires_at;
+    Ok(next)
+}
+
 /// Prepare a new v2 policy from the effective verified policy. An empty hub
 /// starts with the requested VLAN and no ACL; existing hubs must match their VLAN.
 /// The caller must independently check that an empty administrative hub exists.
