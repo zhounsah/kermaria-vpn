@@ -1,3 +1,4 @@
+import "./port-change.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -450,4 +451,25 @@ test("planification : cible relue, idempotence et refus fermés", async t => {
   releaseGrant();
   await assert.rejects(pending);
   assert.equal(posts.length,3);
+});
+
+test("Speed8 : port Wintun local et session TLS distante sont distincts et cohérents", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const counters = {received:"1",receivedBytes:"60",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"};
+  const valid = {version:2,mode:"LAB_ONLY",organization:"org-lab",engineState:"available",connectedClients:1,
+    hubs:[{id:"speed8-l3",ports:[{id:800,state:"connected"},{id:801,state:"connected"}],counters}],
+    sessions:[{hubId:"speed8-l3",portId:801,state:"connected",role:"client",transport:"tls_tcp"}],
+    localPorts:[{hubId:"speed8-l3",portId:800,type:"local_wintun"}]};
+  let snapshot=structuredClone(valid);
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? json(inventory) : json(snapshot);
+  const engine=(await loadDashboard("token")).engine;
+  assert.deepEqual(engine,valid); assert.equal(engine.sessions.length,1); assert.equal(engine.connectedClients,1); assert.equal(engine.localPorts[0].portId,800);
+  for (const mutate of [
+    s=>s.localPorts.push({...s.localPorts[0]}), s=>s.localPorts[0].portId=801,
+    s=>s.localPorts[0].portId=999, s=>s.localPorts[0].hubId="other", s=>s.localPorts[0].type="other",
+    s=>s.hubs[0].ports[0].state="disconnected", s=>s.mode="PREPRODUCTION_CANDIDATE",
+    s=>s.localPorts={}, s=>s.localPorts=[], s=>s.connectedClients=2,
+  ]) { snapshot=structuredClone(valid); mutate(snapshot); await assert.rejects(loadDashboard("token"), /unexpected/); }
+  snapshot=structuredClone(valid); snapshot.hubs[0].ports.shift(); snapshot.localPorts=null;
+  assert.deepEqual((await loadDashboard("token")).engine,snapshot);
 });

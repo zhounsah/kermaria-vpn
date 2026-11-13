@@ -7,6 +7,7 @@ import { ProviderRuntimePanel } from "./ProviderRuntimePanel";
 import { UpdateSection } from "./UpdateSection";
 import { NetworkAccessSection } from "./NetworkAccessSection";
 import { ListenersSection } from "./ListenersSection";
+import { PortChangesSection } from "./PortChangesSection";
 import { ManagedAdaptersSection } from "./ManagedAdaptersSection";
 import { ProviderConnectAttempt } from "./api";
 import { deploymentLabel, deploymentSubtitle, loadDeploymentInfo, type DeploymentInfo } from "./deploymentMode";
@@ -308,6 +309,7 @@ export default function App() {
 
   async function loginWindows() { setBusy(true); setError(""); try { const csrf = await loginWindowsAdmin(); await refresh(csrf); } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setBusy(false); } }
   const heading = page === "dashboard" ? t.title : t[page];
+  const localPortKeys = new Set((data?.engine?.localPorts ?? []).map(port => `${port.hubId}/${port.portId}`));
   const observedPorts = data?.engine?.hubs.flatMap(hub => hub.ports.map(port => ({ hubId: hub.id, ...port }))) ?? [];
 
 
@@ -363,8 +365,10 @@ export default function App() {
           </Panel>}
 
           {page === "portsPage" && <Panel title={t.observedPorts} icon={<Activity size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
-            {!token ? <div className="empty">{t.unauth}</div> : !data?.engine ? <div className="empty">{t.noEngineSnapshot}</div> : <div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{observedPorts.length ? observedPorts.map(port => <tr key={`${port.hubId}/${port.id}`}><td>{port.hubId}</td><td>{port.id}</td><td>{port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}</td></tr>) : <tr><td colSpan={3}>{t.noPorts}</td></tr>}</tbody></table></div>}
+            {!token ? <div className="empty">{t.unauth}</div> : !data?.engine ? <div className="empty">{t.noEngineSnapshot}</div> : <div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{observedPorts.length ? observedPorts.map(port => <tr key={`${port.hubId}/${port.id}`}><td>{port.hubId}</td><td>{port.id}</td><td>{port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}{localPortKeys.has(`${port.hubId}/${port.id}`) && <> · {language === "fr" ? "Port local Wintun" : "Local Wintun port"}</>}</td></tr>) : <tr><td colSpan={3}>{t.noPorts}</td></tr>}</tbody></table></div>}
           </Panel>}
+
+          {page === "portsPage" && token && data && <PortChangesSection key={`${data.organization}:${token}`} csrf={token} organization={data.organization} allowed={data.capabilities.mode === "LAB_ONLY" && data.capabilities.role === "admin" && canUse(data.capabilities, "engine.port.change", true)} />}
 
           {page === "diagnostics" && <Panel title={t.diagnostics} icon={<CircleAlert size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
             {!token ? <div className="empty">{t.unauth}</div> : !data ? <div className="empty">{t.pending}</div> : <><p className="panel-note">{t.diagnosticsHint}</p><div className="table-wrap"><table><tbody>

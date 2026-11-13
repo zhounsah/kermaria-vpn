@@ -4,7 +4,7 @@ export type Hub = { id: string; name: string; organization: string; state: strin
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };
 type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
-export type EngineSnapshot = { version: 2; mode: DeploymentMode; organization: string; engineState: "available"; connectedClients?: number | null; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string; clientId?: string | null; role?: "client" | "gateway" | null; transport?: "quic_udp" | "tls_tcp" | null; listenerId?: string | null }[] };
+export type EngineSnapshot = { version: 2; mode: DeploymentMode; organization: string; engineState: "available"; connectedClients?: number | null; localPorts?: { hubId: string; portId: number; type: "local_wintun" }[] | null; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string; clientId?: string | null; role?: "client" | "gateway" | null; transport?: "quic_udp" | "tls_tcp" | null; listenerId?: string | null }[] };
 export type ProviderInventory = { version: 1; mode: DeploymentMode; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; target?: SessionTarget };
 export type ConnectContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null };
@@ -128,6 +128,15 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
         if (session.listenerId !== undefined && session.listenerId !== null && (typeof session.listenerId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(session.listenerId))) throw new Error("unexpected");
         if (session.transport !== undefined && session.transport !== null && !["quic_udp", "tls_tcp"].includes(session.transport)) throw new Error("unexpected");
         const key = `${session.hubId}/${session.portId}`;
+        if (!connected.has(key) || seen.has(key)) throw new Error("unexpected");
+        seen.add(key);
+      }
+      // Un port hôte Wintun est un port connecté, mais pas une session cliente.
+      const localPorts = value.localPorts ?? [];
+      if (!Array.isArray(localPorts) || localPorts.length > 256 || (localPorts.length > 0 && value.mode !== "LAB_ONLY")) throw new Error("unexpected");
+      for (const local of localPorts) {
+        if (!local || !validId(local.hubId) || !validPort(local.portId) || local.type !== "local_wintun") throw new Error("unexpected");
+        const key = `${local.hubId}/${local.portId}`;
         if (!connected.has(key) || seen.has(key)) throw new Error("unexpected");
         seen.add(key);
       }
