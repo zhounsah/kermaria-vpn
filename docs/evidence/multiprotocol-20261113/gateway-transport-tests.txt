@@ -1,0 +1,1 @@
+PASS 79 contrôles synthétiques ; aucun appel Windows ni mutation OS.

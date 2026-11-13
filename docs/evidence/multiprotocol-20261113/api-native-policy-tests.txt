@@ -1,0 +1,1 @@
+PASS : politique native Kerberos, correlation certificat/hub et droits existants ; ni preuve mTLS ni backend reseau testes

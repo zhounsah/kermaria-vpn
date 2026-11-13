@@ -1,0 +1,18 @@
+[
+  {
+    "machine": "KVP-SPEED8-CLI",
+    "identityUnchanged": true,
+    "addressesUnchanged": false,
+    "routesUnchanged": false,
+    "profileMetadataUnchanged": true,
+    "servicesUnchanged": false
+  },
+  {
+    "machine": "KVP-WIN-GW",
+    "identityUnchanged": true,
+    "addressesUnchanged": true,
+    "routesUnchanged": true,
+    "profileMetadataUnchanged": true,
+    "servicesUnchanged": true
+  }
+]

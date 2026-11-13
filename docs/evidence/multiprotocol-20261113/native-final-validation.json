@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "scope": "LAB_ONLY_WINDOWS_WIREGUARD",
+  "cycles": [
+    {
+      "cycle": 1,
+      "attemptId": "87811399-79b1-40f3-b7a5-3944fd76a379",
+      "clientPings": 3,
+      "reverseTriples": 4,
+      "interface": "{A3EE1F29-B35F-4A56-AC5E-7949DB0515D5}"
+    },
+    {
+      "cycle": 2,
+      "attemptId": "4e0307bf-0074-4688-9281-f579d6b90c36",
+      "clientPings": 3,
+      "reverseTriples": 4,
+      "interface": "{A015A563-35FC-4C80-83A8-3F347FC71C5D}"
+    }
+  ],
+  "negativeAdmissions": 3,
+  "revocation": "signed_local_grant_removed",
+  "dns": "ipv4_configuration_applied_and_removed_no_resolution_test",
+  "cleanup": "no_native_address_or_peer_route",
+  "managedKerberosScmQualified": false
+}

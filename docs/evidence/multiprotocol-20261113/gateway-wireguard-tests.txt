@@ -1,0 +1,1 @@
+PASS 12 contrôles : NSec réel et cycle simulé ; aucun pilote, NAT ou réseau modifié.

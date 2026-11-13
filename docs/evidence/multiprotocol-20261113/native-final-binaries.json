@@ -1,0 +1,97 @@
+{
+  "sourceCommit": "e37770823a3820cdfea0ec31ad77b5d0e6756d93",
+  "mode": "LAB_ONLY",
+  "informationalVersion": "1.0.0+e37770823a3820cdfea0ec31ad77b5d0e6756d93",
+  "files": [
+    {
+      "name": "Kermaria.Agent.deps.json",
+      "sha256": "84FA9E97D2726A35D9F82949DF4F68325DEE86689D729DF4C24BEC42628E8D44",
+      "bytes": 31751
+    },
+    {
+      "name": "Kermaria.Agent.dll",
+      "sha256": "C525C682EBBAA0CE8D4C19C5F8315FC4EAFB44CECC83FB60683E32AE9ADE58B9",
+      "bytes": 657408
+    },
+    {
+      "name": "Kermaria.Agent.exe",
+      "sha256": "57563851A2741CF84E3622823B9F3494060D4DEC0C292CC541736FB4151F7085",
+      "bytes": 162304
+    },
+    {
+      "name": "Kermaria.Agent.pdb",
+      "sha256": "3790D053E68F0DBFC961FF3FAF37909AC1021D95B720FEE8C07264B70BD4CD2C",
+      "bytes": 146796
+    },
+    {
+      "name": "Kermaria.Agent.runtimeconfig.json",
+      "sha256": "EEAB5D76035A898C2B95CD132CCCBFFC4836FE68B656CEAC424433249F56BAA9",
+      "bytes": 431
+    },
+    {
+      "name": "Kermaria.Crl.dll",
+      "sha256": "2028DE251A6ECE3F4E22A13F84D246F226368BC20CBAAF225013E9E5DD32CA7A",
+      "bytes": 29184
+    },
+    {
+      "name": "Kermaria.Crl.pdb",
+      "sha256": "1B3413F96CE7C704E5785FDCC5E35B8F5750E1EE28AE1D3F3F45C577969560F5",
+      "bytes": 16356
+    },
+    {
+      "name": "Kermaria.NativeLab.deps.json",
+      "sha256": "CB20C498F14A949CB73569FFB0F10C5F5CBBF681FBC541F60A244198B64A1213",
+      "bytes": 32158
+    },
+    {
+      "name": "Kermaria.NativeLab.dll",
+      "sha256": "45F17F183AD9749656B40970CBB7520F3D6B14C53A98025E49AE6DC6F0BBF0EB",
+      "bytes": 90624
+    },
+    {
+      "name": "Kermaria.NativeLab.exe",
+      "sha256": "8A4B4EED0F1BB8004766705A3CA92CC08365483252D103F911CDDB136E4D07C1",
+      "bytes": 162816
+    },
+    {
+      "name": "Kermaria.NativeLab.pdb",
+      "sha256": "36529B126CEA7BD62C1125F74908518099D4E753F283F7D175A7810E74FB75A5",
+      "bytes": 22356
+    },
+    {
+      "name": "Kermaria.NativeLab.runtimeconfig.json",
+      "sha256": "EEAB5D76035A898C2B95CD132CCCBFFC4836FE68B656CEAC424433249F56BAA9",
+      "bytes": 431
+    },
+    {
+      "name": "Kermaria.NativeVpn.dll",
+      "sha256": "CFEB380CDE9B5A08F03BC140B9645913565BEBA6ACA8F657645159F74886AA44",
+      "bytes": 335872
+    },
+    {
+      "name": "Kermaria.NativeVpn.pdb",
+      "sha256": "62FB462621C1FD2CC05A4500DB4B89C4018F98E9D16689A092EE4D4BDC7E5098",
+      "bytes": 190516
+    },
+    {
+      "name": "Kermaria.NetworkAccess.dll",
+      "sha256": "A83B85DE1A259DE303222EFF8E965060A8A539B7A13393C6EC99345EAC166D4A",
+      "bytes": 83968
+    },
+    {
+      "name": "Kermaria.NetworkAccess.pdb",
+      "sha256": "4846C89A01BE273530A5AE4587DA9FC5C4BDB87FBA44D8B9E0BE27DA775D16D2",
+      "bytes": 25880
+    },
+    {
+      "name": "Kermaria.ServiceProtocol.dll",
+      "sha256": "E35F815600C436BA8156E4B5DD21FC90087022C4D22945F93F5809852A3F7A70",
+      "bytes": 46080
+    },
+    {
+      "name": "Kermaria.ServiceProtocol.pdb",
+      "sha256": "6A8FEF66D9ADF8300A9ADA175114470AFA0BFE8579A3885F5FE0F736913AB21A",
+      "bytes": 18120
+    }
+  ]
+}

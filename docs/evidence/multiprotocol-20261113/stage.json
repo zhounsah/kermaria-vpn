@@ -1,0 +1,20 @@
+[
+  {
+    "wireguardSha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3",
+    "packageSha256": "23AB3B2C3B5F0B0C467EC673DCBD91D32EB421BFCFC218C3F1CBB5DD5D632F46",
+    "stage": "prepared",
+    "machine": "KVP-SPEED8-CLI",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61d5338b-af9f-49cc-b832-6aee2c5c53a9"
+  },
+  {
+    "wireguardSha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3",
+    "packageSha256": "23AB3B2C3B5F0B0C467EC673DCBD91D32EB421BFCFC218C3F1CBB5DD5D632F46",
+    "stage": "prepared",
+    "machine": "KVP-WIN-GW",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61d5338b-af9f-49cc-b832-6aee2c5c53a9"
+  }
+]

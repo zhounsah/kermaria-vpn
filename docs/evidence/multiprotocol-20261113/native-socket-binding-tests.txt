@@ -1,0 +1,1 @@
+PASS : Winsock Windows réel, IP_UNICAST_IF relu sur loopback et deux index divergents refusés ; aucun Connect/Send, aucun paquet ni route créée.

@@ -1,0 +1,55 @@
+PASS configuration des sous-blocs et réservations
+PASS recouvrement legacy refusé
+PASS contrôle autre que5093 refusé
+PASS gateway dans allocation refusée
+PASS CLI préparation explicite seule exception hors SCM
+PASS CLI service distincte de la préparation
+PASS CLI aucune commande additionnelle
+PASS MPR1062 accepté seulement avec SCMStopped et zéroPPP
+PASS MPRautreerreur pas assimilée à absence
+PASS MPR1062 refusé si SCMrunning
+PASS MPR1062 refusé si PPPactif
+PASS DTO Shared strict sans duplication
+PASS doublon JSON variant la casse refusé
+PASS champ non contractuel refusé
+PASS taille JSON bornée
+PASS frame longueur UInt32 little-endian
+PASS frame aller-retour
+PASS longueur surdimensionnée refusée avant allocation
+PASS frame tronquée refusée
+PASS pipe ACL privés SYSTEM/Admins et Network refusé
+PASS première identité durable
+PASS intention persistée avant effet
+PASS reprise pending ambiguë refusée
+PASS réponse protégée DPAPI dans le journal
+PASS réponse idempotente déchiffrée
+PASS RequestId autre digest refusé
+PASS epoch avancée et compteur conservé au redémarrage
+PASS un bail par client
+PASS tombstone non réouvrable
+PASS journal manquant après ancre interdit le reset
+PASS journal altéré refusé
+PASS échec injecté après ancre
+PASS écriture partielle entre ancre et journal refusée
+PASS instance non durable définitivement fermée
+PASS ready seulement après initialisation des fournisseurs
+PASS mutation broker nonSYSTEM refusée
+PASS stage réel via frontière transport injectée
+PASS stage ne permet que le bootstrap
+PASS une seule lease globale même entre protocoles
+PASS secret fournisseur effacé après sérialisation
+PASS RetryOpen ne recrée pas de transport
+PASS confirm de source native ouvre le LAN
+PASS renew remplace la permission avec nouvelle échéance
+PASS close actif durable
+PASS permissions fermées avant transport
+PASS ancien RetryOpen ne remet pas un secret après fermeture
+PASS close d'un stage sans grant actif
+PASS DNS non transposé refusé
+PASS préparation arrêt quiescente
+PASS pas ready après préparation arrêt
+PASS status idempotent ne rejoue pas un ancien ready
+PASS source HTTP prétendue différente : aucun LAN, transport fermé
+PASS expiration monotone ferme bootstrap puis transport
+PASS baseline perdue : gates fermées et ready false
+PASS HOST : 54 assertions ciblées ; fournisseurs réseau/WFP simulés, DPAPI Windows réel ; aucun service, pilote, réseau ou serveur modifié.
