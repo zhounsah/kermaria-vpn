@@ -1,0 +1,52 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 201 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 222 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.L3Active.Client\Kermaria.L3Active.Client.csproj (en 222 ms).
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.L3Active.Client\bin\Release\net10.0-windows\win-x64\Kermaria.L3Active.Client.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\.codex\delivery\client-0.8.4\payload\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 236 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 236 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.NativeVpn\Kermaria.NativeVpn.csproj (en 259 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 259 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.ServiceHost\Kermaria.ServiceHost.csproj (en 269 ms).
+  Sur l'ensemble des projets, 2 sur 7 sont à jour pour la restauration.
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\win-x64\Kermaria.Agent.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.ServiceHost\bin\Release\net10.0-windows\win-x64\Kermaria.ServiceHost.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\.codex\delivery\client-0.8.4\payload\host\
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\win-x64\Kermaria.Agent.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\.codex\delivery\client-0.8.4\payload\service\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update.Service\Kermaria.Update.Service.csproj (en 267 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update\Kermaria.Update.csproj (en 267 ms).
+  Sur l'ensemble des projets, 1 sur 3 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.Update -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update\bin\Release\net10.0\Kermaria.Update.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update.Service\bin\Release\net10.0-windows\win-x64\Kermaria.Update.Service.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\.codex\delivery\client-0.8.4\payload\updater\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update.ApplyLab\Kermaria.Update.ApplyLab.csproj (en 286 ms).
+  Sur l'ensemble des projets, 2 sur 3 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.Update -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update\bin\Release\net10.0\Kermaria.Update.dll
+  Kermaria.Update.ApplyLab -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\windows\client\Kermaria.Update.ApplyLab\bin\Release\net10.0-windows\win-x64\Kermaria.Update.ApplyLab.dll
+  Kermaria.Update.ApplyLab -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\v08-web-wpf-integration\.codex\delivery\client-0.8.4\payload\updater\ApplyLabHelper\
+
+Algorithm Hash
+--------- ----
+SHA256    78BCC5EAF7878C258E0AECB6FCA5A18DB5CCBCE7456DEF1A90F302EA6AA903C5
+

@@ -1,0 +1,16 @@
+{
+  "utc": "2026-11-13T00:14:22.9171482+00:00",
+  "source": "9a203998cc0793f89c0c0d5ba27e5301db902b51",
+  "root": "C:\\Program Files\\KermariaVPN\\ControlApiLab",
+  "apiHash": "18F5A734E9FE02C9D150A6FDFD2504BFDCA0DC41CE7D74904A9B76D91D017CC4",
+  "crlStatus": 401,
+  "service": {
+    "Name": "KermariaVpnControlApiLab",
+    "State": "Running",
+    "PathName": "\"C:\\Program Files\\KermariaVPN\\ControlApiLab\\Kermaria.ControlApi.exe\" --service-lab",
+    "ProcessId": 1636
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "2566293f-dbe8-4f3c-9ed4-b5b030105d4d"
+}

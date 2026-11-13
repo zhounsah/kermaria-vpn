@@ -1,0 +1,12 @@
+{
+  "utc": "2026-11-13T00:49:46.8767687+00:00",
+  "source": "native_windows",
+  "probe": [
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T00:49:47.0682887+00:00\",\"event\":\"tcp_pass\",\"data\":{\"local\":\"10.254.88.2:52453\",\"remote\":\"10.254.88.1:18888\",\"bytesEachWay\":32768,\"elapsedMs\":25.7544,\"sha256\":\"C1824FB841C7BB4BB6E427F27D43B7B388C1B66E1EEA54A56A4BA3647CE4AB51\"}}",
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T00:49:48.0592154+00:00\",\"event\":\"udp_functional\",\"data\":{\"sent\":8,\"received\":8,\"lossPercent\":0,\"rttMs\":[5.5481,1.5951,1.3542,1.3994,1.3804,1.5022,2.0629,1.2777]}}"
+  ],
+  "probeExit": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "59f0048e-ef60-499d-82cc-4c119ca6d3cb"
+}

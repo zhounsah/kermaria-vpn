@@ -358,3 +358,7 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 ## Mission 0.8 intégration Web / WPF — 13 novembre 2026
 
 Branche isolée `codex/v08-web-wpf-integration-20261113` depuis `beba93cf`. Raccordement des profils centraux aux commandes WPF existantes et aux sessions natives, sans modification des moteurs standards ou du pilote. Recette Speed8 et état des critères dans `docs/INTEGRATION_WEB_WPF_08_20261113.md` ; P0/P1/P2/P3 ne sont pas globalement déclarés terminés.
+
+### Bilan du lot Web / WPF 0.8
+
+Candidat client privé 0.8.4 qualifié sur Speed8 pour rattachement WPF/mTLS avec prérequis provisionnés, réception/applique de profils, trafic réel, déconnexion, coupure/reprise, reboot et cycle MSI. P0 produit global reste ouvert sur autorité Rust/CNG, administration complète et révocation du plan de données ; le client vierge et les profils standards centraux nécessitent les contrats décrits dans `docs/CONTRAT_INTEGRATION_ADMINISTREE_08.md`. Sources, preuves et procédure : `docs/INTEGRATION_WEB_WPF_08_20261113.md`, `docs/DEMONSTRATION_WEB_WPF_08.md`.

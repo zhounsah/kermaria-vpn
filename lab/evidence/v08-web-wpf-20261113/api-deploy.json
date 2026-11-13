@@ -1,0 +1,14 @@
+{
+  "utc": "2026-11-13T00:10:04.3349754+00:00",
+  "source": "9a203998cc0793f89c0c0d5ba27e5301db902b51",
+  "signature": "Valid",
+  "service": {
+    "Name": "KermariaVpnControlApiLab",
+    "State": "Running",
+    "PathName": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\v08-api-9a203998\\Kermaria.ControlApi.exe --service-lab",
+    "ProcessId": 120
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "380c621d-c7cb-4cbf-9ec9-bdb16cdecc13"
+}

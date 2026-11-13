@@ -1061,3 +1061,17 @@ Sur le commit `51bca6a2` : vraie commande WPF, quatre services, profil central, 
 ### MSI 0.8.0 et reprise après arrêt de l’interface
 
 MSI sur sources propres `c7b9404`, signature, manifeste et tables vérifiés ; installation native code 0, profils conservés. WPF installé connecté et reprise sans changement de PID après désactivation/réactivation réelle de l’interface Speed8, avec retour ICMP 3/3. Preuves dans `lab/evidence/v08-web-wpf-20261113`. Le raccordement initial par fichier public Web/WPF est en cours de qualification ; ses contrats et dépendances sont dans `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.
+
+## Bilan 0.8 Web / WPF — 13 novembre 2026
+
+**Candidat privé 0.8.4 : parcours fonctionnel natif Speed8 qualifié avec les prérequis de laboratoire existants. Mission produit globale PARTIELLE.** Source binaire propre `c3cecb16384f469410aff72b8bf9d64fcd745741`, MSI SHA-256 `176E90C493C2FC849A5392A86AA5E8AFD56AFEB52A7D3D9C79BFA1C591FBBED5`.
+
+- Web réel : export du rattachement approuvé, configuration versionnée/apply, observations fraîches et déconnexion.
+- WPF réel : import et connexion par UI Automation sur service SCM ; refus d’un UUID erroné avant sauvegarde ; profils autorisés et transport observé.
+- Réseau final 0.8.4 : ICMP 3/3 par sens, TCP 32 768 octets avec empreinte par sens et UDP 8/8 ; coupure physique et reprise sans changement de PID.
+- Reboot 0.8.4 : empreintes de profils/canal conservées, reprise autonome après délai MTU initial. Le reboot 0.8.3 échoué et les diagnostics restent distincts des preuves du MSI final.
+- MSI : installation/mises à niveau natives ; désinstallation depuis un tunnel actif (code 0, services/Run/adresse/route retirés, profils conservés), réinstallation (code 0, reprise Always On). Updater installé manuel et arrêté faute de configuration.
+
+Restent ouverts : raccordement de l’autorité moteur Rust (clé serveur CNG non exportable contre clé PKCS#8 attendue), administration native complète des organisations/hubs/ports/politiques et révocation immédiate du plan de données, distribution complète des profils d’accès pour client vierge et intégration centrale des protocoles standards. Aucune qualification publique du NDIS ni de Windows Server 2025. Aucun changement production HOME.BZH.
+
+Procédure : `DEMONSTRATION_WEB_WPF_08.md`. Rapport et preuves : `INTEGRATION_WEB_WPF_08_20261113.md`, `lab/evidence/v08-web-wpf-20261113`. Contrats : `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.

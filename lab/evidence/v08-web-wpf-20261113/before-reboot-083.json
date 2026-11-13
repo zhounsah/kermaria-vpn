@@ -1,0 +1,51 @@
+{
+  "utc": "2026-11-13T00:57:36.9077411+00:00",
+  "boot": "2026-11-11T09:10:04.081772+01:00",
+  "state": "Connected",
+  "version": "0.8.3",
+  "profileHash": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "channelHash": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+  "services": [
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "ProcessId": 6240
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "ProcessId": 1544
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "ProcessId": 3256
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "ProcessId": 7280
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "ProcessId": 0
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=8 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=3 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 8ms, Moyenne = 4ms"
+  ],
+  "pingExit": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "206a9be3-6269-4ae2-8835-cc4d68b958b1"
+}

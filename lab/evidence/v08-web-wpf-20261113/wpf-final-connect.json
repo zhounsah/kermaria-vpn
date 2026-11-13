@@ -1,0 +1,59 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "native_wpf_uia",
+  "startedAt": "2026-11-13T00:48:24.7877931+00:00",
+  "completedAt": "2026-11-13T00:48:38.202302+00:00",
+  "operation": "connect",
+  "passed": true,
+  "failure": null,
+  "stage": "waiting_for_window",
+  "texts": [
+    "KERMARIA",
+    "VPN",
+    "Connexion",
+    "Adaptateurs réseau VPN",
+    "Enrôlement / Identité",
+    "Mises à jour",
+    "Paramètres / Diagnostic",
+    "Votre espace de connexion",
+    "●  CONNECTÉ",
+    "ESPACE PERSONNEL",
+    "Connexion",
+    "Accédez à votre réseau depuis ce poste.",
+    "Connecté",
+    "État communiqué par le service VPN.",
+    "Protocole VPN",
+    "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation.",
+    "Connecter",
+    "Déconnecter",
+    "Profil de connexion",
+    "Protocole du profil",
+    "Kermaria (QUIC / TLS)",
+    "Serveur",
+    "KVP-MCTRL-LAB.lab.home.bzh",
+    "Adresse configurée",
+    "10.254.88.2",
+    "Authentification",
+    "Certificat du poste",
+    "Transport utilisé",
+    "QUIC/UDP",
+    "Adresses VPN actives du poste",
+    "fe80::62ce:a001:7e6:74fc/64, 10.254.88.2/30",
+    "DNS configurés",
+    "Non disponible"
+  ],
+  "interfaces": [
+    {
+      "Id": "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+      "Name": "Kermaria Speed8 L3",
+      "status": "Up",
+      "addresses": [
+        "fe80::62ce:a001:7e6:74fc%20",
+        "10.254.88.2"
+      ]
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4bebbd57-263e-4ba5-a5f5-8d5514c4570a"
+}

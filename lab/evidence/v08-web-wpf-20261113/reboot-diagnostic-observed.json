@@ -1,0 +1,13 @@
+{
+  "utc": "2026-11-13T01:08:40.0824096+00:00",
+  "boot": "2026-11-13T02:07:52.091769+01:00",
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T02:08:32.2436394+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T01:08:32.2425153+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_unavailable:InvalidDataException:80131501\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0e64dcff-4bd0-4540-857e-2555df4d9af7"
+}

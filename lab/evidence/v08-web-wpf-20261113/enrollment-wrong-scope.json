@@ -1,0 +1,11 @@
+{
+  "utc": "2026-11-13T00:45:56.7370515+00:00",
+  "source": "native_mtls_scope_refusal",
+  "expected": "conflict",
+  "actual": "conflict",
+  "channelPersisted": false,
+  "passed": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "cb451e86-519e-4dd6-a486-cc84705024cf"
+}

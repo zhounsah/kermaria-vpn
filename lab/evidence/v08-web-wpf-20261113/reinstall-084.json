@@ -1,0 +1,70 @@
+{
+  "utc": "2026-11-13T05:59:22.0330750+00:00",
+  "source": "native_msi_reinstall",
+  "msiExit": 0,
+  "version": "0.8.4",
+  "agentHash": "8C17BF4CBDD48612593551C381D54FDBD745033D54913CECA6C0CE3D9F774E77",
+  "expectedAgentHash": "8C17BF4CBDD48612593551C381D54FDBD745033D54913CECA6C0CE3D9F774E77",
+  "profileHash": "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+  "channelHash": "F793C7A298E9F8823D3502B7A3E9D56B0D738559DE04CBB8D7BB316F98089005",
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.2",
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "trayRun": "\"C:\\Program Files\\Kermaria VPN\\Kermaria.L3Active.Client.exe\" --tray",
+  "services": [
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "StartMode": "Auto",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+      "ProcessId": 4832
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "StartMode": "Auto",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy",
+      "ProcessId": 296
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "StartMode": "Auto",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray",
+      "ProcessId": 1428
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "StartMode": "Auto",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel",
+      "ProcessId": 308
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+      "ProcessId": 0
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "Réponse de 10.254.88.1 : octets=32 temps=7 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 1, perdus = 2 (perte 66%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 7ms, Maximum = 7ms, Moyenne = 7ms"
+  ],
+  "pingExit": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "45e79af7-6179-4d90-b01b-59366e762ce0"
+}

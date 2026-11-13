@@ -1,0 +1,11 @@
+{
+  "nativeStatus": "parcours Speed8 et cycle MSI qualifiés ; mission produit globale partielle",
+  "version": "0.8.4",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "sourceClean": true,
+  "source": "c3cecb16384f469410aff72b8bf9d64fcd745741",
+  "publicNdisDistribution": false,
+  "fileCount": 1326,
+  "scope": "ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED",
+  "msiSha256": "176E90C493C2FC849A5392A86AA5E8AFD56AFEB52A7D3D9C79BFA1C591FBBED5"
+}

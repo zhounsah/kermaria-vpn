@@ -1,0 +1,12 @@
+{
+  "utc": "2026-11-13T06:09:36.1332066+00:00",
+  "subject": "CN=KVP-MCTRL-LAB.lab.home.bzh",
+  "thumbprint": "0BD7414EC73D5EB21FA204B7B3166F77BF64A27A",
+  "hasPrivateKey": true,
+  "providerType": "ECDsaCng",
+  "exportPolicy": "None",
+  "privateKeyExported": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ef380364-9b17-446c-989b-6460e3650185"
+}

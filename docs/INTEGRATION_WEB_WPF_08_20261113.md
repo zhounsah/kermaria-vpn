@@ -1,5 +1,23 @@
 # Intégration Web / WPF 0.8 — mission du 13 novembre 2026
 
+## Résultat de livraison — candidat privé 0.8.4
+
+**Parcours fonctionnel Speed8 démontré avec de vrais services et du trafic. La mission produit complète reste PARTIELLE : les critères P0 dépendant du moteur Rust et le provisionnement intégral d’une machine vierge ne sont pas qualifiés.**
+
+- MSI signé : `Kermaria-VPN-0.8.4.msi`, source binaire propre `c3cecb16384f469410aff72b8bf9d64fcd745741`, SHA-256 `176E90C493C2FC849A5392A86AA5E8AFD56AFEB52A7D3D9C79BFA1C591FBBED5`.
+- Console : configuration révisée, application confirmée, observation de session réelle, export de rattachement public et déconnexion native.
+- WPF : import par les vrais contrôles UI Automation, mTLS, nouveau journal, refus natif d’un UUID erroné sans persistance, réception puis utilisation des profils attribués. Le certificat et le profil d’accès signé étaient préprovisionnés dans Speed8.
+- Trafic final 0.8.4 après réinstallation : ICMP 3/3 par sens ; TCP 32 768 octets échangés/validés par sens de lancement ; UDP 8/8 par sens. Aucun benchmark intensif.
+- Coupure physique finale 0.8.4 : adresse retirée pendant la coupure, reprise avec le même PID, ICMP 3/3 puis TCP/UDP vérifiés (`network-recovered-084.json`).
+- Reboot 0.8.4 : profil et canal inchangés, reprise autonome réellement observée après le TimeoutException initial MTU, puis Connected et ICMP 3/3. Le premier reboot 0.8.3 a échoué et reste archivé séparément.
+- Désinstallation du 0.8.4 connecté : code 0, cinq services retirés, entrée Run retirée, adresse et route VPN absentes, profils/canal conservés. Réinstallation du même MSI : code 0, binaires conformes au manifeste et reprise Always On.
+
+Le pair de données reste le programme Windows QUIC/mTLS LAB_ONLY existant, qualifié sur `35542820`. Le contrôle Rust des organisations/hubs/ports/politiques n’est pas raccordé à ce banc. La révocation du canal de gestion ne constitue pas une preuve de révocation immédiate du plan de données. Le contrat de distribution complète des profils d’accès reste à intégrer avec l’autorité serveur ; les protocoles standards conservent leur contrat propriétaire.
+
+Procédure : [DEMONSTRATION_WEB_WPF_08.md](DEMONSTRATION_WEB_WPF_08.md). Contrats et blocages : [CONTRAT_INTEGRATION_ADMINISTREE_08.md](CONTRAT_INTEGRATION_ADMINISTREE_08.md). Les preuves canoniques se trouvent dans `lab/evidence/v08-web-wpf-20261113` ; les sections suivantes conservent les résultats intermédiaires et ne remplacent pas ce bilan.
+
+## Historique du lot et provenance
+
 Branche `codex/v08-web-wpf-integration-20261113`, worktree `.codex/worktrees/v08-web-wpf-integration`.
 
 ## Sources et périmètre
@@ -73,3 +91,25 @@ Sur le MSI 0.8.3, les fichiers de profils et de canal ont conservé leurs emprei
 Le démarrage froid a révélé deux fragilités : un délai interne de validation de politique n’était pas repris par le worker administré ; et le délai de première lecture du MTU IPv4 était classé InvalidDataException permanente. L’empreinte de l’erreur native `C5E70F8F171001B7` correspond exactement au message source « MTU IPv4 Wintun initial indisponible ». La lecture initiale n’avait effectué aucune mutation réseau.
 
 Le candidat corrigé conserve un TimeoutException retentable pour cette première lecture, sans supposer de valeur MTU. Une valeur invalide et une convergence incertaine après mutation restent refusées. La distinction annulation interne/arrêt réel du service est testée. Le worker de rapprochement natif est supervisé ; une terminaison prématurée ne reste plus silencieuse. Les logs exposent types et codes, sans message d’exception potentiellement sensible. La recette de reboot doit être rejouée sur le MSI intégrant ces corrections avant de déclarer ce critère validé.
+
+
+## Clôture native — 13 novembre 2026, reprise après interruption Codex
+
+La reprise du travail à 06 h 50 Paris a constaté l’expiration normale des autorisations de laboratoire et l’arrêt du pair. Le renouvellement borné a réutilisé la clé existante ; aucune émission de certificat ni modification de CA. La dernière autorisation du lot expire le **13 novembre 2026 à 07 h 49 min 58 s, heure de Paris**. Ce laboratoire n’est pas une preuve de renouvellement autonome illimité des droits d’accès.
+
+La désinstallation 0.8.4 a été exécutée depuis un tunnel actif : code 0, cinq services absents, entrée Run absente, adresse et route `/30` absentes ; les empreintes du profil et du canal sont inchangées. La réinstallation du même MSI retourne 0, restaure quatre services automatiques et l’Updater manuel à l’arrêt, ainsi que l’entrée Run WPF. Le service reprend Always On. Les premières sondes pendant l’acquisition de l’adresse peuvent perdre des paquets ; les probes de clôture effectuées après établissement confirment 3/3 ICMP et TCP/UDP par sens.
+
+Les preuves finales sont `after-reboot-084.json`, `uninstall-084.json`, `reinstall-084.json`, `closeout-*-network.json`, `closeout-tcp-client.json`, `network-outage-084-*.json`, `network-recovered-084.json` et `closeout/web-state.json`. Le reboot final montre une première indisponibilité MTU retentable à 02 h 23 min 18 s puis une connexion autonome à 02 h 23 min 36 s. Le binaire installé correspond au manifeste du MSI ; les DLL de diagnostic intermédiaires sont remplacées.
+
+Le démarrage automatique des services et le retour du tunnel après reboot sont natifs. L’entrée de démarrage du tray à l’ouverture de session est vérifiée dans le MSI et dans le registre ; aucune nouvelle ouverture de session utilisateur n’a été automatisée pour qualifier son exécution. Le rendu pixel WPF reste non qualifié sur la session sans affichage actif ; les boutons ont été réellement actionnés via UI Automation. Le Web est testé avec Edge/Playwright, viewport 1440 × 1000, vrai Control API, aucune réponse injectée, aucun overlay ni erreur d’application relevée.
+
+### État des priorités
+
+| Priorité | État réellement acquis | Critères encore ouverts |
+|---|---|---|
+| P0 | Administration réelle des postes, rattachement, configuration/applique, déconnexion et observations récentes | Autorité Rust non raccordée : organisations/hubs/ports/politiques Rust et révocation immédiate du plan de données non qualifiés ; diagnostics Web routes/DNS complets non livrés |
+| P1 | Rattachement WPF authentifié avec identité provisionnée, profils attribués, connexion réelle, protocole issu du catalogue, erreurs/reprise, Always On et persistance | Provisionnement intégral certificat/profil d’accès pour une machine vierge ; distribution centrale des protocoles standards ; livraison automatique des mises à jour non configurée dans ce banc |
+| P2 | Parcours fonctionnel Speed8 réel avec les prérequis existants, TCP/ICMP bidirectionnels, nettoyage, coupure et reboot | Ce résultat ne qualifie pas le moteur Rust complet, le L2, de nouveaux protocoles ou un réseau de production |
+| P3 | MSI client signé reproductible par procédure, installations/mises à niveau, désinstallation active puis réinstallation natives | Distribution publique et signature Microsoft du NDIS Kermaria hors qualification ; Windows Server 2025 non testé pour ce parcours |
+
+Les sources des moteurs standards et du pilote NDIS sont inchangées par rapport à la base `beba93cf`. Aucun VLAN, GPO, service ou serveur de production HOME.BZH n’a été modifié par cette mission. Le worktree principal et les références avec modifications locales ont été préservés. Les contrats à transmettre à l’agent multiprotocole sont documentés dans `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.

@@ -1,0 +1,27 @@
+Validation locale : modèles et fixtures ; aucun de ces tests ne prouve le trafic natif.
+Source : web-last-tests.txt
+ℹ tests 50
+ℹ pass 50
+ℹ fail 0
+Source : control-api-final-tests.txt
+PASS : identité issue du certificat de session, passerelle distincte, compte inconnu sans preuve (fixtures).
+PASS pont actif : mode explicite, jetons séparés, normalisation publique, refus de mode inattendu et métadonnées inconnues (serveur HTTP de fixture).
+PASS contrat runtime : phases HOLD/arrêt, corrélation, fraîcheur et refus Connected
+PASS contrat autorité moteur : fraîcheur, portée, sessions, champs, doublons et limites
+LAB_ONLY : tests HTTP authentification, rôle, organisation, idempotence persistante et audit réussis.
+Source : agent-full-final.txt
+PASS architecture : cinq rôles, messages bornés, politique liée/fraîche, refus sans politique, reprises bornées sans repli d’authentification (fixtures ; aucun service installé).
+PASS contrôle local : compte explicitement autorisé, UUID, refus réseau/anonyme/autre compte sur fixtures.
+Source : managed-shared-final.txt
+PASS — cycle de gestion du poste, rapprochement et reprise du journal (LAB_ONLY).
+
+Tests de reprise 0.8.4 : modèles/doubles sans réseau natif.
+PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).
+PASS : lecture MTU initiale lente, absence de mutation, reprise autorisée, arrêt et valeur invalide distincts (doubles).
+
+Suite Agent complète : fixtures/modèles, aucun service créé par ces tests.
+PASS architecture : cinq rôles, messages bornés, politique liée/fraîche, refus sans politique, reprises bornées sans repli d’authentification (fixtures ; aucun service installé).
+OK: 6 ports virtuels uint service → client, 36 entrées invalides refusées, sans session ni réseau (LAB_ONLY).
+OK: huit profils v2 et réponse IPC supérieure à 8192 octets (doubles, sans connexion)
+PASS contrôle local : compte explicitement autorisé, UUID, refus réseau/anonyme/autre compte sur fixtures.
+OK: le service LAB_ONLY exige une admission structurée et refuse un ACK diagnostique ou expiré (doubles, sans NDIS).

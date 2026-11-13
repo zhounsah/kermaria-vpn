@@ -1,0 +1,44 @@
+{
+  "utc": "2026-11-13T06:12:20.4993583+00:00",
+  "probeStopped": true,
+  "qualificationTaskRemoved": true,
+  "services": [
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+      "ProcessId": 4832
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy",
+      "ProcessId": 296
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray",
+      "ProcessId": 1428
+    },
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel",
+      "ProcessId": 308
+    },
+    {
+      "Name": "KermariaVpnUpdater",
+      "State": "Stopped",
+      "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+      "ProcessId": 0
+    }
+  ],
+  "physicalNic": {
+    "Name": "Ethernet 2",
+    "Status": "Up"
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4b56336d-af88-49cd-8513-046b17686e87"
+}

@@ -1,0 +1,33 @@
+{
+  "utc": "2026-11-13T05:54:39.5585383+00:00",
+  "version": "0.8.4+c3cecb16384f469410aff72b8bf9d64fcd745741",
+  "agentHash": "8C17BF4CBDD48612593551C381D54FDBD745033D54913CECA6C0CE3D9F774E77",
+  "address": [
+    {
+      "IPAddress": "10.254.88.2",
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=10 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=2 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 10ms, Moyenne = 4ms"
+  ],
+  "pingExit": 0,
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T06:51:36.3221241+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T05:51:36.3217453+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"always_on_connected\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b571c76a-33bc-46a7-9de0-21eae08d58ef"
+}

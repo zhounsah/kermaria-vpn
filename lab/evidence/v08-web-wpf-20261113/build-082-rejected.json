@@ -1,0 +1,11 @@
+{
+  "reason": "concurrent_publish_file_versions",
+  "scope": "local_build_only",
+  "files": [
+    {
+      "fileVersion": "0.8.2.0",
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.2\\payload\\updater\\Kermaria.Crl.dll"
+    }
+  ],
+  "rejected": true
+}
