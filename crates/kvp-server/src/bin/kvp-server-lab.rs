@@ -48,6 +48,16 @@ fn read_shutdown_command(mut input: impl Read) -> std::io::Result<()> {
 }
 
 async fn wait_shutdown(stdin_enabled: bool) -> std::io::Result<()> {
+    if let Some(path) = std::env::var_os("KVPN_LAB_SHUTDOWN_FILE") {
+        let path = std::path::PathBuf::from(path);
+        if !path.is_absolute() || stdin_enabled {
+            return Err(std::io::Error::other("arrêt LAB_ONLY incohérent"));
+        }
+        return tokio::select! {
+            result = tokio::signal::ctrl_c() => result,
+            _ = async { while !path.exists() { tokio::time::sleep(std::time::Duration::from_millis(200)).await; } } => Ok(())
+        };
+    }
     if !stdin_enabled {
         return tokio::signal::ctrl_c().await;
     }
@@ -155,7 +165,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             && args[10] == "--second-server-cert"
             && args[12] == "--second-server-key")
     {
-        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER|'-' CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE [--second-server-cert DER --second-server-key DER]]".into());
+        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER|'-'|cng:SHA256 CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE [--second-server-cert DER --second-server-key DER]]".into());
     }
     let stdin_mode = optional_env_for_key()?;
     let shutdown_stdin = shutdown_stdin_mode(std::env::var("KVPN_LAB_SHUTDOWN_STDIN"), stdin_mode)?;
@@ -206,9 +216,44 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let address_arg = args[1].parse()?;
     let chain = vec![CertificateDer::from(std::fs::read(&args[2])?)];
-    let key = load_server_key(&args[3], &mut std::io::stdin().lock())?;
+    let cng_pin = args[3].strip_prefix("cng:");
+    if cng_pin.is_some()
+        && (stdin_mode
+            || args.len() != 8
+            || client_crl.is_none()
+            || optional_env("KVPN_LAB_LISTENERS_FILE")?.is_none())
+    {
+        return Err(
+            "LAB_ONLY : CNG exige CRL et listeners JSON, sans clé stdin ni deuxième identité"
+                .into(),
+        );
+    }
+    let key = if cng_pin.is_none() {
+        Some(load_server_key(&args[3], &mut std::io::stdin().lock())?)
+    } else {
+        None
+    };
+    let certificate = if let Some(pin) = cng_pin {
+        #[cfg(windows)]
+        {
+            kvp_transport_quic::server_identity::from_cng(chain.clone(), pin)?
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = pin;
+            return Err("CNG exige Windows".into());
+        }
+    } else {
+        kvp_transport_quic::server_identity::from_pkcs8(
+            chain.clone(),
+            key.as_ref().unwrap().clone_key(),
+        )?
+    };
     let ca = CertificateDer::from(std::fs::read(&args[4])?);
-    let mut addresses = vec![(address_arg, chain.clone(), key.clone_key())];
+    let mut addresses = Vec::new();
+    if let Some(key) = &key {
+        addresses.push((address_arg, chain.clone(), key.clone_key()));
+    }
     if args.len() >= 10 {
         let (second_chain, second_key) = if args.len() == 14 {
             (
@@ -216,7 +261,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 load_server_key(&args[13], &mut std::io::empty())?,
             )
         } else {
-            (chain.clone(), key.clone_key())
+            (
+                chain.clone(),
+                key.as_ref()
+                    .ok_or("CNG : seconde identité interdite")?
+                    .clone_key(),
+            )
         };
         addresses.push((args[9].parse()?, second_chain, second_key));
     }
@@ -230,11 +280,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let server = Server::with_listener_config(
             path.into(),
             kvp_server::listeners::Identity {
-                chain,
-                key,
+                certificate,
                 ca,
                 crl: client_crl.clone(),
                 active: false,
+                lab_active_alpn: match optional_env("KVPN_LAB_WINDOWS_ALPN")? {
+                    None => false,
+                    Some(x) if x == "LAB_ONLY" => true,
+                    _ => return Err("mode ALPN LAB_ONLY invalide".into()),
+                },
             },
             policy,
             allowed_peers.clone(),
@@ -282,6 +336,25 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         (server, local_addresses)
     };
     server.set_policy_source(source);
+    if cng_pin.is_some() {
+        server.require_windows_trust();
+    }
+    if let Some(path) = optional_env("KVPN_LAB_WINDOWS_HOST_PORT")? {
+        if cng_pin.is_none() {
+            return Err("port Windows exige identité CNG LAB_ONLY".into());
+        }
+        let bytes = std::fs::read(&path)?;
+        if bytes.len() > 8192 {
+            return Err("configuration de port local trop volumineuse".into());
+        }
+        ring::signature::UnparsedPublicKey::new(
+            &ring::signature::ED25519,
+            std::fs::read(&args[7])?,
+        )
+        .verify(&bytes, &std::fs::read(format!("{path}.sig"))?)
+        .map_err(|_| "signature port local invalide")?;
+        server.set_windows_host_port(serde_json::from_slice(&bytes)?, chain[0].clone())?;
+    }
     eprintln!(
         "{{\"event\":\"client_crl_mode\",\"enforced\":{}}}",
         client_crl.is_some()

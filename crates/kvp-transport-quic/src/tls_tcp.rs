@@ -50,7 +50,14 @@ impl Endpoint {
         crl: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
-        Self::bind_certified(address, crate::server_identity::from_pkcs8(chain, key)?, ca, crl, active).await
+        Self::bind_certified(
+            address,
+            crate::server_identity::from_pkcs8(chain, key)?,
+            ca,
+            crl,
+            active,
+        )
+        .await
     }
     pub async fn bind_certified(
         address: SocketAddr,

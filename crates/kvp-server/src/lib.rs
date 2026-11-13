@@ -31,6 +31,7 @@ mod provider_authority;
 pub mod provider_runtime;
 mod router;
 mod status;
+pub mod windows_host_port;
 pub mod wireguard_binding;
 pub use control::ControlConfig;
 pub use status::{StatusConfig, StatusService};
@@ -117,6 +118,8 @@ pub struct Server {
     active_candidate: bool,
     source: Option<PolicySource>,
     listeners: Option<listeners::ListenerController>,
+    host_port: Option<(windows_host_port::Spec, CertificateDer<'static>)>,
+    windows_trust: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -686,6 +689,8 @@ impl Server {
             active_candidate,
             source: None,
             listeners,
+            host_port: None,
+            windows_trust: false,
         })
     }
 
@@ -729,6 +734,32 @@ impl Server {
         self.source = Some(source);
     }
 
+    /// LAB_ONLY : carte locale, séparée des sessions authentifiées distantes.
+    /// Le certificat du serveur et le port/MAC doivent déjà être dans la politique signée.
+    pub fn set_windows_host_port(
+        &mut self,
+        spec: windows_host_port::Spec,
+        certificate: CertificateDer<'static>,
+    ) -> Result<(), ServerError> {
+        spec.validate().map_err(|_| ServerError::InvalidPolicy)?;
+        if !self.policy.policy().lab_only
+            || !self.policy.policy().bindings.iter().any(|b| {
+                b.hub_id == spec.hub_id
+                    && b.port_id == spec.port_id
+                    && b.source_mac == spec.local_mac
+                    && b.certificate_der.as_slice() == certificate.as_ref()
+            })
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        self.host_port = Some((spec, certificate));
+        Ok(())
+    }
+
+    pub fn require_windows_trust(&mut self) {
+        self.windows_trust = true;
+    }
+
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
         let audit_mode = AuditMode::from_verified(&self.policy);
         tokio::pin!(shutdown);
@@ -745,6 +776,11 @@ impl Server {
             &self.allowed_lab_peers,
             self.active_candidate,
         );
+        let mut host = self
+            .host_port
+            .as_ref()
+            .map(|(spec, cert)| start_host_port(spec.clone(), cert.clone(), self.state.clone()));
+        let mut trust_tick = 0u32;
         'server: loop {
             let (listener_index, mut authenticated) = tokio::select! {
                 biased;
@@ -760,19 +796,40 @@ impl Server {
                     continue;
                 },
                 _ = timer.tick() => {
+                    #[cfg(windows)]
+                    if self.windows_trust {
+                        trust_tick = trust_tick.wrapping_add(1);
+                        if trust_tick % 15 == 1 && self.policy.policy().bindings.iter().any(|b|
+                            kvp_transport_quic::windows_chain::verify(&CertificateDer::from(b.certificate_der.clone())).is_err()) {
+                            event(audit_mode, "windows_chain_revocation_failed", "", "", 0);
+                            break;
+                        }
+                    }
+                    if host.as_ref().is_some_and(|(_, task)| task.is_finished()) {
+                        event(audit_mode, "host_port_stopped", "", "", 0);
+                        break;
+                    }
                     if let Some(controller)=&self.listeners {
                         let active=self.state.lock().expect("state lock").sessions.values().map(|x|x.listener_id.clone()).collect();
                         controller.retire_idle(&active);
                     }
                     if let Some(source) = &mut self.source {
-                        // Garde le même verrou du contrôle jusqu'à l'application : une commande
-                        // de création ne peut pas introduire une collision après validation.
-                        let mut state = self.state.lock().expect("state lock");
-                        let next = match source.reload(state.control.as_ref().map(|c| &c.hubs)) {
+                        let next = match {
+                            let state = self.state.lock().expect("state lock");
+                            source.reload(state.control.as_ref().map(|c| &c.hubs))
+                        } {
                             Ok(value) => value,
                             Err(_) => { event(audit_mode, "policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
+                            if let Some((stop, task)) = host.take() {
+                                stop.send_replace(true);
+                                if !matches!(task.await, Ok(Ok(()))) {
+                                    event(audit_mode, "host_port_cleanup_failed", "", "", 0);
+                                    break;
+                                }
+                            }
+                            let mut state = self.state.lock().expect("state lock");
                             match (build_fabric(next.policy()), router::RouterEngine::new(next.policy())) {
                                 (Ok((mut fabric, grants)), Ok(router)) => {
                                     if let Some(control) = &state.control {
@@ -796,6 +853,9 @@ impl Server {
                                     event(audit_mode, "policy_applied", "", "", 0);
                                 }
                                 _ => { event(audit_mode, "policy_build_failed", "", "", 0); break; }
+                            }
+                            if let Some((spec, cert)) = &self.host_port {
+                                host = Some(start_host_port(spec.clone(), cert.clone(), self.state.clone()));
                             }
                         }
                     }
@@ -953,10 +1013,128 @@ impl Server {
         }
         accepting.abort_all();
         self.state.lock().expect("state lock").sessions.clear();
+        if let Some((stop, task)) = host {
+            stop.send_replace(true);
+            if !matches!(task.await, Ok(Ok(()))) {
+                event(audit_mode, "host_port_cleanup_failed", "", "", 0);
+            }
+        }
         for endpoint in &self.endpoints {
             endpoint.close(0u8.into(), b"shutdown");
         }
     }
+}
+
+fn start_host_port(
+    spec: windows_host_port::Spec,
+    certificate: CertificateDer<'static>,
+    state: Arc<Mutex<State>>,
+) -> (
+    tokio::sync::watch::Sender<bool>,
+    tokio::task::JoinHandle<Result<(), windows_host_port::Error>>,
+) {
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let task = tokio::spawn(async move {
+        let (to_switch, mut frames) = mpsc::channel(128);
+        let (to_host, from_switch) = mpsc::channel(128);
+        let mut generation = [0u8; 16];
+        use ring::rand::SecureRandom;
+        ring::rand::SystemRandom::new()
+            .fill(&mut generation)
+            .map_err(|_| windows_host_port::Error::Invalid("aléa de génération"))?;
+        let (key, epoch) = {
+            let mut shared = state.lock().expect("state lock");
+            let binding = shared
+                .policy
+                .bindings
+                .iter()
+                .find(|b| {
+                    b.hub_id == spec.hub_id
+                        && b.port_id == spec.port_id
+                        && b.source_mac == spec.local_mac
+                        && b.certificate_der.as_slice() == certificate.as_ref()
+                })
+                .ok_or(windows_host_port::Error::Invalid(
+                    "port local absent de la politique",
+                ))?;
+            let key = (
+                binding.organization_id.clone(),
+                spec.hub_id.clone(),
+                spec.port_id,
+            );
+            if shared.sessions.contains_key(&key) {
+                return Err(windows_host_port::Error::Invalid("port occupé"));
+            }
+            shared.sessions.insert(
+                key.clone(),
+                ActiveSession {
+                    sender: to_host,
+                    generation,
+                    certificate_sha256: None,
+                    admitted: false,
+                    closer: None,
+                    transport: "local_wintun",
+                    listener_id: "local-wintun".into(),
+                },
+            );
+            (key, shared.epoch)
+        };
+        let pump = async {
+            while let Some(frame) = frames.recv().await {
+                let mut shared = state.lock().expect("state lock");
+                if shared.epoch != epoch
+                    || shared
+                        .sessions
+                        .get(&key)
+                        .is_none_or(|s| s.generation != generation)
+                {
+                    break;
+                }
+                let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+                dispatch_frame(
+                    &mut shared,
+                    AuditMode::Lab,
+                    &key.0,
+                    &key.1,
+                    key.2,
+                    generation,
+                    frame,
+                    now,
+                    "local_wintun",
+                );
+            }
+        };
+        let (ready, readiness) = tokio::sync::oneshot::channel();
+        let backend =
+            windows_host_port::run(spec, to_switch, from_switch, shutdown.clone(), Some(ready));
+        tokio::pin!(backend);
+        tokio::pin!(pump);
+        let result = tokio::select! {
+            result = &mut backend => result,
+            _ = &mut pump => backend.await,
+            ready = readiness => {
+                if ready.is_ok() {
+                    let mut shared = state.lock().expect("state lock");
+                    if shared.epoch == epoch {
+                        if let Some(session) = shared.sessions.get_mut(&key) {
+                            if session.generation == generation { session.admitted = true; }
+                        }
+                    }
+                }
+                tokio::select! { result = &mut backend => result, _ = &mut pump => backend.await }
+            }
+        };
+        let mut shared = state.lock().expect("state lock");
+        remove_session_generation(&mut shared.sessions, &key, generation);
+        if let Err(error) = &result {
+            eprintln!(
+                "{}",
+                serde_json::json!({"event":"host_port_error","mode":"LAB_ONLY","reason":error.to_string()})
+            );
+        }
+        result
+    });
+    (stop, task)
 }
 
 fn dispatch_frame(
@@ -1084,7 +1262,29 @@ async fn serve_session(
         };
         let outgoing_task = async {
             while let Some(frame) = outgoing.recv().await {
-                if sender.send_frame(&frame).await.is_err() {
+                // Chaque poll de l'écriture est sérialisé avec l'application de
+                // politique. Aucun nouvel octet ne peut être confié au transport
+                // après le changement d'epoch, même si une file était pleine.
+                // Les octets déjà transmis avant la barrière restent en vol.
+                let sending = sender.send_frame(&frame);
+                tokio::pin!(sending);
+                let sent = std::future::poll_fn(|cx| {
+                    let shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch
+                        || shared
+                            .sessions
+                            .get(&key)
+                            .is_none_or(|entry| entry.generation != generation || !entry.admitted)
+                    {
+                        return std::task::Poll::Ready(Err(
+                            kvp_transport_quic::Error::Unauthorized,
+                        ));
+                    }
+                    sending.as_mut().poll(cx)
+                })
+                .await;
+                if sent.is_err() {
+                    outgoing.close();
                     break;
                 }
             }

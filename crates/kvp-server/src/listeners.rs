@@ -4,7 +4,7 @@ use kvp_transport_quic::{
     transport::{AuthenticatedSession, Metrics},
     Grant,
 };
-use rustls::pki_types::{CertificateDer, CertificateRevocationListDer, PrivateKeyDer};
+use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -64,11 +64,11 @@ impl ListenerConfig {
     }
 }
 pub struct Identity {
-    pub chain: Vec<CertificateDer<'static>>,
-    pub key: PrivateKeyDer<'static>,
+    pub certificate: Arc<rustls::sign::CertifiedKey>,
     pub ca: CertificateDer<'static>,
     pub crl: Option<CertificateRevocationListDer<'static>>,
     pub active: bool,
+    pub lab_active_alpn: bool,
 }
 #[derive(Clone)]
 pub enum Socket {
@@ -82,6 +82,7 @@ pub struct BoundListener {
     pub instance_id: String,
     pub socket: Socket,
     pub metrics: Arc<Metrics>,
+    pub lab_active_alpn: bool,
 }
 impl BoundListener {
     pub async fn accept(
@@ -92,7 +93,15 @@ impl BoundListener {
     ) -> Result<AuthenticatedSession, kvp_transport_quic::Error> {
         let mut authenticated = match &self.socket {
             Socket::Quic(endpoint) => {
-                if active {
+                if self.lab_active_alpn {
+                    kvp_transport_quic::accept_policy_windows_isolated_lab(
+                        endpoint,
+                        grants,
+                        peers.unwrap_or(&[]),
+                    )
+                    .await?
+                    .into()
+                } else if active {
                     kvp_transport_quic::accept_active_candidate_policy_with_identity(
                         endpoint,
                         grants,
@@ -143,6 +152,15 @@ impl ListenerController {
         }
         let config: ListenerConfig = serde_json::from_slice(&std::fs::read(&path)?)?;
         config.validate(identity.active)?;
+        if identity.lab_active_alpn
+            && (identity.active
+                || config
+                    .listeners
+                    .iter()
+                    .any(|x| x.enabled && x.transport != "quic_udp"))
+        {
+            return Err("compatibilité Windows LAB_ONLY exclusivement QUIC".into());
+        }
         let live = stage(&config, &identity, &[]).await?;
         let current = Arc::new(Runtime {
             config,
@@ -317,10 +335,9 @@ async fn stage(
         let address = SocketAddr::new(spec.bind, spec.port);
         let socket = if spec.transport == "tls_tcp" {
             Socket::Tls(
-                kvp_transport_quic::tls_tcp::Endpoint::bind(
+                kvp_transport_quic::tls_tcp::Endpoint::bind_certified(
                     address,
-                    identity.chain.clone(),
-                    identity.key.clone_key(),
+                    identity.certificate.clone(),
                     identity.ca.clone(),
                     identity.crl.clone(),
                     identity.active,
@@ -328,57 +345,17 @@ async fn stage(
                 .await?,
             )
         } else {
-            let endpoint = if identity.active {
-                kvp_transport_quic::server_endpoint_active_candidate(
-                    address,
-                    identity.chain.clone(),
-                    identity.key.clone_key(),
-                    identity.ca.clone(),
-                    identity
-                        .crl
-                        .clone()
-                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
-                )?
-            } else {
-                match (
-                    kvp_transport_quic::is_isolated_lab_ip(address.ip()),
-                    identity.crl.clone(),
-                ) {
-                    (true, Some(crl)) => {
-                        kvp_transport_quic::server_endpoint_policy_isolated_lab_with_client_crl(
-                            address,
-                            identity.chain.clone(),
-                            identity.key.clone_key(),
-                            identity.ca.clone(),
-                            crl,
-                        )?
-                    }
-                    (false, Some(crl)) => {
-                        kvp_transport_quic::server_endpoint_policy_lab_with_client_crl(
-                            address,
-                            identity.chain.clone(),
-                            identity.key.clone_key(),
-                            identity.ca.clone(),
-                            crl,
-                        )?
-                    }
-                    (true, None) => kvp_transport_quic::server_endpoint_policy_isolated_lab(
-                        address,
-                        identity.chain.clone(),
-                        identity.key.clone_key(),
-                        identity.ca.clone(),
-                    )?,
-                    (false, None) => kvp_transport_quic::server_endpoint_policy_lab(
-                        address,
-                        identity.chain.clone(),
-                        identity.key.clone_key(),
-                        identity.ca.clone(),
-                    )?,
-                }
-            };
-            Socket::Quic(endpoint)
+            Socket::Quic(kvp_transport_quic::server_endpoint_certified(
+                address,
+                identity.certificate.clone(),
+                identity.ca.clone(),
+                identity.crl.clone(),
+                identity.active,
+                identity.lab_active_alpn,
+            )?)
         };
         staged.push(BoundListener {
+            lab_active_alpn: identity.lab_active_alpn,
             spec: spec.clone(),
             instance_id: {
                 let digest = ring::digest::digest(
@@ -419,6 +396,7 @@ pub fn legacy(endpoints: &[quinn::Endpoint]) -> Vec<BoundListener> {
                     certificate_ref: "configured".into(),
                 },
                 socket: Socket::Quic(e.clone()),
+                lab_active_alpn: false,
                 metrics: Arc::new(Metrics::default()),
             })
         })

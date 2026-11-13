@@ -3,9 +3,9 @@
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
 pub mod datagram;
+pub mod server_identity;
 pub mod tls_tcp;
 pub mod transport;
-pub mod server_identity;
 #[cfg(windows)]
 pub mod windows_chain;
 
@@ -368,7 +368,16 @@ fn build_server_endpoint(
     client_crl: Option<CertificateRevocationListDer<'static>>,
 ) -> Result<Endpoint, Error> {
     let certificate = server_identity::from_pkcs8(server_chain, server_key)?;
-    build_server_endpoint_certified(addr, certificate, client_ca, lab_mtu, policy_v3, active, client_crl, false)
+    build_server_endpoint_certified(
+        addr,
+        certificate,
+        client_ca,
+        lab_mtu,
+        policy_v3,
+        active,
+        client_crl,
+        false,
+    )
 }
 
 /// Identité opaque utilisable avec CNG; mêmes frontières IP et mTLS. La voie
@@ -381,14 +390,29 @@ pub fn server_endpoint_certified(
     active: bool,
     lab_active_alpn: bool,
 ) -> Result<Endpoint, Error> {
-    if (active || lab_active_alpn) && client_crl.is_none() { return Err(Error::TlsConfiguration); }
-    if active && lab_active_alpn { return Err(Error::TlsConfiguration); }
+    if (active || lab_active_alpn) && client_crl.is_none() {
+        return Err(Error::TlsConfiguration);
+    }
+    if active && lab_active_alpn {
+        return Err(Error::TlsConfiguration);
+    }
     if active {
-        if !is_active_candidate_ip(addr.ip()) || addr.port() == 0 { return Err(Error::LabAddressDenied); }
+        if !is_active_candidate_ip(addr.ip()) || addr.port() == 0 {
+            return Err(Error::LabAddressDenied);
+        }
     } else if !addr.ip().is_loopback() {
         check_lab_addr(addr)?;
     }
-    build_server_endpoint_certified(addr, certificate, client_ca, None, true, active, client_crl, lab_active_alpn)
+    build_server_endpoint_certified(
+        addr,
+        certificate,
+        client_ca,
+        None,
+        true,
+        active,
+        client_crl,
+        lab_active_alpn,
+    )
 }
 
 fn build_server_endpoint_certified(
@@ -497,12 +521,15 @@ pub async fn accept_active_candidate_policy_with_identity(
 
 /// Client Windows existant, ALPN produit, uniquement avec pairs du laboratoire.
 pub async fn accept_policy_windows_isolated_lab(
-    endpoint: &Endpoint, grants: &[Grant], peers: &[IpAddr],
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    peers: &[IpAddr],
 ) -> Result<AuthenticatedSession, Error> {
     if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_isolated_lab_ip(*ip)) {
         return Err(Error::LabAddressDenied);
     }
-    let authenticated = accept_with_identity_allowed(endpoint, grants, Some(peers), true, false, true).await?;
+    let authenticated =
+        accept_with_identity_allowed(endpoint, grants, Some(peers), true, false, true).await?;
     #[cfg(windows)]
     if windows_chain::verify(&authenticated.certificate).is_err() {
         authenticated.session.close();

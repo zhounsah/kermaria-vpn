@@ -186,11 +186,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Server::with_listener_config(
             path.into(),
             kvp_server::listeners::Identity {
-                chain: vec![cert.clone()],
-                key,
+                certificate: kvp_transport_quic::server_identity::from_pkcs8(
+                    vec![cert.clone()],
+                    key,
+                )?,
                 ca: ca.clone(),
                 crl: Some(crl.clone()),
                 active: true,
+                lab_active_alpn: false,
             },
             policy,
             Some(peers),
