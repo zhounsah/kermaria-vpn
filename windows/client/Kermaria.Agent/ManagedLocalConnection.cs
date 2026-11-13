@@ -82,9 +82,9 @@ internal sealed partial class ManagedWintunExecutor
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             if (operation == "Disconnect")
             {
-                localIntents.Clear();
                 if (profileOverride is not null || journal.Read().Applied?.AlwaysOnProfileId is not null)
                     return "conflict"; // An enforced connection requires the existing audited override workflow.
+                localIntents.Clear();
                 return await DrainAllAsync(stop) ? "accepted" : "conflict";
             }
             var state = journal.Read();
