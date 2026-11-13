@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
+import { parseAdapterRequest, prepareAdapterDraft } from "./adapterRequest";
 import { currentManagedObservation } from "./managedObservation";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
@@ -144,6 +145,27 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
       revision: (snapshot.desired?.revision ?? 0) + 1
     }, null, 2));
   }, [canConfigure, snapshot, detail, document]);
+  async function importAdapterRequest(file: File | null) {
+    if (!file) return;
+    if (!canConfigure || !snapshot || !desired || pending || !detail?.configurationDocument) {
+      setError("Import impossible : rôle administrateur, poste enrôlé et révision stable requis.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (file.size > 4096) throw new Error("Fichier de demande trop volumineux.");
+      const request = parseAdapterRequest(await file.text(), snapshot.scope, Date.now());
+      const draft = prepareAdapterDraft(detail.configurationDocument, snapshot.scope,
+        request, crypto.randomUUID(), desired.revision);
+      setDocument(JSON.stringify(draft, null, 2));
+      setNotice("Demande non signée importée : " + request.requestId +
+        ". Vérifiez l'enrôlement et le nom du poste, puis approuvez la révision avant publication. Aucun adaptateur n'est créé par cet import.");
+    } catch (reason) {
+      setError(message(reason));
+    } finally { setBusy(false); }
+  }
   async function publish() {
     if (!snapshot || !canConfigure) throw new Error("Publication non autorisée.");
     await request(urlFor(selected) + "/configuration", { method: "PUT", headers, body: document });
@@ -320,6 +342,12 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
       {canConfigure ? <details className="panel-note" open key={selected}><summary>Ajouter / retirer des cartes VPN L2/L3 et gérer les profils</summary>
         <p>Depuis la console : préparez une nouvelle révision, choisissez Ajouter une carte L2/L3, publiez, puis demandez son application. Vérifiez ensuite l adaptateur réellement créé sur Windows. Un brouillon non publié ne crée aucune carte.</p>
         <button className="secondary" disabled={busy} onClick={createDraft}>Charger le brouillon</button>
+        <label>Importer une demande WPF de carte L2/L3
+          <input type="file" accept=".json,application/json" disabled={busy || pending}
+            onChange={event => { const file = event.currentTarget.files?.[0] ?? null;
+              event.currentTarget.value = ""; void importAdapterRequest(file); }} />
+        </label>
+        <p className="panel-note">Le fichier WPF est une demande déclarative non signée, jamais une preuve d'identité. L'administrateur vérifie l'enrôlement, publie une nouvelle révision et commande son application.</p>
         <form onSubmit={event => { event.preventDefault(); void perform(publish); }}>
           <ManagedConfigurationEditor key={selectedEnrollment} value={document} onChange={setDocument} disabled={busy || pending} currentRevision={revision ?? 0} />
           <details><summary>Document avancé</summary><label>Document JSON <textarea rows={12} value={document} maxLength={1048576} onChange={event => setDocument(event.target.value)} required /></label></details>

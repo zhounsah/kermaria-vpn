@@ -21,6 +21,7 @@ internal sealed class ManagedAdaptersWindow : Window
         Padding = new Thickness(12, 6, 12, 6), Visibility = Visibility.Collapsed };
     private ManagedAdapterInventory? inventory;
     private readonly Button refresh = new() { Content = "Actualiser", Padding = new Thickness(14, 6, 14, 6) };
+    private readonly Button requestAdapter = new() { Content = "Demander une carte L2/L3", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel overridePanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
     private readonly ComboBox overrideTraffic = new() { MinWidth = 175 };
     private readonly ComboBox overrideCards = new() { DisplayMemberPath = nameof(ManagedAssignmentChoice.Name), MinWidth = 155 };
@@ -57,6 +58,9 @@ internal sealed class ManagedAdaptersWindow : Window
         layout.Children.Add(header);
         DockPanel.SetDock(refresh, Dock.Right);
         header.Children.Add(refresh);
+        DockPanel.SetDock(requestAdapter, Dock.Right);
+        header.Children.Add(requestAdapter);
+        requestAdapter.Click += async (_, _) => await ExportAdapterRequestAsync();
         DockPanel.SetDock(assignments, Dock.Right);
         header.Children.Add(assignments);
         assignments.Click += (_, _) => ShowAssignments();
@@ -93,6 +97,83 @@ internal sealed class ManagedAdaptersWindow : Window
         refresh.Click += async (_, _) => await RefreshAsync();
     }
 
+    // A request is an untrusted proposal exported for explicit Web-admin review.
+    // It never installs an adapter or grants ManageAdapters locally.
+    private async Task ExportAdapterRequestAsync()
+    {
+        requestAdapter.IsEnabled = false;
+        try
+        {
+            var info = (await ActivePipe.Send("ClientInfo")).Info;
+            var serviceInventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters;
+            if (serviceInventory is null) throw new InvalidDataException("Gestion du poste absente.");
+
+            var dialog = new Window
+            {
+                Title = "Demander une carte VPN",
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 500,
+                Height = 300,
+                MinWidth = 450,
+                MinHeight = 280,
+                FontFamily = FontFamily,
+                Background = Brushes.White
+            };
+            var fields = new StackPanel { Margin = new Thickness(22) };
+            dialog.Content = fields;
+            fields.Children.Add(new TextBlock
+            {
+                Text = "La demande sera enregistrée dans un fichier à faire approuver par un administrateur. Aucune carte ne sera installée automatiquement.",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 14)
+            });
+            fields.Children.Add(new Label { Content = "Type de carte" });
+            var kind = new ComboBox { MinHeight = 30 };
+            kind.Items.Add(new ComboBoxItem { Content = "L3 — IP / Wintun", Tag = "l3" });
+            kind.Items.Add(new ComboBoxItem { Content = "L2 — Ethernet / NDIS", Tag = "l2" });
+            kind.SelectedIndex = 0;
+            fields.Children.Add(kind);
+            fields.Children.Add(new Label { Content = "Nom demandé" });
+            var name = new TextBox { Text = "Kermaria VPN supplémentaire", MaxLength = 80, MinHeight = 30 };
+            fields.Children.Add(name);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 15, 0, 0) };
+            var save = new Button { Content = "Exporter pour approbation", Padding = new Thickness(12, 6, 12, 6) };
+            var cancel = new Button { Content = "Annuler", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(10, 0, 0, 0) };
+            buttons.Children.Add(save);
+            buttons.Children.Add(cancel);
+            fields.Children.Add(buttons);
+            save.Click += (_, _) => dialog.DialogResult = true;
+            cancel.Click += (_, _) => dialog.DialogResult = false;
+            if (dialog.ShowDialog() != true) return;
+
+            string requestedKind = ((ComboBoxItem)kind.SelectedItem).Tag.ToString()!;
+            var request = AdapterRequestFile.Create(info, serviceInventory.State, requestedKind, name.Text, DateTimeOffset.UtcNow);
+            var target = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Enregistrer la demande publique pour la console Web",
+                Filter = "Demande d'adaptateur Kermaria (*.json)|*.json",
+                DefaultExt = ".json",
+                AddExtension = true,
+                OverwritePrompt = false,
+                FileName = "kermaria-demande-adaptateur-" + request.RequestId.ToString("N") + ".json"
+            };
+            if (target.ShowDialog(this) != true) return;
+            if (File.Exists(target.FileName))
+                throw new IOException("Ce fichier existe déjà. Choisissez un autre emplacement.");
+            string content = AdapterRequestFile.Serialize(request, DateTimeOffset.UtcNow);
+            using var stream = new FileStream(target.FileName, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+            byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(content);
+            stream.Write(bytes);
+            stream.Flush(true);
+            state.Text = "Demande exportée. Importez-la dans la console Web du même poste pour validation par un administrateur. Ce document n'est pas une autorisation signée.";
+        }
+        catch (Exception error) when (ServiceError(error) || error is ArgumentException)
+        {
+            state.Text = "Demande non créée : poste non autorisé, service indisponible ou données invalides.";
+        }
+        finally { requestAdapter.IsEnabled = true; }
+    }
     private void ShowTrafficProfiles()
     {
         if (inventory?.TrafficProfiles is not { Length: > 0 } profiles)
@@ -362,6 +443,7 @@ internal sealed class ManagedAdaptersWindow : Window
         try
         {
             inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
+            requestAdapter.Visibility = inventory.State == "available" ? Visibility.Visible : Visibility.Collapsed;
             assignments.Visibility = inventory.Assignments is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             traffic.Visibility = inventory.TrafficProfiles is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             table.ItemsSource = inventory.Adapters.Select(ToDisplay).Concat((inventory.PendingRetirement ?? []).Select(adapter =>
@@ -393,6 +475,7 @@ internal sealed class ManagedAdaptersWindow : Window
         catch (Exception error) when (ServiceError(error))
         {
             inventory = null;
+            requestAdapter.Visibility = Visibility.Collapsed;
             assignments.Visibility = Visibility.Collapsed;
             traffic.Visibility = Visibility.Collapsed;
             table.ItemsSource = null;

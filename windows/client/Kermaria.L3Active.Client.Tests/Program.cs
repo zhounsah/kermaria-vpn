@@ -97,3 +97,28 @@ using (var request = JsonDocument.Parse(ActiveProtocol.Request("Connect", nonce,
 Reject(() => ActiveProtocol.Request("Connect", nonce, "q", "kermaria,wireguard"));
 Check(ActiveProtocol.ResultLabel("conflict").Contains("autorisation", StringComparison.OrdinalIgnoreCase));
 Console.WriteLine("PASS : protocoles globaux sur tous les hubs, un seul par connexion, droits de profil et isolation organisation.");
+var now = DateTimeOffset.UtcNow;
+var configuredDevice = info with {
+    DeviceName = "KVP-SPEED8-CLI", EnrollmentState = "configured",
+    Profiles = [new ClientProfile("p", "Speed8", "vpn.lab", "org-lab", null, [],
+        Protocol: Kermaria.ServiceProtocol.VpnProtocols.Kermaria, Hub: "speed8-l3")]
+};
+var adapterRequest = AdapterRequestFile.Create(configuredDevice, "available", "l3", "Carte L3 RC1", now);
+Check(adapterRequest.Attestation == "untrusted_request_only" && adapterRequest.Kind == "l3");
+var serializedRequest = AdapterRequestFile.Serialize(adapterRequest, now);
+var parsedAdapterRequest = AdapterRequestFile.Parse(serializedRequest, now);
+Check(parsedAdapterRequest.RequestId == adapterRequest.RequestId &&
+    parsedAdapterRequest.MachineId == "KVP-SPEED8-CLI");
+Reject(() => AdapterRequestFile.Create(configuredDevice, "available", "pptp", "Carte test", now));
+Reject(() => AdapterRequestFile.Create(configuredDevice, "available", "l3", "../bad", now));
+Reject(() => AdapterRequestFile.Parse(serializedRequest, now.AddHours(2)));
+Reject(() => AdapterRequestFile.Parse(serializedRequest.Replace("untrusted_request_only", "signed_approval"), now));
+bool refusedUnenrolled = false;
+try { AdapterRequestFile.Create(configuredDevice with { EnrollmentState = "unconfigured" }, "available", "l3", "Carte test", now); }
+catch (UnauthorizedAccessException) { refusedUnenrolled = true; }
+Check(refusedUnenrolled);
+bool refusedOffline = false;
+try { AdapterRequestFile.Create(configuredDevice, "awaiting_configuration", "l3", "Carte test", now); }
+catch (UnauthorizedAccessException) { refusedOffline = true; }
+Check(refusedOffline);
+Console.WriteLine("PASS : demande WPF declarative, format borne, identite locale, droits non implicites, invalidation et expiration.");
