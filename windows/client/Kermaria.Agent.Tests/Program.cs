@@ -5,6 +5,11 @@ if (args.Contains("--managed-shutdown"))
     await ManagedShutdownTests.Run();
     return;
 }
+if (args.Contains("--alwayson-binding"))
+{
+    AlwaysOnNativeBindingTests.Run();
+    return;
+}
 if (args.Contains("--managed-local"))
 {
     ManagedLocalConnectionTests.Run();

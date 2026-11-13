@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup><Compile Remove="Native/**/*.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../AlwaysOnSupervisor.cs" Link="AlwaysOnSupervisor.cs" />
     <Compile Include="../AlwaysOnRevisionJournal.cs" Link="AlwaysOnRevisionJournal.cs" />

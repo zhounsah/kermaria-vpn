@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\alwayson-native-obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\alwayson-native-bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
