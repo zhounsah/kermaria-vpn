@@ -81,6 +81,7 @@ internal static class NetworkChangeSetTests
     }
     internal static void Run()
     {
+        NrptSnapshotIsolationTests.Run();
         var set = new NetworkChangeSet("profile-a", Guid.NewGuid(), "pnp-lab", 42,
             ["10.20.1.0/24"], [new("lab.example", ["10.20.1.53"])], [new("10.20.1.0/24", "10.20.1.1")], [new("lab.example", ["10.20.1.53"])]);
         var backend = new Backend(); var journal = new Journal(); var manager = new NetworkChangeManager(backend, journal);
