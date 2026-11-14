@@ -115,8 +115,65 @@ pub struct Identity {
     pub certificate: Arc<rustls::sign::CertifiedKey>,
     pub ca: CertificateDer<'static>,
     pub crl: Option<CertificateRevocationListDer<'static>>,
+    pub delta_crl: Option<CertificateRevocationListDer<'static>>,
     pub active: bool,
     pub lab_active_alpn: bool,
+}
+
+/// Load a bounded public delta CRL snapshot. CryptoAPI checks its structure,
+/// signature and validity against the peer and base on every TLS session.
+pub fn load_delta_crl(
+    path: Option<&std::path::Path>,
+    has_base: bool,
+) -> Result<Option<CertificateRevocationListDer<'static>>, std::io::Error> {
+    use std::io::Read;
+    let Some(path) = path else { return Ok(None) };
+    if !has_base || path.as_os_str().is_empty() || !cfg!(windows) {
+        return Err(std::io::Error::other(
+            "delta CRL requires a base CRL and Windows",
+        ));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::other("delta CRL is a symbolic link"));
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            // FILE_ATTRIBUTE_REPARSE_POINT
+            return Err(std::io::Error::other("delta CRL is a reparse point"));
+        }
+    }
+    if !metadata.is_file() {
+        return Err(std::io::Error::other("invalid delta CRL file"));
+    }
+    let mut bytes = Vec::new();
+    file.take(1_048_577).read_to_end(&mut bytes)?;
+    if bytes.is_empty() || bytes.len() > 1_048_576 {
+        return Err(std::io::Error::other("invalid delta CRL size"));
+    }
+    Ok(Some(CertificateRevocationListDer::from(bytes)))
+}
+
+fn validate_delta_listeners(config: &ListenerConfig, identity: &Identity) -> Result<(), String> {
+    if identity.delta_crl.is_some()
+        && config
+            .listeners
+            .iter()
+            .any(|s| s.enabled && s.transport == "quic_udp")
+    {
+        return Err("delta CRL cannot be combined with an enabled QUIC listener".into());
+    }
+    Ok(())
 }
 #[derive(Clone)]
 pub enum Socket {
@@ -200,6 +257,18 @@ impl ListenerController {
         }
         let config: ListenerConfig = serde_json::from_slice(&std::fs::read(&path)?)?;
         config.validate(identity.active)?;
+        validate_delta_listeners(&config, &identity)?;
+        if identity
+            .delta_crl
+            .as_ref()
+            .is_some_and(|d| d.as_ref().is_empty() || d.as_ref().len() > 1_048_576)
+            || (identity.delta_crl.is_some()
+                && (identity.crl.is_none()
+                    || !(identity.active || identity.lab_active_alpn)
+                    || !cfg!(windows)))
+        {
+            return Err("delta CRL incompatible avec l'identité TLS".into());
+        }
         if identity.lab_active_alpn && (identity.active || identity.crl.is_none()) {
             return Err("compatibilité Windows LAB_ONLY : mode isolé et CRL obligatoires".into());
         }
@@ -263,6 +332,7 @@ impl ListenerController {
         let mut manager = self.inner.lock().await;
         next.validate(manager.identity.active)
             .map_err(|e| e.to_string())?;
+        validate_delta_listeners(&next, &manager.identity)?;
         if next == manager.current.config {
             return Ok(manager.current.clone());
         }
@@ -376,7 +446,20 @@ async fn stage(
         }
         let address = SocketAddr::new(spec.bind, spec.port);
         let socket = if spec.transport == "tls_tcp" {
-            Socket::Tls(if identity.lab_active_alpn {
+            Socket::Tls(if identity.delta_crl.is_some() {
+                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_with_crls(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                    identity.delta_crl.clone(),
+                    identity.active,
+                )
+                .await?
+            } else if identity.lab_active_alpn {
                 kvp_transport_quic::tls_tcp::Endpoint::bind_certified_windows_lab(
                     address,
                     identity.certificate.clone(),

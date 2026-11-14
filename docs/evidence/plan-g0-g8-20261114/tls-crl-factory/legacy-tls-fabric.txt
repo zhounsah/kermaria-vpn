@@ -1,0 +1,10 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.24s
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-9f566650f3e1b761.exe)
+
+running 2 tests
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
+

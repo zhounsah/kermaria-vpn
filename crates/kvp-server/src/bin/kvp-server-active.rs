@@ -159,6 +159,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let crl_bytes = std::fs::read(&crl_path)?;
     let crl = CertificateRevocationListDer::from(crl_bytes.clone());
     kvp_transport_quic::validate_client_crl_lab(ca.clone(), crl.clone())?;
+    let delta_path = optional_env("KVPN_ACTIVE_CLIENT_DELTA_CRL")?;
+    let delta_crl = kvp_server::listeners::load_delta_crl(
+        delta_path.as_deref().map(std::path::Path::new),
+        true,
+    )?;
     let (source, policy) = PolicySource::open_active_candidate(
         args[5].clone().into(),
         args[6].clone().into(),
@@ -184,6 +189,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some("ACTIVE") => true,
         _ => return Err("invalid explicit legacy QUIC mode".into()),
     };
+    if legacy_quic && delta_crl.is_some() {
+        return Err("delta CRL is only supported by TLS listeners".into());
+    }
     let explicit_listeners = optional_env("KVPN_ACTIVE_LISTENERS_FILE")?;
     if legacy_quic && explicit_listeners.is_some() {
         return Err(
@@ -217,6 +225,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 )?,
                 ca: ca.clone(),
                 crl: Some(crl.clone()),
+                delta_crl,
                 active: true,
                 lab_active_alpn: false,
             },

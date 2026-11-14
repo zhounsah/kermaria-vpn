@@ -1,0 +1,11 @@
+Lot factory TLS delta - 2026-11-14
+Base Git: 76c88c87d405d88bbcde27b9433ace702c85a92e. Changements non commites.
+
+KVPN_LAB_CLIENT_DELTA_CRL et KVPN_ACTIVE_CLIENT_DELTA_CRL sont des chemins explicites facultatifs vers un instantane DER public. Taille 1..1048576 octets, fichier regulier, Windows et base CRL obligatoires. En laboratoire, une configuration listeners JSON et KVPN_LAB_WINDOWS_ALPN=LAB_ONLY sont necessaires pour TLS avec delta. En actif, legacy QUIC et delta explicite sont incompatibles. Les configurations listeners existantes ne sont pas reecrites et leur schema JSON ne change pas. Identity porte delta_crl facultative. Seule la branche TLS consomme delta; branche QUIC et fonctions QUIC inchangees. Delta absente: chemins TLS et QUIC historiques preserves.
+
+Lors de chaque session TLS Windows active/lab, le controle CAPI du lot precedent verifie DER, signature, chaine, dates, base et delta selectionnees; une delta malformee ou expiree refuse la session, pas necessairement le demarrage du listener. Une base annoncant Freshest sans delta refuse l'admission. Le fichier est charge une fois: aucune surveillance/relecture, revocation de sessions deja admises ou anti-rollback n'est prouvee.
+
+Tests: cargo test -p kvp-server --test listener_delta -- --include-ignored --nocapture : 2 passes. TLS loopback/mTLS/CAPI natif avec certificats synthetiques: valide accepte; absente, revoquante, expiree, malformee refusees. Refus sans base et bornes taille; config existante preservee; factory QUIC historique demarre sans delta. Cles de fixture generees en memoire via pipe.
+cargo test -p kvp-server --test ssl_tls_fabric : 2 passes; TLS et trames synthetiques loopback.
+cargo test -p kvp-server --bin kvp-server-lab --bin kvp-server-active : 5 passes, 1 ignore (PKI active externe non presente).
+Les variables et le listener actif sont compiles; lancement bout en bout avec politique signee, AD CS et reseau actif non teste. Aucun VPN ni gate complet declare.

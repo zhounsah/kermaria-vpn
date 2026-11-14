@@ -344,3 +344,20 @@ async fn windows_lab_mode_does_not_authorize_active_candidate_addresses() {
     .await
     .is_err());
 }
+
+#[cfg(not(windows))]
+#[tokio::test]
+async fn explicit_delta_is_refused_outside_windows() {
+    let m = Material::new();
+    let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = reservation.local_addr().unwrap();
+    drop(reservation);
+    let cert = kvp_transport_quic::server_identity::from_pkcs8(
+        vec![m.server.clone()], key(&m.server_key),
+    ).unwrap();
+    let result = tls_tcp::Endpoint::bind_certified_with_crls(
+        addr, cert, m.ca.der().clone(), m.crl(false, false),
+        Some(m.crl(false, false)), false,
+    ).await;
+    assert!(matches!(result, Err(kvp_transport_quic::Error::TlsConfiguration)));
+}

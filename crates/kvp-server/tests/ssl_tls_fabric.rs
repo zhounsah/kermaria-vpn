@@ -246,6 +246,7 @@ async fn start_server(
         .unwrap(),
         ca: CertificateDer::from(std::fs::read(&f.paths[2]).unwrap()),
         crl: None,
+        delta_crl: None,
         active: false,
         lab_active_alpn: false,
     };
