@@ -36,6 +36,19 @@ internal sealed record ManagedWintunBinding(string InternalName, string Interfac
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
+    internal static async Task RevalidateTransportAsync(IActiveTransport transport, CandidateVpnRevocation? fresh, CancellationToken stop)
+    {
+        if (transport is IPeriodicRevocationTransport periodic)
+            await periodic.RevalidateAsync(stop).ConfigureAwait(false);
+        else if (fresh is not null)
+            await fresh.RunSessionCheckAsync(transport.CheckRevocation, stop).ConfigureAwait(false);
+        else
+        {
+            stop.ThrowIfCancellationRequested();
+            await Task.Run(transport.CheckRevocation).ConfigureAwait(false);
+            stop.ThrowIfCancellationRequested();
+        }
+    }
     internal static async Task SuperviseAsync(Task[] tasks, CancellationTokenSource linked, Action onReady, Action onStopped)
     {
         try
@@ -146,14 +159,7 @@ internal static class L3ActiveSession
         using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
         async Task CheckTransportRevocation(CancellationToken cancellation)
         {
-            if (freshRevocation is not null)
-                await freshRevocation.RunSessionCheckAsync(transport.CheckRevocation, cancellation);
-            else
-            {
-                cancellation.ThrowIfCancellationRequested();
-                await Task.Run(transport.CheckRevocation);
-                cancellation.ThrowIfCancellationRequested();
-            }
+            await RevalidateTransportAsync(transport, freshRevocation, cancellation);
         }
         CheckAdmission(); await CheckTransportRevocation(stop);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);

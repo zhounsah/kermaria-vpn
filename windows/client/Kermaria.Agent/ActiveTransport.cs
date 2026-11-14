@@ -54,7 +54,7 @@ internal static class ActiveTlsSelection
     }
 }
 
-internal sealed class TlsTransportActive : IActiveTransport
+internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocationTransport
 {
     private readonly QuicFrameLifetimeLab lifetime;
     private readonly X509Certificate2 server, root, client;
@@ -138,6 +138,7 @@ internal sealed class TlsTransportActive : IActiveTransport
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh?.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }
+    public Task RevalidateAsync(CancellationToken stop) => SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
     public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);

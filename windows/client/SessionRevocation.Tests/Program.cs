@@ -6,7 +6,19 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Kermaria.Agent;
 
+if (args.Length == 1 && args[0] == "--bounded-red") {
+    await using var f = new Fixture();
+    using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+    var check = f.Check.RunSessionCheckAsync(() => { entered.Set(); release.Wait(); }, CancellationToken.None, TimeSpan.FromMilliseconds(75));
+    try {
+        if (!entered.Wait(TimeSpan.FromSeconds(3))) throw new Exception("worker did not enter");
+        if (await Task.WhenAny(check, Task.Delay(400)) != check)
+            throw new Exception("RED: session timeout does not return while native-style check is non-cooperative");
+    } finally { release.Set(); try { await check; } catch { } }
+    return;
+}
 if (args.Length == 1 && args[0] == "--red") { await Red(); return; }
+if (args.Length == 1 && args[0] == "--owned") { await OwnedRevalidationTests.Run(); return; }
 if (args.Length != 0) throw new ArgumentException("usage: [--red]");
 await Cases();
 

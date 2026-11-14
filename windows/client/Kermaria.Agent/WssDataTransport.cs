@@ -11,7 +11,7 @@ namespace Kermaria.Agent;
 
 // Data only; never used by the management WebSocket. Construction succeeds only
 // after authenticated TLS, fresh revocation checks and KVP3 admission.
-internal sealed class WssDataTransport : IActiveTransport
+internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTransport
 {
     internal const string DataPath = "/kermaria/data/v1";
     internal const string DataSubprotocol = "kermaria-data-v1";
@@ -243,6 +243,7 @@ internal sealed class WssDataTransport : IActiveTransport
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }
+    public Task RevalidateAsync(CancellationToken stop) => SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
     public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);

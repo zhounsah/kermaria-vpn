@@ -1,0 +1,52 @@
+{
+  "scope": "local targeted verification, no VPN admission",
+  "sourceBase": "a16278b1",
+  "sourceFiles": [
+    {
+      "path": "windows/client/Kermaria.Agent/SessionCertificateRevalidation.cs",
+      "sha256": "129ADCB0A7A4E80970D3865F7DC573DCC4A8A9125F2FB9C3896EB4EE90CD8BCC"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveTransport.cs",
+      "sha256": "F5A44D8D1EA82A942AEA25B5C804074AA3AC74E4F433A81490DE0D73378BF454"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/WssDataTransport.cs",
+      "sha256": "61741A831FB532A5E3D208DB24EC3E6F4B2CF55E0621303E83B60161D8DB1A2E"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveSession.cs",
+      "sha256": "07064F86AE839E108C58C4AA00E99B712D00758EF00E7CF5402AE92255B81747"
+    },
+    {
+      "path": "windows/client/SessionRevocation.Tests/Program.cs",
+      "sha256": "A6642EB939ABDCE315F5F014B65D7A4E3C0FD4C5574E5F9092E62C261A10E815"
+    },
+    {
+      "path": "windows/client/SessionRevocation.Tests/OwnedRevalidationTests.cs",
+      "sha256": "809F32B8D54D898AABCB74C49E89C2E349A7E2101F0E54FD2306CB4F7D6ABA8C"
+    }
+  ],
+  "logs": [
+    {
+      "path": "owned-final.txt",
+      "sha256": "6A80F7EF1B0B27D9FFBF2E66971B791013C9A9D34E99102CBF09664AA5288614"
+    },
+    {
+      "path": "owned-first.txt",
+      "sha256": "6A80F7EF1B0B27D9FFBF2E66971B791013C9A9D34E99102CBF09664AA5288614"
+    },
+    {
+      "path": "red-legacy.txt",
+      "sha256": "F0F77BA048039DF431A4B88EE2D6B7836DD277ACF7E442E9B86C4A830D0C0986"
+    },
+    {
+      "path": "session-regression.txt",
+      "sha256": "3411388FDCC234EF99FB8E48A6E80EEDAC85F0D13A9A68E548BB22CA04D5DFC3"
+    },
+    {
+      "path": "transport-regression.txt",
+      "sha256": "EC9B701E52829B1069CD41032CA7EBFF68B56471670D8D04C019E59CBB043702"
+    }
+  ]
+}
