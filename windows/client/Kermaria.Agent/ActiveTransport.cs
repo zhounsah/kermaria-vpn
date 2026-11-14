@@ -66,9 +66,10 @@ internal sealed class TlsTransportActive : IActiveTransport
 
     internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
         X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
-        VerifiedLabL3Authorization? labAuthorization = null)
+        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null)
     {
         ValidateEndpoint(local, remote, name, labAuthorization);
+        if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
         QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         SslStream? tls = null;
@@ -79,12 +80,15 @@ internal sealed class TlsTransportActive : IActiveTransport
             using (var connectDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
             {
                 connectDeadline.CancelAfter(TimeSpan.FromSeconds(5));
-                try { await socket.ConnectAsync(remote, connectDeadline.Token).ConfigureAwait(false); }
+                try { await socket.ConnectAsync(proxy?.Endpoint ?? remote, connectDeadline.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException e) when (!stop.IsCancellationRequested) { throw new ActiveConnectivityException("Délai TCP dépassé", e); }
                 catch (SocketException e) when (e.SocketErrorCode is SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut)
                 { throw new ActiveConnectivityException("Connectivité TCP indisponible", e); }
             }
-            tls = new SslStream(new NetworkStream(socket, ownsSocket: false), leaveInnerStreamOpen: false);
+            var networkStream = new NetworkStream(socket, ownsSocket: false);
+            if (proxy is not null)
+                await HttpConnectTunnel.EstablishAsync(networkStream, remote, TimeSpan.FromSeconds(5), stop).ConfigureAwait(false);
+            tls = new SslStream(networkStream, leaveInnerStreamOpen: false);
             var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.Online,
                 RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag,
                 DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
