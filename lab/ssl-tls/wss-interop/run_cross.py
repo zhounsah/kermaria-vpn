@@ -24,7 +24,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-PROXY_CASES = ("proxy-200", "proxy-403", "proxy-407", "proxy-cancel", "proxy-tls-failure")
+PROXY_CASES = ("proxy-200", "proxy-403", "proxy-407", "proxy-cancel", "proxy-tls-failure", "proxy-backpressure")
+CONCURRENT_CASES = ("concurrent-isolation", "concurrent-revocation")
 LIVE_CASES = ("live-revoke-server", "live-http-503", "live-crl-replay")
 
 
@@ -38,8 +39,10 @@ class FixedTargetProxy:
         self.listener.settimeout(0.2)
         self.port = self.listener.getsockname()[1]
         self.stop = threading.Event()
+        self.pause = threading.Event()
+        self.forward_lock = threading.Lock()
         self.observed = {"connections": 0, "targetExact": False, "headersExact": False,
-                         "upstreamConnections": 0, "clientEof": False, "clientReset": False, "clientBytesAfterConnect": 0}
+                         "upstreamConnections": 0, "clientEof": False, "clientReset": False, "clientBytesAfterConnect": 0, "pauseAcknowledged": False, "forwardedAfterPause": 0, "receiveBufferRequested": 4096}
         self.failure = None
         self.thread = threading.Thread(target=self.serve, daemon=True)
         self.thread.start()
@@ -52,6 +55,9 @@ class FixedTargetProxy:
                 except socket.timeout:
                     continue
                 with client:
+                    if self.scenario == "proxy-backpressure":
+                        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+                        self.observed["receiveBufferActual"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
                     self.observed["connections"] += 1
                     assert address[0] == "127.0.0.1"
                     client.settimeout(3)
@@ -79,21 +85,31 @@ class FixedTargetProxy:
                             client.setblocking(False)
                             upstream.setblocking(False)
                             while not self.stop.is_set():
-                                readable, _, _ = select.select([client, upstream], [], [], 0.2)
+                                sources = [upstream] if self.pause.is_set() else [client, upstream]
+                                readable, _, _ = select.select(sources, [], [], 0.1)
                                 for source in readable:
-                                    try:
-                                        data = source.recv(65536)
-                                    except ConnectionResetError:
+                                    # Pause acknowledgement takes this same lock; no forwarding can
+                                    # race past acknowledgement, including a completed select.
+                                    with self.forward_lock:
+                                        if source is client and self.pause.is_set():
+                                            continue
+                                        try:
+                                            data = source.recv(65536)
+                                        except ConnectionResetError:
+                                            if source is client:
+                                                self.observed["clientReset"] = True
+                                            return
+                                        except BlockingIOError:
+                                            continue
+                                        if not data:
+                                            if source is client:
+                                                self.observed["clientEof"] = True
+                                            return
                                         if source is client:
-                                            self.observed["clientReset"] = True
-                                        return
-                                    if not data:
-                                        if source is client:
-                                            self.observed["clientEof"] = True
-                                        return
-                                    if source is client:
-                                        self.observed["clientBytesAfterConnect"] += len(data)
-                                    (upstream if source is client else client).sendall(data)
+                                            self.observed["clientBytesAfterConnect"] += len(data)
+                                            if self.observed["pauseAcknowledged"]:
+                                                self.observed["forwardedAfterPause"] += len(data)
+                                        (upstream if source is client else client).sendall(data)
                             return
                     # Observe closure and ensure no second request/credential bytes.
                     try:
@@ -105,6 +121,11 @@ class FixedTargetProxy:
                     self.observed["clientBytesAfterConnect"] += len(data)
         except Exception as error:
             self.failure = type(error).__name__ + ": " + str(error)
+
+    def pause_client(self):
+        with self.forward_lock:
+            self.pause.set()
+            self.observed["pauseAcknowledged"] = True
 
     def close(self):
         self.thread.join(timeout=0.5)
@@ -124,7 +145,7 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES)
+    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES + CONCURRENT_CASES)
     args = parser.parse_args()
     results = []
     cases = ("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client",
@@ -170,6 +191,14 @@ def run_case(scenario, server_exe, client_dll):
 
         def do_POST(self):
             nonlocal selected
+            if scenario == "proxy-backpressure" and self.path == path + "/pause":
+                if proxy is None or proxy.pause.is_set():
+                    self.send_error(400)
+                    return
+                proxy.pause_client()
+                self.send_response(204)
+                self.end_headers()
+                return
             if scenario not in LIVE_CASES or self.path != path + "/transition":
                 self.send_error(404)
                 return
@@ -231,6 +260,10 @@ def run_case(scenario, server_exe, client_dll):
         spki = json.loads(client_queue.get(timeout=12))["fixtureClientSpki"]
         client_cert, _ = issue("client", 42, ExtendedKeyUsageOID.CLIENT_AUTH,
             public=serialization.load_der_public_key(base64.b64decode(spki)))
+        revoked_client_cert = None
+        if scenario == "concurrent-revocation":
+            revoked_client_cert, _ = issue("revoked-client", 43, ExtendedKeyUsageOID.CLIENT_AUTH,
+                public=serialization.load_der_public_key(base64.b64decode(spki)))
         expired = scenario == "expired-crl"
         builder = (x509.CertificateRevocationListBuilder().issuer_name(issuer)
             .last_update(now-timedelta(hours=2) if expired else now-timedelta(minutes=5))
@@ -239,6 +272,9 @@ def run_case(scenario, server_exe, client_dll):
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False))
         if scenario == "revoked-client":
             builder = builder.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(42)
+                .revocation_date(now-timedelta(minutes=2)).build())
+        if scenario == "concurrent-revocation":
+            builder = builder.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(43)
                 .revocation_date(now-timedelta(minutes=2)).build())
         document = builder.sign(ca_key, hashes.SHA256()).public_bytes(serialization.Encoding.DER)
         publications["crl1"] = document
@@ -256,7 +292,7 @@ def run_case(scenario, server_exe, client_dll):
             publications["revoked"] = next_crl(True)
         der = lambda value: value.public_bytes(serialization.Encoding.DER)
         private = lambda value: value.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-        server = subprocess.Popen([str(server_exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        server = subprocess.Popen([str(server_exe)] + (["--concurrent"] if scenario in CONCURRENT_CASES else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         server.stdin.write(packet(der(root), der(server_cert), private(server_key), document))
         server.stdin.close()
         server.stdin = None
@@ -265,11 +301,15 @@ def run_case(scenario, server_exe, client_dll):
         ready = json.loads(ready_queue.get(timeout=12))
         assert ready["grants"] == 0 and ready["policyLoaded"] is False
         values = [der(root), der(client_cert), str(ready["port"]).encode("ascii")]
+        if scenario == "concurrent-revocation":
+            values.append(der(revoked_client_cert))
         if scenario in LIVE_CASES:
             values.extend([url.encode("ascii"), str(Path.cwd() / ".codex" / "g4-wss-live-crl-20261114").encode("utf-8")])
         if scenario in PROXY_CASES:
             proxy = FixedTargetProxy(ready["port"], scenario)
             values.append(str(proxy.port).encode("ascii"))
+            if scenario == "proxy-backpressure":
+                values.append((url + "/pause").encode("ascii"))
         client_stdout, client_stderr = client_process.communicate(input=packet(*values), timeout=12)
         assert client_process.returncode == 0, "C# probe process failed: " + client_stderr.decode("utf-8", errors="replace")
         client_lines = client_stdout.splitlines()
@@ -281,7 +321,13 @@ def run_case(scenario, server_exe, client_dll):
         assert server.returncode == 0, "Rust probe failed: " + stderr.decode("utf-8", errors="replace")
         peer = json.loads(stdout)
         assert not client["admissionReturned"] and not client["activeTransportCreated"] and not peer["admitted"]
-        if scenario in LIVE_CASES:
+        if scenario in CONCURRENT_CASES:
+            assert client["simultaneousOpened"] == 3 and client["denied1"] and client["denied2"], (client, peer)
+            assert client["idleReadCancelled"], client
+            assert client["textClosed"] if scenario == "concurrent-isolation" else client["revokedRefused"], client
+            assert peer["acceptLimit"] == 4 and peer["errors"] == ["Transport", "Transport", "Unauthorized", "Unauthorized"], peer
+            assert fetched, "online CRL must actually be fetched"
+        elif scenario in LIVE_CASES:
             expected = {"live-revoke-server": ("revoked", "CryptographicException", "Certificat révoqué"),
                         "live-http-503": ("503", "HttpRequestException", "503"),
                         "live-crl-replay": ("crl1", "CryptographicException", "CRL antérieure ou incohérente")}[scenario]
@@ -293,7 +339,12 @@ def run_case(scenario, server_exe, client_dll):
         elif scenario in PROXY_CASES:
             seen = proxy.observed
             assert seen["connections"] == 1 and seen["targetExact"] and seen["headersExact"], (seen, client, peer, len(fetched))
-            if scenario == "proxy-200":
+            if scenario == "proxy-backpressure":
+                assert seen["upstreamConnections"] == 1 and seen["pauseAcknowledged"] and seen["forwardedAfterPause"] == 0, (seen, client)
+                assert client["websocketOpened"] and client["pauseAck"] and client["pendingBeforeCancel"], client
+                assert client["cancelled"] and client["cancelElapsedMs"] <= 2000 and not client["canWriteAfterCancel"], client
+                assert peer["error"] == "Transport" and fetched, (peer, fetched)
+            elif scenario == "proxy-200":
                 assert seen["upstreamConnections"] == 1 and client["websocketOpened"] and client["stage"] == "admission", (seen, client)
                 assert peer["error"] == "Unauthorized" and fetched, (peer, len(fetched))
             elif scenario == "proxy-tls-failure":

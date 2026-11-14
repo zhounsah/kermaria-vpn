@@ -1,0 +1,3 @@
+Cache retained: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114
+Logical file bytes: 998477987
+Cleanup action rejected by execution policy; not retried. Actual space freed: 0 bytes.

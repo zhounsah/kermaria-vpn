@@ -56,9 +56,29 @@ static class Program
             await RunLive(scenario, port, root, fixtureClient, url, checkpointBase);
             return;
         }
+        if (scenario == "concurrent-revocation")
+        {
+            using var revokedLeaf = X509CertificateLoader.LoadCertificate(Take(input));
+            using var fixtureClient = leaf.CopyWithPrivateKey(key);
+            using var revokedClient = revokedLeaf.CopyWithPrivateKey(key);
+            await RunConcurrentRevocation(port, root, fixtureClient, revokedClient);
+            return;
+        }
+        if (scenario == "concurrent-isolation")
+        {
+            using var fixtureClient = leaf.CopyWithPrivateKey(key);
+            await RunConcurrent(port, root, fixtureClient);
+            return;
+        }
         bool proxyCase = scenario.StartsWith("proxy-", StringComparison.Ordinal);
         int proxyPort = proxyCase ? int.Parse(Encoding.ASCII.GetString(Take(input))) : 0;
         using var client = leaf.CopyWithPrivateKey(key);
+        if (scenario == "proxy-backpressure")
+        {
+            string pauseUrl = Encoding.ASCII.GetString(Take(input));
+            await RunProxyBackpressure(port, proxyPort, pauseUrl, root, client);
+            return;
+        }
         using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(scenario == "proxy-cancel" ? 800 : 6000));
         var elapsed = Stopwatch.StartNew();
         bool websocketOpened = false, admissionReturned = false;
@@ -118,6 +138,111 @@ static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { scenario, websocketOpened, admissionReturned, stage, result, errorType,
             activeTransportCreated = false, vpnConnected = false, elapsedMs = elapsed.ElapsedMilliseconds, errors, chainDiagnostics }));
         if (admissionReturned) Environment.ExitCode = 2;
+    }
+
+    static async Task RunProxyBackpressure(int port, int proxyPort, string pauseUrl, X509Certificate2 root, X509Certificate2 client)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+        await using var opened = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port),
+            new HttpConnectProxy(new IPEndPoint(IPAddress.Loopback, proxyPort)), "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+        using var response = await http.PostAsync(pauseUrl, new ByteArrayContent([]), deadline.Token);
+        response.EnsureSuccessStatusCode();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        // Bounded pre-admission fixture bytes. The proxy is paused before the first write.
+        var data = new byte[32 * 1024 * 1024];
+        var write = opened.Stream.WriteAsync(data, cancel.Token).AsTask();
+        await Task.Delay(150, deadline.Token);
+        bool pending = !write.IsCompleted;
+        var elapsed = Stopwatch.StartNew();
+        cancel.Cancel();
+        bool cancelled = false;
+        try { await write.WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch (OperationCanceledException) { cancelled = true; }
+        elapsed.Stop();
+        bool canWrite = opened.Stream.CanWrite;
+        Console.WriteLine(JsonSerializer.Serialize(new { scenario = "proxy-backpressure", websocketOpened = true,
+            pauseAck = true, pendingBeforeCancel = pending, cancelled, cancelElapsedMs = elapsed.ElapsedMilliseconds,
+            canWriteAfterCancel = canWrite, fixtureBytes = data.Length, admissionReturned = false,
+            activeTransportCreated = false, vpnConnected = false }));
+        if (!pending || !cancelled || elapsed.ElapsedMilliseconds > 2000 || canWrite) Environment.ExitCode = 2;
+    }
+
+    static async Task RunConcurrent(int port, X509Certificate2 root, X509Certificate2 client)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        // Socket type is inferred below: retain ownership in nested await-using scopes.
+        await using var first = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        await using var second = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        await using var idle = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        async Task<bool> Denied(Stream stream, string org)
+        {
+            try { await QuicAdmissionV3Lab.AdmitAsync(stream, org, "hub-cross", client.RawData, deadline.Token); return false; }
+            catch (Exception e) when (e is IOException or System.Net.WebSockets.WebSocketException) { return true; }
+        }
+        async Task<bool> CancelIdle()
+        {
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
+            try { await idle.Stream.ReadExactlyAsync(new byte[1], cancel.Token); return false; }
+            catch (OperationCanceledException) { return true; }
+        }
+        var denied1 = Denied(first.Stream, "org-one");
+        var denied2 = Denied(second.Stream, "org-two");
+        var text = RawNegative("text", port, root, client, deadline.Token);
+        var cancelled = CancelIdle();
+        await Task.WhenAll(denied1, denied2, text, cancelled);
+        bool success = denied1.Result && denied2.Result && text.Result == (true, "textClosed") && cancelled.Result;
+        Console.WriteLine(JsonSerializer.Serialize(new { scenario = "concurrent-isolation", simultaneousOpened = 3,
+            denied1 = denied1.Result, denied2 = denied2.Result, textClosed = text.Result == (true, "textClosed"),
+            idleReadCancelled = cancelled.Result, admissionReturned = false, activeTransportCreated = false, vpnConnected = false }));
+        if (!success) Environment.ExitCode = 2;
+    }
+
+    static async Task RunConcurrentRevocation(int port, X509Certificate2 root, X509Certificate2 client, X509Certificate2 revoked)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        await using var first = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        await using var second = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        await using var idle = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+            new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+            root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+        async Task<bool> Denied(Stream stream, string org)
+        {
+            try { await QuicAdmissionV3Lab.AdmitAsync(stream, org, "hub-cross", client.RawData, deadline.Token); return false; }
+            catch (Exception e) when (e is IOException or System.Net.WebSockets.WebSocketException) { return true; }
+        }
+        async Task<bool> RefusedRevoked()
+        {
+            try { await RawNegative("revoked-client", port, root, revoked, deadline.Token); return false; }
+            catch (Exception e) when (e is IOException or AuthenticationException) { return true; }
+        }
+        async Task<bool> CancelIdle()
+        {
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
+            try { await idle.Stream.ReadExactlyAsync(new byte[1], cancel.Token); return false; }
+            catch (OperationCanceledException) { return true; }
+        }
+        var deny1 = Denied(first.Stream, "org-one");
+        var deny2 = Denied(second.Stream, "org-two");
+        var reject = RefusedRevoked();
+        var cancelled = CancelIdle();
+        await Task.WhenAll(deny1, deny2, reject, cancelled);
+        Console.WriteLine(JsonSerializer.Serialize(new { scenario = "concurrent-revocation", simultaneousOpened = 3,
+            denied1 = deny1.Result, denied2 = deny2.Result, revokedRefused = reject.Result, idleReadCancelled = cancelled.Result,
+            admissionReturned = false, activeTransportCreated = false, vpnConnected = false }));
+        if (!(deny1.Result && deny2.Result && reject.Result && cancelled.Result)) Environment.ExitCode = 2;
     }
 
     static async Task RunLive(string scenario, int port, X509Certificate2 root, X509Certificate2 client, string url, string checkpointBase)

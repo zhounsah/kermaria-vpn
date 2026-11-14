@@ -1,0 +1,124 @@
+{
+  "scope": "local WSS pre-admission components",
+  "sourceBaseCommit": "cd699bfa",
+  "sourceFiles": [
+    {
+      "path": "crates/kvp-transport-quic/examples/wss_interop_deny.rs",
+      "sha256": "5ADE0F1286A8FF2143BD231256C5C24538882CB97F8CCB0676FABA6DADDE7BFA"
+    },
+    {
+      "path": "crates/kvp-transport-quic/tests/ethernet_frame_bounds.rs",
+      "sha256": "BBE4A7D993F91D910612F2572D0C2B1E4EBEFFC20F7A7864EBDEF45F15B860B4"
+    },
+    {
+      "path": "crates/kvp-transport-quic/tests/g6_bounded_backpressure.rs",
+      "sha256": "9A65B46CD7947BF9C0C3125D259FA0A0C5E0B3F494136858BE4AAAC2C31B6C96"
+    },
+    {
+      "path": "lab/ssl-tls/wss-interop/run_cross.py",
+      "sha256": "3B4FD8752093CB5D8F22C36B25C123D5D837F0C9713B58A15C84F11FA763FC9E"
+    },
+    {
+      "path": "windows/client/WssData.Interop.Tests/Program.cs",
+      "sha256": "F7B2BB07F0C3230F71541746A66AF83F7DDBEC13B316E904C687820CD908C50D"
+    }
+  ],
+  "codecPassed": 3,
+  "memoryBackpressurePassed": 1,
+  "ownerCases": [
+    {
+      "scenario": "concurrent-isolation",
+      "passed": true,
+      "keyDeleted": true,
+      "server": {
+        "admitted": false,
+        "errors": [
+          "Transport",
+          "Transport",
+          "Unauthorized",
+          "Unauthorized"
+        ],
+        "acceptLimit": 4
+      },
+      "client": {
+        "scenario": "concurrent-isolation",
+        "simultaneousOpened": 3,
+        "denied1": true,
+        "denied2": true,
+        "textClosed": true,
+        "idleReadCancelled": true,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "proxy": null
+    },
+    {
+      "scenario": "concurrent-revocation",
+      "passed": true,
+      "keyDeleted": true,
+      "server": {
+        "admitted": false,
+        "errors": [
+          "Transport",
+          "Transport",
+          "Unauthorized",
+          "Unauthorized"
+        ],
+        "acceptLimit": 4
+      },
+      "client": {
+        "scenario": "concurrent-revocation",
+        "simultaneousOpened": 3,
+        "denied1": true,
+        "denied2": true,
+        "revokedRefused": true,
+        "idleReadCancelled": true,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "proxy": null
+    },
+    {
+      "scenario": "proxy-backpressure",
+      "passed": true,
+      "keyDeleted": true,
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "client": {
+        "scenario": "proxy-backpressure",
+        "websocketOpened": true,
+        "pauseAck": true,
+        "pendingBeforeCancel": true,
+        "cancelled": true,
+        "cancelElapsedMs": 7,
+        "canWriteAfterCancel": false,
+        "fixtureBytes": 33554432,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1317,
+        "pauseAcknowledged": true,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096,
+        "receiveBufferActual": 4096
+      }
+    }
+  ],
+  "policyCreated": false,
+  "grants": 0,
+  "vpnNativeE2E": false,
+  "globalSuitesRepeated": false,
+  "cleanup": "Dedicated cache retained after automatic review rejection; no retry"
+}

@@ -1,0 +1,15 @@
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\Kermaria.Agent\release\Kermaria.Agent.dll
+  WssData.Interop.Tests -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\g6-concurrent-20261114\dotnet-artifacts\bin\WssData.Interop.Tests\release\Kermaria.Agent.Tests.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:03.12

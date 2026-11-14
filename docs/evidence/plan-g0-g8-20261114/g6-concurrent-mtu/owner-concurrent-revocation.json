@@ -1,0 +1,47 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "concurrent-revocation",
+      "passed": true,
+      "client": {
+        "scenario": "concurrent-revocation",
+        "simultaneousOpened": 3,
+        "denied1": true,
+        "denied2": true,
+        "revokedRefused": true,
+        "idleReadCancelled": true,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "server": {
+        "admitted": false,
+        "errors": [
+          "Transport",
+          "Transport",
+          "Unauthorized",
+          "Unauthorized"
+        ],
+        "acceptLimit": 4
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": null,
+      "crlHttpFetches": 1,
+      "crlPublicationsServed": [
+        "crl1"
+      ],
+      "transitions": [],
+      "rootSha256": "e775f90e5f6ca4f344965345629b5f5a40d399d3110edbb98523ed6508fa1613",
+      "serverSha256": "ac907330e7190de4597408ad10e6e45505ffee6631ee8bb5acf55470ea40cf90",
+      "clientSha256": "9ef1a05f5ad415bc3fe29b9e363dd91cc1de5832c1a2c1e3e34191b903682081"
+    }
+  ]
+}

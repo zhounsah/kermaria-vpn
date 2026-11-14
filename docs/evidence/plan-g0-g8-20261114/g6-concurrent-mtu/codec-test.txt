@@ -1,0 +1,11 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.02s
+     Running tests\ethernet_frame_bounds.rs (.codex\g6-concurrent-20261114\cargo-target\debug\deps\ethernet_frame_bounds-c2622a9e72121ebf.exe)
+
+running 3 tests
+test incoming_invalid_lengths_close_the_codec ... ok
+test incoming_valid_bounds_and_wire_format ... ok
+test outgoing_bounds_and_wire_format ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

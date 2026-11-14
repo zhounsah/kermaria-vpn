@@ -1,6 +1,6 @@
 # PLAN D'AVANCEMENT KERMARIA VPN
 
-**Référence unique — 14 novembre 2026, 14 h 33 (Europe/Paris).**
+**Référence unique — 14 novembre 2026, 15 h 02 (Europe/Paris).**
 **Branche :** `feat/ssl-tls-primary-20261114` — base de pilotage `399bc16e`, livraison native de référence `83d02e91` ; lots ultérieurs consignés ci-dessous.
 **Verdict : PARTIAL / NO-GO VPN natif Windows.** Le TLS 443 et le canal WSS de gestion fonctionnent, mais aucun tunnel de données Windows admis avec trafic bidirectionnel n'a été qualifié.
 
@@ -31,7 +31,7 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
 | **G4 — Always On** | **PARTIAL** : attente TLS/WSS bornée, quatre workers max ; CRL révoquante/503/rejeu refusés après ouverture WSS C#/Rust et fermeture observée ; supervision non coopérative testée séparément sur TCP | Boot avant session, rupture/reprise VPN, revalidation/révocation et temps de fermeture sur VPN admis, état OS Connected réel, rollback et réconciliation durable |
 | **G5 — L2, hubs et ACL** | **PASS_LOOPBACK seulement** : fabric Rust et isolation testés, pas Windows Ethernet | ARP/trames bidirectionnelles via interface native, hubs/ACL, refus inter-hubs, VLAN selon besoin, pilote NDIS déjà admissible |
-| **G6 — HTTP CONNECT / WSS données** | **PARTIAL, interop C#/Rust directe et via CONNECT vérifiée** : 14 scénarios directs acquis, 5 nouveaux scénarios proxy local ; handshake TLS/mTLS/WSS puis refus sans grant | Admission légitime et trafic VPN conjoint, profils approuvés, routes OS via proxy d'entreprise réel, auth 407 si nécessaire ; révocation des sessions existantes |
+| **G6 — HTTP CONNECT / WSS données** | **PARTIAL** : interop directe/CONNECT, connexions concurrentes et contre-pression WSS réelle testées avant admission ; bornes codec 14–1522 vérifiées en mémoire | Admission légitime et trafic VPN conjoint, MTU native, profils approuvés, routes OS via proxy d'entreprise réel, auth 407 si nécessaire ; révocation des sessions admises |
 | **G7 — HA / performance** | **NOT_TESTED natif** : HA simulée, débit VPN Windows inconnu | Deux nœuds et témoin indépendants, quorum/fencing, failover du VPN TLS, iperf3 dans les deux sens, RTT/CPU/pertes |
 | **G8 — Packaging / OpenVPN / SSTP** | **PARTIAL_CODE packaging** : précontrôle du payload testé ; **NOT_TESTED natif** : pas de MSI nouveau qualifié ni passerelles intégrées | MSI signé et éprouvé, upgrade/rollback; OpenVPN et SSTP réellement interopérables comme passerelles séparées |
 
@@ -95,6 +95,8 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 
 ## Journal de livraison
 
+**Lot G6-CONCURRENT-MTU validé à 15 h 02.** Trois nouveaux scénarios ciblés sur C#/Rust : trois WSS ouverts simultanément, deux demandes KVP3 refusées `Unauthorized`, quatrième connexion texte ou client révoqué refusée, lecture idle annulée ; le helper Rust accepte au maximum quatre connexions concurrentes, avec zéro grant et aucune policy. Le client révoqué est présent dans la CRL X.509 de fixture ; le code d'erreur Rust `Transport` reste générique et ne suffit pas seul à attribuer la révocation. Pour la contre-pression réelle, le proxy CONNECT loopback à cible fixe acquitte une pause de lecture ; une écriture WSS bornée à 32 Mio reste en attente après 150 ms, puis l'annulation ferme le flux, avec zéro octet relayé après pause. Les octets restent avant admission, ce n'est pas du trafic VPN. Trois tests Rust du codec vérifient 14–1522 octets et les bornes invalides ; un test séparé utilise un flux mémoire de 64 octets. Le responsable a relu puis exécuté les trois scénarios finaux et les quatre seuls tests Rust concernés : réussite, clés CNG supprimées ([preuves](evidence/plan-g0-g8-20261114/g6-concurrent-mtu/FREEZE.txt)). **Pas de MTU physique ni de débit VPN qualifiés ; G4/G6 PARTIAL sans grant.** Aucune suite 213/69 répétée. Le retrait du cache G6 a été refusé par la politique d'exécution ; conservé sans nouvelle tentative.
+
 | Référence | Résultat | Priorité suivante |
 | --- | --- | --- |
 | **14/11 10 h 55 CET — `83d02e91`** | PKI/mTLS G0 PASS_MANAGEMENT; TLS 443 test natif partiel; G2 bloqué politique; G3–G8 non terminés | **P0 : autorisation légitime rev3; P1 : G1/G2 trafic Windows; parallèlement P2 : G6 et sécurité Always On** |
@@ -112,7 +114,18 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 | **14/11 — G4-REVALIDATION / sauvegarde RDC-07, `a16278b1`** | Contrôles CRL HTTP réels, propagation d'annulation et fermeture de flux TCP existants testés ; limites natives explicites ; aucun global répété | **Reprise après arrêt de RDC-07 ; G1/G2 toujours BLOCKED_EXTERNAL, G4/G6 partiels** |
 | **14/11 14 h 26 CET — G4-OWNED, `67d7595e`** | Attente périodique TLS/WSS bornée, ressources publiques détenues par worker, plafond de quatre ; tests ciblés de fermeture/CRL/ownership réussis | **G6 CONNECT/WSS croisé en intégration ; G1/G2 BLOCKED_EXTERNAL** |
 | **14/11 — G6-CONNECT-CROSS, `82a0d8dd`** | Cinq nouveaux cas CONNECT/WSS vérifiés avec Agent G4 final, refus sans grant et CNG nettoyé ; incident CRL transitoire consigné | **G4 contrôle d'un socket WSS existant sans admission ; G1/G2 toujours BLOCKED_EXTERNAL** |
-| **14/11 14 h 33 CET — G4-WSS-LIVE-CRL, ce lot** | Trois refus CRL sur WSS C#/Rust déjà ouvert, contrôle initial réussi, fermeture observée et ressources de fixture nettoyées | **G1/G2 BLOCKED_EXTERNAL ; G4/G6 partiels jusqu'à admission légitime et recette VPN native** |
+| **14/11 14 h 33 CET — G4-WSS-LIVE-CRL, `cd699bfa`** | Trois refus CRL sur WSS C#/Rust déjà ouvert, contrôle initial réussi, fermeture observée et ressources de fixture nettoyées | **G1/G2 BLOCKED_EXTERNAL ; G4/G6 partiels jusqu'à admission légitime et recette VPN native** |
+| **14/11 15 h 02 CET — G6-CONCURRENT-MTU, ce lot** | Connexions concurrentes, refus pré-admission, contre-pression WSS réelle et quatre tests ciblés du codec/flux borné réussis | **G8 candidat Client signé et bundle Serveur de même version ; G1/G2 BLOCKED_EXTERNAL** |
 | Prochain commit | **À remplir uniquement après exécution réelle** : commit, date, essais, preuves, verdicts G0–G8 | Mettre à jour ici avant d'annoncer une étape finie |
 
 **Références de preuve :** `docs/RESULTATS_G0_G8_SSL_TLS_20261114.md` et `docs/evidence/certs90-g0-g8-20261114/`. Contexte : `docs/REORIENTATION_SSL_TLS_20261114.md`. Consignes de sécurité prioritaires : `AGENTS.md`. Les anciens plans sont archivés comme sources de contexte.
+
+## G8.1-G8.3 — Éditions Client / Serveur (décision du 14/11/2026)
+
+Deux livrables distincts, de même version, pour TLS 1.3/TCP 443 : un client Windows 11 et un serveur Windows Server 2025. Les noms ci-dessous sont des cibles, pas des paquets qualifiés.
+
+**G8.1 — Kermaria VPN Client, Windows 11 x64.** Cible : `Kermaria-VPN-Client-<version>-win-x64.msi`. Réutiliser l'interface WPF, l'agent Windows, le service tunnel, Wintun et l'updater déjà présents ; TLS 443 par défaut, WSS données et CONNECT seulement sur profil autorisé. UI Connecter/Déconnecter, profils, hubs, état moteur réel, Always On et diagnostics. Aucun PFX, secret, profil non approuvé ni pilote NDIS non signé dans le MSI. Installation, upgrade, réparation et désinstallation avec conservation des données par défaut. Sources initiales : `windows/client` et `windows/msi/active-l3`.
+
+**G8.2 — Kermaria VPN Server, Windows Server 2025 x64.** Cible : `Kermaria-VPN-Server-<version>-win-x64.msi` ; bundle signé transitoire possible. Réutiliser `crates/kvp-server` comme vrai moteur de données TLS 1.3/TCP 443 et `server/control-api` avec console Web. Services SCM pour moteur, gestion et CRL, ACL fichiers et ports, hubs L2/L3, routage et politiques signées, récupération après panne et logs. 443 = dataplane ; gestion HTTPS/WSS distincte non exposée publiquement par défaut. Certificat machine CNG non exportable, AD CS et CRL ; ne jamais embarquer la clé de CA ou du signataire Rust. Prendre les anciens packages serveur comme sources à adapter, pas comme éditions SSL/TLS finalisées.
+
+**G8.3 — Contrat partagé et qualification.** Manifeste commun version/commit, compatibilité, protocoles, SHA-256, Authenticode et prérequis pilote. Test client et serveur séparément : build, signature, services, installation propre, upgrade, réparation, désinstallation/rollback, protection des clés et maintien des politiques, certificats et journaux. HA serveur primaire/secondaire/témoin seulement en LAB ; aucune modification de SRV-24/25, SoftEther ni production. Les paquets restent LAB_ONLY/non distribués et NO-GO tant que G1/G2 et les dépendances natives ne sont pas qualifiées. OpenVPN et SSTP sont des passerelles séparées, pas une compatibilité implicite TLS propriétaire. **Action Codex : réaliser code/build/test et commits des deux éditions, pas seulement une documentation.** Mettre à jour ce plan avec les preuves.

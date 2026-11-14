@@ -1,0 +1,17 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running tests\ethernet_frame_bounds.rs (.codex\g6-concurrent-20261114\cargo-target\debug\deps\ethernet_frame_bounds-c2622a9e72121ebf.exe)
+
+running 3 tests
+test incoming_valid_bounds_and_wire_format ... ok
+test incoming_invalid_lengths_close_the_codec ... ok
+test outgoing_bounds_and_wire_format ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\g6_bounded_backpressure.rs (.codex\g6-concurrent-20261114\cargo-target\debug\deps\g6_bounded_backpressure-a7415ac7e99df20c.exe)
+
+running 1 test
+test retained_bounded_stream_waits_cancels_and_closes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
