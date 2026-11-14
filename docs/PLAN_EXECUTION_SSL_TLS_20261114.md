@@ -1,3 +1,5 @@
+> ARCHIVE : le plan de référence actuel est [PLAN_AVANCEMENT_KERMARIA_VPN.md](PLAN_AVANCEMENT_KERMARIA_VPN.md). Les dates et statuts ci-dessous restent historiques.
+
 > MISE A JOUR PKI 14/11/2026 09h14 CET — SRV-22 CRL base 3 mois (NextUpdate 14/02/2027 21h19), delta 1 mois (NextUpdate 14/12/2026 21h19). LDAP SRV-17/18/19 et deux invites KVP verifies. Voir le rapport dans le depot principal docs/RESULTAT_ADCS_CRL_20261114.md. Les anciennes echeances CRL mentionnees plus bas sont historiques ; NE PAS modifier la CA pendant la recette SSL/TLS.
 
 # Kermaria VPN — plan d'exécution et économie de tokens (14 novembre 2026)
