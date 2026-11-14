@@ -72,6 +72,14 @@ async fn factory_passes_delta_to_windows_tls_and_preserves_configuration() {
             "existing listener configuration changed"
         );
         if scenario == "valid" {
+            let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut wss = ListenerConfig::ssl_tls(&[occupied.local_addr().unwrap()]);
+            wss.revision = 2;
+            wss.listeners[0].transport = "wss_data".into();
+            assert!(controller.apply(wss).await.is_err());
+            assert_eq!(controller.runtime().config.revision, 1);
+            assert_eq!(controller.runtime().live[0].spec.transport, "tls_tcp");
+            assert_eq!(std::fs::read(&path).unwrap(), doc);
             let mut mixed = ListenerConfig::ssl_tls(&[addr]);
             mixed.revision = 2;
             let mut quic = mixed.listeners[0].clone();
@@ -176,6 +184,29 @@ async fn factory_passes_delta_to_windows_tls_and_preserves_configuration() {
         lab_active_alpn: true,
     };
     assert!(ListenerController::open(path, identity).await.is_err());
+
+    for (base_present, windows_lab) in [(false, true), (true, false)] {
+        let path = temp
+            .path()
+            .join(format!("wss-{base_present}-{windows_lab}.json"));
+        let mut config = ListenerConfig::ssl_tls(&[addr]);
+        config.listeners[0].transport = "wss_data".into();
+        std::fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let identity = Identity {
+            certificate: kvp_transport_quic::server_identity::from_pkcs8(
+                vec![server.clone()],
+                key(&sk),
+            )
+            .unwrap(),
+            ca: root.clone(),
+            crl: base_present.then(|| base.clone()),
+            delta_crl: None,
+            active: false,
+            lab_active_alpn: windows_lab,
+        };
+        assert!(ListenerController::open(path, identity).await.is_err());
+        println!("WSS prerequisites refused: base={base_present}, windows_lab={windows_lab}");
+    }
 
     let temp = tempfile::tempdir().unwrap();
     let reservation = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();

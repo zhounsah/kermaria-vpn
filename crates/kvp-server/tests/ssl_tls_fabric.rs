@@ -25,12 +25,27 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let ca_key = KeyPair::generate().unwrap();
         let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "KVP fabric test root");
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         params.key_usages = vec![
             KeyUsagePurpose::KeyCertSign,
             KeyUsagePurpose::DigitalSignature,
+            KeyUsagePurpose::CrlSign,
         ];
         let ca = params.self_signed(&ca_key).unwrap();
+        let crl = rcgen::CertificateRevocationListParams {
+            this_update: rcgen::date_time_ymd(2020, 1, 1),
+            next_update: rcgen::date_time_ymd(2040, 1, 1),
+            crl_number: rcgen::SerialNumber::from(1u64),
+            issuing_distribution_point: None,
+            revoked_certs: vec![],
+            key_identifier_method: rcgen::KeyIdMethod::Sha256,
+        }
+        .signed_by(&ca, &ca_key)
+        .unwrap();
+        write(dir.path(), "ca.crl", crl.der().as_ref());
         let issue = |name: &str, usage: ExtendedKeyUsagePurpose| {
             let key = KeyPair::generate().unwrap();
             let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
@@ -224,6 +239,13 @@ async fn start_server(
     f: &Fixture,
     policy: VerifiedPolicy,
 ) -> (kvp_server::Server, std::net::SocketAddr) {
+    start_server_mode(f, policy, false).await
+}
+async fn start_server_mode(
+    f: &Fixture,
+    policy: VerifiedPolicy,
+    wss: bool,
+) -> (kvp_server::Server, std::net::SocketAddr) {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     // ListenerConfig forbids port zero; reserve a loopback port briefly and bind it
     // immediately through the actual listener manager.
@@ -231,7 +253,7 @@ async fn start_server(
     let addr = reservation.local_addr().unwrap();
     drop(reservation);
     let config = serde_json::json!({"schema_version":1, "revision":1, "listeners":[{
-        "id":"tls-test", "enabled":true, "type":"tls_tcp", "bind":"127.0.0.1",
+        "id":"tls-test", "enabled":true, "type":if wss {"wss_data"} else {"tls_tcp"}, "bind":"127.0.0.1",
         "port":addr.port(), "certificate_ref":"configured"
     }]});
     let config_path = f._dir.path().join("listeners.json");
@@ -245,10 +267,16 @@ async fn start_server(
         )
         .unwrap(),
         ca: CertificateDer::from(std::fs::read(&f.paths[2]).unwrap()),
-        crl: None,
+        crl: if wss {
+            Some(rustls::pki_types::CertificateRevocationListDer::from(
+                std::fs::read(f._dir.path().join("ca.crl")).unwrap(),
+            ))
+        } else {
+            None
+        },
         delta_crl: None,
         active: false,
-        lab_active_alpn: false,
+        lab_active_alpn: wss,
     };
     let server = kvp_server::Server::with_listener_config(config_path, identity, policy, None)
         .await
@@ -477,6 +505,139 @@ async fn tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_t
     assert_eq!(checksum(&error[14..34]), 0);
     assert_eq!(checksum(&error[34..70]), 0);
     no_frame(&mut b_rx).await;
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+// Real loopback WSS -> existing signed synthetic policy -> existing fabric.
+struct WssPeer {
+    ws: tokio_tungstenite::WebSocketStream<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>,
+    buffered: Vec<u8>,
+}
+impl WssPeer {
+    async fn connect(f: &Fixture, addr: std::net::SocketAddr, index: usize, hub: &str) -> Self {
+        use futures_util::SinkExt;
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(std::fs::read(&f.paths[2]).unwrap()))
+            .unwrap();
+        let mut cfg =
+            rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_root_certificates(roots)
+                .with_client_auth_cert(
+                    vec![CertificateDer::from(
+                        std::fs::read(&f.paths[index]).unwrap(),
+                    )],
+                    PrivateKeyDer::from(PrivatePkcs8KeyDer::from(
+                        std::fs::read(&f.paths[index + 1]).unwrap(),
+                    )),
+                )
+                .unwrap();
+        cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(cfg))
+            .connect(ServerName::try_from("localhost").unwrap(), tcp)
+            .await
+            .unwrap();
+        let mut req = format!("wss://localhost:{}/kermaria/data/v1", addr.port())
+            .into_client_request()
+            .unwrap();
+        req.headers_mut().insert(
+            "Sec-WebSocket-Protocol",
+            "kermaria-data-v1".parse().unwrap(),
+        );
+        let (ws, _) = tokio_tungstenite::client_async(req, tls).await.unwrap();
+        let mut p = Self {
+            ws,
+            buffered: vec![],
+        };
+        let mut request = b"KVP3\0\x03".to_vec();
+        request.extend_from_slice(&[5, hub.len() as u8]);
+        request.extend_from_slice(&[7; 16]);
+        request.extend_from_slice(b"org-a");
+        request.extend_from_slice(hub.as_bytes());
+        p.ws.send(tokio_tungstenite::tungstenite::Message::Binary(
+            request.into(),
+        ))
+        .await
+        .unwrap();
+        let admission = tokio::time::timeout(Duration::from_secs(5), p.read(107 + hub.len()))
+            .await
+            .unwrap();
+        assert_eq!(&admission[..8], b"KVA3\x03\x01\0\0");
+        p
+    }
+    async fn read(&mut self, n: usize) -> Vec<u8> {
+        use futures_util::StreamExt;
+        while self.buffered.len() < n {
+            match self.ws.next().await.unwrap().unwrap() {
+                tokio_tungstenite::tungstenite::Message::Binary(b) => {
+                    self.buffered.extend_from_slice(&b)
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        self.buffered.drain(..n).collect()
+    }
+    async fn send(&mut self, frame: &[u8]) {
+        use futures_util::SinkExt;
+        let mut b = (frame.len() as u16).to_be_bytes().to_vec();
+        b.extend_from_slice(frame);
+        self.ws
+            .send(tokio_tungstenite::tungstenite::Message::Binary(b.into()))
+            .await
+            .unwrap();
+    }
+    async fn frame(&mut self) -> Vec<u8> {
+        let b = self.read(2).await;
+        let n = u16::from_be_bytes(b.try_into().unwrap()) as usize;
+        self.read(n).await
+    }
+}
+#[tokio::test]
+async fn wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs() {
+    let f = Fixture::new();
+    let policy = verified(&f);
+    let (server, addr) = start_server_mode(&f, policy, true).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let mut a = WssPeer::connect(&f, addr, 6, "lab").await;
+    let mut b = WssPeer::connect(&f, addr, 8, "lab").await;
+    let mut d = WssPeer::connect(&f, addr, 12, "other").await;
+    let ab = ethernet(1, 2, 0xa1);
+    a.send(&ab).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(3), b.frame())
+            .await
+            .unwrap(),
+        ab
+    );
+    let ba = ethernet(2, 1, 0xb2);
+    b.send(&ba).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(3), a.frame())
+            .await
+            .unwrap(),
+        ba
+    );
+    d.send(&ethernet(4, 1, 0xd4)).await;
+    assert!(tokio::time::timeout(Duration::from_millis(350), a.frame())
+        .await
+        .is_err());
+    a.send(&ab).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(3), b.frame())
+            .await
+            .unwrap(),
+        ab
+    );
     stop.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(3), task)
         .await

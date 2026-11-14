@@ -6,6 +6,7 @@ pub mod datagram;
 pub mod server_identity;
 pub mod tls_tcp;
 pub mod transport;
+pub mod wss_data;
 #[cfg(windows)]
 pub mod windows_chain;
 

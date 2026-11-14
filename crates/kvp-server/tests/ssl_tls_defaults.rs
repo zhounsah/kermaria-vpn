@@ -50,3 +50,22 @@ fn invalid_bootstrap_does_not_leave_a_configuration_file() {
     )
     .is_err());
 }
+
+#[test]
+fn wss_is_opt_in_and_shares_the_raw_tls_tcp_bind_namespace() {
+    let mut config = ListenerConfig::ssl_tls(&["127.0.0.1:443".parse().unwrap()]);
+    let mut extra = config.listeners[0].clone();
+    extra.id = "data-websocket".into();
+    extra.transport = "wss_data".into();
+    config.listeners.push(extra);
+    assert!(
+        config.validate(false).is_err(),
+        "raw TLS and WSS collide on TCP"
+    );
+    config.listeners[0].transport = "quic_udp".into();
+    config.validate(false).unwrap();
+    let json = serde_json::to_vec(&config).unwrap();
+    let decoded: ListenerConfig = serde_json::from_slice(&json).unwrap();
+    assert_eq!(decoded, config);
+    assert_eq!(decoded.schema_version, 1);
+}

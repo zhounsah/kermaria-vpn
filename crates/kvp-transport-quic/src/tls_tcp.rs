@@ -6,16 +6,21 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpSocket, TcpStream},
 };
-pub type Stream = tokio_rustls::TlsStream<TcpStream>;
+pub trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
+pub type Stream = Box<dyn Io>;
+type RawStream = tokio_rustls::TlsStream<TcpStream>;
 pub struct TlsSession {
     pub(crate) stream: Stream,
     pub(crate) closed: tokio::sync::watch::Sender<bool>,
+    pub(crate) wss_data: bool,
 }
 impl TlsSession {
-    pub(crate) fn new(stream: Stream) -> Self {
+    pub(crate) fn new(stream: impl Io + 'static) -> Self {
         Self {
-            stream,
+            stream: Box::new(stream),
             closed: tokio::sync::watch::channel(false).0,
+            wss_data: false,
         }
     }
     pub(crate) async fn write_all(&mut self, bytes: &[u8]) -> Result<(), Error> {
@@ -40,6 +45,7 @@ pub struct Endpoint {
     pub listener: Arc<TcpListener>,
     acceptor: tokio_rustls::TlsAcceptor,
     active: bool,
+    wss_data: bool,
     #[cfg(windows)]
     crl_inputs: Option<Arc<WindowsCrlInputs>>,
 }
@@ -74,7 +80,7 @@ impl Endpoint {
         crl: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
-        Self::bind_protocol(address, certificate, ca, crl, None, active, false).await
+        Self::bind_protocol(address, certificate, ca, crl, None, active, false, false).await
     }
 
     /// Windows KVP3 in an isolated laboratory. This changes the wire ALPN,
@@ -85,7 +91,17 @@ impl Endpoint {
         ca: CertificateDer<'static>,
         crl: CertificateRevocationListDer<'static>,
     ) -> Result<Self, Error> {
-        Self::bind_protocol(address, certificate, ca, Some(crl), None, false, true).await
+        Self::bind_protocol(
+            address,
+            certificate,
+            ca,
+            Some(crl),
+            None,
+            false,
+            true,
+            false,
+        )
+        .await
     }
 
     /// Explicit base and delta for Windows active KVP3 or isolated Windows lab KVP3.
@@ -97,9 +113,42 @@ impl Endpoint {
         delta: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
-        Self::bind_protocol(address, certificate, ca, Some(base), delta, active, !active).await
+        Self::bind_protocol(
+            address,
+            certificate,
+            ca,
+            Some(base),
+            delta,
+            active,
+            !active,
+            false,
+        )
+        .await
     }
 
+    /// Opt-in data WebSocket over HTTP/1.1, with the same TLS/CRL and KVP3 gates.
+    pub async fn bind_wss_certified_with_crls(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>,
+        base: CertificateRevocationListDer<'static>,
+        delta: Option<CertificateRevocationListDer<'static>>,
+        active: bool,
+    ) -> Result<Self, Error> {
+        Self::bind_protocol(
+            address,
+            certificate,
+            ca,
+            Some(base),
+            delta,
+            active,
+            !active,
+            true,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn bind_protocol(
         address: SocketAddr,
         certificate: Arc<rustls::sign::CertifiedKey>,
@@ -108,6 +157,7 @@ impl Endpoint {
         delta: Option<CertificateRevocationListDer<'static>>,
         active: bool,
         windows_lab: bool,
+        wss_data: bool,
     ) -> Result<Self, Error> {
         if address.port() == 0
             || !(address.ip().is_loopback()
@@ -142,7 +192,9 @@ impl Endpoint {
             rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
                 .with_client_cert_verifier(verifier)
                 .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
-        tls.alpn_protocols = if active || windows_lab {
+        tls.alpn_protocols = if wss_data {
+            vec![b"http/1.1".to_vec()]
+        } else if active || windows_lab {
             vec![crate::ALPN_ACTIVE_V3.to_vec()]
         } else {
             vec![crate::ALPN_V3.to_vec(), crate::ALPN.to_vec()]
@@ -157,6 +209,7 @@ impl Endpoint {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(tls)),
             active: active || windows_lab,
+            wss_data,
             #[cfg(windows)]
             crl_inputs,
         })
@@ -182,12 +235,18 @@ impl Endpoint {
             return Err(Error::Protocol);
         }
         let alpn = connection.alpn_protocol().ok_or(Error::Protocol)?;
-        let v3 = alpn
-            == if self.active {
+        let v3 = if self.wss_data {
+            if alpn != b"http/1.1" {
+                return Err(Error::Protocol);
+            }
+            true
+        } else {
+            alpn == if self.active {
                 crate::ALPN_ACTIVE_V3
             } else {
                 crate::ALPN_V3
-            };
+            }
+        };
         if !v3 && (self.active || alpn != crate::ALPN) {
             return Err(Error::Protocol);
         }
@@ -200,7 +259,12 @@ impl Endpoint {
         if self.active {
             self.verify_windows_peer(leaf.clone()).await?;
         }
-        let mut session = TlsSession::new(Stream::Server(tls));
+        let mut session = if self.wss_data {
+            TlsSession::new(crate::wss_data::upgrade(RawStream::Server(tls)).await?)
+        } else {
+            TlsSession::new(RawStream::Server(tls))
+        };
+        session.wss_data = self.wss_data;
         let mut h = [0; 8];
         session.read_exact(&mut h).await?;
         if &h[..4] != if v3 { b"KVP3" } else { b"KVP2" }
@@ -334,7 +398,7 @@ pub async fn connect(
     {
         return Err(Error::Protocol);
     }
-    let mut session = TlsSession::new(Stream::Client(tls));
+    let mut session = TlsSession::new(RawStream::Client(tls));
     let mut header = b"KVP2\0\x02".to_vec();
     header.extend_from_slice(&[organization.len() as u8, hub.len() as u8]);
     header.extend_from_slice(organization.as_bytes());

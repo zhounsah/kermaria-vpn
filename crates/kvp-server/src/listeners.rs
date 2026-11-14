@@ -95,10 +95,18 @@ impl ListenerConfig {
         for x in &self.listeners {
             if !valid_id(&x.id)
                 || !ids.insert(&x.id)
-                || !matches!(x.transport.as_str(), "quic_udp" | "tls_tcp")
+                || !matches!(x.transport.as_str(), "quic_udp" | "tls_tcp" | "wss_data")
                 || x.port == 0
                 || x.certificate_ref != "configured"
-                || !binds.insert((x.bind, x.port, &x.transport))
+                || !binds.insert((
+                    x.bind,
+                    x.port,
+                    if x.transport == "quic_udp" {
+                        "udp"
+                    } else {
+                        "tcp"
+                    },
+                ))
                 || !(if active {
                     kvp_transport_quic::is_active_candidate_ip(x.bind)
                 } else {
@@ -445,7 +453,25 @@ async fn stage(
             continue;
         }
         let address = SocketAddr::new(spec.bind, spec.port);
-        let socket = if spec.transport == "tls_tcp" {
+        let socket = if spec.transport == "wss_data" {
+            if !(identity.active || identity.lab_active_alpn) {
+                return Err(kvp_transport_quic::Error::TlsConfiguration);
+            }
+            Socket::Tls(
+                kvp_transport_quic::tls_tcp::Endpoint::bind_wss_certified_with_crls(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                    identity.delta_crl.clone(),
+                    identity.active,
+                )
+                .await?,
+            )
+        } else if spec.transport == "tls_tcp" {
             Socket::Tls(if identity.delta_crl.is_some() {
                 kvp_transport_quic::tls_tcp::Endpoint::bind_certified_with_crls(
                     address,
