@@ -1,0 +1,17 @@
+{
+  "scope": "real WS plaintext loopback and synthetic TLS-evidence decisions; no WSS handshake",
+  "dataPath": "/kermaria/data/v1",
+  "subprotocol": "kermaria-data-v1",
+  "vpnNativeQualified": false,
+  "wssTlsHandshakeTested": false,
+  "profileActivated": false,
+  "checks": [
+    "owner-tests.txt",
+    "owner-build.txt"
+  ],
+  "limits": [
+    "server WSS data not deployed",
+    "profile and route integration not yet activated",
+    "fresh revocation source is mandatory"
+  ]
+}
