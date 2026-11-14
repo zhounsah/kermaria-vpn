@@ -1,6 +1,6 @@
 # PLAN D'AVANCEMENT KERMARIA VPN
 
-**Référence unique — 14 novembre 2026, 12 h 07 (Europe/Paris).**
+**Référence unique — 14 novembre 2026, 12 h 22 (Europe/Paris).**
 **Branche :** `feat/ssl-tls-primary-20261114` — base de pilotage `399bc16e`, livraison native de référence `83d02e91` ; lots ultérieurs consignés ci-dessous.
 **Verdict : PARTIAL / NO-GO VPN natif Windows.** Le TLS 443 et le canal WSS de gestion fonctionnent, mais aucun tunnel de données Windows admis avec trafic bidirectionnel n'a été qualifié.
 
@@ -61,6 +61,8 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 
 **Lot G6-WSS-PROFIL validé à 12 h 07.** `WssEndpoint` est optionnel et omis si nul pour préserver les empreintes existantes. URI data seule, nom exact, cibles TLS explicites et ports cohérents ; aucune substitution du WSS de gestion. Le socket utilise l'IP/port et la liaison physique du profil, directement ou via CONNECT, sans résolution DNS d'un autre pair. TLS conserve le nom de l'URI ; exclusion de route et proxy restent cohérents. Révocation fraîche obligatoire avant sélection, puis après TLS ; aucun repli Raw TLS/QUIC si WSS choisi. Le transport `wss_data` a sa validation typée et son libellé WPF propre, accepté seulement en état effectivement Connected. Build agent/WPF `-warnaserror`, hashes directs/proxy historiques, profils invalides, sélection sans repli, callback physique sur vraies sockets HTTP/WS et contrats de télémétrie réussis ([preuves](evidence/plan-g0-g8-20261114/g6-wss-profile/)). **Pas de test conjoint WSS/mTLS/CRL/KVP3 ni endpoint serveur WSS de données**, aucune VM ni route OS modifiée ; la fonction reste PARTIAL, sans proxy authentifié ni E2E admis.
 
+**Lot G3-WSS-CONTRAT validé à 12 h 22.** API et console reconnaissent explicitement le type/session `wss_data`, gardent TLS/TCP comme défaut et refusent la collision de deux listeners TCP (TLS brut/WSS) sur une même adresse/port ; TCP et UDP historiques restent distincts. L'éditeur propose « WSS données — distinct de la gestion », initialement désactivé comme tout nouveau listener. Contrats API ciblés et 30 tests Web ciblés passent, builds API/Web réussis. Le test Edge/React avec **API entièrement doublée** a ajouté un brouillon et choisi WSS sans envoi, sans overlay ni erreur de page ([preuves UI fixture](evidence/plan-g0-g8-20261114/g3-wss-contract/)). Une première recherche de label exacte était incorrecte ; sa trace est conservée, puis le sélecteur ciblé a passé. Aucun état de fixture ne vaut une instance réelle du moteur, et aucune configuration n'a été publiée sur le LAB. G3 reste PARTIAL jusqu'à la révision de données admise.
+
 **P3 — Qualification complète (G4/G5/G7/G8).** Quand le VPN est réellement connecté, tester reconnexion après coupure et boot, révocation et CRL indisponibles, L2 natif, HA avec deux nœuds et témoin indépendants, fencing anti-split-brain, débit iperf3, CPU, RTT et pertes. Ensuite packaging, mises à jour/rollback et interop réelle OpenVPN/SSTP, qui ne parlent pas nativement le protocole TLS propriétaire. Pas de déploiement production sans levée explicite du gel phase 10 et décision GO séparée.
 
 ## Méthode Codex / économies de tokens
@@ -83,6 +85,7 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 | **14/11 11 h 55 CET — G6-WS-STREAM, ce lot ; CRL `76c88c87`** | Flux WS binaire/codec testé sur sockets ; client WSS strict compilé, sans activation ni revendication TLS native | **P2 : URI WSS au profil/chemin physique et factory serveur CRL ; G1/G2 toujours BLOCKED_EXTERNAL** |
 | **14/11 12 h 02 CET — TLS-DELTA-FACTORY, ce lot ; WS `c399801f`** | Delta chargée par les vrais binaires/factory TLS, configurations préservées, mixte QUIC+delta refusé ; tests ciblés réussis sur fixtures | **P2 : raccordement WSS et rechargement protégé ; P0 inchangé, P1 admission bloquée** |
 | **14/11 12 h 07 CET — G6-WSS-PROFIL, ce lot ; factory `f1d5a3c5`** | URI WSS et chemin physique raccordés, transport distinct, hashes et refus sans repli testés ; pas de WSS natif revendiqué | **Validation globale finale du lot ; serveur WSS/admission et autorité P0 restent manquants** |
+| **14/11 12 h 22 CET — G3-WSS-CONTRAT, ce lot ; profil `9584a2b0`** | API/Web typés WSS données, conflits TCP validés et choix rendu dans Edge sur fixture explicite ; pas de publication réelle | **P2 : pendant serveur WSS/TLS/fabric en cours ; P0 et admission G1/G2 inchangés** |
 | Prochain commit | **À remplir uniquement après exécution réelle** : commit, date, essais, preuves, verdicts G0–G8 | Mettre à jour ici avant d'annoncer une étape finie |
 
 **Références de preuve :** `docs/RESULTATS_G0_G8_SSL_TLS_20261114.md` et `docs/evidence/certs90-g0-g8-20261114/`. Contexte : `docs/REORIENTATION_SSL_TLS_20261114.md`. Consignes de sécurité prioritaires : `AGENTS.md`. Les anciens plans sont archivés comme sources de contexte.

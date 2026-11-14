@@ -1,0 +1,11 @@
+{
+  "source": "mocked_api_rendered_ui_fixture_only",
+  "browserPlugin": "unavailable",
+  "title": "Kermaria VPN — Administration",
+  "selectedType": "wss_data",
+  "defaultType": "tls_tcp",
+  "newListenerEnabled": false,
+  "writes": 0,
+  "errors": [],
+  "vpnNativeQualified": false
+}

@@ -5,7 +5,7 @@ export type Hub = { id: string; name: string; organization: string; state: strin
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };
 type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
-export type EngineSnapshot = { version: 2; mode: DeploymentMode; organization: string; engineState: "available"; connectedClients?: number | null; localPorts?: { hubId: string; portId: number; type: "local_wintun" }[] | null; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string; clientId?: string | null; role?: "client" | "gateway" | null; transport?: "quic_udp" | "tls_tcp" | null; listenerId?: string | null }[] };
+export type EngineSnapshot = { version: 2; mode: DeploymentMode; organization: string; engineState: "available"; connectedClients?: number | null; localPorts?: { hubId: string; portId: number; type: "local_wintun" }[] | null; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string; clientId?: string | null; role?: "client" | "gateway" | null; transport?: "quic_udp" | "tls_tcp" | "wss_data" | null; listenerId?: string | null }[] };
 export type ProviderInventory = { version: 1; mode: DeploymentMode; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; target?: SessionTarget };
 export type ConnectContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null };
@@ -128,7 +128,7 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
         if (!session || !validId(session.hubId) || !validPort(session.portId) || session.state !== "connected") throw new Error("unexpected");
         if ((session.clientId !== undefined && session.clientId !== null && !validId(session.clientId)) || (session.role !== undefined && session.role !== null && !["client", "gateway"].includes(session.role))) throw new Error("unexpected");
         if (session.listenerId !== undefined && session.listenerId !== null && (typeof session.listenerId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(session.listenerId))) throw new Error("unexpected");
-        if (session.transport !== undefined && session.transport !== null && !["quic_udp", "tls_tcp"].includes(session.transport)) throw new Error("unexpected");
+        if (session.transport !== undefined && session.transport !== null && !["quic_udp", "tls_tcp", "wss_data"].includes(session.transport)) throw new Error("unexpected");
         const key = `${session.hubId}/${session.portId}`;
         if (!connected.has(key) || seen.has(key)) throw new Error("unexpected");
         seen.add(key);
