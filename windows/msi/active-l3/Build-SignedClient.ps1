@@ -3,6 +3,7 @@ param(
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$WintunDirectory,
  [string]$WireGuardSdkDirectory,
+ [switch]$LabOnly,
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
@@ -12,6 +13,7 @@ param(
  [switch]$CandidateRemoteSigning
 )
 $ErrorActionPreference = 'Stop'
+if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
 if(-not $CandidateRemoteSigning -and -not $CertificatePath){throw 'Certificat de signature requis.'}
 $numericVersion=[version]$ProductVersion
 if($numericVersion.Major -gt 255 -or $numericVersion.Minor -gt 255 -or $numericVersion.Build -gt 65535){throw 'Version MSI hors limites Windows Installer.'}
@@ -78,7 +80,7 @@ else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
 $rebootInclude = $null
-$msiName = "Kermaria-VPN-$ProductVersion.msi"
+$msiName = if ($LabOnly) { "Kermaria-VPN-$ProductVersion-LAB_ONLY.msi" } else { "Kermaria-VPN-$ProductVersion.msi" }
 if ($QualificationRebootLabOnly) {
     $rebootDir = Join-Path $root 'windows/msi/v213-reboot-tests'
     $rebootInclude = Join-Path $rebootDir ("Client{0}.wxi" -f $QualificationRebootAction)
@@ -88,6 +90,7 @@ if ($QualificationRebootLabOnly) {
 }
 $msi = Join-Path $output $msiName
 $wixArgs = @('build', $packageWxs, (Join-Path $PSScriptRoot 'ActiveWizard.wxs'), (Join-Path $output 'Payload.wxs'), '-ext', 'WixToolset.UI.wixext', '-loc', (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl'), '-culture', 'fr-FR', '-arch', 'x64', '-d', "MsiVersion=$ProductVersion", '-d', "PayloadDir=$payload", '-d', "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')")
+if ($LabOnly) { $wixArgs += @('-d', 'PackageName=Kermaria VPN LAB ONLY') }
 if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$rebootInclude") }
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
@@ -106,4 +109,4 @@ $sourcePaths+=@('server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shar
 $sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
-[ordered]@{ schema=1; scope=$DeploymentScope; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+[ordered]@{ schema=1; scope=$DeploymentScope; lab_only=[bool]$LabOnly; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8

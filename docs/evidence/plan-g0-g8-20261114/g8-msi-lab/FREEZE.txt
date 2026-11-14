@@ -1,0 +1,56 @@
+G8.1 CLIENT MSI LAB - 2026-11-14 - RDC-07
+
+Actual signed client package, NOT installed or published:
+.codex/lab-msi-20261114/client-0.9.0/Kermaria-VPN-Client-0.9.0-win-x64-LAB_ONLY.msi
+SHA256 5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B
+128249856 bytes. Authenticode Valid, signer 77931DA59EA5084AA8538C084B816C2CBFEEA034.
+Same bits as the original candidate-0.9.0/Kermaria-VPN-0.9.0-LAB_ONLY.msi;
+renaming/copying the external filename did not change its digest/signature.
+ProductName in MSI is Kermaria VPN LAB ONLY, ProductVersion 0.9.0. Same existing
+upgrade family as 0.8.4, different ProductCode. No distribution or rollout.
+
+Build source base cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd WITH dirty sources,
+explicit AllowDirtyCandidate. Full source hashes and exact payload in the archived
+candidate-manifest.json and original build-manifest.json beside the delivery.
+This is not claimed as a clean release build. The LabOnly option adds the label
+and manifest flag while preserving the ordinary build's default path.
+
+Build: windows/msi/active-l3/Build-SignedClient.ps1 -OutputDirectory <project>/.codex/lab-msi-20261114/candidate-0.9.0 -WixExe <user>/.dotnet/tools/wix.exe -WintunDirectory <existing project SDK>/wintun -WireGuardSdkDirectory <existing project SDK>/wireguard-nt -CertificatePath Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034 -ProductVersion 0.9.0 -LabOnly -AllowDirtyCandidate
+Existing SDK hash/signature pins were verified by the builder, no download.
+No NDIS driver or kernel service was installed. Build uses WiX 5.0.2 and existing
+project NuGet cache, project-local build/TEMP, never LocalAppData BuildRuns.
+The existing LAB self-signed certificate was UntrustedRoot at preflight; no trust
+was changed. The historically used 77931 certificate passed online chain/EKU/
+revocation checks and was used without exporting its private key.
+
+Passed controls:
+- Test-Manifest.ps1: MSI signature/hash plus 1326 payload hashes and source hashes.
+- Test-Structure.py MSI 0.9.0: five services, dependencies, Run/recovery/upgrade
+  tables, no installer action executed. No driver SYS/INF/CAT payload files or
+  kernel-driver ServiceInstall rows in the additional read-only database check.
+- 29 owned EXE/DLL/PS1 signatures Valid, same pinned signer; a copied DLL with a
+  changed byte is HashMismatch and rejected by hash (signatures.json).
+- WiX msi decompile exported the actual CAB; all 1326 embedded files matched the
+  signed payload manifest, including special SCM executable identifiers.
+- Actual 0.8.4 baseline MSI and its payload manifest validated, unchanged.
+- qualify_lab_candidate.py queried MSI Upgrade ranges, downgrade detection and
+  transactional RemoveExistingProducts sequencing, then copied the real payloads
+  into a fresh project-local workspace. Replacement 0.8.4 -> 0.9.0 and restoration
+  reproduced all baseline hashes. A separate NON_RUNTIME state text fixture was
+  preserved. Tampering was rejected before activation. This is FILE STAGING,
+  not a native Windows Installer major-upgrade/rollback/profile preservation test.
+- Shared Test-LabEdition.ps1 verifies version/edition/commit/TLS contract, package
+  and build-manifest hashes, actual Authenticode for MSI. Negative expected
+  edition, version and commit are refused. ZIP containers are explicitly not
+  Authenticode signed; the server verifier must verify their signed contents.
+
+Output ACL checked: current user, SYSTEM and Administrators only. No policy,
+credential, PFX/private key or unapproved custom NDIS payload was embedded.
+No native installation, service start, repair, uninstall, VPN or OS rollback
+qualification. G8 remains PARTIAL; G1/G2 admission BLOCKED_EXTERNAL.
+
+Cleanup: automatic approval review rejected removing ONLY the new auxiliary
+staging-check-01/extracted-0.9.0 directories, blocked by policy before execution.
+No deletion or inventory mutation from that command, no retry, zero free-space
+gain claimed. Sources, proofs, candidate and original baseline retained. See
+cleanup-status.json. Independent G6 validation/commit continued after refusal.
