@@ -9,3 +9,5 @@ docs/evidence/certs90-g0-g8-20261114/**/*.cer binary
 docs/evidence/certs90-g0-g8-20261114/**/*.crl binary
 docs/evidence/certs90-g0-g8-20261114/**/*.der binary
 docs/evidence/certs90-g0-g8-20261114/**/*.pcapng binary
+# Les preuves des lots du plan unique incluent des hachages des octets collectés.
+docs/evidence/plan-g0-g8-20261114/** -text whitespace=-blank-at-eof,-blank-at-eol,cr-at-eol

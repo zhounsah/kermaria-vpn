@@ -63,7 +63,30 @@ internal static class ProtocolSelectionTests
         var serialized = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(legacyProfile))!.AsObject();
         serialized.Remove("Protocol");
         Check(serialized.Deserialize<L3ActiveProfile>()!.Protocol == VpnProtocols.Kermaria);
+        Check(!JsonSerializer.Serialize(legacyProfile).Contains("HttpProxy", StringComparison.Ordinal));
+        Check(InstalledPolicy.Hash(legacyProfile) == "FA42193BDF1FF5F03415B9EFB4F74BCFF9B0C16874B88E272AB29868FA48F43A");
+        var proxied = legacyProfile with { HttpProxy = new ActiveHttpProxy("10.88.0.99", 8080) };
+        Check(JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(proxied)) == proxied);
+        Check(InstalledPolicy.Hash(legacyProfile) != InstalledPolicy.Hash(proxied));
+        Check(ActiveHttpProxy.Parse(null) is null);
+        var tunnelLocal = System.Net.IPAddress.Parse("10.9.0.2");
+        var tunnelPeer = System.Net.IPAddress.Parse("10.9.0.1");
+        Reject(() => ActiveHttpProxy.ForProfile(new ActiveHttpProxy("10.9.0.2", 8080), tunnelLocal, tunnelPeer));
+        Reject(() => ActiveHttpProxy.ForProfile(new ActiveHttpProxy("10.9.0.1", 8080), tunnelLocal, tunnelPeer));
+        Check(ActiveHttpProxy.ForProfile(proxied.HttpProxy, tunnelLocal, tunnelPeer) is not null);
+        foreach (var invalid in new[] { new ActiveHttpProxy("localhost", 8080), new ActiveHttpProxy("::1", 8080),
+            new ActiveHttpProxy("0.0.0.0", 8080), new ActiveHttpProxy("127.0.0.1", 8080),
+            new ActiveHttpProxy("224.0.0.1", 8080), new ActiveHttpProxy("192.0.2.99", 0) })
+            Reject(() => ActiveHttpProxy.Parse(invalid));
+        var network = new Kermaria.ManagedAdapters.NetworkSettings(Kermaria.ManagedAdapters.AddressMode.Assigned,
+            ["10.9.0.2/30"], ["10.88.0.96/28"], []);
+        Check(Kermaria.ManagedAdapters.ManagedSessionPolicy.CoversTransport(network, ManagedWintunSessions.Endpoints(proxied)));
+        Check(ManagedWintunSessions.CarriesTransport(network, legacyProfile with { LocalIp = "10.9.0.2" }, proxied));
+        Check(!ManagedWintunSessions.CarriesTransport(network, legacyProfile with { LocalIp = "10.9.0.2" }, legacyProfile));
+        Check(!Kermaria.ManagedAdapters.ManagedSessionPolicy.CoversTransport(network, ManagedWintunSessions.Endpoints(legacyProfile)));
         var proof = new PolicyDecision(true, InstalledPolicy.Hash(legacyProfile), "fixture", DateTimeOffset.UtcNow);
+        try { InstalledPolicy.RequireDecision(proxied, proof, proof.CheckedAt); throw new Exception("Proxy non lié à la politique"); }
+        catch (UnauthorizedAccessException) { }
         try { InstalledPolicy.RequireDecision(legacyProfile with { Protocol = VpnProtocols.WireGuard }, proof, proof.CheckedAt); throw new Exception("Changement de protocole non lié à la politique"); }
         catch (UnauthorizedAccessException) { }
         Console.WriteLine("PASS : matrice des 16 choix, profil faisant autorité, conservation IPC, refus inconnus/doublons/null, compatibilité historique et absence de repli (tests locaux, aucun tunnel natif).");

@@ -1,6 +1,6 @@
 # PLAN D'AVANCEMENT KERMARIA VPN
 
-**Référence unique — 14 novembre 2026, 11 h 23 (Europe/Paris).**
+**Référence unique — 14 novembre 2026, 11 h 28 (Europe/Paris).**
 **Branche :** `feat/ssl-tls-primary-20261114` — base de pilotage `399bc16e`, livraison native de référence `83d02e91` ; lots ultérieurs consignés ci-dessous.
 **Verdict : PARTIAL / NO-GO VPN natif Windows.** Le TLS 443 et le canal WSS de gestion fonctionnent, mais aucun tunnel de données Windows admis avec trafic bidirectionnel n'a été qualifié.
 
@@ -31,7 +31,7 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
 | **G4 — Always On** | **PARTIAL** : reconnexion WSS et tests de nettoyage sur doubles | Boot avant session, rupture/reprise du VPN TLS, nouvelle authentification, refus certificat révoqué, état OS Connected réel, rollback |
 | **G5 — L2, hubs et ACL** | **PASS_LOOPBACK seulement** : fabric Rust et isolation testés, pas Windows Ethernet | ARP/trames bidirectionnelles via interface native, hubs/ACL, refus inter-hubs, VLAN selon besoin, pilote NDIS déjà admissible |
-| **G6 — HTTP CONNECT / WSS données** | **PARTIAL_CODE** : CONNECT non authentifié sur banc local, tests négatifs 403/407 | Activer par profil autorisé, routes d'exclusion, proxy réel, auth 407 si nécessaire ; WSS **données** et trafic VPN propres |
+| **G6 — HTTP CONNECT / WSS données** | **PARTIAL_CODE raccordé au profil** : proxy explicite, liaison/exclusion physiques et conflits gérés, hash historique conservé sans proxy ; tests locaux et sockets 403/407 | Politique du profil proxy approuvée, routes OS et trafic VPN via proxy réel, auth 407 si nécessaire ; WSS **données** et trafic propres |
 | **G7 — HA / performance** | **NOT_TESTED natif** : HA simulée, débit VPN Windows inconnu | Deux nœuds et témoin indépendants, quorum/fencing, failover du VPN TLS, iperf3 dans les deux sens, RTT/CPU/pertes |
 | **G8 — Packaging / OpenVPN / SSTP** | **NOT_TESTED** : pas de MSI nouveau qualifié ni passerelles intégrées | MSI signé et éprouvé, upgrade/rollback; OpenVPN et SSTP réellement interopérables comme passerelles séparées |
 
@@ -49,6 +49,8 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 
 **P2 — Travaux indépendants pendant P0 (G4/G5/G6).** Intégrer HTTP CONNECT au profil utilisateur et exclusions de routes, puis tests sur proxy authentifié; WSS de données reste une implémentation distincte de WSS gestion. Renforcer tests Always On, états, annulation, nettoyage, et ACL/hubs sur le fabric. La recette L2 Windows NDIS dépend d'un pilote autorisé : **ne pas rouvrir la phase 10 implicitement**.
 
+**Lot G6-CONNECT validé à 11 h 28.** Le profil peut définir `HttpProxy: { Address: IPv4, Port: ushort }`, sans découverte ni identifiants. La propriété nulle est omise : les hashes/signatures des anciens profils restent inchangés ; ajouter un proxy change le hash à approuver. Le chemin physique et la route d'exclusion utilisent le proxy, tandis que CONNECT, le nom TLS, la chaîne, la révocation et l'ALPN restent ceux de la cible VPN. Conflits multi-cartes et recouvrement des routes incluent le proxy ; ses adresses locale/pair VPN sont refusées aussi en standalone. Les retries conservent le proxy ; 403/407 et timeout CONNECT sont terminaux sans tentative directe. Build `-warnaserror`, sélection/matrice et helper sur sockets/TLS synthétique passent ([preuves](evidence/plan-g0-g8-20261114/g6/)). Aucun profil VM ni route OS modifiés, aucun trafic VPN/proxy authentifié qualifié. G6 reste PARTIAL ; WSS données est le lot suivant.
+
 **P3 — Qualification complète (G4/G5/G7/G8).** Quand le VPN est réellement connecté, tester reconnexion après coupure et boot, révocation et CRL indisponibles, L2 natif, HA avec deux nœuds et témoin indépendants, fencing anti-split-brain, débit iperf3, CPU, RTT et pertes. Ensuite packaging, mises à jour/rollback et interop réelle OpenVPN/SSTP, qui ne parlent pas nativement le protocole TLS propriétaire. Pas de déploiement production sans levée explicite du gel phase 10 et décision GO séparée.
 
 ## Méthode Codex / économies de tokens
@@ -65,6 +67,7 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 | --- | --- | --- |
 | **14/11 10 h 55 CET — `83d02e91`** | PKI/mTLS G0 PASS_MANAGEMENT; TLS 443 test natif partiel; G2 bloqué politique; G3–G8 non terminés | **P0 : autorisation légitime rev3; P1 : G1/G2 trafic Windows; parallèlement P2 : G6 et sécurité Always On** |
 | **14/11 11 h 23 CET — P0-REQ, ce lot** | Demande publique et prérequis réels validés ; approbation légitime indisponible confirmée par l'utilisateur ; aucun appel au signataire | **G1/G2 admission BLOCKED_EXTERNAL ; P2 CONNECT par profil et validation CRL TLS** |
+| **14/11 11 h 28 CET — G6-CONNECT, ce lot ; P0 `6685f8af`** | CONNECT opt-in raccordé au profil, chemin physique/exclusion, compatibilité de hash et refus sans repli testés ; aucune recette VM proxy | **P2 : flux WSS données distinct et observation CRL base/delta Windows ; P0 inchangé** |
 | Prochain commit | **À remplir uniquement après exécution réelle** : commit, date, essais, preuves, verdicts G0–G8 | Mettre à jour ici avant d'annoncer une étape finie |
 
 **Références de preuve :** `docs/RESULTATS_G0_G8_SSL_TLS_20261114.md` et `docs/evidence/certs90-g0-g8-20261114/`. Contexte : `docs/REORIENTATION_SSL_TLS_20261114.md`. Consignes de sécurité prioritaires : `AGENTS.md`. Les anciens plans sont archivés comme sources de contexte.

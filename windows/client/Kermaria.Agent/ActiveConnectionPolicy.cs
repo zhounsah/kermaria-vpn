@@ -27,10 +27,10 @@ internal sealed record ActiveConnectionPolicy(string Schema,string? StartupProfi
 }
 internal static class ActiveTransportBinding
 {
-    internal static IPAddress Resolve(L3ActiveProfile profile,IPAddress remote)
+    internal static IPAddress Resolve(L3ActiveProfile profile,IPAddress remote, int? port = null)
     {
         using var socket=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp);
-        socket.Connect(new IPEndPoint(remote,profile.TransportRemotePort)); // Selects a route; sends no packet.
+        socket.Connect(new IPEndPoint(remote,port ?? profile.TransportRemotePort)); // Selects a route; sends no packet.
         var address=((IPEndPoint)socket.LocalEndPoint!).Address;
         if(address.Equals(IPAddress.Parse(profile.LocalIp))||address.Equals(IPAddress.Parse(profile.PeerIp))||!IsAssigned(address,profile.AdapterName))throw new InvalidDataException("Liaison physique du transport non vérifiée");
         return address;

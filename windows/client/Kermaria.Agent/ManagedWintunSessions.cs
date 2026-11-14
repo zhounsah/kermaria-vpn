@@ -39,7 +39,8 @@ internal sealed class ManagedWintunSessions
 
     internal static IPAddress[] Endpoints(L3ActiveProfile profile) =>
         [IPAddress.Parse(profile.TransportLocalIp), IPAddress.Parse(profile.TransportRemoteIp),
-            .. (profile.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))];
+            .. (profile.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address)),
+            .. (ActiveHttpProxy.Parse(profile.HttpProxy) is { } proxy ? new[] { proxy.Endpoint.Address } : [])];
 
     internal bool Uses(Guid adapterId) => active.ContainsKey(adapterId);
     internal bool Connected(SessionTarget target, Guid id) => active.TryGetValue(target.AdapterId, out var session) &&
@@ -194,11 +195,10 @@ internal sealed class ManagedWintunSessions
         return network.Routes.Select(NetworkGrantVerifier.Prefix).Append(new IPNetwork(new IPAddress(bytes), 30));
     }
 
-    private static bool CarriesTransport(NetworkSettings network, L3ActiveProfile profile, L3ActiveProfile transport)
+    internal static bool CarriesTransport(NetworkSettings network, L3ActiveProfile profile, L3ActiveProfile transport)
     {
         var paths = Networks(network, profile);
-        var endpoints = (transport.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))
-            .Append(IPAddress.Parse(transport.TransportRemoteIp)).Append(IPAddress.Parse(transport.TransportLocalIp));
+        var endpoints = Endpoints(transport);
         return paths.Any(path => endpoints.Any(path.Contains));
     }
 }

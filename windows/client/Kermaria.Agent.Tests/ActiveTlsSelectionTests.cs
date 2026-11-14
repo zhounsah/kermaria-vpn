@@ -38,6 +38,36 @@ internal static class ActiveTlsSelectionTests
             throw new Exception("Échec d'authentification accepté");
         }
         catch (AuthenticationException) { Check(calls == 1); }
+        // Exercise the same path selection used by the session, without altering OS routes.
+        var proxy = ActiveHttpProxy.ForProfile(new ActiveHttpProxy("10.88.0.99", 8080), IPAddress.Parse("10.9.0.2"), IPAddress.Parse("10.9.0.1"))!;
+        for (int reconnect = 0; reconnect < 2; reconnect++)
+        {
+            var seen = new List<ActiveTlsPath>();
+            var selected = await ActiveTlsSelection.ConnectViaAsync(configured, proxy, (path, _) =>
+            {
+                seen.Add(path);
+                return seen.Count == 1 ? Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("offline", new Exception())) : Task.FromResult(path);
+            }, CancellationToken.None);
+            Check(seen.Count == 2 && seen.All(path => path.Proxy == proxy && path.Physical.Equals(proxy.Endpoint)));
+            Check(selected.Target.Address.Equals(IPAddress.Parse("192.0.2.6")) && selected.RouteExclusion.Equals(proxy.Endpoint.Address));
+            Check(!selected.RouteExclusion.Equals(IPAddress.Parse("192.0.2.4")));
+        }
+        foreach (var failure in new Exception[] { new AuthenticationException("403"), new AuthenticationException("407"), new TimeoutException("CONNECT") })
+        {
+            calls = 0;
+            try
+            {
+                await ActiveTlsSelection.ConnectViaAsync<ActiveTlsPath>(configured, proxy, (path, _) =>
+                {
+                    calls++; Check(path.Proxy == proxy && path.Physical.Equals(proxy.Endpoint));
+                    return Task.FromException<ActiveTlsPath>(failure);
+                }, CancellationToken.None);
+                throw new Exception("Refus CONNECT ignoré");
+            }
+            catch (Exception e) when (ReferenceEquals(e, failure)) { Check(calls == 1); }
+        }
+        var direct = await ActiveTlsSelection.ConnectViaAsync(configured, null, (path, _) => Task.FromResult(path), CancellationToken.None);
+        Check(direct.Proxy is null && direct.Physical.Equals(direct.Target) && direct.RouteExclusion.Equals(direct.Target.Address));
         static IPEndPoint Ep(string address, int port) => new(IPAddress.Parse(address), port);
         var lab = new QuicTransportOptionsLab(Ep("198.18.0.1", 0), Ep("198.18.0.2", 7777), "lab.invalid", null!, null!, null!);
         Check(QuicTransportLab.TlsEndpointsV3(lab).Single().Equals(Ep("198.18.0.2", 443)));

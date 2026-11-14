@@ -19,6 +19,12 @@ internal interface IActiveTransport : IAsyncDisposable
 
 internal sealed record ActiveTlsEndpoint(string Address, ushort Port);
 
+internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy)
+{
+    internal IPEndPoint Physical => Proxy?.Endpoint ?? Target;
+    internal IPAddress RouteExclusion => Physical.Address;
+}
+
 internal static class ActiveTlsSelection
 {
     internal static ActiveTlsEndpoint[] Endpoints(ActiveTlsEndpoint[]? configured, string defaultAddress)
@@ -30,6 +36,11 @@ internal static class ActiveTlsSelection
             throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
         return endpoints;
     }
+
+    internal static Task<T> ConnectViaAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints, HttpConnectProxy? proxy,
+        Func<ActiveTlsPath, CancellationToken, Task<T>> connect, CancellationToken stop) =>
+        ConnectAsync(endpoints, (endpoint, cancellation) => connect(
+            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy), cancellation), stop);
 
     internal static async Task<T> ConnectAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints,
         Func<ActiveTlsEndpoint, CancellationToken, Task<T>> connect, CancellationToken stop)

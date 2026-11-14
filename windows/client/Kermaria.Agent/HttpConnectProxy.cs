@@ -5,6 +5,28 @@ using System.Text;
 
 namespace Kermaria.Agent;
 
+// Profile accepts a fixed IPv4 address only; no discovery or credentials.
+internal sealed record ActiveHttpProxy(string Address, ushort Port)
+{
+    internal static HttpConnectProxy? ForProfile(ActiveHttpProxy? configured, IPAddress local, IPAddress peer)
+    {
+        var proxy = Parse(configured);
+        if (proxy is not null && (proxy.Endpoint.Address.Equals(local) || proxy.Endpoint.Address.Equals(peer)))
+            throw new InvalidDataException("Le proxy recouvre une adresse du tunnel VPN");
+        return proxy;
+    }
+
+    internal static HttpConnectProxy? Parse(ActiveHttpProxy? configured)
+    {
+        if (configured is null) return null;
+        if (configured.Port == 0 || !IPAddress.TryParse(configured.Address, out var address) ||
+            address.AddressFamily != AddressFamily.InterNetwork || address.Equals(IPAddress.Any) ||
+            address.Equals(IPAddress.Broadcast) || IPAddress.IsLoopback(address) || address.GetAddressBytes()[0] >= 224)
+            throw new InvalidDataException("Proxy HTTP IPv4 invalide");
+        return new HttpConnectProxy(new IPEndPoint(address, configured.Port));
+    }
+}
+
 // Explicit, unauthenticated proxy only. No system proxy discovery or credential handling.
 internal sealed record HttpConnectProxy(IPEndPoint Endpoint);
 
