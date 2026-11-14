@@ -1,0 +1,48 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-cancel",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-cancel",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "TaskCanceledException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "elapsedMs": 804,
+        "errors": [
+          "TaskCanceledException: A task was canceled."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "ProbeTimeout"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 0,
+        "clientEof": false,
+        "clientReset": true,
+        "clientBytesAfterConnect": 0
+      },
+      "crlHttpFetches": 1,
+      "rootSha256": "7ee4f1e2617d85aa3d1bf74d8a7c886a1454e294652a77f4f84f5970e227eca2",
+      "serverSha256": "e2ac2d6782e2c060d2ea89ae548ff90c3d0836cd568b95acd0daf58e6843c195",
+      "clientSha256": "bc8e580d2fe2996be8fd5aea2a35b9ecc0ab4e3d2a9a23b0f37148f02842a0d7"
+    }
+  ]
+}

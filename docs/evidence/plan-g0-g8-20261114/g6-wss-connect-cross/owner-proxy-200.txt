@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 295, in <module>
+    main()
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 133, in main
+    results.append(run_case(scenario, args.server.resolve(), args.client.resolve()))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 246, in run_case
+    assert seen["connections"] == 1 and seen["targetExact"] and seen["headersExact"], (seen, client, peer)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ({'connections': 0, 'targetExact': False, 'headersExact': False, 'upstreamConnections': 0, 'clientEof': False, 'clientReset': False, 'clientBytesAfterConnect': 0}, {'scenario': 'proxy-200', 'websocketOpened': False, 'admissionReturned': False, 'stage': 'connect', 'result': 'refused', 'errorType': 'AuthenticationException', 'activeTransportCreated': False, 'vpnConnected': False, 'elapsedMs': 2027, 'errors': ['AuthenticationException: Certificat invalide ou révocation non vérifiable']}, {'admitted': False, 'error': 'ProbeTimeout'})

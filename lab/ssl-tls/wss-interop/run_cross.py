@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import queue
+import select
+import socket
 import struct
 import subprocess
 import threading
@@ -21,6 +23,95 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+PROXY_CASES = ("proxy-200", "proxy-403", "proxy-407", "proxy-cancel", "proxy-tls-failure")
+
+
+class FixedTargetProxy:
+    """Single test's loopback target only; no arbitrary upstream or credentials."""
+    def __init__(self, target_port, scenario):
+        self.target_port, self.scenario = target_port, scenario
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(5)
+        self.listener.settimeout(0.2)
+        self.port = self.listener.getsockname()[1]
+        self.stop = threading.Event()
+        self.observed = {"connections": 0, "targetExact": False, "headersExact": False,
+                         "upstreamConnections": 0, "clientEof": False, "clientReset": False, "clientBytesAfterConnect": 0}
+        self.failure = None
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        try:
+            while not self.stop.is_set():
+                try:
+                    client, address = self.listener.accept()
+                except socket.timeout:
+                    continue
+                with client:
+                    self.observed["connections"] += 1
+                    assert address[0] == "127.0.0.1"
+                    client.settimeout(3)
+                    request = b""
+                    while not request.endswith(b"\r\n\r\n") and len(request) < 8192:
+                        part = client.recv(1)
+                        if not part:
+                            break
+                        request += part
+                    authority = f"127.0.0.1:{self.target_port}".encode("ascii")
+                    self.observed["targetExact"] = request.startswith(b"CONNECT " + authority + b" HTTP/1.1\r\n")
+                    self.observed["headersExact"] = request == b"CONNECT " + authority + b" HTTP/1.1\r\nHost: " + authority + b"\r\n\r\n"
+                    if not self.observed["headersExact"]:
+                        raise ValueError("CONNECT request is not the exact allowed unauthenticated target")
+                    if self.scenario in ("proxy-403", "proxy-407"):
+                        code = b"403 Forbidden" if self.scenario == "proxy-403" else b"407 Proxy Authentication Required"
+                        client.sendall(b"HTTP/1.1 " + code + b"\r\nContent-Length: 0\r\n\r\n")
+                    elif self.scenario == "proxy-cancel":
+                        pass
+                    else:
+                        # The destination is constructed locally, never from the request.
+                        with socket.create_connection(("127.0.0.1", self.target_port), timeout=3) as upstream:
+                            self.observed["upstreamConnections"] += 1
+                            client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                            client.setblocking(False)
+                            upstream.setblocking(False)
+                            while not self.stop.is_set():
+                                readable, _, _ = select.select([client, upstream], [], [], 0.2)
+                                for source in readable:
+                                    try:
+                                        data = source.recv(65536)
+                                    except ConnectionResetError:
+                                        if source is client:
+                                            self.observed["clientReset"] = True
+                                        return
+                                    if not data:
+                                        if source is client:
+                                            self.observed["clientEof"] = True
+                                        return
+                                    if source is client:
+                                        self.observed["clientBytesAfterConnect"] += len(data)
+                                    (upstream if source is client else client).sendall(data)
+                            return
+                    # Observe closure and ensure no second request/credential bytes.
+                    try:
+                        data = client.recv(8192)
+                    except ConnectionResetError:
+                        self.observed["clientReset"] = True
+                        continue
+                    self.observed["clientEof"] = not data
+                    self.observed["clientBytesAfterConnect"] += len(data)
+        except Exception as error:
+            self.failure = type(error).__name__ + ": " + str(error)
+
+    def close(self):
+        self.thread.join(timeout=0.5)
+        self.stop.set()
+        self.thread.join(timeout=4)
+        self.listener.close()
+        if self.thread.is_alive() or self.failure:
+            raise RuntimeError("proxy did not finish cleanly: " + str(self.failure))
 
 
 def packet(*values):
@@ -32,7 +123,7 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text"))
+    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES)
     args = parser.parse_args()
     results = []
     cases = ("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client",
@@ -77,6 +168,7 @@ def run_case(scenario, server_exe, client_dll):
     thread.start()
     server = None
     client_process = None
+    proxy = None
     try:
         now = datetime.now(timezone.utc)
         url = f"http://127.0.0.1:{http.server_port}{path}"
@@ -134,16 +226,38 @@ def run_case(scenario, server_exe, client_dll):
         threading.Thread(target=lambda: ready_queue.put(server.stdout.readline()), daemon=True).start()
         ready = json.loads(ready_queue.get(timeout=12))
         assert ready["grants"] == 0 and ready["policyLoaded"] is False
-        client_stdout, client_stderr = client_process.communicate(input=packet(der(root), der(client_cert), str(ready["port"]).encode("ascii")), timeout=12)
+        values = [der(root), der(client_cert), str(ready["port"]).encode("ascii")]
+        if scenario in PROXY_CASES:
+            proxy = FixedTargetProxy(ready["port"], scenario)
+            values.append(str(proxy.port).encode("ascii"))
+        client_stdout, client_stderr = client_process.communicate(input=packet(*values), timeout=12)
         assert client_process.returncode == 0, "C# probe process failed: " + client_stderr.decode("utf-8", errors="replace")
         client_lines = client_stdout.splitlines()
         client = json.loads(client_lines[0])
         assert json.loads(client_lines[1])["fixtureKeyDeleted"] is True
+        if proxy:
+            proxy.close()
         stdout, stderr = server.communicate(timeout=12)
         assert server.returncode == 0, "Rust probe failed: " + stderr.decode("utf-8", errors="replace")
         peer = json.loads(stdout)
         assert not client["admissionReturned"] and not client["activeTransportCreated"] and not peer["admitted"]
-        if scenario in ("valid-no-grant", "fragmented-kvp3"):
+        if scenario in PROXY_CASES:
+            seen = proxy.observed
+            assert seen["connections"] == 1 and seen["targetExact"] and seen["headersExact"], (seen, client, peer, len(fetched))
+            if scenario == "proxy-200":
+                assert seen["upstreamConnections"] == 1 and client["websocketOpened"] and client["stage"] == "admission", (seen, client)
+                assert peer["error"] == "Unauthorized" and fetched, (peer, len(fetched))
+            elif scenario == "proxy-tls-failure":
+                assert seen["upstreamConnections"] == 1 and seen["clientBytesAfterConnect"] > 0 and (seen["clientEof"] or seen["clientReset"]), seen
+                assert not client["websocketOpened"] and client["result"] == "refused" and peer["error"] != "ProbeTimeout", (client, peer)
+            else:
+                assert seen["upstreamConnections"] == 0 and seen["clientBytesAfterConnect"] == 0 and (seen["clientEof"] or seen["clientReset"]), seen
+                assert not client["websocketOpened"] and client["result"] == "refused" and peer["error"] == "ProbeTimeout", (client, peer)
+                if scenario == "proxy-cancel":
+                    assert client["elapsedMs"] < 4000 and "Canceled" in client["errorType"], client
+                else:
+                    assert scenario[-3:] in " ".join(client["errors"]), client
+        elif scenario in ("valid-no-grant", "fragmented-kvp3"):
             assert client["websocketOpened"] and client["stage"] == "admission", (client, peer, len(fetched))
             assert peer["error"] == "Unauthorized", peer
             assert fetched, "online CRL must actually be fetched"
@@ -159,11 +273,13 @@ def run_case(scenario, server_exe, client_dll):
             else:
                 assert peer["error"] != "ProbeTimeout", "wire negative did not reach the Rust endpoint"
         return {"scenario": scenario, "passed": True, "client": client, "server": peer,
-            "fixtureCngKeyDeleted": True,
+            "fixtureCngKeyDeleted": True, "proxy": proxy.observed if proxy else None,
             "crlHttpFetches": len(fetched), "rootSha256": hashlib.sha256(der(root)).hexdigest(),
             "serverSha256": hashlib.sha256(der(server_cert)).hexdigest(),
             "clientSha256": hashlib.sha256(der(client_cert)).hexdigest()}
     finally:
+        if proxy and proxy.thread.is_alive():
+            proxy.close()
         if server is not None and server.poll() is None:
             server.kill()
             server.wait(timeout=5)

@@ -1,0 +1,50 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-tls-failure",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-tls-failure",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "elapsedMs": 193,
+        "errors": [
+          "WebSocketException: Unable to connect to the remote server",
+          "HttpRequestException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback. (wrong.invalid:50700)",
+          "AuthenticationException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1121
+      },
+      "crlHttpFetches": 1,
+      "rootSha256": "e04475ac3dcd3c8d3dfdb7cb3b2a2c2aab963d952ce94f0d9efc5f661a354f1c",
+      "serverSha256": "adaa4fe3b6bab7b60619178b97ff57ee658e6c1c39470a197bf17e6141c95bf8",
+      "clientSha256": "a74c08b837a7c6e08df8784c72acfc160a258d02af4b4f89f35c1f0a40ad443e"
+    }
+  ]
+}

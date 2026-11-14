@@ -1,0 +1,50 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-tls-failure",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-tls-failure",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "elapsedMs": 147,
+        "errors": [
+          "WebSocketException: Unable to connect to the remote server",
+          "HttpRequestException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback. (wrong.invalid:55161)",
+          "AuthenticationException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1118
+      },
+      "crlHttpFetches": 1,
+      "rootSha256": "3a2f21bce115d5dcbdf1c8e15a1cc76dd3d57547bc39a0c2bdc88db8c324609a",
+      "serverSha256": "dbbf57ec6941688ff848c693e9fd13fd1de9ccf1b8722c3e93ee7a436f80f7af",
+      "clientSha256": "9f8075645a64bc5dffd68d5d441f2379a26c1b074bf98ce6ff389f836b0f0d24"
+    }
+  ]
+}

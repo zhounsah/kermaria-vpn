@@ -1,0 +1,49 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-403",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-403",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "elapsedMs": 74,
+        "errors": [
+          "WebSocketException: Unable to connect to the remote server",
+          "HttpRequestException: Proxy HTTP : CONNECT refus\u00e9 (403) (localhost:63092)",
+          "AuthenticationException: Proxy HTTP : CONNECT refus\u00e9 (403)"
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "ProbeTimeout"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 0,
+        "clientEof": true,
+        "clientBytesAfterConnect": 0
+      },
+      "crlHttpFetches": 1,
+      "rootSha256": "3c7bdfd7ef49df9175d813e7362af39dca7664cb6b99d7faa41510ae619c204e",
+      "serverSha256": "6ff3643a32db7d073849352e573689e507de57127079ea3db2e0d594a70abc7f",
+      "clientSha256": "52782089bfbcbf89b558b26079123fdae0c29c5c33a2ebae9e4147ea66143573"
+    }
+  ]
+}

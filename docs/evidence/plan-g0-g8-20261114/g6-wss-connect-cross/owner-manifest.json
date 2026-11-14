@@ -1,0 +1,57 @@
+{
+  "scope": "local CONNECT-WSS interop, zero policy/grants/admission",
+  "testedAgentSourceCommit": "67d7595e",
+  "sources": [
+    {
+      "path": "lab/ssl-tls/wss-interop/run_cross.py",
+      "sha256": "8EB5F7C1363ABC1178CE4DAE879CD4D2A322F1E93349AFA44C812DA72A27CDE2"
+    },
+    {
+      "path": "windows/client/WssData.Interop.Tests/Program.cs",
+      "sha256": "B2619888C1F5C997ACE115C7670BB41788E37E0F82C04F40BCCFB1BD68F2A488"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/bin/Release/net10.0-windows/Kermaria.Agent.dll",
+      "sha256": "A8DA0B04F616DB6318436498A9C3AB76F55CAD4451FCE646EC914C92B3D0A92D"
+    }
+  ],
+  "ownerCases": [
+    {
+      "scenario": "proxy-200",
+      "passed": true,
+      "keyDeleted": true,
+      "milliseconds": 141,
+      "serverError": "Unauthorized"
+    },
+    {
+      "scenario": "proxy-403",
+      "passed": true,
+      "keyDeleted": true,
+      "milliseconds": 75,
+      "serverError": "ProbeTimeout"
+    },
+    {
+      "scenario": "proxy-407",
+      "passed": true,
+      "keyDeleted": true,
+      "milliseconds": 82,
+      "serverError": "ProbeTimeout"
+    },
+    {
+      "scenario": "proxy-cancel",
+      "passed": true,
+      "keyDeleted": true,
+      "milliseconds": 803,
+      "serverError": "ProbeTimeout"
+    },
+    {
+      "scenario": "proxy-tls-failure",
+      "passed": true,
+      "keyDeleted": true,
+      "milliseconds": 108,
+      "serverError": "Protocol"
+    }
+  ],
+  "globalSuiteRepeated": false,
+  "cleanupPreviouslyRefusedNotRetried": true
+}

@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics;
 using Kermaria.Agent;
 
 // Schannel requires a named key. Use a non-exportable, CurrentUser CNG fixture
@@ -45,11 +46,15 @@ static class Program
         using var root = X509CertificateLoader.LoadCertificate(Take(input));
         using var leaf = X509CertificateLoader.LoadCertificate(Take(input));
         int port = int.Parse(Encoding.ASCII.GetString(Take(input)));
+        bool proxyCase = scenario.StartsWith("proxy-", StringComparison.Ordinal);
+        int proxyPort = proxyCase ? int.Parse(Encoding.ASCII.GetString(Take(input))) : 0;
         using var client = leaf.CopyWithPrivateKey(key);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(scenario == "proxy-cancel" ? 800 : 6000));
+        var elapsed = Stopwatch.StartNew();
         bool websocketOpened = false, admissionReturned = false;
         string stage = "connect", result = "", errorType = "";
         var errors = new List<string>();
+        var chainDiagnostics = new List<string>();
         try
         {
             if (scenario is "bad-path" or "bad-subprotocol" or "missing-client" or "bad-alpn" or "bad-tls12" or "origin" or "text" or "revoked-client" or "expired-crl")
@@ -58,11 +63,11 @@ static class Program
             }
             else
             {
-                string name = scenario == "wrong-name" ? "wrong.invalid" : "localhost";
+                string name = scenario is "wrong-name" or "proxy-tls-failure" ? "wrong.invalid" : "localhost";
                 string pin = scenario == "wrong-root-pin" ? new string('0', 64) : root.GetCertHashString(HashAlgorithmName.SHA256);
                 await using var opened = await WssDataTransport.OpenSocketAsync(
                     new Uri($"wss://{name}:{port}/kermaria/data/v1"), new IPEndPoint(IPAddress.Loopback, 0),
-                    new IPEndPoint(IPAddress.Loopback, port), null, name, root, pin, client,
+                    new IPEndPoint(IPAddress.Loopback, port), proxyCase ? new HttpConnectProxy(new IPEndPoint(IPAddress.Loopback, proxyPort)) : null, name, root, pin, client,
                     client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
                 websocketOpened = true; stage = "admission";
                 // Exact production client codec; the Rust endpoint has zero grants.
@@ -86,9 +91,22 @@ static class Program
             errorType = error.GetType().Name; result = "refused";
             for (Exception? current = error; current is not null && errors.Count < 8; current = current.InnerException)
                 errors.Add(current.GetType().Name + ": " + current.Message);
+            if (scenario == "proxy-200" && error.Message.Contains("révocation non vérifiable", StringComparison.Ordinal))
+            {
+                using var chain = new X509Chain();
+                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.Add(root);
+                chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+                chain.ChainPolicy.DisableCertificateDownloads = true;
+                chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(2);
+                chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.2"));
+                chainDiagnostics.Add("post-failure Build=" + chain.Build(client));
+                chainDiagnostics.AddRange(chain.ChainStatus.Select(status => status.Status.ToString()));
+            }
         }
         Console.WriteLine(JsonSerializer.Serialize(new { scenario, websocketOpened, admissionReturned, stage, result, errorType,
-            activeTransportCreated = false, vpnConnected = false, errors }));
+            activeTransportCreated = false, vpnConnected = false, elapsedMs = elapsed.ElapsedMilliseconds, errors, chainDiagnostics }));
         if (admissionReturned) Environment.ExitCode = 2;
     }
 
