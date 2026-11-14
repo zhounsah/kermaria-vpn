@@ -23,7 +23,7 @@ public static class VpnProtocols
     ];
     public static bool TransportMatches(string protocol, string transport) => protocol switch
     {
-        Kermaria => transport is "quic_udp" or "tls_tcp",
+        Kermaria => transport is "quic_udp" or "tls_tcp" or "wss_data",
         Ikev2 => transport == Ikev2,
         L2tpIpsec => transport == L2tpIpsec,
         WireGuard => transport == WireGuard,

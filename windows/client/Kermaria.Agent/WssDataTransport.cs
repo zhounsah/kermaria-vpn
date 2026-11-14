@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Net.Security;
 using System.Net.WebSockets;
 using System.Security.Authentication;
@@ -38,6 +39,77 @@ internal sealed class WssDataTransport : IActiveTransport
             throw new InvalidDataException("Endpoint WSS de données invalide");
     }
 
+    internal static Uri? ProfileEndpoint(L3ActiveProfile profile)
+    {
+        if (profile.WssEndpoint is not { } uri) return null;
+        ValidateUri(uri, profile.ServerName);
+        if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || profile.TlsEndpoints is not { Length: > 0 })
+            throw new InvalidDataException("WSS exige des cibles TLS explicites et le protocole Kermaria");
+        var endpoints = ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        if (endpoints.Any(endpoint => endpoint.Port != uri.Port))
+            throw new InvalidDataException("Port WSS différent des cibles TLS explicites");
+        return uri;
+    }
+
+    internal static void RequireFresh(Uri? wss, CandidateVpnRevocation? fresh)
+    {
+        if (wss is not null && fresh is null) throw new AuthenticationException("WSS exige une révocation fraîche configurée");
+    }
+
+    internal static Task<T> SelectAsync<T>(L3ActiveProfile profile, CandidateVpnRevocation? fresh, HttpConnectProxy? proxy,
+        Func<ActiveTlsPath, CancellationToken, Task<T>> tcp,
+        Func<Uri, ActiveTlsPath, CancellationToken, Task<T>> wss, CancellationToken stop)
+    {
+        var uri = ProfileEndpoint(profile);
+        RequireFresh(uri, fresh);
+        var endpoints = ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        return ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, (path, cancellation) =>
+            uri is null ? tcp(path, cancellation) : wss(uri, path, cancellation), stop);
+    }
+
+    // No DNS lookup: the handler supplies the logical HTTP authority, while
+    // the profile supplies the exact socket endpoints. TLS still sees uri.Host.
+    internal static Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>> PhysicalCallback(
+        Uri uri, IPEndPoint local, IPEndPoint target, HttpConnectProxy? proxy) => async (context, stop) =>
+    {
+        if (!string.Equals(context.DnsEndPoint.Host, uri.IdnHost, StringComparison.OrdinalIgnoreCase) ||
+            context.DnsEndPoint.Port != uri.Port || target.Port != uri.Port)
+            throw new AuthenticationException("Autorité HTTP différente de la cible WSS autorisée");
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            socket.Bind(local);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try { await socket.ConnectAsync(proxy?.Endpoint ?? target, timeout.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException error) when (!stop.IsCancellationRequested)
+            { throw new ActiveConnectivityException("Délai TCP WSS dépassé", error); }
+            catch (SocketException error) when (error.SocketErrorCode is SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut)
+            { throw new ActiveConnectivityException("Connectivité TCP WSS indisponible", error); }
+            var stream = new NetworkStream(socket, ownsSocket: true);
+            try
+            {
+                if (proxy is not null) await HttpConnectTunnel.EstablishAsync(stream, target, TimeSpan.FromSeconds(5), stop).ConfigureAwait(false);
+                return stream;
+            }
+            catch { await stream.DisposeAsync().ConfigureAwait(false); throw; }
+        }
+        catch { socket.Dispose(); throw; }
+    };
+
+    internal static bool IsConnectivityFailure(Exception error)
+    {
+        // The only retryable source is our pre-TLS TCP connect. HTTP/WebSocket
+        // wrappers must not turn certificate, proxy or admission errors into retries.
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (error is ActiveConnectivityException) return true;
+            if (error is not (WebSocketException or HttpRequestException or IOException) || error.InnerException is null) return false;
+            error = error.InnerException;
+        }
+        return false;
+    }
+
     private static void RequirePin(X509Certificate2 certificate, string expected)
     {
         if (expected is null || expected.Length != 64 || !expected.All(Uri.IsHexDigit) ||
@@ -58,11 +130,14 @@ internal sealed class WssDataTransport : IActiveTransport
             throw new AuthenticationException("TLS WSS mutuel non établi ou non observable");
     }
 
-    internal static async Task<WssDataTransport> ConnectAsync(Uri uri, string serverName,
+    internal static async Task<WssDataTransport> ConnectViaAsync(Uri uri, IPEndPoint local, IPEndPoint target, HttpConnectProxy? proxy, string serverName,
         X509Certificate2 root, string rootSha256, X509Certificate2 client, string clientSha256,
-        string organization, string hub, CandidateVpnRevocation fresh, CancellationToken stop)
+        string organization, string hub, CandidateVpnRevocation fresh, CancellationToken stop, VerifiedLabL3Authorization? labAuthorization = null)
     {
         ValidateUri(uri, serverName);
+        if (target.Port != uri.Port) throw new InvalidDataException("Port de la cible différent de l'URI WSS");
+        TlsTransportActive.ValidateEndpoint(local, target, serverName, labAuthorization);
+        if (proxy is not null) TlsTransportActive.ValidateEndpoint(local, proxy.Endpoint, serverName, labAuthorization);
         ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(client); ArgumentNullException.ThrowIfNull(fresh);
         RequirePin(root, rootSha256); RequirePin(client, clientSha256);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
@@ -74,7 +149,8 @@ internal sealed class WssDataTransport : IActiveTransport
             VerificationFlags = X509VerificationFlags.NoFlag, DisableCertificateDownloads = true,
             UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
         policy.CustomTrustStore.Add(root); policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
-        var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false,
+        var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
+            MaxResponseHeadersLength = 8, ConnectTimeout = TimeSpan.FromSeconds(5),
             SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls13,
                 ClientCertificates = new X509CertificateCollection { client }, CertificateChainPolicy = policy,
                 AllowTlsResume = false,
@@ -83,6 +159,7 @@ internal sealed class WssDataTransport : IActiveTransport
                     if (errors != SslPolicyErrors.None || cert is null || cert.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false;
                     server?.Dispose(); server = new X509Certificate2(cert); return true;
                 } } };
+        handler.ConnectCallback = PhysicalCallback(uri, local, target, proxy);
         handler.PlaintextStreamFilter = (context, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
@@ -104,7 +181,9 @@ internal sealed class WssDataTransport : IActiveTransport
             socket.Options.HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            await socket.ConnectAsync(uri, http, deadline.Token).ConfigureAwait(false);
+            try { await socket.ConnectAsync(uri, http, deadline.Token).ConfigureAwait(false); }
+            catch (Exception error) when (!stop.IsCancellationRequested && IsConnectivityFailure(error))
+            { throw new ActiveConnectivityException("Connectivité WSS indisponible avant TLS", error); }
             if (Volatile.Read(ref tlsVerified) != 1 || socket.SubProtocol != DataSubprotocol || server is null) throw new AuthenticationException("Sous-protocole WSS ou certificat absent");
             await fresh.CheckAsync(client, server, root, deadline.Token).ConfigureAwait(false);
             stream = new WebSocketDataStream(socket);

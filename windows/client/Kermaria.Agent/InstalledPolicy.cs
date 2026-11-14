@@ -19,7 +19,8 @@ internal static class InstalledPolicy
             using var issuer=LabServiceCertificates.Find(StoreName.Root,Convert.FromHexString(p.RootSha256),false);
             using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);
             QuicTransportActive.ValidateCertificate(client,issuer,"1.3.6.1.5.5.7.3.2");
-            _=CandidateVpnRevocation.Load(p);
+            var fresh = CandidateVpnRevocation.Load(p);
+            WssDataTransport.RequireFresh(WssDataTransport.ProfileEndpoint(p), fresh);
             return new(true,Hash(p),"validated_installed_identity",now);
         }catch(Exception e)when(e is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or System.Security.Authentication.AuthenticationException or ArgumentException or InvalidOperationException or JsonException or System.Management.ManagementException or System.Security.SecurityException or FormatException or KeyNotFoundException) {return new(false,null,"unavailable_or_invalid_identity",now);}
     }

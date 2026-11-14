@@ -10,6 +10,8 @@ static class Program
 {
     static async Task Main()
     {
+        await WssProfileTests.Run();
+        await WssPhysicalTests.Run();
         ValidateWssEndpoint();
         ValidateTlsEvidence();
         await FragmentedBinary();
