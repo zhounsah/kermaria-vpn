@@ -1,0 +1,12 @@
+PASS_NATIVE_CRYPTO_API_LOCAL_FIXTURE - 2026-11-14
+Base git 399bc16e99bfa7a36533f35fbdf4fe6ea199425c; aucun raccordement TLS ni changement QUIC.
+
+Banc Windows natif: magasin MEMORY, moteur hExclusiveRoot, CRL et certificat de test publics injectes sans modification du magasin OS. CryptHashCertificate2 calcule les empreintes des contextes effectivement retournes par CERT_REVOCATION_CRL_INFO; comparaison avec les DER soumis avant acceptation. FreshestCRL sur racine ou CRL de base impose une delta. TrustStatus non nul, contexte absent ou empreinte differente refusent.
+
+native-cryptoapi.txt conserve la sortie des cas: base seule valide et base+delta valides acceptes; base et delta revoquantes, delta manquante, base ou delta expiree, racine incorrecte et signature de base alteree refuses. DER malforme refuse avec erreur API 2148086027 (0x8009310B). Tests sur fixtures locales ephemeres, pas sur AD CS ni trafic VPN. Le generateur ne sauvegarde aucune cle privee; les seuls DER publics sont sous .codex/cryptoapi-fixture et leurs SHA256 sont dans fixture-sha256.json.
+
+Commande: $env:KVP_CRYPTOAPI_FIXTURES=(Join-Path (Get-Location) '.codex\cryptoapi-fixture'); python crates/kvp-transport-quic/tests/generate_cryptoapi_fixtures.py $env:KVP_CRYPTOAPI_FIXTURES; cargo test -p kvp-transport-quic --test windows_cryptoapi_probe -- --ignored --nocapture
+Le test est ignore par defaut car il demande Python cryptography et les DER generes.
+Regression: cargo test -p kvp-transport-quic --test tls_tcp : 13 passed, 0 failed.
+
+Limites: sonde experimentale, non adaptee seule a l'admission TLS: pas de validation EKU TLS propre, integration ou budget de concurrence/annulation; pas de test de delta live AD CS ni d'actualisation de fichiers/anti-rollback, ni de nouvelle session. CryptoAPI peut rechercher des donnees en cache/reseau, mais les empreintes des CRL retenues doivent correspondre aux DER fournis. Seule la premiere chaine et le premier certificat sont examines. Le verrouillage de la fourniture de CRL et une politique de fraicheur approuvee restent a concevoir avant wiring. Pas de conclusion VPN ou G1/G4 PASS.

@@ -1,0 +1,16 @@
+G1/G4 - analyse TLS TCP CRL - 2026-11-14
+Base Git: 399bc16e99bfa7a36533f35fbdf4fe6ea199425c
+
+Observation statique: crates/kvp-transport-quic/src/tls_tcp.rs configure WebPkiClientVerifier avec une CRL de base et accepte apres handshake, ALPN et correspondance du grant. Il n'appelle pas windows_chain::verify. La verification CryptoAPI existante dans lib.rs appartient au chemin QUIC et reste inchangee. La validation diagnostique ponctuelle ne prouve pas une verification pour chaque nouvelle session ni la revocation live.
+
+Test local Windows: cargo test -p kvp-transport-quic --test tls_tcp: 13 passed, 0 failed. Ce sont des sockets locaux avec PKI rcgen synthetique et CRL de base; ces tests ne demontrent pas CryptoAPI ni une delta CRL.
+
+Analyse: CertGetCertificateChain peut utiliser des donnees de revocation mises en cache. L'acces a une base CRL valide ne demontre ni la presence ni la fraicheur de la delta. Le resultat doit etre examine avec CERT_REVOCATION_CRL_INFO, y compris pBaseCrlContext et pDeltaCrlContext, ainsi que TrustStatus, et la politique doit definir quand la delta est obligatoire. La fixture existante n'annonce aucune delta et ne doit pas imposer une installation CA dans le magasin OS. Une verification native supplementaire exige une preuve effective que les CRL appropriees sont consultees, qu'une delta pertinente manque ou expire est refusee, et que les nouvelles sessions apres revocation sont refusees. Ne pas presenter une simulation comme cette preuve.
+
+Sources Microsoft:
+https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_chain_engine_config
+https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain
+https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_revocation_crl_info
+https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/operate-certificate-revocation-crl-cdp
+
+Resultat: correctif non livre. Aucun changement TLS/QUIC, magasin OS, VM, production, signataire ou CA. L'ancrage anti-rollback de politique reste hors perimetre et non etabli.

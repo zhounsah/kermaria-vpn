@@ -40,6 +40,14 @@ pub struct Endpoint {
     pub listener: Arc<TcpListener>,
     acceptor: tokio_rustls::TlsAcceptor,
     active: bool,
+    #[cfg(windows)]
+    crl_inputs: Option<Arc<WindowsCrlInputs>>,
+}
+#[cfg(windows)]
+struct WindowsCrlInputs {
+    root: CertificateDer<'static>,
+    base: CertificateRevocationListDer<'static>,
+    delta: Option<CertificateRevocationListDer<'static>>,
 }
 impl Endpoint {
     pub async fn bind(
@@ -66,7 +74,7 @@ impl Endpoint {
         crl: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
-        Self::bind_protocol(address, certificate, ca, crl, active, false).await
+        Self::bind_protocol(address, certificate, ca, crl, None, active, false).await
     }
 
     /// Windows KVP3 in an isolated laboratory. This changes the wire ALPN,
@@ -77,7 +85,19 @@ impl Endpoint {
         ca: CertificateDer<'static>,
         crl: CertificateRevocationListDer<'static>,
     ) -> Result<Self, Error> {
-        Self::bind_protocol(address, certificate, ca, Some(crl), false, true).await
+        Self::bind_protocol(address, certificate, ca, Some(crl), None, false, true).await
+    }
+
+    /// Explicit base and delta for Windows active KVP3 or isolated Windows lab KVP3.
+    pub async fn bind_certified_with_crls(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>,
+        base: CertificateRevocationListDer<'static>,
+        delta: Option<CertificateRevocationListDer<'static>>,
+        active: bool,
+    ) -> Result<Self, Error> {
+        Self::bind_protocol(address, certificate, ca, Some(base), delta, active, !active).await
     }
 
     async fn bind_protocol(
@@ -85,6 +105,7 @@ impl Endpoint {
         certificate: Arc<rustls::sign::CertifiedKey>,
         ca: CertificateDer<'static>,
         crl: Option<CertificateRevocationListDer<'static>>,
+        delta: Option<CertificateRevocationListDer<'static>>,
         active: bool,
         windows_lab: bool,
     ) -> Result<Self, Error> {
@@ -94,6 +115,19 @@ impl Endpoint {
                 || (active && crate::is_active_candidate_ip(address.ip())))
         {
             return Err(Error::LabAddressDenied);
+        }
+        #[cfg(windows)]
+        let crl_inputs = crl.as_ref().map(|base| {
+            Arc::new(WindowsCrlInputs {
+                root: ca.clone(),
+                base: base.clone(),
+                delta: delta.clone(),
+            })
+        });
+        // WebPKI verifies the base. CryptoAPI separately verifies and binds delta.
+        #[cfg(not(windows))]
+        if delta.is_some() {
+            return Err(Error::TlsConfiguration);
         }
         let mut verifier =
             rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?));
@@ -123,6 +157,8 @@ impl Endpoint {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(tls)),
             active: active || windows_lab,
+            #[cfg(windows)]
+            crl_inputs,
         })
     }
     pub async fn accept(
@@ -160,6 +196,10 @@ impl Endpoint {
             .and_then(|c| c.first())
             .ok_or(Error::Unauthorized)?
             .clone();
+        #[cfg(windows)]
+        if self.active {
+            self.verify_windows_peer(leaf.clone()).await?;
+        }
         let mut session = TlsSession::new(Stream::Server(tls));
         let mut h = [0; 8];
         session.read_exact(&mut h).await?;
@@ -205,6 +245,41 @@ impl Endpoint {
             admission,
             session: transport::Session::tls(session),
         })
+    }
+
+    #[cfg(windows)]
+    async fn verify_windows_peer(&self, leaf: CertificateDer<'static>) -> Result<(), Error> {
+        use std::{sync::OnceLock, time::Duration};
+        // A timed-out native call cannot be cancelled. Its permit stays held until it
+        // actually returns, bounding detached calls across all Endpoint instances.
+        static PERMITS: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
+        let permits = PERMITS
+            .get_or_init(|| Arc::new(tokio::sync::Semaphore::new(4)))
+            .clone();
+        let inputs = self.crl_inputs.clone().ok_or(Error::Unauthorized)?;
+        tokio::time::timeout(Duration::from_secs(3), async move {
+            let permit = permits
+                .acquire_owned()
+                .await
+                .map_err(|_| Error::Unauthorized)?;
+            let job = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                crate::windows_chain::probe_exclusive_crls(
+                    leaf.as_ref(),
+                    inputs.root.as_ref(),
+                    inputs.base.as_ref(),
+                    inputs.delta.as_ref().map(|d| d.as_ref()),
+                )
+                .accepted
+            });
+            if job.await.map_err(|_| Error::Unauthorized)? {
+                Ok(())
+            } else {
+                Err(Error::Unauthorized)
+            }
+        })
+        .await
+        .map_err(|_| Error::Timeout)?
     }
 }
 #[allow(clippy::too_many_arguments)]

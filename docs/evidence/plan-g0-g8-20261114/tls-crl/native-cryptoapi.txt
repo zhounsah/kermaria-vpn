@@ -1,0 +1,19 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.35s
+     Running tests\windows_cryptoapi_probe.rs (target\debug\deps\windows_cryptoapi_probe-53ff8953c0c72ea8.exe)
+
+running 1 test
+base_only: CrlProbe { trust_error: 0, api_error: 0, delta_required: false, base_sha256: Some([253, 4, 81, 213, 232, 251, 194, 125, 123, 35, 49, 40, 235, 134, 239, 34, 74, 212, 3, 225, 51, 45, 86, 155, 92, 246, 147, 138, 213, 31, 134, 227]), delta_sha256: None, accepted: true }
+base_revoked: CrlProbe { trust_error: 4, api_error: 0, delta_required: false, base_sha256: Some([80, 137, 225, 162, 106, 49, 91, 217, 181, 236, 189, 240, 76, 180, 45, 232, 28, 224, 32, 253, 128, 121, 137, 74, 249, 25, 113, 68, 11, 34, 117, 246]), delta_sha256: None, accepted: false }
+delta_valid: CrlProbe { trust_error: 0, api_error: 0, delta_required: true, base_sha256: Some([161, 31, 93, 98, 6, 145, 117, 107, 133, 175, 23, 61, 11, 199, 213, 95, 85, 110, 33, 25, 228, 224, 16, 123, 243, 143, 46, 110, 147, 252, 201, 145]), delta_sha256: Some([40, 3, 148, 207, 158, 126, 199, 166, 213, 130, 110, 203, 115, 155, 246, 189, 95, 248, 127, 20, 62, 219, 61, 104, 140, 148, 131, 92, 144, 238, 104, 220]), accepted: true }
+delta_missing: CrlProbe { trust_error: 16777280, api_error: 0, delta_required: true, base_sha256: Some([161, 31, 93, 98, 6, 145, 117, 107, 133, 175, 23, 61, 11, 199, 213, 95, 85, 110, 33, 25, 228, 224, 16, 123, 243, 143, 46, 110, 147, 252, 201, 145]), delta_sha256: None, accepted: false }
+delta_revoked: CrlProbe { trust_error: 4, api_error: 0, delta_required: true, base_sha256: Some([161, 31, 93, 98, 6, 145, 117, 107, 133, 175, 23, 61, 11, 199, 213, 95, 85, 110, 33, 25, 228, 224, 16, 123, 243, 143, 46, 110, 147, 252, 201, 145]), delta_sha256: Some([119, 211, 2, 55, 39, 240, 240, 186, 223, 141, 146, 248, 136, 240, 6, 164, 199, 97, 223, 21, 31, 23, 187, 20, 102, 188, 23, 133, 39, 163, 244, 216]), accepted: false }
+delta_expired: CrlProbe { trust_error: 16777280, api_error: 0, delta_required: true, base_sha256: Some([161, 31, 93, 98, 6, 145, 117, 107, 133, 175, 23, 61, 11, 199, 213, 95, 85, 110, 33, 25, 228, 224, 16, 123, 243, 143, 46, 110, 147, 252, 201, 145]), delta_sha256: Some([208, 31, 113, 193, 137, 62, 122, 78, 142, 235, 56, 45, 103, 111, 93, 123, 169, 75, 146, 82, 13, 115, 233, 49, 212, 108, 19, 242, 63, 154, 125, 104]), accepted: false }
+wrong_root: CrlProbe { trust_error: 16842816, api_error: 0, delta_required: true, base_sha256: None, delta_sha256: None, accepted: false }
+base-expired.der: CrlProbe { trust_error: 16777280, api_error: 0, delta_required: false, base_sha256: Some([129, 113, 239, 31, 14, 97, 91, 146, 5, 15, 224, 50, 219, 72, 106, 231, 43, 16, 24, 108, 23, 186, 4, 227, 124, 46, 89, 26, 46, 27, 36, 87]), delta_sha256: None, accepted: false }
+base-bad-signature.der: CrlProbe { trust_error: 64, api_error: 0, delta_required: false, base_sha256: None, delta_sha256: None, accepted: false }
+malformed_delta: CrlProbe { trust_error: 0, api_error: 2148086027, delta_required: false, base_sha256: None, delta_sha256: None, accepted: false }
+test cryptoapi_memory_store_fixture_observations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s
+

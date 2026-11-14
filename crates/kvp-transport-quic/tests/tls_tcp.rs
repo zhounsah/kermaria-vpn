@@ -28,6 +28,8 @@ impl Material {
     fn new() -> Self {
         let ca_key = KeyPair::generate().unwrap();
         let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
+        // Distinct issuer and subject DNs prevent Windows treating the leaf as self-issued.
+        p.distinguished_name.push(rcgen::DnType::CommonName, "KVP test root");
         p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
         let ca = p.self_signed(&ca_key).unwrap();
