@@ -10,6 +10,7 @@ param(
  [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "0.6.1",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [string]$CertificatePath,
+ [string]$ArtifactsDirectory,
  [switch]$CandidateRemoteSigning
 )
 $ErrorActionPreference = 'Stop'
@@ -20,6 +21,11 @@ if($numericVersion.Major -gt 255 -or $numericVersion.Minor -gt 255 -or $numericV
 if ($QualificationRebootLabOnly -and $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED') { throw 'La variante reboot est réservée au candidat LAB_ONLY non qualifié.' }
 if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'ScheduleReboot') { throw 'ForceReboot exige QualificationRebootLabOnly.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
+if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
+function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
+$initialCommit = (& git -C $root rev-parse HEAD)
+$initialSources = @(Get-SourceInventory)
 $trackedChanges = @(& git -C $root status --porcelain --untracked-files=no)
 if ($LASTEXITCODE -ne 0) { throw 'État Git inaccessible.' }
 $untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
@@ -47,15 +53,16 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path $output) { throw 'Répertoire de sortie neuf requis.' }
 New-Item -ItemType Directory $output | Out-Null
 $payload = Join-Path $output 'payload'
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" -o $payload
+if ($ArtifactsDirectory) { $artifacts = [IO.Path]::GetFullPath($ArtifactsDirectory); if (Test-Path $artifacts) { throw 'Répertoire artifacts neuf requis.' }; $publishArgs = @('--artifacts-path', $artifacts, '-p:UseSharedCompilation=false') } else { $publishArgs = @('-p:UseSharedCompilation=false') }
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o $payload
 if ($LASTEXITCODE -ne 0) { throw 'Publication WPF échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.ServiceHost/Kermaria.ServiceHost.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" -o (Join-Path $payload 'host')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.ServiceHost/Kermaria.ServiceHost.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o (Join-Path $payload 'host')
 if ($LASTEXITCODE -ne 0) { throw 'Publication ServiceHost échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" -o (Join-Path $payload 'service')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o (Join-Path $payload 'service')
 if ($LASTEXITCODE -ne 0) { throw 'Publication du service actif échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.Service/Kermaria.Update.Service.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" -o (Join-Path $payload 'updater')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.Service/Kermaria.Update.Service.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o (Join-Path $payload 'updater')
 if ($LASTEXITCODE -ne 0) { throw 'Publication updater échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/Kermaria.Update.ApplyLab.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" -o (Join-Path $payload 'updater/ApplyLabHelper')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/Kermaria.Update.ApplyLab.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o (Join-Path $payload 'updater/ApplyLabHelper')
 if ($LASTEXITCODE -ne 0) { throw 'Publication helper échouée.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
@@ -80,7 +87,7 @@ else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
 $rebootInclude = $null
-$msiName = if ($LabOnly) { "Kermaria-VPN-$ProductVersion-LAB_ONLY.msi" } else { "Kermaria-VPN-$ProductVersion.msi" }
+$msiName = if ($LabOnly) { "Kermaria-VPN-Client-$ProductVersion-win-x64-LAB_ONLY.msi" } else { "Kermaria-VPN-$ProductVersion.msi" }
 if ($QualificationRebootLabOnly) {
     $rebootDir = Join-Path $root 'windows/msi/v213-reboot-tests'
     $rebootInclude = Join-Path $rebootDir ("Client{0}.wxi" -f $QualificationRebootAction)
@@ -95,6 +102,10 @@ if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$reboo
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
+if ($LabOnly -and -not $QualificationRebootLabOnly) {
+ & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
+ if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
+}
 if($CandidateRemoteSigning){
     & (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $output -ArtifactPath @($msi)|Out-Null
     $cert=[pscustomobject]@{Thumbprint='9D8998402356D0CA68ADFD4A3BF4738328B2E5F4'}
@@ -103,10 +114,14 @@ if($CandidateRemoteSigning){
     $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
     if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
 }
-$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
-if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
-$sourcePaths+=@('server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
-$sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
+$sourceFiles = @(Get-SourceInventory)
+if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
 [ordered]@{ schema=1; scope=$DeploymentScope; lab_only=[bool]$LabOnly; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+if ($LabOnly -and -not $QualificationRebootLabOnly) {
+ Copy-Item -LiteralPath (Join-Path $output 'manifest.json') -Destination (Join-Path $output 'build-manifest.json')
+ [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8
+}
+
+if ($LabOnly -and -not $QualificationRebootLabOnly) { & (Join-Path $PSScriptRoot 'Test-ClientEdition.ps1') -Directory $output -ExpectedVersion $ProductVersion -ExpectedCommit $initialCommit }

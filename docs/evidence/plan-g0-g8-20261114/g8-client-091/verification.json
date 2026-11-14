@@ -1,0 +1,16 @@
+{
+  "signedOwnedCount": 29,
+  "allSignedOwnedValid": true,
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "negativeRejected": {
+    "commit": true,
+    "edition": true,
+    "version": true
+  },
+  "baseline091PreviousSha256": "5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B",
+  "sourceFiles": 245,
+  "payloadFiles": 1326,
+  "sourceCommit": "4cb40400805ef73dc0f0872e82a40a022d795419",
+  "dirty": true,
+  "msiSha256": "20295F88973EF445EC986C0B732BE87EC111AFC255EFFA607ECC6589923E6B37"
+}

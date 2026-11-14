@@ -166,6 +166,22 @@ def main():
     staged.rename(current)
     candidate_hash = check_payload(current, new)
     assert sha(state) == state_hash
+    # File-level repair simulation: restore a deliberately altered staged file.
+    repair_entry = next(entry for entry in new['files'] if relative(entry['path']).as_posix().casefold() == 'service/kermaria.agent.dll')
+    repaired = current / relative(repair_entry['path'])
+    with repaired.open('r+b') as output:
+        output.seek(512)
+        byte = output.read(1)
+        output.seek(512)
+        output.write(bytes([byte[0] ^ 1]))
+    assert sha(repaired) != repair_entry['sha256']
+    shutil.copyfile(candidate / relative('payload') / relative(repair_entry['path']), repaired)
+    assert check_payload(current, new) == candidate_hash and sha(state) == state_hash
+    # Simulate uninstall without deleting anything: move only the staged product.
+    uninstalled = work / 'simulated-uninstalled'
+    current.rename(uninstalled)
+    assert sha(state) == state_hash and not current.exists()
+    uninstalled.rename(current)
     current.rename(failed)
     previous_dir.rename(current)
     assert check_payload(current, old) == baseline_hash and sha(state) == state_hash
@@ -181,9 +197,10 @@ def main():
     assert check_payload(current, old) == baseline_hash
     result = {'scope': 'READ_ONLY_MSI_CAB_AND_ISOLATED_FILE_STAGING', 'baselineVersion': old['product_version'],
         'candidateVersion': new['product_version'], 'databaseChecks': database_result, 'stagingUpgradeVerified': True,
+        'stagingRepairRestoredFile': True, 'stagingUninstallMovedProductOnly': True,
         'stagingRollbackRestoredBaseline': True, 'stateFixturePreserved': True, 'tamperedPayloadRejectedByHash': True,
         'baselineAggregate': baseline_hash, 'candidateAggregate': candidate_hash,
-        'msiexecInstallExecuted': False, 'windowsInstallerNativeUpgradeRollbackQualified': False,
+        'msiexecInstallExecuted': False, 'windowsInstallerNativeUpgradeRollbackQualified': False, 'windowsInstallerNativeRepairUninstallQualified': False,
         'servicesStarted': False, 'driverInstalled': False, 'runtimeProfileOrPolicyCreated': False}
     args.evidence.write_text(json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result))

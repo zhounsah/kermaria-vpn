@@ -1,0 +1,29 @@
+{
+  "scope": "READ_ONLY_MSI_CAB_AND_ISOLATED_FILE_STAGING",
+  "baselineVersion": "0.9.0",
+  "candidateVersion": "0.9.1",
+  "databaseChecks": {
+    "upgradeDetectedForBaseline": true,
+    "downgradeDetectedByBaseline": true,
+    "transactionalRemoveSequence": true,
+    "sameUpgradeFamily": true,
+    "differentProductCode": true,
+    "kernelDriverServiceCount": 0,
+    "driverInfSysCatFiles": 0,
+    "cabPayloadHashesVerified": 1326
+  },
+  "stagingUpgradeVerified": true,
+  "stagingRepairRestoredFile": true,
+  "stagingUninstallMovedProductOnly": true,
+  "stagingRollbackRestoredBaseline": true,
+  "stateFixturePreserved": true,
+  "tamperedPayloadRejectedByHash": true,
+  "baselineAggregate": "87d64f31ce737620c2a143e34e4408f7677080409ce57a39733ed86bd4d033f2",
+  "candidateAggregate": "909445b9821547689095221d54ad309ba36319bda79a77aea9d30a381286535c",
+  "msiexecInstallExecuted": false,
+  "windowsInstallerNativeUpgradeRollbackQualified": false,
+  "windowsInstallerNativeRepairUninstallQualified": false,
+  "servicesStarted": false,
+  "driverInstalled": false,
+  "runtimeProfileOrPolicyCreated": false
+}
