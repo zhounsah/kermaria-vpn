@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
+if(args.SequenceEqual(new[]{"--server-edition-contract"})) { ServerEditionContractTests.Run(); return; }
 if(args.SequenceEqual(new[]{"--listener-wss"})) { ListenerTransportTests.Run(); return; }
 if(args.SequenceEqual(new[]{"--native-windows-policy"})) { NativeWindowsAuthorizationTests.Run(); return; }
 if(args.SequenceEqual(new[]{"--native-hub-address-plan"})) { NativeHubAddressPlanTests.Run(); return; }

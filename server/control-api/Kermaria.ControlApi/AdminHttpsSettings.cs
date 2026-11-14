@@ -6,14 +6,16 @@ public sealed record AdminHttpsSettings(string Address, int Port, string Certifi
 {
     internal void Validate(LabSettings parent)
     {
-        if (parent.DeploymentScope != "PREPRODUCTION_CANDIDATE" || parent.AllowedWindowsAdminGroupSid is null ||
-            !IPAddress.TryParse(Address, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || ip.ToString() != Address || !Private(ip) ||
+        bool AddressAllowed(IPAddress address) => Private(address) || (parent.DeploymentScope == "LAB_ONLY" && parent.ServerEdition &&
+            address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes() is var bytes && bytes[0] == 198 && bytes[1] is 18 or 19);
+        if (!(parent.DeploymentScope == "PREPRODUCTION_CANDIDATE" || (parent.DeploymentScope == "LAB_ONLY" && parent.ServerEdition)) || parent.AllowedWindowsAdminGroupSid is null ||
+            !IPAddress.TryParse(Address, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || ip.ToString() != Address || !AddressAllowed(ip) ||
             Port is < 1 or > 65535 || parent.Machine?.Port == Port || CertificateSha256 is not { Length: 64 } || !CertificateSha256.All(Uri.IsHexDigit) ||
             !Uri.TryCreate(WebOrigin, UriKind.Absolute, out var origin) || origin.Scheme != "https" || origin.Port != Port ||
             origin.UserInfo.Length != 0 || origin.AbsolutePath != "/" || origin.Query.Length != 0 || origin.Fragment.Length != 0 ||
             WebOrigin != origin.GetLeftPart(UriPartial.Authority) || origin.HostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4) ||
             !IPNetwork.TryParse(AllowedClientSubnet, out var network) || network.BaseAddress.AddressFamily != AddressFamily.InterNetwork ||
-            network.PrefixLength is < 8 or > 32 || !Private(network.BaseAddress) || network.ToString() != AllowedClientSubnet)
+            network.PrefixLength is < 8 or > 32 || !AddressAllowed(network.BaseAddress) || network.ToString() != AllowedClientSubnet)
             throw new InvalidDataException("Administration HTTPS : adresse privée, certificat, origine HTTPS, groupe Windows et réseau explicites requis.");
     }
 

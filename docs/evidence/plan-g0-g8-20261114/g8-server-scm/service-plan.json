@@ -1,0 +1,37 @@
+{
+  "scope": "plan and wrong-machine guard; no service mutation",
+  "services": [
+    {
+      "name": "KermariaVpnServerLabEngine",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\host\\Kermaria.ServerTls.Host.exe",
+      "arguments": [
+        "--service",
+        "--config",
+        "C:\\ProgramData\\KermariaVPN\\ServerLab\\host.json"
+      ],
+      "startup": "Manual",
+      "role": "engine"
+    },
+    {
+      "name": "KermariaVpnServerLabManagement",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\api\\Kermaria.ControlApi.exe",
+      "arguments": [
+        "--service-server-lab",
+        "--config",
+        "C:\\ProgramData\\KermariaVPN\\ServerLab\\management.json"
+      ],
+      "startup": "Manual",
+      "role": "management"
+    },
+    {
+      "name": "KermariaVpnServerLabCrl",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\crl\\CrlService.exe",
+      "arguments": [],
+      "startup": "Manual",
+      "role": "crl"
+    }
+  ],
+  "registrationOnRdc07Rejected": true,
+  "servicesStarted": false,
+  "dataRootGenerated": false
+}

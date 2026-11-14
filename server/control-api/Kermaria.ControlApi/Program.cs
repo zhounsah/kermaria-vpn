@@ -8,6 +8,22 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 
+if (args.Length > 0 && args[0] == "--service-server-lab")
+{
+    if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Server LAB management requires SCM and an explicit protected configuration.");
+    ControlApiServiceConfig.RequireLocalSystem();
+    var config = ControlApiServiceConfig.LoadServerLab(args[2]);
+    string audit = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[2]))!, "audit", "api-audit.jsonl");
+    ControlApiServiceConfig.PrepareCandidateAudit(audit, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
+    var serverSettings = config.Settings(audit) with { ServerEdition = true };
+    serverSettings.Validate();
+    await ControlApi.Build([], serverSettings, windowsService: true,
+        auditGuard: path => ControlApiServiceConfig.CheckCandidateAudit(path, audit),
+        windowsServiceName: "KermariaVpnServerLabManagement").RunAsync();
+    return;
+}
+
 if (args.Length > 0 && args[0] is "--service-candidate" or "--initialize-update-store-candidate")
 {
     if (args.Length != 3 || args[1] != "--config") throw new InvalidOperationException("Usage : --service-candidate|--initialize-update-store-candidate --config <fichier absolu>.");
@@ -136,6 +152,8 @@ await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, mach
 
 public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null,string? EngineMode=null, ManagedNativeApiSettings? NativeGateway=null)
 {
+    // Set only by the protected Server LAB SCM entry, never an environment/config field.
+    internal bool ServerEdition { get; init; }
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_AUDITOR_TOKEN") ?? "",
@@ -161,7 +179,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             UpdateEnrollmentRootSha256 is null ||
             (UpdateEnrollmentRootSha256.Length != 0 && !EngineStatusClient.ValidThumbprint(UpdateEnrollmentRootSha256)) ||
             (Machine is not null && UpdateEnrollmentRootSha256.Length != 0 && Machine.RootCertificateSha256 != UpdateEnrollmentRootSha256) ||
-            (AllowedWindowsAdminGroupSid is not null && (DeploymentScope != "PREPRODUCTION_CANDIDATE" || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
+            (AllowedWindowsAdminGroupSid is not null && ((DeploymentScope != "PREPRODUCTION_CANDIDATE" && !(DeploymentScope == "LAB_ONLY" && ServerEdition)) || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
         AdminHttps?.Validate(this);

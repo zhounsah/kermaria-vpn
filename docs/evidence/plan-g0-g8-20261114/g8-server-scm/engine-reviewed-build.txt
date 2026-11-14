@@ -1,0 +1,11 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+warning: unused import: `Future`
+  --> crates\kvp-server\src\bin\kvp-server-tls-windows.rs:79:37
+   |
+79 |         use std::{future::{poll_fn, Future}, task::Poll};
+   |                                     ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `kvp-server` (bin "kvp-server-tls-windows") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.78s

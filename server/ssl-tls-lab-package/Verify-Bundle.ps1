@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$ZipPath,[Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedZipSha256,[Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedManifestSha256,[Parameter(Mandatory)][string]$SignatureCheckDirectory,[string]$ExpectedCommit='cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd',[string]$ExpectedSchema='kermaria-server-lab-bundle-v1')
+param([Parameter(Mandatory)][string]$ZipPath,[Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedZipSha256,[Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedManifestSha256,[Parameter(Mandatory)][string]$SignatureCheckDirectory,[string]$ExpectedCommit='cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd',[string]$ExpectedSchema='kermaria-server-lab-bundle-v1',[string]$ExpectedVersion='0.9.0')
 $ErrorActionPreference='Stop'
 if((Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash -ine $ExpectedZipSha256){throw 'Archive hash mismatch.'}
 if(Test-Path -LiteralPath $SignatureCheckDirectory){throw 'Fresh signature check directory required.'}
@@ -17,7 +17,7 @@ try {
  $manifestBytes=ReadBytes $map['manifest.json']
  if((HashBytes $manifestBytes) -ine $ExpectedManifestSha256){throw 'Manifest hash mismatch.'}
  $manifest=([Text.Encoding]::UTF8.GetString($manifestBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json)
- if($manifest.schema -cne $ExpectedSchema -or $manifest.scope -cne 'LAB_ONLY' -or $manifest.version -cne '0.9.0' -or $manifest.sourceCommit -cne $ExpectedCommit){throw 'Manifest contract mismatch.'}
+ if($manifest.schema -cne $ExpectedSchema -or $manifest.scope -cne 'LAB_ONLY' -or $manifest.version -cne $ExpectedVersion -or $manifest.sourceCommit -cne $ExpectedCommit){throw 'Manifest contract mismatch.'}
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
  New-Item -ItemType Directory -Path $SignatureCheckDirectory | Out-Null
  $signed=0

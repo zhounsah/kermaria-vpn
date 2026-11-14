@@ -1,0 +1,36 @@
+{
+  "services": [
+    {
+      "name": "KermariaVpnServerLabEngine",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\host\\Kermaria.ServerTls.Host.exe",
+      "arguments": [
+        "--service",
+        "--config",
+        "C:\\ProgramData\\KermariaVPN\\ServerLab\\host.json"
+      ],
+      "startup": "Manual",
+      "role": "engine"
+    },
+    {
+      "name": "KermariaVpnServerLabManagement",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\api\\Kermaria.ControlApi.exe",
+      "arguments": [
+        "--service-server-lab",
+        "--config",
+        "C:\\ProgramData\\KermariaVPN\\ServerLab\\management.json"
+      ],
+      "startup": "Manual",
+      "role": "management"
+    },
+    {
+      "name": "KermariaVpnServerLabCrl",
+      "binary": "C:\\Program Files\\KermariaVPNServerLab\\current\\crl\\CrlService.exe",
+      "arguments": [],
+      "startup": "Manual",
+      "role": "crl"
+    }
+  ],
+  "nativeRegistrationExecuted": false,
+  "recoveryCommand": "sc.exe failure NAME reset= 86400 actions= restart/30000/restart/60000",
+  "reference": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/cc742019(v=ws.11)"
+}

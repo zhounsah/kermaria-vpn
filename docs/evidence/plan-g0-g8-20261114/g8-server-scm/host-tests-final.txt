@@ -1,0 +1,4 @@
+PASS configuration, explicit TLS service arguments and readiness discrimination (fixtures)
+PASS CRL validity supervision metadata; signature remains enforced by Rust/CryptoAPI
+PASS actual Windows child process, explicit stop byte and clean exit; no engine fixture
+PASS unresponsive Windows child terminated by kill-on-close job after bounded stop

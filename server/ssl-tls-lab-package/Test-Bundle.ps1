@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$ZipPath,[Parameter(Mandatory)][string]$ZipSha256,[Parameter(Mandatory)][string]$ManifestSha256,[Parameter(Mandatory)][string]$TestDirectory,[string]$ExpectedCommit='cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd',[string]$ExpectedSchema='kermaria-server-lab-bundle-v1')
+param([Parameter(Mandatory)][string]$ZipPath,[Parameter(Mandatory)][string]$ZipSha256,[Parameter(Mandatory)][string]$ManifestSha256,[Parameter(Mandatory)][string]$TestDirectory,[string]$ExpectedCommit='cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd',[string]$ExpectedSchema='kermaria-server-lab-bundle-v1',[string]$ExpectedVersion='0.9.0')
 $ErrorActionPreference='Stop'
 if(Test-Path $TestDirectory){throw 'Fresh test directory required.'}
 New-Item -ItemType Directory $TestDirectory | Out-Null
@@ -9,7 +9,7 @@ function ReplaceEntry([string]$archive,[string]$name,[byte[]]$data){
  try {$z.GetEntry($name).Delete(); $e=$z.CreateEntry($name); $s=$e.Open(); try {$s.Write($data,0,$data.Length)} finally {$s.Dispose()}} finally {$z.Dispose()}
 }
 function AssertReject([string]$case,[string]$archive,[string]$archiveHash,[string]$manifestHash,[string]$message){
- try {& $verify -ZipPath $archive -ExpectedZipSha256 $archiveHash -ExpectedManifestSha256 $manifestHash -SignatureCheckDirectory (Join-Path $TestDirectory ("check-"+$case)) -ExpectedCommit $ExpectedCommit -ExpectedSchema $ExpectedSchema | Out-Null} catch {if($_.Exception.Message -notlike "*$message*"){throw}; return [ordered]@{test=$case;result='PASS';reason=$_.Exception.Message}}
+ try {& $verify -ZipPath $archive -ExpectedZipSha256 $archiveHash -ExpectedManifestSha256 $manifestHash -SignatureCheckDirectory (Join-Path $TestDirectory ("check-"+$case)) -ExpectedCommit $ExpectedCommit -ExpectedSchema $ExpectedSchema -ExpectedVersion $ExpectedVersion | Out-Null} catch {if($_.Exception.Message -notlike "*$message*"){throw}; return [ordered]@{test=$case;result='PASS';reason=$_.Exception.Message}}
  throw "Expected rejection: $case"
 }
 $results=@()

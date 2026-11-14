@@ -2,7 +2,7 @@
 //! No PKCS#8 fallback, no QUIC or administrative listener is selected here.
 #[cfg(windows)]
 mod windows {
-    use kvp_server::{listeners::{Identity, ListenerConfig}, PolicySource, Server};
+    use kvp_server::{listeners::{Identity, ListenerConfig}, PolicySource, Server, StatusConfig, ControlConfig};
     use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
     use serde::Deserialize;
     use std::{net::{IpAddr, SocketAddr}, path::{Path, PathBuf}};
@@ -27,7 +27,11 @@ mod windows {
         policy_state: PathBuf,
         policy_journal_key: PathBuf,
         listeners_file: PathBuf,
+        administration: Option<Administration>,
     }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Administration { port: u16, read_token_file: PathBuf, control_token_file: PathBuf, journal_file: PathBuf }
     #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
     enum Mode { #[serde(rename = "LAB_ONLY")] Lab, #[serde(rename = "ACTIVE_CANDIDATE")] Active }
     fn default_port() -> u16 { 443 }
@@ -50,6 +54,10 @@ mod windows {
                 &c.policy_document, &c.policy_signature, &c.policy_public_key, &c.policy_state,
                 &c.policy_journal_key, &c.listeners_file];
             if let Some(p) = &c.client_delta_crl_der { paths.push(p); }
+            if let Some(a) = &c.administration {
+                if a.port == 0 || a.port == c.port { return Err("management port must differ from data port".into()); }
+                paths.extend([&a.read_token_file, &a.control_token_file, &a.journal_file]);
+            }
             if paths.iter().any(|p| !p.is_absolute()) { return Err("absolute paths required".into()); }
             Ok(c)
         }
@@ -59,6 +67,21 @@ mod windows {
         if !std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0) {
             return Err("required policy material unavailable".into());
         }
+        Ok(())
+    }
+    fn shutdown_requested(input: &mut impl std::io::Read) -> bool {
+        let mut byte = [0];
+        input.read_exact(&mut byte).is_ok() && byte[0] == 1
+    }
+    // Server::run initializes its accept-worker set before yielding Pending.
+    // Never announce an unpolled/exited engine; this is not a VPN traffic proof.
+    async fn run_initialized(future: impl std::future::Future<Output = ()>, ready: impl FnOnce()) -> Result<(), Box<dyn std::error::Error>> {
+        use std::{future::poll_fn, task::Poll};
+        tokio::pin!(future);
+        let first = poll_fn(|cx| Poll::Ready(future.as_mut().poll(cx))).await;
+        if first.is_ready() { return Err("engine stopped during initialization".into()); }
+        ready();
+        future.await;
         Ok(())
     }
     // Hold an open read-only handle that denies write/delete sharing while the
@@ -90,11 +113,13 @@ mod windows {
     }
     pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().collect();
-        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--run") {
-            return Err("usage: kvp-server-tls-windows --check-config|--run CONFIG.json".into());
+        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--run" && args[1] != "--run-service") {
+            return Err("usage: kvp-server-tls-windows --check-config|--run|--run-service CONFIG.json".into());
         }
         let config = Config::parse(&std::fs::read(&args[2])?)?;
         if args[1] == "--check-config" { println!("configuration syntax valid; no policy, store or network checked"); return Ok(()); }
+        let service = args[1] == "--run-service";
+        if service && config.mode != Mode::Lab { return Err("SCM entry is LAB_ONLY".into()); }
         // Refuse absent policy before opening the revision store or the machine private key.
         for p in [&config.policy_document, &config.policy_signature, &config.policy_public_key, &config.policy_journal_key] { require_file(p)?; }
         let key=std::fs::read(&config.policy_public_key)?;
@@ -118,8 +143,54 @@ mod windows {
             certificate: identity, ca, crl: Some(base), delta_crl: delta, active, lab_active_alpn: !active,
         }, policy, Some(config.allowed_peers)).await.map_err(|e| e.to_string())?;
         server.set_policy_source(source);
-        eprintln!("{{\"event\":\"ready\",\"mode\":\"{}\"}}", if active {"TLS_CNG_ACTIVE_CANDIDATE"} else {"TLS_CNG_LAB_ONLY"});
-        server.run(async { let _ = tokio::signal::ctrl_c().await; }).await;
+        let mut management_stop = None;
+        let mut management_task = None;
+        let mut management_failure = None;
+        if let Some(admin) = config.administration {
+            let token = |path: &Path| -> Result<String, Box<dyn std::error::Error>> {
+                let bytes = std::fs::read(path)?;
+                if bytes.len() < 32 || bytes.len() > 256 || !bytes.iter().all(u8::is_ascii_alphanumeric) { return Err("management token invalid".into()); }
+                Ok(String::from_utf8(bytes)?)
+            };
+            let read = token(&admin.read_token_file)?; let write = token(&admin.control_token_file)?;
+            if read == write { return Err("management read and write tokens must differ".into()); }
+            server.enable_control(ControlConfig { organization_id: config.policy_organization.clone(), token: write, journal_path: admin.journal_file })?;
+            let endpoint = server.status_service(StatusConfig { organization_id: config.policy_organization.clone(), token: read, port: admin.port })?;
+            let listener = endpoint.bind().await?; // existing status service binds loopback only
+            let (send, receive) = tokio::sync::oneshot::channel(); management_stop = Some(send);
+            let (failed, failure) = tokio::sync::oneshot::channel(); management_failure = Some(failure);
+            management_task = Some(tokio::spawn(async move {
+                let result = endpoint.serve_with_shutdown(listener, async { let _ = receive.await; }).await;
+                let _ = failed.send(()); result
+            }));
+        }
+        let management_failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let failure_flag = management_failed.clone();
+        let management_watch = async move {
+            if let Some(receive) = management_failure { let _ = receive.await; }
+            else { std::future::pending::<()>().await; }
+            failure_flag.store(true, std::sync::atomic::Ordering::Release);
+        };
+        let ready = || eprintln!("{{\"event\":\"ready\",\"mode\":\"{}\"}}", if active {"TLS_CNG_ACTIVE_CANDIDATE"} else {"TLS_CNG_LAB_ONLY"});
+        if service {
+            use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+            let (send, receive) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || { let _ = send.send(shutdown_requested(&mut std::io::stdin().lock())); });
+            let clean = Arc::new(AtomicBool::new(false)); let signal = clean.clone();
+            run_initialized(server.run(async move { tokio::select! {
+                result = receive => { signal.store(result.unwrap_or(false), Ordering::Release); },
+                _ = management_watch => (),
+            }}), ready).await?;
+            if !clean.load(Ordering::Acquire) { return Err("SCM shutdown input closed or invalid".into()); }
+        } else {
+            run_initialized(server.run(async { tokio::select! {
+                _ = tokio::signal::ctrl_c() => (),
+                _ = management_watch => (),
+            }}), ready).await?;
+        }
+        if let Some(send) = management_stop { let _ = send.send(()); }
+        if let Some(task) = management_task { task.await.map_err(std::io::Error::other)??; }
+        if management_failed.load(std::sync::atomic::Ordering::Acquire) { return Err("management service stopped unexpectedly".into()); }
         Ok(())
     }
 
@@ -136,6 +207,25 @@ mod windows {
             "listeners_file":"C:\\policy\\listeners.json"
         }) }
         fn parse(v: &serde_json::Value) -> Result<Config, Box<dyn std::error::Error>> { Config::parse(&serde_json::to_vec(v).unwrap()) }
+        #[test] fn scm_shutdown_requires_explicit_byte_and_eof_fails_closed() {
+            assert!(shutdown_requested(&mut &[1u8][..]));
+            assert!(!shutdown_requested(&mut &[0u8][..]));
+            assert!(!shutdown_requested(&mut &[][..]));
+        }
+        #[tokio::test] async fn readiness_follows_first_poll_and_rejects_initial_exit() {
+            use std::{cell::Cell, future::poll_fn, task::Poll};
+            let polled = Cell::new(0);
+            let engine = poll_fn(|cx| {
+                polled.set(polled.get()+1);
+                if polled.get() == 1 { cx.waker().wake_by_ref(); Poll::Pending } else { Poll::Ready(()) }
+            });
+            let announced = Cell::new(false);
+            run_initialized(engine, || { assert_eq!(polled.get(),1); announced.set(true); }).await.unwrap();
+            assert!(announced.get());
+            let invalid = Cell::new(false);
+            assert!(run_initialized(std::future::ready(()), || invalid.set(true)).await.is_err());
+            assert!(!invalid.get());
+        }
         #[test] fn default_tls_port_and_store_pin_validation() {
             assert_eq!(parse(&config()).unwrap().address().port(), 443);
             let mut v=config(); v["server_certificate_sha256"]="CN=subject".into(); assert!(parse(&v).is_err());
@@ -146,6 +236,7 @@ mod windows {
             let mut v=config(); v["policy_document"]="relative".into(); assert!(parse(&v).is_err());
             let mut v=config(); v["allowed_peers"]=serde_json::json!([]); assert!(parse(&v).is_err());
             let mut v=config(); v["bind_ip"]="0.0.0.0".into(); assert!(parse(&v).is_err());
+            let mut v=config(); v["administration"]=serde_json::json!({"port":443,"read_token_file":"C:\\private\\r","control_token_file":"C:\\private\\w","journal_file":"C:\\private\\j"}); assert!(parse(&v).is_err());
             let mut v=config(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_err());
             let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); assert!(parse(&v).is_err());
             let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); v["bind_ip"]="10.1.2.3".into(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_ok());

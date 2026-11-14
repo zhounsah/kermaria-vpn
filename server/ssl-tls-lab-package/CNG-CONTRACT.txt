@@ -1,19 +1,53 @@
-Kermaria VPN Server 0.9.0 - LAB_ONLY - NO-GO
-The engine is standalone; no SCM host, installer or service registration is included.
-Usage: kvp-server-tls-windows.exe --check-config CONFIG.json | --run CONFIG.json
-The check validates syntax only. It does not check policy, certificates, store access or network.
-JSON properties (unknown properties rejected):
-  mode: explicit LAB_ONLY or ACTIVE_CANDIDATE; LAB_ONLY is the intended bundle mode
-  bind_ip: 198.18.0.0/15 for LAB_ONLY; port: optional integer (default 443)
-  allowed_peers: nonempty array restricted to 198.18.0.0/15 in LAB_ONLY
-  server_certificate_der: absolute path of public DER certificate
-  server_certificate_sha256: 64 hex SHA256 pin of the same public DER in LocalMachine/My
-  client_ca_der, client_base_crl_der: absolute public DER paths
-  client_delta_crl_der: optional absolute public DER path
-  policy_document, policy_signature, policy_public_key: absolute paths of provisioned signed policy and public key
-  policy_organization, policy_state, policy_journal_key: organization and absolute local monotonic state and secret-key paths
-  listeners_file: absolute new path in an appropriately protected local directory
-No server private-key file or private-key bytes are accepted. Key access uses the existing CNG provider and the caller's machine-key ACL. Non-exportability must be established on the target.
-Run requires real signed policy matching the selected mode (lab_only=true in LAB_ONLY), trusted public key, protected existing journal secret, CA, valid base CRL and matching policy client witness; provision those externally. Both policy modes check signatures and use a monotonic journal. Optional delta is checked by the TLS Windows factory. There is no signing or authority tool here.
-On first launch a TLS-only listener file is created. On restart an existing bounded, non-reparse file is accepted only if its schema and listener exactly match the configured endpoint; its revision is preserved. A held Windows file handle denies concurrent writes/deletes while running. The containing directory and configuration/policy material must be protected against untrusted changes; their ACLs are not provisioned or validated here. No automatic restart or SCM recovery is supplied.
-Only after successful policy and CRL checks does the process acquire the machine CNG key and bind TLS. QUIC and WSS listeners are not selected by this entry point. No target-machine/native, end-to-end, installation or recovery qualification is implied.
+Kermaria VPN Server 0.9.1 - LAB_ONLY / NOT PUBLISHED / NO-GO
+Includes a TLS SCM host, API/console, CRL service, and the real Rust TLS/CNG engine.
+The source service plan registers three distinct LAB services stopped/manual:
+KermariaVpnServerLabEngine, KermariaVpnServerLabManagement, KermariaVpnServerLabCrl.
+Registration is guarded to the explicitly authorized KVP controller VM. Nothing
+is installed or started by building/verifying this bundle.
+
+Engine console: kvp-server-tls-windows.exe --check-config CONFIG.json | --run CONFIG.json
+SCM host: Kermaria.ServerTls.Host.exe --service --config PROTECTED_HOST_CONFIG.json
+The host requires SCM LocalSystem, protected fixed local paths, engine SHA256 and
+pinned Authenticode signer SHA256 with online validation. host.json can reference
+an immutable release manifest for the engine digest, so binary rollback does not
+rewrite persistent identity/policy data. Config/log paths must be outside the
+release. Host readiness requires the real engine TLS_CNG_LAB_ONLY ready event;
+this is NOT evidence of a Connected VPN session. Stop uses explicit stdin byte 1
+and a bounded wait; a kill-on-close Job terminates an unresponsive child. CRL
+metadata/hash changes or expiry stop the process; Rust validates actual CRL
+signatures/chains and policy before opening TLS. SCM failure recovery requires
+native registration/qualification; none is implied by these source tests.
+
+Engine configuration: explicit LAB_ONLY, bind_ip and allowed_peers in 198.18/15,
+port optional(default443), server_certificate_der PUBLIC file, SHA256 pin in
+LocalMachine/My, client_ca_der, client_base_crl_der, optional delta, and external
+signed policy/document/signature/public-key/organization/state/journal-key paths.
+No private server-key file or private key bytes accepted. LAB mode grants no
+rights: a valid approved signed lab_only=true policy and monotonic journal are
+required; rev3 remains BLOCKED_EXTERNAL. No policy or key is supplied here.
+Optional administration uses a distinct LOOPBACK status/control port and distinct
+external read/control token files plus persistent control journal. Never put
+secrets on the command line. --run-service adds the controlled stdin stop path.
+
+Management SCM entry: Kermaria.ControlApi.exe --service-server-lab --config ABS
+uses a protected LAB_ONLY management.json outside releases; authority/update-store
+initialization is not performed. Explicit HTTPS/Machine endpoints require their
+normal CNG/certificate/ACL settings. Management ports cannot use dataplane443.
+CRL public service settings are separately provisioned; renewal is disabled by
+the LAB service registration helper. No CA or machine-key ACL is modified.
+
+Stage-LabServer.ps1 verifies external trusted ZIP/manifest hashes and pinned code
+signatures, stages only inventory-checked binaries using LabPayloadTransaction,
+and preserves separate DataRoot by default. Data includes identities, policy,
+certificates, profiles and monotonic journals: never roll them back with binaries.
+Transactions need exclusive trusted access/stable ACLs and stopped owned services.
+Directory replacement uses two renames, not an atomic exchange. Ambiguous crash
+states need manual inspection. Old rollback payloads may not support the new SCM
+contract; keep services stopped until compatibility has been checked.
+
+Framework-dependent .NET10/ASP.NET Core10 x64 required. Rust candidate dev build
+is not performance-qualified. Native Windows Server2025 SCM lifecycle, deployment,
+repair/uninstall/rollback, target CNG non-exportability, legitimate admission,
+revocation, traffic and HA remain separate qualification. ZIP/manifest containers
+are not Authenticode signed; contained project binaries/scripts are signed and
+hashes require an independently trusted distribution channel.

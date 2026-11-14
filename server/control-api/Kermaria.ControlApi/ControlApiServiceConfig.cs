@@ -50,7 +50,7 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
     internal static ControlApiServiceConfig Load(string directory, Action<string> checkDirectory, Action<string> checkFile)
         => LoadFile(Path.Combine(directory, "service.json"), "LAB_ONLY", checkDirectory, checkFile);
 
-    internal static ControlApiServiceConfig LoadFile(string path, string expectedMode, Action<string> checkDirectory, Action<string> checkFile)
+    internal static ControlApiServiceConfig LoadFile(string path, string expectedMode, Action<string> checkDirectory, Action<string> checkFile, bool serverEdition = false)
     {
         if (!Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(Path.GetFileName(path))) throw new InvalidDataException("Chemin de configuration invalide.");
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -66,13 +66,26 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
             throw new InvalidDataException("Configuration de service invalide.");
         if (expectedMode == "PREPRODUCTION_CANDIDATE" && (!config.EnableUpdateStore || config.Machine is null || config.Machine.Mode != expectedMode || config.UpdateRoot is null || !Path.IsPathFullyQualified(config.UpdateRoot)))
             throw new InvalidDataException("Configuration candidate incomplète.");
-        config.Settings(Path.Combine(directory, "audit", "api-audit.jsonl")).Validate();
+        (config.Settings(Path.Combine(directory, "audit", "api-audit.jsonl")) with { ServerEdition = serverEdition }).Validate();
         return config;
     }
 
     internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine, UpdateEnrollmentRootSha256, Mode, AllowedWindowsAdminGroupSid, AdminHttps, NetworkAccessRoot,EngineMode,NativeGateway);
 
     internal static ControlApiServiceConfig LoadCandidate(string path) => LoadFile(path, "PREPRODUCTION_CANDIDATE", UpdateStorageProtection.CheckDirectory, CheckSecretFile);
+    internal static ControlApiServiceConfig LoadServerLab(string path)
+    {
+        var config = LoadFile(path, "LAB_ONLY", UpdateStorageProtection.CheckDirectory, CheckSecretFile, serverEdition: true);
+        RequireServerLab(config);
+        return config;
+    }
+    internal static void RequireServerLab(ControlApiServiceConfig config)
+    {
+        // No authority/update-store bootstrap or journal initialization in this edition entry.
+        if (config.Mode != "LAB_ONLY" || config.EnableUpdateStore || config.Port == 443 || config.EnginePort == 443 || config.AdminHttps?.Port == 443 || config.Machine?.Port == 443 ||
+            (config.EngineMode is not null && config.EngineMode != "LAB_ONLY"))
+            throw new InvalidDataException("Server LAB requires separate management ports and an externally provisioned authority.");
+    }
     internal static void CheckCandidateAudit(string path, string auditPath) => CheckAuditAt(path, auditPath);
 
     internal static void PrepareCandidateAudit(string auditPath, Action<string> checkDirectory, Action<string> checkFile)

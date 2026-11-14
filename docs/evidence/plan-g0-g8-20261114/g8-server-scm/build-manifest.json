@@ -1,0 +1,441 @@
+{
+  "schema": "kermaria-server-cng-lab-bundle-v1",
+  "scope": "LAB_ONLY",
+  "intendedEngineMode": "LAB_ONLY",
+  "version": "0.9.1",
+  "sourceCommit": "eb5f5033dc18fb242f620cb5050fd1cc3e4344bf",
+  "sourceTrackedDirty": true,
+  "sourceWorktreeDirty": true,
+  "sourceDirtyStatus": [
+    " M crates/kvp-server/src/bin/kvp-server-tls-windows.rs",
+    " M server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs",
+    " M server/control-api/Kermaria.ControlApi/AdminHttpsSettings.cs",
+    " M server/control-api/Kermaria.ControlApi/ControlApiServiceConfig.cs",
+    " M server/control-api/Kermaria.ControlApi/Program.cs",
+    " M server/ssl-tls-lab-package/Build-Cng-Bundle.ps1",
+    " M server/ssl-tls-lab-package/Build-Cng-Components.ps1",
+    " M server/ssl-tls-lab-package/CNG-CONTRACT.txt",
+    " M server/ssl-tls-lab-package/Test-Bundle.ps1",
+    " M server/ssl-tls-lab-package/Verify-Bundle.ps1",
+    "?? docs/evidence/plan-g0-g8-20261114/g8-server-scm/",
+    "?? server/control-api/Kermaria.ControlApi.IntegrationTests/ServerEditionContractTests.cs",
+    "?? server/ssl-tls-lab-package/LabServices.ps1",
+    "?? server/ssl-tls-lab-package/Stage-LabServer.ps1",
+    "?? server/ssl-tls-lab-package/Test-ServerStaging.ps1",
+    "?? server/ssl-tls-service-host/"
+  ],
+  "engineSourceSha256": "0EB2D12C79C2A1E59127E6F1017D4580BCB3817507B7A01A46AFD0A9AB3425EB",
+  "target": "Windows Server 2025 x64",
+  "optimized": false,
+  "engineBuild": "cargo dev profile",
+  "dotnetBuild": "Release framework-dependent net10.0 win-x64",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "archiveAuthenticode": false,
+  "scmHostIncluded": true,
+  "nativeLifecycleQualified": false,
+  "dataRootPreservedByDefault": true,
+  "notes": [
+    "NO-GO; SCM source implemented, native registration/start not qualified",
+    "TLS 1.3 TCP; LocalMachine/My CNG SHA256 pin; no PKCS8 fallback",
+    "policy and monotonic journal required; configuration supplied externally",
+    "requires .NET 10 and ASP.NET Core runtime; services registered stopped by default"
+  ],
+  "files": [
+    {
+      "path": "api/appsettings.json",
+      "bytes": 151,
+      "sha256": "200332B434757A0054A3D356C91CDE01F2C48712BE8AA2BCB0F3E973619F06E3",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.deps.json",
+      "bytes": 5378,
+      "sha256": "A1181489A31A8149C0F00DC111C802C6B81E2DD1404E68B0E5CEDDC0FE38EF5D",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "bytes": 875272,
+      "sha256": "E5DE72E3273D5ACA9BD788C492D5CE59C103572BE89869AEB31DB1AA4301B3FC",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "bytes": 165128,
+      "sha256": "5A49EA606042BB535ED1A554AC12579E24DD4B6AF03B918A11F54B17A710BA8B",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ControlApi.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586A8262BC96A1C80F82F4D9384C03BFD465D221CBF01FB3563170F9E65",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "C1686417E8D5C31BBA969F12B6F3D2B35E6609ADB5CA42F212261A3A02771AAC",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.Crl.dll",
+      "bytes": 31496,
+      "sha256": "70755F24CC79E65F6F17FCE092D84660603189F4B3D21E08E2370BDC489F3385",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ManagedAdapters.dll",
+      "bytes": 177928,
+      "sha256": "1F9F957A001819374BCC682FBE51110FD407A0AE810DC113C2A0FE76CCE3460F",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.NetworkAccess.dll",
+      "bytes": 91912,
+      "sha256": "8509B32636BDF0C98D42EA9E7C8F4EF2A14625FF9EA97B53E5616857D5FF138E",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Microsoft.AspNetCore.Authentication.Negotiate.dll",
+      "bytes": 58664,
+      "sha256": "919DD089B9AAB182D73426EEBA7154D257CE96C38EBE7F6834D07017C9B9EBF0",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563E740F4D2A64ED7A4833DD79EE6E38C598EA01ACFBCAE13B7A925574D2FFE8",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.DirectoryServices.dll",
+      "bytes": 425808,
+      "sha256": "525E18C7E3FA64DBE5A57C5C5B942CD9848C4E0AE185AE6A8CF689D86740B0E4",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.DirectoryServices.Protocols.dll",
+      "bytes": 182056,
+      "sha256": "1EC1748A6F2A758F878FB8233041B2F631F6DAE91A68025BF62DDE8DDD651E16",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39EAC7AE10E2FB8914C27B741D1794FA557AE46FF60EFDB78D418AA43203BF77",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/assets/index-DEMivuAI.css",
+      "bytes": 11903,
+      "sha256": "FA0675982D480404FE9DF5C97BC6858206EA882ACD23ACE674288D3184ACD1F3",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/assets/index-DnxB_twW.js",
+      "bytes": 430779,
+      "sha256": "0FA3822816D653CF266757AADF78555B935E1A732126D0B10CF16A74BB8B2031",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/index.html",
+      "bytes": 890,
+      "sha256": "69CD502C09C74B855CBDB3177CF3A5CAA2E6ED78C25E126390F5A9B7E4C74397",
+      "codeSigned": false
+    },
+    {
+      "path": "CNG-CONTRACT.txt",
+      "bytes": 3790,
+      "sha256": "FD9F0754C59E72F8F373889C7A4C7323923A9F097852DD3CE7E20AFEC21E6174",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.deps.json",
+      "bytes": 2402,
+      "sha256": "743A400DDE47686D3284136DCA9094542443FFA68F4405ACA5B54A168F5B3E7C",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "bytes": 22280,
+      "sha256": "5A02405C02F84922821D7948013E7721C61AB9620C90B7307E3F234D30A48E0F",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "bytes": 164616,
+      "sha256": "2DE26F5C63C2A5FFAFA463EBE7ED03D9875C8DCABBCA45768EA16090E030A6A4",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/CrlService.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586A8262BC96A1C80F82F4D9384C03BFD465D221CBF01FB3563170F9E65",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "C1686417E8D5C31BBA969F12B6F3D2B35E6609ADB5CA42F212261A3A02771AAC",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "bytes": 31496,
+      "sha256": "E51BB94A75986A20402B86AF4D7CF057EEA78501DF60138C98ECD343C1D2BB95",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563E740F4D2A64ED7A4833DD79EE6E38C598EA01ACFBCAE13B7A925574D2FFE8",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39EAC7AE10E2FB8914C27B741D1794FA557AE46FF60EFDB78D418AA43203BF77",
+      "codeSigned": false
+    },
+    {
+      "path": "engine/kvp-server-tls-windows.exe",
+      "bytes": 157306016,
+      "sha256": "9735C870B62633CB13396919321982E29A6972DDF1EF84CE2E0B9466B22C0F35",
+      "codeSigned": true
+    },
+    {
+      "path": "host/Kermaria.ServerTls.Host.deps.json",
+      "bytes": 28474,
+      "sha256": "65953F3E64202B419C291F36D53471FFF68A991F652F949F2F2EC1A06E0357DE",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Kermaria.ServerTls.Host.dll",
+      "bytes": 49416,
+      "sha256": "5B77C0DAF4F62B804E1787B2C38352F8B48EEE646B12F2BB33EA510AD5B5D707",
+      "codeSigned": true
+    },
+    {
+      "path": "host/Kermaria.ServerTls.Host.exe",
+      "bytes": 165128,
+      "sha256": "ECD0795C608BFC8D041D256FA35DA9BA0AF0D19849FF5363351E3A3A79FD2AAB",
+      "codeSigned": true
+    },
+    {
+      "path": "host/Kermaria.ServerTls.Host.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3E965CD7CFD553C2FF4E842D8D8019AAAE2DA0A21D92FF85A87573DD8D1B95C6",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "bytes": 28496,
+      "sha256": "7F6C40319B264B18060C1216FA02E3665AC486810A3C8D3133A23C9164CD7544",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.Binder.dll",
+      "bytes": 43344,
+      "sha256": "AF2C49E574EDA5AC57F822691115BE6EFC3E41AC138938D7D192A24F72A84B5D",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.CommandLine.dll",
+      "bytes": 25384,
+      "sha256": "E872FF645F0804C8A162C42E03FEA23388A89CEA6684138F050CC7A62A4F2CB9",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.dll",
+      "bytes": 44880,
+      "sha256": "A725409E8645836161661DC584BA2E825F38F8C0FCED35B0A8CB2F362050CB3B",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.EnvironmentVariables.dll",
+      "bytes": 21800,
+      "sha256": "7A0B77736D19A2E5398E951C2222B6028C5FF50376832608BF8F0A66F6DD96A7",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.FileExtensions.dll",
+      "bytes": 28456,
+      "sha256": "011B49BB5892810DF1FDE3FF227CEA45DF8C9ABE7443C433AFD0B30DDB901F3F",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.Json.dll",
+      "bytes": 27944,
+      "sha256": "D642F189228B56D45A01808C061D42CE66EE03B12AA60115188D277CEF5F2CC0",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Configuration.UserSecrets.dll",
+      "bytes": 26448,
+      "sha256": "77151F4DBEAF50EFE3613E51DACB939AA9FAC549556705ACC2A64018D26B7997",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "bytes": 65832,
+      "sha256": "6674A200AE49EE36AF214CFAEF4A511674D0A17828482E0F3EB5F1C21C241C75",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.DependencyInjection.dll",
+      "bytes": 95528,
+      "sha256": "913F764318B64E6167E2BE5554496DB490ADF0D0E2D0BCAB7E8BF69BFA8562C6",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "bytes": 31016,
+      "sha256": "13C0468501CA0EFDB2ADE8685FE4E77379FAEBD6778D82F6FB761B4B84052EEB",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Diagnostics.dll",
+      "bytes": 36136,
+      "sha256": "518AE085CBF9ED498A83E942EF859FA05E2121222761FE4C422F612C7CA24FAC",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "bytes": 23336,
+      "sha256": "817D6C1513EC67F84980AA4FA520830E1B088906FC904E1D1B5D18E8B809EE63",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.FileProviders.Physical.dll",
+      "bytes": 45352,
+      "sha256": "29F95EF485B1C54613300821EA6AC2ACE033795BA7F48A0F22905C56B1117714",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.FileSystemGlobbing.dll",
+      "bytes": 47952,
+      "sha256": "FBAEEF3E8988C18BED5FEE14179FA983233F8504F73E27156BE4EA7146B96A75",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "bytes": 54056,
+      "sha256": "8808515CFD675A49D1ED1FC29C00CDB935445BB973A5F9F5DCBB2C29797099E6",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Hosting.dll",
+      "bytes": 71976,
+      "sha256": "823C35D93B69DD36CAA58F6A1B295BDCD5C940C7B5C6CA56566DC2033B3E51F0",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563E740F4D2A64ED7A4833DD79EE6E38C598EA01ACFBCAE13B7A925574D2FFE8",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.Abstractions.dll",
+      "bytes": 66896,
+      "sha256": "1E28C2090E866EF94BF05C57A7EC934604AB1B69DC080E9AF52D18284D6368ED",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.Configuration.dll",
+      "bytes": 28496,
+      "sha256": "A9C88A84D0D988D1A07A2F9FB121D4DAE23074DBDA0C35DE662B9D9905E56D9D",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.Console.dll",
+      "bytes": 76072,
+      "sha256": "87CFB75E9D0561980043E29CD3400336F73EDA4806244F0A8FA74D6A8118F474",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.Debug.dll",
+      "bytes": 19752,
+      "sha256": "B2F95D2F0414E467B353D0E0AEBD43763B88564FDDED74EA84328FFA20E0FA20",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.dll",
+      "bytes": 51536,
+      "sha256": "845B9B3D9162628A3C9C6E3A62797AD6BC44D015E1482A614662A89E2B15236D",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.EventLog.dll",
+      "bytes": 24872,
+      "sha256": "613D2B02FEAC51FB45D877CD925448194C04C646DC290C5C6F7AF929A81D89EE",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Logging.EventSource.dll",
+      "bytes": 34600,
+      "sha256": "2B971EE034A405AF2DA115AB5C1E5D4395C2C91BDD49DC88C8D28C1523A3AE0A",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "bytes": 21840,
+      "sha256": "EC9DDFAA5E87B05F938F09B27A9A93A70A0BFCF0053A68300C526A7950FD8F97",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Options.dll",
+      "bytes": 65360,
+      "sha256": "24C2020F9A864E8FBAC14CA31C7728A5A04602FA68F9C96B8846F54A767C6D04",
+      "codeSigned": false
+    },
+    {
+      "path": "host/Microsoft.Extensions.Primitives.dll",
+      "bytes": 44840,
+      "sha256": "24E9693A50422334E826E9E0B2A693ED6006E3D63DE5B3A9B60DAE753130E105",
+      "codeSigned": false
+    },
+    {
+      "path": "host/System.Diagnostics.EventLog.dll",
+      "bytes": 176464,
+      "sha256": "5E6301CC6C2C3E287C29F1C585F36047F0E42047D163DE602A07014028A0CEA5",
+      "codeSigned": false
+    },
+    {
+      "path": "host/System.Diagnostics.EventLog.Messages.dll",
+      "bytes": 800552,
+      "sha256": "403A772D71ED4A5F537BAC3E02746F5ACC4A13D73BD895FC564AF4866CB0E7B6",
+      "codeSigned": false
+    },
+    {
+      "path": "host/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39EAC7AE10E2FB8914C27B741D1794FA557AE46FF60EFDB78D418AA43203BF77",
+      "codeSigned": false
+    },
+    {
+      "path": "packaging/LabPayloadTransaction.ps1",
+      "bytes": 14851,
+      "sha256": "9DF953D5DC1BEC3FB2972D7D566F8B569376A01B458688B5A44F3474FD829B25",
+      "codeSigned": true
+    },
+    {
+      "path": "packaging/LabServices.ps1",
+      "bytes": 7331,
+      "sha256": "C28D2682DE75F70E4D6A92E83DDD0EC1FA9613D4CBC71FF6A1F36959D4B50DA6",
+      "codeSigned": true
+    },
+    {
+      "path": "packaging/Stage-LabServer.ps1",
+      "bytes": 5831,
+      "sha256": "3725BAB381789EE918F70985BAC0E8916B9A0CDE1A6046FE235CC8856EA34B04",
+      "codeSigned": true
+    },
+    {
+      "path": "packaging/Verify-Bundle.ps1",
+      "bytes": 6753,
+      "sha256": "894B56B7432D51B958F652F5ADE11659FE670AA1671BF0FFDBD12BEBE80186AD",
+      "codeSigned": true
+    }
+  ]
+}

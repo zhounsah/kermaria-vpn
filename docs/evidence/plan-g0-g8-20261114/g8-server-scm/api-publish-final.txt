@@ -1,0 +1,10 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 103 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 103 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 103 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\control-api\Kermaria.ControlApi\Kermaria.ControlApi.csproj (en 213 ms).
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-release-20261114\api-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-release-20261114\api-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-release-20261114\api-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-release-20261114\api-artifacts\bin\Kermaria.ControlApi\release_win-x64\Kermaria.ControlApi.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-release-20261114\publish-api\
