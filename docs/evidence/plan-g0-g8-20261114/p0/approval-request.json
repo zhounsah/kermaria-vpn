@@ -1,0 +1,108 @@
+{
+  "schema": "kermaria-policy-approval-request-v1",
+  "created_at": "2026-11-14T10:23:17.566746+00:00",
+  "status": "UNAPPROVED_PUBLIC_REQUEST_ONLY",
+  "is_authorization": false,
+  "submitted": false,
+  "authority": {
+    "historical_entrypoint": "kvp-port-change-approve-lab",
+    "reference": "docs/DEMONSTRATION_RC1_RUST_SPEED8.md",
+    "authorized_operator_or_service_identified": false,
+    "rev3_refusal_still_applies": true,
+    "signer_invoked": false,
+    "private_key_or_private_journal_opened": false,
+    "public_key_sha256": "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149"
+  },
+  "base": {
+    "revision": 2,
+    "policy_sha256": "79ff4e4b0895afc9f334487b47062898340b6f2a9d5220ad77c542c64a3e5444",
+    "signature_verified": true,
+    "expired_at_collection": true,
+    "not_a_current_permission": true
+  },
+  "requested_revision": 3,
+  "requested_transport": "TLS1.3_TCP443_mTLS_kermaria/3",
+  "binding_changes_for_review": [
+    {
+      "role": "controller",
+      "organization": "org-lab",
+      "hub": "speed8-l3",
+      "port": 800,
+      "vlan": 88,
+      "mac": "028800000001",
+      "previous_certificate_sha256": "0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b",
+      "requested_certificate_sha256": "2b8870b077da114ad0ce7b6832b674085db35cca451df61f400acab01dbfaf66",
+      "public_certificate": "docs/evidence/certs90-g0-g8-20261114/certificates/controller.cer",
+      "certificate_not_after": "2027-02-12T08:26:19+00:00"
+    },
+    {
+      "role": "client",
+      "organization": "org-lab",
+      "hub": "speed8-l3",
+      "port": 801,
+      "vlan": 88,
+      "mac": "028800000002",
+      "previous_certificate_sha256": "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0",
+      "requested_certificate_sha256": "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed",
+      "public_certificate": "docs/evidence/certs90-g0-g8-20261114/certificates/client.cer",
+      "certificate_not_after": "2027-02-12T08:26:06+00:00"
+    }
+  ],
+  "revoked_subjects_to_preserve": [
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  ],
+  "acl_to_preserve": [
+    {
+      "organization_id": "org-lab",
+      "hub_id": "speed8-l3",
+      "from_port": 800,
+      "to_port": 801
+    },
+    {
+      "organization_id": "org-lab",
+      "hub_id": "speed8-l3",
+      "from_port": 801,
+      "to_port": 800
+    }
+  ],
+  "max_sessions_to_preserve": 4,
+  "queue_capacity_to_preserve": 128,
+  "router_to_preserve": null,
+  "local_authorization": {
+    "profile_id": "speed8-l3",
+    "typed_profile_sha256": "83A6FE66BF61C13BAB81DDB6668608EB9D7200E9EBD10E5C2632413230766979",
+    "raw_profile_file_sha256": "11492fa1a861181a64d1d86ba8c50e90095f6a818c0adf245b13d9d0778ab6b0",
+    "guest_smbios_uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+    "must_be_approved_and_renewed_separately": true,
+    "issued": false
+  },
+  "local_authorization_prerequisites": {
+    "collectedAtUtc": "2026-11-14T10:22:23.2223908+00:00",
+    "currentControllerPublicLeafTrusted": false,
+    "localAuthorizationClaims": {
+      "Mode": "LAB_ONLY",
+      "ProfileHash": "E568D132C5B1F538AB215FF3814325148AC6A02BC98AD0EFD346730FCD00CEDC",
+      "Organization": "org-lab",
+      "Hub": "speed8-l3",
+      "GuestSmbiosUuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+      "NotBefore": "2026-11-13T05:49:58.1412407+00:00",
+      "ExpiresAt": "2026-11-13T06:49:58.1412407+00:00",
+      "ControllerSha256": "0C8BACC480A5A45C9DBCF52F6335456BEB4947038C45BA7EC9900BCEDA99D37B"
+    },
+    "authorizationFileSha256": "C0F0F3BF5D9F350E7FA5D4E4922FE135C073609DC298C2A79A08C22C0361D3A9",
+    "trustStoreChanged": false,
+    "authorizationChanged": false
+  },
+  "approval_prerequisites": [
+    "Identify the legitimate authorized operator/service; execution refusal must be explicitly resolved in its own approval process.",
+    "Authority verifies its existing signer journal, revision floor and external anti-rollback checkpoint without resets or copied journals.",
+    "Approve both replacement TLS identities and preserve every prior revocation, hub, port, MAC, VLAN and ACL.",
+    "Choose a fresh bounded policy lifetime within both certificates; do not reuse times from this request or the expired base.",
+    "Issue exact policy bytes and detached signature using the existing Ed25519 authority; no key replacement or TLS key substitution.",
+    "Renew the separate LAB profile authorization against the typed profile hash and current controller identity.",
+    "Provision the approved current controller public leaf in the client's protected TrustedPeople bootstrap store after chain/pin verification; this public trust prerequisite alone never grants VPN rights.",
+    "Before native admission, verify signatures, issuer pins, scope, monotone revision and current validity, then publish through the authorized path."
+  ],
+  "admission_g1_g2": "BLOCKED_EXTERNAL",
+  "vpn_permission_created": false
+}

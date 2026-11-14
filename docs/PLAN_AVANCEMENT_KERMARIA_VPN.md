@@ -1,7 +1,7 @@
 # PLAN D'AVANCEMENT KERMARIA VPN
 
-**Référence unique — 14 novembre 2026, 10 h 55 (Europe/Paris).**
-**Branche :** `feat/ssl-tls-primary-20261114` — commit vérifié `83d02e91`, worktree propre avant consolidation.
+**Référence unique — 14 novembre 2026, 11 h 23 (Europe/Paris).**
+**Branche :** `feat/ssl-tls-primary-20261114` — base de pilotage `399bc16e`, livraison native de référence `83d02e91` ; lots ultérieurs consignés ci-dessous.
 **Verdict : PARTIAL / NO-GO VPN natif Windows.** Le TLS 443 et le canal WSS de gestion fonctionnent, mais aucun tunnel de données Windows admis avec trafic bidirectionnel n'a été qualifié.
 
 Ce document réunit plan et avancement G0–G8. Il remplace comme document de pilotage actif `PLAN_EXECUTION_SSL_TLS_20261114.md` et `PLAN_PHASES_11_12_20261113.md`. Le rapport `RESULTATS_G0_G8_SSL_TLS_20261114.md` reste la **source des preuves détaillées**. Les anciens fichiers ne doivent pas être utilisés comme états actuels sans relecture.
@@ -26,7 +26,7 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 | Gate | État vérifié | Pour le clôturer réellement |
 | --- | --- | --- |
 | **G0 — Certificats/mTLS** | **PASS gestion native** : X.509 90 jours, clés SYSTEM, CRL, WSS 5089, révision 10 | Conserver tests négatifs et surveillance, sans requalifier les autres étapes par déduction |
-| **G1 — Tunnel TLS 443** | **PARTIAL / PASS_TLS_NATIVE** : TLS 1.3 + mTLS + ALPN entre VM, mais diagnostic refusant l'admission | Lancer le vrai serveur de données TLS 443, politique courante admise, trafic authentifié vers le fabric, révocation fail-closed |
+| **G1 — Tunnel TLS 443** | **BLOCKED_EXTERNAL pour l'admission** ; PASS_TLS_NATIVE de couche transport conservé, diagnostic sans grant retiré | Lancer le vrai serveur de données TLS 443, politique courante admise, trafic authentifié vers le fabric, révocation fail-closed |
 | **G2 — Windows L3 / Wintun** | **BLOCKED_EXTERNAL** : agent/profil présents, état Idle, pas d'IP VPN | Politique Rust approuvée et signée, profil local valide ; IP, routes et DNS split, ICMP/TCP/UDP bidirectionnels, retrait OS exact |
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
 | **G4 — Always On** | **PARTIAL** : reconnexion WSS et tests de nettoyage sur doubles | Boot avant session, rupture/reprise du VPN TLS, nouvelle authentification, refus certificat révoqué, état OS Connected réel, rollback |
@@ -40,6 +40,10 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 ## Dépendances et ordre de réalisation — tous les points restent au programme
 
 **P0 — Réparer l'admission (bloque G1/G2/G3/G4/G7).** Documenter le refus déjà observé du **signataire Rust rev3** et solliciter exclusivement sa filière d'approbation légitime. Obtenir une nouvelle politique de données signée, monotone, attachée à l'identité cliente renouvelée, au hub `speed8-l3`, aux ACL et à l'historique de révocation ; renouveler aussi l'autorisation locale du profil. **Ne pas contourner un refus par un autre compte/hôte, une clé de test ou une politique synthétique.** Si cela reste refusé, marquer `BLOCKED_EXTERNAL` et continuer les tâches indépendantes.
+
+**Lot P0-REQ validé à 11 h 23.** L'utilisateur confirme le point historique `kvp-port-change-approve-lab` (`DEMONSTRATION_RC1_RUST_SPEED8.md`) mais aucun opérateur/service actuellement autorisé ; pas de nouvelle sollicitation tant que cet état ne change pas. La [proposition publique non soumise et non signée](evidence/plan-g0-g8-20261114/p0/approval-request.json) lie la base rev2 vérifiée, la demande de révision suivante, les deux certificats 90 jours, les liaisons 800/801, les MAC/VLAN et ACL existants, toutes les révocations antérieures et le hash typé du profil installé `83A6FE66BF61C13BAB81DDB6668608EB9D7200E9EBD10E5C2632413230766979`. Ce document n'est ni une politique admissible ni une autorisation. Aucune clé ou journal privé ouverts, aucun signataire lancé. Contrôle reproductible : `python lab/ssl-tls/prepare_data_approval_request.py --check`.
+
+L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille publique du contrôleur 90 jours n'est pas présente dans `TrustedPeople` du client, magasin exigé par ce bootstrap distinct. Ces [prérequis mesurés](evidence/plan-g0-g8-20261114/p0/local-authorization-prerequisites.json) sont consignés pour la filière autorisée ; aucune confiance locale ni autorisation n'a été modifiée. G1/G2 restent BLOCKED_EXTERNAL pour l'admission. P2 se poursuit indépendamment.
 
 **P1 — Tunnel Windows authentifié (G1 → G2 → G3).** Prévol des deux VM et checkpoints existants, démarrer le **serveur VPN réel TLS/TCP 443** dans le LAB, puis authentifier le client avec la politique approuvée. Vérifier interface Wintun, IP VPN, routes/DNS, ICMP, TCP et UDP bidirectionnels, ACL, compteurs moteur, signatures et état effectif Web/API. Déconnexion et retrait exact des changements. Aucun serveur de diagnostic « refuse tout » ne vaut réussite de G1.
 
@@ -60,6 +64,7 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 | Référence | Résultat | Priorité suivante |
 | --- | --- | --- |
 | **14/11 10 h 55 CET — `83d02e91`** | PKI/mTLS G0 PASS_MANAGEMENT; TLS 443 test natif partiel; G2 bloqué politique; G3–G8 non terminés | **P0 : autorisation légitime rev3; P1 : G1/G2 trafic Windows; parallèlement P2 : G6 et sécurité Always On** |
+| **14/11 11 h 23 CET — P0-REQ, ce lot** | Demande publique et prérequis réels validés ; approbation légitime indisponible confirmée par l'utilisateur ; aucun appel au signataire | **G1/G2 admission BLOCKED_EXTERNAL ; P2 CONNECT par profil et validation CRL TLS** |
 | Prochain commit | **À remplir uniquement après exécution réelle** : commit, date, essais, preuves, verdicts G0–G8 | Mettre à jour ici avant d'annoncer une étape finie |
 
 **Références de preuve :** `docs/RESULTATS_G0_G8_SSL_TLS_20261114.md` et `docs/evidence/certs90-g0-g8-20261114/`. Contexte : `docs/REORIENTATION_SSL_TLS_20261114.md`. Consignes de sécurité prioritaires : `AGENTS.md`. Les anciens plans sont archivés comme sources de contexte.

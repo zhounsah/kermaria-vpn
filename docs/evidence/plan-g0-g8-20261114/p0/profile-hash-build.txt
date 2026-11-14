@@ -1,0 +1,2 @@
+MSBUILD : error MSB1009: Le fichier projet n'existe pas.
+Commutateur : lab/speed8-client-authorization-tests/Speed8Authorization.Tests.csproj
