@@ -1,0 +1,161 @@
+{
+  "schema": "kermaria-plan-validation-v1",
+  "capturedAtUtc": "2026-11-14T11:36:11.6732622Z",
+  "baseCommit": "d17abec578f4e8cd969251ff0a71a5fc364f8d49",
+  "pendingPackagingSources": [
+    {
+      "path": "windows/msi/active-l3/payload.py",
+      "sha256": "1E97BCCB4E42CADDE4BB35AE22A4E09388E793433AAF7A6DBE7896109692277B"
+    },
+    {
+      "path": "windows/msi/active-l3/test_payload.py",
+      "sha256": "B5557C00C8B9D3638B6875EA97ECC8B541BCCFFDAF831A87B239F04D46295418"
+    }
+  ],
+  "rust": {
+    "workspaceFailed": 0,
+    "workspaceIgnored": 7,
+    "threeIgnoredTestsExecutedExplicitlyAndPassed": [
+      "cryptoapi_memory_store_fixture_observations",
+      "tls_windows_checks_fresh_delta_before_admission",
+      "factory_passes_delta_to_windows_tls_and_preserves_configuration"
+    ],
+    "workspacePassed": 213,
+    "buildPassed": true,
+    "notExecuted": [
+      "fixture_positive_and_invalid_signature_or_crl_are_readonly",
+      "active_crl_fixture_signature_and_revocation",
+      "benchmark_loopback_stop_and_wait",
+      "benchmark_burst"
+    ]
+  },
+  "web": {
+    "passed": 69,
+    "failed": 0,
+    "buildPassed": true
+  },
+  "apiIntegration": {
+    "exitCode": 0,
+    "scope": "local HTTP and fixture tests"
+  },
+  "windows": {
+    "exitCode": 0,
+    "wpfWarnings": 0,
+    "wpfErrors": 0,
+    "scope": "local sockets, fixture contracts, doubles; no VPN adapter admission",
+    "suites": [
+      "wss",
+      "connect",
+      "alwayson",
+      "protocol-selection",
+      "managed-local",
+      "managed-shutdown",
+      "multiprotocol"
+    ]
+  },
+  "ha": {
+    "multiprocessPassed": 13,
+    "scope": "local Windows prototype, not distributed VPN failover",
+    "scenariosPassed": 7
+  },
+  "nativeVpnE2E": false,
+  "newRuntimeDeployed": false,
+  "newMsiProduced": false,
+  "rustSignerInvoked": false,
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "cleanup": {
+    "status": "REJECTED_BEFORE_EXECUTION",
+    "reason": "automatic approval review: blocked by policy",
+    "otherPreviouslyRefusedTargetsRetained": true,
+    "retried": false,
+    "target": ".codex/tmp",
+    "bytesRemovedByRejectedCommand": 0
+  },
+  "evidence": [
+    {
+      "path": "api-integration.txt",
+      "bytes": 257378,
+      "sha256": "C1E23508FE289B8786EF99D036C0D234223AF69FC6E9348ABFC3351846E93146"
+    },
+    {
+      "path": "baseline-evidence-check.txt",
+      "bytes": 987,
+      "sha256": "31548BE3C7884D4C7C4F9EF68DACF39E8E401C0CF97CB020F028511B552FD417"
+    },
+    {
+      "path": "p0-request-check.txt",
+      "bytes": 100,
+      "sha256": "2C0B313DDE29F38152C76DD7BFC35B4FA3CDA6C47E585CC45D57942E75130774"
+    },
+    {
+      "path": "rust-factory-explicit.txt",
+      "bytes": 606,
+      "sha256": "19FEF30DD9DCE83FE3A9B6DCBB304FD95CC6FC5879D4E8C7960B62B0E6ED4C6D"
+    },
+    {
+      "path": "rust-windows-crl-explicit.txt",
+      "bytes": 4034,
+      "sha256": "B97A12419D7EB21DDE3158871CBFFD14F75F8669EA5D2DCBB8AE5C6057A7FE85"
+    },
+    {
+      "path": "rust-workspace-build.txt",
+      "bytes": 373,
+      "sha256": "C458624AA1B02ADE8E7CFE1504B80A8CF4984E34A2B1D8075380D32C999DD045"
+    },
+    {
+      "path": "rust-workspace-tests.txt",
+      "bytes": 29450,
+      "sha256": "17AA0AAB994DFDFD63A9AFA0B5CE5F45786D1027671438770FA224D0EE710AD3"
+    },
+    {
+      "path": "web-build.txt",
+      "bytes": 433,
+      "sha256": "F98958E5AD8726B580DE5EF8813D538A2E3F9C37ACF54270D32B534933EBC87B"
+    },
+    {
+      "path": "web-tests.txt",
+      "bytes": 11821,
+      "sha256": "4FB2A1A970450A791E47230CEBD5BAB4A39685D251D6ABD5A49829FAF75DA9B4"
+    },
+    {
+      "path": "windows-alwayson.txt",
+      "bytes": 653,
+      "sha256": "D77AA65C8B9CA3181971AA72E9AFB8D939483DC24FFBC2C2937757AD593723DF"
+    },
+    {
+      "path": "windows-connect.txt",
+      "bytes": 91,
+      "sha256": "082BC7CF8EA4948AC7251631AA124729E1FE146CA4D3CBF45A265C79C29562CA"
+    },
+    {
+      "path": "windows-managed-local.txt",
+      "bytes": 236,
+      "sha256": "1BE5D1F08A9E425F4900278D3DC85F28F31F9C8CF0C4561768E657F2621D7D87"
+    },
+    {
+      "path": "windows-managed-shutdown.txt",
+      "bytes": 134,
+      "sha256": "AF49C5FCE4E7955D94FF80C759BF3B161056A86BBA26DAF9C7A35A851DE0906C"
+    },
+    {
+      "path": "windows-multiprotocol.txt",
+      "bytes": 187,
+      "sha256": "3E78F4188200BF5C5450B607F3E26F9030F14C0ACB87F71FDD91A54AD8B122D4"
+    },
+    {
+      "path": "windows-protocol-selection.txt",
+      "bytes": 320,
+      "sha256": "6887C894EED552D0AD0E2BE2DD7C6FE3733182AD5C8E65EEF1748E051D6AFD09"
+    },
+    {
+      "path": "windows-wpf-build.txt",
+      "bytes": 1044,
+      "sha256": "C063AD02822CDEFC0A0A6C91A19C2376BD75A94BFAB48D2C9ADA1A5902B1E6EA"
+    },
+    {
+      "path": "windows-wss.txt",
+      "bytes": 406,
+      "sha256": "567988992B76A0A30565328A44C2FD313B7FF4DE60E3A9672576300C5309A7C1"
+    }
+  ]
+}

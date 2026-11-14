@@ -1,0 +1,13 @@
+test_case_collision_including_excluded_service_exe (__main__.PayloadPreflightTests.test_case_collision_including_excluded_service_exe) ... skipped 'filesystem does not support case-distinct entries'
+test_junction_refused (__main__.PayloadPreflightTests.test_junction_refused) ... ok
+test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) ... ok
+test_standard_payload_and_determinism (__main__.PayloadPreflightTests.test_standard_payload_and_determinism) ... ok
+test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) ... 
+  test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) (directory=False) ... skipped "symlink creation unavailable: [WinError 1314] Le client ne dispose pas d�un privil�ge n�cessaire: 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-z1hnyx4k\\\\target_file' -> 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-z1hnyx4k\\\\publish\\\\linked'"
+  test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) (directory=True) ... skipped "symlink creation unavailable: [WinError 1314] Le client ne dispose pas d�un privil�ge n�cessaire: 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-z1hnyx4k\\\\target_dir' -> 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-z1hnyx4k\\\\publish\\\\linked'"
+test_unicode_casefold_collision (__main__.PayloadPreflightTests.test_unicode_casefold_collision) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.830s
+
+OK (skipped=3)

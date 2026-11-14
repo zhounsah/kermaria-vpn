@@ -1,0 +1,7 @@
+G8 PAYLOAD - FREEZE
+Périmètre : fixtures locales exclusivement, aucun MSI compilé ou installé, aucune signature, CA, VM ou production.
+Commande : python -B windows/msi/active-l3/test_payload.py
+red.txt : exécution avant modification, code 1, 7 refus sensibles manquants ; succès du payload standard ; cas collision ASCII et symlinks non exécutables sur cet hôte.
+green.txt : exécution après modification, code 0, 6 tests, 3 sous-cas ignorés (collision ASCII sur volume insensible à la casse et deux symlinks Windows, erreur 1314). Jonction Windows externe refusée, collision casefold Unicode refusée, sortie préexistante conservée en cas de refus, sortie standard déterministe avec DER/CRL/DLL publics.
+Les collisions sont vérifiées avant exclusion des exécutables de service ; leur collision ASCII directe n'a pas été exercée. Aucun contenu de secret n'est inspecté : les noms/extensions connus ne détectent pas tous les secrets. Parcours par métadonnées sans garantie contre modification concurrente (TOCTOU).
+Fixtures créées et supprimées dans .codex/packaging-tests ; aucun fichier temporaire du lot conservé. Pas de commit. Preuves TXT uniquement ; plan inchangé.

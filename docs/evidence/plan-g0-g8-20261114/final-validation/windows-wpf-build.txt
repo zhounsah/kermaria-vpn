@@ -1,0 +1,12 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.L3Active.Client\Kermaria.L3Active.Client.csproj (en 434 ms).
+  Sur l'ensemble des projets, 2 sur 3 sont à jour pour la restauration.
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.L3Active.Client\bin\Release\net10.0-windows\Kermaria.L3Active.Client.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:02.05
