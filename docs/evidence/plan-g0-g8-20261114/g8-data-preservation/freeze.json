@@ -1,0 +1,25 @@
+{
+  "scope": "LAB_ONLY_NO_RUNTIME",
+  "baseHead": "4cb40400805ef73dc0f0872e82a40a022d795419",
+  "files": [
+    {
+      "path": "shared\\packaging\\LabPayloadTransaction.ps1",
+      "sha256": "D1045197CF0AAD31C72875E73A04AF9D905809DF0B586FE4D85AAEFED268F21B"
+    },
+    {
+      "path": "shared\\packaging\\tests\\Test-LabPayloadTransaction.ps1",
+      "sha256": "15EC62C3138D7349F68B6C95EF678C5ECCC9C7928348A07D47091473BC81620C"
+    },
+    {
+      "path": "docs\\evidence\\plan-g0-g8-20261114\\g8-data-preservation\\tests.json",
+      "sha256": "E8A560EDF9B32B366FE6B0F2F8F13A1C976A1016531934B71E33725724F4B32B"
+    }
+  ],
+  "limitations": [
+    "Trusted exclusive access and stable ACLs required; no race-free OS handle locking or ACL validation.",
+    "Directory swaps are two same-volume renames, not an atomic exchange; temporary install absence is possible.",
+    "Crash recovery requires explicit invocation and manual inspection for ambiguous or interrupted recovery/retirement.",
+    "No native MSI, service or VPN validation.",
+    "Synthetic fixtures retained; no deletion or space reclaimed."
+  ]
+}

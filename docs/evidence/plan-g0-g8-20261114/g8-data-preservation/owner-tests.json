@@ -1,0 +1,87 @@
+{
+  "scope": "LAB_ONLY_NO_RUNTIME",
+  "kind": "powershell-filesystem-test-not-msi",
+  "fixtureRoot": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\ssl-tls-primary-20261114\\.codex\\g8-data-preservation-20261114\\run-aa7b71d4588b491194dc0fa1bdb3419b",
+  "results": [
+    {
+      "test": "fresh deploy",
+      "result": "PASS"
+    },
+    {
+      "test": "repair",
+      "result": "PASS"
+    },
+    {
+      "test": "failure before rename preserves previous",
+      "result": "PASS"
+    },
+    {
+      "test": "failure after rename restores previous and retains candidate",
+      "result": "PASS"
+    },
+    {
+      "test": "upgrade",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse stale rollback after newer upgrade",
+      "result": "PASS"
+    },
+    {
+      "test": "crash metadata recovery restores binaries",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse traversal",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse case duplicate",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse wrong hash",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse secret extension",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse missing inventory entry",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse unlisted directory",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse extra file",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse reparse ancestor",
+      "result": "PASS"
+    },
+    {
+      "test": "refuse overlapping roots",
+      "result": "PASS"
+    },
+    {
+      "test": "retire binaries keep data non native",
+      "result": "PASS"
+    },
+    {
+      "test": "data bytes unchanged",
+      "result": "PASS"
+    }
+  ],
+  "dataHashes": [
+    "journal.placeholder:13ED5ECB801122FFA9509ECDD3B8BA6825738CD7BC145403B73B525D1A4485D2",
+    "key.placeholder:13ED5ECB801122FFA9509ECDD3B8BA6825738CD7BC145403B73B525D1A4485D2",
+    "profile.opaque:13ED5ECB801122FFA9509ECDD3B8BA6825738CD7BC145403B73B525D1A4485D2"
+  ],
+  "testCount": 18,
+  "nativeMsi": false,
+  "servicesTouched": false
+}
