@@ -96,7 +96,14 @@ try{
  }
  $subject=if($controller){'CN=KVP-MCTRL-LAB.lab.home.bzh'}else{'CN=KVP-SPEED8-CLI.lab.home.bzh'}
  $purpose=if($controller){'1.3.6.1.5.5.7.3.1'}else{'1.3.6.1.5.5.7.3.2'}
- $certs=@(Get-ChildItem Cert:\LocalMachine\My |Where-Object {$_.Subject -eq $subject -and $_.Issuer -like '*home-KERMARIA-SRV-03-CA*'})
+ # Renewal deliberately retains the old leaf. Select the configured identity,
+ # never an arbitrary/newest certificate among subjects with the same CN.
+ $bindingPath=if($controller){'C:\ProgramData\KermariaVPN\DEV\ControlApi\service.json'}else{'C:\ProgramData\KermariaVpnL3Active\ManagedAdapters\managed-channel.json'}
+ if(((Get-Item -LiteralPath $bindingPath).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'ACTIVE_CERTIFICATE_BINDING_REPARSE'}
+ $binding=Get-Content -LiteralPath $bindingPath -Raw|ConvertFrom-Json
+ $pin=if($controller){$binding.machine.serverCertificateSha256}else{$binding.client_certificate_sha256}
+ if($pin -notmatch '^[a-fA-F0-9]{64}$'){throw 'ACTIVE_CERTIFICATE_PIN_INVALID'}
+ $certs=@(Get-ChildItem Cert:\LocalMachine\My |Where-Object {$_.Subject -eq $subject -and $_.Issuer -like '*home-KERMARIA-SRV-03-CA*' -and $_.GetCertHashString('SHA256') -eq $pin})
  if($certs.Count -ne 1 -or !$certs[0].HasPrivateKey){throw 'LAB_CERTIFICATE_OR_PRIVATE_KEY_MISSING'}
  $rootCert=[Security.Cryptography.X509Certificates.X509Certificate2]::new($rootFile)
  $chain=[Security.Cryptography.X509Certificates.X509Chain]::new()

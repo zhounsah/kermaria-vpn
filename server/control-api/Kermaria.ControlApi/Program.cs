@@ -671,7 +671,13 @@ public static class ControlApi
         ListenerEndpoints.Map(app, state, engine);
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
         if (machine?.ManagedAdapters is { } managedAdapters)
-            ManagedAdapterAdminEndpoints.Map(app, managedAdapters, state, clock ?? TimeProvider.System, settings.Machine);
+            ManagedAdapterAdminEndpoints.Map(app, managedAdapters, state, clock ?? TimeProvider.System, settings.Machine,
+                machine.FreshCrlEnabled && settings.DeploymentScope == "LAB_ONLY" ? async (certificate, token) =>
+                {
+                    if (!machine.ValidateUpdateEnrollmentCertificate(certificate)) return false;
+                    await machine.VerifyFreshEnrollmentCrlAsync(certificate, token);
+                    return true;
+                } : null);
         app.MapGet("/api/v1/native/status", async (HttpContext c) =>
         {
             if (!LabAuthorization.Allows((Principal)c.Items["principal"]!, "observe")) return Results.StatusCode(403);
