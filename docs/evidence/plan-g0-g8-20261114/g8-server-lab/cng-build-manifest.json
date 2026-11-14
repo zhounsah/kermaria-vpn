@@ -1,0 +1,191 @@
+{
+  "schema": "kermaria-server-cng-lab-bundle-v1",
+  "scope": "LAB_ONLY",
+  "intendedEngineMode": "LAB_ONLY",
+  "version": "0.9.0",
+  "sourceCommit": "b53e92c181173d0c02b1c73bdb76be9ea961a5c5",
+  "sourceTrackedDirty": false,
+  "sourceWorktreeDirty": true,
+  "sourceDirtyStatus": [
+    "?? crates/kvp-server/src/bin/kvp-server-tls-windows.rs",
+    "?? docs/evidence/plan-g0-g8-20261114/g8-server-lab/",
+    "?? server/ssl-tls-lab-package/"
+  ],
+  "engineSourceSha256": "F2843A5597DD62C72A8D3D4C653A797AB8BD6A3DE69BB9CC2B27B26967FE8769",
+  "target": "Windows Server 2025 x64",
+  "optimized": false,
+  "engineBuild": "cargo dev profile",
+  "dotnetBuild": "Release framework-dependent net10.0 win-x64",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "archiveAuthenticode": false,
+  "notes": [
+    "NO-GO; SCM_NOT_IMPLEMENTED; SCM_NOT_QUALIFIED",
+    "TLS 1.3 TCP; LocalMachine/My CNG SHA256 pin; no PKCS8 fallback",
+    "policy and monotonic journal required; configuration supplied externally",
+    "requires .NET 10 and ASP.NET Core runtime"
+  ],
+  "files": [
+    {
+      "path": "api/appsettings.json",
+      "bytes": 151,
+      "sha256": "200332B434757A0054A3D356C91CDE01F2C48712BE8AA2BCB0F3E973619F06E3",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.deps.json",
+      "bytes": 5378,
+      "sha256": "FB5E714FEFE5D5A4411F979718582874F3D06188AF3853DA3344998B6FE49110",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "bytes": 873224,
+      "sha256": "6C469FF30F46C0F410432D9E75422EB8E1B02EB339E21313573BEF713DD5BC31",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "bytes": 165128,
+      "sha256": "10C39227ACACB0F8222BB3BDD79863E514DEB20093F18C004D73440613539F05",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ControlApi.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586A8262BC96A1C80F82F4D9384C03BFD465D221CBF01FB3563170F9E65",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "C1686417E8D5C31BBA969F12B6F3D2B35E6609ADB5CA42F212261A3A02771AAC",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Kermaria.Crl.dll",
+      "bytes": 31496,
+      "sha256": "BBEE39C74A8847143100BA2D6F2963011BF7B3B13A09266FA6BFA77A6D67BA16",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.ManagedAdapters.dll",
+      "bytes": 177928,
+      "sha256": "3903FD5E61109714766F0B8640E6444C8F5D7D3E589D683E2A67670E1E785AA6",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Kermaria.NetworkAccess.dll",
+      "bytes": 91912,
+      "sha256": "8E3B7F912C936A5F1EED74B3FDAAC276168BCA06A1A489883FE446F0BD213984",
+      "codeSigned": true
+    },
+    {
+      "path": "api/Microsoft.AspNetCore.Authentication.Negotiate.dll",
+      "bytes": 58664,
+      "sha256": "919DD089B9AAB182D73426EEBA7154D257CE96C38EBE7F6834D07017C9B9EBF0",
+      "codeSigned": false
+    },
+    {
+      "path": "api/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563E740F4D2A64ED7A4833DD79EE6E38C598EA01ACFBCAE13B7A925574D2FFE8",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.DirectoryServices.dll",
+      "bytes": 425808,
+      "sha256": "525E18C7E3FA64DBE5A57C5C5B942CD9848C4E0AE185AE6A8CF689D86740B0E4",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.DirectoryServices.Protocols.dll",
+      "bytes": 182056,
+      "sha256": "1EC1748A6F2A758F878FB8233041B2F631F6DAE91A68025BF62DDE8DDD651E16",
+      "codeSigned": false
+    },
+    {
+      "path": "api/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39EAC7AE10E2FB8914C27B741D1794FA557AE46FF60EFDB78D418AA43203BF77",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/assets/index-DEMivuAI.css",
+      "bytes": 11903,
+      "sha256": "FA0675982D480404FE9DF5C97BC6858206EA882ACD23ACE674288D3184ACD1F3",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/assets/index-DnxB_twW.js",
+      "bytes": 430779,
+      "sha256": "0FA3822816D653CF266757AADF78555B935E1A732126D0B10CF16A74BB8B2031",
+      "codeSigned": false
+    },
+    {
+      "path": "api/wwwroot/index.html",
+      "bytes": 890,
+      "sha256": "69CD502C09C74B855CBDB3177CF3A5CAA2E6ED78C25E126390F5A9B7E4C74397",
+      "codeSigned": false
+    },
+    {
+      "path": "CNG-CONTRACT.txt",
+      "bytes": 2512,
+      "sha256": "8DA84146EEEAF95A88D7C5E12864A52B7B99E1EA024ABFA9D85A848EF3AAD19D",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.deps.json",
+      "bytes": 2402,
+      "sha256": "6AA8F258C93E78ACE6788EBC726C4B1709A0FEB3A3545E396F3C3B4A530ADE3D",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "bytes": 22280,
+      "sha256": "D43E16C44C27FFA513D6B695837395495933676EC0D6F2CCB523718371F8BEAC",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "bytes": 164616,
+      "sha256": "338988B4CEE9D7D5C03DB4E2A93F337507A93661BAA13BEE05769BD08ED7AE17",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/CrlService.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586A8262BC96A1C80F82F4D9384C03BFD465D221CBF01FB3563170F9E65",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/CrlService.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "C1686417E8D5C31BBA969F12B6F3D2B35E6609ADB5CA42F212261A3A02771AAC",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "bytes": 31496,
+      "sha256": "33EBE8FC7B65721869859CACCF65FA6F871D0362B37A9F4AE74789C154B3F021",
+      "codeSigned": true
+    },
+    {
+      "path": "crl/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563E740F4D2A64ED7A4833DD79EE6E38C598EA01ACFBCAE13B7A925574D2FFE8",
+      "codeSigned": false
+    },
+    {
+      "path": "crl/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39EAC7AE10E2FB8914C27B741D1794FA557AE46FF60EFDB78D418AA43203BF77",
+      "codeSigned": false
+    },
+    {
+      "path": "engine/kvp-server-tls-windows.exe",
+      "bytes": 133737352,
+      "sha256": "B945CE27CA2CFECBC10FFFFF717947B284D466CF78B9BC5B17574F17F1667E46",
+      "codeSigned": true
+    }
+  ]
+}

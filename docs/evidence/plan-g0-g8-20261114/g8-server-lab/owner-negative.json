@@ -1,0 +1,27 @@
+[
+  {
+    "test": "archive-hash",
+    "result": "PASS",
+    "reason": "Archive hash mismatch."
+  },
+  {
+    "test": "content-hash",
+    "result": "PASS",
+    "reason": "File hash mismatch: api/wwwroot/index.html"
+  },
+  {
+    "test": "manifest-hash",
+    "result": "PASS",
+    "reason": "Manifest hash mismatch."
+  },
+  {
+    "test": "manifest-path",
+    "result": "PASS",
+    "reason": "Invalid manifest path."
+  },
+  {
+    "test": "archive-path",
+    "result": "PASS",
+    "reason": "Unsafe or duplicate archive entry."
+  }
+]

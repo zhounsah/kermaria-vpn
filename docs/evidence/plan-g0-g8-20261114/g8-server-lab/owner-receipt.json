@@ -1,0 +1,47 @@
+{
+  "sourceBaseCommit": "b53e92c181173d0c02b1c73bdb76be9ea961a5c5",
+  "engineSourceSha256": "F2843A5597DD62C72A8D3D4C653A797AB8BD6A3DE69BB9CC2B27B26967FE8769",
+  "sources": [
+    {
+      "path": "server/ssl-tls-lab-package/Build-Components.ps1",
+      "sha256": "C4E2B77A1CF8275E0244B9B44A5EC5DCA3FE1EFE3BC4842AD05131D17223658E"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Build-Bundle.ps1",
+      "sha256": "210DAD082A273E620E8C9AF14EBA032B0B8074C3762F90C3C3AA38C812C3A508"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Build-Cng-Components.ps1",
+      "sha256": "F8128561411C55D7864F3691F7C9201E1576DC4AFDBA01CA8BEA94D89A8F0DAC"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Build-Cng-Bundle.ps1",
+      "sha256": "A55E55709E75E1AF231C9E4D901EA400016880C56AEC4BE9DA6C6A4B2308559E"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Test-Bundle.ps1",
+      "sha256": "57C645B1403701898E582ABEC7F1118646A8828759917469A69257497DAB2BC0"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Verify-Bundle.ps1",
+      "sha256": "D6DE05096F943FFEF576DF8F37E5F7D70528D8424B7B65CF3F5AD4E7002B8BEB"
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-tls-windows.rs",
+      "sha256": "F2843A5597DD62C72A8D3D4C653A797AB8BD6A3DE69BB9CC2B27B26967FE8769"
+    },
+    {
+      "path": "server/ssl-tls-lab-package/CNG-CONTRACT.txt",
+      "sha256": "8DA84146EEEAF95A88D7C5E12864A52B7B99E1EA024ABFA9D85A848EF3AAD19D"
+    }
+  ],
+  "engineTestsPassed": 4,
+  "bundleFilesVerified": 27,
+  "ownedSignaturesVerified": 9,
+  "negativeTestsPassed": 5,
+  "archiveAuthenticode": false,
+  "scmImplemented": false,
+  "nativeServerQualified": false,
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "noGlobalSuitesRepeated": true
+}

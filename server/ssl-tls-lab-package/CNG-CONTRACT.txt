@@ -1,0 +1,19 @@
+Kermaria VPN Server 0.9.0 - LAB_ONLY - NO-GO
+The engine is standalone; no SCM host, installer or service registration is included.
+Usage: kvp-server-tls-windows.exe --check-config CONFIG.json | --run CONFIG.json
+The check validates syntax only. It does not check policy, certificates, store access or network.
+JSON properties (unknown properties rejected):
+  mode: explicit LAB_ONLY or ACTIVE_CANDIDATE; LAB_ONLY is the intended bundle mode
+  bind_ip: 198.18.0.0/15 for LAB_ONLY; port: optional integer (default 443)
+  allowed_peers: nonempty array restricted to 198.18.0.0/15 in LAB_ONLY
+  server_certificate_der: absolute path of public DER certificate
+  server_certificate_sha256: 64 hex SHA256 pin of the same public DER in LocalMachine/My
+  client_ca_der, client_base_crl_der: absolute public DER paths
+  client_delta_crl_der: optional absolute public DER path
+  policy_document, policy_signature, policy_public_key: absolute paths of provisioned signed policy and public key
+  policy_organization, policy_state, policy_journal_key: organization and absolute local monotonic state and secret-key paths
+  listeners_file: absolute new path in an appropriately protected local directory
+No server private-key file or private-key bytes are accepted. Key access uses the existing CNG provider and the caller's machine-key ACL. Non-exportability must be established on the target.
+Run requires real signed policy matching the selected mode (lab_only=true in LAB_ONLY), trusted public key, protected existing journal secret, CA, valid base CRL and matching policy client witness; provision those externally. Both policy modes check signatures and use a monotonic journal. Optional delta is checked by the TLS Windows factory. There is no signing or authority tool here.
+On first launch a TLS-only listener file is created. On restart an existing bounded, non-reparse file is accepted only if its schema and listener exactly match the configured endpoint; its revision is preserved. A held Windows file handle denies concurrent writes/deletes while running. The containing directory and configuration/policy material must be protected against untrusted changes; their ACLs are not provisioned or validated here. No automatic restart or SCM recovery is supplied.
+Only after successful policy and CRL checks does the process acquire the machine CNG key and bind TLS. QUIC and WSS listeners are not selected by this entry point. No target-machine/native, end-to-end, installation or recovery qualification is implied.
