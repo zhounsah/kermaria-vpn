@@ -1,0 +1,20 @@
+{
+  "utc": "2026-11-14T09:13:36.0589530+00:00",
+  "mode": "LAB_ONLY",
+  "kind": "real_product_TLS_transport_diagnostic_not_VPN_engine",
+  "listener": {
+    "LocalAddress": "198.18.10.1",
+    "LocalPort": 443,
+    "OwningProcess": 1152
+  },
+  "output": [
+    "{\"event\":\"client_windows_chain_preflight_passed\",\"scope\":\"known_client_only_not_per_handshake\"}",
+    "{\"event\":\"diagnostic_listening\",\"mode\":\"LAB_ONLY\",\"bind\":\"198.18.10.1:443\",\"ttl_seconds\":300,\"grants\":0}"
+  ],
+  "error": [],
+  "grants": 0,
+  "ttlSeconds": 300,
+  "vpnQualified": false,
+  "serializationMetadataRemoved": true,
+  "originalSerializationSha256": "064db5336d6d3e5d25a43d2042e0bf1b300fcd67760cee04dc7d5f3fe45a950d"
+}

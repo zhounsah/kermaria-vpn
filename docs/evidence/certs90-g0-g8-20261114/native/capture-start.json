@@ -1,0 +1,31 @@
+{
+    "utc":  "2026-11-14T09:13:25.2045380+00:00",
+    "filter":  [
+                   "Filtre ajout├®."
+               ],
+    "start":  [
+                  "",
+                  "Param├¿tres de l\u0027enregistreur d\u0027├®v├®nements┬á:",
+                  "    Nom de l\u0027enregistreur d\u0027├®v├®nements┬á:        PktMon",
+                  "    Mode de journalisation┬á:       circulaire",
+                  "    Fichier journal┬á:           C:\\LAB_ONLY\\certs90-g0-g8-20261114\\tls443.etl",
+                  "    Taille maximale du fichier┬á:      32┬áMo",
+                  "    M├®moire utilis├®e┬á:        128┬áMo",
+                  "",
+                  "Donn├®es collect├®es┬á:",
+                  "    Compteurs de paquets, capture de paquets",
+                  "",
+                  "Type de capture┬á:",
+                  "    Tous les paquets",
+                  "",
+                  "Composants analys├®s┬á:",
+                  "    Cartes r├®seau",
+                  "",
+                  "Filtres de paquet┬á:",
+                  "     # Nom                Protocole Port ",
+                  "     - ---                --------- ---- ",
+                  "     1 KVP-Certs90-TLS443 TCP        443 "
+              ],
+    "exitCode":  0,
+    "scope":  "LAB TCP443 only"
+}

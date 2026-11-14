@@ -1,0 +1,111 @@
+{
+  "recordedAtUtc": "2026-11-14T09:41:21.0882893+00:00",
+  "source": "exit codes observed by responsible agent; log file timestamps",
+  "globalCampaignRepeated": false,
+  "checks": [
+    {
+      "command": "dotnet build server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj -c Release -warnaserror",
+      "proof": "checks/api-wiring-build.txt",
+      "name": "api",
+      "sha256": "37AACD7293F3B1DB12C97B247B759038D21D00B81D77552AAC47FCF0DE038ADF",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T08:56:50.1295221Z"
+    },
+    {
+      "command": "dotnet run --project server/control-api/MachineDns.Tests/MachineDns.Tests.csproj -c Release",
+      "proof": "checks/machine-dns-tests.txt",
+      "name": "dns",
+      "sha256": "BE0E2AC2C2099D4B72C1FBB8731BA0181BE388222D95082DEA20C179B43030EC",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T08:54:20.0123147Z"
+    },
+    {
+      "command": "dotnet run --project server/control-api/ManagedRotation.Tests/ManagedRotation.Tests.csproj -c Release",
+      "proof": "checks/rotation-tests.txt",
+      "name": "rotation",
+      "sha256": "2EA55C2C4AA436E9D8A87574110C56B74A80359311360FBCF3CB396CA6F160D1",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T08:49:13.2061028Z"
+    },
+    {
+      "command": "dotnet run --project windows/client/HttpConnect.Tests/HttpConnect.Tests.csproj -c Release",
+      "proof": "checks/proxy-tests-final.txt",
+      "name": "proxy",
+      "sha256": "082BC7CF8EA4948AC7251631AA124729E1FE146CA4D3CBF45A265C79C29562CA",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:21:26.6509357Z"
+    },
+    {
+      "command": "cargo test --workspace --locked --offline",
+      "proof": "checks/final-cargo-workspace.txt",
+      "name": "workspace-tests",
+      "sha256": "0D43CB2EAB0FAFC07AA86E1B5C1C020ED56997738F691CD6887CCA72344273F5",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:30:56.0224581Z"
+    },
+    {
+      "command": "cargo build --workspace --locked --offline",
+      "proof": "checks/final-cargo-build.txt",
+      "name": "workspace-build",
+      "sha256": "C8F2877CA6EE12A3CCDA683B4247906D409802D4589FA632C0500B4311A792FD",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:30:58.6926959Z"
+    },
+    {
+      "command": "dotnet build windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release -warnaserror",
+      "proof": "checks/final-agent-build.txt",
+      "name": "agent",
+      "sha256": "F3FC61F33B2F6BD07229B914F139797660B38A81794F23E22E6822872BB950E0",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:42.3405624Z"
+    },
+    {
+      "command": "dotnet run --project windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj -c Release",
+      "proof": "checks/final-l3-transport.txt",
+      "name": "l3",
+      "sha256": "EC9B701E52829B1069CD41032CA7EBFF68B56471670D8D04C019E59CBB043702",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:48.9037710Z"
+    },
+    {
+      "command": "dotnet run --project windows/client/Kermaria.Agent/AlwaysOn.Tests/AlwaysOn.Tests.csproj -c Release",
+      "proof": "checks/final-always-on.txt",
+      "name": "always-on",
+      "sha256": "D77AA65C8B9CA3181971AA72E9AFB8D939483DC24FFBC2C2937757AD593723DF",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:52.1775840Z"
+    },
+    {
+      "command": "dotnet .codex/final-network/bin/Kermaria.Client.Tests/release/Kermaria.Client.Tests.dll --sprint11-2-network",
+      "proof": "checks/final-network.txt",
+      "name": "network",
+      "sha256": "1312C40C27C9DF61260BE47C94929158D0EED48F32C2E5F484EA1189A1618D17",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:56.0985980Z"
+    },
+    {
+      "command": "npm test (server/web)",
+      "proof": "checks/final-web-tests.txt",
+      "name": "web-tests",
+      "sha256": "D614559D533B187AEBC1F4F0DC6072B8D9BBF8F84F3A3F863C28A016F239A749",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:28.6199945Z"
+    },
+    {
+      "command": "npm run build (server/web)",
+      "proof": "checks/final-web-build.txt",
+      "name": "web-build",
+      "sha256": "10CAF638BFF5FFFD9C9EDF55F61CA262920B20ECCCFC314CB00D7220A1F3E7DD",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:29:45.4172525Z"
+    },
+    {
+      "command": "node lab/v08-web-wpf/web-native.mjs state (real API relay, operator credential already available)",
+      "proof": "web/web-state.json",
+      "name": "native-web",
+      "sha256": "02CC333D18B5CB4DE7A4DF3FA8F963F16F4C7F55EE5DFCD4A130803A1D22DFB9",
+      "exitCode": 0,
+      "finishedUtc": "2026-11-14T09:39:22.8717587Z"
+    }
+  ]
+}

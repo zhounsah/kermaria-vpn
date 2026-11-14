@@ -1,5 +1,7 @@
 # Résultats du lot SSL/TLS — 14 novembre 2026
 
+**Actualisation native :** voir [la recette certificats 90 jours et G0–G8](RESULTATS_G0_G8_SSL_TLS_20261114.md) : nouvelles identités actives sur WSS mTLS, TLS 1.3/mTLS/ALPN mesurés sur TCP 443 en diagnostic sans grant, agent TLS principal déployé. Admission VPN E2E toujours bloquée par la politique de données ; le bilan ci-dessous conserve le lot initial de code/loopback.
+
 **Résultat : réorientation implémentée et transport TLS testé localement avec trafic Ethernet et IPv4 dans le moteur réel. Recette native Windows non exécutée ; phases 11/12 ouvertes ; aucun déploiement en production.**
 
 Dépôt : `C:\Users\zhounsah\Documents\Dev\Kermaria VPN`. Base vérifiée : `main` / `a01b299e330907735b4c538e26e4c592884cccea`. Branche de livraison : `feat/ssl-tls-primary-20261114`, worktree `.codex/worktrees/ssl-tls-primary-20261114`. Les modifications préexistantes de `main` sont conservées.

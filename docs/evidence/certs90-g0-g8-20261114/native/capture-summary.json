@@ -1,0 +1,224 @@
+{
+  "file": "tls443.pcapng",
+  "packets": 19,
+  "interfaces": {
+    "0": 1
+  },
+  "tcp443Packets": 19,
+  "endpoints": [
+    "198.18.10.1",
+    "198.18.10.2"
+  ],
+  "packetMetadata": [
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 66,
+      "original": 66,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 66,
+      "original": 66,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49707
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 128,
+      "original": 482,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 128,
+      "original": 1728,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49707
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 128,
+      "original": 1459,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 86,
+      "original": 86,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49707
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49707,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 66,
+      "original": 66,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49708,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 66,
+      "original": 66,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49708
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49708,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 128,
+      "original": 484,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49708,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 128,
+      "original": 211,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49708
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49708
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49708,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.2",
+      "dst": "198.18.10.1",
+      "protocol": 6,
+      "srcPort": 49708,
+      "dstPort": 443
+    },
+    {
+      "interface": 0,
+      "linkType": 1,
+      "captured": 54,
+      "original": 54,
+      "src": "198.18.10.1",
+      "dst": "198.18.10.2",
+      "protocol": 6,
+      "srcPort": 443,
+      "dstPort": 49708
+    }
+  ],
+  "tlsVersionNotInferredFromCapture": true
+}

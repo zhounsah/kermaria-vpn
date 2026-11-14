@@ -1,0 +1,24 @@
+{
+    "utc":  "2026-11-14T09:18:35.8167717+00:00",
+    "process":  {
+                    "pid":  1152,
+                    "startedUtc":  "2026-11-14T09:13:35.3790664+00:00",
+                    "system":  "S-1-5-18"
+                },
+    "output":  [
+                   "{\"event\":\"client_windows_chain_preflight_passed\",\"scope\":\"known_client_only_not_per_handshake\"}",
+                   "{\"event\":\"diagnostic_listening\",\"mode\":\"LAB_ONLY\",\"bind\":\"198.18.10.1:443\",\"ttl_seconds\":300,\"grants\":0}"
+               ],
+    "error":  [
+                  "{\"event\":\"request_refused\",\"reason\":\"Unauthorized\"}",
+                  "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+                  "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+                  "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+                  "{\"event\":\"request_refused\",\"reason\":\"Transport\"}"
+              ],
+    "listeners":  [
+
+                  ],
+    "ownedFirewallRemaining":  false,
+    "vpnQualified":  false
+}

@@ -1,0 +1,4 @@
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Tls443Probe -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\Tls443Probe\bin\Release\net10.0-windows\win-x64\Tls443Probe.dll
+  Tls443Probe -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\artifacts\tls443-probe\

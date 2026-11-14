@@ -1,0 +1,4 @@
+NRPT CIM Sprint 11.2 : tests sur doubles OK
+OK: Sprint 11.2 routes IPv4 sur doubles uniquement
+NRPT isolation instantané : double OK
+OK: NetworkChangeSet, journal et rollback sur doubles uniquement

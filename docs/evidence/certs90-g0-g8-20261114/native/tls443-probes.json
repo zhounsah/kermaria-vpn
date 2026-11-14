@@ -1,0 +1,131 @@
+{
+    "mode":  "LAB_ONLY",
+    "runAs":  "S-1-5-18",
+    "exeSha256":  "8B50746A692A9D99818394CC3A882B95FE43C31328FE589801F58183D49AD93D",
+    "results":  [
+                    {
+                        "case":  "positive",
+                        "startedUtc":  "2026-11-14T09:13:43.7339424+00:00",
+                        "endedUtc":  "2026-11-14T09:13:44.1555608+00:00",
+                        "exitCode":  0,
+                        "events":  [
+                                       {
+                                           "mode":  "positive",
+                                           "stage":  "tls_observed",
+                                           "protocol":  "Tls13",
+                                           "alpn":  "kermaria/3",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "localCertificate":  "9BBABA5591E91D41E1BC93DF56EE8AD69B22DCECC2724B616571A045E2B181ED"
+                                       },
+                                       {
+                                           "mode":  "positive",
+                                           "stage":  "admission_eof",
+                                           "result":  "refused_or_closed",
+                                           "proof":  "correlate_server_unauthorized",
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "old-pin 0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b",
+                        "startedUtc":  "2026-11-14T09:13:44.1624489+00:00",
+                        "endedUtc":  "2026-11-14T09:13:44.4648268+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "stage":  "tls",
+                                           "result":  "failed_or_refused",
+                                           "type":  "AuthenticationException",
+                                           "message":  "The remote certificate was rejected by the provided RemoteCertificateValidationCallback.",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  false,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "tlsDone":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "bad-alpn",
+                        "startedUtc":  "2026-11-14T09:13:44.4648268+00:00",
+                        "endedUtc":  "2026-11-14T09:13:44.7555831+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "stage":  "tls",
+                                           "result":  "failed_or_refused",
+                                           "type":  "AuthenticationException",
+                                           "message":  "Authentication failed, see inner exception.",
+                                           "callback":  false,
+                                           "chainOk":  false,
+                                           "pinOk":  false,
+                                           "caOk":  false,
+                                           "presented":  null,
+                                           "tlsDone":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "tls12",
+                        "startedUtc":  "2026-11-14T09:13:44.7555831+00:00",
+                        "endedUtc":  "2026-11-14T09:13:45.0242513+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "stage":  "tls",
+                                           "result":  "failed_or_refused",
+                                           "type":  "AuthenticationException",
+                                           "message":  "Authentication failed, see inner exception.",
+                                           "callback":  false,
+                                           "chainOk":  false,
+                                           "pinOk":  false,
+                                           "caOk":  false,
+                                           "presented":  null,
+                                           "tlsDone":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "no-client",
+                        "startedUtc":  "2026-11-14T09:13:45.0242513+00:00",
+                        "endedUtc":  "2026-11-14T09:13:45.2884409+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "mode":  "no-client",
+                                           "stage":  "tls_observed",
+                                           "protocol":  "Tls13",
+                                           "alpn":  "kermaria/3",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "localCertificate":  null
+                                       },
+                                       {
+                                           "stage":  "no_client_read",
+                                           "result":  "failed_or_refused",
+                                           "type":  "IOException",
+                                           "message":  "The decryption operation failed, see inner exception.",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "tlsDone":  true,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    }
+                ],
+    "vpnQualified":  false
+}

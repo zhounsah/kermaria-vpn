@@ -1,0 +1,13 @@
+{
+    "utc":  "2026-11-14T09:06:01.4096456+00:00",
+    "sourceCommit":  "686327ae7152d3c5b7910ddec5e19ef4c1135077",
+    "apiDllSha256":  "3BFC3C17F6BDC62DF7866E7E10591CDF4E38A3DF7C0BDBC399F1C91BE183FE76",
+    "service":  {
+                    "State":  "Running",
+                    "ProcessId":  7936
+                },
+    "serverPin":  "2b8870b077da114ad0ce7b6832b674085db35cca451df61f400acab01dbfaf66",
+    "serverDnsName":  "KVP-MCTRL-LAB.lab.home.bzh",
+    "oldBinariesPreserved":  "C:\\LAB_ONLY\\certs90-g0-g8-20261114\\api-before",
+    "privateSettingsExported":  false
+}

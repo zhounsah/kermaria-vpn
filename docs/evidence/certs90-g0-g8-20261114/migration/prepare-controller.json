@@ -1,0 +1,13 @@
+{
+    "utc":  "2026-11-14T09:03:53.4002530+00:00",
+    "scope":  {
+                  "organizationId":  "org-lab",
+                  "machineId":  "KVP-SPEED8-CLI",
+                  "enrollmentId":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+              },
+    "desired":  10,
+    "applied":  10,
+    "online":  true,
+    "settingsBeforeSha256":  "24141AF7AA72E985CB9E09B5D5484E50B0B760323536C8B9A9ADF06785347A12",
+    "privateSettingsRetainedInsideGuest":  true
+}

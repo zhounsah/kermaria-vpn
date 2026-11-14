@@ -1,0 +1,41 @@
+{
+  "utc": "2026-11-14T09:36:37.4278974+00:00",
+  "machines": [
+    {
+      "name": "KVP-MANAGED-CTRL-LAB",
+      "vmId": "0634154f-b832-42cd-8d81-d556349e5a4f",
+      "state": "Running",
+      "switches": [
+        "KVP-SPEED8"
+      ],
+      "checkpointCount": 1
+    },
+    {
+      "name": "KVP-SPEED8-CLIENT-20261110",
+      "vmId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "state": "Running",
+      "switches": [
+        "KVP-SPEED8"
+      ],
+      "checkpointCount": 1
+    },
+    {
+      "name": "KVP-NATIVE-WIN-GW-20261110",
+      "vmId": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "state": "Off",
+      "switches": [
+        "KVP-SPEED8"
+      ],
+      "checkpointCount": 1
+    },
+    {
+      "name": "KVP-SPEED8-SERVER-20261110",
+      "vmId": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+      "state": "Off",
+      "switches": [
+        "KVP-SPEED8"
+      ],
+      "checkpointCount": 1
+    }
+  ]
+}

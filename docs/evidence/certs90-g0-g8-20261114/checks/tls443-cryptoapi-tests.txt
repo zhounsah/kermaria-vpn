@@ -1,0 +1,11 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.45s
+     Running unittests src\bin\kvp-tls443-diagnostic.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\build\cargo\debug\deps\kvp_tls443_diagnostic-7d1dbcbf71cb6d09.exe)
+
+running 3 tests
+test tests::bounded_ttl ... ok
+test tests::pins_are_fixed_and_distinct ... ok
+test tests::windows_preflight_rejects_invalid_der ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

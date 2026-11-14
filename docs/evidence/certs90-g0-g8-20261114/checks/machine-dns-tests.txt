@@ -1,0 +1,41 @@
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:51709
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\control-api\MachineDns.Tests
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://127.0.0.1:51709/api/v1/managed-adapters/pc-01/enrollment-file - - -
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: GET /api/v1/managed-adapters/{client}/enrollment-file'
+info: Microsoft.AspNetCore.Http.Result.JsonResult[3]
+      Writing value of type 'ManagedEnrollmentBundle' as Json.
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: GET /api/v1/managed-adapters/{client}/enrollment-file'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://127.0.0.1:51709/api/v1/managed-adapters/pc-01/enrollment-file - 200 - application/json;+charset=utf-8 95.0149ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:51713
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\control-api\MachineDns.Tests
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://127.0.0.1:51713/api/v1/managed-adapters/pc-01/enrollment-file - - -
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: GET /api/v1/managed-adapters/{client}/enrollment-file'
+info: Microsoft.AspNetCore.Http.Result.JsonResult[3]
+      Writing value of type 'ManagedEnrollmentBundle' as Json.
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: GET /api/v1/managed-adapters/{client}/enrollment-file'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://127.0.0.1:51713/api/v1/managed-adapters/pc-01/enrollment-file - 200 - application/json;+charset=utf-8 24.6481ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+PASS fixtures locales: SAN DNS exact, SAN erroné/IP/CN/wildcard, validation FQDN, legacy IP et export WSS DNS/IP.

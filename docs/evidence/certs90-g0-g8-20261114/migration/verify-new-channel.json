@@ -1,0 +1,88 @@
+{
+    "utc":  "2026-11-14T09:23:37.2974924+00:00",
+    "online":  true,
+    "scope":  {
+                  "organizationId":  "org-lab",
+                  "machineId":  "KVP-SPEED8-CLI",
+                  "enrollmentId":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+              },
+    "desired":  10,
+    "applied":  10,
+    "observation":  {
+                        "version":  1,
+                        "scope":  {
+                                      "organizationId":  "org-lab",
+                                      "machineId":  "KVP-SPEED8-CLI",
+                                      "enrollmentId":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+                                  },
+                        "desiredRevision":  10,
+                        "appliedRevision":  10,
+                        "status":  "pending",
+                        "observedAt":  "2026-11-14T09:23:34.1039979+00:00",
+                        "adapters":  [
+                                         {
+                                             "adapterId":  "88111111-1111-4111-8111-111111111111",
+                                             "adapterGeneration":  1,
+                                             "status":  "missing",
+                                             "windowsInterfaceId":  null,
+                                             "windowsName":  null,
+                                             "addresses":  [
+
+                                                           ]
+                                         },
+                                         {
+                                             "adapterId":  "72602872-cfbc-480d-a619-51635aaad1d8",
+                                             "adapterGeneration":  4,
+                                             "status":  "missing",
+                                             "windowsInterfaceId":  null,
+                                             "windowsName":  null,
+                                             "addresses":  [
+
+                                                           ]
+                                         }
+                                     ],
+                        "errorCode":  null,
+                        "sessions":  [
+
+                                     ],
+                        "selectedTrafficModes":  null,
+                        "overrideUntil":  null,
+                        "selectedAdapters":  null,
+                        "temporarySessionId":  null
+                    },
+    "receivedAt":  "2026-11-14T09:23:34.1198947+00:00",
+    "serverPin":  "2b8870b077da114ad0ce7b6832b674085db35cca451df61f400acab01dbfaf66",
+    "serverDnsName":  "KVP-MCTRL-LAB.lab.home.bzh",
+    "enrollments":  {
+                        "mode":  "LAB_ONLY",
+                        "organization":  "org-lab",
+                        "enrollments":  [
+                                            {
+                                                "clientId":  "KVP-SPEED8-CLI",
+                                                "requestId":  "5ff26942-b95b-4695-8930-9d17ead942e9",
+                                                "status":  "revoked",
+                                                "certificateSha256":  "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0",
+                                                "notAfter":  "2026-11-18T17:43:28+00:00",
+                                                "updatedAt":  "2026-11-14T09:06:21.764877+00:00"
+                                            },
+                                            {
+                                                "clientId":  "KVP-SPEED8-CLI",
+                                                "requestId":  "5520bab9-8dd7-4abf-8e3b-1b7c691b83df",
+                                                "status":  "approved",
+                                                "certificateSha256":  "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed",
+                                                "notAfter":  "2027-02-12T08:26:06+00:00",
+                                                "updatedAt":  "2026-11-14T09:06:21.9056781+00:00"
+                                            }
+                                        ]
+                    },
+    "crl":  {
+                "stampUtc":  "2026-11-14T09:21:22.5768562+00:00",
+                "guest":  "KVP-MCTRL-LAB",
+                "state":  "ok",
+                "reason":  "CRL_BASE_AND_DELTA_IMPORTED_CHAIN_ONLINE",
+                "baseSha256":  "17B414ED5A5562DADEB72848191C31D1006FE199C85578DD95124C3B03EE7BED",
+                "deltaSha256":  "1A3AB943562187D77C1F038951C23CB4014CFA80E36F0525EF964FF53D0F0D14",
+                "sourceAgeMinutes":  6.25,
+                "chainOnline":  true
+            }
+}

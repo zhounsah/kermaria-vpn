@@ -1,0 +1,25 @@
+   Compiling rustls v0.23.46
+   Compiling subtle v2.6.1
+   Compiling windows-sys v0.61.2
+   Compiling base64 v0.22.1
+   Compiling rustls-webpki v0.103.16
+   Compiling pem v3.0.6
+   Compiling rcgen v0.13.2
+   Compiling quinn-proto v0.11.19
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling rustls-cng v0.7.1
+   Compiling tempfile v3.27.0
+   Compiling quinn-udp v0.5.16
+   Compiling tokio v1.54.1
+   Compiling quinn v0.11.12
+   Compiling tokio-rustls v0.26.6
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.35s
+     Running tests\tls_tcp.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\build\cargo\debug\deps\tls_tcp-ca773600b7891597.exe)
+
+running 1 test
+test unauthorized_hub_is_rejected ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.01s
+

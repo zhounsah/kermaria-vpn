@@ -1,0 +1,22 @@
+{
+  "utc": "2026-11-14T09:49:39.1968145+01:00",
+  "computer": "KVP-SPEED8-CLI",
+  "mode": "LAB_ONLY",
+  "privateKeyExported": false,
+  "policySigned": false,
+  "pass": true,
+  "chainOnline": true,
+  "keyExportPolicy": "None",
+  "localSystemKeyUsable": true,
+  "sha256": "9BBABA5591E91D41E1BC93DF56EE8AD69B22DCECC2724B616571A045E2B181ED",
+  "thumbprint": "A735F6940CD8C3CFC9DDEF2041EDCC5A4D11D7FB",
+  "subject": "CN=KVP-SPEED8-CLI.lab.home.bzh",
+  "dns": "KVP-SPEED8-CLI.lab.home.bzh",
+  "eku": [
+    "1.3.6.1.5.5.7.3.2"
+  ],
+  "notBeforeUtc": "2026-11-14T08:26:06Z",
+  "notAfterUtc": "2027-02-12T08:26:06Z",
+  "validityDays": 90,
+  "taskResult": 0
+}
