@@ -36,6 +36,23 @@ internal sealed record ManagedWintunBinding(string InternalName, string Interfac
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
+    internal static async Task SuperviseAsync(Task[] tasks, CancellationTokenSource linked, Action onReady, Action onStopped)
+    {
+        try
+        {
+            onReady();
+            await await Task.WhenAny(tasks);
+        }
+        finally
+        {
+            try { onStopped(); }
+            finally
+            {
+                try { linked.Cancel(); }
+                finally { try { await Task.WhenAll(tasks); } catch { } }
+            }
+        }
+    }
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null)
@@ -127,7 +144,18 @@ internal static class L3ActiveSession
         device.Start();
         await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
         using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
-        CheckAdmission(); transport.CheckRevocation();
+        async Task CheckTransportRevocation(CancellationToken cancellation)
+        {
+            if (freshRevocation is not null)
+                await freshRevocation.RunSessionCheckAsync(transport.CheckRevocation, cancellation);
+            else
+            {
+                cancellation.ThrowIfCancellationRequested();
+                await Task.Run(transport.CheckRevocation);
+                cancellation.ThrowIfCancellationRequested();
+            }
+        }
+        CheckAdmission(); await CheckTransportRevocation(stop);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
         async Task Tx()
         {
@@ -172,7 +200,7 @@ internal static class L3ActiveSession
                 CheckAdmission();
                 if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
                     throw new IOException("Réseau physique modifié");
-                transport.CheckRevocation();
+                await CheckTransportRevocation(linked.Token);
                 if (RequirePolicyService && DateTimeOffset.UtcNow >= nextPolicy)
                 {
                     await InstalledPolicy.Require(p, linked.Token);
@@ -192,19 +220,8 @@ internal static class L3ActiveSession
             }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
-        try
-        {
-            Publish();
-            transportStatus?.Invoke(transport.Kind);
-            ready(true);
-            await await Task.WhenAny(tx, rx, watch, expiry);
-        }
-        finally
-        {
-            ready(false);
-            transportStatus?.Invoke(null);
-            linked.Cancel();
-            try { await Task.WhenAll(tx, rx, watch, expiry); } catch { }
-        }
+        await SuperviseAsync([tx, rx, watch, expiry], linked,
+            () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
+            () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
     }
 }

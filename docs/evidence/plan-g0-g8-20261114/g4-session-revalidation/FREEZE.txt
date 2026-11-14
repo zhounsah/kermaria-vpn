@@ -1,0 +1,23 @@
+FREEZE G4 SESSION REVALIDATION — 2026-11-14
+Worktree: .codex/worktrees/ssl-tls-primary-20261114
+Base: 2e52bc41; branche feat/ssl-tls-primary-20261114. Aucun commit. Worktree partage: changements G6 hors perimetre presents.
+
+Portee: CandidateVpnRevocation.cs, L3ActiveSession.cs et nouveau SessionRevocation.Tests. Revalidation existante conserve les validations de chaine et les deux CRL, sans autorisation, profil ou admission synthetiques.
+
+Defaut: l'ancien chemin synchrone utilise CheckAsync(..., CancellationToken.None), et le moniteur attend son retour avant nettoyage. red.txt reproduit ce chemin historique directement avec HTTP local suspendu et annulation: echec attendu. Cette commande de reproduction a ete executee sur l'arbre corrige, mais invoque explicitement l'ancien chemin sans le nouveau wrapper; elle ne constitue pas un red/green du meme appel. Le sous-agent rapporte egalement un RED avant correction.
+
+Correctif: jeton de contexte par instance et verification lancee sur worker; deadline 10 s par defaut, compatible avec les limites HTTP existantes de 3 s par feuille. Propagation echec ou annulation; supervision met fin aux pompes et attend leur fin. Les appels synchrones Windows de validation de chaine ne sont pas interruptibles par ce jeton: le delai n'est pas une borne stricte pour ces appels, et le worker est attendu avant liberation des certificats. Le test non cooperatif confirme cette limite.
+
+Preuves: green.txt: dotnet run --project windows/client/SessionRevocation.Tests/SessionRevocation.Tests.csproj --artifacts-path windows/client/SessionRevocation.Tests/artifacts -p:TreatWarningsAsErrors=true ; sortie 0. CRL DER signee, certificats et cles synthetiques en memoire, HTTP loopback reel, controle reel et superviseur de session sur double de pompe avec flux TCP loopback deja ouvert. CRL valide, client/serveur revoques, rollback apres publication revoquante, expiration/signature invalide/malformation, HTTP 503, timeout, annulation et isolation. Fermeture et propagation verifiees pour revocation, rollback, 503, timeout. La verification de l'ancien appel transport synchrone n'est pas un test du transport TLS/WSS natif.
+transport-regression.txt: dotnet run --project windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj --artifacts-path windows/client/SessionRevocation.Tests/artifacts -p:TreatWarningsAsErrors=true ; sortie 0. git diff --check des deux fichiers modifies: sortie 0.
+Non testes: VPN natif, admission KVP3, politique signee, Wintun/routes/OS, TLS/WSS de bout en bout, reconnexion et HA. La fermeture du flux de test ne prouve pas la fermeture VPN native. G4 reste PARTIAL.
+
+SHA256 sources au freeze:
+BD79B449719998DD4056887CB58D9871BC0B23AE02237930C58CCB141B96F517  windows/client/Kermaria.Agent/CandidateVpnRevocation.cs
+FB1A3C9B6731C558C001DA48C50CF7B7965FC996F309E446AD1B3C7E613008A2  windows/client/Kermaria.Agent/L3ActiveSession.cs
+E21776D0A7E1D7BEBD9B15809587C2EF87E1F0DDD3D171222490B7F3E9D190D7  windows/client/SessionRevocation.Tests/SessionRevocation.Tests.csproj
+24190031A1FE0504AD1C83570C61588DF5ED946FF92770B3237E9B5D90288C18  windows/client/SessionRevocation.Tests/Program.cs
+
+Nettoyage: suppression du repertoire de build de ce lot refusee par la politique automatique selon le sous-agent, motif detaille indisponible; aucune nouvelle tentative. Sorties conservees sous SessionRevocation.Tests/artifacts: 240 fichiers, 16268536 octets mesures. Espace libere: 0. Fixtures temporaires de checkpoints nettoyees par les tests eux-memes; aucune cle privee ecrite sur disque.
+
+Owner: blank lines at EOF normalized after tests; no functional source change.
