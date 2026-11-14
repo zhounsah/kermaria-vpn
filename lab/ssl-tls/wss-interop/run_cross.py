@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 PROXY_CASES = ("proxy-200", "proxy-403", "proxy-407", "proxy-cancel", "proxy-tls-failure")
+LIVE_CASES = ("live-revoke-server", "live-http-503", "live-crl-replay")
 
 
 class FixedTargetProxy:
@@ -123,7 +124,7 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES)
+    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES)
     args = parser.parse_args()
     results = []
     cases = ("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client",
@@ -144,6 +145,9 @@ def main():
 def run_case(scenario, server_exe, client_dll):
     fetched = []
     document = b""
+    publications = {}
+    selected = "crl1"
+    transitions = []
     path = f"/{uuid.uuid4().hex}/base.crl"
 
     class Handler(BaseHTTPRequestHandler):
@@ -151,13 +155,34 @@ def run_case(scenario, server_exe, client_dll):
             if self.path != path:
                 self.send_error(404)
                 return
-            fetched.append(self.path)
+            current = selected
+            fetched.append(current)
+            if current == "503":
+                self.send_error(503)
+                return
+            body = publications.get(current, document)
             self.send_response(200)
             self.send_header("Content-Type", "application/pkix-crl")
-            self.send_header("Content-Length", str(len(document)))
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-cache, no-store")
             self.end_headers()
-            self.wfile.write(document)
+            self.wfile.write(body)
+
+        def do_POST(self):
+            nonlocal selected
+            if scenario not in LIVE_CASES or self.path != path + "/transition":
+                self.send_error(404)
+                return
+            value = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("ascii")
+            allowed = (["crl2", "crl1"] if scenario == "live-crl-replay" else
+                       ["revoked"] if scenario == "live-revoke-server" else ["503"])
+            if len(transitions) >= len(allowed) or value != allowed[len(transitions)]:
+                self.send_error(400)
+                return
+            selected = value
+            transitions.append(value)
+            self.send_response(204)
+            self.end_headers()
 
         def log_message(self, *_):
             pass
@@ -216,6 +241,19 @@ def run_case(scenario, server_exe, client_dll):
             builder = builder.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(42)
                 .revocation_date(now-timedelta(minutes=2)).build())
         document = builder.sign(ca_key, hashes.SHA256()).public_bytes(serialization.Encoding.DER)
+        publications["crl1"] = document
+        def next_crl(revoke):
+            newer = (x509.CertificateRevocationListBuilder().issuer_name(issuer)
+                .last_update(now-timedelta(minutes=1)).next_update(now+timedelta(hours=1))
+                .add_extension(x509.CRLNumber(2), False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False))
+            if revoke:
+                newer = newer.add_revoked_certificate(x509.RevokedCertificateBuilder().serial_number(10)
+                    .revocation_date(now-timedelta(seconds=30)).build())
+            return newer.sign(ca_key, hashes.SHA256()).public_bytes(serialization.Encoding.DER)
+        if scenario in LIVE_CASES:
+            publications["crl2"] = next_crl(False)
+            publications["revoked"] = next_crl(True)
         der = lambda value: value.public_bytes(serialization.Encoding.DER)
         private = lambda value: value.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
         server = subprocess.Popen([str(server_exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -227,6 +265,8 @@ def run_case(scenario, server_exe, client_dll):
         ready = json.loads(ready_queue.get(timeout=12))
         assert ready["grants"] == 0 and ready["policyLoaded"] is False
         values = [der(root), der(client_cert), str(ready["port"]).encode("ascii")]
+        if scenario in LIVE_CASES:
+            values.extend([url.encode("ascii"), str(Path.cwd() / ".codex" / "g4-wss-live-crl-20261114").encode("utf-8")])
         if scenario in PROXY_CASES:
             proxy = FixedTargetProxy(ready["port"], scenario)
             values.append(str(proxy.port).encode("ascii"))
@@ -241,7 +281,16 @@ def run_case(scenario, server_exe, client_dll):
         assert server.returncode == 0, "Rust probe failed: " + stderr.decode("utf-8", errors="replace")
         peer = json.loads(stdout)
         assert not client["admissionReturned"] and not client["activeTransportCreated"] and not peer["admitted"]
-        if scenario in PROXY_CASES:
+        if scenario in LIVE_CASES:
+            expected = {"live-revoke-server": ("revoked", "CryptographicException", "Certificat révoqué"),
+                        "live-http-503": ("503", "HttpRequestException", "503"),
+                        "live-crl-replay": ("crl1", "CryptographicException", "CRL antérieure ou incohérente")}[scenario]
+            assert client["websocketOpened"] and client["firstCheckPassed"] and client["transitionServed"] and client["checkRejected"], (client, fetched)
+            assert client["checkpointCleaned"] and client["checkpointAclRestricted"] and client["socketDisposed"] and client["errorType"] == expected[1] and expected[2] in " ".join(client["errors"]), client
+            assert expected[0] in fetched and peer["error"] == "Transport", (client, peer, fetched)
+            if scenario == "live-crl-replay":
+                assert client["secondCheckPassed"] and transitions == ["crl2", "crl1"] and "crl2" in fetched, (client, fetched)
+        elif scenario in PROXY_CASES:
             seen = proxy.observed
             assert seen["connections"] == 1 and seen["targetExact"] and seen["headersExact"], (seen, client, peer, len(fetched))
             if scenario == "proxy-200":
@@ -274,7 +323,7 @@ def run_case(scenario, server_exe, client_dll):
                 assert peer["error"] != "ProbeTimeout", "wire negative did not reach the Rust endpoint"
         return {"scenario": scenario, "passed": True, "client": client, "server": peer,
             "fixtureCngKeyDeleted": True, "proxy": proxy.observed if proxy else None,
-            "crlHttpFetches": len(fetched), "rootSha256": hashlib.sha256(der(root)).hexdigest(),
+            "crlHttpFetches": len(fetched), "crlPublicationsServed": fetched, "transitions": transitions, "rootSha256": hashlib.sha256(der(root)).hexdigest(),
             "serverSha256": hashlib.sha256(der(server_cert)).hexdigest(),
             "clientSha256": hashlib.sha256(der(client_cert)).hexdigest()}
     finally:

@@ -1,0 +1,23 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 110 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 110 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 110 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 413 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.NativeVpn\Kermaria.NativeVpn.csproj (en 414 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 415 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\WssData.Interop.Tests.csproj (en 415 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\Kermaria.Agent.dll
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\Program.cs(133,47): error CS1503: Argument 2 : conversion impossible de 'System.Security.AccessControl.DirectorySecurity' en 'System.IO.UnixFileMode' [C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\WssData.Interop.Tests.csproj]
+
+ÉCHEC de la build.
+
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\Program.cs(133,47): error CS1503: Argument 2 : conversion impossible de 'System.Security.AccessControl.DirectorySecurity' en 'System.IO.UnixFileMode' [C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\WssData.Interop.Tests.csproj]
+    0 Avertissement(s)
+    1 Erreur(s)
+
+Temps écoulé 00:00:03.18

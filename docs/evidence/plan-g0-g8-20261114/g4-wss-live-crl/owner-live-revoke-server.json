@@ -1,0 +1,57 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "live-revoke-server",
+      "passed": true,
+      "client": {
+        "scenario": "live-revoke-server",
+        "websocketOpened": true,
+        "firstCheckPassed": true,
+        "secondCheckPassed": false,
+        "transitionServed": true,
+        "checkRejected": true,
+        "socketDisposed": true,
+        "checkpointCleaned": true,
+        "checkpointAclRestricted": true,
+        "stage": "rejected",
+        "errorType": "CryptographicException",
+        "errors": [
+          "CryptographicException: Certificat r\u00e9voqu\u00e9."
+        ],
+        "elapsedMs": 211,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": null,
+      "crlHttpFetches": 6,
+      "crlPublicationsServed": [
+        "crl1",
+        "crl1",
+        "crl1",
+        "revoked",
+        "revoked",
+        "revoked"
+      ],
+      "transitions": [
+        "revoked"
+      ],
+      "rootSha256": "2b4f3ec357fd1e2563e85f4ab6010d9a0f4b553fdb570bcf38055a896abf75bd",
+      "serverSha256": "c5581a9d6379a5d0da664226d9747374a068fa5cd25af29d4cf612df2c11e9ca",
+      "clientSha256": "94704f99ad90642e27fcf6a51dd72967f7fca43ee82b5d7254bd658df800eb69"
+    }
+  ]
+}

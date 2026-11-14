@@ -8,6 +8,8 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Kermaria.Agent;
 
 // Schannel requires a named key. Use a non-exportable, CurrentUser CNG fixture
@@ -46,6 +48,14 @@ static class Program
         using var root = X509CertificateLoader.LoadCertificate(Take(input));
         using var leaf = X509CertificateLoader.LoadCertificate(Take(input));
         int port = int.Parse(Encoding.ASCII.GetString(Take(input)));
+        if (scenario.StartsWith("live-", StringComparison.Ordinal))
+        {
+            string url = Encoding.ASCII.GetString(Take(input));
+            string checkpointBase = Encoding.UTF8.GetString(Take(input));
+            using var fixtureClient = leaf.CopyWithPrivateKey(key);
+            await RunLive(scenario, port, root, fixtureClient, url, checkpointBase);
+            return;
+        }
         bool proxyCase = scenario.StartsWith("proxy-", StringComparison.Ordinal);
         int proxyPort = proxyCase ? int.Parse(Encoding.ASCII.GetString(Take(input))) : 0;
         using var client = leaf.CopyWithPrivateKey(key);
@@ -108,6 +118,87 @@ static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { scenario, websocketOpened, admissionReturned, stage, result, errorType,
             activeTransportCreated = false, vpnConnected = false, elapsedMs = elapsed.ElapsedMilliseconds, errors, chainDiagnostics }));
         if (admissionReturned) Environment.ExitCode = 2;
+    }
+
+    static async Task RunLive(string scenario, int port, X509Certificate2 root, X509Certificate2 client, string url, string checkpointBase)
+    {
+        string checkpoint = Path.Combine(checkpointBase, Guid.NewGuid().ToString("N"));
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        var sid = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("No current SID");
+        acl.SetOwner(sid);
+        acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        Directory.CreateDirectory(checkpointBase);
+        new DirectoryInfo(checkpoint).Create(acl);
+        var actualAcl = new DirectoryInfo(checkpoint).GetAccessControl();
+        var rules = actualAcl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+        bool checkpointAclRestricted = actualAcl.AreAccessRulesProtected && rules.Length == 1 && !rules[0].IsInherited &&
+            rules[0].IdentityReference.Equals(sid) && rules[0].AccessControlType == AccessControlType.Allow &&
+            (rules[0].FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl;
+        if (!checkpointAclRestricted) throw new InvalidOperationException("Checkpoint ACL not restricted to current user");
+        bool websocketOpened = false, firstCheckPassed = false, secondCheckPassed = false;
+        bool transitionServed = false, checkRejected = false, socketDisposed = false, checkpointCleaned = false;
+        string errorType = "", stage = "connect";
+        var errors = new List<string>();
+        var elapsed = Stopwatch.StartNew();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            var fresh = new CandidateVpnRevocation(new CandidateVpnTrust("kermaria-candidate-trust-v1", "PREPRODUCTION_CANDIDATE",
+                root.GetCertHashString(HashAlgorithmName.SHA256), url, checkpoint));
+            await using (var opened = await WssDataTransport.OpenSocketAsync(new Uri($"wss://localhost:{port}/kermaria/data/v1"),
+                new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Loopback, port), null, "localhost", root,
+                root.GetCertHashString(HashAlgorithmName.SHA256), client, client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token))
+            {
+                try
+                {
+                    websocketOpened = true; stage = "first-check";
+                    await SessionCertificateRevalidation.CheckAsync(client, opened.Server, root, fresh, deadline.Token);
+                    firstCheckPassed = true;
+                    using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+                    async Task Transition(string value)
+                    {
+                        using var response = await http.PostAsync(url + "/transition", new StringContent(value, Encoding.ASCII), deadline.Token);
+                        response.EnsureSuccessStatusCode();
+                        using var served = await http.GetAsync(url, deadline.Token);
+                        if ((int)served.StatusCode != (value == "503" ? 503 : 200)) throw new InvalidOperationException("Transition was not served");
+                        transitionServed = true;
+                    }
+                    if (scenario == "live-crl-replay")
+                    {
+                        await Transition("crl2");
+                        stage = "second-check";
+                        await SessionCertificateRevalidation.CheckAsync(client, opened.Server, root, fresh, deadline.Token);
+                        secondCheckPassed = true;
+                        await Transition("crl1");
+                    }
+                    else await Transition(scenario == "live-http-503" ? "503" : "revoked");
+                    stage = "reject-check";
+                    try { await SessionCertificateRevalidation.CheckAsync(client, opened.Server, root, fresh, deadline.Token); }
+                    catch (Exception error)
+                    {
+                        checkRejected = true; errorType = error.GetType().Name;
+                        for (Exception? e = error; e is not null && errors.Count < 8; e = e.InnerException) errors.Add(e.GetType().Name + ": " + e.Message);
+                    }
+                }
+                finally { stage = checkRejected ? "rejected" : stage; }
+            }
+            socketDisposed = true;
+        }
+        catch (Exception error)
+        {
+            errorType = error.GetType().Name;
+            for (Exception? e = error; e is not null && errors.Count < 8; e = e.InnerException) errors.Add(e.GetType().Name + ": " + e.Message);
+        }
+        finally
+        {
+            Directory.Delete(checkpoint, true);
+            checkpointCleaned = !Directory.Exists(checkpoint);
+        }
+        Console.WriteLine(JsonSerializer.Serialize(new { scenario, websocketOpened, firstCheckPassed, secondCheckPassed, transitionServed,
+            checkRejected, socketDisposed, checkpointCleaned, checkpointAclRestricted, stage, errorType, errors, elapsedMs = elapsed.ElapsedMilliseconds,
+            admissionReturned = false, activeTransportCreated = false, vpnConnected = false }));
     }
 
     // Negative wire probes use normal .NET TLS/name/online-CRL validation. They
