@@ -1,0 +1,54 @@
+G6 WSS CROSS-LANGUAGE - 2026-11-14, RDC-07
+
+Scope: actual C# production WssDataTransport.OpenSocketAsync against actual Rust
+tls_tcp::Endpoint::bind_wss_certified_with_crls on loopback TCP sockets.
+The Rust example calls accept(&[], None): ZERO grants, NO policy, NO fabric.
+No Rust policy/signature/authorization fixture is created or loaded. No signer.
+The active C# ConnectViaAsync still requires endpoint authorization, fresh CRL
+and KVP3 admission before constructing an IActiveTransport. OpenSocketAsync is
+only the authenticated socket component and cannot report VPN Connected.
+
+Results: cross-all-final.txt and results.json, exit 0, 14 scenarios.
+13 reach real sockets; wrong-root-pin is a pre-socket refusal.
+Nominal and KVP3 request split across WS messages: TLS1.3/mTLS/HTTP1.1 WebSocket
+opens, production admission request reaches Rust, then Unauthorized (no grants).
+Negative wire probes: wrong DNS, revoked client, expired server/CRL, missing
+client certificate, wrong ALPN, TLS1.2, wrong path/subprotocol, Origin and text.
+Invalid upgrade/frame probes use .NET SslStream with ordinary name/custom-root/
+online CRL validation; they deliberately send invalid HTTP/WS bytes. They are
+not successful calls to the admitted active transport. No data frame exchange
+or native VPN admission is claimed. HTTP CRL fetches are counted per scenario.
+
+Reproduced interop bug: cross-cng-first.txt fails before the ALPN fix (Rust
+Protocol, C# reset). SocketsHttpHandler clears ApplicationProtocols for HTTP1.1.
+Fix: authenticate the exact physical socket using SslStream and http/1.1 ALPN,
+then return this SslStream to the handler. Existing TLS1.3, mTLS evidence,
+root/client pins, name, online CRL, proxy and no-fallback checks stay enforced.
+cross-alpn-fixed.txt is the first successful nominal check after the fix.
+The first full matrix had an incorrect assertion for rejected text: the existing
+Rust IO-to-error mapping is Transport, not Protocol. The assertion was corrected;
+no production error mapping was changed. cross-all.txt retains that failure.
+
+Fixture issue: ephemeral client keys are unsupported by Windows Schannel here
+(cross-first.txt, cross-diagnosis.txt). The C# fixture now creates an isolated
+non-exportable CurrentUser CNG key, exports only SPKI, and deletes that exact key
+in finally. CngKey.Exists=false is asserted before exit, checked for every case.
+The Windows provider owns its temporary key storage outside project build dirs;
+no private key file is written by the harness, no certificate/CA store modified.
+Python CA/server test keys stay in memory/anonymous pipes, never logs or Git.
+
+Commands (worktree root; project TEMP and existing project NuGet cache):
+cargo build -p kvp-transport-quic --example wss_interop_deny --locked --offline
+dotnet build windows/client/WssData.Interop.Tests/WssData.Interop.Tests.csproj -c Release -warnaserror
+python -B lab/ssl-tls/wss-interop/run_cross.py --server target/debug/examples/wss_interop_deny.exe --client windows/client/WssData.Interop.Tests/bin/Release/net10.0-windows/Kermaria.Agent.Tests.dll --evidence docs/evidence/plan-g0-g8-20261114/g6-wss-cross/results.json
+dotnet run --project windows/client/WssData.Tests/WssData.Tests.csproj -c Release -warnaserror
+All final commands exit 0. No global suite repeated. No VM/prod/phase10 operation.
+No new runtime deployed. G6 PARTIAL, G1/G2 data admission BLOCKED_EXTERNAL.
+
+Primary references used for diagnosis:
+https://learn.microsoft.com/en-us/dotnet/core/extensions/sslstream-troubleshooting
+https://source.dot.net/System.Net.Http/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.cs.html
+
+Host shutdown checkpoint: the Codex process runs on RDC-07 itself. The probes
+have completed; owned Rust helper process is absent. No further test is started.
+Build outputs are retained for resume; no previously rejected cleanup retried.

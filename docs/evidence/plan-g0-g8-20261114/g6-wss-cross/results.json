@@ -1,0 +1,376 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "valid-no-grant",
+      "passed": true,
+      "client": {
+        "scenario": "valid-no-grant",
+        "websocketOpened": true,
+        "admissionReturned": false,
+        "stage": "admission",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "WebSocketException: The remote party closed the WebSocket connection without completing the close handshake."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Unauthorized"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "45f7cd0c48101f99f5e77be1a91aee803454896f7b7fc401d1a61d7acfb4c19b",
+      "serverSha256": "292ccb0f7c9e40f49abf51da99fc19c613b19346f68e385797e040d0bfc3417c",
+      "clientSha256": "42bcb269a8123a0587fb7730ddea9e70e259c1062e56d7ef785dc279cd799e0a"
+    },
+    {
+      "scenario": "fragmented-kvp3",
+      "passed": true,
+      "client": {
+        "scenario": "fragmented-kvp3",
+        "websocketOpened": true,
+        "admissionReturned": false,
+        "stage": "admission",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "WebSocketException: The remote party closed the WebSocket connection without completing the close handshake."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Unauthorized"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "38e8df727f04d7149c1b954c23e931ef105d66d9447177d7c52d7fd12c1c8bbd",
+      "serverSha256": "c13a23b01089732d085cb29bcf3da09db43f41a40f0ba7741014a9206735a540",
+      "clientSha256": "ae7da649c9c824a22d6b2d89a95218467ef2938cbf618931d48ff88e6a54c921"
+    },
+    {
+      "scenario": "wrong-name",
+      "passed": true,
+      "client": {
+        "scenario": "wrong-name",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "WebSocketException: Unable to connect to the remote server",
+          "HttpRequestException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback. (wrong.invalid:51013)",
+          "AuthenticationException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "85bf40e8cfb6c00f7711f7b7e18be3849a53ee371a0e9bbd5229bb67ff1e413e",
+      "serverSha256": "d4befe8e5276feb2c28e38f7dee4e2b3e3f5f751b7fad1443819c0c9031cf55f",
+      "clientSha256": "28e24407022ca8fe291b7d576aeb9c2577d4b24a34f481bab257cd861df07d7f"
+    },
+    {
+      "scenario": "wrong-root-pin",
+      "passed": true,
+      "client": {
+        "scenario": "wrong-root-pin",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "AuthenticationException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "AuthenticationException: Empreinte de certificat incorrecte"
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "ProbeTimeout"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 0,
+      "rootSha256": "c1cecc3d7725a7cab7717298d03f42ecded5f4f6e4b11f1fceeee53fc260b1e6",
+      "serverSha256": "762dd66ea963bb682e1d66da02d7994b88a5b38b08fd4b29e14b18c992788202",
+      "clientSha256": "936d625d0da0cbbf8481818c9c4527e69d4f88da9b698d006c12b06fcfb8e2fe"
+    },
+    {
+      "scenario": "revoked-client",
+      "passed": true,
+      "client": {
+        "scenario": "revoked-client",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "IOException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "IOException: Unable to read data from the transport connection: Une connexion \u00e9tablie a \u00e9t\u00e9 abandonn\u00e9e par un logiciel de votre ordinateur h\u00f4te..",
+          "SocketException: Une connexion \u00e9tablie a \u00e9t\u00e9 abandonn\u00e9e par un logiciel de votre ordinateur h\u00f4te."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "a7237808fde729eb6d5a404df983061bd23806bf126a733386752d0253977f9f",
+      "serverSha256": "3dc8844c839748894e4f03d5b0745654d358e1543a740204aa6c66bf2600d6fa",
+      "clientSha256": "8e0209211b5c91dae0aaf49f50d7f8e009dd55ad13cc281c281f4380d71140af"
+    },
+    {
+      "scenario": "expired-server",
+      "passed": true,
+      "client": {
+        "scenario": "expired-server",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "WebSocketException: Unable to connect to the remote server",
+          "HttpRequestException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback. (localhost:63837)",
+          "AuthenticationException: The remote certificate was rejected by the provided RemoteCertificateValidationCallback."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "db1e7c3124223eaa135a331491ad5dd6284efa5a680b6beacf3cfdb723af6847",
+      "serverSha256": "f61396fd9db1905a32615a9e23dafabf1432e2b0a9672317e6cd07c80a7c4533",
+      "clientSha256": "a0ba7a3c70f71f286aaa81fe829d46def126091c27b3a0e5688a4f18eb5aee14"
+    },
+    {
+      "scenario": "expired-crl",
+      "passed": true,
+      "client": {
+        "scenario": "expired-crl",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "AuthenticationException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "AuthenticationException: The remote certificate is invalid because of errors in the certificate chain: RevocationStatusUnknown, OfflineRevocation"
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 2,
+      "rootSha256": "1b1966c729cdf99474594db8443dcc140bbeb6fff3b34e647376b6d1f642e49f",
+      "serverSha256": "0a456e5df5e7b1b5b65a9ef22817db56608de144b7cc1bee6b3e04051f96b67c",
+      "clientSha256": "09ea9d11f77d5fa8dcd45eb4c238db02c84fee6e8ff5aa6538b7be371a896571"
+    },
+    {
+      "scenario": "missing-client",
+      "passed": true,
+      "client": {
+        "scenario": "missing-client",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "IOException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "IOException: Unable to read data from the transport connection: Une connexion \u00e9tablie a \u00e9t\u00e9 abandonn\u00e9e par un logiciel de votre ordinateur h\u00f4te..",
+          "SocketException: Une connexion \u00e9tablie a \u00e9t\u00e9 abandonn\u00e9e par un logiciel de votre ordinateur h\u00f4te."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "297776b9de5a3fab3b07d3a145ddfd27bff5280aa639c1a0c412b2fdeb25580b",
+      "serverSha256": "942f9f9320fcaf53a9871f347df9c36bdda4b6765ee2aa92dbde2493f4231d5d",
+      "clientSha256": "23ac9d9ff4672600bd233f795820eaca281c7785b3c92fc1fb7bc509457f5841"
+    },
+    {
+      "scenario": "bad-alpn",
+      "passed": true,
+      "client": {
+        "scenario": "bad-alpn",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "AuthenticationException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "AuthenticationException: Authentication failed, see inner exception.",
+          "Win32Exception: Il n\u2019existe aucun protocole d\u2019application commun entre le client et le serveur. \u00c9chec de la n\u00e9gociation du protocole d\u2019application."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 0,
+      "rootSha256": "2e9bcfd61963478b165ad0329ab8e478acbef7c2c43ad2b7b6c0e2851a2ebbf2",
+      "serverSha256": "1f79bb1f62e58f955738013637c3e051118a4a175f6a7e03a14f869967f5c21c",
+      "clientSha256": "5fa45a3d0fa6e3f0c0c98c4128a28b512baf64d076446384a872ac879ebf6402"
+    },
+    {
+      "scenario": "bad-tls12",
+      "passed": true,
+      "client": {
+        "scenario": "bad-tls12",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "refused",
+        "errorType": "AuthenticationException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": [
+          "AuthenticationException: Authentication failed, see inner exception.",
+          "Win32Exception: La fonction demand\u00e9e n\u2019est pas prise en charge"
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 0,
+      "rootSha256": "571450eb785ce6f6e501568b18322a9a0f24e003d3ae47a651dcdda95df1b583",
+      "serverSha256": "a875c94ce9f1af218f5696a2faa810f689dcf6f982adf830fbf386fabe6aa527",
+      "clientSha256": "dabf2d28dabf6a0132a11fe81aa4cdbe5e9bde3e2e72ab4c7242d5bb781e27ec"
+    },
+    {
+      "scenario": "bad-path",
+      "passed": true,
+      "client": {
+        "scenario": "bad-path",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "http400",
+        "errorType": "",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": []
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "3bb9139148c3e82bc170c5a1cdcf67c45f060cd56e3cbced27e76cec82ff2bcc",
+      "serverSha256": "4c113c296e2dab7762bc5854f3844ed4ecbc342532a69f6c7649a60a6edb77b4",
+      "clientSha256": "50d7eb59db06958035b68dc5e40d145615493a5c427f469c015ca3a49028a489"
+    },
+    {
+      "scenario": "bad-subprotocol",
+      "passed": true,
+      "client": {
+        "scenario": "bad-subprotocol",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "http400",
+        "errorType": "",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": []
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "b5d16ac8f57b3cc20417da623cd90fffc5d6dbdde052fa958f68ee20836d5273",
+      "serverSha256": "293ba3905a5877db8a822634a5289fb2e0e66743b4031d1ec2cbbcc47c9da5cd",
+      "clientSha256": "cafafc26eeefd2a974bb3a47263e0eceec54641a31fe33fc54c4cc046221954a"
+    },
+    {
+      "scenario": "origin",
+      "passed": true,
+      "client": {
+        "scenario": "origin",
+        "websocketOpened": false,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "http400",
+        "errorType": "",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": []
+      },
+      "server": {
+        "admitted": false,
+        "error": "Protocol"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "e274c9b9e8a5f9eb880c94326c55d3a10585eab18507477c604bfbab7ed97821",
+      "serverSha256": "80e40d2c919db00c5307d1c6e2eae3d5040df62bc707221828880587414758a1",
+      "clientSha256": "cdd23439c9bf981cf7195104744c5e740034fb654789fe7cff563e2afb9a6b82"
+    },
+    {
+      "scenario": "text",
+      "passed": true,
+      "client": {
+        "scenario": "text",
+        "websocketOpened": true,
+        "admissionReturned": false,
+        "stage": "connect",
+        "result": "textClosed",
+        "errorType": "",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "errors": []
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "crlHttpFetches": 1,
+      "rootSha256": "da8bee62e55c7aa1f0274c32922718224158ae844d627275abe6c0991ba05fa0",
+      "serverSha256": "e307646fb6016494f1d18d8a7b4be0fb76bbbabf1848fd613e618e1380053550",
+      "clientSha256": "f99c1349a0b6eb4c96785dd74f3a7eddad028e4ce0b3157e7548cf64f6f710a4"
+    }
+  ]
+}

@@ -138,7 +138,32 @@ internal sealed class WssDataTransport : IActiveTransport
         if (target.Port != uri.Port) throw new InvalidDataException("Port de la cible différent de l'URI WSS");
         TlsTransportActive.ValidateEndpoint(local, target, serverName, labAuthorization);
         if (proxy is not null) TlsTransportActive.ValidateEndpoint(local, proxy.Endpoint, serverName, labAuthorization);
-        ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(client); ArgumentNullException.ThrowIfNull(fresh);
+        ArgumentNullException.ThrowIfNull(fresh);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var opened = await OpenSocketAsync(uri, local, target, proxy, serverName, root, rootSha256,
+            client, clientSha256, deadline.Token).ConfigureAwait(false);
+        try
+        {
+            await fresh.CheckAsync(client, opened.Server, root, deadline.Token).ConfigureAwait(false);
+            var admission = await QuicAdmissionV3Lab.AdmitAsync(opened.Stream, organization, hub,
+                client.RawData, deadline.Token).ConfigureAwait(false);
+            // Ownership transfers only after all the admission checks succeed.
+            return new WssDataTransport(opened.Stream, opened.Http, opened.Server, root, client, fresh, admission);
+        }
+        catch { await opened.DisposeAsync().ConfigureAwait(false); throw; }
+    }
+
+    // TLS/WebSocket component only: no profile authorization, KVP admission or
+    // IActiveTransport is returned. The active caller validates physical endpoints
+    // above, then requires fresh CRL and admission before creating a transport.
+    internal static async Task<WssDataSocket> OpenSocketAsync(Uri uri, IPEndPoint local, IPEndPoint target,
+        HttpConnectProxy? proxy, string serverName, X509Certificate2 root, string rootSha256,
+        X509Certificate2 client, string clientSha256, CancellationToken stop)
+    {
+        ValidateUri(uri, serverName);
+        if (target.Port != uri.Port) throw new InvalidDataException("Port de la cible différent de l'URI WSS");
+        ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(client);
         RequirePin(root, rootSha256); RequirePin(client, clientSha256);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
@@ -151,7 +176,8 @@ internal sealed class WssDataTransport : IActiveTransport
         policy.CustomTrustStore.Add(root); policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
         var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
             MaxResponseHeadersLength = 8, ConnectTimeout = TimeSpan.FromSeconds(5),
-            SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls13,
+            SslOptions = new SslClientAuthenticationOptions { TargetHost = serverName,
+                EnabledSslProtocols = SslProtocols.Tls13, ApplicationProtocols = [SslApplicationProtocol.Http11],
                 ClientCertificates = new X509CertificateCollection { client }, CertificateChainPolicy = policy,
                 AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, cert, _, errors) =>
@@ -159,7 +185,23 @@ internal sealed class WssDataTransport : IActiveTransport
                     if (errors != SslPolicyErrors.None || cert is null || cert.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false;
                     server?.Dispose(); server = new X509Certificate2(cert); return true;
                 } } };
-        handler.ConnectCallback = PhysicalCallback(uri, local, target, proxy);
+        // SocketsHttpHandler clears ALPN for HTTP/1.1. Authenticate the exact
+        // physical socket ourselves so the mandatory http/1.1 ALPN reaches Rust.
+        // The handler recognizes the returned SslStream and does not wrap it again.
+        var connectPhysical = PhysicalCallback(uri, local, target, proxy);
+        handler.ConnectCallback = async (context, cancellation) =>
+        {
+            var network = await connectPhysical(context, cancellation).ConfigureAwait(false);
+            var tls = new SslStream(network, leaveInnerStreamOpen: false);
+            try
+            {
+                await tls.AuthenticateAsClientAsync(handler.SslOptions, cancellation).ConfigureAwait(false);
+                if (tls.NegotiatedApplicationProtocol != SslApplicationProtocol.Http11)
+                    throw new AuthenticationException("ALPN WSS incorrect");
+                return tls;
+            }
+            catch { await tls.DisposeAsync().ConfigureAwait(false); throw; }
+        };
         handler.PlaintextStreamFilter = (context, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
@@ -185,10 +227,8 @@ internal sealed class WssDataTransport : IActiveTransport
             catch (Exception error) when (!stop.IsCancellationRequested && IsConnectivityFailure(error))
             { throw new ActiveConnectivityException("Connectivité WSS indisponible avant TLS", error); }
             if (Volatile.Read(ref tlsVerified) != 1 || socket.SubProtocol != DataSubprotocol || server is null) throw new AuthenticationException("Sous-protocole WSS ou certificat absent");
-            await fresh.CheckAsync(client, server, root, deadline.Token).ConfigureAwait(false);
             stream = new WebSocketDataStream(socket);
-            var admission = await QuicAdmissionV3Lab.AdmitAsync(stream, organization, hub, client.RawData, deadline.Token).ConfigureAwait(false);
-            return new WssDataTransport(stream, http, server, root, client, fresh, admission);
+            return new WssDataSocket(stream, http, server);
         }
         catch
         {
@@ -207,4 +247,15 @@ internal sealed class WssDataTransport : IActiveTransport
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);
     public async ValueTask DisposeAsync() { try { await lifetime.DisposeAsync(); } finally { server.Dispose(); } }
+}
+
+// An authenticated socket is deliberately not an admitted VPN transport.
+internal sealed record WssDataSocket(WebSocketDataStream Stream, HttpMessageInvoker Http,
+    X509Certificate2 Server) : IAsyncDisposable
+{
+    public async ValueTask DisposeAsync()
+    {
+        try { await Stream.DisposeAsync().ConfigureAwait(false); }
+        finally { Http.Dispose(); Server.Dispose(); }
+    }
 }

@@ -1,0 +1,139 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Agent;
+
+// Schannel requires a named key. Use a non-exportable, CurrentUser CNG fixture
+// key and delete precisely that key in finally. No certificate store is changed.
+static class Program
+{
+    static byte[] Take(Stream input)
+    {
+        Span<byte> size = stackalloc byte[4]; input.ReadExactly(size);
+        int length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(size));
+        if (length is < 1 or > 524288) throw new InvalidDataException("fixture size");
+        var bytes = new byte[length]; input.ReadExactly(bytes); return bytes;
+    }
+
+    static async Task Main(string[] args)
+    {
+        string keyName = "KVP-WSS-CROSS-" + Guid.NewGuid().ToString("N");
+        var provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
+        using var cng = CngKey.Create(CngAlgorithm.ECDsaP256, keyName, new CngKeyCreationParameters {
+            Provider = provider, KeyUsage = CngKeyUsages.Signing, ExportPolicy = CngExportPolicies.None });
+        using var key = new ECDsaCng(cng);
+        Console.WriteLine(JsonSerializer.Serialize(new { fixtureClientSpki = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) }));
+        Console.Out.Flush();
+        try { await Run(args[0], key); }
+        finally
+        {
+            cng.Delete();
+            if (CngKey.Exists(keyName, provider)) throw new InvalidOperationException("Fixture key cleanup unconfirmed");
+            Console.WriteLine("{\"fixtureKeyDeleted\":true,\"fixtureKeyExportPolicy\":\"None\"}");
+        }
+    }
+
+    static async Task Run(string scenario, ECDsa key)
+    {
+        using var input = Console.OpenStandardInput();
+        using var root = X509CertificateLoader.LoadCertificate(Take(input));
+        using var leaf = X509CertificateLoader.LoadCertificate(Take(input));
+        int port = int.Parse(Encoding.ASCII.GetString(Take(input)));
+        using var client = leaf.CopyWithPrivateKey(key);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        bool websocketOpened = false, admissionReturned = false;
+        string stage = "connect", result = "", errorType = "";
+        var errors = new List<string>();
+        try
+        {
+            if (scenario is "bad-path" or "bad-subprotocol" or "missing-client" or "bad-alpn" or "bad-tls12" or "origin" or "text" or "revoked-client" or "expired-crl")
+            {
+                (websocketOpened, result) = await RawNegative(scenario, port, root, client, deadline.Token);
+            }
+            else
+            {
+                string name = scenario == "wrong-name" ? "wrong.invalid" : "localhost";
+                string pin = scenario == "wrong-root-pin" ? new string('0', 64) : root.GetCertHashString(HashAlgorithmName.SHA256);
+                await using var opened = await WssDataTransport.OpenSocketAsync(
+                    new Uri($"wss://{name}:{port}/kermaria/data/v1"), new IPEndPoint(IPAddress.Loopback, 0),
+                    new IPEndPoint(IPAddress.Loopback, port), null, name, root, pin, client,
+                    client.GetCertHashString(HashAlgorithmName.SHA256), deadline.Token);
+                websocketOpened = true; stage = "admission";
+                // Exact production client codec; the Rust endpoint has zero grants.
+                if (scenario == "fragmented-kvp3")
+                {
+                    var request = QuicAdmissionV3Lab.Request("org-cross", "hub-cross", RandomNumberGenerator.GetBytes(16));
+                    await opened.Stream.WriteAsync(request.AsMemory(0, 7), deadline.Token);
+                    await opened.Stream.WriteAsync(request.AsMemory(7), deadline.Token);
+                    if (await opened.Stream.ReadAsync(new byte[1], deadline.Token) != 0) throw new InvalidOperationException("Unexpected admission data");
+                    result = "closed";
+                }
+                else
+                {
+                await QuicAdmissionV3Lab.AdmitAsync(opened.Stream, "org-cross", "hub-cross", client.RawData, deadline.Token);
+                admissionReturned = true; throw new InvalidOperationException("Unexpected data admission");
+                }
+            }
+        }
+        catch (Exception error) when (!admissionReturned)
+        {
+            errorType = error.GetType().Name; result = "refused";
+            for (Exception? current = error; current is not null && errors.Count < 8; current = current.InnerException)
+                errors.Add(current.GetType().Name + ": " + current.Message);
+        }
+        Console.WriteLine(JsonSerializer.Serialize(new { scenario, websocketOpened, admissionReturned, stage, result, errorType,
+            activeTransportCreated = false, vpnConnected = false, errors }));
+        if (admissionReturned) Environment.ExitCode = 2;
+    }
+
+    // Negative wire probes use normal .NET TLS/name/online-CRL validation. They
+    // intentionally send invalid upgrade/frame bytes, never an admitted transport.
+    static async Task<(bool, string)> RawNegative(string scenario, int port,
+        X509Certificate2 root, X509Certificate2 client, CancellationToken stop)
+    {
+        using var socket = new TcpClient(AddressFamily.InterNetwork);
+        await socket.ConnectAsync(IPAddress.Loopback, port, stop);
+        await using var tls = new SslStream(socket.GetStream(), false);
+        var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust,
+            RevocationMode = X509RevocationMode.Online, RevocationFlag = X509RevocationFlag.ExcludeRoot,
+            VerificationFlags = X509VerificationFlags.NoFlag, DisableCertificateDownloads = true,
+            UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
+        policy.CustomTrustStore.Add(root); policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost",
+            EnabledSslProtocols = scenario == "bad-tls12" ? SslProtocols.Tls12 : SslProtocols.Tls13, AllowTlsResume = false,
+            ApplicationProtocols = [new SslApplicationProtocol(scenario == "bad-alpn" ? "kermaria/3" : "http/1.1")],
+            ClientCertificates = scenario == "missing-client" ? [] : new X509CertificateCollection { client },
+            CertificateChainPolicy = policy }, stop);
+        if (tls.SslProtocol != SslProtocols.Tls13) throw new AuthenticationException("TLS version");
+        string path = scenario == "bad-path" ? "/machine/v1/managed-adapters/channel" : "/kermaria/data/v1";
+        string protocol = scenario == "bad-subprotocol" ? "management-invalid" : "kermaria-data-v1";
+        string origin = scenario == "origin" ? "Origin: http://localhost\r\n" : "";
+        byte[] request = Encoding.ASCII.GetBytes($"GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OUFCQ0RFRg==\r\nSec-WebSocket-Protocol: {protocol}\r\n{origin}\r\n");
+        await tls.WriteAsync(request, stop);
+        var header = new List<byte>(); var one = new byte[1];
+        while (header.Count < 8192 && await tls.ReadAsync(one, stop) != 0)
+        {
+            header.Add(one[0]);
+            if (header.Count >= 4 && header.TakeLast(4).SequenceEqual("\r\n\r\n"u8.ToArray())) break;
+        }
+        string status = Encoding.ASCII.GetString(header.ToArray()).Split("\r\n")[0];
+        if (scenario is "bad-path" or "bad-subprotocol" or "origin")
+        {
+            if (!status.StartsWith("HTTP/1.1 400 ", StringComparison.Ordinal)) throw new InvalidOperationException("Expected HTTP400: " + status);
+            return (false, "http400");
+        }
+        if (!status.StartsWith("HTTP/1.1 101 ", StringComparison.Ordinal)) throw new IOException("No upgrade");
+        if (scenario != "text") throw new InvalidOperationException("Invalid peer reached WSS");
+        // Masked client text is forbidden by the Rust data stream.
+        await tls.WriteAsync(new byte[] { 0x81, 0x81, 1, 2, 3, 4, (byte)('X' ^ 1) }, stop);
+        try { if (await tls.ReadAsync(one, stop) != 0) throw new InvalidOperationException("Unexpected data after text"); }
+        catch (IOException) { } // An abrupt TLS close is also a refused text frame.
+        return (true, "textClosed");
+    }
+}
