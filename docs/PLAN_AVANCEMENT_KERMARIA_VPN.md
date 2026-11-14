@@ -1,6 +1,6 @@
 # PLAN D'AVANCEMENT KERMARIA VPN
 
-**Référence unique — 14 novembre 2026, 11 h 28 (Europe/Paris).**
+**Référence unique — 14 novembre 2026, 11 h 38 (Europe/Paris).**
 **Branche :** `feat/ssl-tls-primary-20261114` — base de pilotage `399bc16e`, livraison native de référence `83d02e91` ; lots ultérieurs consignés ci-dessous.
 **Verdict : PARTIAL / NO-GO VPN natif Windows.** Le TLS 443 et le canal WSS de gestion fonctionnent, mais aucun tunnel de données Windows admis avec trafic bidirectionnel n'a été qualifié.
 
@@ -29,7 +29,7 @@ Ce document réunit plan et avancement G0–G8. Il remplace comme document de pi
 | **G1 — Tunnel TLS 443** | **BLOCKED_EXTERNAL pour l'admission** ; PASS_TLS_NATIVE de couche transport conservé, diagnostic sans grant retiré | Lancer le vrai serveur de données TLS 443, politique courante admise, trafic authentifié vers le fabric, révocation fail-closed |
 | **G2 — Windows L3 / Wintun** | **BLOCKED_EXTERNAL** : agent/profil présents, état Idle, pas d'IP VPN | Politique Rust approuvée et signée, profil local valide ; IP, routes et DNS split, ICMP/TCP/UDP bidirectionnels, retrait OS exact |
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
-| **G4 — Always On** | **PARTIAL** : reconnexion WSS et tests de nettoyage sur doubles | Boot avant session, rupture/reprise du VPN TLS, nouvelle authentification, refus certificat révoqué, état OS Connected réel, rollback |
+| **G4 — Always On** | **PARTIAL** : reconnexion WSS ; arrêt géré borné et propriété conservée si nettoyage incertain, régressions sur doubles | Boot avant session, rupture/reprise du VPN TLS, nouvelle authentification, refus certificat révoqué, état OS Connected réel, rollback et réconciliation durable |
 | **G5 — L2, hubs et ACL** | **PASS_LOOPBACK seulement** : fabric Rust et isolation testés, pas Windows Ethernet | ARP/trames bidirectionnelles via interface native, hubs/ACL, refus inter-hubs, VLAN selon besoin, pilote NDIS déjà admissible |
 | **G6 — HTTP CONNECT / WSS données** | **PARTIAL_CODE raccordé au profil** : proxy explicite, liaison/exclusion physiques et conflits gérés, hash historique conservé sans proxy ; tests locaux et sockets 403/407 | Politique du profil proxy approuvée, routes OS et trafic VPN via proxy réel, auth 407 si nécessaire ; WSS **données** et trafic propres |
 | **G7 — HA / performance** | **NOT_TESTED natif** : HA simulée, débit VPN Windows inconnu | Deux nœuds et témoin indépendants, quorum/fencing, failover du VPN TLS, iperf3 dans les deux sens, RTT/CPU/pertes |
@@ -51,6 +51,8 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 
 **Lot G6-CONNECT validé à 11 h 28.** Le profil peut définir `HttpProxy: { Address: IPv4, Port: ushort }`, sans découverte ni identifiants. La propriété nulle est omise : les hashes/signatures des anciens profils restent inchangés ; ajouter un proxy change le hash à approuver. Le chemin physique et la route d'exclusion utilisent le proxy, tandis que CONNECT, le nom TLS, la chaîne, la révocation et l'ALPN restent ceux de la cible VPN. Conflits multi-cartes et recouvrement des routes incluent le proxy ; ses adresses locale/pair VPN sont refusées aussi en standalone. Les retries conservent le proxy ; 403/407 et timeout CONNECT sont terminaux sans tentative directe. Build `-warnaserror`, sélection/matrice et helper sur sockets/TLS synthétique passent ([preuves](evidence/plan-g0-g8-20261114/g6/)). Aucun profil VM ni route OS modifiés, aucun trafic VPN/proxy authentifié qualifié. G6 reste PARTIAL ; WSS données est le lot suivant.
 
+**Lot G4-STOP validé à 11 h 38.** Un arrêt libérait toutes les tâches terminées, y compris en échec, sans observer leur nettoyage OS. La régression a échoué sur ce comportement puis passé après correction. L'annulation et l'attente sont désormais bornées ; les réservations restent détenues si l'observation est fausse/inconnue ou l'annulation non coopérative. Le contrôleur ne masque plus le timeout ni un drainage Ethernet non confirmé : audit `managed_shutdown_cleanup_unconfirmed` et erreur propagée. Tests de quatre cas sur doubles, suite Always On, contrats de connexion gérée et build `-warnaserror` réussis ([preuves](evidence/plan-g0-g8-20261114/g4/)). Aucun adaptateur, service ou réseau réel touché par ces tests ; pas d'activation Always On ni preuve de réconciliation durable après arrêt du processus.
+
 **P3 — Qualification complète (G4/G5/G7/G8).** Quand le VPN est réellement connecté, tester reconnexion après coupure et boot, révocation et CRL indisponibles, L2 natif, HA avec deux nœuds et témoin indépendants, fencing anti-split-brain, débit iperf3, CPU, RTT et pertes. Ensuite packaging, mises à jour/rollback et interop réelle OpenVPN/SSTP, qui ne parlent pas nativement le protocole TLS propriétaire. Pas de déploiement production sans levée explicite du gel phase 10 et décision GO séparée.
 
 ## Méthode Codex / économies de tokens
@@ -68,6 +70,7 @@ L'autorisation locale actuelle a expiré le 13/11 à 06:49:58 UTC ; la feuille p
 | **14/11 10 h 55 CET — `83d02e91`** | PKI/mTLS G0 PASS_MANAGEMENT; TLS 443 test natif partiel; G2 bloqué politique; G3–G8 non terminés | **P0 : autorisation légitime rev3; P1 : G1/G2 trafic Windows; parallèlement P2 : G6 et sécurité Always On** |
 | **14/11 11 h 23 CET — P0-REQ, ce lot** | Demande publique et prérequis réels validés ; approbation légitime indisponible confirmée par l'utilisateur ; aucun appel au signataire | **G1/G2 admission BLOCKED_EXTERNAL ; P2 CONNECT par profil et validation CRL TLS** |
 | **14/11 11 h 28 CET — G6-CONNECT, ce lot ; P0 `6685f8af`** | CONNECT opt-in raccordé au profil, chemin physique/exclusion, compatibilité de hash et refus sans repli testés ; aucune recette VM proxy | **P2 : flux WSS données distinct et observation CRL base/delta Windows ; P0 inchangé** |
+| **14/11 11 h 38 CET — G4-STOP, ce lot ; CONNECT `84900854`** | Propriété de session conservée après nettoyage incertain, annulation bornée, erreur d'arrêt remontée ; régression rouge/verte et suites ciblées réussies sur doubles | **P2 : WSS et validation CRL TLS par session ; G1/G2 admission toujours BLOCKED_EXTERNAL** |
 | Prochain commit | **À remplir uniquement après exécution réelle** : commit, date, essais, preuves, verdicts G0–G8 | Mettre à jour ici avant d'annoncer une étape finie |
 
 **Références de preuve :** `docs/RESULTATS_G0_G8_SSL_TLS_20261114.md` et `docs/evidence/certs90-g0-g8-20261114/`. Contexte : `docs/REORIENTATION_SSL_TLS_20261114.md`. Consignes de sécurité prioritaires : `AGENTS.md`. Les anciens plans sont archivés comme sources de contexte.

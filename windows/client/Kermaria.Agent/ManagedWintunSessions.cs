@@ -6,8 +6,12 @@ using Kermaria.NetworkAccess;
 
 namespace Kermaria.Agent;
 
-internal sealed class ManagedWintunSessions
+internal sealed class ManagedWintunSessions(
+    Func<ManagedWintunBinding, L3ActiveProfile, bool>? cleanupObservation = null,
+    TimeSpan? shutdownLimit = null)
 {
+    private readonly TimeSpan stopLimit = shutdownLimit is { } requested && requested > TimeSpan.Zero &&
+        requested <= TimeSpan.FromSeconds(20) ? requested : TimeSpan.FromSeconds(20);
     private sealed record Active(ManagedSessionLease Lease, L3ActiveProfile Access, ManagedWintunBinding Binding,
         CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport);
     private sealed class TransportObservation { internal string? Value; }
@@ -144,11 +148,20 @@ internal sealed class ManagedWintunSessions
     internal async Task StopAllAsync()
     {
         var sessions = active.Values.ToArray();
-        await Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
-        try { await Task.WhenAll(sessions.Select(session => session.Run)).WaitAsync(TimeSpan.FromSeconds(20)); }
-        catch (Exception) { /* Only completed sessions are released before the service stops. */ }
-        foreach (var session in sessions.Where(session => session.Run.IsCompleted))
-            Release(session);
+        using var deadline = new CancellationTokenSource(stopLimit);
+        var cancellations = Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
+        _ = cancellations.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try { await cancellations.WaitAsync(deadline.Token); }
+        catch (OperationCanceledException error) when (deadline.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("Arrêt des sessions : annulation native non confirmée.", error);
+        }
+        try { await Task.WhenAll(sessions.Select(session => session.Run)).WaitAsync(deadline.Token); }
+        catch (Exception) { /* Completion is insufficient: inspect OS cleanup below. */ }
+        Prune();
+        if (active.Count != 0)
+            throw new InvalidOperationException("Arrêt des sessions : nettoyage ou propriété non confirmés.");
     }
 
     private async Task StopAsync(Active session, CancellationToken stop)
@@ -168,7 +181,10 @@ internal sealed class ManagedWintunSessions
         session.Stop.Dispose();
     }
 
-    private static bool Clean(Active session)
+    private bool Clean(Active session) => cleanupObservation is null
+        ? InspectNativeCleanup(session) : cleanupObservation(session.Binding, session.Access);
+
+    private static bool InspectNativeCleanup(Active session)
     {
         var adapter = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(item =>
             Guid.TryParse(item.Id, out var id) && id == session.Binding.WindowsInterfaceId);

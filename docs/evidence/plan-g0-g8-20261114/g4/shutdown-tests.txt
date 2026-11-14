@@ -1,0 +1,1 @@
+PASS: shutdown ownership, confirmed cleanup, observation failure and non-cooperative cancellation (doubles; no OS/network mutation).
