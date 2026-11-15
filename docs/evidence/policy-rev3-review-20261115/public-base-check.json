@@ -1,0 +1,17 @@
+{
+  "checkedAtUtc": "2026-11-15T11:02:35.517907+00:00",
+  "scope": "EXISTING_PUBLIC_LAB_ARTIFACTS_ONLY",
+  "revision": 2,
+  "labOnly": true,
+  "signatureVerified": true,
+  "policySha256": "79ff4e4b0895afc9f334487b47062898340b6f2a9d5220ad77c542c64a3e5444",
+  "authorityPublicKeySha256": "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149",
+  "expiredNow": true,
+  "expiresAtUtc": "2026-11-13T10:01:02+00:00",
+  "revokedSubjects": [
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  ],
+  "isCurrentAuthorization": false,
+  "privateKeyOrJournalOpened": false,
+  "signerInvoked": false
+}

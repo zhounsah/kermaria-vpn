@@ -1,0 +1,46 @@
+{
+  "schema": "kermaria-legitimate-data-policy-review-v1",
+  "baseCommit": "20e019f5",
+  "scope": "PUBLIC_POLICY_AND_SIGNER_SOURCE_REVIEW_ONLY",
+  "decision": {
+    "date": "2026-11-15",
+    "codexCurrentResponsibility": "LEGITIMATE_RUST_DATA_POLICY_REV3_REVIEW_ONLY",
+    "legacySoftwareRemovalOwner": "USER_EXCLUSIVELY",
+    "userCleanupState": "NOT_REPORTED_COMPLETE_NOT_OBSERVED",
+    "targets": ["KERMARIA-SRV-25.home.bzh", "RDC-07"],
+    "futureTransport": {"protocol": "TLS1.3_mTLS_KVP3", "tcpPort": 9443, "selectedExplicitlyByUser": true, "availabilityTested": false, "portOpened": false, "implicitFallback": false},
+    "preserve": ["ADCS_machine_certificates", "CNG_nonexportable_private_keys_and_ACLs", "signed_policies_and_signatures", "policy_authority_public_key", "anti_replay_journals_and_secrets", "profiles_and_audit", "SoftEther", "RRAS", "SSTP", "IIS", "administration_access"]
+  },
+  "review": {
+    "historicalEntrypoint": "kvp-port-change-approve-lab",
+    "reference": "docs/DEMONSTRATION_RC1_RUST_SPEED8.md",
+    "source": "crates/kvp-server/src/bin/kvp-port-change-approve-lab.rs",
+    "sourceFindings": ["Signer opens private key and existing revision store before base expiration check; no invocation allowed for probing", "Base expiration is explicitly refused", "VerifiedPolicy::verify_and_commit uses expected_lab=true", "PortChangeRequest supports revoke or MAC/ACL edits, not TLS certificate replacement", "Adjacent enrollment signer also requires a valid signed base and is not an alternative authorization path"],
+    "historicalRefusalStillApplies": true,
+    "historicalFailureCauseReconstructed": false,
+    "authorizedOperatorOrServiceIdentified": false,
+    "authorityJournalFloorKnown": false,
+    "requestedRevision": 3,
+    "revisionCondition": "3 only if legitimate authority confirms it is still the next monotone revision; never reset or replace journals",
+    "existingPublicRequest": "docs/evidence/plan-g0-g8-20261114/p0/approval-request.json",
+    "existingPublicRequestScope": "UNSIGNED_UNSUBMITTED_HISTORICAL_LAB_VM_TCP443_NOT_PRODUCTION_AUTHORIZATION",
+    "productionIdentitiesOrExact9443ProfileCollected": false,
+    "policyOrSignatureIssued": false
+  },
+  "independentInternalPrerequisites": [
+    {"source": "crates/kvp-server/src/bin/kvp-server-production.rs:53", "status": "UNMODIFIED_BLOCKER", "reason": "Current candidate rejects every data port other than443, including user-selected9443"},
+    {"source": "shared/production-migration/Guard/ProductionGuard.cs:83", "status": "UNMODIFIED_BLOCKER", "reason": "Current guard requires nonempty legacy service inventory and each service still present; user-cleaned machines need a separately verified fresh-install path"},
+    {"source": "shared/production-migration/Guard/ProductionGuard.cs:69", "status": "UNMODIFIED_BLOCKER", "reason": "Server gate still requires tcp443_coexistence; accepted9443 and continued443 protected-service health must be represented by qualified evidence without disabling guard"},
+    {"status": "UNQUALIFIED", "reason": "Native bootstrap, server installer/executor, real data/key preservation, access, post-cleanup install and TLS9443 VPN traffic remain unqualified"}
+  ],
+  "G1": "BLOCKED_EXTERNAL_ADMISSION",
+  "G2": "BLOCKED_EXTERNAL_ADMISSION",
+  "G8": "PARTIAL_NO_GO",
+  "installation": "WAITING_USER_CLEANUP_AND_ALL_REQUIRED_PREREQUISITES",
+  "signerInvoked": false,
+  "privateKeyOrPrivateJournalOpened": false,
+  "machineServicesOrSettingsChanged": false,
+  "uninstallPerformed": false,
+  "productionInstalled": false,
+  "globalSuitesRepeated": false
+}
