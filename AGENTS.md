@@ -1,5 +1,30 @@
 # Kermaria VPN — instructions permanentes Codex
 
+## Invariant commercial : coeur neutre et personnalisable (prioritaire)
+
+**Principe non negociable : Kermaria VPN est un produit logiciel commercial generique.** Codex developpe les moteurs, les interfaces, les mecanismes et les outils d'extension. L'administrateur cree et implemente lui-meme ses organisations, hubs, politiques, ACL, routes, DNS, DHCP, plans IP, VLAN, certificats, automatismes et modules. Codex ne cree pas ces objets metier a sa place, sauf dans des fixtures de test independantes et explicitement designees.
+
+### Installation vierge : zero configuration metier
+- Aucun hub, tenant metier, tunnel, client inscrit, pool IP, VLAN, route, ACL metier, DNS, bridge, regle ou automatisme ne doit etre cree ou active automatiquement.
+- Le coeur dispose d'une console de configuration initiale, de l'authentification des administrateurs, de la gestion des modules et d'une persistance fiable. En l'absence de configuration et d'autorisation, le trafic VPN est refuse par defaut.
+- Tous les parametres reseau et identites sont configurables a l'execution via console Web, API ou CLI, avec validation, versionnement, journalisation, distribution, droits et retour arriere. Modification sans recompilation ; pas de hub, ACL, organisation, route, VLAN, port ou adresse forces.
+- L2/L3, hubs, DHCP/DNS, routage, ACL, PKI, clients intelligents et transports sont des capacites et contrats extensibles. Les modules doivent pouvoir etre actives, desactives et mis a jour selon leurs dependances ; l'administrateur choisit les briques et leur configuration.
+- La securite de base reste obligatoire : authentification, certificats optionnels via fournisseurs PKI configurables, validation des signatures/politiques, controle de revocation, anti-rejeu, isolation, droits explicites, refus par defaut. Ne jamais coder en dur les valeurs d'une autorite, d'une organisation ou d'un destinataire ; separez l'ancrage de confiance et les objets d'exploitation administrables.
+
+### Neutralite des binaires et des livrables
+- Aucune mention, valeur, IP, domaine, SID, MAC, nom de machine, nom de VLAN, certificat, service ou chemin personnel de HOME.BZH ou d'un autre environnement du developpeur ne doit etre integre dans les binaires, installateurs, manifestes de distribution, exemples actifs, profils par defaut et onboarding commercial.
+- Les parametres historiques de qualification restent seulement dans des fixtures LAB clairement separees, non distribuees, et dans les archives de preuve. Les noms et les numeros de ports employes pour un banc ne deviennent pas des constantes commerciales.
+- Un client vierge ne doit pas se connecter automatiquement a l'infrastructure du concepteur. Aucune operation de production ou promotion de fixture en configuration active lors du nettoyage.
+- Definition of Done : installation neuve et neutre, creation des objets uniquement par un administrateur, runtime parametrable sans recompilation, absence de reference proprietaire dans les artefacts distributables, preuves de tests et revues de securite.
+
+### Consolidation et nettoyage du depot
+- Racine officielle unique : `C:\Users\zhounsah\Documents\Dev\Kermaria VPN` sur `main`. Les worktrees et branches annexes ne sont que des espaces temporaires de developpement.
+- Inventorier toutes les branches, commits distincts, etats des worktrees et fichiers non suivis. Preserver explicitement les changements locaux de `main` avant toute fusion. Integrer les travaux pertinents avec merges/cherry-picks suivis, resolutions verifiees et tests. Ne pas copier les outputs de build depuis chaque worktree.
+- Supprimer les branches terminees UNIQUEMENT si elles sont integrees, recouvrables et inactives, avec preuve de verification et approbation explicite avant suppression massive ou destruction de donnees non fusionnees. Pas de `git reset --hard`, pas de `git clean -fdx`, pas de purge globale de l'historique ou des checkpoints. Aucun secret dans Git.
+- Utiliser les skills Codex installes `graphify` pour cartographier completement le projet, `filesystem-context` pour gerer les grands inventaires, `review-agent` pour les diffs reels et `verification-before-completion` avant toute affirmation de neutralite, de merge ou de suppression reussis.
+
+
+
 ## Finalité
 Livre le résultat demandé dans la mission active, avec une preuve adaptée au résultat. Le code, les tests exécutés, l'état Git et l'état réel des systèmes concernés priment sur les anciens comptes rendus. Les documents de phase et les anciennes sessions sont des références historiques, pas des blocages automatiquement encore valides.
 
