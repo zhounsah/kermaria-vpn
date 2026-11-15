@@ -68,7 +68,16 @@ try {
     [IO.File]::WriteAllText($manifestPath,$json,[Text.UTF8Encoding]::new($false))
     Add-Type -AssemblyName System.Security.Cryptography.Pkcs
     $cert=Get-Item -LiteralPath $certPath; $content=[Security.Cryptography.Pkcs.ContentInfo]::new([IO.File]::ReadAllBytes($manifestPath))
-    $cms=[Security.Cryptography.Pkcs.SignedCms]::new($content,$true); $signer=[Security.Cryptography.Pkcs.CmsSigner]::new($cert); $cms.ComputeSignature($signer); $cms.CheckSignature($false)
+    $cms=[Security.Cryptography.Pkcs.SignedCms]::new($content,$true)
+    $private=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    if($null -eq $private){throw 'Expected existing RSA code-signing provider unavailable.'}
+    try {
+        $signer=[Security.Cryptography.Pkcs.CmsSigner]::new($cert)
+        $signer.DigestAlgorithm=[Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+        $signer.PrivateKey=$private
+        $signer.SignaturePadding=[Security.Cryptography.RSASignaturePadding]::Pkcs1
+        $cms.ComputeSignature($signer); $cms.CheckSignature($false)
+    } finally {$private.Dispose()}
     [IO.File]::WriteAllBytes((Join-Path $stage 'manifest.p7s'),$cms.Encode())
     $zip=Join-Path $work 'Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
