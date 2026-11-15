@@ -1,0 +1,1 @@
+FIRST_QUALIFICATION_NO_GO: InvalidDataException: Isolated qualification guest required; production machines refused

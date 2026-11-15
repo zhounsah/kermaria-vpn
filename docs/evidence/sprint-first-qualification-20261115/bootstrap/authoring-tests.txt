@@ -1,0 +1,1 @@
+PASS isolated authoring, all component namespaces separated, stopped/manual services and unchanged production guard/package; no MSI built or installed. Outputs retained: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\first-qualification-source\899b386452c541b99a6d1e33fa4bf4b9

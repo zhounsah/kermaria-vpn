@@ -1,0 +1,1 @@
+PASS actual read-only Rust policy refusal with absent private-state/key/listener paths; no signer, journal, CNG or socket startup. Fixture retained: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\.codex\first-qualification-public\3ff198713bb444ffbccc98d604eb0a28

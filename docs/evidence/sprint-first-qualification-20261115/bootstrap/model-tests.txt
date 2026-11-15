@@ -1,0 +1,1 @@
+PASS 29 isolated-bootstrap model checks; production validator rejects bench scope; no live VM observation or policy/grant/signature created

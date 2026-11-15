@@ -113,11 +113,25 @@ mod windows {
     }
     pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().collect();
-        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--run" && args[1] != "--run-service") {
-            return Err("usage: kvp-server-tls-windows --check-config|--run|--run-service CONFIG.json".into());
+        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--check-policy" && args[1] != "--run" && args[1] != "--run-service") {
+            return Err("usage: kvp-server-tls-windows --check-config|--check-policy|--run|--run-service CONFIG.json".into());
         }
         let config = Config::parse(&std::fs::read(&args[2])?)?;
         if args[1] == "--check-config" { println!("configuration syntax valid; no policy, store or network checked"); return Ok(()); }
+        if args[1] == "--check-policy" {
+            if config.mode != Mode::Active { return Err("read-only qualification policy check requires ACTIVE_CANDIDATE".into()); }
+            // PUBLIC artifacts only. Never open/create/commit a private journal,
+            // read a journal key, load CNG, bind a socket or issue a policy here.
+            for path in [&config.policy_document, &config.policy_signature, &config.policy_public_key] { require_file(path)?; }
+            let document = std::fs::read(&config.policy_document)?;
+            let signature = std::fs::read(&config.policy_signature)?;
+            let key = std::fs::read(&config.policy_public_key)?;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+            kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(&document, &signature, &key,
+                &config.policy_organization, now, |_| Ok(()))?;
+            println!("public policy signature/time/scope verified read-only; checkpoint, provenance and data admission remain separate");
+            return Ok(());
+        }
         let service = args[1] == "--run-service";
         if service && config.mode != Mode::Lab { return Err("SCM entry is LAB_ONLY".into()); }
         // Refuse absent policy before opening the revision store or the machine private key.
@@ -267,6 +281,6 @@ mod windows {
 }
 #[cfg(windows)]
 #[tokio::main]
-async fn main() { if let Err(e) = windows::main().await { eprintln!("TLS/CNG startup refused: {e}"); std::process::exit(1); } }
+async fn main() { if let Err(e) = windows::main().await { eprintln!("Kermaria component refused: {e}"); std::process::exit(1); } }
 #[cfg(not(windows))]
 fn main() { eprintln!("Windows required"); std::process::exit(1); }
