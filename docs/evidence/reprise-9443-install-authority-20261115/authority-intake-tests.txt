@@ -1,0 +1,11 @@
+test_artifact_size_and_duplicate_fields_are_rejected (test_production_policy_request.PublicAuthorityIntakeTests.test_artifact_size_and_duplicate_fields_are_rejected) ... ok
+test_authentic_expired_rev2_is_not_a_current_candidate (test_production_policy_request.PublicAuthorityIntakeTests.test_authentic_expired_rev2_is_not_a_current_candidate) ... ok
+test_old_lab_policy_remains_wrong_production_scope_even_at_historical_time (test_production_policy_request.PublicAuthorityIntakeTests.test_old_lab_policy_remains_wrong_production_scope_even_at_historical_time) ... ok
+test_request_is_not_policy_or_approval_and_preserves_revocations (test_production_policy_request.PublicAuthorityIntakeTests.test_request_is_not_policy_or_approval_and_preserves_revocations) ... ok
+test_substitute_public_key_is_rejected_before_signature_use (test_production_policy_request.PublicAuthorityIntakeTests.test_substitute_public_key_is_rejected_before_signature_use) ... ok
+test_tampered_signature_or_policy_is_rejected (test_production_policy_request.PublicAuthorityIntakeTests.test_tampered_signature_or_policy_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.008s
+
+OK

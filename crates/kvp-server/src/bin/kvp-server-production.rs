@@ -313,6 +313,6 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
 }
 #[cfg(windows)]
 #[tokio::main]
-async fn main() { if let Err(e) = windows::main().await { eprintln!("TLS/CNG startup refused: {e}"); std::process::exit(1); } }
+async fn main() { if let Err(e) = windows::main().await { eprintln!("Kermaria VPN startup refused: {e}"); std::process::exit(1); } }
 #[cfg(not(windows))]
 fn main() { eprintln!("Windows required"); std::process::exit(1); }

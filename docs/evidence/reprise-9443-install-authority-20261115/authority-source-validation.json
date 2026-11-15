@@ -1,0 +1,15 @@
+{
+  "schema": "kermaria-production-policy-intake-validation-v1",
+  "implementation": "lab/ssl-tls/production_policy_request.py",
+  "request": "authority-approval-request.json",
+  "tests": 6,
+  "testInputs": "Existing authentic public LAB rev2/signature/key and their corrupted copies only; no private key, generated Ed25519 key, signed candidate or permission fixture",
+  "workflowCorrections": ["Expired authenticated base is review evidence, never a current grant", "New request targets actual SRV25/RDC07 and explicit9443 rather than silently reusing LAB VM443 scope", "Authority public key remains pinned; every historical revocation retained", "Received policy screen distinguishes signature/time/scope/replay; a successful public screen still cannot authorize admission", "Missing authority routing, current independent checkpoint, actual target public certificates and approved profile remain explicit"],
+  "historicalRecoveryReview": {"branch": "feat/rc1-signed-recovery-20261113", "refusalDocumentCommit": "66093825", "prototypeCommit": "e6891b4e", "refusal": "Actual signer journal issuance refused by executor safety control, as documented in that branch", "prototypeScope": "LAB_ONLY single expired identity reinstatement; original24h expiration bound; not production9443 or replacement machine identity approval", "prototypeMergedOrInvoked": false},
+  "authority": {"exactKnownIdentity": "Ed25519 public key SHA25620d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149", "authorizedRecipientIdentified": false, "submission": "BLOCKED_NO_AUTHORIZED_ROUTING_ENDPOINT", "requestPrepared": true, "requestSubmitted": false, "approvalObtained": false, "signerInvoked": false, "privateKeyOrJournalOpened": false},
+  "runtimeDiagnostic": "Generic startup refusal no longer labels missing policy/guard failures as a TLS/CNG error",
+  "grantCreated": false,
+  "G1": "BLOCKED_EXTERNAL_DATA_POLICY",
+  "G2": "BLOCKED_EXTERNAL_DATA_POLICY",
+  "nativeVpnTested": false
+}

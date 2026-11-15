@@ -1,0 +1,54 @@
+{
+  "schema": "kermaria-production-renewal-review-request-v1",
+  "createdAtUtc": "2026-11-15T11:30:10.375038+00:00",
+  "status": "DRAFT_UNROUTED_MISSING_AUTHORITY_AND_TARGET_EVIDENCE",
+  "isAuthorization": false,
+  "isPolicy": false,
+  "submitted": false,
+  "target": {
+    "server": "KERMARIA-SRV-25.home.bzh",
+    "client": "RDC-07",
+    "tlsDataTcpPort": 9443,
+    "transport": "TLS1.3_mTLS_KVP3",
+    "managementPortMustDiffer": true
+  },
+  "authority": {
+    "publicKeySha256": "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149",
+    "historicalEntrypoint": "kvp-port-change-approve-lab",
+    "historicalRefusedRecovery": "feat/rc1-signed-recovery-20261113:kvp-lab-expired-reinstate",
+    "authorizedRecipient": null,
+    "approval": "NOT_OBTAINED",
+    "refusalStillApplies": true,
+    "signerInvoked": false,
+    "privateJournalOpened": false
+  },
+  "baseEvidence": {
+    "revision": 2,
+    "sha256": "79ff4e4b0895afc9f334487b47062898340b6f2a9d5220ad77c542c64a3e5444",
+    "signatureVerified": true,
+    "expiredNow": true,
+    "labOnly": true,
+    "organization": "org-lab",
+    "isCurrentPermission": false
+  },
+  "requestedRevision": 3,
+  "revisionCondition": "Only if the legitimate authority confirms3 remains next; preserve its real journal and independent checkpoint",
+  "decisionRequested": "REVIEW_RENEWAL_AND_PRODUCTION_SCOPE_WITHOUT_REINSTATING_REVOKED_IDENTITIES",
+  "revokedSubjectsToPreserve": [
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  ],
+  "existingAclSha256": "6eb1b551c15e98a2c6dfde4f1e0958fefbeca5edba3d47d7735309afd83e44bf",
+  "serverMachinePublicCertificateSha256": null,
+  "clientMachinePublicCertificateSha256": null,
+  "approvedTyped9443ProfileSha256": null,
+  "missingPrerequisites": [
+    "exact authorized authority recipient and resolution of historical refusal",
+    "current public authority checkpoint and authorized production scope transition",
+    "public X509 identity evidence for actual SRV25/RDC07, not LAB VMs",
+    "exact current profile9443 and organization/hub/bindings/ACL approval",
+    "new exact signed policy bytes and provenance from legitimate authority"
+  ],
+  "approvalQuestion": "Will the legitimate authority approve a fresh bounded monotone production data policy for the actual SRV25/RDC07 identities over TLS TCP9443, preserving all previous revocations and anti-replay history?",
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "publicationPerformed": false
+}
