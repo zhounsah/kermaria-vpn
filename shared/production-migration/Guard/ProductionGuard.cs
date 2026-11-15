@@ -61,7 +61,7 @@ public static class ProductionGuard
         else if (element.ValueKind == JsonValueKind.Array) foreach (var child in element.EnumerateArray()) Unique(child);
     }
     internal static void Validate(JsonElement root, string target, string edition, string version, string packageHash,
-        string machineFingerprint, DateTimeOffset now, Action<string, string> checkEvidence, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? port9443Occupied = null)
+        string machineFingerprint, DateTimeOffset now, Action<string, string> checkEvidence, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null)
     {
         Unique(root);
         string Text(string name) => root.GetProperty(name).GetString() ?? "";
@@ -74,27 +74,27 @@ public static class ProductionGuard
         var issued = root.GetProperty("issuedAtUtc").GetDateTimeOffset(); var expires = root.GetProperty("expiresAtUtc").GetDateTimeOffset();
         if (issued > now || expires <= now || expires <= issued || expires - issued > TimeSpan.FromHours(4)) throw new InvalidDataException("Production receipt expired or invalid");
         var required = Gates.Concat(["post_cleanup_inventory", "preserved_state", "new_family_isolation", "msi_provenance"])
-            .Concat(edition == "server" ? ["tcp9443_coexistence"] : Array.Empty<string>()).ToHashSet(StringComparer.Ordinal);
+            .Concat(edition == "server" ? ["endpoint_coexistence"] : Array.Empty<string>()).ToHashSet(StringComparer.Ordinal);
         foreach (var gate in root.GetProperty("matrix").EnumerateArray())
         {
             string name = gate.GetProperty("gate").GetString() ?? "";
             if (!required.Remove(name) || gate.GetProperty("status").GetString() != "GREEN" ||
                 gate.GetProperty("scope").GetString() is not ("native_isolated_clone" or "production_readonly")) throw new InvalidDataException("Native gate absent, repeated or not GREEN");
-            if (name is "clone_native_lifecycle" or "tls_native_e2e" or "windows_l3_e2e" or "rollback_data_compatibility" or "tcp9443_coexistence" or "legacy_msi_retirement" or "new_family_isolation")
+            if (name is "clone_native_lifecycle" or "tls_native_e2e" or "windows_l3_e2e" or "rollback_data_compatibility" or "endpoint_coexistence" or "legacy_msi_retirement" or "new_family_isolation")
                 if (gate.GetProperty("scope").GetString() != "native_isolated_clone") throw new InvalidDataException("Clone qualification required");
             string digest = gate.GetProperty("sha256").GetString() ?? "";
             if (!Hash(digest)) throw new InvalidDataException("Evidence digest invalid");
             checkEvidence(gate.GetProperty("file").GetString() ?? "", digest);
-            if (name == "msi_provenance" && !string.Equals(digest, root.GetProperty("postCleanup").GetProperty("residualMsi072").GetProperty("provenanceSha256").GetString(), StringComparison.OrdinalIgnoreCase))
+            if (name == "msi_provenance" && !string.Equals(digest, root.GetProperty("postCleanup").GetProperty("residualMsi").GetProperty("provenanceSha256").GetString(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("MSI provenance digest mismatch");
         }
         if (required.Count != 0) throw new InvalidDataException("Native qualification gates missing");
-        var sourceMsi = root.GetProperty("postCleanup").GetProperty("residualMsi072");
+        var sourceMsi = root.GetProperty("postCleanup").GetProperty("residualMsi");
         checkEvidence(sourceMsi.GetProperty("sourceMsiFile").GetString() ?? "", sourceMsi.GetProperty("sourceMsiSha256").GetString() ?? "");
-        ValidatePostCleanup(root, edition, enumerateServices, enumerateProducts, phase, port9443Occupied);
+        ValidatePostCleanup(root, edition, enumerateServices, enumerateProducts, phase, endpointOccupied, actualEndpointPort);
     }
 
-    internal static void ValidatePostCleanup(JsonElement root, string edition, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? port9443Occupied = null)
+    internal static void ValidatePostCleanup(JsonElement root, string edition, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null)
     {
         if (!Enum.IsDefined(phase) || edition is not ("client" or "server")) throw new InvalidDataException("Guard phase/edition invalid");
         Unique(root);
@@ -116,7 +116,7 @@ public static class ProductionGuard
             snapshot.GetProperty("preservedStateUnchanged").ValueKind != JsonValueKind.True ||
             snapshot.GetProperty("legacyServices").GetArrayLength() != 0)
             throw new InvalidDataException("Post-cleanup evidence incomplete");
-        var residual = snapshot.GetProperty("residualMsi072");
+        var residual = snapshot.GetProperty("residualMsi");
         if (residual.GetProperty("detectionOnly").ValueKind != JsonValueKind.True ||
             residual.GetProperty("newFamilyIsolated").ValueKind != JsonValueKind.True ||
             !Hash(residual.GetProperty("provenanceSha256").GetString()))
@@ -127,13 +127,14 @@ public static class ProductionGuard
             registration is not ("registered" or "absent") || !Hash(residual.GetProperty("sourceMsiSha256").GetString()) ||
             expected.Any(x => !Guid.TryParseExact(x, "B", out _)) || expected.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expected.Length)
             throw new InvalidDataException("Residual ProductCodes invalid");
-        if (edition == "server" && (snapshot.GetProperty("tunnelPort").GetInt32() != 9443 ||
-            snapshot.GetProperty("protected443Unchanged").ValueKind != JsonValueKind.True ||
+        if (edition == "server" && (snapshot.GetProperty("tunnelPort").GetInt32() is <1 or >65535 ||
+            snapshot.GetProperty("protectedServicesUnchanged").ValueKind != JsonValueKind.True ||
             snapshot.GetProperty("fallbackAllowed").ValueKind != JsonValueKind.False))
-            throw new InvalidDataException("TCP9443 and protected TCP443 evidence required");
+            throw new InvalidDataException("Explicit endpoint and protected-service evidence required");
+        if (actualEndpointPort is not null && (actualEndpointPort is <1 or >65535 || snapshot.GetProperty("tunnelPort").GetInt32() != actualEndpointPort)) throw new InvalidDataException("Receipt endpoint differs from actual engine configuration");
         if (phase == GuardPhase.Install && edition == "server" &&
-            (port9443Occupied ?? (() => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == 9443)))())
-            throw new InvalidDataException("TCP9443 listener already present before installation");
+            (endpointOccupied ?? (() => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == snapshot.GetProperty("tunnelPort").GetInt32())))())
+            throw new InvalidDataException("Configured endpoint already has a listener before installation");
         var installedServices = (enumerateServices ?? LiveKermariaServices)();
         var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var service in installedServices)
@@ -233,7 +234,9 @@ public static class ProductionGuard
     {
         return MsiProductInventory.Read().Select(x => x.ProductCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
-    public static void Verify(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase = GuardPhase.Runtime)
+    public static void Verify(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,null);
+    public static void VerifyEndpoint(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256,int actualEndpointPort, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,actualEndpointPort);
+    private static void VerifyCore(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase,int? actualEndpointPort)
     {
         if (!OperatingSystem.IsWindows() || edition is not ("client" or "server") || !Hash(receiptSha256) || !Enum.IsDefined(phase)) throw new InvalidDataException("Production guard arguments invalid");
         if (!string.Equals(Environment.MachineName, targetMachine.Split('.')[0], StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Wrong target machine");
@@ -251,6 +254,6 @@ public static class ProductionGuard
             string path = Path.Combine(directory, relative); ProtectedPath(path);
             using var evidence = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (evidence.Length < 1 || evidence.Length > (Path.GetExtension(relative) == ".msi" ? 1073741824 : 16777216) || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(evidence), Convert.FromHexString(digest))) throw new InvalidDataException("Evidence digest mismatch");
-        }, phase: phase);
+        }, phase: phase, actualEndpointPort: actualEndpointPort);
     }
 }

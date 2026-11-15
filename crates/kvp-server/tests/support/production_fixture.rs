@@ -10,6 +10,7 @@ use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
+const HISTORICAL_REVOKED_SUBJECT: &str = "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
 // Shared across lib and process tests; each uses a subset of these public fixtures.
 #[allow(dead_code)]
 pub(crate) struct Fixture {
@@ -37,11 +38,11 @@ impl Fixture {
             "issued_at":now-1,"expires_at":now+100,"max_sessions":4,"queue_capacity":4,
             "bindings":[{"certificate_der":[1,2,3],"organization_id":"fixture-org","hub_id":"fixture-hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]}],
             "rules":[],"revoked_subjects":[HISTORICAL_REVOKED_SUBJECT]})).unwrap();
-        let a=serde_json::to_vec(&json!({"version":1,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"GENESIS",
+        let a=serde_json::to_vec(&json!({"version":2,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"GENESIS",
             "authority_id":"fixture-issuer","organization_id":"fixture-org","owner":"fixture-owner","custodian":"fixture-custodian",
             "approved_at":now-1,"expires_at":now+100,"policy_sha256":fingerprint(&policy),"profile_sha256":"a".repeat(64),
             "public_key_sha256":fingerprint(key.public_key().as_ref()),"base_checkpoint":null,
-            "revocation_review_sha256":"b".repeat(64),"required_revoked_subjects":[HISTORICAL_REVOKED_SUBJECT]})).unwrap();
+            "revocation_review_sha256":"b".repeat(64),"excluded_authority_sha256":[],"required_revoked_subjects":[HISTORICAL_REVOKED_SUBJECT]})).unwrap();
         let approved =
             ApprovedAction::parse(&a, &fingerprint(&a), Operation::Genesis, now).unwrap();
         let p = issue(&approved, &policy, &[], None, now, |_, sign| sign(&key)).unwrap();

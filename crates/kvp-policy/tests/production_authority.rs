@@ -7,6 +7,9 @@ use ring::{
 use serde_json::json;
 use std::{cell::Cell, path::PathBuf};
 
+const HISTORICAL_LAB_KEY_SHA256: &str = "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149";
+const HISTORICAL_REVOKED_SUBJECT: &str = "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
+
 struct Fixture {
     key: Ed25519KeyPair,
 }
@@ -35,7 +38,7 @@ impl Fixture {
         now: u64,
     ) -> ApprovedAction {
         let a = OwnerApproval {
-            version: 1,
+            version: 2,
             mode: "PRODUCTION_NEW_INSTALLATION".into(),
             operation: op,
             authority_id: "fixture-new-authority".into(),
@@ -53,6 +56,7 @@ impl Fixture {
             },
             base_checkpoint: base,
             revocation_review_sha256: "b".repeat(64),
+            excluded_authority_sha256: vec![HISTORICAL_LAB_KEY_SHA256.into()],
             required_revoked_subjects: vec![HISTORICAL_REVOKED_SUBJECT.into()],
         };
         let bytes = serde_json::to_vec(&a).unwrap();
@@ -74,12 +78,13 @@ impl Fixture {
         let p = self.issue(&a, &doc, &[], None, 10).unwrap();
         let cp = p.checkpoint().unwrap();
         let t = TrustAnchor {
-            version: 1,
+            version: 2,
             mode: "PRODUCTION_NEW_INSTALLATION".into(),
             authority_id: "fixture-new-authority".into(),
             organization_id: "fixture-org".into(),
             issuer_public_key: self.key.public_key().as_ref().to_vec(),
             genesis_sha256: p.sha256(),
+            excluded_authority_sha256: Some(vec![HISTORICAL_LAB_KEY_SHA256.into()]),
             required_revoked_subjects: vec![HISTORICAL_REVOKED_SUBJECT.into()],
         };
         (vec![p], t, cp)
@@ -292,4 +297,278 @@ fn duplicate_owner_fields_and_unknown_fields_do_not_authorize_key_operations() {
     assert!(
         ApprovedAction::parse(bytes, &fingerprint(bytes), Operation::CreateIssuer, 20).is_err()
     );
+}
+
+fn owner_record(f: &Fixture, document: &[u8]) -> serde_json::Value {
+    json!({"version":2,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"GENESIS",
+        "authority_id":"fixture-new-authority","organization_id":"fixture-org","owner":"owner",
+        "custodian":"custodian","approved_at":10,"expires_at":110,
+        "policy_sha256":fingerprint(document),"profile_sha256":"a".repeat(64),
+        "public_key_sha256":fingerprint(f.key.public_key().as_ref()),"base_checkpoint":null,
+        "revocation_review_sha256":"b".repeat(64),"excluded_authority_sha256":[],
+        "required_revoked_subjects":[]})
+}
+fn parse_record(record: &serde_json::Value) -> Result<ApprovedAction, Error> {
+    let bytes = serde_json::to_vec(record).unwrap();
+    ApprovedAction::parse(&bytes, &fingerprint(&bytes), Operation::Genesis, 10)
+}
+#[test]
+fn owner_exclusion_rejects_exact_issuer_before_custody() {
+    let f = Fixture::new(); let doc = f.policy(1,10,100,vec![]);
+    let mut record = owner_record(&f,&doc);
+    record["excluded_authority_sha256"] = json!([fingerprint(f.key.public_key().as_ref())]);
+    assert!(matches!(parse_record(&record), Err(Error::Trust)));
+}
+#[test]
+fn owner_exclusion_accepts_distinct_issuer() {
+    let f = Fixture::new(); let doc = f.policy(1,10,100,vec![]);
+    let mut record = owner_record(&f,&doc);
+    record["excluded_authority_sha256"] = json!([HISTORICAL_LAB_KEY_SHA256]);
+    assert!(parse_record(&record).unwrap().ensure_issuer_allowed(f.key.public_key().as_ref()).is_ok());
+}
+#[test]
+fn owner_sets_reject_duplicates_and_malformed_hashes() {
+    let f = Fixture::new(); let doc = f.policy(1,10,100,vec![]);
+    for field in ["excluded_authority_sha256", "required_revoked_subjects"] {
+        for value in [json!(["bad"]), json!(["a".repeat(64), "a".repeat(64)]), json!(["A".repeat(64)])] {
+            let mut r = owner_record(&f,&doc); r[field] = value;
+            assert!(matches!(parse_record(&r), Err(Error::Approval)));
+        }
+    }
+}
+#[test]
+fn owner_sets_are_required_even_when_empty() {
+    let f = Fixture::new(); let doc = f.policy(1,10,100,vec![]);
+    for field in ["excluded_authority_sha256", "required_revoked_subjects"] {
+        let mut r = owner_record(&f,&doc); r.as_object_mut().unwrap().remove(field);
+        assert!(matches!(parse_record(&r), Err(Error::Approval)));
+    }
+}
+#[test]
+fn owner_set_bytes_are_covered_by_approval_pin() {
+    let f = Fixture::new(); let doc = f.policy(1,10,100,vec![]);
+    let mut r = owner_record(&f,&doc); let old = serde_json::to_vec(&r).unwrap();
+    r["excluded_authority_sha256"] = json!(["c".repeat(64)]);
+    let changed = serde_json::to_vec(&r).unwrap();
+    assert!(matches!(ApprovedAction::parse(&changed,&fingerprint(&old),Operation::Genesis,10),Err(Error::Approval)));
+}
+#[test]
+fn trust_anchor_rejects_owner_excluded_key_and_bad_set() {
+    let f=Fixture::new(); let (_,mut t,_) = f.genesis();
+    t.excluded_authority_sha256.as_mut().unwrap().push(fingerprint(&t.issuer_public_key));
+    assert!(matches!(t.validate(),Err(Error::Trust)));
+    t.excluded_authority_sha256=Some(vec!["not-a-digest".into()]);
+    assert!(matches!(t.validate(),Err(Error::Trust)));
+}
+#[test]
+fn advance_cannot_drop_owner_trust_constraints() {
+    let f=Fixture::new(); let (history,t,cp)=f.genesis();
+    let doc=f.policy(2,20,90,vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let mut r=owner_record(&f,&doc); r["operation"] = json!("ADVANCE");
+    r["approved_at"]=json!(20); r["expires_at"]=json!(120); r["base_checkpoint"]=json!(cp);
+    for (exclusions, revocations) in [(json!([]),json!([HISTORICAL_REVOKED_SUBJECT])),
+        (json!([HISTORICAL_LAB_KEY_SHA256]),json!([]))] {
+        r["excluded_authority_sha256"]=exclusions; r["required_revoked_subjects"]=revocations;
+        let bytes=serde_json::to_vec(&r).unwrap();
+        let a=ApprovedAction::parse(&bytes,&fingerprint(&bytes),Operation::Advance,20).unwrap();
+        let called=Cell::new(false);
+        assert!(matches!(issue(&a,&doc,&history,Some(&t),20,|_,_| {called.set(true); Err(Error::Storage)}),Err(Error::Trust)));
+        assert!(!called.get());
+    }
+}
+#[test]
+fn empty_owner_approved_genesis_has_no_grants_and_refuses_admission() {
+    let f=Fixture::new(); let mut p:serde_json::Value=serde_json::from_slice(&f.policy(1,10,100,vec![])).unwrap();
+    p["bindings"]=json!([]); p["rules"]=json!([]);
+    let doc=serde_json::to_vec(&p).unwrap(); let a=parse_record(&owner_record(&f,&doc)).unwrap();
+    let publication=f.issue(&a,&doc,&[],None,10).unwrap();
+    let trust=genesis_trust(&a,&publication,f.key.public_key().as_ref(),10).unwrap();
+    let verified=verify_chain(&[publication.clone()],&trust,&publication.checkpoint().unwrap(),&"a".repeat(64),10).unwrap();
+    assert!(verified.policy().bindings.is_empty() && verified.policy().rules.is_empty());
+    assert!(verified.authorize("fixture-org","fixture-hub",&[1,2,3],10).is_err());
+}
+
+fn legacy_anchor(anchor: &TrustAnchor) -> TrustAnchor {
+    let mut old = serde_json::to_value(anchor).unwrap();
+    old["version"] = json!(1);
+    old.as_object_mut().unwrap().remove("excluded_authority_sha256");
+    serde_json::from_value(old).unwrap()
+}
+
+#[test]
+fn pinned_v1_anchor_without_exclusions_verifies_original_bytes_readonly() {
+    let f = Fixture::new();
+    let (history, current, checkpoint) = f.genesis();
+    let legacy = legacy_anchor(&current);
+    assert!(legacy.excluded_authority_sha256.is_none());
+    let statement: serde_json::Value = serde_json::from_slice(&history[0].document).unwrap();
+    assert_eq!(statement["version"], 1);
+    assert_eq!(statement.as_object().unwrap().len(), 15);
+    let anchor_bytes = serde_json::to_vec_pretty(&legacy).unwrap();
+    assert!(!serde_json::from_slice::<serde_json::Value>(&anchor_bytes).unwrap()
+        .as_object().unwrap().contains_key("excluded_authority_sha256"));
+    let original_pin = fingerprint(&anchor_bytes);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.codex/rust-v1-test-fixtures")
+        .join(format!("public-anchor-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let files = ProductionPolicyFiles {
+        trust_anchor: root.join("anchor.json"), trust_anchor_sha256: original_pin.clone(),
+        history: root.join("history.json"), checkpoint: root.join("checkpoint.json"),
+        profile_sha256: "a".repeat(64),
+    };
+    std::fs::write(&files.trust_anchor, &anchor_bytes).unwrap();
+    let checkpoint_bytes = serde_json::to_vec(&checkpoint).unwrap();
+    std::fs::write(&files.checkpoint, &checkpoint_bytes).unwrap();
+    std::fs::write(&files.history, serde_json::to_vec(&history).unwrap()).unwrap();
+    let (read, policy) = files.verify(20).unwrap();
+    assert_eq!(read.version, 1);
+    assert!(read.excluded_authority_sha256.is_none());
+    assert_eq!(policy.policy().revision, 1);
+    assert_eq!(files.trust_anchor_sha256, original_pin);
+    assert_eq!(std::fs::read(&files.trust_anchor).unwrap(), anchor_bytes);
+    assert_eq!(std::fs::read(&files.checkpoint).unwrap(), checkpoint_bytes);
+    let mut wrong_pin = files.clone(); wrong_pin.trust_anchor_sha256 = "0".repeat(64);
+    assert!(matches!(wrong_pin.verify(20), Err(Error::Trust)));
+    // Only public files created by this fixture; no journal or issuer is opened.
+    for path in [&files.trust_anchor, &files.checkpoint, &files.history] {
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_dir(root).unwrap();
+}
+
+#[test]
+fn legacy_anchor_advance_requires_explicit_v2_provisioning_before_custody() {
+    let f = Fixture::new();
+    let (history, anchor, cp) = f.genesis();
+    let legacy = legacy_anchor(&anchor);
+    let before = serde_json::to_vec(&legacy).unwrap();
+    let doc = f.policy(2, 20, 90, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = f.approval(Operation::Advance, &doc, Some(cp), 20);
+    let called = Cell::new(false);
+    assert!(matches!(issue(&approval, &doc, &history, Some(&legacy), 20, |_, _| {
+        called.set(true); Err(Error::Storage)
+    }), Err(Error::MigrationRequired)));
+    assert!(!called.get());
+    assert_eq!(serde_json::to_vec(&legacy).unwrap(), before);
+}
+
+#[test]
+fn legacy_verification_still_checks_signature_checkpoint_and_revocations() {
+    let f = Fixture::new();
+    let (history, anchor, cp) = f.genesis();
+    let legacy = legacy_anchor(&anchor);
+    let mut wrong = legacy.clone();
+    wrong.issuer_public_key = Fixture::new().key.public_key().as_ref().to_vec();
+    assert!(matches!(verify_chain(&history, &wrong, &cp, &"a".repeat(64), 20), Err(Error::Signature)));
+    let mut wrong_cp = cp.clone(); wrong_cp.revision += 1;
+    assert!(matches!(verify_chain(&history, &legacy, &wrong_cp, &"a".repeat(64), 20), Err(Error::Replay)));
+    let mut wrong = legacy;
+    wrong.required_revoked_subjects.push("c".repeat(64));
+    assert!(matches!(verify_chain(&history, &wrong, &cp, &"a".repeat(64), 20), Err(Error::Revocation)));
+}
+
+#[test]
+fn v2_anchor_requires_explicit_exclusions_and_revocations() {
+    let f = Fixture::new(); let (_, anchor, _) = f.genesis();
+    assert_eq!(anchor.version, 2);
+    let mut value = serde_json::to_value(&anchor).unwrap();
+    value.as_object_mut().unwrap().remove("excluded_authority_sha256");
+    let missing: TrustAnchor = serde_json::from_value(value.clone()).unwrap();
+    assert!(matches!(missing.validate(), Err(Error::Trust)));
+    value["excluded_authority_sha256"] = serde_json::Value::Null;
+    let null: TrustAnchor = serde_json::from_value(value).unwrap();
+    assert!(matches!(null.validate(), Err(Error::Trust)));
+    let mut value = serde_json::to_value(&anchor).unwrap();
+    value.as_object_mut().unwrap().remove("required_revoked_subjects");
+    assert!(serde_json::from_value::<TrustAnchor>(value).is_err());
+    let mut ambiguous = anchor; ambiguous.version = 1;
+    assert!(matches!(ambiguous.validate(), Err(Error::Trust)));
+}
+
+#[test]
+fn v1_owner_approval_cannot_authorize_any_new_operation() {
+    let f = Fixture::new(); let doc = f.policy(1, 10, 100, vec![]);
+    for operation in [Operation::CreateIssuer, Operation::Genesis, Operation::Advance] {
+        let mut value = owner_record(&f, &doc);
+        value["version"] = json!(1); value["operation"] = json!(operation);
+        if operation == Operation::CreateIssuer { value["public_key_sha256"] = json!(null); }
+        if operation == Operation::Advance {
+            value["base_checkpoint"] = json!({"revision":1,"publication_sha256":"a".repeat(64)});
+        }
+        let bytes = serde_json::to_vec(&value).unwrap();
+        assert!(matches!(ApprovedAction::parse(&bytes, &fingerprint(&bytes), operation, 10), Err(Error::Approval)));
+    }
+}
+
+#[test]
+fn explicitly_provisioned_v2_anchor_and_owner_approval_can_advance_existing_chain() {
+    let f = Fixture::new(); let (history, anchor, cp) = f.genesis();
+    let legacy = legacy_anchor(&anchor);
+    let original = serde_json::to_vec(&legacy).unwrap();
+    // Simulate separate, explicit owner provisioning of a new reviewed anchor.
+    // The verifier neither performs this operation nor changes an existing pin.
+    let mut provisioned = legacy.clone();
+    provisioned.version = 2;
+    provisioned.excluded_authority_sha256 = Some(vec![HISTORICAL_LAB_KEY_SHA256.into()]);
+    assert_ne!(fingerprint(&serde_json::to_vec(&provisioned).unwrap()), fingerprint(&original));
+    let doc = f.policy(2, 20, 90, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = f.approval(Operation::Advance, &doc, Some(cp), 20);
+    let next = f.issue(&approval, &doc, &history, Some(&provisioned), 20).unwrap();
+    let floor = next.checkpoint().unwrap();
+    let mut extended = history; extended.push(next);
+    assert_eq!(verify_chain(&extended, &provisioned, &floor, &"a".repeat(64), 20).unwrap().policy().revision, 2);
+    assert_eq!(serde_json::to_vec(&legacy).unwrap(), original);
+}
+
+#[test]
+fn legacy_anchor_cannot_publish_new_files() {
+    let f = Fixture::new(); let (history, anchor, cp) = f.genesis();
+    let legacy = legacy_anchor(&anchor);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.codex/rust-v1-test-fixtures")
+        .join(format!("must-not-publish-{}.json", std::process::id()));
+    assert!(!path.exists());
+    assert!(matches!(publish_new(&path, &history, &legacy, &cp, &"a".repeat(64), 20), Err(Error::MigrationRequired)));
+    assert!(!path.exists());
+}
+
+#[test]
+fn cli_legacy_advance_refuses_before_publication_lock_or_private_key_access() {
+    let f = Fixture::new(); let (history, anchor, cp) = f.genesis();
+    let legacy = legacy_anchor(&anchor);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let policy = f.policy(2, now, now + 50, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let mut approval = owner_record(&f, &policy);
+    approval["operation"] = json!("ADVANCE"); approval["approved_at"] = json!(now);
+    approval["expires_at"] = json!(now + 100); approval["base_checkpoint"] = json!(cp);
+    approval["excluded_authority_sha256"] = json!([HISTORICAL_LAB_KEY_SHA256]);
+    approval["required_revoked_subjects"] = json!([HISTORICAL_REVOKED_SUBJECT]);
+    let approval_bytes = serde_json::to_vec(&approval).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.codex/rust-v1-test-fixtures")
+        .join(format!("legacy-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap(); let root = root.canonicalize().unwrap();
+    let files = [
+        ("approval.json", approval_bytes.clone()), ("policy.json", policy),
+        ("issuer.pub", f.key.public_key().as_ref().to_vec()),
+        ("history.json", serde_json::to_vec(&history).unwrap()),
+        ("anchor.json", serde_json::to_vec_pretty(&legacy).unwrap()),
+    ];
+    for (name, bytes) in &files { std::fs::write(root.join(name), bytes).unwrap(); }
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kvp-production-authority"))
+        .arg("advance").arg(root.join("approval.json")).arg(fingerprint(&approval_bytes))
+        .arg(root.join("policy.json")).arg(root.join("must-not-exist.dpapi"))
+        .arg(root.join("issuer.pub")).arg(root.join("history.json")).arg(root.join("anchor.json"))
+        .output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("legacy trust anchor is verification-only"));
+    assert!(!root.join("publications").exists());
+    assert!(!root.join("must-not-exist.dpapi").exists());
+    for (name, bytes) in &files {
+        assert_eq!(std::fs::read(root.join(name)).unwrap(), *bytes);
+        std::fs::remove_file(root.join(name)).unwrap();
+    }
+    std::fs::remove_dir(root).unwrap();
 }

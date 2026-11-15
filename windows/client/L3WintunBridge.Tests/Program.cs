@@ -11,8 +11,18 @@ internal static class BridgeTests
 {
     static byte[] a = [2,0,0,0,0,1], b = [2,0,0,0,0,2];
     static IPAddress ai = IPAddress.Parse("198.18.0.1"), bi = IPAddress.Parse("198.18.0.2");
-    static async Task Main()
+    static async Task Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--commercial-guest-guard" }))
+        {
+            var id = Guid.Parse("12345678-1234-1234-1234-123456789abc");
+            try { L3ServiceLab.ValidateGuest(id, "guest", "Microsoft Corporation", "Virtual Machine", true, id.ToString()); throw new Exception("unverified identity accepted"); }
+            catch (InvalidDataException) { }
+            try { L3ServiceLab.ValidateCurrentGuest(id); throw new Exception("unverified current guest accepted"); }
+            catch (InvalidDataException) { }
+            Console.WriteLine("PASS: commercial guest guard refuses unverified identities without system access");
+            return;
+        }
         await WintunEventWaitChecks.Run();
         TestConfig();
         TestActiveIpPair();
@@ -183,7 +193,7 @@ internal static class BridgeTests
         Guid expected = Guid.Parse(uuid);
         void Check(string? host, string? manufacturer, string? model, bool? hypervisor, string? actual) =>
             L3ServiceLab.ValidateGuest(expected, host, manufacturer, model, hypervisor, actual);
-        Check("KVP-CLIENT", "Microsoft Corporation", "Virtual Machine", true, uuid);
+        try { Check("KVP-CLIENT", "Microsoft Corporation", "Virtual Machine", true, uuid); throw new Exception("unsigned LAB identity accepted"); } catch (InvalidDataException) { }
         foreach (var candidate in new (string?, string?, string?, bool?, string?)[] {
             ("KVP-CLIENT", "Dell Inc.", "PowerEdge", true, uuid), ("KVP-CLIENT", "Microsoft Corporation", "Virtual Machine", false, uuid),
             ("KVP-CLIENT", "Microsoft Corporation", "Virtual Machine", null, uuid), ("KVP-CLIENT", "Microsoft Corporation", "Virtual Machine", true, null),

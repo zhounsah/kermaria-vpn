@@ -141,7 +141,7 @@ internal sealed record ProductionManagementConfig(string Schema, string Scope, s
         using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 3 });
         UpdateStore.NoDuplicates(document.RootElement);
         var cfg = document.Deserialize<ProductionManagementConfig>(new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException();
-        if (cfg.Schema != "kermaria-production-management-v1" || cfg.Scope != "PRODUCTION_TARGET_CANDIDATE" || cfg.Version != "1.0.0" || !string.Equals(cfg.TargetMachine, "KERMARIA-SRV-25.home.bzh", StringComparison.OrdinalIgnoreCase) || cfg.ExpiresUtc <= DateTimeOffset.UtcNow || cfg.ExpiresUtc > DateTimeOffset.UtcNow.AddDays(30) ||
+        if (cfg.Schema != "kermaria-production-management-v1" || cfg.Scope != "PRODUCTION_TARGET_CANDIDATE" || cfg.Version != "1.0.0" || (string.IsNullOrWhiteSpace(cfg.TargetMachine) || cfg.TargetMachine.Length>253 || cfg.TargetMachine.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not ('-' or '.'))) || cfg.ExpiresUtc <= DateTimeOffset.UtcNow || cfg.ExpiresUtc > DateTimeOffset.UtcNow.AddDays(30) ||
             !Local(cfg.ManagementConfig) || !Local(cfg.ReceiptPath) || !Local(cfg.PackagePath) || !Local(cfg.GuardPath) || !Hash(cfg.GuardSha256) || !Hash(cfg.ReceiptSha256) || !Hash(cfg.SignerSha256) || !string.Equals(Path.GetFileName(cfg.GuardPath), "Kermaria.ProductionGuard.exe", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Production configuration invalid.");
         Protect(cfg.GuardPath); Protect(cfg.PackagePath);
         void ProtectTree(string directory) {

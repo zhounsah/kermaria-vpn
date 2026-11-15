@@ -17,6 +17,21 @@ Console.WriteLine("PASS : contrat JSON, profils, états et refus");
 var health=new Kermaria.ServiceProtocol.ClientServicesHealth(DateTimeOffset.UtcNow,Kermaria.ServiceProtocol.ServiceNames.All.Select(n=>new Kermaria.ServiceProtocol.ServiceHealth(n,"Running",true,"fixture")).ToArray(),"Idle","NotMeasured");
 var info=new ClientInfo("0.6.0","fixture","unconfigured",null,null,"Stopped",[],[],ServicesHealth:health);
 var idle=ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:info)),"ClientInfo");
+var startupCalls = new List<string>();
+var startup = await StartupRefresh.Read(
+    () => { startupCalls.Add("ClientInfo"); return Task.FromResult(idle); },
+    () => { startupCalls.Add("Heartbeat"); return Task.CompletedTask; }, true, e => e is IOException);
+Check(startupCalls.SequenceEqual(new[] { "ClientInfo", "Heartbeat" }));
+Check(startup.Info!.EnrollmentState == "unconfigured" && HubSelection.Hubs(startup.Info).Length == 0);
+Check(!HubSelection.CanConnect(startup.Info, "", "", Kermaria.ServiceProtocol.VpnProtocols.Kermaria));
+startupCalls.Clear();
+await StartupRefresh.Read(() => { startupCalls.Add("ClientInfo"); return Task.FromResult(idle); },
+    () => { startupCalls.Add("Heartbeat"); return Task.CompletedTask; }, false, e => e is IOException);
+Check(startupCalls.SequenceEqual(new[] { "ClientInfo" }));
+var afterFailedHeartbeat = await StartupRefresh.Read(() => Task.FromResult(idle),
+    () => Task.FromException(new IOException("simulated")), true, e => e is IOException);
+Check(afterFailedHeartbeat == idle);
+Console.WriteLine("PASS : démarrage simulé vierge, lecture ClientInfo et heartbeat seuls, aucune connexion demandée.");
 Check(idle.State=="Idle"&&idle.Info!.ServicesHealth!.DataPlaneState=="NotMeasured");
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:info with{ServicesHealth=health with{TunnelState="Connected"}})),"ClientInfo"));
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:info with{ServicesHealth=health with{Services=health.Services[..4]}})),"ClientInfo"));

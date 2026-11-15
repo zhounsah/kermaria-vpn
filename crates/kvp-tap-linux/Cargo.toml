@@ -13,3 +13,16 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+
+[features]
+lab-tools = []
+
+[[bin]]
+name = "kvp-transport-tap-lab"
+path = "src/bin/kvp-transport-tap-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-tap-linux"
+path = "src/main.rs"
+required-features = ["lab-tools"]

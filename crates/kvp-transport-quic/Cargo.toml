@@ -24,3 +24,16 @@ rcgen = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "net"] }
+
+[features]
+lab-tools = []
+
+[[bin]]
+name = "interop_server"
+path = "src/bin/interop_server.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-quic-lab"
+path = "src/bin/kvp-quic-lab.rs"
+required-features = ["lab-tools"]

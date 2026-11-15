@@ -60,7 +60,6 @@ internal sealed record ProductionProfileDraft
 
     // Imports only facts actually present. A CN is not an enumerated SAN; a leaf
     // fingerprint is not the root, and a certificate SAN is not a listener.
-    // 9443 is the explicitly selected task port.
     internal static ProductionProfileDraft ImportPublicFacts(string json, string provenance)
     {
         using var doc = JsonDocument.Parse(json);
@@ -73,7 +72,6 @@ internal sealed record ProductionProfileDraft
         var ips = server.GetProperty("san").GetProperty("ipAddressesReported");
         if (ips.GetArrayLength() != 1) throw new InvalidDataException("Adresse serveur ambiguë");
         return new ProductionProfileDraft {
-            TlsEndpoints = [new(null, 9443)],
             ReportedServerSanIpAddresses = [ips[0].GetString() ?? throw new InvalidDataException("Adresse SAN absente")],
             NetworkProposal = new ProductionNetworkProposal(),
             ReportedServerCommonName = server.GetProperty("subjectCommonName").GetString(),
@@ -81,7 +79,7 @@ internal sealed record ProductionProfileDraft
             ClientSha256 = client.GetProperty("derSha256").GetString(),
             ChainRevocationModeReported = server.GetProperty("chainRevocationMode").GetString(),
             Source = provenance, SourceReportedAt = root.GetProperty("reportedAt").GetString(),
-            EndpointPortProvenance = "User-selected TCP 9443; listener and reachability not proven"
+            EndpointPortProvenance = null
         };
     }
 
@@ -108,7 +106,7 @@ internal sealed record ProductionProfileDraft
         Need(HashValid(ServerCertificateSha256), "ServerCertificateSha256");
         Need(!string.Equals(RootSha256, ClientSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(RootSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(ClientSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase), "CertificateIdentities");
         Need(Text(ServerName, 253) && Uri.CheckHostName(ServerName) == UriHostNameType.Dns && ConfirmedServerSanDnsNames is not null && ConfirmedServerSanDnsNames.Contains(ServerName!, StringComparer.OrdinalIgnoreCase), "ConfirmedServerSanDnsName");
-        Need(TlsEndpoints is { Length: > 0 and <= 8 } && TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port == 9443) && TlsEndpoints.Select(e => e.Address).Distinct(StringComparer.Ordinal).Count() == TlsEndpoints.Length, "TlsEndpoints9443");
+        Need(TlsEndpoints is { Length: > 0 and <= 8 } && TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port is >= 1 and <= 65535) && TlsEndpoints.Select(e => e.Address).Distinct(StringComparer.Ordinal).Count() == TlsEndpoints.Length && TlsEndpoints.All(e => e.Port == TlsEndpoints[0].Port), "TlsEndpoints");
         if (TransportLocalIp is not null && TlsEndpoints is not null && TlsEndpoints.Any(e => e is not null && e.Address == TransportLocalIp)) errors.Add("TransportAddresses");
         var routes = NetworkProposal?.Routes;
         var dns = NetworkProposal?.DnsServers;
@@ -119,9 +117,8 @@ internal sealed record ProductionProfileDraft
         Need(NetworkProposal is { } proposal && Text(proposal.RoutesProvenance, 512) && Text(proposal.DnsProvenance, 512) && Text(proposal.AclProvenance, 512), "NetworkProposalProvenance");
         Need(Authorizations is { } a && Text(a.OwnerApprovalReference, 512) && Text(a.PolicyReference, 512) && Text(a.AdmissionReference, 512) && Text(a.NetworkGrantReference, 512) && Text(a.AuthorityPublicKeyReference, 512), "AuthorizationReferences");
         Need(NetworkAccessRequired is not null, "NetworkAccessRequired");
-        // This is the existing strict revocation loader's vocabulary, not an
-        // assertion of readiness. Never null it out to bypass that loader.
-        Need(RuntimeTrustScope == "PREPRODUCTION_CANDIDATE", "RuntimeTrustScope");
+        // The administrator selects a scope; matching trust is still required at runtime.
+        Need(CandidateVpnRevocation.ValidScope(RuntimeTrustScope), "RuntimeTrustScope");
         // L3ActiveProfile has no fields for routes or ACLs. Refuse lossy conversion;
         // they require separate, verified signed network rights at runtime.
         if (NetworkAccessRequired == true || routes is { Length: > 0 } || acl is { Length: > 0 } || dns is { Length: > 0 } || NetworkAccessEndpoint is not null)

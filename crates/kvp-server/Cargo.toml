@@ -31,3 +31,86 @@ tempfile = "3"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[features]
+lab-tools = []
+
+[[bin]]
+name = "kvp-crl-host-lab"
+path = "src/bin/kvp-crl-host-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-enrollment-approve-lab"
+path = "src/bin/kvp-enrollment-approve-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-global-owner-lab"
+path = "src/bin/kvp-global-owner-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-machine-owner-lab"
+path = "src/bin/kvp-machine-owner-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-policy-authority-lab"
+path = "src/bin/kvp-policy-authority-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-port-change-approve-lab"
+path = "src/bin/kvp-port-change-approve-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-probe-lab"
+path = "src/bin/kvp-probe-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-server-active"
+path = "src/bin/kvp-server-active.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-server-lab"
+path = "src/bin/kvp-server-lab.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-server-tls-windows"
+path = "src/bin/kvp-server-tls-windows.rs"
+required-features = ["lab-tools"]
+
+[[bin]]
+name = "kvp-tls443-diagnostic"
+path = "src/bin/kvp-tls443-diagnostic.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "policy_authority_process"
+path = "tests/policy_authority_process.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "first_port_promotion"
+path = "tests/first_port_promotion.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "port_change"
+path = "tests/port_change.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "service_process"
+path = "tests/service_process.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "enrollment_approval"
+path = "tests/enrollment_approval.rs"
+required-features = ["lab-tools"]

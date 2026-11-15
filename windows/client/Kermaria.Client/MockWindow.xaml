@@ -69,17 +69,17 @@
        <StackPanel>
         <DockPanel>
          <Border Background="#DCF8E9" Height="53" Width="53" CornerRadius="27" Margin="0,0,14,0"><TextBlock Text="✓" FontSize="29" Foreground="#15945B" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
-         <Button x:Name="overviewToggle" DockPanel.Dock="Right" HorizontalAlignment="Right" Content="Déconnecter (simulation)" Click="ToggleConnection"/>
-         <StackPanel><TextBlock x:Name="connectionStatus" Text="Connecté — simulation" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Aucun réseau ni service VPN n'est connecté" Foreground="#6C829C"/></StackPanel>
+         <Button x:Name="overviewToggle" DockPanel.Dock="Right" HorizontalAlignment="Right" Content="Connecter (simulation)" Click="ToggleConnection"/>
+         <StackPanel><TextBlock x:Name="connectionStatus" Text="Déconnecté — simulation" FontSize="23" FontWeight="SemiBold"/><TextBlock Text="Aucun réseau ni service VPN n'est connecté" Foreground="#6C829C"/></StackPanel>
         </DockPanel>
         <Border BorderBrush="#E2EDF6" BorderThickness="0,1,0,0" Margin="0,18,0,13"/>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
          <StackPanel Grid.Column="0">
-          <TextBlock Text="Profil actif : CultureVap — VPN126" Margin="0,0,0,6"/>
-          <TextBlock Text="Serveur : vpn-a.demo.invalid" Margin="0,0,0,6"/>
-          <TextBlock Text="Hub virtuel : culturevap-demo" Margin="0,0,0,6"/>
-          <TextBlock Text="Authentification : acceptée (simulation)" Foreground="#16834C" Margin="0,0,0,6"/>
-          <TextBlock Text="Adresse attribuée : 10.10.0.42 (fictive)"/>
+          <TextBlock Text="Profil actif : aucun (simulation)" Margin="0,0,0,6"/>
+          <TextBlock Text="Serveur : aucun (simulation)" Margin="0,0,0,6"/>
+          <TextBlock Text="Hub virtuel : aucun (simulation)" Margin="0,0,0,6"/>
+          <TextBlock Text="Authentification : aucune (simulation)" Foreground="#16834C" Margin="0,0,0,6"/>
+          <TextBlock Text="Adresse attribuée : aucune (simulation)"/>
          </StackPanel>
          <StackPanel Grid.Column="1" Margin="20,0,0,0">
           <TextBlock Text="Statistiques de session simulées" FontWeight="SemiBold" Margin="0,0,0,10"/>

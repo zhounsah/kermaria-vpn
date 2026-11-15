@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit)
+param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit,
+ [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedSignerCertificateSha256)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'ArchiveIntegrity.ps1')
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
@@ -18,7 +19,7 @@ try {
  }
  $manifestBytes=Bytes 'manifest.json' 67108864; $signature=Bytes 'manifest.p7s' 1048576
  $content=[Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytes); $cms=[Security.Cryptography.Pkcs.SignedCms]::new($content,$true); $cms.Decode($signature); $cms.CheckSignature($false)
- if($cms.SignerInfos.Count -ne 1 -or $cms.SignerInfos[0].Certificate.Thumbprint -cne '77931DA59EA5084AA8538C084B816C2CBFEEA034'){throw 'Manifest signer mismatch'}
+ if($cms.SignerInfos.Count -ne 1 -or -not [string]::Equals($cms.SignerInfos[0].Certificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256),$ExpectedSignerCertificateSha256,[StringComparison]::OrdinalIgnoreCase)){throw 'Manifest signer mismatch'}
  $chain=[Security.Cryptography.X509Certificates.X509Chain]::new()
  try { $chain.ChainPolicy.RevocationMode=[Security.Cryptography.X509Certificates.X509RevocationMode]::Online; $chain.ChainPolicy.RevocationFlag=[Security.Cryptography.X509Certificates.X509RevocationFlag]::EntireChain; $chain.ChainPolicy.VerificationFlags=[Security.Cryptography.X509Certificates.X509VerificationFlags]::NoFlag; $chain.ChainPolicy.ApplicationPolicy.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3')) | Out-Null; if(-not $chain.Build($cms.SignerInfos[0].Certificate)){throw 'Signer trust or online revocation failed'} } finally {$chain.Dispose()}
  $manifest=[Text.Encoding]::UTF8.GetString($manifestBytes) | ConvertFrom-Json

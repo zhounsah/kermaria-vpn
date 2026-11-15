@@ -9,11 +9,13 @@ param(
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
  [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "0.6.1",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
- [string]$CertificatePath,
+ [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
  [switch]$CandidateRemoteSigning
 )
 $ErrorActionPreference = 'Stop'
+if ($CandidateRemoteSigning) { throw 'Remote signing is unavailable; an explicit owner signing certificate is required.' }
+if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
 if(-not $CandidateRemoteSigning -and -not $CertificatePath){throw 'Certificat de signature requis.'}
 $numericVersion=[version]$ProductVersion
@@ -80,8 +82,7 @@ $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.N
 $owned = @($owned | Select-Object -Unique)
 foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion) -ne [version]("1.$ProductVersion")){throw 'Version de fichier non conforme à la convention croissante ; paquet refusé.'}}
 $owned += $managedRasScript
-if($CandidateRemoteSigning){& (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $payload -ArtifactPath $owned|Out-Null}
-else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
+& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null
 & (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/New-HelperManifest.ps1') -PublishDirectory (Join-Path $payload 'updater/ApplyLabHelper')
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
@@ -106,14 +107,10 @@ if ($LabOnly -and -not $QualificationRebootLabOnly) {
  & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
  if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
 }
-if($CandidateRemoteSigning){
-    & (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $output -ArtifactPath @($msi)|Out-Null
-    $cert=[pscustomobject]@{Thumbprint='9D8998402356D0CA68ADFD4A3BF4738328B2E5F4'}
-}else{
-    $cert=Get-Item -LiteralPath $CertificatePath
-    $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
-    if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
-}
+$cert=Get-Item -LiteralPath $CertificatePath
+$sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
+$verifiedMsi=Get-AuthenticodeSignature -LiteralPath $msi
+if($sig.Status -ne 'Valid' -or $verifiedMsi.Status -ne 'Valid' -or $verifiedMsi.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
 $sourceFiles = @(Get-SourceInventory)
 if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })

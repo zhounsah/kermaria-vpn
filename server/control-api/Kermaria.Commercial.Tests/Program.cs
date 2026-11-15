@@ -1,0 +1,30 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Kermaria.Configuration;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);string directory=Path.Combine(root,Guid.NewGuid().ToString("N"));StorageSecurity.EnsurePrivateDirectory(directory);
+string tokenPath=Path.Combine(directory,"test-admin-token.txt");string token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));File.WriteAllText(tokenPath,token);
+await using var app=CommercialControl.Build(["--data-dir",directory,"--management-url","http://127.0.0.1:0","--admin-token-file",tokenPath,"--administrator-id","fixture-admin"]);
+await app.StartAsync();
+try{
+ string address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();using var client=new HttpClient{BaseAddress=new Uri(address)};
+ using(var response=await client.GetAsync("/api/v1/product")){var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&!data.RootElement.GetProperty("networkObjectsCreatedAutomatically").GetBoolean()&&data.RootElement.GetProperty("dataAdmission").GetString()=="denied_until_independently_authorized_policy");}
+ Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ using(var response=await client.GetAsync("/api/v1/configuration")){using var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&data.RootElement.GetProperty("revision").GetUInt64()==0&&data.RootElement.GetProperty("hubs").GetArrayLength()==0&&data.RootElement.GetProperty("modules").GetArrayLength()==0);}
+ var fixture=ProductConfiguration.Empty with{Organizations=[new("fixture","Explicit fixture")],Hubs=[new("fixture-hub","fixture","L3")]};
+ async Task<HttpResponseMessage> Put(string expected,string? origin=null){using var request=new HttpRequestMessage(HttpMethod.Put,"/api/v1/configuration");request.Headers.TryAddWithoutValidation("If-Match",expected);request.Headers.Add("X-Change-Reason","independent HTTP fixture");request.Headers.Add("X-Administrator","spoofed-untrusted-actor");if(origin is not null)request.Headers.Add("Origin",origin);request.Content=new StringContent(JsonSerializer.Serialize(fixture,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}),System.Text.Encoding.UTF8,"application/json");return await client.SendAsync(request);}
+ Check((await Put("0","https://different.example")).StatusCode==HttpStatusCode.Forbidden);
+ Check((await Put("0",address)).IsSuccessStatusCode);
+ Check((await Put("0")).StatusCode==HttpStatusCode.Conflict);
+ Check(File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("fixture-admin")&&!File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("spoofed-untrusted-actor"));
+ Check((await client.PostAsync("/api/v1/modules/unknown/activate",null)).StatusCode==HttpStatusCode.BadRequest);
+ using var reopened=new HttpClient{BaseAddress=new Uri(address)};reopened.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ Check((await reopened.GetAsync("/api/v1/configuration")).IsSuccessStatusCode);
+}
+finally{await app.StopAsync();}
+Console.WriteLine($"PASS {checks} real loopback HTTP empty/auth/CAS/origin/actor/module refusal checks; no VPN, PKI or business defaults created");

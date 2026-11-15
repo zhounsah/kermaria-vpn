@@ -20,7 +20,7 @@ public static class ProductionProfileReview
         if (matches.Length != 1) throw new InvalidDataException("Exact unique profile required");
         var profile = matches[0].Deserialize<L3ActiveProfile>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
         if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || profile.LabAuthorization is not null ||
-            profile.DeploymentScope != "PREPRODUCTION_CANDIDATE" || profile.WssEndpoint is not null || profile.HttpProxy is not null)
+            !CandidateVpnRevocation.ValidScope(profile.DeploymentScope) || profile.WssEndpoint is not null || profile.HttpProxy is not null)
             throw new InvalidDataException("First TLS qualification requires the strict direct TCP profile, without a LAB envelope or protocol fallback");
         _ = ActiveTlsSelection.ProfileEndpoints(profile);
         return new(profile.Id, InstalledPolicy.Hash(profile), profile.TransportLocalIp, profile.TransportRemoteIp, profile.TransportRemotePort);

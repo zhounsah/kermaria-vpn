@@ -44,12 +44,18 @@ mod windows {
     fn lab_ip(ip: IpAddr) -> bool {
         matches!(ip, IpAddr::V4(v) if { let b=v.octets(); b[0]==198 && (b[1]==18 || b[1]==19) })
     }
+    // These values are passed as individual arguments to the receipt guard; the
+    // guard still verifies the exact owner-selected target and package version.
+    fn valid_receipt_field(value: &str) -> bool {
+        !value.is_empty() && !value.starts_with('-') && value.len() <= 255
+            && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    }
     impl Config {
         fn parse(bytes: &[u8]) -> Result<Self, Box<dyn std::error::Error>> {
             if bytes.len() > 65536 { return Err("configuration too large".into()); }
             let c: Self = serde_json::from_slice(bytes)?;
             let allowed = |ip| match c.mode { Mode::Lab => lab_ip(ip), Mode::Active => kvp_transport_quic::is_active_candidate_ip(ip) };
-            if c.mode != Mode::Active || c.port != 9443 || !allowed(c.bind_ip)
+            if c.mode != Mode::Active || c.port == 0 || !allowed(c.bind_ip)
                 || c.allowed_peers.is_empty() || c.allowed_peers.len() > 32
                 || !c.allowed_peers.iter().all(|ip| allowed(*ip))
                 || c.policy_organization.is_empty() || c.policy_organization.len() > 128
@@ -57,7 +63,7 @@ mod windows {
                 || kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256).is_err()
                 || kvp_transport_quic::server_identity::parse_sha256(&c.guard_sha256).is_err()
                 || kvp_transport_quic::server_identity::parse_sha256(&c.receipt_sha256).is_err()
-                || !c.target_machine.eq_ignore_ascii_case("KERMARIA-SRV-25.home.bzh") || c.version != "1.0.0"
+                || !valid_receipt_field(&c.target_machine) || !valid_receipt_field(&c.version)
                 || !c.guard_exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Kermaria.ProductionGuard.exe"))
             { return Err("invalid TLS configuration".into()); }
             if let Some(files) = &c.production_authority { files.validate_paths()?; }
@@ -176,7 +182,7 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         if !actual.eq_ignore_ascii_case(&config.guard_sha256) { return Err("guard hash mismatch".into()); }
         let result = Command::new(&config.guard_exe).env_clear().env("SystemRoot", &system_root).env("WINDIR", &system_root)
             .args(["--check", "--receipt"]).arg(&config.receipt)
-            .args(["--receipt-sha256", &config.receipt_sha256, "--target", &config.target_machine, "--edition", "server", "--version", &config.version, "--package"]).arg(&config.package_path).status()?;
+            .args(["--receipt-sha256", &config.receipt_sha256, "--target", &config.target_machine, "--edition", "server", "--version", &config.version, "--package"]).arg(&config.package_path).args(["--endpoint-port", &config.port.to_string()]).status()?;
         if !result.success() { return Err("production guard refused".into()); }
         Ok(())
     }
@@ -219,7 +225,7 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         let base = CertificateRevocationListDer::from(std::fs::read(&config.client_base_crl_der)?);
         kvp_transport_quic::validate_client_crl_lab(ca.clone(), base.clone())?;
         let delta = kvp_server::listeners::load_delta_crl(config.client_delta_crl_der.as_deref(), true)?;
-        if !policy.policy().bindings.iter().any(|b| kvp_transport_quic::validate_active_crl_with_client(
+        if !policy.policy().bindings.is_empty() && !policy.policy().bindings.iter().any(|b| kvp_transport_quic::validate_active_crl_with_client(
             ca.clone(), base.clone(), CertificateDer::from(b.certificate_der.clone())).is_ok()) {
             return Err("CRL or policy client chain invalid".into());
         }
@@ -303,7 +309,7 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
                 "listeners_file":"C:\\policy\\listeners.json", "guard_exe":"C:\\release\\Kermaria.ProductionGuard.exe",
                 "guard_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "receipt":"C:\\data\\receipt.json", "receipt_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-                "target_machine":"KERMARIA-SRV-25.home.bzh", "package_path":"C:\\data\\package.zip", "version":"1.0.0", "port":9443
+                "target_machine":"server.example.invalid", "package_path":"C:\\data\\package.zip", "version":"1.0.0", "port":9443
             })
         }
         #[test]
@@ -312,14 +318,21 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
             assert!(require_production_guard(&cfg, Path::new(r"C:\kvp-missing-test\config.json")).is_err());
         }
         #[test]
-        fn accepts_only_explicit_active_candidate_port_9443() {
+        fn accepts_explicit_nonzero_ports_and_receipt_identity() {
             let mut value = config_fixture();
             value.as_object_mut().unwrap().remove("port");
             let parse = |v: &serde_json::Value| Config::parse(&serde_json::to_vec(v).unwrap()).is_ok();
             assert!(!parse(&value)); // missing port must not silently select 443
             value["port"] = 9443.into();
             assert!(parse(&value));
-            for port in [0, 443, 8443] { value["port"] = port.into(); assert!(!parse(&value)); }
+            for port in [443, 8443, 65535] { value["port"] = port.into(); assert!(parse(&value)); }
+            value["port"] = 0.into(); assert!(!parse(&value));
+            value["port"] = 443.into();
+            value["target_machine"] = "".into(); assert!(!parse(&value));
+            value["target_machine"] = "owner-server.example.invalid".into(); assert!(parse(&value));
+            value["version"] = "2.4.0".into(); assert!(parse(&value));
+            value["version"] = "--receipt".into(); assert!(!parse(&value));
+            value["version"] = "2.4.0".into();
             value["port"] = 9443.into();
             value["administration"] = serde_json::json!({"port":9443,"read_token_file":"C:\\data\\read","control_token_file":"C:\\data\\write","journal_file":"C:\\data\\journal"});
             assert!(!parse(&value));

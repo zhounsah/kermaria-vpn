@@ -353,6 +353,7 @@ async fn non_loopback_is_rejected_before_binding() {
     assert!(matches!(result, Err(Error::NotLoopback)));
 }
 
+#[cfg(feature = "lab-tools")]
 #[test]
 fn separate_processes_exchange_frames_on_loopback() {
     use std::{

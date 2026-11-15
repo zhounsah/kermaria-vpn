@@ -24,7 +24,7 @@ using(var doc=JsonDocument.Parse("{\"scope\":1,\"scope\":2}")) { try { Productio
 if(refused!=6)throw new Exception("Missing negative gate test");
 Console.WriteLine("PASS 6 production guard refusals; no receipt GO produced and no service/key/network mutation");
 
-var post = JsonNode.Parse("""{"postCleanup":{"inventoryComplete":true,"preservedStateUnchanged":true,"legacyServices":[],"residualMsi072":{"detectionOnly":true,"newFamilyIsolated":true,"registrationState":"registered","sourceMsiFile":"source.msi","sourceMsiSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","provenanceSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","productCodes":["{12345678-1234-1234-1234-123456789ABC}"]},"tunnelPort":9443,"protected443Unchanged":true,"fallbackAllowed":false}}""")!.AsObject();
+var post = JsonNode.Parse("""{"postCleanup":{"inventoryComplete":true,"preservedStateUnchanged":true,"legacyServices":[],"residualMsi":{"detectionOnly":true,"newFamilyIsolated":true,"registrationState":"registered","sourceMsiFile":"source.msi","sourceMsiSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","provenanceSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","productCodes":["{12345678-1234-1234-1234-123456789ABC}"]},"tunnelPort":9443,"protectedServicesUnchanged":true,"fallbackAllowed":false}}""")!.AsObject();
 string[] serverNames=["KermariaVpnServerEngine","KermariaVpnServerManagement","KermariaVpnServerCrl"];
 string[] clientNames=["KermariaVpnService","KermariaVpnPolicy","KermariaVpnTrayManager","KermariaVpnTunnel","KermariaVpnUpdater"];
 JsonArray Approve(string[] names) => new(names.Select(name => (JsonNode)new JsonObject { ["name"]=name,["commandLineSha256"]=new string('d',64) }).ToArray());
@@ -38,7 +38,7 @@ string[] codes=["{12345678-1234-1234-1234-123456789ABC}"];
 CheckPost(post,[],codes,true);
 CheckPost(post,[new("KermariaVpnNativeGateway",new string('a',64))],codes,false);
 CheckPost(post,[],[],false);
-var badPort=(JsonObject)post.DeepClone();badPort["postCleanup"]!["tunnelPort"]=443;CheckPost(badPort,[],codes,false);
+var badPort=(JsonObject)post.DeepClone();badPort["postCleanup"]!["tunnelPort"]=0;CheckPost(badPort,[],codes,false);
 var badFallback=(JsonObject)post.DeepClone();badFallback["postCleanup"]!["fallbackAllowed"]=true;CheckPost(badFallback,[],codes,false);
 var badPreservation=(JsonObject)post.DeepClone();badPreservation["postCleanup"]!["preservedStateUnchanged"]=false;CheckPost(badPreservation,[],codes,false);
 Console.WriteLine("PASS post-cleanup model; no live SCM or MSI mutation");
@@ -46,7 +46,7 @@ Console.WriteLine("PASS post-cleanup model; no live SCM or MSI mutation");
 var full = new JsonObject { ["schema"]="kermaria-production-postcleanup-receipt-v2",["scope"]="PRODUCTION_CUTOVER",
     ["target"]="TEST-SERVER",["edition"]="server",["version"]="1.0.0",["packageSha256"]=new string('a',64),["machineFingerprint"]=new string('b',64),
     ["confirmedByUser"]=true,["issuedAtUtc"]=now.AddMinutes(-1),["expiresAtUtc"]=now.AddMinutes(10),["postCleanup"]=post["postCleanup"]!.DeepClone(),["newServices"]=Approve(serverNames) };
-string[] gates=["inventory","backup_restore","clone_native_lifecycle","identity_cng_crl","approved_data_policy","tls_native_e2e","windows_l3_e2e","rollback_data_compatibility","out_of_band_access","clean_source","legacy_msi_retirement","post_cleanup_inventory","preserved_state","new_family_isolation","msi_provenance","tcp9443_coexistence"];
+string[] gates=["inventory","backup_restore","clone_native_lifecycle","identity_cng_crl","approved_data_policy","tls_native_e2e","windows_l3_e2e","rollback_data_compatibility","out_of_band_access","clean_source","legacy_msi_retirement","post_cleanup_inventory","preserved_state","new_family_isolation","msi_provenance","endpoint_coexistence"];
 full["matrix"]=new JsonArray(gates.Select(name => (JsonNode)new JsonObject { ["gate"]=name,["status"]="GREEN",["scope"]="native_isolated_clone",["sha256"]=new string('a',64),["file"]="test.json" }).ToArray());
 void CheckFull(JsonObject value, bool pass, ProductionGuard.InstalledService[]? services = null, GuardPhase phase = GuardPhase.Runtime, bool occupied = false) {
     using var d=JsonDocument.Parse(value.ToJsonString());
@@ -56,11 +56,11 @@ void CheckFull(JsonObject value, bool pass, ProductionGuard.InstalledService[]? 
 CheckFull(full,true);
 var oldSchema=(JsonObject)full.DeepClone();oldSchema["schema"]="kermaria-production-cutover-receipt-v1";CheckFull(oldSchema,false);
 var missingGate=(JsonObject)full.DeepClone();missingGate["matrix"]!.AsArray().RemoveAt(Array.IndexOf(gates,"legacy_msi_retirement"));CheckFull(missingGate,false);
-var wrongProvenance=(JsonObject)full.DeepClone();wrongProvenance["postCleanup"]!["residualMsi072"]!["provenanceSha256"]=new string('c',64);CheckFull(wrongProvenance,false);
+var wrongProvenance=(JsonObject)full.DeepClone();wrongProvenance["postCleanup"]!["residualMsi"]!["provenanceSha256"]=new string('c',64);CheckFull(wrongProvenance,false);
 Console.WriteLine("PASS receipt model, mandatory legacy gate, v1 rejection and provenance binding");
 
-var unregistered=(JsonObject)post.DeepClone();unregistered["postCleanup"]!["residualMsi072"]!["registrationState"]="absent";unregistered["postCleanup"]!["residualMsi072"]!["productCodes"]=new JsonArray();CheckPost(unregistered,[],[],true);
-var unknown=(JsonObject)post.DeepClone();unknown["postCleanup"]!["residualMsi072"]!["registrationState"]="unknown";CheckPost(unknown,[],codes,false);
+var unregistered=(JsonObject)post.DeepClone();unregistered["postCleanup"]!["residualMsi"]!["registrationState"]="absent";unregistered["postCleanup"]!["residualMsi"]!["productCodes"]=new JsonArray();CheckPost(unregistered,[],[],true);
+var unknown=(JsonObject)post.DeepClone();unknown["postCleanup"]!["residualMsi"]!["registrationState"]="unknown";CheckPost(unknown,[],codes,false);
 Console.WriteLine("PASS registered and absent states; unknown registration refused");
 
 int phaseChecks=0;
@@ -105,7 +105,7 @@ foreach(string gate in gates)
 }
 Console.WriteLine($"PASS {phaseChecks} phase/service model checks plus all mandatory-gate omissions; no live SCM/MSI calls");
 
-string[] cli=["--check","--receipt","receipt.json","--receipt-sha256",new string('a',64),"--target","TEST-SERVER","--edition","server","--version","1.0.0","--package","package.msi"];
+string[] cli=["--check","--receipt","receipt.json","--receipt-sha256",new string('a',64),"--target","TEST-SERVER","--edition","client","--version","1.0.0","--package","package.msi"];
 if(GuardArguments.Parse(cli).Phase!=GuardPhase.Runtime)throw new Exception("Legacy CLI must default to runtime");
 if(GuardArguments.Parse([..cli,"--phase","install"]).Phase!=GuardPhase.Install)throw new Exception("Install CLI phase lost");
 if(GuardArguments.Parse([..cli,"--phase","runtime"]).Phase!=GuardPhase.Runtime)throw new Exception("Runtime CLI phase lost");
@@ -155,3 +155,16 @@ foreach(string other in new[]{"{99999999-9999-9999-9999-999999999999}",codes[0]}
     try{ProductionGuard.ValidatePostCleanup(doc.RootElement,"client",()=>[],()=>[codes[0],ownMsi]);throw new Exception("unapproved or overlapping MSI identity accepted");}catch(InvalidDataException){}
 }
 Console.WriteLine("PASS 3 residual/new MSI identity-model checks; no real ProductCode asserted or MSI API invoked");
+
+// Port is owner-selected, but the receipt must qualify the ACTUAL endpoint.
+using(var doc=JsonDocument.Parse(post.ToJsonString()))
+{
+    ProductionGuard.ValidatePostCleanup(doc.RootElement,"server",()=>[],()=>codes,GuardPhase.Runtime,()=>false,9443);
+    try{ProductionGuard.ValidatePostCleanup(doc.RootElement,"server",()=>[],()=>codes,GuardPhase.Runtime,()=>false,8443);throw new Exception("mismatched actual endpoint accepted");}catch(InvalidDataException){}
+}
+var arbitrary=(JsonObject)post.DeepClone();arbitrary["postCleanup"]!["tunnelPort"]=443;
+using(var doc=JsonDocument.Parse(arbitrary.ToJsonString()))ProductionGuard.ValidatePostCleanup(doc.RootElement,"server",()=>[],()=>codes,GuardPhase.Runtime,()=>false,443);
+var serverCli=(string[])cli.Clone();serverCli[8]="server";
+try{GuardArguments.Parse(serverCli);throw new Exception("server omitted actual endpoint");}catch(InvalidDataException){}
+if(GuardArguments.Parse([..serverCli,"--endpoint-port","443"]).Values["--endpoint-port"]!="443")throw new Exception("owner configured endpoint lost");
+Console.WriteLine("PASS configured ports and actual endpoint/receipt binding; server CLI rejects omitted endpoint");

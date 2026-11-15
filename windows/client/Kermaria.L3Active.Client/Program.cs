@@ -324,10 +324,11 @@ internal sealed class ActiveWindow : Window
         if (busy) return; busy = true;
         try
         {
-            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State; actualTransport=response.Transport; managedInventory=response.ManagedAdapters;
-            if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
-                try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
-            }
+            var response = await StartupRefresh.Read(
+                () => ActivePipe.Send("ClientInfo"),
+                async () => { using var heartbeat = new CancellationTokenSource(TimeSpan.FromSeconds(2)); await LocalServicePipe.Call(ServiceNames.Tray, ServiceNames.TrayPipe, "Heartbeat", null, heartbeat.Token); lastHeartbeat = DateTimeOffset.UtcNow; },
+                DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15), IsServiceError);
+            info = response.Info!; currentState = response.State; actualTransport=response.Transport; managedInventory=response.ManagedAdapters;
             var hubs = HubSelection.Hubs(info);
             if (!hubs.Any(hub => hub.Key == selectedHub))
                 selectedHub = hubs.Length == 1 ? hubs[0].Key : "";

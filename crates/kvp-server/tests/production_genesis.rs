@@ -2,7 +2,9 @@
 //! socket, VM, production key, approval, grant or installation is exercised.
 use kvp_policy::production::*;
 use kvp_server::PolicySource;
-use std::{fs, process::Command};
+use std::fs;
+#[cfg(all(windows, feature = "lab-tools"))]
+use std::process::Command;
 #[path = "support/production_fixture.rs"]
 mod support;
 use support::Fixture;
@@ -32,7 +34,7 @@ fn production_source_accepts_genesis_and_refuses_changed_independent_floor_befor
     assert!(PolicySource::open_production(f.files.clone(), state.clone(), &[7; 32]).is_err());
     assert_eq!(fs::read(state).unwrap(), before);
 }
-#[cfg(windows)]
+#[cfg(all(windows, feature = "lab-tools"))]
 #[test]
 fn real_readonly_inspector_verifies_genesis_and_refuses_raw_substitution_without_private_state() {
     let f = Fixture::new();
@@ -61,4 +63,28 @@ fn real_readonly_inspector_verifies_genesis_and_refuses_raw_substitution_without
     ] {
         assert!(!f.directory.path().join(name).exists());
     }
+}
+
+#[test]
+fn legacy_pinned_anchor_reopens_fixture_journal_without_rewrite_or_reset() {
+    let mut f = Fixture::new();
+    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&f.files.trust_anchor).unwrap()).unwrap();
+    value["version"] = 1.into();
+    value.as_object_mut().unwrap().remove("excluded_authority_sha256");
+    let anchor_bytes = serde_json::to_vec_pretty(&value).unwrap();
+    // Provision an isolated old-format fixture once; all checks use its original pin.
+    fs::write(&f.files.trust_anchor, &anchor_bytes).unwrap();
+    f.files.trust_anchor_sha256 = kvp_policy::fingerprint(&anchor_bytes);
+    let checkpoint_bytes = fs::read(&f.files.checkpoint).unwrap();
+    let state = f.directory.path().join("legacy-fixture-journal");
+    fs::write(&state, b"").unwrap();
+    let (source, _) = PolicySource::open_production(f.files.clone(), state.clone(), &[7; 32]).unwrap();
+    drop(source);
+    let journal_before = fs::read(&state).unwrap();
+    assert!(!journal_before.is_empty());
+    let (source, _) = PolicySource::open_production(f.files.clone(), state.clone(), &[7; 32]).unwrap();
+    drop(source);
+    assert_eq!(fs::read(&state).unwrap(), journal_before);
+    assert_eq!(fs::read(&f.files.trust_anchor).unwrap(), anchor_bytes);
+    assert_eq!(fs::read(&f.files.checkpoint).unwrap(), checkpoint_bytes);
 }

@@ -25,8 +25,9 @@ internal static class ActiveTlsSelectionTests
         Check(ActiveTlsSelection.ProfileEndpoints(production).Single() == new ActiveTlsEndpoint("10.0.0.2", 9443));
         var multi = production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 9443)] };
         Check(ActiveTlsSelection.ProfileEndpoints(multi).Length == 2);
-        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 443 }));
-        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 8443 }));
+        Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 443 }).Single().Port == 443);
+        Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 8443 }).Single().Port == 8443);
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 0 }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 443)] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 8443)] }));

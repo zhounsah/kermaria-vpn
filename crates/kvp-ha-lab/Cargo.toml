@@ -8,3 +8,16 @@ license = "UNLICENSED"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+
+[features]
+lab-tools = []
+
+[[bin]]
+name = "ha-lab-worker"
+path = "src/bin/ha-lab-worker.rs"
+required-features = ["lab-tools"]
+
+[[test]]
+name = "multiprocess"
+path = "tests/multiprocess.rs"
+required-features = ["lab-tools"]

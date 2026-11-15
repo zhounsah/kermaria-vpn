@@ -656,6 +656,7 @@ mod platform {
             Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(|_| Error::Signature)?;
         let key = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| Error::Signature)?;
         let public = key.public_key().as_ref().to_vec();
+        approval.ensure_issuer_allowed(&public)?;
         approval.ensure_current()?;
         let encrypted = crypt(pkcs8.as_ref(), false)?;
         file.write_all(encrypted.bytes())
@@ -720,20 +721,21 @@ mod tests {
     use super::*;
     use crate::{
         fingerprint,
-        production::{ApprovedAction, Error, Operation, HISTORICAL_REVOKED_SUBJECT},
+        production::{ApprovedAction, Error, Operation},
     };
     use std::cell::Cell;
+    const HISTORICAL_REVOKED_SUBJECT: &str = "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
 
     fn approval(operation: Operation) -> ApprovedAction {
         let document = serde_json::json!({
-            "version": 1, "mode": "PRODUCTION_NEW_INSTALLATION",
+            "version": 2, "mode": "PRODUCTION_NEW_INSTALLATION",
             "operation": operation, "authority_id": "issuer", "organization_id": "org",
             "owner": "owner", "custodian": "custodian", "approved_at": 100,
             "expires_at": 200, "policy_sha256": "1".repeat(64),
             "profile_sha256": "2".repeat(64),
             "public_key_sha256": if operation == Operation::Genesis { Some("3".repeat(64)) } else { None },
             "base_checkpoint": null, "revocation_review_sha256": "4".repeat(64),
-            "required_revoked_subjects": [HISTORICAL_REVOKED_SUBJECT]
+            "excluded_authority_sha256": [], "required_revoked_subjects": [HISTORICAL_REVOKED_SUBJECT]
         });
         let bytes = serde_json::to_vec(&document).unwrap();
         ApprovedAction::parse(&bytes, &fingerprint(&bytes), operation, 150).unwrap()

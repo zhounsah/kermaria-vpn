@@ -5,6 +5,12 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--commercial-neutral-client"))
+{
+    await CommercialNeutralClientTests.RunAsync();
+    return;
+}
+
 if (args.Contains("--initial-window-bounds"))
 {
     InitialWindowBoundsTests.Run();

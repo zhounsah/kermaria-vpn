@@ -7,7 +7,7 @@ class AuthoringTests(unittest.TestCase):
   identity=json.loads((BASE.parents[2]/'shared/packaging/product-identity.json').read_text(encoding='utf-8'))
   pkg=ET.parse(BASE/'Package.wxs').getroot()
   self.assertEqual(identity['displayName'],'Kermaria VPN'); self.assertFalse(identity['renamesInstalledInstances'])
-  self.assertEqual(identity['tlsDataTcpPort'],9443); self.assertFalse(identity['automaticPortFallback'])
+  self.assertFalse(identity['automaticPortFallback'])
   self.assertEqual(identity['existingDataRoots'],'PRESERVE_ORIGINAL_ABSOLUTE_PATHS_UNTIL_QUALIFIED_MIGRATION')
   self.assertEqual(pkg.find(".//w:Directory[@Id='PRODUCTFOLDER']",NS).get('Name'),'Kermaria VPN')
   self.assertEqual(pkg.find(".//w:Directory[@Id='PRODUCTFOLDER']/w:Directory[@Id='INSTALLFOLDER']",NS).get('Name'),'Client')
@@ -15,12 +15,12 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(identity['editions']['server']['newDataRoot'],r'%ProgramData%\KermariaVPN\Server')
   roles=json.loads((BASE.parents[2]/'server/production-edition/roles.json').read_text(encoding='utf-8'))
   self.assertEqual(roles['productName'],identity['displayName'])
-  self.assertEqual(roles['portPlan']['port'],identity['tlsDataTcpPort'])
-  self.assertEqual(roles['newInstallation']['installRoot'],identity['editions']['server']['installRoot'])
-  self.assertEqual(roles['newInstallation']['newDataRoot'],identity['editions']['server']['newDataRoot'])
+  self.assertEqual(roles['scope'],'COMMERCIAL_EMPTY_INSTALL')
+  self.assertTrue(all(roles[key]==[] for key in ('organizations','hubs','addressPools','routes','dns','dhcp','acl','transports','modules','pkiProviders','trustAnchors')))
   self.assertEqual(roles['persistentData']['operation'],'preserve_original_absolute_paths')
-  self.assertFalse(roles['nativeRuntimeReady']); self.assertEqual(roles['status'],'PLANNED_ONLY_NO_GO')
-  for role in roles['services']: self.assertNotRegex(role['plannedName'],r'(?i)lab|prod|candidate|test|qualification')
+  self.assertFalse(roles['nativeRuntimeReady']); self.assertEqual(roles['status'],'EMPTY_UNCONFIGURED')
+  self.assertIsNone(roles['portPlan']['defaultPort'])
+  for role in roles['services']: self.assertNotRegex(role['name'],r'(?i)lab|prod|candidate|test|qualification')
   for service in pkg.findall('.//w:ServiceInstall',NS):
    self.assertNotRegex(service.get('Name')+' '+service.get('DisplayName'),r'(?i)lab|prod|candidate|test|qualification')
  def test_block_and_upgrades(self):
@@ -53,7 +53,7 @@ class AuthoringTests(unittest.TestCase):
   control=pkg.find(".//w:ServiceControl[@Name='KermariaVpnUpdater']",NS); self.assertIsNone(control.get('Start'))
   self.assertEqual({x.get('Name') for x in pkg.findall('.//w:ServiceInstall',NS)},{'KermariaVpnService','KermariaVpnPolicy','KermariaVpnTrayManager','KermariaVpnTunnel','KermariaVpnUpdater'})
  def test_payload_deterministic_and_refuses_secrets(self):
-  with tempfile.TemporaryDirectory(dir=BASE.parents[2]/'.codex'/'prod-client-20261114') as tmp:
+  with tempfile.TemporaryDirectory(dir=BASE.parents[2]/'.codex') as tmp:
    d=Path(tmp); src=d/'payload';src.mkdir();(src/'Kermaria.L3Active.Client.exe').write_bytes(b'x');(src/'a.dll').write_bytes(b'x')
    paths=[d/'a.wxs',d/'b.wxs']
    for out in paths: subprocess.run([sys.executable,str(BASE/'payload.py'),str(src),str(out)],check=True,capture_output=True)
@@ -68,5 +68,29 @@ class AuthoringTests(unittest.TestCase):
   b=(BASE/'Build-ProductionCandidate.ps1').read_text(encoding='utf-8')
   self.assertNotIn("dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/",b)
   self.assertIn("NativeLab|LAB_ONLY|ApplyLab|",b)
-  for token in ['ProductionGuard missing mandatory native clone legacy_msi_retirement gate','SourceCommit mismatch','Clean worktree required','Worktree changed during build','PROD_CANDIDATE','NO_GO','--self-contained true','77931DA59EA5084AA8538C084B816C2CBFEEA034'] : self.assertIn(token,b)
+  for token in ['ProductionGuard missing mandatory native clone legacy_msi_retirement gate','SourceCommit mismatch','Clean worktree required','Worktree changed during build','PROD_CANDIDATE','NO_GO','--self-contained true','$null -ne $identity.tlsDataTcpPort','E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE','B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3'] : self.assertIn(token,b)
+  self.assertNotIn('77931DA59EA5084AA8538C084B816C2CBFEEA034',b)
+  self.assertNotIn('Invoke-CandidateSigning.ps1',b)
+  self.assertIn("& $sign -CertificatePath $CertificatePath -ArtifactPath $owned",b)
+  signing=(BASE.parents[2]/'server/control-api/prod-standby-package/Sign-Artifacts.ps1').read_text(encoding='utf-8')
+  for token in ('1.3.6.1.5.5.7.3.3','X509RevocationMode]::Online','X509RevocationFlag]::EntireChain','X509VerificationFlags]::NoFlag','chain.Build($cert)'): self.assertIn(token,signing)
+ def test_active_l3_signing_requires_explicit_owner(self):
+  b=(BASE.parent/'active-l3'/'Build-SignedClient.ps1').read_text(encoding='utf-8')
+  self.assertNotIn('9D8998402356D0CA68ADFD4A3BF4738328B2E5F4',b)
+  self.assertNotIn('Invoke-CandidateSigning.ps1',b)
+  self.assertIn('[Parameter(Mandatory)][string]$CertificatePath',b)
+  self.assertIn('if ($CandidateRemoteSigning) { throw',b)
+  self.assertIn('Get-AuthenticodeSignature -LiteralPath $msi',b)
+ def test_build_refuses_fixed_port_before_signing_or_build(self):
+  identity=json.loads((BASE.parents[2]/'shared/packaging/product-identity.json').read_text(encoding='utf-8'))
+  if identity.get('tlsDataTcpPort') is None: self.skipTest('shared identity has been neutralized')
+  args=['powershell','-NoProfile','-NonInteractive','-File',str(BASE/'Build-ProductionCandidate.ps1'),'-OutputDirectory','unused','-WixExe','unused','-WintunDirectory','unused','-SourceCommit','a'*40,'-CertificatePath','Cert:\\CurrentUser\\My\\'+'A'*40]
+  result=subprocess.run(args,capture_output=True,text=True)
+  self.assertNotEqual(result.returncode,0)
+  self.assertIn('fixed TLS data port present',result.stderr)
+ def test_build_refuses_invalid_signer_path(self):
+  args=['powershell','-NoProfile','-NonInteractive','-File',str(BASE/'Build-ProductionCandidate.ps1'),'-OutputDirectory','unused','-WixExe','unused','-WintunDirectory','unused','-SourceCommit','a'*40,'-CertificatePath','invalid']
+  result=subprocess.run(args,capture_output=True,text=True)
+  self.assertNotEqual(result.returncode,0)
+  self.assertIn('explicit code signing certificate',result.stderr)
 if __name__=='__main__': unittest.main()

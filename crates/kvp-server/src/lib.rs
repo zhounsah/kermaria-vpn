@@ -1616,3 +1616,21 @@ mod production_source_tests {
         assert!(matches!(source.reload(None), Err(kvp_policy::Error::Store)));
     }
 }
+
+#[cfg(test)]
+mod commercial_empty_tests {
+    use super::*;
+
+    #[test]
+    fn owner_empty_policy_constructs_no_hubs_or_grants() {
+        let policy: Policy = serde_json::from_value(serde_json::json!({
+            "version":2,"lab_only":false,"organization_id":"owner-org","revision":1,
+            "issued_at":10,"expires_at":100,"max_sessions":4,"queue_capacity":4,
+            "bindings":[],"rules":[],"revoked_subjects":[]
+        })).unwrap();
+        let (fabric, grants) = build_fabric(&policy).unwrap();
+        assert!(grants.is_empty());
+        assert!(fabric.hub("owner-org", "owner-org", "unconfigured-hub").is_err());
+        prepare_policy(&policy).unwrap();
+    }
+}

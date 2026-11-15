@@ -8,6 +8,10 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 
+if(args.Length==5&&args[0]=="--initialize-commercial-admin"&&args[1]=="--data-dir"&&args[3]=="--administrator-id")
+{
+    CommercialControl.InitializeAdministrator(args[2],args[4]);return;
+}
 if (args.Length > 0 && args[0] == "--service-production-edition")
 {
     if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())
@@ -149,6 +153,12 @@ if (args.Contains("--service-lab", StringComparer.Ordinal))
     catch (Exception) { Environment.ExitCode = 1; }
     return;
 }
+if (!args.Contains("--lab", StringComparer.Ordinal))
+{
+    await CommercialControl.Build(args).RunAsync();
+    return;
+}
+args=args.Where(x=>x!="--lab").ToArray();
 var settings = LabSettings.FromEnvironment();
 settings.Validate();
 if (args.Contains("--initialize-update-store", StringComparer.Ordinal))

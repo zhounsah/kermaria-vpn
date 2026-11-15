@@ -4,16 +4,13 @@ using Kermaria.Agent;
 int count = 0;
 void Check(bool condition, string message) { count++; if (!condition) throw new Exception(message); }
 void Reject(ProductionProfileDraft value, string field) { Check(!value.TryConvert(out var p, out var h, out var errors) && p is null && h is null && errors.Contains(field), field); }
-var root = Path.GetFullPath(args.Length > 0 ? args[0] : throw new Exception("Worktree path required"));
-var source = "docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json";
-var observed = ProductionProfileDraft.ImportPublicFacts(File.ReadAllText(Path.Combine(root, source)), source);
-Check(observed.TlsEndpoints is [{ Address: null, Port: 9443 }] && observed.ReportedServerSanIpAddresses is ["192.168.100.225"], "certificate SAN is not an observed listener endpoint");
-Check(observed.ServerCertificateSha256 == "CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113", "server fingerprint");
-Check(observed.ClientSha256 == "B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C", "client fingerprint");
-Check(observed.ReportedServerCommonName == "KERMARIA-SRV-25.home.bzh" && observed.ServerName is null && observed.ConfirmedServerSanDnsNames is null, "CN is not confirmed SAN");
-Check(observed.RootSha256 is null && observed.NetworkProposal is { Routes: null, Acl: null, DnsServers: null, RoutesProvenance: null, DnsProvenance: null, AclProvenance: null }, "unknown data remains null");
-Check(!observed.Admission && !observed.IsPolicy && !observed.NativeValidated && observed.ProfileHash is null && observed.ChainRevocationModeReported == "NoCheck", "NoCheck is not native qualification");
+var observed = ProductionProfileDraft.ImportPublicFacts("""{"schema":"kermaria-public-machine-observations-v1","reportedAt":"fixture","machines":{"server":{"certificate":{"san":{"ipAddressesReported":["192.0.2.1"]},"subjectCommonName":"vpn.example.test","derSha256":"BBBB","chainRevocationMode":"NoCheck"}},"client":{"certificate":{"derSha256":"CCCC"}}}}""", "fixture");
+Check(observed.TlsEndpoints is null && observed.ReportedServerSanIpAddresses is ["192.0.2.1"], "certificate SAN is not a listener endpoint");
+Check(observed.ReportedServerCommonName == "vpn.example.test" && observed.ServerName is null && observed.ConfirmedServerSanDnsNames is null, "CN is not confirmed SAN");
+Check(observed.RootSha256 is null && observed.NetworkProposal is { Routes: null, Acl: null, DnsServers: null }, "unknown data remains null");
+Check(!observed.Admission && !observed.IsPolicy && !observed.NativeValidated && observed.ProfileHash is null, "facts are not authorization");
 Reject(observed, "AuthorizationReferences");
+Reject(new ProductionProfileDraft(), "TlsEndpoints");
 var valid = new ProductionProfileDraft {
     Id="example", DisplayName="Example", Organization="example", Hub="example", AdapterName="example", RuntimeTrustScope="PREPRODUCTION_CANDIDATE",
     TlsEndpoints=[new("192.0.2.10",9443)], ServerName="vpn.example.test", ConfirmedServerSanDnsNames=["vpn.example.test"],
@@ -31,14 +28,34 @@ Check(!JsonSerializer.Serialize(profile with { TlsServerCertificateSha256 = null
 try { _ = ActiveTlsSelection.ProfileEndpoints(profile with { TlsServerCertificateSha256 = "bad" }); throw new Exception("invalid pin accepted"); } catch (InvalidDataException) { }
 try { _ = WssDataTransport.ProfileEndpoint(profile with { WssEndpoint = new Uri("wss://vpn.example.test:9443/kermaria/data/v1") }); throw new Exception("WSS bypassed pin"); } catch (InvalidDataException) { }
 Reject(valid with { RuntimeTrustScope=null }, "RuntimeTrustScope");
-Reject(valid with { RuntimeTrustScope="PRODUCTION" }, "RuntimeTrustScope");
-Reject(valid with { TlsEndpoints=[new("192.0.2.10",443)] }, "TlsEndpoints9443");
-Reject(valid with { TlsEndpoints=[new("192.0.2.10",8443)] }, "TlsEndpoints9443");
-Reject(valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.12",443)] }, "TlsEndpoints9443");
+Check((valid with { RuntimeTrustScope="OWNER_SCOPE" }).TryConvert(out var ownerProfile, out _, out _), "owner defined scope accepted");
+Reject(valid with { RuntimeTrustScope="bad scope" }, "RuntimeTrustScope");
+Reject(valid with { RuntimeTrustScope="LAB_ONLY" }, "RuntimeTrustScope");
+try { CandidateVpnRevocation.Load(profile with { DeploymentScope=null, LabAuthorization=null }); throw new Exception("null commercial scope accepted"); } catch (InvalidDataException) { }
+var ownerInspection = ProductionProfileReview.Inspect(JsonSerializer.SerializeToUtf8Bytes(new { Mode="ACTIVE_CANDIDATE", Profiles=new[] { ownerProfile } }), ownerProfile!.Id);
+Check(ownerInspection.Id == ownerProfile.Id, "review accepts owner scope");
+var trust = new CandidateVpnTrust("kermaria-candidate-trust-v1", "OWNER_SCOPE", ownerProfile.RootSha256, "http://crl.example.test/list", "fixture-checkpoint");
+CandidateVpnRevocation.ValidateTrust(ownerProfile, trust);
+void RejectTrust(L3ActiveProfile p, CandidateVpnTrust t, string name) { try { CandidateVpnRevocation.ValidateTrust(p, t); throw new Exception(name); } catch (InvalidDataException) { count++; } }
+RejectTrust(ownerProfile, trust with { Scope="OTHER" }, "scope mismatch accepted");
+RejectTrust(ownerProfile, trust with { IssuerSha256=new string('D',64) }, "issuer mismatch accepted");
+RejectTrust(ownerProfile, trust with { IssuerSha256=new string('Z',64) }, "invalid issuer accepted");
+RejectTrust(ownerProfile, trust with { CrlUrl="http://user@crl.example.test/list" }, "userinfo accepted");
+RejectTrust(ownerProfile, trust with { CrlUrl="http://crl.example.test/list#fragment" }, "fragment accepted");
+RejectTrust(ownerProfile with { DeploymentScope=null }, trust, "missing scope accepted");
+RejectTrust(ownerProfile, trust with { CheckpointDirectory="" }, "missing checkpoint accepted");
+
+Check((valid with { TlsEndpoints=[new("192.0.2.10",443)] }).TryConvert(out _,out _,out _), "owner port 443");
+Check((valid with { TlsEndpoints=[new("192.0.2.10",8443)] }).TryConvert(out _,out _,out _), "owner port 8443");
+Reject(valid with { TlsEndpoints=[new("192.0.2.10",0)] }, "TlsEndpoints");
+Reject(valid with { TlsEndpoints=[new("192.0.2.10",65536)] }, "TlsEndpoints");
+Reject(valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.12",443)] }, "TlsEndpoints");
+Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=443, TlsEndpoints=[new("192.0.2.10",443)] }).Single().Port == 443, "selector honors owner port");
+Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=8443, TlsEndpoints=[new("192.0.2.10",8443)] }).Single().Port == 8443, "selector honors alternate owner port");
 Reject(valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.11",9443)] }, "TransportAddresses");
 var fallback = valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.12",9443)] };
 Check(fallback.TryConvert(out _,out _,out _), "explicit 9443 fallback");
-Reject(valid with { TlsEndpoints=[] }, "TlsEndpoints9443");
+Reject(valid with { TlsEndpoints=[] }, "TlsEndpoints");
 Reject(valid with { LocalIp="999.1.1.1" }, "VpnAddresses");
 Reject(valid with { PeerIp="10.7.0.5" }, "VpnPair");
 Reject(valid with { NetworkProposal=valid.NetworkProposal! with { Routes=null } }, "Routes");
@@ -56,9 +73,4 @@ var roundTrip = JsonSerializer.Deserialize<ProductionProfileDraft>(JsonSerialize
 Check(roundTrip.NetworkProposal is { RoutesProvenance: "fixture", DnsProvenance: "fixture", AclProvenance: "fixture", Routes.Length: 1, DnsServers.Length: 1, Acl.Length: 1 } && roundTrip.NetworkProposal.Routes[0].Prefix == "10.1.0.0/16" && roundTrip.NetworkProposal.DnsServers[0] == "10.1.0.53" && !roundTrip.Admission, "proposal survives serialization and is not a grant");
 Reject(valid with { ServerName="other.example.test" }, "ConfirmedServerSanDnsName");
 Reject(valid with { Authorizations=valid.Authorizations! with { AuthorityPublicKeyReference=null } }, "AuthorizationReferences");
-if (args.Length > 1 && args[1] == "--generate") {
-    var directory = Path.Combine(root,"docs/evidence/sprint-first-qualification-20261115/profile");
-    Directory.CreateDirectory(directory);
-    File.WriteAllText(Path.Combine(directory,"production-profile-draft-public.json"), JsonSerializer.Serialize(observed, new JsonSerializerOptions { WriteIndented=true }).Replace("\r\n", "\n") + "\n");
-}
 Console.WriteLine($"PASS {count} targeted assertions; no native validation");

@@ -45,12 +45,12 @@ internal static class ActiveTlsSelection
             throw new InvalidDataException("Empreinte du certificat serveur invalide");
         if (profile.LabAuthorization is not null)
             return Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
-        if (profile.TransportRemotePort != 9443 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
-            throw new InvalidDataException("Le profil TLS actif exige TCP 9443 explicite");
+        if (profile.TransportRemotePort == 0 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
+            throw new InvalidDataException("Le profil TLS actif exige un port TCP explicite valide");
         var endpoints = Endpoints(profile.TlsEndpoints ?? [new(profile.TransportRemoteIp, profile.TransportRemotePort)], profile.TransportRemoteIp);
-        if (profile.TlsEndpoints is { Length: 0 } || endpoints.Any(e => e.Port != 9443) ||
+        if (profile.TlsEndpoints is { Length: 0 } || endpoints.Any(e => e.Port != profile.TransportRemotePort) ||
             !IPAddress.Parse(endpoints[0].Address).Equals(remote))
-            throw new InvalidDataException("Cibles TLS incohérentes avec le profil TCP 9443");
+            throw new InvalidDataException("Cibles TLS incohérentes avec le port du profil");
         return endpoints;
     }
 

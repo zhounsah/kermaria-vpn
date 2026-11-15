@@ -31,20 +31,36 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
     internal Uri FetchEndpoint => new(settings.CrlUrl, UriKind.Absolute);
     internal static CandidateVpnRevocation? Load(L3ActiveProfile profile)
     {
-        if(profile.DeploymentScope is null) return null;
-        if(profile.DeploymentScope != "PREPRODUCTION_CANDIDATE") throw new InvalidDataException("Périmètre du profil inconnu");
+        if (profile.DeploymentScope is null)
+        {
+            if (profile.LabAuthorization is null) throw new InvalidDataException("Périmètre de confiance requis");
+            // A filename is not an authorization: validate the signed, profile-bound
+            // LAB grant before allowing the legacy path without a fresh CRL verifier.
+            SignedLabL3Authorization.Validate(profile).CheckTime(DateTimeOffset.UtcNow);
+            return null;
+        }
+        if (!ValidScope(profile.DeploymentScope)) throw new InvalidDataException("Périmètre du profil invalide");
         string path=Path.Combine(L3ActiveProfiles.DirectoryPath,"candidate-trust.json");
         var info=new FileInfo(path);PilotProfilesLab.CheckDirectory(info.Directory!);PilotProfilesLab.CheckAcl(info.GetAccessControl());L3ServiceLab.RequireDacl(info.GetAccessControl());
         using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(input.Length is <= 0 or > 8192)throw new InvalidDataException("Confiance candidate invalide");
         using var json=JsonDocument.Parse(input);PilotProfilesLab.ValidateUnique(json.RootElement);
         var config=json.Deserialize<CandidateVpnTrust>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true})??throw new InvalidDataException("Confiance absente");
-        if(config.Schema!="kermaria-candidate-trust-v1" || config.Scope!=profile.DeploymentScope ||
-            !string.Equals(config.IssuerSha256,profile.RootSha256,StringComparison.OrdinalIgnoreCase) ||
-            !Uri.TryCreate(config.CrlUrl,UriKind.Absolute,out var url) || url.Scheme!=Uri.UriSchemeHttp || url.UserInfo.Length!=0 || url.Fragment.Length!=0)
-            throw new InvalidDataException("Confiance non liée au profil");
+        ValidateTrust(profile, config);
         var directory=new DirectoryInfo(config.CheckpointDirectory);PilotProfilesLab.CheckDirectory(directory);L3ServiceLab.RequireDacl(directory.GetAccessControl());
         return new(config);
+    }
+    // LAB_ONLY is reserved for signed lab authorization, never a commercial scope.
+    internal static bool ValidScope(string? scope) => L3ActiveProfiles.ValidId(scope) && scope != "LAB_ONLY";
+    internal static void ValidateTrust(L3ActiveProfile profile, CandidateVpnTrust config)
+    {
+        if (!ValidScope(profile.DeploymentScope) || config.Schema != "kermaria-candidate-trust-v1" ||
+            config.Scope != profile.DeploymentScope || config.IssuerSha256 is not { Length: 64 } ||
+            !config.IssuerSha256.All(Uri.IsHexDigit) ||
+            !string.Equals(config.IssuerSha256, profile.RootSha256, StringComparison.OrdinalIgnoreCase) ||
+            !Uri.TryCreate(config.CrlUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttp ||
+            url.UserInfo.Length != 0 || url.Fragment.Length != 0 || string.IsNullOrWhiteSpace(config.CheckpointDirectory))
+            throw new InvalidDataException("Confiance non liée au profil");
     }
     internal async Task CheckAsync(X509Certificate2 client,X509Certificate2 server,X509Certificate2 issuer,CancellationToken token)
     {

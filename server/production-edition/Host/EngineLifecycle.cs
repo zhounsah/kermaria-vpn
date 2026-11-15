@@ -19,7 +19,8 @@ internal sealed class TlsEngineService(HostConfigurationPath path, IHostApplicat
         try
         {
             config = ProductionConfig.LoadProtected(path.Path);
-            ProductionGuard.Verify(config.ReceiptPath, config.ReceiptSha256, config.TargetMachine, "server", config.Version, config.PackageSha256);
+            using var endpointConfig=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(config.EngineConfig));
+            ProductionGuard.VerifyEndpoint(config.ReceiptPath, config.ReceiptSha256, config.TargetMachine, "server", config.Version, config.PackageSha256,endpointConfig.RootElement.GetProperty("port").GetInt32());
             VerifiedBinary.VerifyManifest(config);
             VerifiedBinary.ProtectTree(Path.GetDirectoryName(config.GuardPath)!);
             binary = VerifiedBinary.Open(config.EnginePath, config.EngineSha256, config.SignerSha256);

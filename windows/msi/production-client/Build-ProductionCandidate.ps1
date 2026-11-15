@@ -10,14 +10,14 @@ param(
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
  [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "1.0.0",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
- [string]$CertificatePath,
+ [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
  [switch]$CandidateRemoteSigning
 )
 $ErrorActionPreference = 'Stop'
 if ($AllowDirtyCandidate -or $LabOnly -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, LAB and remote signing options." }
 if ($ProductVersion -ne "1.0.0") { throw "Only version 1.0.0 is authorized." }
-if ($CertificatePath -ne "Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034") { throw "Unexpected code signing certificate." }
+if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
 if(-not $CandidateRemoteSigning -and -not $CertificatePath){throw 'Certificat de signature requis.'}
 $numericVersion=[version]$ProductVersion
@@ -27,10 +27,11 @@ if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'Schedu
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $identityPath = Join-Path $root 'shared/packaging/product-identity.json'
 $identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
-if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne $ProductVersion -or $identity.tlsDataTcpPort -ne 9443 -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch.' }
+if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne $ProductVersion -or $null -ne $identity.tlsDataTcpPort -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch or fixed TLS data port present; candidate refused.' }
 $sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/production-client', 'shared/production-migration/Guard', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
 $sourcePaths += 'shared/packaging/product-identity.json'
+$sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $initialCommit = (& git -C $root rev-parse HEAD)
 if ($LASTEXITCODE -ne 0 -or $initialCommit -cne $SourceCommit) { throw "SourceCommit mismatch." }
@@ -112,8 +113,7 @@ $owned = @($owned | Select-Object -Unique)
 foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion) -ne [version]("1.$ProductVersion")){throw 'Version de fichier non conforme à la convention croissante ; paquet refusé.'}}
 $owned += $managedRasScript
 $owned += $guardExe
-if($CandidateRemoteSigning){& (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $payload -ArtifactPath $owned|Out-Null}
-else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
+& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
@@ -139,14 +139,10 @@ if ($LabOnly -and -not $QualificationRebootLabOnly) {
  & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
  if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
 }
-if($CandidateRemoteSigning){
-    & (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $output -ArtifactPath @($msi)|Out-Null
-    $cert=[pscustomobject]@{Thumbprint='9D8998402356D0CA68ADFD4A3BF4738328B2E5F4'}
-}else{
-    $cert=Get-Item -LiteralPath $CertificatePath
-    $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
-    if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
-}
+$cert=Get-Item -LiteralPath $CertificatePath
+$sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
+$verifiedMsi=Get-AuthenticodeSignature -LiteralPath $msi
+if($sig.Status -ne 'Valid' -or $verifiedMsi.Status -ne 'Valid' -or $verifiedMsi.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
 $finalStatus = @(& git -C $root status --porcelain --untracked-files=all)
 if ($LASTEXITCODE -ne 0 -or $finalStatus.Count -gt 0) { throw 'Worktree changed during build.' }
 $sourceFiles = @(Get-SourceInventory)

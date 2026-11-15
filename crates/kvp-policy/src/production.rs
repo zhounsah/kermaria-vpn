@@ -11,12 +11,10 @@ use thiserror::Error;
 
 pub mod custody;
 pub const DOMAIN: &[u8] = b"KERMARIA-PRODUCTION-NEW-INSTALLATION-1\n";
-pub const HISTORICAL_LAB_KEY_SHA256: &str =
-    "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149";
-pub const HISTORICAL_REVOKED_SUBJECT: &str =
-    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
 const MODE: &str = "PRODUCTION_NEW_INSTALLATION";
 const MAX_HISTORY: usize = 256;
+const OWNER_APPROVAL_VERSION: u16 = 2;
+const TRUST_ANCHOR_VERSION: u16 = 2;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -26,6 +24,8 @@ pub enum Error {
     Approval,
     #[error("production trust isolation failed; historical continuity is unsupported")]
     Trust,
+    #[error("legacy trust anchor is verification-only; explicit owner v2 provisioning required")]
+    MigrationRequired,
     #[error("checkpoint, revision or chain replay/equivocation")]
     Replay,
     #[error("expired or future document; expired bases cannot be renewed")]
@@ -48,6 +48,7 @@ pub enum Operation {
 
 /// Filled and approved externally. No approval template in this repository is an
 /// authorization. Its SHA256 must be supplied through a trusted owner channel.
+/// Version 2 requires both owner-defined sets, including explicit empty arrays.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OwnerApproval {
@@ -67,6 +68,7 @@ pub struct OwnerApproval {
     /// Explicit review of all applicable revocations. This is provenance, not a
     /// claim that the old authority's complete history has been recovered.
     pub revocation_review_sha256: String,
+    pub excluded_authority_sha256: Vec<String>,
     pub required_revoked_subjects: Vec<String>,
 }
 
@@ -90,7 +92,7 @@ impl ApprovedAction {
             return Err(Error::Approval);
         }
         let a: OwnerApproval = serde_json::from_slice(bytes).map_err(|_| Error::Approval)?;
-        if a.version != 1
+        if a.version != OWNER_APPROVAL_VERSION
             || a.mode != MODE
             || a.operation != operation
             || !crate::valid_id(&a.authority_id)
@@ -104,11 +106,8 @@ impl ApprovedAction {
             || a.expires_at <= now
             || a.expires_at <= a.approved_at
             || a.expires_at - a.approved_at > 14400
+            || !revocations(&a.excluded_authority_sha256)
             || !revocations(&a.required_revoked_subjects)
-            || !a
-                .required_revoked_subjects
-                .iter()
-                .any(|s| s == HISTORICAL_REVOKED_SUBJECT)
         {
             return Err(Error::Approval);
         }
@@ -132,13 +131,19 @@ impl ApprovedAction {
             }
             _ => return Err(Error::Approval),
         }
-        if a.public_key_sha256.as_deref() == Some(HISTORICAL_LAB_KEY_SHA256) {
+        if a.public_key_sha256.as_ref().is_some_and(|key| a.excluded_authority_sha256.contains(key)) {
             return Err(Error::Trust);
         }
         Ok(Self {
             approval: a,
             sha256: owner_pinned_sha256.to_owned(),
         })
+    }
+    pub fn ensure_issuer_allowed(&self, public_key: &[u8]) -> Result<(), Error> {
+        if public_key.len() != 32 || self.approval.excluded_authority_sha256.contains(&fingerprint(public_key)) {
+            return Err(Error::Trust);
+        }
+        Ok(())
     }
     pub fn operation(&self) -> Operation {
         self.approval.operation
@@ -207,29 +212,49 @@ pub struct TrustAnchor {
     pub organization_id: String,
     pub issuer_public_key: Vec<u8>,
     pub genesis_sha256: String,
+    /// Missing in provisioned v1 bytes: preserve as legacy verification-only.
+    /// Never substitute an empty set or rewrite the independently pinned bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excluded_authority_sha256: Option<Vec<String>>,
     pub required_revoked_subjects: Vec<String>,
 }
 impl TrustAnchor {
     pub fn validate(&self) -> Result<(), Error> {
-        if self.version != 1
-            || self.mode != MODE
+        match (self.version, self.excluded_authority_sha256.as_deref()) {
+            (1, None) => (), // Existing independently pinned v1 trust, read only.
+            (TRUST_ANCHOR_VERSION, Some(excluded))
+                if revocations(excluded)
+                    && !excluded.contains(&fingerprint(&self.issuer_public_key)) => (),
+            _ => return Err(Error::Trust),
+        }
+        if self.mode != MODE
             || !crate::valid_id(&self.authority_id)
             || !crate::valid_id(&self.organization_id)
             || self.issuer_public_key.len() != 32
-            || fingerprint(&self.issuer_public_key) == HISTORICAL_LAB_KEY_SHA256
             || !hex(&self.genesis_sha256)
             || !revocations(&self.required_revoked_subjects)
-            || !self
-                .required_revoked_subjects
-                .iter()
-                .any(|s| s == HISTORICAL_REVOKED_SUBJECT)
         {
             return Err(Error::Trust);
         }
         Ok(())
     }
+    /// Writers must pass this before opening custody or publication storage.
+    /// Reading a v1 anchor never supplies the missing owner constraints.
+    pub fn validate_for_issuance(&self) -> Result<(), Error> {
+        self.validate()?;
+        if self.version != TRUST_ANCHOR_VERSION {
+            return Err(Error::MigrationRequired);
+        }
+        Ok(())
+    }
+    fn issuance_exclusions(&self) -> Result<&[String], Error> {
+        self.validate_for_issuance()?;
+        self.excluded_authority_sha256.as_deref().ok_or(Error::MigrationRequired)
+    }
 }
 
+/// Existing signed statement v1: fifteen fields, unchanged signature domain.
+/// Approval and trust schema versions are independent of this wire document.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Statement {
@@ -275,6 +300,9 @@ fn hex(s: &str) -> bool {
 }
 fn revocations(v: &[String]) -> bool {
     v.len() <= 256 && v.iter().all(|s| hex(s)) && v.iter().collect::<BTreeSet<_>>().len() == v.len()
+}
+fn same_set(a: &[String], b: &[String]) -> bool {
+    a.len() == b.len() && includes(a, b)
 }
 fn includes(have: &[String], required: &[String]) -> bool {
     required.iter().all(|r| have.contains(r))
@@ -419,8 +447,11 @@ pub fn issue(
         }
         Operation::Advance => {
             let t = trust.ok_or(Error::Trust)?;
+            let excluded = t.issuance_exclusions()?;
             if t.authority_id != a.authority_id
                 || t.organization_id != a.organization_id
+                || !same_set(excluded, &a.excluded_authority_sha256)
+                || !same_set(&t.required_revoked_subjects, &a.required_revoked_subjects)
                 || a.public_key_sha256.as_deref()
                     != Some(fingerprint(&t.issuer_public_key).as_str())
             {
@@ -449,7 +480,7 @@ pub fn issue(
     }
     custody(approval, &mut |key| {
         if a.public_key_sha256.as_deref() != Some(fingerprint(key.public_key().as_ref()).as_str())
-            || fingerprint(key.public_key().as_ref()) == HISTORICAL_LAB_KEY_SHA256
+            || approval.ensure_issuer_allowed(key.public_key().as_ref()).is_err()
         {
             return Err(Error::Trust);
         }
@@ -514,12 +545,13 @@ pub fn genesis_trust(
         return Err(Error::Approval);
     }
     let t = TrustAnchor {
-        version: 1,
+        version: TRUST_ANCHOR_VERSION,
         mode: MODE.into(),
         authority_id: a.authority_id.clone(),
         organization_id: a.organization_id.clone(),
         issuer_public_key: public_key.to_vec(),
         genesis_sha256: genesis.sha256(),
+        excluded_authority_sha256: Some(a.excluded_authority_sha256.clone()),
         required_revoked_subjects: a.required_revoked_subjects.clone(),
     };
     verify_chain(
@@ -645,6 +677,7 @@ pub fn publish_new(
     profile: &str,
     now: u64,
 ) -> Result<(), Error> {
+    trust.validate_for_issuance()?;
     verify_chain(history, trust, floor, profile, now)?;
     let bytes = serde_json::to_vec(history).map_err(|_| Error::Invalid)?;
     if bytes.len() > 16 * 1024 * 1024 {

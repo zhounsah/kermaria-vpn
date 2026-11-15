@@ -9,6 +9,7 @@ license = "UNLICENSED"
 [workspace]
 
 [features]
+lab-tools = ["lab-probe", "test-backend"]
 test-backend = []
 lab-probe = ["dep:ring", "dep:base64", "dep:serde", "dep:serde_json", "dep:kvp-policy"]
 
@@ -22,41 +23,41 @@ serde_json = { version = "1", optional = true }
 [[bin]]
 name = "kvp-openvpn-active-lab"
 path = "src/bin/active_lab.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-held-probe"
 path = "src/bin/held_probe.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-windows-held-preflight"
 path = "src/bin/windows_held_preflight.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-windows-community-held"
 path = "src/bin/windows_community_held.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-windows-tunnel-lab"
 path = "src/bin/windows_tunnel_lab.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-tunnel-grant-lab"
 path = "src/bin/tunnel_grant_lab.rs"
-required-features = ["lab-probe"]
+required-features = ["lab-tools"]
 test = false
 
 [[bin]]
 name = "kvp-openvpn-fake-backend"
 path = "tests/fixtures/fake_backend.rs"
-required-features = ["test-backend"]
+required-features = ["lab-tools"]
 test = false

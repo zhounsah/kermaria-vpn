@@ -80,6 +80,9 @@ fn execute(a: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             let (mut history,trust):(Vec<Publication>,Option<TrustAnchor>)=if op==Operation::Genesis {
                 if a[7]!="-" || a[8]!="-" {return Err(Error::Trust.into());} (vec![],None)
             } else {(read_json(Path::new(&a[7]),16*1024*1024)?,Some(read_json(Path::new(&a[8]),65536)?))};
+            // Legacy anchors are verification-only. Refuse before opening the
+            // publication lock or issuer custody, without rewriting any pin.
+            if let Some(anchor) = &trust { anchor.validate_for_issuance()?; }
             // One immutable filename per revision in the custodian's fixed
             // publication directory. Refuse overwrite before touching custody.
             let proposal:serde_json::Value=serde_json::from_slice(&policy)?;

@@ -18,7 +18,7 @@ internal static class VerifiedBinary
         if (signature.Length is < 1 or > 1048576) throw new InvalidDataException("Manifest signature size invalid");
         byte[] encoded = new byte[(int)signature.Length]; signature.ReadExactly(encoded);
         var cms = new SignedCms(new ContentInfo(bytes), true); cms.Decode(encoded); cms.CheckSignature(true);
-        if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate is not X509Certificate2 cert || !string.Equals(cert.Thumbprint, "77931DA59EA5084AA8538C084B816C2CBFEEA034", StringComparison.OrdinalIgnoreCase) || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(cert.RawData), Convert.FromHexString(cfg.SignerSha256))) throw new InvalidDataException("Manifest signer mismatch");
+        if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate is not X509Certificate2 cert || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(cert.RawData), Convert.FromHexString(cfg.SignerSha256))) throw new InvalidDataException("Manifest signer mismatch");
         using var chain = new X509Chain(); chain.ChainPolicy.RevocationMode = X509RevocationMode.Online; chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain; chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag; chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.3"));
         if (!chain.Build(cert)) throw new InvalidDataException("Manifest signing chain invalid");
         using var doc = JsonDocument.Parse(bytes); var root = doc.RootElement;

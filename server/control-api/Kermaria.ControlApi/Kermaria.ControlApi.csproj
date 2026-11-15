@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />

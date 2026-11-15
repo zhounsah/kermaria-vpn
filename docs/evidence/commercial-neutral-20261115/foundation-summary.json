@@ -1,0 +1,23 @@
+{
+  "schema": "kermaria-commercial-neutral-foundation-v1",
+  "integrationBase": "fc89eb04446ac6c5e58daedffc032a3228b2d92d",
+  "scope": "EMPTY_CONFIGURATION_AND_NEUTRAL_RUNTIME_FOUNDATION_NOT_GLOBAL_CONSOLIDATION_COMPLETION",
+  "inventory": {"trackedFiles": 6734, "branches": 246, "mergedAtBase": 27, "unmergedAtBase": 219, "worktreeRegistrations": 52, "distinctUniquePatches": 95, "meaningfulSourceContributionsPending": 47},
+  "mainPreservation": {"shortStatusEntries": 14, "individualFilesHashed": 17, "headAndHashesAndStatusUnchangedAfterReportedTransientSidecarEdits": true, "mainUpdated": false},
+  "tests": {"configurationFixtureAssertions": 20, "moduleFixtureAssertions": 28, "realLoopbackHttpAssertions": 9, "realBrowserRealApiWorkflow": "PASS empty to explicit administrator fixture revision; desktop/mobile; zero page errors", "msiAuthoring": "9 tests;1 skipped", "emptyServerRoleContract": "PASS", "rustAuthority": 24, "rustLibrary": 11, "rustGenesisIntegration": 3, "rustProductionBin": 3},
+  "review": {"skill": "review-agent", "independentReadOnly": true, "findingRounds": [8,6,3], "targetedFinalModuleReview": "No findings", "reviewedScope": "Current foundation; not the future global merges", "nativeDelayImports": "UNSUPPORTED_FAIL_CLOSED", "signatureFixtureInjection": "Internal test-only; production uses real owner-pinned Authenticode"},
+  "graph": {"trackedFilesMapped": 6734, "astSourceFiles": 3052, "nodes": 25213, "edges": 48586, "fullLlmSemanticReviewClaimed": false, "parserAndUnresolvedReferenceWarningsReported": true, "path": ".codex/audits/neutralization-20261115/graphify-out"},
+  "dataAdmissionDefault": "DENY",
+  "automaticBusinessObjects": [],
+  "automaticModuleActivation": false,
+  "fixedVpnPort": null,
+  "personalAuthorityPinInNewRuntime": false,
+  "existingPinnedV1Trust": "READ_ONLY_COMPATIBLE; issuance requires explicit owner v2; no rewrite/reset",
+  "runtimePkiAndPolicyOrModuleNativeQualification": "NOT_PROVEN",
+  "signedCommercialInstallersBuilt": false,
+  "branchesOrWorktreesDeleted": false,
+  "productionHypervisorOrSecurityStateMutationPerformed": false,
+  "globalConsolidationComplete": false,
+  "commercialReleaseNeutralityProven": false,
+  "productionGo": false
+}

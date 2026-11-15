@@ -1392,7 +1392,6 @@ fn validate_document(
         || p.max_sessions > 256
         || p.queue_capacity == 0
         || p.queue_capacity > 128
-        || p.bindings.is_empty()
         || p.bindings.len() > 256
         || p.rules.len() > 4096
         || p.revoked_subjects.len() > 256

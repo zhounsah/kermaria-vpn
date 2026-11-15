@@ -10,3 +10,7 @@ kvp-switch = { path = "../kvp-switch" }
 [[bin]]
 name = "kermaria-lab"
 path = "src/main.rs"
+required-features = ["lab-tools"]
+
+[features]
+lab-tools = []
