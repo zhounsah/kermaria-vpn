@@ -828,9 +828,12 @@ impl Server {
                     else {std::future::pending::<bool>().await}
                 }=>{
                     if !changed {break}
-                    live=configured.as_mut().expect("listener watch").borrow_and_update().live.clone();
-                    accepting.abort_all();
-                    accepting=start_accepts(&live,&self.grants,&self.allowed_lab_peers,self.active_candidate);
+                    let updated=configured.as_mut().expect("listener watch").borrow_and_update().live.clone();
+                    if live.len()!=updated.len() || live.iter().zip(&updated).any(|(a,b)| a.instance_id!=b.instance_id) {
+                        live=updated;
+                        accepting.abort_all();
+                        accepting=start_accepts(&live,&self.grants,&self.allowed_lab_peers,self.active_candidate);
+                    }
                     continue;
                 },
                 _ = timer.tick() => {

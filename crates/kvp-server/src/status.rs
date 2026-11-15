@@ -1200,7 +1200,7 @@ async fn listener_status(
         serde_json::json!({"id":entry.spec.id,"instance_id":entry.instance_id,"type":entry.spec.transport,"bind":entry.spec.bind,"port":entry.spec.port,"state":state,"last_error":null,"active_sessions":active,"frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]})
     }).chain(runtime.config.listeners.iter().filter(|x|!x.enabled).map(|x|serde_json::json!({"id":x.id,"instance_id":format!("disabled-{}",x.id),"type":x.transport,"bind":x.bind,"port":x.port,"state":"disabled","last_error":null,"active_sessions":0,"frames_sent":0,"frames_received":0,"bytes_sent":0,"bytes_received":0}))).collect();
     Ok(Json(
-        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"listeners":listeners,"configuration":runtime.config}),
+        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"listeners":listeners,"configuration":runtime.config,"last_attempts":runtime.attempts,"audit_error":runtime.audit_error}),
     ))
 }
 async fn update_listeners(

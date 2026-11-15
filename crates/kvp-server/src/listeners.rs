@@ -61,6 +61,11 @@ impl ListenerConfig {
         addresses: &[SocketAddr],
         active: bool,
     ) -> std::io::Result<()> {
+        if addresses.is_empty() {
+            return Err(std::io::Error::other(
+                "explicit bootstrap addresses required",
+            ));
+        }
         let config = Self::ssl_tls(addresses);
         config.validate(active).map_err(std::io::Error::other)?;
         if !path.is_absolute() {
@@ -82,12 +87,7 @@ impl ListenerConfig {
     }
 
     pub fn validate(&self, active: bool) -> Result<(), ServerError> {
-        if self.schema_version != 1
-            || self.revision == 0
-            || self.listeners.is_empty()
-            || self.listeners.len() > 32
-            || !self.listeners.iter().any(|x| x.enabled)
-        {
+        if self.schema_version != 1 || self.revision == 0 || self.listeners.len() > 32 {
             return Err(ServerError::InvalidPolicy);
         }
         let mut ids = BTreeSet::new();
@@ -235,10 +235,20 @@ impl BoundListener {
         Ok(authenticated)
     }
 }
+#[derive(Clone, Serialize)]
+pub struct ListenerAttempt {
+    pub revision: u64,
+    pub listener: ListenerSpec,
+    pub state: String,
+    pub phase: String,
+    pub last_error: Option<String>,
+}
 pub struct Runtime {
     pub config: ListenerConfig,
     pub live: Vec<BoundListener>,
     pub draining: Vec<BoundListener>,
+    pub attempts: Vec<ListenerAttempt>,
+    pub audit_error: Option<String>,
 }
 #[derive(Clone)]
 pub struct ListenerController {
@@ -251,6 +261,7 @@ struct Manager {
     current: Arc<Runtime>,
     updates: tokio::sync::watch::Sender<Arc<Runtime>>,
     audit: std::fs::File,
+    audit_error: Option<String>,
 }
 impl ListenerController {
     pub async fn open(
@@ -280,11 +291,13 @@ impl ListenerController {
         if identity.lab_active_alpn && (identity.active || identity.crl.is_none()) {
             return Err("compatibilité Windows LAB_ONLY : mode isolé et CRL obligatoires".into());
         }
-        let live = stage(&config, &identity, &[]).await?;
+        let live = stage(&config, &identity, &[]).await.map_err(|(_, e)| e)?;
         let current = Arc::new(Runtime {
             config,
             live,
             draining: vec![],
+            attempts: vec![],
+            audit_error: None,
         });
         let (updates, receiver) = tokio::sync::watch::channel(current.clone());
         let audit_path = path.with_extension("listeners-audit.jsonl");
@@ -302,6 +315,7 @@ impl ListenerController {
                 current,
                 updates,
                 audit,
+                audit_error: None,
             })),
             receiver,
         })
@@ -322,6 +336,8 @@ impl ListenerController {
             {
                 let current = Arc::new(Runtime {
                     config: manager.current.config.clone(),
+                    attempts: manager.current.attempts.clone(),
+                    audit_error: manager.current.audit_error.clone(),
                     live: manager.current.live.clone(),
                     draining: manager
                         .current
@@ -341,6 +357,34 @@ impl ListenerController {
         next.validate(manager.identity.active)
             .map_err(|e| e.to_string())?;
         validate_delta_listeners(&next, &manager.identity)?;
+        // Do not acknowledge an in-memory revision if its durable source or audit is broken.
+        let disk = std::fs::symlink_metadata(&manager.path)
+            .map_err(|e| format!("configuration illisible : {e}"))?;
+        if disk.file_type().is_symlink() || disk.len() > 16384 {
+            return Err("configuration invalide ou redirigée".into());
+        }
+        let stored: ListenerConfig = serde_json::from_slice(
+            &std::fs::read(&manager.path).map_err(|e| format!("configuration illisible : {e}"))?,
+        )
+        .map_err(|e| format!("configuration corrompue : {e}"))?;
+        if stored != manager.current.config {
+            return Err("configuration sur disque différente de la configuration active".into());
+        }
+        if let Some(error) = &manager.audit_error {
+            return Err(format!(
+                "journal final indisponible, résultat précédent incertain : {error}"
+            ));
+        }
+        manager
+            .audit
+            .metadata()
+            .and_then(|metadata| {
+                if metadata.len() > 16 * 1024 * 1024 {
+                    return Err(std::io::Error::other("journal listeners saturé"));
+                }
+                manager.audit.sync_all()
+            })
+            .map_err(|e| format!("journal indisponible : {e}"))?;
         if next == manager.current.config {
             return Ok(manager.current.clone());
         }
@@ -354,18 +398,36 @@ impl ListenerController {
         {
             return Err("révision périmée ou non consécutive".into());
         }
-        audit(&mut manager.audit, "starting", &next, None).map_err(|e| e.to_string())?;
+        let attempts: Vec<_> = next
+            .listeners
+            .iter()
+            .filter(|spec| {
+                spec.enabled && !manager.current.live.iter().any(|old| old.spec == **spec)
+            })
+            .map(|spec| ListenerAttempt {
+                revision: next.revision,
+                listener: spec.clone(),
+                state: "starting".into(),
+                phase: "bind".into(),
+                last_error: None,
+            })
+            .collect();
+        publish_attempts(&mut manager, attempts);
+        if let Err(error) = audit(&mut manager.audit, "starting", &next, None) {
+            let message = format!("journal initial indisponible : {error}");
+            fail_attempts(&mut manager, None, "audit", &message);
+            return Err(message);
+        }
         let live = match stage(&next, &manager.identity, &manager.current.live).await {
             Ok(live) => live,
-            Err(error) => {
-                audit(
-                    &mut manager.audit,
-                    "failed",
-                    &next,
-                    Some(&error.to_string()),
-                )
-                .map_err(|e| e.to_string())?;
-                return Err(error.to_string());
+            Err((spec, error)) => {
+                let mut message = error.to_string();
+                if let Err(audit_error) = audit(&mut manager.audit, "failed", &next, Some(&message))
+                {
+                    message = format!("{message}; journal d'échec indisponible : {audit_error}");
+                }
+                fail_attempts(&mut manager, Some(&spec), "bind", &message);
+                return Err(message);
             }
         };
         let mut draining = manager.current.draining.clone();
@@ -376,12 +438,16 @@ impl ListenerController {
         }
         // Pas de réutilisation d'un bind retiré tant que ses sessions peuvent encore vivre.
         if draining.len() > 128 {
-            return Err("trop de listeners en drainage".into());
+            let message = "trop de listeners en drainage";
+            fail_attempts(&mut manager, None, "drain", message);
+            return Err(message.into());
         }
         let mut current = Arc::new(Runtime {
             config: next,
             live,
             draining,
+            attempts: vec![],
+            audit_error: None,
         });
         let mut temporary = manager.path.clone();
         temporary.set_extension(format!("revision-{}.tmp", current.config.revision));
@@ -401,7 +467,20 @@ impl ListenerController {
             if temporary_owned {
                 let _ = std::fs::remove_file(&temporary);
             }
-            return Err(format!("configuration non activée : {error}"));
+            let message = format!("configuration non activée : {error}");
+            let audit_error = audit(
+                &mut manager.audit,
+                "failed",
+                &current.config,
+                Some(&message),
+            )
+            .err();
+            let message = match audit_error {
+                Some(e) => format!("{message}; journal d’échec indisponible : {e}"),
+                None => message,
+            };
+            fail_attempts(&mut manager, None, "persist", &message);
+            return Err(message);
         }
         if let Some(runtime) = Arc::get_mut(&mut current) {
             for entry in &mut runtime.draining {
@@ -414,14 +493,48 @@ impl ListenerController {
         }
         manager.current = current.clone();
         manager.updates.send_replace(current.clone());
-        audit(&mut manager.audit, "listening", &current.config, None)
-            .map_err(|e| format!("configuration appliquée, journal final indisponible : {e}"))?;
+        if let Err(e) = audit(&mut manager.audit, "listening", &current.config, None) {
+            let message = format!("configuration appliquée, journal final indisponible : {e}");
+            manager.audit_error = Some(e.to_string());
+            let runtime = Runtime {
+                config: current.config.clone(),
+                live: current.live.clone(),
+                draining: current.draining.clone(),
+                attempts: current.attempts.clone(),
+                audit_error: Some(message.clone()),
+            };
+            let runtime = Arc::new(runtime);
+            manager.current = runtime.clone();
+            manager.updates.send_replace(runtime);
+            return Err(message);
+        }
         eprintln!(
             "{}",
             serde_json::json!({"event":"listeners_config_applied","revision":current.config.revision,"listener_count":current.live.len()})
         );
         Ok(current)
     }
+}
+fn publish_attempts(manager: &mut Manager, attempts: Vec<ListenerAttempt>) {
+    let current = Arc::new(Runtime {
+        config: manager.current.config.clone(),
+        live: manager.current.live.clone(),
+        draining: manager.current.draining.clone(),
+        attempts,
+        audit_error: manager.current.audit_error.clone(),
+    });
+    manager.current = current.clone();
+    manager.updates.send_replace(current);
+}
+fn fail_attempts(manager: &mut Manager, failed: Option<&ListenerSpec>, phase: &str, message: &str) {
+    let mut attempts = manager.current.attempts.clone();
+    for attempt in &mut attempts {
+        let is_failure = failed.is_none_or(|spec| *spec == attempt.listener);
+        attempt.state = if is_failure { "failed" } else { "cancelled" }.into();
+        attempt.phase = phase.into();
+        attempt.last_error = is_failure.then(|| message.chars().take(512).collect());
+    }
+    publish_attempts(manager, attempts);
 }
 fn audit(
     file: &mut std::fs::File,
@@ -445,84 +558,90 @@ async fn stage(
     config: &ListenerConfig,
     identity: &Identity,
     previous: &[BoundListener],
-) -> Result<Vec<BoundListener>, kvp_transport_quic::Error> {
+) -> Result<Vec<BoundListener>, (ListenerSpec, kvp_transport_quic::Error)> {
     let mut staged = Vec::new();
     for spec in config.listeners.iter().filter(|x| x.enabled) {
         if let Some(old) = previous.iter().find(|x| x.spec == *spec) {
             staged.push(old.clone());
             continue;
         }
-        let address = SocketAddr::new(spec.bind, spec.port);
-        let socket = if spec.transport == "wss_data" {
-            if !(identity.active || identity.lab_active_alpn) {
-                return Err(kvp_transport_quic::Error::TlsConfiguration);
-            }
-            Socket::Tls(
-                kvp_transport_quic::tls_tcp::Endpoint::bind_wss_certified_with_crls(
-                    address,
-                    identity.certificate.clone(),
-                    identity.ca.clone(),
-                    identity
-                        .crl
-                        .clone()
-                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
-                    identity.delta_crl.clone(),
-                    identity.active,
+        let socket_result: Result<Socket, kvp_transport_quic::Error> = async {
+            let address = SocketAddr::new(spec.bind, spec.port);
+            let socket = if spec.transport == "wss_data" {
+                if !(identity.active || identity.lab_active_alpn) {
+                    return Err(kvp_transport_quic::Error::TlsConfiguration);
+                }
+                Socket::Tls(
+                    kvp_transport_quic::tls_tcp::Endpoint::bind_wss_certified_with_crls(
+                        address,
+                        identity.certificate.clone(),
+                        identity.ca.clone(),
+                        identity
+                            .crl
+                            .clone()
+                            .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                        identity.delta_crl.clone(),
+                        identity.active,
+                    )
+                    .await?,
                 )
-                .await?,
-            )
-        } else if spec.transport == "tls_tcp" {
-            Socket::Tls(if identity.delta_crl.is_some() {
-                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_with_crls(
-                    address,
-                    identity.certificate.clone(),
-                    identity.ca.clone(),
-                    identity
-                        .crl
-                        .clone()
-                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
-                    identity.delta_crl.clone(),
-                    identity.active,
-                )
-                .await?
-            } else if identity.lab_active_alpn {
-                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_windows_lab(
-                    address,
-                    identity.certificate.clone(),
-                    identity.ca.clone(),
-                    identity
-                        .crl
-                        .clone()
-                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
-                )
-                .await?
+            } else if spec.transport == "tls_tcp" {
+                Socket::Tls(if identity.delta_crl.is_some() {
+                    kvp_transport_quic::tls_tcp::Endpoint::bind_certified_with_crls(
+                        address,
+                        identity.certificate.clone(),
+                        identity.ca.clone(),
+                        identity
+                            .crl
+                            .clone()
+                            .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                        identity.delta_crl.clone(),
+                        identity.active,
+                    )
+                    .await?
+                } else if identity.lab_active_alpn {
+                    kvp_transport_quic::tls_tcp::Endpoint::bind_certified_windows_lab(
+                        address,
+                        identity.certificate.clone(),
+                        identity.ca.clone(),
+                        identity
+                            .crl
+                            .clone()
+                            .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                    )
+                    .await?
+                } else {
+                    kvp_transport_quic::tls_tcp::Endpoint::bind_certified(
+                        address,
+                        identity.certificate.clone(),
+                        identity.ca.clone(),
+                        identity.crl.clone(),
+                        identity.active,
+                    )
+                    .await?
+                })
             } else {
-                kvp_transport_quic::tls_tcp::Endpoint::bind_certified(
+                Socket::Quic(kvp_transport_quic::server_endpoint_certified(
                     address,
                     identity.certificate.clone(),
                     identity.ca.clone(),
                     identity.crl.clone(),
                     identity.active,
-                )
-                .await?
-            })
-        } else {
-            Socket::Quic(kvp_transport_quic::server_endpoint_certified(
-                address,
-                identity.certificate.clone(),
-                identity.ca.clone(),
-                identity.crl.clone(),
-                identity.active,
-                identity.lab_active_alpn,
-            )?)
-        };
+                    identity.lab_active_alpn,
+                )?)
+            };
+            Ok(socket)
+        }
+        .await;
+        let socket = socket_result.map_err(|e| (spec.clone(), e))?;
         staged.push(BoundListener {
             lab_active_alpn: identity.lab_active_alpn,
             spec: spec.clone(),
             instance_id: {
                 let digest = ring::digest::digest(
                     &ring::digest::SHA256,
-                    &serde_json::to_vec(spec).map_err(|_| kvp_transport_quic::Error::Protocol)?,
+                    &serde_json::to_vec(spec)
+                        .map_err(|_| (spec.clone(), kvp_transport_quic::Error::Protocol))?,
                 );
                 let hash: String = digest.as_ref()[..8]
                     .iter()
