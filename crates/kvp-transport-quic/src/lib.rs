@@ -330,7 +330,6 @@ pub fn is_active_candidate_ip(ip: IpAddr) -> bool {
                 && !v.is_multicast()
                 && !v.is_broadcast()
                 && !v.is_link_local()
-                && !is_isolated_lab_ip(ip)
         }
         _ => false,
     }
@@ -1070,13 +1069,11 @@ mod lab_path_mtu_tests {
 mod active_candidate_tests {
     use super::*;
     #[test]
-    fn active_addresses_exclude_benchmark_and_non_unicast() {
-        for good in ["10.253.10.1", "10.253.20.3", "192.168.4.1"] {
+    fn active_addresses_allow_owner_selected_unicast_and_refuse_unusable_endpoints() {
+        for good in ["10.253.10.1", "10.253.20.3", "192.168.4.1", "198.18.0.1", "198.19.255.254"] {
             assert!(is_active_candidate_ip(good.parse().unwrap()), "{good}");
         }
         for bad in [
-            "198.18.0.1",
-            "198.19.255.254",
             "0.0.0.0",
             "127.0.0.1",
             "169.254.1.1",
