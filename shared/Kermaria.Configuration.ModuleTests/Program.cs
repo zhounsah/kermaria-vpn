@@ -57,6 +57,40 @@ if(args.Length>=3)
     Reject(()=>registry.Rollback(packageStore,2,packageStore.Read().Revision,"fixture","ordinary rollback must not leave stale loaded code"));
     await registry.InstallPackageAsync(packageStore,firstPackage,packageStore.Read().Revision,"fixture","explicit verified package rollback",default);
     Check(packageStore.Read().Modules[0].Version=="1");
+    // Uninstall is CAS guarded, preserves history and trust, and requires explicit reinstall for rollback.
+    try{await registry.UninstallPackageAsync(packageStore,"example",1,"fixture","stale uninstall",default);throw new Exception("stale uninstall accepted");}catch(InvalidOperationException){checks++;}
+    await registry.ActivateAsync(packageStore.Read,"example",default);
+    try{await registry.UninstallPackageAsync(packageStore,"example",packageStore.Read().Revision,"fixture","running uninstall",default);throw new Exception("running uninstall accepted");}catch(InvalidOperationException){checks++;}
+    await registry.DeactivateAsync(packageStore.Read,"example",default);
+    var beforeUninstall=packageStore.Read();
+    var dependent=beforeUninstall with{Modules=[..beforeUninstall.Modules,new("dependent","1",["example"],false,settings)]};
+    registry.Reconfigure(packageStore,dependent,beforeUninstall.Revision,"fixture","add dependent");
+    try{await registry.UninstallPackageAsync(packageStore,"example",packageStore.Read().Revision,"fixture","dependent uninstall",default);throw new Exception("dependent uninstall accepted");}catch(InvalidOperationException){checks++;}
+    var withoutDependent=packageStore.Read() with{Modules=[packageStore.Read().Modules[0]]};
+    registry.Reconfigure(packageStore,withoutDependent,packageStore.Read().Revision,"fixture","remove dependent");
+    var prior=packageStore.Read();
+    var uninstalled=await registry.UninstallPackageAsync(packageStore,"example",prior.Revision,"fixture","explicit uninstall",default);
+    Check(!uninstalled.CleanupRequired&&registry.State("example")=="Unavailable"&&packageStore.Read().Modules[0].Package is null&&packageStore.Read().TrustAnchors.SequenceEqual(prior.TrustAnchors));
+    Check(packageStore.ReadRevision(prior.Revision).Modules[0].Package is not null);
+    Reject(()=>registry.Rollback(packageStore,prior.Revision,uninstalled.Revision,"fixture","rollback cannot silently reload code"));
+    await registry.InstallPackageAsync(packageStore,firstPackage,uninstalled.Revision,"fixture","explicit reinstall",default);
+    Check(registry.State("example")=="Stopped"&&packageStore.Read().Modules[0].Package is not null);
+
+    var failureStore=new ConfigurationStore(Path.Combine(root,"start-failure"+Guid.NewGuid().ToString("N")));
+    failureStore.Commit(ProductConfiguration.Empty with{TrustAnchors=c.TrustAnchors,Modules=[new("example","1",[],true,settings)]},0,"fixture","failure fixture");
+    var cleanFixture=new FailingStartFixture(false);var cleanRegistry=new ModuleRegistry((_,_)=>cleanFixture);
+    await cleanRegistry.InstallPackageAsync(failureStore,firstPackage,1,"fixture","install failure fixture",default);
+    try{await cleanRegistry.ActivateAsync(failureStore.Read,"example",default);throw new Exception("start unexpectedly passed");}catch(IOException){checks++;}
+    Check(cleanFixture.Stops==1&&cleanRegistry.State("example")=="Stopped");
+    var failedCleanupStore=new ConfigurationStore(Path.Combine(root,"start-quarantine"+Guid.NewGuid().ToString("N")));
+    failedCleanupStore.Commit(ProductConfiguration.Empty with{TrustAnchors=c.TrustAnchors,Modules=[new("example","1",[],true,settings)]},0,"fixture","quarantine fixture");
+    var unsafeFixture=new FailingStartFixture(true);var unsafeRegistry=new ModuleRegistry((_,_)=>unsafeFixture);
+    await unsafeRegistry.InstallPackageAsync(failedCleanupStore,firstPackage,1,"fixture","install quarantine fixture",default);
+    try{await unsafeRegistry.ActivateAsync(failedCleanupStore.Read,"example",default);throw new Exception("start unexpectedly passed");}catch(IOException){checks++;}
+    Check(unsafeFixture.Stops==1&&unsafeRegistry.State("example")=="CleanupRequired");
+    try{unsafeRegistry.Reconfigure(failedCleanupStore,failedCleanupStore.Read(),2,"fixture","blocked");throw new Exception("quarantine reconfigure accepted");}catch(InvalidOperationException){checks++;}
+    try{await unsafeRegistry.InstallPackageAsync(failedCleanupStore,secondPackage,2,"fixture","blocked",default);throw new Exception("quarantine install accepted");}catch(InvalidOperationException){checks++;}
+    try{await unsafeRegistry.UninstallPackageAsync(failedCleanupStore,"example",2,"fixture","blocked",default);throw new Exception("quarantine uninstall accepted");}catch(InvalidOperationException){checks++;}
     var renamed=Package(args[1],"renamed");File.Move(Path.Combine(renamed.RootDirectory,renamed.EntryPoint),Path.Combine(renamed.RootDirectory,"module.bin"));
     Reject(()=>LoadFixture(renamed with{EntryPoint="module.bin",Files=[renamed.Files[0] with{FileName="module.bin"}]},packageStore.Read()));
     var disposeStore=new ConfigurationStore(Path.Combine(root,"dispose"+Guid.NewGuid().ToString("N")));
@@ -93,4 +127,12 @@ sealed class ThrowingDisposeFixture(string version,bool throws):IProductModule
  public string Id=>"example";public string Version=>version;public bool RequiresDataAdmission=>false;
  public Task StartAsync(JsonElement settings,CancellationToken stop)=>Task.CompletedTask;public Task StopAsync(CancellationToken stop)=>Task.CompletedTask;
  public ValueTask DisposeAsync()=>throws?ValueTask.FromException(new IOException("independent fixture disposal failure")):ValueTask.CompletedTask;
+}
+
+sealed class FailingStartFixture(bool stopThrows):IProductModule
+{
+ public string Id=>"example";public string Version=>"1";public bool RequiresDataAdmission=>false;public int Stops {get;private set;}
+ public Task StartAsync(JsonElement settings,CancellationToken stop)=>Task.FromException(new IOException("partial start fixture"));
+ public Task StopAsync(CancellationToken stop){Stops++;if(stop.CanBeCanceled)throw new Exception("cleanup must not reuse cancellation");return stopThrows?Task.FromException(new IOException("cleanup fixture")):Task.CompletedTask;}
+ public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
 }

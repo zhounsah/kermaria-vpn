@@ -106,7 +106,7 @@ public sealed class ModuleRegistry
     public async Task ActivateAsync(Func<ProductConfiguration> readConfiguration,string id,CancellationToken stop)
     {
         await gate.WaitAsync(stop);
-        try {if(cleanupRequired)throw new InvalidOperationException("Previous module cleanup requires host restart before activation");var config=readConfiguration();ProductConfiguration.Validate(config);var desired=config.Modules.SingleOrDefault(x=>x.Id==id)??throw new InvalidDataException("Unconfigured module");IProductModule? actual;lock(installed)installed.TryGetValue(id,out actual);if(!desired.Enabled||desired.Dependencies.Any(x=>!running.Contains(x))||actual is null||actual.Version!=desired.Version)throw new InvalidDataException("Configured implementation/dependencies unavailable");if(actual.RequiresDataAdmission&&(admission is null||!await admission.VerifyCurrentPolicyAsync(config,stop)))throw new InvalidDataException("Actual current policy admission required; configuration is not a grant");if(!running.Contains(id)){await actual.StartAsync(desired.Settings,stop);running.Add(id);if(actual is IDataAdmissionProvider provider)admission=provider;}}
+        try {if(cleanupRequired)throw new InvalidOperationException("Previous module cleanup requires host restart before activation");var config=readConfiguration();ProductConfiguration.Validate(config);var desired=config.Modules.SingleOrDefault(x=>x.Id==id)??throw new InvalidDataException("Unconfigured module");IProductModule? actual;lock(installed)installed.TryGetValue(id,out actual);if(!desired.Enabled||desired.Dependencies.Any(x=>!running.Contains(x))||actual is null||actual.Version!=desired.Version)throw new InvalidDataException("Configured implementation/dependencies unavailable");if(actual.RequiresDataAdmission&&(admission is null||!await admission.VerifyCurrentPolicyAsync(config,stop)))throw new InvalidDataException("Actual current policy admission required; configuration is not a grant");if(!running.Contains(id)){try{await actual.StartAsync(desired.Settings,stop);}catch{try{await actual.StopAsync(CancellationToken.None);}catch{cleanupRequired=true;}throw;}running.Add(id);if(actual is IDataAdmissionProvider provider)admission=provider;}}
         finally{gate.Release();}
     }
     public Task DeactivateAsync(ProductConfiguration config,string id,CancellationToken stop)=>DeactivateAsync(()=>config,id,stop);
@@ -118,6 +118,26 @@ public sealed class ModuleRegistry
     {
         await gate.WaitAsync(stop);
         try{if(running.Count!=0||cleanupRequired)throw new InvalidOperationException("Stop modules and resolve cleanup before package installation/update");var current=store.Read();if(current.Revision!=expected)throw new InvalidOperationException("Revision conflict");var loaded=load(package,current);bool registered=false;try{var desired=current.Modules.SingleOrDefault(x=>x.Id==loaded.Id)??throw new InvalidDataException("Administrator must configure the module identity first");var next=current with{Modules=current.Modules.Select(x=>x.Id==loaded.Id?x with{Version=loaded.Version,Package=package}:x).ToArray()};var committed=store.Commit(next,expected,actor,reason);installed.Remove(loaded.Id,out var old);installed[loaded.Id]=loaded;registered=true;if(old is not null){if(old==admission)admission=null;try{await old.DisposeAsync();}catch{cleanupRequired=true;}}return new(committed.Revision,cleanupRequired?"committed_stopped_cleanup_required":"installed_stopped_not_activated",cleanupRequired);}finally{if(!registered)await loaded.DisposeAsync();}}
+        finally{gate.Release();}
+    }
+    public async Task<PackageInstallResult> UninstallPackageAsync(ConfigurationStore store,string id,ulong expected,string actor,string reason,CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            if(running.Count!=0||cleanupRequired)throw new InvalidOperationException("Stop modules and resolve cleanup before package uninstall");
+            var current=store.Read();
+            if(current.Revision!=expected)throw new InvalidOperationException("Revision conflict");
+            var desired=current.Modules.SingleOrDefault(x=>x.Id==id)??throw new InvalidDataException("Unconfigured module");
+            if(desired.Package is null||!installed.TryGetValue(id,out var old))throw new InvalidOperationException("Module package is not installed");
+            if(current.Modules.Any(x=>x.Dependencies.Contains(id)))throw new InvalidOperationException("A configured module depends on this module");
+            var next=current with{Modules=current.Modules.Select(x=>x.Id==id?x with{Package=null}:x).ToArray()};
+            var committed=store.Commit(next,expected,actor,reason);
+            installed.Remove(id);
+            if(old==admission)admission=null;
+            try{await old.DisposeAsync();}catch{cleanupRequired=true;}
+            return new(committed.Revision,cleanupRequired?"committed_uninstalled_cleanup_required":"uninstalled_stopped",cleanupRequired);
+        }
         finally{gate.Release();}
     }
     public void RestoreConfiguredPackages(ProductConfiguration configuration)

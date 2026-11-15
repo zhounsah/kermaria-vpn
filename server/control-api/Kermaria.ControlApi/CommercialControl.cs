@@ -10,17 +10,14 @@ public static class CommercialControl
     public static void InitializeAdministrator(string directory,string administratorId)
     {
         if(!ProductConfiguration.Id(administratorId)||!Path.IsPathFullyQualified(directory))throw new InvalidDataException("Explicit administrator identity and absolute data directory required");
-        StorageSecurity.EnsurePrivateDirectory(directory);
+        StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
         string token=Path.Combine(directory,"administrator.token"),identity=Path.Combine(directory,"administrator.json");
         if(File.Exists(token)||File.Exists(identity))throw new InvalidDataException("Existing administrator state must not be reset by initial setup");
         static FileStream NewCredential(string path)
         {
             if(OperatingSystem.IsWindows())
             {
-                var current=WindowsIdentity.GetCurrent().User??throw new InvalidDataException("Credential owner unavailable");
-                var acl=new FileSecurity();acl.SetOwner(current);acl.SetAccessRuleProtection(true,false);
-                foreach(var sid in new[]{current,new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null),new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null)})acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,AccessControlType.Allow));
-                return new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,acl);
+                return new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());
             }
             return new FileStream(path,new FileStreamOptions{Mode=FileMode.CreateNew,Access=FileAccess.Write,Share=FileShare.None,UnixCreateMode=UnixFileMode.UserRead|UnixFileMode.UserWrite});
         }
@@ -96,6 +93,11 @@ public static class CommercialControl
         app.MapPost("/api/v1/modules/install",async(PackageManifest package,HttpContext context,CancellationToken stop)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
             var result=await registry.InstallPackageAsync(store,package,expected,administratorId!,context.Request.Headers["X-Change-Reason"].ToString(),stop);
+            return Results.Json(result);
+        });
+        app.MapDelete("/api/v1/modules/{id}/package",async(string id,HttpContext context,CancellationToken stop)=>{
+            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
+            var result=await registry.UninstallPackageAsync(store,id,expected,administratorId!,context.Request.Headers["X-Change-Reason"].ToString(),stop);
             return Results.Json(result);
         });
         app.MapPost("/api/v1/modules/{id}/activate",async(string id,CancellationToken stop)=>{await registry.ActivateAsync(store.Read,id,stop);return Results.Json(new{id,state=registry.State(id),nativeVpnTrafficQualified=false});});

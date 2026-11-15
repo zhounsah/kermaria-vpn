@@ -23,6 +23,11 @@ try{
  Check((await Put("0")).StatusCode==HttpStatusCode.Conflict);
  Check(File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("fixture-admin")&&!File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("spoofed-untrusted-actor"));
  Check((await client.PostAsync("/api/v1/modules/unknown/activate",null)).StatusCode==HttpStatusCode.BadRequest);
+ Check((await client.DeleteAsync("/api/v1/modules/unknown/package")).StatusCode==HttpStatusCode.BadRequest);
+ async Task<HttpStatusCode> Uninstall(string revision){using var request=new HttpRequestMessage(HttpMethod.Delete,"/api/v1/modules/unknown/package");request.Headers.TryAddWithoutValidation("If-Match",revision);request.Headers.Add("X-Change-Reason","uninstall fixture");using var response=await client.SendAsync(request);return response.StatusCode;}
+ Check(await Uninstall("0")==HttpStatusCode.Conflict);
+ Check(await Uninstall("1")==HttpStatusCode.BadRequest);
+
  using var reopened=new HttpClient{BaseAddress=new Uri(address)};reopened.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
  Check((await reopened.GetAsync("/api/v1/configuration")).IsSuccessStatusCode);
 }

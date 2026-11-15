@@ -1,20 +1,32 @@
 using System.Text.Json;
 using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Runtime.Versioning;
+using System.Reflection;
 using Kermaria.Configuration;
 int checks=0;
 void Check(bool result){checks++;if(!result)throw new Exception("Commercial empty/configuration invariant failed");}
 void Reject(Action action){try{action();}catch(Exception e)when(e is InvalidDataException or InvalidOperationException or JsonException or IOException){checks++;return;}throw new Exception("Invalid administrative change accepted");}
+if(args.Length==1&&args[0]=="--machine-security-descriptor")
+{
+ if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+ WindowsStorageTests.CheckMachineDescriptors(Check);
+ Console.WriteLine($"PASS {checks} machine storage descriptor assertions; no filesystem or service mutation");
+ return;
+}
 string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);
-var store=new ConfigurationStore(Path.Combine(root,Guid.NewGuid().ToString("N")));
+string storeDirectory=Path.Combine(root,Guid.NewGuid().ToString("N"));
+var store=new ConfigurationStore(storeDirectory);
 var empty=store.Read();ProductConfiguration.Validate(empty);
 Check(empty.Revision==0&&!empty.DataConfigured&&empty.Organizations.Length==0&&empty.Hubs.Length==0&&empty.AddressPools.Length==0&&empty.Transports.Length==0&&empty.Modules.Length==0&&empty.PkiProviders.Length==0&&empty.TrustAnchors.Length==0);
 // Independent configuration fixtures only; no host/network/module is changed.
 var owned=empty with{Organizations=[new("customer","Customer")],Hubs=[new("branch","customer","L3")]};
 var first=store.Commit(owned,0,"fixture-admin","explicit fixture configuration");Check(first.Revision==1);
+if(OperatingSystem.IsWindows())WindowsStorageTests.CheckCurrentOwnedStore(storeDirectory,Check);
 Reject(()=>store.Commit(owned,0,"fixture-admin","stale CAS"));
 var second=store.Commit(owned with{Routes=[new("192.0.2.0/24",null)]},1,"fixture-admin","explicit route proposal");Check(second.Revision==2);
 var rollback=store.Rollback(1,2,"fixture-admin","restore prior configuration as a new revision");Check(rollback.Revision==3&&rollback.Routes.Length==0);
-Check(new ConfigurationStore(Path.Combine(root,Directory.GetDirectories(root).Select(Path.GetFileName).Last()!)).Read().Revision==3);
+Check(new ConfigurationStore(storeDirectory).Read().Revision==3);
 Reject(()=>ProductConfiguration.Validate(owned with{Hubs=[new("orphan","missing","L2")]}));
 Reject(()=>ProductConfiguration.Validate(owned with{Routes=[new("invalid",null)]}));
 Reject(()=>ConfigurationStore.Parse("{\"schemaVersion\":1,\"schemaVersion\":1}"u8.ToArray()));
@@ -43,4 +55,60 @@ sealed class FixtureModule(string id,bool data):IProductModule
  public string Id=>id;public string Version=>"1";public bool RequiresDataAdmission=>data;
  public Task StartAsync(JsonElement settings,CancellationToken stop)=>Task.CompletedTask;
  public Task StopAsync(CancellationToken stop)=>Task.CompletedTask;public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+}
+
+[SupportedOSPlatform("windows")]
+static class WindowsStorageTests
+{
+ public static void CheckMachineDescriptors(Action<bool> check)
+ {
+  var admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+  var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+  var acl=StorageSecurity.CreateMachineDirectorySecurity();
+  check(admins.Equals(acl.GetOwner(typeof(SecurityIdentifier)))&&acl.AreAccessRulesProtected);
+  var rules=acl.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+  check(rules.Length==2&&rules.All(r=>r.AccessControlType==AccessControlType.Allow&&r.FileSystemRights==FileSystemRights.FullControl&&r.InheritanceFlags==(InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit)&&r.PropagationFlags==PropagationFlags.None));
+  check(rules.Any(r=>admins.Equals(r.IdentityReference))&&rules.Any(r=>system.Equals(r.IdentityReference)));
+  var credential=StorageSecurity.CreateMachineCredentialSecurity();
+  check(admins.Equals(credential.GetOwner(typeof(SecurityIdentifier)))&&credential.AreAccessRulesProtected);
+  var fileRules=credential.GetAccessRules(true,true,typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+  check(fileRules.Length==2&&fileRules.All(r=>r.AccessControlType==AccessControlType.Allow&&r.FileSystemRights==FileSystemRights.FullControl&&r.InheritanceFlags==InheritanceFlags.None&&r.PropagationFlags==PropagationFlags.None));
+  check(fileRules.Any(r=>admins.Equals(r.IdentityReference))&&fileRules.Any(r=>system.Equals(r.IdentityReference)));
+  StorageSecurity.VerifyWindowsAcl(credential,system.Value,true,true);check(true);
+  var badOwner=StorageSecurity.CreateMachineCredentialSecurity();badOwner.SetOwner(new SecurityIdentifier(WellKnownSidType.WorldSid,null));
+  bool rejectedOwner=false;try{StorageSecurity.VerifyWindowsAcl(badOwner,system.Value,true,true);}catch(InvalidDataException){rejectedOwner=true;}check(rejectedOwner);
+  var badAcl=StorageSecurity.CreateMachineCredentialSecurity();badAcl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid,null),FileSystemRights.Write,AccessControlType.Allow));
+  bool rejectedAcl=false;try{StorageSecurity.VerifyWindowsAcl(badAcl,system.Value,true,true);}catch(InvalidDataException){rejectedAcl=true;}check(rejectedAcl);
+ }
+
+ public static void CheckCurrentOwnedStore(string directory,Action<bool> check)
+ {
+  using var identity=WindowsIdentity.GetCurrent();
+  var current=identity.User??throw new Exception("Current SID unavailable");
+  var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+  var admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
+  var verify=typeof(StorageSecurity).GetMethod("VerifyAs",BindingFlags.Static|BindingFlags.NonPublic,null,[typeof(string),typeof(bool),typeof(string)],null)
+   ??throw new Exception("StorageSecurity.VerifyAs(path, confidential, currentSid) is not implemented");
+  foreach(string name in new[]{"configuration.lock","configuration-history.json"})
+  {
+   string path=Path.Combine(directory,name);
+   check(File.Exists(path));
+   var acl=new FileInfo(path).GetAccessControl();
+   check(current.Equals(acl.GetOwner(typeof(SecurityIdentifier))));
+   InvokeVerifyAs(verify,path,current.Value);check(true);
+   if(!current.Equals(system)&&!current.Equals(admins))
+   {
+    bool rejected=false;
+    try{InvokeVerifyAs(verify,path,system.Value);}catch(InvalidDataException){rejected=true;}
+    check(rejected);
+   }
+   else Console.WriteLine($"SKIP simulated LocalSystem rejection for {name}: fixture owner is a machine principal");
+  }
+ }
+
+ private static void InvokeVerifyAs(MethodInfo verify,string path,string sid)
+ {
+  try{verify.Invoke(null,[path,false,sid]);}
+  catch(TargetInvocationException e) when(e.InnerException is not null){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();throw;}
+ }
 }
