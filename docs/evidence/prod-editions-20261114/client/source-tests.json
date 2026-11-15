@@ -1,0 +1,43 @@
+{
+  "schema": "kermaria-client-source-tests-v1",
+  "sourceHeadAtTest": "b74a2a70399952dcd8acfc88d90afa45840fed84",
+  "worktreeDirty": true,
+  "scope": "source authoring only",
+  "tests": [
+    {
+      "command": "python -B windows/msi/production-client/test_authoring.py",
+      "result": "PASS",
+      "tests": 5,
+      "observed": "XML authoring and guard CLI argument agreement, detect-only upgrades, updater disabled, deterministic payload and secret-name refusal"
+    },
+    {
+      "command": "PowerShell Parser.ParseFile Build-ProductionCandidate.ps1",
+      "result": "PASS",
+      "observed": "syntax only"
+    },
+    {
+      "command": "invoke Build-ProductionCandidate.ps1 with current SourceCommit and dirty shared worktree",
+      "result": "PASS",
+      "observed": "Clean worktree required; no output directory created"
+    }
+  ],
+  "msiBuilt": false,
+  "signaturePerformed": false,
+  "msiTableInspection": "NOT_RUN",
+  "nativeLifecycle": "NOT_RUN",
+  "publication": "NO_GO",
+  "approvalReceiptCreated": false,
+  "guardCli": "source contract matched; no compiled or native execution",
+  "administrativeExtraction": "authored in separate MSI execution sequence; not tested",
+  "msiTablesTest": "offline table validator authored; not run without MSI",
+  "candidateShippingState": "NO_GO",
+  "legacyRetirementGate": {
+    "name": "legacy_msi_retirement",
+    "status": "IMPLEMENTED_IN_SOURCE_NATIVE_QUALIFICATION_NO_GO",
+    "scopeRequired": "native_isolated_clone",
+    "sourceBuildPrecondition": "source contract matched at 5d16ceef; not proof of runtime enforcement",
+    "nativeRetirement": "NOT_RUN",
+    "legacyUninstall": "NOT_RUN"
+  },
+  "nativeQualificationBootstrap": "BLOCKED: clone-only guarded NO_RUNTIME_ACTIVATION path not implemented"
+}
