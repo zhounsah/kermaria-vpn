@@ -1,0 +1,17 @@
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build --outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\api\wwwroot
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 30 modules transformed.
+
+(!) outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\api\wwwroot is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../.codex/commercial-validation-27bb77cb/payload/api/wwwroot/index.html                   0.87 kB │ gzip:  0.59 kB
+../../.codex/commercial-validation-27bb77cb/payload/api/wwwroot/assets/index-DEMivuAI.css   11.90 kB │ gzip:  3.22 kB
+../../.codex/commercial-validation-27bb77cb/payload/api/wwwroot/assets/index-CFyJcR9Q.js   229.10 kB │ gzip: 71.90 kB
+✓ built in 734ms

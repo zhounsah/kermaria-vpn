@@ -1,0 +1,6 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 203 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\server\control-api\Kermaria.CommercialHost\CommercialHost.csproj (en 968 ms).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\CommercialHost\release_win-x64\Kermaria.ControlApi.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\api\

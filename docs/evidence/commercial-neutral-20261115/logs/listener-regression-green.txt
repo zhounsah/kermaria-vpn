@@ -1,0 +1,8 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.53s
+     Running tests\listener_attempts.rs (.codex/rust-neutral-target\debug\deps\listener_attempts-5dd7ec3ea9b87af0.exe)
+
+running 1 test
+test idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.10s

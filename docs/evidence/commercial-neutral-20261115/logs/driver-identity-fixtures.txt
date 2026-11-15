@@ -1,0 +1,2 @@
+PASS driver identity: provisioned settings, independent namespaces, coexistence, no fallback; mock IO only
+OK: LAB_ONLY KVI1/KVI2, BIND and KVA1/KVR1/KVX1 IOCTL vectors and refusals (mock IOCTL)

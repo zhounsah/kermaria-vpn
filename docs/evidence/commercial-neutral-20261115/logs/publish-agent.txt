@@ -1,0 +1,14 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 164 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 164 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 164 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 348 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\windows\client\Kermaria.NativeVpn\Kermaria.NativeVpn.csproj (en 348 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 348 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Agent\release_win-x64\Kermaria.Agent.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\agent\

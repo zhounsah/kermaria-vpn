@@ -1,0 +1,1 @@
+PASS 28 empty install/configuration/CAS/rollback/module/default-deny fixture assertions; no real network or policy grant

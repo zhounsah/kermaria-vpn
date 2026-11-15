@@ -1,0 +1,118 @@
+{
+  "schema": "kermaria-commercial-local-validation-v1",
+  "codeSourceCommit": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "initialSourceCommit": "fc89eb04446ac6c5e58daedffc032a3228b2d92d",
+  "inventory": {
+    "base": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+    "trackedFiles": 6823,
+    "fileCategories": {
+      "source_or_repository_metadata": 180,
+      "documentation": 322,
+      "test_fixture": 644,
+      "shipping_candidate": 830,
+      "lab_fixture_or_qualification": 306,
+      "historical_evidence": 4492,
+      "operational_or_build_script": 49
+    },
+    "patternFindings": 1575,
+    "shippingPatternFiles": 54,
+    "branches": 246,
+    "merged": 27,
+    "unmerged": 219,
+    "worktrees": 52,
+    "mainShortEntries": 14,
+    "mainIndividualChangedFiles": 17,
+    "distinctUniquePatches": 95
+  },
+  "graph": {
+    "trackedFilesMapped": 6823,
+    "astFilesRequested": 3135,
+    "astNodes": 19152,
+    "astEdges": 49003,
+    "nodes": 26339,
+    "edges": 50888,
+    "communities": 1655,
+    "semanticExtraction": "No exhaustive LLM semantic interpretation claimed. Whole tracked-file inventory plus explicit file/link relationships and installed graphify AST. Sensitive files metadata only.",
+    "externalLlmUsed": false,
+    "excluded": [
+      "Git metadata",
+      ".codex caches",
+      "bin",
+      "obj",
+      "node_modules",
+      "target"
+    ]
+  },
+  "contributionCounts": {
+    "represented_by_current_code": 6,
+    "rejected_experiment_retained": 3,
+    "deferred_security_gap_quic": 1,
+    "deferred_equivalence_not_proven": 1,
+    "historical_documentation_retained": 18,
+    "historical_unshipped_ui": 1,
+    "selectively_integrated": 30,
+    "historical_lab_tooling_not_promoted": 8,
+    "duplicate_patch_represented_once": 1,
+    "retained_history": 26
+  },
+  "testScope": {
+    "configuration": 28,
+    "aclDescriptors": 9,
+    "moduleFixtures": 38,
+    "httpAssertions": 12,
+    "browserFlows": 1,
+    "listenerAttempts": 5,
+    "listenerDefaults": 4,
+    "policyHistoryFixtures": 2,
+    "ownerSelectedAddressRegression": 1,
+    "msiAuthoring": {
+      "run": 9,
+      "skipped": 1
+    },
+    "managementEndpointAssertions": 11,
+    "payloadAuditor": 7,
+    "portableDriverModels": "PASS; explicit fake NDIS/portable C sanitizer tests",
+    "pnp": "PASS; test doubles only"
+  },
+  "builds": {
+    "rustRelease": true,
+    "dotnetWinX64Projects": 8,
+    "dotnetSelfContained": false,
+    "web": true
+  },
+  "payload": {
+    "files": 148,
+    "bytes": 26692584,
+    "knownValueFindings": 0,
+    "ownedSignatureChecks": 38,
+    "ownedNotSigned": 38
+  },
+  "readOnlyReview": "Targeted real diffs; actionable core/driver/PnP/idle-host/auditor findings corrected; final scoped rereads No findings; no exhaustive semantic claim",
+  "main": {
+    "shortStatusEntriesPreserved": 14,
+    "fileHashesPreserved": 17,
+    "textualThreeWayProposals": 2,
+    "conflicts": 0,
+    "mainAdvanced": false
+  },
+  "nativeLocalSystem": "NOT_TESTED; positive common-owner ACL check is simulated descriptor only",
+  "nativeNdis": "NOT_TESTED; new package install deliberately refused before PnP; no driver MSI wiring",
+  "rustClientQuicServerCrl": "DEFERRED_SECURITY_GAP; QUIC work suspended; not enabled at empty install",
+  "installerProduced": false,
+  "nativeVpnQualified": false,
+  "productionGo": false,
+  "cleanup": {
+    "status": "REJECTED_AUTOMATIC_POLICY",
+    "target": ".codex/commercial-validation-27bb77cb/build",
+    "requestedAction": "Remove newly created lot build intermediates only, retaining verified payload and evidence",
+    "executorReason": "rejected: blocked by policy",
+    "processCreated": false,
+    "deletionExecuted": false,
+    "retryOrAlternateChannelUsed": false,
+    "bytesRemovedClaimed": 0,
+    "spaceReclaimedClaimed": false,
+    "branchesDeleted": 0,
+    "worktreesDeleted": 0,
+    "earlierRefusedCacheDirectoriesAlsoRetained": true
+  }
+}

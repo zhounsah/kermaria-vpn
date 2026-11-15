@@ -1,0 +1,9 @@
+PASS compteurs IOCTL bornés : concurrence, trames rapportées, refus, lots et snapshots ; sans pilote.
+PASS driver identity: provisioned settings, independent namespaces, coexistence, no fallback; mock IO only
+PASS KVD2 capabilities: all known bits, queue 64, bounds/MTU rejection, legacy query behavior; mock IO only
+OK: LAB_ONLY KVK1 TX empty/poll, raw frame, RX, invalid length and cancellation (mock IOCTL)
+Batch codec: 12488 octets alloués pour 10 écritures simulées, 11 écritures
+OK: batch codec chunks, leases, mix, bounds, truncation, cancellation and drain
+PASS pompes batch : TX/RX, validation du lot entier, révocation, refus de sécurité, annulation et mémoire possédée (doubles).
+OK : ACCESS_DENIED RX terminal dès le premier refus ; disponibilité RX bornée, refus TX terminal (doubles).
+OK: pompes readiness MAC TX/RX, VLAN access, génération/session, expiration et compteurs des étapes locales (doubles)

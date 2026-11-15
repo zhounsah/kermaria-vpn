@@ -1,0 +1,8 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.80s
+     Running unittests src\lib.rs (.codex/rust-neutral-target\debug\deps\kvp_transport_quic-d3463859e76d0de4.exe)
+
+running 1 test
+test active_candidate_tests::active_addresses_allow_owner_selected_unicast_and_refuse_unusable_endpoints ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s

@@ -1,0 +1,23 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\crates\kvp-server)
+warning: associated function `new` is never used
+  --> crates\kvp-server\tests\support\production_fixture.rs:25:19
+   |
+24 | impl Fixture {
+   | ------------ associated function in this implementation
+25 |     pub(crate) fn new() -> Self {
+   |                   ^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `kvp-server` (test "listener_attempts") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.39s
+     Running tests\listener_attempts.rs (.codex/rust-neutral-target\debug\deps\listener_attempts-5dd7ec3ea9b87af0.exe)
+
+running 5 tests
+test explicit_empty_and_all_disabled_are_valid_without_an_implicit_bootstrap ... ok
+test refused_bind_is_observable_without_replacing_active_configuration ... ok
+test persistence_failure_preserves_revision_and_never_overwrites_foreign_temp ... ok
+test configured_disabled_revision_commits_without_creating_a_listener ... ok
+test idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s

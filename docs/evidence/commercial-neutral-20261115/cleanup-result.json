@@ -1,0 +1,14 @@
+{
+  "status": "REJECTED_AUTOMATIC_POLICY",
+  "target": ".codex/commercial-validation-27bb77cb/build",
+  "requestedAction": "Remove newly created lot build intermediates only, retaining verified payload and evidence",
+  "executorReason": "rejected: blocked by policy",
+  "processCreated": false,
+  "deletionExecuted": false,
+  "retryOrAlternateChannelUsed": false,
+  "bytesRemovedClaimed": 0,
+  "spaceReclaimedClaimed": false,
+  "branchesDeleted": 0,
+  "worktreesDeleted": 0,
+  "earlierRefusedCacheDirectoriesAlsoRetained": true
+}

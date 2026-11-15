@@ -1,0 +1,215 @@
+{
+  "sourceMainHead": "cc5c66e7f596998d09ae8727a428527d9ae6180b",
+  "preservedFiles": [
+    {
+      "path": "backlog/LOTS_CODEX.md",
+      "sha256": "f0f635ebd3224d0b0653bb309cd5bacff72923d8563e553ccf47866ae252097e",
+      "preservedSha256": "f0f635ebd3224d0b0653bb309cd5bacff72923d8563e553ccf47866ae252097e"
+    },
+    {
+      "path": "docs/ETAT_IMPLEMENTATION.md",
+      "sha256": "6ef8e59a6e52b8bbe8f823cb893591689978511d7db32dc68e26be45152a09b9",
+      "preservedSha256": "6ef8e59a6e52b8bbe8f823cb893591689978511d7db32dc68e26be45152a09b9"
+    },
+    {
+      "path": "docs/HANDOFF-CODEX-S11-S12-20261113.md",
+      "sha256": "d174efbd9581c7580c35dc8eaebfeaa39602150dc987907561c1fd7671b8b1c7",
+      "preservedSha256": "d174efbd9581c7580c35dc8eaebfeaa39602150dc987907561c1fd7671b8b1c7"
+    },
+    {
+      "path": "docs/INSTALLATION_SKILLS_CODEX_20261113.md",
+      "sha256": "7d9685ac349bc2a25a54c4548ea2c2cfc4ca412bbd63f8d1a64b375d9d0e59ef",
+      "preservedSha256": "7d9685ac349bc2a25a54c4548ea2c2cfc4ca412bbd63f8d1a64b375d9d0e59ef"
+    },
+    {
+      "path": "docs/MISSION_CODEX_PHASES_11_12_20261113.md",
+      "sha256": "f58dcc8279a9e2f53ec45f845c11aead9f62f15f421c6fda99825cd11cba885b",
+      "preservedSha256": "f58dcc8279a9e2f53ec45f845c11aead9f62f15f421c6fda99825cd11cba885b"
+    },
+    {
+      "path": "docs/MISSION_CODEX_SSL_TLS_E2E_20261114.md",
+      "sha256": "f2c5424e1612a0f06e6f6548fb1d065b46dec590421a5c18e832d28bb447adbd",
+      "preservedSha256": "f2c5424e1612a0f06e6f6548fb1d065b46dec590421a5c18e832d28bb447adbd"
+    },
+    {
+      "path": "docs/PROPOSITION_ADCS_CRL_3M_1M_20261114.md",
+      "sha256": "f5ff6c22e77e6094ab00e6dcbe1a5686a11a6325132154d338fdcbd7a2d79f86",
+      "preservedSha256": "f5ff6c22e77e6094ab00e6dcbe1a5686a11a6325132154d338fdcbd7a2d79f86"
+    },
+    {
+      "path": "docs/RESULTAT_ADCS_CRL_20261114.md",
+      "sha256": "7b44bf752b373416985414e0866c47014454ac8583911f3e469e1f3e18694c05",
+      "preservedSha256": "7b44bf752b373416985414e0866c47014454ac8583911f3e469e1f3e18694c05"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/baseline.json",
+      "sha256": "5ab9285962f98e3720414d1d9fc805d3b317d42cffb5947fe59a777b76b6a57c",
+      "preservedSha256": "5ab9285962f98e3720414d1d9fc805d3b317d42cffb5947fe59a777b76b6a57c"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/preservation.json",
+      "sha256": "4e858ed9a606b142dfdc4dfdf1c85b67b6a8b61fca1e9bb15dd2c267a3505f41",
+      "preservedSha256": "4e858ed9a606b142dfdc4dfdf1c85b67b6a8b61fca1e9bb15dd2c267a3505f41"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/verification.json",
+      "sha256": "28015cf7fd3d213285eb718cc096f382dea5be264028cea27c16f2d7cfe4351d",
+      "preservedSha256": "28015cf7fd3d213285eb718cc096f382dea5be264028cea27c16f2d7cfe4351d"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/verify_install.py",
+      "sha256": "90faca942202049f4ae66fef8730f5632e14ac6a381653f45c653b8fe32db33d",
+      "preservedSha256": "90faca942202049f4ae66fef8730f5632e14ac6a381653f45c653b8fe32db33d"
+    },
+    {
+      "path": "lab/evidence/s11-s12-native-readiness-20261113/recheck-20261113-2250.json",
+      "sha256": "e950241fd145aed003dbd2012553e8dc2f26d77a2f3f50e4181f725320cb1939",
+      "preservedSha256": "e950241fd145aed003dbd2012553e8dc2f26d77a2f3f50e4181f725320cb1939"
+    },
+    {
+      "path": "lab/srv01-speed8/STATUS-SERVER.md",
+      "sha256": "53d98f3b07b5e050946dd5080a5cbe09e579f6c32383b3c2adf36f8d73a58fb8",
+      "preservedSha256": "53d98f3b07b5e050946dd5080a5cbe09e579f6c32383b3c2adf36f8d73a58fb8"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_pipeline_test.c",
+      "sha256": "dc7e907d716d902b18d67836dc90de84bedb95cacf5216bec67edcb619f4f3cb",
+      "preservedSha256": "dc7e907d716d902b18d67836dc90de84bedb95cacf5216bec67edcb619f4f3cb"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_pipeline_test.sh",
+      "sha256": "313387a76b96ac495f412655a7dd99b9fe469619796fd81494478174e569caf1",
+      "preservedSha256": "313387a76b96ac495f412655a7dd99b9fe469619796fd81494478174e569caf1"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_stubs/ndis.h",
+      "sha256": "6a348fca62e78eccc7d355eda9ad0e575a2cbe64ad92cd96ea9e7c8b123db9f0",
+      "preservedSha256": "6a348fca62e78eccc7d355eda9ad0e575a2cbe64ad92cd96ea9e7c8b123db9f0"
+    }
+  ],
+  "trackedWipPatchSha256": "bfc4a037f1b81ea446c58d402cb5c103d33a7faea78967a36bdfa779533dc893",
+  "threeWayProposals": [
+    {
+      "path": "backlog/LOTS_CODEX.md",
+      "exitCode": 0,
+      "textualMerge": "CLEAN_PROPOSAL_NOT_APPLIED",
+      "conflictMarkers": 0,
+      "proposalSha256": "f0f635ebd3224d0b0653bb309cd5bacff72923d8563e553ccf47866ae252097e",
+      "actualMainFileUnchanged": true
+    },
+    {
+      "path": "docs/ETAT_IMPLEMENTATION.md",
+      "exitCode": 0,
+      "textualMerge": "CLEAN_PROPOSAL_NOT_APPLIED",
+      "conflictMarkers": 0,
+      "proposalSha256": "6ef8e59a6e52b8bbe8f823cb893591689978511d7db32dc68e26be45152a09b9",
+      "actualMainFileUnchanged": true
+    }
+  ],
+  "automaticApplyOrMergePerformed": false,
+  "privateSnapshotLocation": ".codex/audits/neutralization-20261115/main-preserved",
+  "reconciliation": [
+    {
+      "path": "backlog/LOTS_CODEX.md",
+      "mainStatus": " M",
+      "integrationTracksPath": true,
+      "action": "THREE_WAY_RECONCILE_REQUIRED"
+    },
+    {
+      "path": "docs/ETAT_IMPLEMENTATION.md",
+      "mainStatus": " M",
+      "integrationTracksPath": true,
+      "action": "THREE_WAY_RECONCILE_REQUIRED"
+    },
+    {
+      "path": "docs/HANDOFF-CODEX-S11-S12-20261113.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/INSTALLATION_SKILLS_CODEX_20261113.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/MISSION_CODEX_PHASES_11_12_20261113.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/MISSION_CODEX_SSL_TLS_E2E_20261114.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/PROPOSITION_ADCS_CRL_3M_1M_20261114.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/RESULTAT_ADCS_CRL_20261114.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/baseline.json",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/preservation.json",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/verification.json",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "docs/preuves/skills_20261113/verify_install.py",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "lab/evidence/s11-s12-native-readiness-20261113/recheck-20261113-2250.json",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "lab/srv01-speed8/STATUS-SERVER.md",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_pipeline_test.c",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_pipeline_test.sh",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    },
+    {
+      "path": "windows/driver/tests/ownership_full_rx_stubs/ndis.h",
+      "mainStatus": "??",
+      "integrationTracksPath": false,
+      "action": "PRESERVE_UNTRACKED_NO_COLLISION"
+    }
+  ]
+}

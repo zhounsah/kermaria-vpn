@@ -1,0 +1,23 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.62s
+     Running tests\listener_attempts.rs (.codex/rust-neutral-target\debug\deps\listener_attempts-5dd7ec3ea9b87af0.exe)
+
+running 1 test
+test idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set ... FAILED
+
+failures:
+
+---- idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set stdout ----
+{"event":"accept_failed","hub_id":"","mode":"ACTIVE_CANDIDATE","organization_id":"","port_id":0,"timestamp_unix_ms":1794773238851}
+
+thread 'idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set' (4232) panicked at crates\kvp-server\tests\listener_attempts.rs:55:5:
+idle engine exited before shutdown
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p kvp-server --test listener_attempts`

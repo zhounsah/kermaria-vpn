@@ -1,0 +1,6 @@
+PASS LAB_ONLY contrat KVD2 : 1..64 trames, tailles, identites, VLAN, tronquage, evenements et statistiques
+data_v2_control: caps, SID, binding, stats, notification and RX PASS
+data_v2_control: caps, SID, binding, stats, notification and RX PASS
+PASS refus nonce/SID et ancien handle, sans purge
+PASS expiration: nonce authentifie le teardown sans redonner acces
+PASS retrait: absence refusee puis recu de drainage exact

@@ -1,65 +1,118 @@
 # Kermaria VPN — consolidation commerciale neutre
 
-## Périmètre et verdict
+## Verdict et périmètre
 
-Mission active : installation générique vide, objets et réseau créés exclusivement par l'administrateur, configuration runtime, modules extensibles et refus de données par défaut. Intégration uniquement dans `integration/commercial-neutral-20261115`, worktree `commercial-neutral-integration-20261115`, base propre `fc89eb04`. Les anciens rapports de qualification et leurs paramètres restent des archives, pas des valeurs de distribution.
+**Le lot de code et son audit local sont livrés sur `integration/commercial-neutral-20261115`. La livraison commerciale signée, l'installation native et le VPN natif restent NO-GO.** Ne pas confondre les publications de validation avec des installateurs qualifiés.
 
-**État : socle neutre en intégration ; consolidation globale et neutralité exhaustive des livrables NON DÉMONTRÉES. Aucun GO production ni VPN natif déduit.** Aucune suppression de branche/worktree, mutation de production/hyperviseur ou opération sur clés/journaux réels.
+Worktree vérifié avant édition : `commercial-neutral-integration-20261115`, sous le dossier du projet. Base propre `fc89eb04` ; photographie de code compilée et auditée **`27bb77cbfcd40d3d297c974c3fc89d0c743e9601`**, version produit commune **1.0.0**. Les ajouts documentaires postérieurs ne sont pas le commit source incorporé aux binaires de cette preuve.
 
-## Inventaire exhaustif initial
+Les objets d'exploitation sont fournis par l'administrateur. L'état neuf ne crée aucun tenant, hub, client, tunnel, pool IP, VLAN, ACL métier, route, DNS, DHCP, PKI ou module actif. Les paramètres réseau et identités n'ont aucune valeur d'infrastructure personnelle par défaut. Le port du transport est explicite et configurable ; 9443 n'est pas une obligation commerciale. La console locale n'est pas un listener VPN.
 
-L'audit local ignoré `.codex/audits/neutralization-20261115/` conserve les commandes/scripts, résultats détaillés et données vérifiables :
+Aucune campagne de production, Hyper-V, NDIS ou VPN native, aucun appel au signataire historique rev3, aucune suppression de branche/worktree et aucune promotion de fixture en autorisation réelle n'ont été exécutés. Les anciennes politiques, révocations et preuves restent des archives récupérables. Les essais cryptographiques décrits utilisent des fixtures indépendantes.
 
-| Objet | Résultat à la base `fc89eb04` | Fichier d'audit |
-| --- | --- | --- |
-| Fichiers suivis | 6 734 ; classification et inspection textuelle ou métadonnées pour binaires/liens/fichiers sensibles | `tracked-files.json` |
-| Valeurs ciblées | 1 584 fichiers trouvés dont 66 candidats distribuables initiaux, à distinguer des tests/archives inclus dans cette catégorie | `personal-values.json` |
-| Branches locales | 246 : 27 intégrées, 219 non intégrées | `branches.json` |
-| Contributions | 95 patches distincts sur 27 branches ; comparaison de lignes seulement diagnostique | `unique-contributions.json`, `contribution-line-coverage.json` |
-| Worktrees | 52 enregistrements, dont chemins présents/occupés/sales et inscriptions périmées | `worktrees.json` |
-| Main local | HEAD et 14 entrées de statut conservés ; manifeste de 17 fichiers individuels avec hashes | `main-preservation.json`, `main-preservation-recheck.json` |
+## Inventaire global et classification
 
-Les sources sensibles sont inventoriées par métadonnées sans lecture de clés ou de journaux privés. Les caches/builds/Git sont exclus de Graphify. Le graphe couvre les 6 734 fichiers, demande l'AST de 3 052 sources et contient environ 25 213 nœuds/48 586 arêtes. **Limites : six fichiers partiellement parsés, AST vide pour Cargo.toml (nœud fichier conservé), références externes non résolues et arêtes regroupées visibles dans `graphify-out/diagnostics.json`. Aucune interprétation sémantique LLM exhaustive n'est revendiquée.** Les extractions brutes conservent les détails.
+| Objet | Base `fc89eb04` | Photographie de code `27bb77cb` |
+| --- | ---: | ---: |
+| Fichiers suivis inventoriés | 6 734 | **6 823** |
+| Branches locales | 246 | **246** |
+| Branches ancêtres de l'intégration / non ancêtres | 27 / 219 | **27 / 219** |
+| Patches distincts initialement recensés | 95 | **95 décisions nominatives** |
+| Enregistrements de worktrees | 52 | **52**, dont 18 chemins absents |
+| Statut local de main / fichiers individuels | 14 / 17 | **14 / 17 conservés** |
 
-Un sous-agent a signalé une édition transitoire de quatre fichiers L3 dans `main`, puis son retrait. Recontrôle du manifeste initial : HEAD, 17 hashes et 14 entrées de statut identiques. Aucune réconciliation de main n'est autorisée à écraser ces modifications ; aucune mise à jour forcée, stash, reset ou clean n'est effectuée.
+Une reprise sélective modifiée ne transforme pas magiquement le tip d'une branche en ancêtre. **Les 219 branches ne sont donc pas déclarées fusionnées.** Le [dry-run versionné](evidence/commercial-neutral-20261115/consolidation-dry-run.json) donne les 246 noms/tips, patches uniques, occupations et les 52 chemins/statuts ; les inventaires détaillés restent aussi dans l'audit ignoré.
 
-## Socle logiciel modifié
+Chaque fichier suivi de la photographie de code a une entrée de classification et une inspection textuelle ou de métadonnées dans `.codex/audits/neutralization-20261115/final-tracked-files.json`. Les fichiers sensibles sont traités par métadonnées, sans lecture des clés/journaux réels. Le scan connu trouve 1 575 fichiers dans l'ensemble historique ; les **54 candidats de distribution trouvés par le classement initial** ont une [disposition explicite](evidence/commercial-neutral-20261115/known-value-dispositions.json) : tests, preuves, outils privés/LAB non distribués, ancien installateur exclu, définition du scanner lui-même ou module Rust `cfg(test)`. Ils ne sont pas effacés pour améliorer artificiellement un compteur.
 
-- `Kermaria.Configuration` : modèle vide, organisations/hubs/L2-L3/pools/routes/DNS-DHCP/ACL/transports/PKI/modules/ancrages fournis par l'administrateur ; validation de références, dépendances, cycles et listeners. Persistance protégée, révisions CAS, historique et rollback sous nouvelle révision sans recul des journaux. L'ajout explicite d'ancrages conserve ceux déjà établis ; leur remplacement/retrait exige une migration de confiance distincte.
-- Entrée commerciale de l'API : aucun mode LAB sélectionné implicitement par environnement. Première configuration et authentification administrateur locales, API protégée, versionnement/audit, console initiale vide et admission de données refusée jusqu'au vérificateur réel. Aucun tenant/hub/IP/politique/certificat/module activé par défaut.
-- SDK et modules : paquet administrateur complet, fichiers hachés/signatures de code épinglées par sa confiance, répertoire protégé et verrous, contexte .NET collectible, résolution de dépendances contrôlée ; activation/désactivation réelles, configuration persistée, restauration arrêtée et remplacement explicite/CAS. Les modules de données requièrent un fournisseur d'admission effectif. Un échec de nettoyage est signalé comme commit arrêté/quarantiné, pas masqué.
-- Natif dans le SDK : imports PE directs vérifiés et recherche DLL limitée au paquet/System32, collisions recontrôlées au chargement. **Imports natifs différés refusés explicitement** jusqu'à un hôte isolé adapté ; aucune prise en charge sûre n'est prétendue pour ce cas.
-- Rust : port/cible/version explicites et configurables, aucun port de banc forcé ; exclusions d'autorités et révocations requises fournies dans les octets approuvés par le propriétaire. Nouveau provisionnement v2 explicite ; ancrages v1 épinglés vérifiables sans réécriture, avancement legacy refusé sans migration. Genesis vide n'autorise aucun client/hub. Outils LAB derrière feature explicite.
-- Client Windows : aucun profil connectable en configuration vide, port choisi dans le profil, révocation/trust configurés sans valeurs de développeur. Les garde-fous historiques personnels sont déplacés en fixture non compilée ; un parcours LAB sans vérificateur d'identité explicite reste refusé. Le fournisseur PKI interchangeable de toutes les voies existantes reste à examiner, pas déclaré qualifié.
-- Distribution : identité partagée sans port, rôle serveur initial limité à la console, aucune donnée métier/PKI fournie. Signature par identité explicite du constructeur/opérateur. Installateur vide préserve les données et garde les octets d'archive/approbation ouverts jusqu'à extraction. Le port qualifié doit correspondre au port effectif du moteur et non à un nombre compilé.
-- Web : entrée commerciale séparée de l'entrée de fixtures, cette dernière non incluse dans le bundle commercial. Le navigateur ne reçoit aucun jeu de hubs/tenants de démonstration par défaut.
+Graphify installé a cartographié les **6 823 fichiers**, demandé l'AST de **3 135 sources** et produit **26 339 nœuds / 50 888 arêtes**. Les caches/builds/Git sont exclus. **Limites : six extractions syntaxiques partielles ; Cargo.toml sans AST, mais conservé au niveau fichier ; références externes et regroupements visibles dans les diagnostics. Aucune lecture sémantique LLM exhaustive n'est revendiquée.** Sorties : `.codex/audits/neutralization-20261115/graphify-final/`.
 
-## Vérifications du socle
+## Contributions : décisions et provenance
 
-Les journaux complets sont dans l'audit ignoré. Les fixtures sont indépendantes et ne constituent aucune autorité réelle.
+Le [registre des 95 patches](evidence/commercial-neutral-20261115/contribution-disposition.json) conserve SHA source, motif, disposition et récupération :
 
-| Vérification | Résultat observé |
+| Disposition | Nombre |
+| --- | ---: |
+| Code repris sélectivement et adapté | **30** |
+| Mécanismes représentés par le code actuel, sans remplacer les protections récentes | **6** |
+| Outils de campagne/livraison LAB non promus | 8 |
+| Ancienne interface WPF non distribuée | 1 |
+| Contrôle CRL du client Rust QUIC différé | 1 |
+| Équivalence de l'ancien drainage RX non démontrée | 1 |
+| Documentation / preuves historiques conservées | 18 / 26 |
+| Expériences à risque conservées sans activation | 3 |
+| Doublon technique représenté une fois | 1 |
+
+Les conflits ont conservé les champs de profils et gardes de confiance récents, les sélecteurs de tests existants et les exclusions de fixtures. L'ancien mécanisme MTU a été adapté au bail MTU plus strict déjà présent ; la validation MAC unicast non nulle n'a pas été remplacée par une contrainte de bit U/L. Les fichiers/binaires de campagnes n'ont pas été copiés en bloc dans le produit.
+
+Les deux reports de code sont explicites :
+
+- `c97a7792` : le contrôle du certificat serveur par le **client Rust QUIC** n'est pas équivalent au contrôle des certificats clients côté serveur. Le développement QUIC reste suspendu ; ce parcours n'est pas qualifié ni activé par une installation vide.
+- `1e3dbcd5` : des protections plus récentes de drainage existent, mais l'équivalence complète de ce patch ancien n'est pas prouvée. Aucun rétroportage aveugle n'est présenté comme un succès natif.
+
+Les outils de livraison NDIS liés à un commit de campagne et à un collecteur personnel restent historiques. Le parcours NDIS d'installation d'un nouveau paquet est **refusé avant PnP et avant réservation de reçu** : l'attribution native sûre reste à implémenter/qualifier. Les nouvelles commandes ne sont pas raccordées au MSI générique. Le retrait ne parcourt plus tous les paquets homonymes ; il exige une attribution vérifiée et cible un nom OEM exact. Les fixtures n'établissent aucune propriété réelle d'un pilote installé.
+
+## Commits de code livrés
+
+| Commit | Objet |
 | --- | --- |
-| Config vide/CAS/rollback/modules/admission/ACL | 20 assertions ciblées ; aucune opération réseau réelle |
-| API réelle HTTP loopback | 9 assertions : vide, authentification, origine, CAS, acteur d'audit et refus module |
-| Module SDK | 28 assertions avec CLR collectible et fixtures DLL natives GCC indépendantes : update arrêté/restart/rollback explicite, nettoyage en échec, dépendance absente/collision d'activation/import différé refusés ; signature injectée uniquement dans les tests |
-| Frontend | Playwright/Edge sur vraie API loopback : vide → administrateur → création explicite fixture → nouvelle révision ; desktop/mobile, aucune erreur de page ; build Web réussi |
-| Guard | Contrôles antérieurs de reçus/phases conservés et tests de liaison au port effectif ; aucun SCM réel |
-| MSI auteur | 9 tests, 1 ignoré ; aucun MSI commercial construit/signé/installé par cette étape |
-| Rust | 24 tests d'autorité, 11 de bibliothèque, 3 d'intégration de genesis et 3 du binaire production ; builds release et recherche ciblée de valeurs historiques, pas un audit exhaustif de release |
-| Rôles d'installation | Vide : zéro objet métier, aucune PKI/ancre/port imposé, aucun service de données démarré |
+| `6f7a8f72` | feat(core): establish empty administrator-configured commercial shell and neutral trust inputs |
+| `6a10b244` | feat(always-on): add guarded adapter for owned managed Wintun sessions |
+| `3a5741d5` | feat(always-on): verify policies against independent key pin |
+| `8c549bd9` | fix(core): preserve machine ownership and quarantine incomplete module lifecycle |
+| `539e2a9a` | feat(listeners): consolidate durable attempts and allow explicit idle configurations |
+| `3a327f4c` | fix(installer): bind the console to an explicit owner-approved management URL |
+| `f22c9cf5` | feat(driver): consolidate opt-in KVD2 and authenticated generation retirement models |
+| `568d39f3` | feat(client): consolidate bounded datapath and fresh-authority PnP recovery |
+| `43394e27` | fix(server): keep an empty engine idle until reconfiguration or shutdown |
+| `5615f263` | fix(transport): leave isolated unicast ranges to explicit owner configuration |
+| `27bb77cb` | feat(packaging): isolate the commercial host and gate payloads before signing |
 
-Revue indépendante via `review-agent` : tours8 puis6 puis3 constats, correctifs et régressions dans les sources ; dernière relecture ciblée du chargeur **No findings**, limites Authenticode réel/delay-load explicites. Cette clôture ciblée n'est pas une revue des futures fusions. Les textes corrompus par un décodage local implicite ont été réparés en UTF-8 ; la QA navigateur a détecté le défaut avant validation. [Synthèse versionnée du socle](evidence/commercial-neutral-20261115/foundation-summary.json).
+## Comportement du socle commercial
 
-## Contributions et rapprochement restant
+- Modèle typé vide : organisations, hubs L2/L3, pools, routes, DNS/DHCP, ACL, transports, PKI, modules et ancrages configurés par l'administrateur ; validation, révisions CAS, historique et rollback sous une nouvelle révision. La configuration n'est jamais un grant de données. Les ancrages établis ne sont pas retirés/réinitialisés par un rollback ordinaire.
+- Console Web/API/CLI : authentification administrateur explicite, acteur d'audit réel, contrôle d'origine, aucun jeu de démonstration dans l'entrée commerciale. **Le nouveau `CommercialHost` compile seulement son entrée, `CommercialControl` et le SDK**, et non les anciennes routes LAB/autorités de mise à jour. La racine des contenus est celle de l'application publiée, indépendamment du répertoire courant SCM.
+- Modules : implémentations chargées depuis des paquets contrôlés, activation/désactivation, dépendances, mises à jour arrêtées, restauration arrêtée et désinstallation explicite. Un démarrage partiellement échoué déclenche le nettoyage ; un nettoyage incertain bloque les opérations et met le registre en quarantaine. Les imports natifs différés restent explicitement refusés. La signature est injectée uniquement dans les tests de fixtures, jamais dans l'entrée publique de production.
+- Stockage machine neuf : propriétaire commun Administrators/System et ACL protégée, y compris verrou/historique/credential créés. Aucune migration automatique de fichiers existants au propriétaire incompatible. **Le passage positif réel administrateur → LocalSystem n'a pas été testé** : les contrôles positifs sont des descripteurs simulés ; le token de cette session n'est pas élevé.
+- Client/driver : aucun profil connectable à neuf ; reprise PnP bornée, nouveau contrôle du manifeste avant réadmission, nettoyage explicite sans bail lorsqu'un refus précède l'ouverture. L'identité de contrôle LAB/production est choisie explicitement, sans détection ni fallback. Capacités KVD2 validées par bits connus/bornes, y compris file de 64 ; KVD2 reste désactivé par défaut dans le build du pilote. Aucun pilote n'a été installé.
+- Rust : configuration vide ou tous listeners désactivés acceptée, moteur restant en attente de reconfiguration/arrêt ; tentatives refusées observables sans écraser la configuration active ; TLS/WSS et contrôles CRL récents conservés. Le prédicat partagé des endpoints TLS laisse à l'administrateur ses plages unicast isolées et conserve le refus des endpoints inutilisables. Aucun port de banc forcé.
+- Packaging : identité commune sans port, choix explicite de l'URL de gestion stable dans l'approbation du propriétaire, installateur serveur vide, données séparées conservées. Les contrôles de signatures/politiques existants ne sont pas neutralisés. Le scanner de valeurs connues s'exécute **avant signature** dans les deux chaînes ; les chemins de développeur sont remappés pour les builds. Le premier scan réel a détecté le provisionneur RAS LAB dans `Kermaria.NativeVpn.dll` ; il est désormais compilé uniquement dans l'outil de qualification séparé.
 
-`contribution-review.json` couvre 95 enregistrements : 47 contributions de code à examiner/adapter, 18 documentaires, 26 historiques à conserver, 3 expériences à risque et 1 doublon probable. Ces catégories sont une analyse, **pas une preuve d'intégration**. `merge-order.json` propose une reprise sélective des correctifs NDIS/L2/KVD2/PnP/Always On, sans copie de dossiers de build. Les dépendances, conflits et tests doivent être vérifiés par lot. Les outils historiques de réautorisation refusée restent des archives/fixtures ; aucun lancement ni promotion en politique active.
+## Preuves fraîches et limites de qualification
 
-Les 219 branches ne sont pas automatiquement terminées. Aucune fusion de contribution restante n'est revendiquée par ce rapport initial. Les objets non distribués et les preuves ne sont pas supprimés pour améliorer artificiellement un scan.
+La [synthèse versionnée](evidence/commercial-neutral-20261115/validation-summary.json), l'[index des 32 journaux](evidence/commercial-neutral-20261115/proof-index.json) et les [hashes du payload](evidence/commercial-neutral-20261115/validation-manifest.json) rendent les résultats contrôlables. Les copies textuelles versionnées sont normalisées en UTF-8/LF sans espaces finales ; les hashes bruts et normalisés sont dans l’index, les originaux sont conservés dans l’audit.
 
-## Nettoyage : dry-run uniquement
+| Contrôle | Résultat observé | Portée réelle |
+| --- | --- | --- |
+| Configuration / ACL / modules | **28 / 9 / 38** assertions PASS | Fixtures ; positif LocalSystem simulé ; charge CLR/natif de test réelle, vérification de signature injectée seulement dans cette suite |
+| API commerciale | **12** assertions HTTP PASS | Vrai listener loopback ; vide, auth, CAS, origine, acteur, refus de modules/désinstallation |
+| Navigateur | **1** flux Edge PASS, desktop/mobile, aucune erreur de page | Vrai React + nouvelle API ; credential de fixture utilisateur, pas provisionnement machine |
+| Hôte publié | **PASS** console statique depuis un autre répertoire courant ; configuration vierge ; 401 sans credential | Vrai processus publié ; aucun service installé ni VPN |
+| Listeners | **5** tests PASS et **4** tests de bootstrap PASS | Le test de boucle complète reproduit l'ancien arrêt RED, puis GREEN après correction ; fixture vide sans binding/grant |
+| Politique/historique | **2** régressions ciblées PASS | Fixtures indépendantes, pas d'autorité réelle ni recul de journal réel |
+| Plages d'endpoints | **RED puis GREEN**, test ciblé | Prédicat partagé utilisé aussi par TLS, sans campagne QUIC |
+| Lots, backpressure, révocation, PnP, codecs, namespaces, MAC | **PASS** sélecteurs ciblés | IO/doubles ; aucun NDIS/VPN natif ; ancien échec de fixture MAC conservé, corrigé par un test multicast et unicast distincts |
+| Pilote portable | **PASS**, modèles C avec ASan/UBSan et faux NDIS | Aucun build WDK, chargement ou signature de pilote |
+| Auteur MSI | **9** tests, **1 ignoré** | Contrat/tables sources ; aucun MSI commercial construit ou installé |
+| URL de gestion | **11** assertions PASS | Validation/commande pures, aucun SCM |
+| Auditeur de payload | **7** tests PASS | Racine/ancêtres contrôlés avant résolution ; refus de conteneur opaque, données sensibles non lues ; pas une preuve sémantique universelle |
+| Builds finaux | Rust release + **8** publications .NET win-x64 + Web PASS | Les publications .NET de cette preuve sont **framework-dependent**, non les futurs installateurs self-contained signés |
+| Payload compilé | **148 fichiers**, **26 692 584 octets**, **0 constat** parmi les valeurs personnelles recherchées | Gate de motifs connus seulement, pas certification exhaustive |
+| Signatures | **38 binaires propres contrôlés, 38 `NotSigned`** | État réel non signé ; aucune opération de signature exécutée |
 
-`cleanup-dry-run.json` contient les noms exacts, tips, occupation et recouvrabilité des branches/worktrees. Aucune commande de suppression n'a été exécutée. À la base initiale, les neuf branches intégrées et inoccupées suivantes sont **candidates à revue et à une approbation séparée**, jamais une autorisation de suppression :
+Les suites globales historiques Rust/Web inchangées n'ont pas été relancées pour gonfler ces résultats. Les preuves de source/modèles ne constituent pas un tunnel IP/TCP/UDP natif, une qualification de révocation sous LocalSystem, un upgrade/rollback MSI réel, une interopérabilité complète ou une HA physique.
+
+## Main préservé et rapprochement préparé
+
+Main reste au commit **`cc5c66e7f596998d09ae8727a428527d9ae6180b`**, avec les **14 entrées de statut et 17 hashes individuels identiques**. Copie byte à byte et patch suivi sont conservés sous ACL restreinte dans l'audit ignoré ; aucun stash, reset, clean global ou déplacement forcé de main.
+
+Le [manifeste de préservation](evidence/commercial-neutral-20261115/main-preservation.json) couvre les 17 fichiers. Les propositions trois voies des deux documents suivis (`backlog/LOTS_CODEX.md`, `docs/ETAT_IMPLEMENTATION.md`) sont **sans conflit textuel** et conservent les mêmes hashes que les modifications originales ; elles ne sont pas appliquées. Les quinze fichiers non suivis sont préservés à leur chemin d'origine et dans le snapshot privé. **La préparation du rapprochement est faite ; main n'a pas été avancé.**
+
+Incident conservé pour exactitude : un sous-agent avait signalé une édition transitoire de quatre fichiers L3 dans main, puis son retrait. Les recontrôles de HEAD, statut et 17 hashes correspondent au manifeste initial. On ne transforme pas ce recontrôle final en affirmation qu'aucune édition transitoire n'a eu lieu.
+
+## Nettoyage : noms exacts, aucune suppression
+
+Le [dry-run complet](evidence/commercial-neutral-20261115/consolidation-dry-run.json) conserve tips, occupation et récupération. Les neuf branches ci-dessous sont ancêtres/inoccupées et **candidates à une approbation séparée seulement** :
 
 ```text
 codex/chantier-d-sidecar-20261105
@@ -73,8 +126,24 @@ feat/softether-active-admin-20261110
 lab/p10-realdata-trial-01
 ```
 
-Les worktrees sales/occupés et les branches non intégrées restent à préserver. Les inscriptions prunables ne prouvent ni absence d'artefacts ni autorisation de purge. Les sorties temporaires dont la suppression a été refusée automatiquement sont conservées sans nouvelle tentative ; aucun espace libéré n'est revendiqué.
+Aucun worktree sale/occupé, chemin absent/prunable ou branche non ancêtre n'est déclaré supprimable. Les preuves et fichiers non suivis des autres worktrees restent à préserver avant toute action future. Aucun effacement n'a été exécuté.
 
-## Limites et sortie attendue
+**Le contrôle automatique a rejeté la suppression du seul build temporaire neuf `.codex/commercial-validation-27bb77cb/build` avec « blocked by policy », avant création du processus.** Ce répertoire et les caches antérieurement refusés sont conservés sans nouvelle tentative ni canal alternatif. Le [résultat de nettoyage](evidence/commercial-neutral-20261115/cleanup-result.json) ne revendique aucun octet ni espace libéré.
 
-Restent : intégration et tests des contributions pertinentes, réaudit complet post-fusions, inspection des artefacts commerciaux réellement construits, qualification de l'installeur et des fournisseurs/modules, contre-revue finale et rapprochement de main préservant tous ses fichiers locaux. Aucun test natif G1/G2, Hyper-V, signature/politique réelle, rotation de confiance ou production effectué. **Ne pas distribuer les anciens candidats personnalisés comme produit neutre.**
+## Matrice de sortie et prochaines actions
+
+| Gate | Verdict |
+| --- | --- |
+| Inventaire/classification et 95 décisions de patches | **PASS local documenté**, sans assimilation des 219 branches à des fusions |
+| Socle vide, API réelle et SDK contrôlé | **PASS ciblé**, avec limites natives explicites |
+| Recherche de valeurs connues dans les publications finales | **PASS ciblé**, 148 hashes conservés |
+| Installer signé / lifecycle natif / migration et restauration réelles | **NO-GO — non produits/non exécutés dans ce périmètre** |
+| Autorité et politique Rust réelles, G1/G2 d'admission de données | **BLOCKED_EXTERNAL / NO-GO**, aucune nouvelle approbation réelle obtenue ni signataire historique relancé |
+| LocalSystem, CNG/mTLS/CRL de machines réelles, vrai VPN IP/TCP/UDP, HA/performance | **NON QUALIFIÉS**, aucune déduction depuis un build ou un état Running |
+| Nouveau pilote NDIS | **NON PRIS EN CHARGE à l'installation**, refus avant PnP ; attribution/WDK/signature/native manquants |
+| Mise à jour de main | **NON APPLIQUÉE**, snapshot et propositions prêts à revue |
+| Suppression branches/worktrees | **DRY-RUN SEULEMENT**, approbation distincte requise |
+
+La suite décisive est la revue du lot et le rapprochement maîtrisé de main, puis une chaîne de signature autorisée et une campagne native distinctement autorisée sur un banc approprié, avec politique de données légitime et validation de préservation/rollback. Aucun GO de déploiement n'est demandé ni déduit ici.
+
+Limite d'outillage conservée : un premier amorçage SDK avait affiché une configuration de certificat HTTPS de développement ; son effet réel sur le magasin n'a pas été inspecté. Les exécutions suivantes et la chaîne de build définissent `DOTNET_GENERATE_ASPNET_CERTIFICATE=false`. Cela ne permet pas de certifier rétrospectivement l'absence totale d'effet de ce premier bootstrap. Aucun export, renouvellement, remplacement de clé de machine ou opération sur un journal réel n'a été volontairement appelé pour cette consolidation.

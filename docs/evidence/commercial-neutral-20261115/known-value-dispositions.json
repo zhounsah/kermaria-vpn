@@ -1,0 +1,835 @@
+{
+  "sourceCommit": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "candidatesReviewed": 54,
+  "records": [
+    {
+      "path": "crates/kvp-openvpn/evidence/windows-rust-durable-20261106/checks.json",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Get-PolicyTunnelFinalState.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          9
+        ],
+        "personal_host": [
+          9
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Invoke-NativeTunnelLab.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          12
+        ],
+        "personal_host": [
+          12
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Invoke-PolicyTunnelLab.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          18
+        ],
+        "personal_host": [
+          18
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Invoke-RustCommunityHeldLab.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          15
+        ],
+        "personal_host": [
+          15
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Invoke-RustTunnelLab.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          18
+        ],
+        "personal_host": [
+          18
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Restore-NativeTapBaseline.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          17
+        ],
+        "personal_host": [
+          17
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-openvpn/windows/Restore-RustTunnelResidual.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          15
+        ],
+        "personal_host": [
+          15
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "crates/kvp-server/evidence/global-owner-20261106/clippy.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          42,
+          44,
+          51,
+          61,
+          64,
+          72,
+          73
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/evidence/global-owner-20261106/native-attempt03.json",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          19
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/evidence/global-owner-20261106/server-tests.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          8,
+          11,
+          12,
+          13
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/evidence/policy-authority-20261106/checks.json",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          10,
+          27,
+          42,
+          63
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/evidence/policy-authority-20261106/windows-library-final.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          1
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/evidence/policy-authority-20261106/windows-process-final.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          1
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-production.rs",
+      "category": "shipping_candidate",
+      "matches": {
+        "forced_qualification_port": [
+          312,
+          326,
+          336,
+          337
+        ]
+      },
+      "effectiveReleaseScope": "cfg_test_only",
+      "reason": "All matched values follow #[cfg(test)]; release compiler excludes the test module."
+    },
+    {
+      "path": "crates/kvp-wireguard/src/linux_policy_lab_tests.rs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          30,
+          86,
+          89,
+          92,
+          93,
+          104,
+          109,
+          132,
+          138,
+          167
+        ]
+      },
+      "effectiveReleaseScope": "test_fixture_not_distributed",
+      "reason": "Independent test project/module; not in release host or payload."
+    },
+    {
+      "path": "distribution/core-v0.1/Install-Common.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          24
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "server/control-api/Install-CloneControlApi-LAB.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          17
+        ],
+        "lab_organization": [
+          88
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.CrlStaticTests/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          12
+        ]
+      },
+      "effectiveReleaseScope": "test_fixture_not_distributed",
+      "reason": "Independent test project/module; not in release host or payload."
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          127,
+          130,
+          134,
+          184,
+          240,
+          277,
+          278,
+          280,
+          288,
+          299,
+          301,
+          302,
+          305,
+          312,
+          319,
+          364,
+          365,
+          366,
+          367,
+          368,
+          371,
+          372,
+          373,
+          380,
+          392,
+          400,
+          409,
+          410,
+          429,
+          431,
+          435,
+          437,
+          438,
+          439,
+          440,
+          444,
+          446,
+          447,
+          450,
+          451,
+          453,
+          456,
+          460,
+          461,
+          462,
+          463,
+          464,
+          466,
+          490,
+          491,
+          492,
+          555,
+          567,
+          573,
+          588,
+          592,
+          608,
+          626,
+          627,
+          637,
+          713,
+          736,
+          743,
+          745,
+          747,
+          749,
+          751,
+          774,
+          787,
+          794,
+          818,
+          827,
+          830,
+          844,
+          878,
+          894,
+          898,
+          923,
+          953,
+          954,
+          956,
+          958,
+          960,
+          964,
+          970,
+          1076,
+          1094,
+          1120
+        ]
+      },
+      "effectiveReleaseScope": "test_fixture_not_distributed",
+      "reason": "Independent test project/module; not in release host or payload."
+    },
+    {
+      "path": "server/control-api/Uninstall-CloneControlApi-LAB.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          5
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "server/control-api/evidence/s12-7-api-web-supervision-20261106/build-api.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "server/control-api/rollback-harness/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          20
+        ]
+      },
+      "effectiveReleaseScope": "test_fixture_not_distributed",
+      "reason": "Independent test project/module; not in release host or payload."
+    },
+    {
+      "path": "server/production-edition/install/ServerInstallation.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          106
+        ],
+        "personal_host": [
+          76,
+          106
+        ],
+        "forced_qualification_port": [
+          11,
+          15
+        ]
+      },
+      "effectiveReleaseScope": "historical_personal_installer_not_distributed",
+      "reason": "Commercial builder includes only Install-EmptyServer, ManagementEndpoint, WindowsScm and verifiers; older personalized installer excluded."
+    },
+    {
+      "path": "server/ssl-tls-lab-package/Build-Cng-Bundle.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "historical_trust_pin": [
+          33,
+          40
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/Kermaria.ManagedAdapters.ReconnectTests/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          15
+        ]
+      },
+      "effectiveReleaseScope": "test_fixture_not_distributed",
+      "reason": "Independent test project/module; not in release host or payload."
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/BenchAuthorization.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          20
+        ],
+        "personal_host": [
+          20
+        ],
+        "personal_subnet": [
+          29
+        ],
+        "forced_qualification_port": [
+          130
+        ],
+        "historical_trust_pin": [
+          18
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "forced_qualification_port": [
+          47
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/QualificationClient.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "forced_qualification_port": [
+          68
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/RuntimeVerification.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "historical_trust_pin": [
+          12
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/packaging/audit_commercial_payload.py",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          14
+        ],
+        "personal_host": [
+          15
+        ],
+        "lab_organization": [
+          18
+        ],
+        "historical_trust_pin": [
+          19
+        ]
+      },
+      "effectiveReleaseScope": "build_gate_pattern_definitions_not_distributed",
+      "reason": "Known-value detector itself; builder invokes it, does not put its source in payload."
+    },
+    {
+      "path": "shared/production-migration/Get-ReadOnlyInventory.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          3,
+          4
+        ],
+        "forced_qualification_port": [
+          15
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "shared/production-migration/migration_plan.py",
+      "category": "shipping_candidate",
+      "matches": {
+        "forced_qualification_port": [
+          76
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/LabFixtures/LegacyGuestValidation.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          12
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/client/Kermaria.NativeLab/MultiprotocolProof.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          91
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/client/Kermaria.NativeLab/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "lab_organization": [
+          98,
+          166
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/client/Prepare-ManagedAdapters-LAB.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          20
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-after-a8c-a/build-agent-no-restore-failed.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          1,
+          5
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-after-a8c-a/build-agent.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          2,
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-agent-a-20261103/build-Kermaria.Agent-Debug.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          2,
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-agent-a-20261103/build-Kermaria.Agent-Release.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-agent-a-20261103/build-Kermaria.Client.Tests-Debug.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-agent-a-20261103/build-Kermaria.Client.Tests-Release.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3,
+          4
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-agent-a-20261103/publish.log",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          2,
+          3,
+          4
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-cont-a-da6f9d8/pdb-documents.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-service-20261103/build-agent-debug-x64.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-service-20261103/build-agent-release-x64.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-service-20261103/build-tests-debug-x64.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3,
+          4
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-service-20261103/build-tests-release-x64.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          3,
+          4
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/preuves/phase10d-service-20261103/tests-release-all-attempt01-failed.txt",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_path": [
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "effectiveReleaseScope": "historical_evidence_not_distributed",
+      "reason": "Historical log/proof excluded from both commercial payload builders."
+    },
+    {
+      "path": "windows/client/service-lab.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          10
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/msi/Get-QualificationGate.ps1",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_domain": [
+          6
+        ],
+        "personal_host": [
+          6
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/msi/Preflight/Program.cs",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          28,
+          29
+        ]
+      },
+      "effectiveReleaseScope": "lab_or_private_operational_tool_not_distributed",
+      "reason": "Historical qualification/development tool or excluded LAB class; not selected by commercial host, release bins or installer payload paths."
+    },
+    {
+      "path": "windows/msi/production-client/risk-matrix.json",
+      "category": "shipping_candidate",
+      "matches": {
+        "personal_host": [
+          16
+        ]
+      },
+      "effectiveReleaseScope": "historical_internal_risk_assessment_not_distributed",
+      "reason": "No copy to payload or MSI; preserve recorded older migration risks, not active product defaults."
+    }
+  ],
+  "limitations": [
+    "Known pattern scan, not exhaustive semantic proof",
+    "Actual compiled payload scan recorded separately"
+  ]
+}

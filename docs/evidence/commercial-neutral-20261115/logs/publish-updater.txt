@@ -1,0 +1,8 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\windows\client\Kermaria.Update\Kermaria.Update.csproj (en 300 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\windows\client\Kermaria.Update.Service\Kermaria.Update.Service.csproj (en 300 ms).
+  Sur l'ensemble des projets, 1 sur 3 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.Update -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Update\release\Kermaria.Update.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Kermaria.Update.Service\release_win-x64\Kermaria.Update.Service.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\updater\

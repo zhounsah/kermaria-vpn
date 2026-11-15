@@ -1,0 +1,957 @@
+{
+  "schema": "kermaria-commercial-validation-payload-v1",
+  "product": "Kermaria VPN",
+  "version": "1.0.0",
+  "sourceCommit": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "artifactKind": "UNSIGNED_FRAMEWORK_DEPENDENT_BUILD_VALIDATION_ONLY",
+  "payloadRootRelative": ".codex/commercial-validation-27bb77cb/payload",
+  "knownValueGate": "PASS",
+  "fileCount": 148,
+  "totalBytes": 26692584,
+  "files": [
+    {
+      "path": "agent/Kermaria.Agent.deps.json",
+      "bytes": 4564,
+      "sha256": "5032e42ff2e1ff47c0017a44a2976f5b14ec9a8ce50c6f3513dec40c3291413c"
+    },
+    {
+      "path": "agent/Kermaria.Agent.dll",
+      "bytes": 1155072,
+      "sha256": "e454319810ca36efd1d28c655f0fdf3b3f7f8914a9649fe5ff1a90de46569eb9"
+    },
+    {
+      "path": "agent/Kermaria.Agent.exe",
+      "bytes": 162304,
+      "sha256": "1fa67b4bf5a751658c6b01a71729c27a88e3b219ed6982482619e9021fdd0737"
+    },
+    {
+      "path": "agent/Kermaria.Agent.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "agent/Kermaria.Crl.dll",
+      "bytes": 29184,
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "agent/Kermaria.ManagedAdapters.dll",
+      "bytes": 175104,
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "agent/Kermaria.NativeVpn.dll",
+      "bytes": 334336,
+      "sha256": "602066dcbad80cf4b0d0776a0d84cda0701e7d5254134aa06f9186e8148c23b0"
+    },
+    {
+      "path": "agent/Kermaria.NetworkAccess.dll",
+      "bytes": 89088,
+      "sha256": "1e93d0249ab4883da572749328204051d15d7d22bcd6f76e411a18832cf98cd5"
+    },
+    {
+      "path": "agent/Kermaria.ServiceProtocol.dll",
+      "bytes": 71168,
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "agent/System.CodeDom.dll",
+      "bytes": 184656,
+      "sha256": "427c87ad526d5719ae178663e192f602d0bf7dd17a65c4c06f7a9be424d88345"
+    },
+    {
+      "path": "agent/System.Management.dll",
+      "bytes": 314152,
+      "sha256": "45005dfe94f1105848860366414164084d4de0a3075bd97888fe1df6be5bdfa7"
+    },
+    {
+      "path": "agent/System.Security.Cryptography.ProtectedData.dll",
+      "bytes": 39720,
+      "sha256": "7c87a15154e254ab0bf62abbf42d92ca2961656b3354c13f49676f6516c4364e"
+    },
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "bytes": 90112,
+      "sha256": "7c81d083b53636bf4eeb6a70e18e495ea6bfa535418f560dfc91f6bc0cf9325e"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.deps.json",
+      "bytes": 2469,
+      "sha256": "b7b66b7555ebc62bf2085b546082e599cd134c1e1079df5a052262b0e8f28b44"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "bytes": 30208,
+      "sha256": "e6bb9e1e3253b3be26125a972bd4de84af2aeca12d888c2ae59c06fc21a9baad"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "bytes": 162304,
+      "sha256": "426dc5df44f3d0ef39bb7d627ee0ade1f618096c2dc7b116ae45d18c8c4e8d0e"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586a8262bc96a1c80f82f4d9384c03bfd465d221cbf01fb3563170f9e65"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "c1686417e8d5c31bba969f12b6f3d2b35e6609adb5ca42f212261a3a02771aac"
+    },
+    {
+      "path": "api/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563e740f4d2a64ed7a4833dd79ee6e38c598ea01acfbcae13b7a925574d2ffe8"
+    },
+    {
+      "path": "api/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39eac7ae10e2fb8914c27b741d1794fa557ae46ff60efdb78d418aa43203bf77"
+    },
+    {
+      "path": "api/web.config",
+      "bytes": 486,
+      "sha256": "9ba35fbea6651cd1d01066512f3fc4458d0e9541bb6448a01ff8e02e25482730"
+    },
+    {
+      "path": "api/wwwroot/assets/index-CFyJcR9Q.js",
+      "bytes": 229095,
+      "sha256": "5617b60d796f203e46d840cbfa66ba73df562fd80c0ee31d23cdef7c5eacc658"
+    },
+    {
+      "path": "api/wwwroot/assets/index-DEMivuAI.css",
+      "bytes": 11903,
+      "sha256": "fa0675982d480404fe9df5c97bc6858206ea882acd23ace674288d3184acd1f3"
+    },
+    {
+      "path": "api/wwwroot/index.html",
+      "bytes": 871,
+      "sha256": "95656d8a4ee2e9c120fb0557d9872875ef0ba24e02f85e39fdcb58a63eede44b"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.deps.json",
+      "bytes": 2042,
+      "sha256": "7239b61ad25c1771a63c56c6991b91881e1b30c1bb164d80c0eca1845168f6ba"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.dll",
+      "bytes": 129024,
+      "sha256": "fadb2f9d4f7d63e1129cd9a9e9f339cb3d6565cb971b154ec6c7e6c92ff4432f"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.exe",
+      "bytes": 162816,
+      "sha256": "57558a4f0392deff36297147b7a0571c6cc3253928a33c998a97bed642703cf4"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.runtimeconfig.json",
+      "bytes": 519,
+      "sha256": "96bc2946dff8790400d652ec7f8de7bb043e954980d59470c112788b68a1fbd3"
+    },
+    {
+      "path": "client/Kermaria.ManagedAdapters.dll",
+      "bytes": 175104,
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "client/Kermaria.ServiceProtocol.dll",
+      "bytes": 71168,
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "client/System.Management.dll",
+      "bytes": 314152,
+      "sha256": "45005dfe94f1105848860366414164084d4de0a3075bd97888fe1df6be5bdfa7"
+    },
+    {
+      "path": "crl/CrlService.deps.json",
+      "bytes": 2402,
+      "sha256": "59ad4d55bc2c7c09de0ca5a83df0f41ece7e23e893ed9aeaa4bd8a5f80622d61"
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "bytes": 19456,
+      "sha256": "05a1a30ecd5367752928c6f28230a1be70c94648bdec3ca8f0865a81d1bdf2bd"
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "bytes": 162304,
+      "sha256": "8ee2642ff3a94d2df276c07f53bfb37691224fa2aaba35a403db8d646b576dbf"
+    },
+    {
+      "path": "crl/CrlService.runtimeconfig.json",
+      "bytes": 491,
+      "sha256": "41442586a8262bc96a1c80f82f4d9384c03bfd465d221cbf01fb3563170f9e65"
+    },
+    {
+      "path": "crl/CrlService.staticwebassets.endpoints.json",
+      "bytes": 53,
+      "sha256": "c1686417e8d5c31bba969f12b6f3d2b35e6609adb5ca42f212261a3a02771aac"
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "bytes": 29184,
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "crl/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563e740f4d2a64ed7a4833dd79ee6e38c598ea01acfbcae13b7a925574d2ffe8"
+    },
+    {
+      "path": "crl/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39eac7ae10e2fb8914c27b741d1794fa557ae46ff60efdb78d418aa43203bf77"
+    },
+    {
+      "path": "crl/web.config",
+      "bytes": 477,
+      "sha256": "226df12620044cf8aadec55389d88f000327a701bb62f1e0b751dac5b6d95db3"
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "bytes": 12422085,
+      "sha256": "a6a428527e731d585d8deb3f75c3cfd3a6160982d8b509cb110725b70dee87b1"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.deps.json",
+      "bytes": 520,
+      "sha256": "0bdf8623e27d42412d6631a5936418a9e3345a6f3de42f3422ac22fd98d392fb"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "bytes": 35328,
+      "sha256": "1ff063d456e5da68789b3a664bd9c81360cea62ab1db76d9bce2f51e92b4dd58"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "bytes": 162816,
+      "sha256": "b387efc5a4b950b75a6282470198d73ad66d232974eab98c7ebca0ae409b0ec9"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "install/ArchiveIntegrity.ps1",
+      "bytes": 726,
+      "sha256": "659626a68c75861145927f0b9b530e24ef8dae15c3d1c85dcb1ad095e0f0471a"
+    },
+    {
+      "path": "install/Install-EmptyServer.ps1",
+      "bytes": 4599,
+      "sha256": "d7c379387fcb600f91769355a379ca65da17cfe18cfd9a199923158f6422cb01"
+    },
+    {
+      "path": "install/ManagementEndpoint.ps1",
+      "bytes": 1321,
+      "sha256": "d318bd53796ab0782b96dfdc88cab69994e437f3d6d33eb4896774a7d88facc2"
+    },
+    {
+      "path": "install/Verify-ProductionBundle.ps1",
+      "bytes": 3114,
+      "sha256": "f97fe54b8f56ea847a7b2fa5f62bd0cbfdfa02ce86d46ff7a9991b1a6968f408"
+    },
+    {
+      "path": "install/WindowsScm.ps1",
+      "bytes": 23573,
+      "sha256": "a8a43dd2c046cc4cff9cd6ea8c3897ba322b8824384b7953b9375d54e8955b0d"
+    },
+    {
+      "path": "product-identity.json",
+      "bytes": 616,
+      "sha256": "7f41782d40edd833bd7f9dfc2e13bd749fd908bb92a3778244548b7aec2ef673"
+    },
+    {
+      "path": "roles.json",
+      "bytes": 1263,
+      "sha256": "113fe5b29ba7352d9a4d0760398c73464169e52cf5610f1673ae78428f6dfaa8"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.deps.json",
+      "bytes": 520,
+      "sha256": "0bdf8623e27d42412d6631a5936418a9e3345a6f3de42f3422ac22fd98d392fb"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.dll",
+      "bytes": 35328,
+      "sha256": "1ff063d456e5da68789b3a664bd9c81360cea62ab1db76d9bce2f51e92b4dd58"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.exe",
+      "bytes": 162816,
+      "sha256": "b387efc5a4b950b75a6282470198d73ad66d232974eab98c7ebca0ae409b0ec9"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.deps.json",
+      "bytes": 29988,
+      "sha256": "30720f121393271e9b9f5b56f535a6b76a03664d92539254dd7e947228f81513"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.dll",
+      "bytes": 53248,
+      "sha256": "5e4a8526851d9d6ca24c67eddc43eab553c2847e27a33e8e94f42908c827cdb1"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.exe",
+      "bytes": 162816,
+      "sha256": "04dcdd7a2bad7442eecd19364ba1d971cedfbd2e1e206b32ea832f6c1aaa7314"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "bytes": 28496,
+      "sha256": "7f6c40319b264b18060c1216fa02e3665ac486810a3c8d3133a23c9164cd7544"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.Binder.dll",
+      "bytes": 43344,
+      "sha256": "af2c49e574eda5ac57f822691115be6efc3e41ac138938d7d192a24f72a84b5d"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.CommandLine.dll",
+      "bytes": 25384,
+      "sha256": "e872ff645f0804c8a162c42e03fea23388a89cea6684138f050cc7a62a4f2cb9"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.dll",
+      "bytes": 44880,
+      "sha256": "a725409e8645836161661dc584ba2e825f38f8c0fced35b0a8cb2f362050cb3b"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.EnvironmentVariables.dll",
+      "bytes": 21800,
+      "sha256": "7a0b77736d19a2e5398e951c2222b6028c5ff50376832608bf8f0a66f6dd96a7"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.FileExtensions.dll",
+      "bytes": 28456,
+      "sha256": "011b49bb5892810df1fde3ff227cea45df8c9abe7443c433afd0b30ddb901f3f"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.Json.dll",
+      "bytes": 27944,
+      "sha256": "d642f189228b56d45a01808c061d42ce66ee03b12aa60115188d277cef5f2cc0"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Configuration.UserSecrets.dll",
+      "bytes": 26448,
+      "sha256": "77151f4dbeaf50efe3613e51dacb939aa9fac549556705acc2a64018d26b7997"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "bytes": 65832,
+      "sha256": "6674a200ae49ee36af214cfaef4a511674d0a17828482e0f3eb5f1c21c241c75"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.DependencyInjection.dll",
+      "bytes": 95528,
+      "sha256": "913f764318b64e6167e2be5554496db490adf0d0e2d0bcab7e8bf69bfa8562c6"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "bytes": 31016,
+      "sha256": "13c0468501ca0efdb2ade8685fe4e77379faebd6778d82f6fb761b4b84052eeb"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Diagnostics.dll",
+      "bytes": 36136,
+      "sha256": "518ae085cbf9ed498a83e942ef859fa05e2121222761fe4c422f612c7ca24fac"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "bytes": 23336,
+      "sha256": "817d6c1513ec67f84980aa4fa520830e1b088906fc904e1d1b5d18e8b809ee63"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.FileProviders.Physical.dll",
+      "bytes": 45352,
+      "sha256": "29f95ef485b1c54613300821ea6ac2ace033795ba7f48a0f22905c56b1117714"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.FileSystemGlobbing.dll",
+      "bytes": 47952,
+      "sha256": "fbaeef3e8988c18bed5fee14179fa983233f8504f73e27156be4ea7146b96a75"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "bytes": 54056,
+      "sha256": "8808515cfd675a49d1ed1fc29c00cdb935445bb973a5f9f5dcbb2c29797099e6"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Hosting.dll",
+      "bytes": 71976,
+      "sha256": "823c35d93b69dd36caa58f6a1b295bdcd5c940c7b5c6ca56566dc2033b3e51f0"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563e740f4d2a64ed7a4833dd79ee6e38c598ea01acfbcae13b7a925574d2ffe8"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.Abstractions.dll",
+      "bytes": 66896,
+      "sha256": "1e28c2090e866ef94bf05c57a7ec934604ab1b69dc080e9af52d18284d6368ed"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.Configuration.dll",
+      "bytes": 28496,
+      "sha256": "a9c88a84d0d988d1a07a2f9fb121d4dae23074dbda0c35de662b9d9905e56d9d"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.Console.dll",
+      "bytes": 76072,
+      "sha256": "87cfb75e9d0561980043e29cd3400336f73eda4806244f0a8fa74d6a8118f474"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.Debug.dll",
+      "bytes": 19752,
+      "sha256": "b2f95d2f0414e467b353d0e0aebd43763b88564fdded74ea84328ffa20e0fa20"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.dll",
+      "bytes": 51536,
+      "sha256": "845b9b3d9162628a3c9c6e3a62797ad6bc44d015e1482a614662a89e2b15236d"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.EventLog.dll",
+      "bytes": 24872,
+      "sha256": "613d2b02feac51fb45d877cd925448194c04c646dc290c5c6f7af929a81d89ee"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Logging.EventSource.dll",
+      "bytes": 34600,
+      "sha256": "2b971ee034a405af2da115ab5c1e5d4395c2c91bdd49dc88c8d28c1523a3ae0a"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "bytes": 21840,
+      "sha256": "ec9ddfaa5e87b05f938f09b27a9a93a70a0bfcf0053a68300c526a7950fd8f97"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Options.dll",
+      "bytes": 65360,
+      "sha256": "24c2020f9a864e8fbac14ca31c7728a5a04602fa68f9c96b8846f54a767c6d04"
+    },
+    {
+      "path": "server-host/Microsoft.Extensions.Primitives.dll",
+      "bytes": 44840,
+      "sha256": "24e9693a50422334e826e9e0b2a693ed6006e3d63de5b3a9b60dae753130e105"
+    },
+    {
+      "path": "server-host/System.Diagnostics.EventLog.dll",
+      "bytes": 176464,
+      "sha256": "5e6301cc6c2c3e287c29f1c585f36047f0e42047d163de602a07014028a0cea5"
+    },
+    {
+      "path": "server-host/System.Diagnostics.EventLog.Messages.dll",
+      "bytes": 800552,
+      "sha256": "403a772d71ed4a5f537bac3e02746f5acc4a13d73bd895fc564af4866cb0e7b6"
+    },
+    {
+      "path": "server-host/System.Security.Cryptography.Pkcs.dll",
+      "bytes": 342352,
+      "sha256": "af14ca7e101cfbfb47f977aca1515f0e70e0b1e2f8b0e8d93c485e414ba9cd8c"
+    },
+    {
+      "path": "server-host/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39eac7ae10e2fb8914c27b741d1794fa557ae46ff60efdb78d418aa43203bf77"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.deps.json",
+      "bytes": 4564,
+      "sha256": "5032e42ff2e1ff47c0017a44a2976f5b14ec9a8ce50c6f3513dec40c3291413c"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.dll",
+      "bytes": 1155072,
+      "sha256": "e454319810ca36efd1d28c655f0fdf3b3f7f8914a9649fe5ff1a90de46569eb9"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.exe",
+      "bytes": 162304,
+      "sha256": "1fa67b4bf5a751658c6b01a71729c27a88e3b219ed6982482619e9021fdd0737"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "service-host/Kermaria.Configuration.dll",
+      "bytes": 90112,
+      "sha256": "7c81d083b53636bf4eeb6a70e18e495ea6bfa535418f560dfc91f6bc0cf9325e"
+    },
+    {
+      "path": "service-host/Kermaria.Crl.dll",
+      "bytes": 29184,
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "service-host/Kermaria.ManagedAdapters.dll",
+      "bytes": 175104,
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "service-host/Kermaria.NativeVpn.dll",
+      "bytes": 334336,
+      "sha256": "602066dcbad80cf4b0d0776a0d84cda0701e7d5254134aa06f9186e8148c23b0"
+    },
+    {
+      "path": "service-host/Kermaria.NetworkAccess.dll",
+      "bytes": 89088,
+      "sha256": "1e93d0249ab4883da572749328204051d15d7d22bcd6f76e411a18832cf98cd5"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.deps.json",
+      "bytes": 33285,
+      "sha256": "c6983ffe6a22d26505ed2753c4804d951cd62e0c89e9673441de2dfd66da4bd4"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.dll",
+      "bytes": 53248,
+      "sha256": "b4ea6d7eef7edf788eac03552f27b4a31d50041392b1bf144574705023f60609"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.exe",
+      "bytes": 162304,
+      "sha256": "94c295d0eaec6beb3c74e71b03e18921977ba48110aa84b5985b7f679a5604f1"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceProtocol.dll",
+      "bytes": 71168,
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "bytes": 28496,
+      "sha256": "7f6c40319b264b18060c1216fa02e3665ac486810a3c8d3133a23c9164cd7544"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.Binder.dll",
+      "bytes": 43344,
+      "sha256": "af2c49e574eda5ac57f822691115be6efc3e41ac138938d7d192a24f72a84b5d"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.CommandLine.dll",
+      "bytes": 25384,
+      "sha256": "e872ff645f0804c8a162c42e03fea23388a89cea6684138f050cc7a62a4f2cb9"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.dll",
+      "bytes": 44880,
+      "sha256": "a725409e8645836161661dc584ba2e825f38f8c0fced35b0a8cb2f362050cb3b"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.EnvironmentVariables.dll",
+      "bytes": 21800,
+      "sha256": "7a0b77736d19a2e5398e951c2222b6028c5ff50376832608bf8f0a66f6dd96a7"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.FileExtensions.dll",
+      "bytes": 28456,
+      "sha256": "011b49bb5892810df1fde3ff227cea45df8c9abe7443c433afd0b30ddb901f3f"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.Json.dll",
+      "bytes": 27944,
+      "sha256": "d642f189228b56d45a01808c061d42ce66ee03b12aa60115188d277cef5f2cc0"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Configuration.UserSecrets.dll",
+      "bytes": 26448,
+      "sha256": "77151f4dbeaf50efe3613e51dacb939aa9fac549556705acc2a64018d26b7997"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "bytes": 65832,
+      "sha256": "6674a200ae49ee36af214cfaef4a511674d0a17828482e0f3eb5f1c21c241c75"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.DependencyInjection.dll",
+      "bytes": 95528,
+      "sha256": "913f764318b64e6167e2be5554496db490adf0d0e2d0bcab7e8bf69bfa8562c6"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "bytes": 31016,
+      "sha256": "13c0468501ca0efdb2ade8685fe4e77379faebd6778d82f6fb761b4b84052eeb"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Diagnostics.dll",
+      "bytes": 36136,
+      "sha256": "518ae085cbf9ed498a83e942ef859fa05e2121222761fe4c422f612c7ca24fac"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "bytes": 23336,
+      "sha256": "817d6c1513ec67f84980aa4fa520830e1b088906fc904e1d1b5d18e8b809ee63"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.FileProviders.Physical.dll",
+      "bytes": 45352,
+      "sha256": "29f95ef485b1c54613300821ea6ac2ace033795ba7f48a0f22905c56b1117714"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.FileSystemGlobbing.dll",
+      "bytes": 47952,
+      "sha256": "fbaeef3e8988c18bed5fee14179fa983233f8504f73e27156be4ea7146b96a75"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "bytes": 54056,
+      "sha256": "8808515cfd675a49d1ed1fc29c00cdb935445bb973a5f9f5dcbb2c29797099e6"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Hosting.dll",
+      "bytes": 71976,
+      "sha256": "823c35d93b69dd36caa58f6a1b295bdcd5c940c7b5c6ca56566dc2033b3e51f0"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Hosting.WindowsServices.dll",
+      "bytes": 28968,
+      "sha256": "563e740f4d2a64ed7a4833dd79ee6e38c598ea01acfbcae13b7a925574d2ffe8"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.Abstractions.dll",
+      "bytes": 66896,
+      "sha256": "1e28c2090e866ef94bf05c57a7ec934604ab1b69dc080e9af52d18284d6368ed"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.Configuration.dll",
+      "bytes": 28496,
+      "sha256": "a9c88a84d0d988d1a07a2f9fb121d4dae23074dbda0c35de662b9d9905e56d9d"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.Console.dll",
+      "bytes": 76072,
+      "sha256": "87cfb75e9d0561980043e29cd3400336f73eda4806244f0a8fa74d6a8118f474"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.Debug.dll",
+      "bytes": 19752,
+      "sha256": "b2f95d2f0414e467b353d0e0aebd43763b88564fdded74ea84328ffa20e0fa20"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.dll",
+      "bytes": 51536,
+      "sha256": "845b9b3d9162628a3c9c6e3a62797ad6bc44d015e1482a614662a89e2b15236d"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.EventLog.dll",
+      "bytes": 24872,
+      "sha256": "613d2b02feac51fb45d877cd925448194c04c646dc290c5c6f7af929a81d89ee"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Logging.EventSource.dll",
+      "bytes": 34600,
+      "sha256": "2b971ee034a405af2da115ab5c1e5d4395c2c91bdd49dc88c8d28c1523a3ae0a"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "bytes": 21840,
+      "sha256": "ec9ddfaa5e87b05f938f09b27a9a93a70a0bfcf0053a68300c526a7950fd8f97"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Options.dll",
+      "bytes": 65360,
+      "sha256": "24c2020f9a864e8fbac14ca31c7728a5a04602fa68f9c96b8846f54a767c6d04"
+    },
+    {
+      "path": "service-host/Microsoft.Extensions.Primitives.dll",
+      "bytes": 44840,
+      "sha256": "24e9693a50422334e826e9e0b2a693ed6006e3d63de5b3a9b60dae753130e105"
+    },
+    {
+      "path": "service-host/System.CodeDom.dll",
+      "bytes": 184656,
+      "sha256": "427c87ad526d5719ae178663e192f602d0bf7dd17a65c4c06f7a9be424d88345"
+    },
+    {
+      "path": "service-host/System.Diagnostics.EventLog.dll",
+      "bytes": 176464,
+      "sha256": "5e6301cc6c2c3e287c29f1c585f36047f0e42047d163de602a07014028a0cea5"
+    },
+    {
+      "path": "service-host/System.Diagnostics.EventLog.Messages.dll",
+      "bytes": 800552,
+      "sha256": "403a772d71ed4a5f537bac3e02746f5acc4a13d73bd895fc564af4866cb0e7b6"
+    },
+    {
+      "path": "service-host/System.Management.dll",
+      "bytes": 314152,
+      "sha256": "45005dfe94f1105848860366414164084d4de0a3075bd97888fe1df6be5bdfa7"
+    },
+    {
+      "path": "service-host/System.Security.Cryptography.ProtectedData.dll",
+      "bytes": 39720,
+      "sha256": "7c87a15154e254ab0bf62abbf42d92ca2961656b3354c13f49676f6516c4364e"
+    },
+    {
+      "path": "service-host/System.ServiceProcess.ServiceController.dll",
+      "bytes": 91984,
+      "sha256": "39eac7ae10e2fb8914c27b741d1794fa557ae46ff60efdb78d418aa43203bf77"
+    },
+    {
+      "path": "updater/Kermaria.Crl.dll",
+      "bytes": 29184,
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "updater/Kermaria.Update.dll",
+      "bytes": 265728,
+      "sha256": "048d40ee412fd9b978ddbb1de3016d538c2ee959e81488c146d3b0fc52c1f82b"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.deps.json",
+      "bytes": 2149,
+      "sha256": "4bab6734c03950f5777822506f253965cbf6fccfc948f27af14a39e6b6b0c082"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.dll",
+      "bytes": 12800,
+      "sha256": "f17332d92a04f27dc3e35b9805bfff3fbec3d1fec298d31788a21a448acd26f4"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.exe",
+      "bytes": 162816,
+      "sha256": "ac6caf6b991ec57870d9a6be7dc5fe6482ccafdb81613fd0289b39d1bb7442c9"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.runtimeconfig.json",
+      "bytes": 399,
+      "sha256": "3e965cd7cfd553c2ff4e842d8d8019aaae2da0a21d92ff85a87573dd8d1b95c6"
+    },
+    {
+      "path": "updater/System.Diagnostics.EventLog.dll",
+      "bytes": 176464,
+      "sha256": "5e6301cc6c2c3e287c29f1c585f36047f0e42047d163de602a07014028a0cea5"
+    },
+    {
+      "path": "updater/System.Diagnostics.EventLog.Messages.dll",
+      "bytes": 800552,
+      "sha256": "403a772d71ed4a5f537bac3e02746f5acc4a13d73bd895fc564af4866cb0e7b6"
+    }
+  ],
+  "ownedSignatureChecks": [
+    {
+      "path": "agent/Kermaria.Agent.dll",
+      "status": "NotSigned",
+      "sha256": "e454319810ca36efd1d28c655f0fdf3b3f7f8914a9649fe5ff1a90de46569eb9"
+    },
+    {
+      "path": "agent/Kermaria.Agent.exe",
+      "status": "NotSigned",
+      "sha256": "1fa67b4bf5a751658c6b01a71729c27a88e3b219ed6982482619e9021fdd0737"
+    },
+    {
+      "path": "agent/Kermaria.Crl.dll",
+      "status": "NotSigned",
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "agent/Kermaria.ManagedAdapters.dll",
+      "status": "NotSigned",
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "agent/Kermaria.NativeVpn.dll",
+      "status": "NotSigned",
+      "sha256": "602066dcbad80cf4b0d0776a0d84cda0701e7d5254134aa06f9186e8148c23b0"
+    },
+    {
+      "path": "agent/Kermaria.NetworkAccess.dll",
+      "status": "NotSigned",
+      "sha256": "1e93d0249ab4883da572749328204051d15d7d22bcd6f76e411a18832cf98cd5"
+    },
+    {
+      "path": "agent/Kermaria.ServiceProtocol.dll",
+      "status": "NotSigned",
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "status": "NotSigned",
+      "sha256": "7c81d083b53636bf4eeb6a70e18e495ea6bfa535418f560dfc91f6bc0cf9325e"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "status": "NotSigned",
+      "sha256": "e6bb9e1e3253b3be26125a972bd4de84af2aeca12d888c2ae59c06fc21a9baad"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "status": "NotSigned",
+      "sha256": "426dc5df44f3d0ef39bb7d627ee0ade1f618096c2dc7b116ae45d18c8c4e8d0e"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.dll",
+      "status": "NotSigned",
+      "sha256": "fadb2f9d4f7d63e1129cd9a9e9f339cb3d6565cb971b154ec6c7e6c92ff4432f"
+    },
+    {
+      "path": "client/Kermaria.L3Active.Client.exe",
+      "status": "NotSigned",
+      "sha256": "57558a4f0392deff36297147b7a0571c6cc3253928a33c998a97bed642703cf4"
+    },
+    {
+      "path": "client/Kermaria.ManagedAdapters.dll",
+      "status": "NotSigned",
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "client/Kermaria.ServiceProtocol.dll",
+      "status": "NotSigned",
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "status": "NotSigned",
+      "sha256": "05a1a30ecd5367752928c6f28230a1be70c94648bdec3ca8f0865a81d1bdf2bd"
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "status": "NotSigned",
+      "sha256": "8ee2642ff3a94d2df276c07f53bfb37691224fa2aaba35a403db8d646b576dbf"
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "status": "NotSigned",
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "status": "NotSigned",
+      "sha256": "a6a428527e731d585d8deb3f75c3cfd3a6160982d8b509cb110725b70dee87b1"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "status": "NotSigned",
+      "sha256": "1ff063d456e5da68789b3a664bd9c81360cea62ab1db76d9bce2f51e92b4dd58"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "status": "NotSigned",
+      "sha256": "b387efc5a4b950b75a6282470198d73ad66d232974eab98c7ebca0ae409b0ec9"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.dll",
+      "status": "NotSigned",
+      "sha256": "1ff063d456e5da68789b3a664bd9c81360cea62ab1db76d9bce2f51e92b4dd58"
+    },
+    {
+      "path": "server-host/Kermaria.ProductionGuard.exe",
+      "status": "NotSigned",
+      "sha256": "b387efc5a4b950b75a6282470198d73ad66d232974eab98c7ebca0ae409b0ec9"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.dll",
+      "status": "NotSigned",
+      "sha256": "5e4a8526851d9d6ca24c67eddc43eab553c2847e27a33e8e94f42908c827cdb1"
+    },
+    {
+      "path": "server-host/Kermaria.ServerProduction.Host.exe",
+      "status": "NotSigned",
+      "sha256": "04dcdd7a2bad7442eecd19364ba1d971cedfbd2e1e206b32ea832f6c1aaa7314"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.dll",
+      "status": "NotSigned",
+      "sha256": "e454319810ca36efd1d28c655f0fdf3b3f7f8914a9649fe5ff1a90de46569eb9"
+    },
+    {
+      "path": "service-host/Kermaria.Agent.exe",
+      "status": "NotSigned",
+      "sha256": "1fa67b4bf5a751658c6b01a71729c27a88e3b219ed6982482619e9021fdd0737"
+    },
+    {
+      "path": "service-host/Kermaria.Configuration.dll",
+      "status": "NotSigned",
+      "sha256": "7c81d083b53636bf4eeb6a70e18e495ea6bfa535418f560dfc91f6bc0cf9325e"
+    },
+    {
+      "path": "service-host/Kermaria.Crl.dll",
+      "status": "NotSigned",
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "service-host/Kermaria.ManagedAdapters.dll",
+      "status": "NotSigned",
+      "sha256": "d5f37f01742c0ea1a74085ecef6734cf4836540a39c22e67e79dc66415e0f61e"
+    },
+    {
+      "path": "service-host/Kermaria.NativeVpn.dll",
+      "status": "NotSigned",
+      "sha256": "602066dcbad80cf4b0d0776a0d84cda0701e7d5254134aa06f9186e8148c23b0"
+    },
+    {
+      "path": "service-host/Kermaria.NetworkAccess.dll",
+      "status": "NotSigned",
+      "sha256": "1e93d0249ab4883da572749328204051d15d7d22bcd6f76e411a18832cf98cd5"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.dll",
+      "status": "NotSigned",
+      "sha256": "b4ea6d7eef7edf788eac03552f27b4a31d50041392b1bf144574705023f60609"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceHost.exe",
+      "status": "NotSigned",
+      "sha256": "94c295d0eaec6beb3c74e71b03e18921977ba48110aa84b5985b7f679a5604f1"
+    },
+    {
+      "path": "service-host/Kermaria.ServiceProtocol.dll",
+      "status": "NotSigned",
+      "sha256": "4807f7586fa83e1bebaf42c843f9a5a1418524f56da919ba148ccd3758b4b604"
+    },
+    {
+      "path": "updater/Kermaria.Crl.dll",
+      "status": "NotSigned",
+      "sha256": "bf5e56fb3fa76141332a6d18fe4efe2cf228cbeadd845e3a56a17093c7993d1f"
+    },
+    {
+      "path": "updater/Kermaria.Update.dll",
+      "status": "NotSigned",
+      "sha256": "048d40ee412fd9b978ddbb1de3016d538c2ee959e81488c146d3b0fc52c1f82b"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.dll",
+      "status": "NotSigned",
+      "sha256": "f17332d92a04f27dc3e35b9805bfff3fbec3d1fec298d31788a21a448acd26f4"
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.exe",
+      "status": "NotSigned",
+      "sha256": "ac6caf6b991ec57870d9a6be7dc5fe6482ccafdb81613fd0289b39d1bb7442c9"
+    }
+  ],
+  "installerProduced": false,
+  "installationExecuted": false,
+  "nativeVpnQualified": false,
+  "productionGo": false,
+  "limitations": [
+    "Known patterns only; source/dependency review required",
+    "Unpacked payload only; MSI/CAB/ZIP and signatures require separate validation",
+    "No native installation or VPN qualification",
+    "Eight .NET win-x64 publications are framework-dependent; signed self-contained MSI/bundle chain not executed",
+    "38 owned binaries report NotSigned; no signing authorization inferred",
+    "Known-value gate does not prove semantic absence of all customer-specific assumptions"
+  ]
+}

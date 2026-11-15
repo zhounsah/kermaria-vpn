@@ -1,0 +1,9 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.37s
+     Running tests\production_genesis.rs (.codex/rust-neutral-target\debug\deps\production_genesis-933e7582fdd742cf.exe)
+
+running 2 tests
+test production_source_accepts_genesis_and_refuses_changed_independent_floor_before_journal ... ok
+test legacy_pinned_anchor_reopens_fixture_journal_without_rewrite_or_reset ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

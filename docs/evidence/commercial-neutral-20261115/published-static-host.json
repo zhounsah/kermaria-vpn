@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "staticWebServedFromPublishedApplicationBase": true,
+  "processWorkingDirectoryWasDifferent": true,
+  "freshConfiguration": {
+    "productName": "Kermaria VPN",
+    "configured": false,
+    "administratorConfigured": false,
+    "dataAdmission": "denied_until_independently_authorized_policy",
+    "networkObjectsCreatedAutomatically": false
+  },
+  "protectedConfigurationWithoutCredential": 401,
+  "networkObjectsCreated": false,
+  "nativeVpnQualified": false,
+  "installerExecuted": false
+}

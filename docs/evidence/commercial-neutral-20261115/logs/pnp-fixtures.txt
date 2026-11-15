@@ -1,0 +1,2 @@
+PASS RC1: absence de preuve, refus KVX1, autorisation et ordre d'arrêt (doubles).
+PASS RC1: reprise PnP bornée, nouvelle session, drainage, arrêt et refus d'autorisation (doubles).

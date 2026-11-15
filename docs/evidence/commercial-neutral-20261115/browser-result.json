@@ -1,0 +1,10 @@
+{
+  "scope": "real_react_browser_real_loopback_api_independent_fixtures_only",
+  "browserFallback": "Browser plugin not available; existing Playwright/Edge",
+  "administratorCredential": "independent_current_user_fixture_not_machine_provisioning",
+  "emptyInstallVerified": true,
+  "ownerExplicitRevision": 1,
+  "dataAdmission": "denied_until_independently_authorized_policy",
+  "errors": [],
+  "nativeVpnQualified": false
+}

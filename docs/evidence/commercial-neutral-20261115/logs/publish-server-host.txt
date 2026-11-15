@@ -1,0 +1,6 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\server\production-edition\Host\ProductionHost.csproj (en 398 ms).
+  Sur l'ensemble des projets, 1 sur 2 sont à jour pour la restauration.
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\build\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\commercial-neutral-integration-20261115\.codex\commercial-validation-27bb77cb\payload\server-host\

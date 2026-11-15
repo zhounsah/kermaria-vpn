@@ -1,0 +1,1 @@
+PASS generic empty server contract; zero business objects, no forced endpoint/PKI and no data/trust initialization

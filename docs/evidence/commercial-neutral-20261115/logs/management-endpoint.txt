@@ -1,0 +1,1 @@
+PASS: 11 pure endpoint/command assertions; no listener, SCM or installation.

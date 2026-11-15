@@ -1,0 +1,2 @@
+PASS 10 manifest, persistence, CAS and legacy fail-closed fixture checks
+PASS 38 total module fixture assertions including real collectible .NET load, dependencies, stopped update, restart and default-stopped restore; signature callback is test-only, no PKI or real data module

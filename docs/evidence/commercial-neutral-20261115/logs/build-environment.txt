@@ -1,0 +1,1 @@
+PASS: explicit path remapping preserves spaces and both separators; SDK certificate generation disabled; no compiler, certificate or signing operation.

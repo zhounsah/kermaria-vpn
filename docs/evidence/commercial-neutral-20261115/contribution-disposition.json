@@ -1,0 +1,990 @@
+{
+  "schema": "kermaria-contribution-disposition-v1",
+  "initialBase": "fc89eb04446ac6c5e58daedffc032a3228b2d92d",
+  "codeHeadAtAnalysis": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "counts": {
+    "represented_by_current_code": 6,
+    "rejected_experiment_retained": 3,
+    "deferred_security_gap_quic": 1,
+    "deferred_equivalence_not_proven": 1,
+    "historical_documentation_retained": 18,
+    "historical_unshipped_ui": 1,
+    "selectively_integrated": 30,
+    "historical_lab_tooling_not_promoted": 8,
+    "duplicate_patch_represented_once": 1,
+    "retained_history": 26
+  },
+  "records": [
+    {
+      "sourceCommit": "6a2e4592fe5d0d61a6c9e50444fd9125d3970aa5",
+      "subject": "Relier le routeur IPv4 au fabric LAB_ONLY",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "The signed RouterConfig validation, fabric attach, RouterEngine creation/reload and frame dispatch exist. Existing service and TLS fabric tests cover two hubs and routing; newer policy validation must remain.",
+      "evidence": [
+        "crates/kvp-policy/src/lib.rs:41",
+        "crates/kvp-policy/src/lib.rs:956",
+        "crates/kvp-server/src/lib.rs:706",
+        "crates/kvp-server/src/lib.rs:871",
+        "crates/kvp-server/src/lib.rs:1178",
+        "crates/kvp-server/tests/service_process.rs:1266",
+        "crates/kvp-server/tests/ssl_tls_fabric.rs:403"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e8f1087a8807d9dc13f7ea3d6884beeddecd8f2e",
+      "subject": "lab(ndis): evaluer pause synchrone du timer",
+      "initialClassification": "unsafe-experiment",
+      "decision": "rejected_experiment_retained",
+      "reason": "Pause synchrone experimentale du timer ; garder uniquement comme contre-exemple jusqu a revue IRQL/reentrance et garanties de drainage.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c97a7792b96701610a746a63a422f1e0d96bd814",
+      "subject": "lab(transport): imposer CRL serveur cote client",
+      "initialClassification": "meaningful-code",
+      "decision": "deferred_security_gap_quic",
+      "reason": "Client QUIC server-CRL check not equivalent to server-side client checks. Active QUIC work remains suspended; this path remains unqualified and is not enabled by empty install.",
+      "evidence": [
+        "c97a7792:crates/kvp-transport-quic/src/lib.rs:493",
+        "c97a7792:crates/kvp-transport-quic/src/lib.rs:528",
+        "c97a7792:crates/kvp-transport-quic/src/lib.rs:623",
+        "c97a7792:crates/kvp-transport-quic/tests/server_crl.rs",
+        "crates/kvp-transport-quic/src/lib.rs:791",
+        "crates/kvp-transport-quic/src/lib.rs:805",
+        "crates/kvp-transport-quic/src/lib.rs:180"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "1e3dbcd59c884329cdbb64dce4441c99b82cc08f",
+      "subject": "fix(ndis): drainer les effets RX avant deconnecter trial",
+      "initialClassification": "meaningful-code",
+      "decision": "deferred_equivalence_not_proven",
+      "reason": "Drainage RX/TX et garde de deconnexion deja presents dans le modele ulterieur; equivalence complete du patch ancien non prouvee. Pas de retroportage aveugle.",
+      "evidence": [
+        "driver-consolidation.json"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "b7e31c2fb869b1dae8ddd30e887fae07665d5d9b",
+      "subject": "Préparer la reprise QUIC et PKI LAB_ONLY",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Document de reprise QUIC/PKI historique ; conserver en historique, sans changer la priorite TLS.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d69f506a6edb5a011e450fb3a08f21a44655ee4c",
+      "subject": "feat(wpf): refondre le client Windows et ses vues de supervision",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_unshipped_ui",
+      "reason": "Historical Kermaria.Client shell/views retained in Git/source. Shipping client is Kermaria.L3Active.Client; do not rewire obsolete mock/inventory shell into current commercial client.",
+      "evidence": [
+        "windows/msi/production-client/Build-ProductionCandidate.ps1",
+        "windows/client/Kermaria.Client/MainWindow.xaml.cs"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "26cda8d80b78cac22bed4ccd295f3d72ca15db47",
+      "subject": "feat(always-on): verify policies against independent key pin",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "3a5741d5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "df7bf8d87b656741783900dd9113dbeee40cd58e",
+      "subject": "Add fail-closed internal provider plan endpoint",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "Historical provider endpoint always refused because signed provider authority was unavailable. Current provider_plan_inner performs scoped authorization, strict request checks, signed-policy digest/revision and replay checks, and has a newer selection path; ACTIVE status route is explicitly refused. Replacing it with the old unconditional 503 would discard functionality.",
+      "evidence": [
+        "crates/kvp-server/src/status.rs:194",
+        "crates/kvp-server/src/status.rs:260",
+        "crates/kvp-server/src/status.rs:312",
+        "crates/kvp-server/src/status.rs:2093",
+        "server/control-api/Kermaria.ControlApi.IntegrationTests/test_real_engine_plan_correlation.py"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f82e06c596124e4aedf8fe3b0c08b655d654b79f",
+      "subject": "feat(packaging): verifier sans mutation les conditions de migration LAB",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Read-only migration diagnostic explicitly requires LAB_ONLY host and always ends in Stop-UnimplementedMigration; its guarded SCM/path/ACL checks are tied to the historical LAB installation. Retain commit; it is not a generic commercial migration engine.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "76e7447ff86fe2ee6fa244eeeb7e576b15436fcd",
+      "subject": "feat(update): add quarantined durable admin storage",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "Update admin routes call durable UpdateStore; catalog/package/rollout methods and quarantined package state exist, with integration test entrypoints. Current implementation is more extensive and must not be replaced by the historical snapshot.",
+      "evidence": [
+        "server/control-api/Kermaria.ControlApi/Program.cs:719",
+        "server/control-api/Kermaria.ControlApi/UpdateAdminEndpoints.cs:23",
+        "server/control-api/Kermaria.ControlApi/UpdateAdminEndpoints.cs:229",
+        "server/control-api/Kermaria.ControlApi/UpdateStore.cs:178",
+        "server/control-api/Kermaria.ControlApi/UpdateStore.cs:529",
+        "server/control-api/Kermaria.ControlApi/UpdateStore.cs:581",
+        "server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs:77",
+        "server/control-api/Kermaria.ControlApi.IntegrationTests/Program.cs:87"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e3eca1e20e371b1130a86a9a6082610eccdbbaa4",
+      "subject": "test(msi): build synthetic 0.1.3 upgrade fixture",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Synthetic 0.1.3 upgrade marker, version and manifest fixture flag are experiment payloads, not shipping product behavior. Current build accepts an MSI version parameter; that alone is not equivalent to the full historical fixture. Retain exact fixture in Git for future isolated upgrade testing.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f29d613f8aa9fcb4040fc57fd98a66cf7ac9db2a",
+      "subject": "test(msi): add failing major-upgrade rollback fixture",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "ForceRollbackLab intentionally fails installations after InstallFiles and is an isolated rollback fixture; do not insert it into ordinary package authoring. Preserve the commit for isolated future MSI rollback qualification.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "a0a7b2ba676867171a3bb705a752ffac220d5cf7",
+      "subject": "docs(rc2): consolidate distribution refusals and recovery gate",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Dossier de refus distribution et recovery : preuve historique, ne vaut pas etat courant.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "bcbb633c79a30247cea0387cd32d99f6149ee712",
+      "subject": "Record SRV24 executor diagnostic and production inventory",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Inventaire operationnel ancien ; conserver dans son historique sans importer contexte de production.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "5a04ab3c5c8a6933f0ed9966cd26f767473684f2",
+      "subject": "Superviser les tentatives de listeners",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "539e2a9a"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f38bdb78a0d72f3d2bfc2467d6dc24a3f1f17c27",
+      "subject": "client: conserver le hash des profils historiques sans endpoint TLS",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "a69218f8406f7cddd98fa076a04ff102ab30af19",
+      "subject": "Superviser les tentatives de listeners",
+      "initialClassification": "superseded",
+      "decision": "duplicate_patch_represented_once",
+      "reason": "Meme diff listeners que 5a04ab3c sur les chemins observes ; doublon technique probable, garder les deux provenances et verifier patch-id.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f793c2be7aa4194fb9bdf5f8406267904dee91a2",
+      "subject": "ops: borner la preparation de la livraison des listeners actifs",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Plan et consignes de livraison listeners propres a un environnement : historique operationnel uniquement.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "fd1e85aba6e2136af7a76e978c737d1fb5739b96",
+      "subject": "ops: identifier le paquet signe de revue avant qualification",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Reference de paquet signe de revue : ne pas promouvoir ce plan environnemental.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "97e7e1334d63d4989edeeb3df0bbec04c77c2ed2",
+      "subject": "docs: suivre les preuves du parcours listeners actif",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Documentation de parcours listeners historique.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "14f2705175031eb80d60ab8f419a6e1bbd58121d",
+      "subject": "lab: documenter le banc natif et le blocage C2",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Banc SoftEther avec scripts de controle et signatures, pas seulement documentation ; conserver branche/lab isole sans execution ni promotion.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "55a47cf757558aa611ae901df63af66e78ae6731",
+      "subject": "lab: conserver la recette Windows et les preuves de creation des listeners",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Artefacts et signatures de qualification listeners ; garder comme historique, ne pas importer en configuration active.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "65d95c4a43f1673a4bc9fbdeff25a2f88c2cf3e0",
+      "subject": "client: afficher le port de transport sans le confondre avec le port du hub",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d639bec41ed45c789469949fbe4fb216642b4534",
+      "subject": "docs: prioriser la stabilite des ports et suspendre optimisation QUIC",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Decision historique de suspension QUIC et stabilite des ports ; conserver comme contexte.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "0aae2b4383c84a0d6b959f281b39c13498aabc8d",
+      "subject": "lab: tracer autorisation DEV et isoler les artefacts generes",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Autorisation DEV et exclusion des artefacts LAB : historique lie a un environnement, non transferable.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "bb5fbde27694dadb0bd75719835e8146665e5a23",
+      "subject": "docs: prouver les ports VPN configurables et preparer la revue signee",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Script de preparation de revue locale sous ops/production absent ; conserver comme historique, ne pas executer ni appliquer a production.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "7fd4817473e71e1fec7556d7be0b2e1fbb801efa",
+      "subject": "docs: referencer la preuve visuelle et le retour final du banc",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Reference visuelle du banc uniquement.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "6ddfb1634c3fe7b9e68b9257f51ce6f1f564d479",
+      "subject": "lab: prouver les ports VPN et le retour du banc",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Scripts de mesure et configuration du banc avec traces ; conserver dans branche historique sans executer.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f69926497c8c585cd80882ee60db3c061bb0655d",
+      "subject": "lab: archiver les captures et les traces publiques de la recette ports",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Scripts et captures figes du banc ; preuves historiques, pas une fonctionnalite commerciale.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "89b0db8b664bb4a408c6c823aa3a9ca3fb3244f7",
+      "subject": "feat(0.8): identite NDIS de production, pilote dans le MSI, perimetre QUIC",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "09fead158b14d4625a80ca30618cc964f382a999",
+      "subject": "fix(driver): compiler le plan de donnees dans la variante de production",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Sources du plan de donnees et gardes de construction de variante dans le projet.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "bf920a4cd5328fdbcc93216348d3c5e567ebd2f7",
+      "subject": "feat(0.8): paquet de soumission attestation et lecture testable de la banque",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f99208f4af79e98483db2f1ae45c6ea66614b847",
+      "subject": "feat(0.8): peripherique de controle par perimetre et recette NDIS preparee",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Nom du controle isole par variante dans le pilote; le client est hors perimetre.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "28a9b10f5dd98206080122423dc84a188cc17702",
+      "subject": "lab(ndis): charger le pilote de production et prouver l admission IOCTL",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Historical machine campaign/unsigned driver delivery tooling, not current generic packaging; preserve recoverable commit, do not promote personal recipe or generated binaries.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "3a1842032000ce86e6d8611ebfaa204846b26bae",
+      "subject": "lab(ndis): etage 4 conforme et cause des ecritures perdues etablie",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Rapport NDIS et modification du script de banc ; conserver en historique, ne pas lancer le script.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "0f7fa26f42b3a498bb68208646bc18440a219c83",
+      "subject": "docs(ndis): consigner la preparation de l etage 3 et son prealable",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Documentation de prealable du banc NDIS.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "cf3fb69e162760ec71efcdaa12d11fac687d792a",
+      "subject": "lab(pki): sortir les campagnes de %LOCALAPPDATA%\\KermariaVPN",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Deplace des sorties PKI de campagne et modifie un script de signature ; historique LAB seulement, aucune operation PKI.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "3eb71d56203d5e120b107c0cd968e0ade9e67222",
+      "subject": "lab(etage3): topologie a trois roles et serveur QUIC a deux ecoutes",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Topologie trois roles et ecoutes QUIC de banc ; ne pas propager parametres, conserver code et historique.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "92196c45b7d33bd653f59811c9bcca91640e31e0",
+      "subject": "fix(agent): rendre le pilotage utilisable avec le paquet pilote production",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "b6d7ec59bc71bebce4aa15177bb7456973b88e87",
+      "subject": "fix(pilote): admettre le nom canonique du tunnel et nommer les echecs de session",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "152e3afa07c6c46172dcc8b661789af6f965faaa",
+      "subject": "docs(etage3): consigner la preuve reseau de bout en bout et ses deux obstacles",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Resultats reseau et obstacles historiques.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "bbf472e186abb6ae1855722ed3287a501653eaf6",
+      "subject": "docs(etage3): ajouter le cycle deconnexion/reconnexion et son controle negatif",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Documentation de reconnexion historique ; ne prouve pas le runtime actuel.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "cae0317f5078f693593939a274b5562b2a1f0150",
+      "subject": "fix(pont L3): ecarter les trames etrangeres au lieu de rompre la session",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "1abd29ce3fe05628dce7292c51b2bbc097ba0331",
+      "subject": "feat(l3-lab): bail d adresse et DNS appartenant a la session",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e4f4f7bb8b30076b0f2c778d9b35539dc1fc556f",
+      "subject": "lab(pki): troisieme identite de campagne et CSR produite par certreq",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Scripts CSR et troisieme identite LAB ; conserver en historique sans invoquer PKI.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "bf6a85cf899b2f66f36268d692e1be5d8d0b433e",
+      "subject": "docs(etage4): consigner la preuve L2 et L3 simultanes et le defaut ouvert",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Preuve historique L2/L3 simultanes et defaut ouvert.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "b338ce34a33a8d1cd537a76cb19e3de6e79fa976",
+      "subject": "fix(agent): renouveler le bail noyau sur sa condition reelle et journaliser le cycle",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c6e7b8c127f258e76b87c1a06fbb029871542b87",
+      "subject": "fix(l3): aligner la MTU du tunnel Wintun sur celle du codec et nommer les rejets TX",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "5388aa1fd9ce99d12d4959a92cce57724450b911",
+      "subject": "lab(pki): fenetre de politique reglable pour eprouver la fin de vie du bail",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Parametre LAB de fenetre de politique et scripts associes ; historique seulement, ne pas emettre.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f83bb07b083925203d65e49e9337622ffc910722",
+      "subject": "docs(p0): consigner les 20 cycles L2, la refutation de la piste 694-695 et la MTU",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Rapport historique 20 cycles et MTU.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f347cc91b5acf00339619296bd626e3016bb467e",
+      "subject": "lab(evidence): conserver le script et les mesures brutes des 20 cycles P0",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Scripts de mesure et donnees brutes LAB ; conserver comme preuves historiques sans execution.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "546ffc413037d774d8eff99173a75937ddb9c8cc",
+      "subject": "fix(l3): transporter les fragments IPv4 sans etat ni reassemblage",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "f5ce4492cabb5ceb2f8a31a73ddb97d972c115f4",
+      "subject": "lab(pki): duree de validite reglable pour les campagnes d endurance",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Duree de validite parametrable dans les scripts LAB ; ne pas utiliser sur autorite reelle.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "9e0bfbc02af53ecf3dc73c023b59308b1b3f2386",
+      "subject": "fix(msi): ne retirer le pilote que si ce MSI l a reellement livre",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "5988b0d081594a4229b0884e1894a85aee68c3a6",
+      "subject": "fix(l3): accepter une revision de politique plus recente, refuser une plus ancienne",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "73c8067ec2da887992b2cbed0f028ac03edef49e",
+      "subject": "build(tests): restaurer la compilation du banc de transport actif",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "9e66ca6c9751f0cee28013653c0713a1f0d9b790",
+      "subject": "fix(client): comparer le catalogue de protocoles au catalogue partage",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "561921ec57057e5cab71439d588efe5620ba1a4f",
+      "subject": "feat(ndis): preparer une chaine de livraison isolee et tracable",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Delivery scripts/recipe and tests are absent in this worktree. They produce an isolated NDIS delivery/provenance chain and concern driver packaging, explicitly reserved to the coordinator; historical retention is not a finding that commercial delivery is covered.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "a47b61234cc420df059f3e52911592b92d7ddd7b",
+      "subject": "docs(ndis): conserver les preuves et limites de livraison a6212354",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Documentation et preuves de livraison NDIS historiques.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "8aea0d1c17b839228db23cf86a162b6a3a10e243",
+      "subject": "fix(ndis): conserver les empreintes de preuves apres checkout Git",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Git attributes and rewritten evidence preserve checkout byte hashes for the historical NDIS delivery evidence. Preserve commit and archived evidence with its attributes together; do not transplant generated receipts into the shipping payload.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d4976a6f43f2dca776af4fcfcb77ac7ed067a0de",
+      "subject": "feat(ndis): relire le build existant et livrer le paquet LAB non signe",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "Existing-build provenance and unsigned LAB driver collection add to the absent delivery chain; exact collector and verification hunks require coordinator assessment, not a claim of shipping equivalence.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c2e0303f0561f9ddbfe25efe46aa6f070504822a",
+      "subject": "test(ndis): verifier selection PE et conserver versions du build",
+      "initialClassification": "meaningful-code",
+      "decision": "historical_lab_tooling_not_promoted",
+      "reason": "PE architecture test and build tool/version provenance supplement the absent NDIS delivery chain; retained for coordinator packaging review.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "678dd219fc631347ca4ee70f1bd7e4930e4de8f9",
+      "subject": "docs(ndis): livrer manifeste et preuves du paquet LAB a6212354",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Manifeste de livraison LAB et preuves historiques.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "ab83a1caa2c26f556b12bd831ce5d9c6b963bff2",
+      "subject": "fix(l2): ne pas fermer le tunnel sur un refus ponctuel du push RX",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "b3d0338ff1fc639bc1c2dd877fc59cc692f19808",
+      "subject": "docs(qualification): consigner la campagne 0.8 et son verdict PARTIAL",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Qualification historique et scripts de campagne ; ne constitue pas un test de ce worktree.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d33035c6670c88afc1e565a87f4110f68f0e0c9e",
+      "subject": "fix(l2): conserver les trames et effets du même bail pendant KVR1",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "26807d7d5d8d728ea4bdac5ef39101d0bd17e9db",
+      "subject": "docs(lab): consigner les releves comparatifs du defaut L2",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Releves historiques de diagnostic L2.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d3a7ded6805370f2cc3403526d04adae197fe9ea",
+      "subject": "feat(lab): porter les identites de laboratoire a 90 jours",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Cycle de vie identites LAB et tests ; conserver isole, ne pas executer ni propager duree ou identites.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "7ec0239c17b246d2458cc04aed141ee39e200222",
+      "subject": "test(l2): qualifier nativement d33035c6 avec 3 charges et 18 KVR1",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Qualification L2 historique avec outillage et donnees ; aucune preuve de runtime actuel.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e26e759de609b1f65f23fd137eeb3cafbf5c8146",
+      "subject": "perf(l2): instrumenter les IOCTL avant la refonte du chemin de données",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "108f48b38cc319207d4127e5a32eff26a52ddff6",
+      "subject": "feat(lab): reemettre les CRL automatiquement et remettre le labo en 90 jours",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Reemission CRL LAB automatique ; conservation historique uniquement, aucune operation de PKI.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "5b4d154adf76b9f45b11bef96a48052aebd66203",
+      "subject": "perf(l2): ajouter réveil événementiel et échanges groupés KVD2",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "44bad51258d848c45675a26a323edc339d4a73f3",
+      "subject": "feat(lab-pki): racine LAB de deux ans, controle prealable de renouvellement et entretien sous SYSTEM",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Maintenance racine PKI LAB et tache SYSTEM ; historique uniquement, ne jamais executer ni creer tache.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "952ffff3a725e3ee7a158626ff5bc3e1f020f1f7",
+      "subject": "chore(lab): restaurer la compilation Rust sur le poste de developpement",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Script environnement Rust LAB ; conserver historique, aucune modification de configuration du poste.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "4c53b0f7b3bb16122dedcc9f0db310407f2bde3f",
+      "subject": "feat(sprint11): parcours Web -> moteur reel reproductible et console testable",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "The actual web changes use an explicit .ts import and ordinary constructor fields compatible with Node type stripping; both exist in current sources. The separate local QUIC demo and old browser evidence remain historical, not TLS end-to-end proof.",
+      "evidence": [
+        "server/web/src/api.ts:2",
+        "server/web/src/listenerApi.ts:75",
+        "server/web/src/listenerApi.ts:84",
+        "4c53b0f7:lab/sprint11-integration/demo-integration-lab.py"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "43190fa14a67e9af5f576f98d64d9ced531ff7d7",
+      "subject": "Integrer le contrat de session commun et corriger le bootstrap natif mTLS",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "Shared session DTOs and Agent ActiveSessionStatus callsite/tests exist, but commit also changes native bootstrap/session and Agent files being integrated concurrently; whole-commit equivalence cannot be asserted here.",
+      "evidence": [
+        "shared/Kermaria.ServiceProtocol/VpnSessions.cs:11",
+        "windows/client/Kermaria.Agent/L3ActiveControlPipe.cs:123",
+        "windows/client/Kermaria.Agent.Tests/MultiprotocolSessionTests.cs:17",
+        "43190fa1:windows/client/Kermaria.Agent/ManagedNativeBootstrap.cs"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d54dbe07592317a62d945e984af06390f0604c9c",
+      "subject": "fix(lab-pki): lire la revision dans le document, pas dans le nom de fichier",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Correction lecture revision de document PKI LAB ; garder historique sans executer scripts.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "cccc0107e0df4a45aaec64af85dc7b0707755771",
+      "subject": "Verifier nativement la liaison Winsock de la confirmation au tunnel",
+      "initialClassification": "meaningful-code",
+      "decision": "represented_by_current_code",
+      "reason": "ManagedNativeControlClient ConfirmAsync currently constructs NativeHttp with the selected interface; BindNativeInterface checks route and IP_UNICAST_IF, and NativeSocketBindingTests is registered. Agent is concurrently owned and native execution was not repeated.",
+      "evidence": [
+        "windows/client/Kermaria.Agent/ManagedNativeControlClient.cs:95",
+        "windows/client/Kermaria.Agent/ManagedNativeControlClient.cs:148",
+        "windows/client/Kermaria.Agent.Tests/NativeSocketBindingTests.cs:6",
+        "windows/client/Kermaria.Agent.Tests/Program.cs:36"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d85f72bed77d5780af23bb981a5a1a30d435e8c7",
+      "subject": "Documenter les preuves natives, limites et recette du lot multiprotocole",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Documentation multiprotocole et script de tests ; garder comme preuve historique, verifier script separement.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c6769baf5f277120f468ca04cc6220ca1ab5c027",
+      "subject": "perf(l2): attendre les notifications avant TX et adapter les tampons",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "a95a0c59f5786ef80483abf12f316105dddfbe88",
+      "subject": "perf(l2): supprimer la réservation redondante des lots sous autorité typée",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Autorite typee de lot et test de concurrence sur doublures.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "0176b3581c772413ded1e7c61392fb52cc03e445",
+      "subject": "test(l2): livrer la qualification native et la limite de reprise PnP",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Ajustement de la doublure NDIS du controle KVD2; aucune preuve native historique promue.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "5631b32e728c50be51ccfd134fb87348c56066de",
+      "subject": "docs(rc1): preparer mission de reprise NDIS PnP KVX1",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Mission historique reprise PnP et KVX1.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e410ef915b2b80b2bdcb6a39f63a75b3c9945ac3",
+      "subject": "fix(ndis): authentifier KVX1 terminal et prouver le drainage Halt par generation",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Correspondance nonce pour teardown et recu Halt borne par LUID/generation.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "d09fce71e8a116ddba8082fbab2368408e20357f",
+      "subject": "test(ndis): couvrir KVX1 scelle, retrait concurrent et recus bornes",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Tests autorite de revocation, retrait concurrent et evictions des recus.",
+      "evidence": [
+        "f22c9cf5"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c84f2e1db6733f89824e29f9cc8b82046bedd125",
+      "subject": "fix(agent): reprendre PnP apres KVX1 confirme avec nouvelle admission",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "568d39f3"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "ad7d8e17c2690619bffd36d4c0535a8ee79e10de",
+      "subject": "test(rc1): livrer reproduction PnP, binaires et recette sous blocage WDK",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Rapport PnP et outillage/artefacts de recette, dont binaires : garder histoire sans transporter outputs de build.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "735520c41e9fa2be55cd059231a8ca13b467d8f5",
+      "subject": "test(rc1): documenter build WDK et premier cycle PnP natif",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Script de recette PnP et rapport WDK ; historique, ne pas lancer ni conclure a un test actuel.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "e6891b4e8b612e35badb164e89f59dd25da08b96",
+      "subject": "feat(lab): protocole signe de reautorisation explicite apres expiration",
+      "initialClassification": "unsafe-experiment",
+      "decision": "rejected_experiment_retained",
+      "reason": "Outil experimental LAB de reautorisation apres expiration et ajout policy ; pas de promotion ni invocation ; isoler etudier uniquement sur copies dans mission distincte.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "66093825b5467658487c83eeed14c68355556a24",
+      "subject": "docs(lab): consigner validation rev3 sur copie et refus signature reelle",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Compte rendu historique de refus de signature reelle ; respecter ce refus.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "25229d59a73e9463188ce168aef885d8ab548f3e",
+      "subject": "Qualify LAB signed reinstatement recovery and crash handling",
+      "initialClassification": "unsafe-experiment",
+      "decision": "rejected_experiment_retained",
+      "reason": "Extension experimentale du signer LAB et des cas crash ; ne jamais invoquer, pas de promotion, aucune manipulation du journal reel.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "341b9102751d684bb7fafaed4bb6f5cb894b5cfb",
+      "subject": "test(rc1): qualifier signer et journal HMAC sur Windows natif",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Preuves historiques Windows signer et journal HMAC ; ne pas ouvrir ni modifier les journaux reels.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "4ab8fa17f5ac2d7186e317e9d452340cb90ba20d",
+      "subject": "chore(s11-s12): confier la finalisation a Sol et Terra",
+      "initialClassification": "doc-only",
+      "decision": "historical_documentation_retained",
+      "reason": "Ancienne repartition de travail, aucune instruction actuelle a reouvrir.",
+      "evidence": [],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "c04708caabf1ba507cc18646e436bed1d9288b5e",
+      "subject": "feat(always-on): add guarded adapter for owned managed Wintun sessions",
+      "initialClassification": "meaningful-code",
+      "decision": "selectively_integrated",
+      "reason": "Source hunks adapted, conflicts resolved against current neutral defaults and trust; qualified only by targeted source/fixture tests.",
+      "evidence": [
+        "6a10b244"
+      ],
+      "sourceRecoverable": true
+    },
+    {
+      "sourceCommit": "09f2e7e488b12536722d83121ae57f10ccd4f591",
+      "subject": "test(s11-s12): qualify native control path and preserve VPN NO-GO",
+      "initialClassification": "retained-history",
+      "decision": "retained_history",
+      "reason": "Preuves historiques phases 11/12 et scripts/artefacts ; NO-GO conserve, ne prouve pas flux bout en bout du code actuel.",
+      "evidence": [],
+      "sourceRecoverable": true
+    }
+  ],
+  "limitations": [
+    "Patch dispositions do not mark entire branch ancestry merged",
+    "No branch/worktree deletion; no native driver/VPN qualification",
+    "Selected code only; historical binaries and personal recipes are not copied to the product"
+  ]
+}

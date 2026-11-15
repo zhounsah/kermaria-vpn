@@ -1,0 +1,266 @@
+{
+  "schema": "kermaria-local-proof-index-v1",
+  "codeSourceCommit": "27bb77cbfcd40d3d297c974c3fc89d0c743e9601",
+  "logs": [
+    {
+      "path": "logs/acl-descriptors.txt",
+      "bytes": 80,
+      "sha256": "1742c23f5021d350790cddd948dda85957aaa4d026ea3a2352466178521ddc1c",
+      "rawSha256": "642d3696e720ea0ad38e175e73d9984f5184648b0ef15cea16325dffcce37609",
+      "rawBytes": 81,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/address-regression-green.txt",
+      "bytes": 579,
+      "sha256": "090c8cc1aa405919080d80172b8aaf70cc9cd15ddc075c662754be326ed1b487",
+      "rawSha256": "ac207cac3c494e56e08836836f7caeff035393980bbc379094d6f1a13b76748c",
+      "rawBytes": 589,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/address-regression-red.txt",
+      "bytes": 1162,
+      "sha256": "c2dcff33e20fddb5bd447590e81d9567746d50e571b82316de00121aab36dd7e",
+      "rawSha256": "b98ace2acd117ef3f2d6ed9a25dba5adc15d6653cd2e8fc754fb3a3a96abdafc",
+      "rawBytes": 1184,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/browser.txt",
+      "bytes": 219,
+      "sha256": "dad01183fb129eb5d30327285ad79148fdd6a1b85cd1ad3ff8a2f9d962fadee5",
+      "rawSha256": "10781a386fa113bf0c74961061240e2b588a83f65e332c2b3223db58611c2942",
+      "rawBytes": 228,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/build-environment.txt",
+      "bytes": 152,
+      "sha256": "d113c57b8cae5595cfa82767177fd53cdf9a83c8527da02b7cca1c201172939d",
+      "rawSha256": "f1b7505d122e4bc28be8beb37eb42853e9554c1a439ce8bad065077761be62ef",
+      "rawBytes": 153,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/commercial-http.txt",
+      "bytes": 7251,
+      "sha256": "389101389c02c186b674452ea250b730c0420b935b0d199d25c85a663d630226",
+      "rawSha256": "5088fbd15e365ec3f82fc5d2096107b31968c7caa6b525c68e35b599664e39a8",
+      "rawBytes": 7354,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/configuration.txt",
+      "bytes": 121,
+      "sha256": "78091f14f10a79a8df68f51e82d21f2f5c9928fb23f39f9f74273eb9b3a0a8bf",
+      "rawSha256": "9fdcc7a019b33ae7da0c40f3a2b54bb3f92623926640828a265ea154cc2fae04",
+      "rawBytes": 122,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/data-path-fixtures.txt",
+      "bytes": 935,
+      "sha256": "e99eda0f2dd2b7213b965749b6fc7616ff8c503c1a0d39d2af590435c5f49cc8",
+      "rawSha256": "b2a6a6b939e20ae738effd46e627ab462e3fcb2ee7ae32cba16be3f2673df611",
+      "rawBytes": 944,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/driver-identity-fixtures.txt",
+      "bytes": 195,
+      "sha256": "62845b09fd8edc692081bd1c71f09009ef97934e60d8a2b38c24ad50e5ff09ef",
+      "rawSha256": "d75a9ea8a9c003cb91f1b2be2740894bac108c8cb4db6ec10cf8c5b935eacf07",
+      "rawBytes": 197,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/driver-package-preflight.txt",
+      "bytes": 574554,
+      "sha256": "749e1820394b374534e7e797fbbc7109a75b27f8f7483f6a387d5898fac7c9ac",
+      "rawSha256": "ccdbeb7ff0f27b55886b97fc36fcbea6f4636465609b43c8a654f16973191b0d",
+      "rawBytes": 575078,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/empty-server-contract.txt",
+      "bytes": 115,
+      "sha256": "1b0e1f100b5577f63d6b0303826e1f6f69f92b6136dc1982c705639e77175422",
+      "rawSha256": "59f222ee4e80f33c44efc4e2b08b0887a40cc160184c04773906f950642f3377",
+      "rawBytes": 116,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/listener-regression-green.txt",
+      "bytes": 541,
+      "sha256": "9c3261eccda5e80df7a0eae1406da45edf4eed6cb9576e55880f11f6554205a5",
+      "rawSha256": "f9b4eab7e0774619ed054ddbb04f8035a8c2259dd83c309bec6fbfae546ee833",
+      "rawBytes": 542,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/listener-regression-red.txt",
+      "bytes": 1213,
+      "sha256": "23ff3d96e32407084e4d17f8519ac7c05c7dd0f100e191c111c49ac785f14433",
+      "rawSha256": "23ff3d96e32407084e4d17f8519ac7c05c7dd0f100e191c111c49ac785f14433",
+      "rawBytes": 1213,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/listener-tests.txt",
+      "bytes": 1282,
+      "sha256": "a01f83d5a006917e30dfbcae02f39cc3994c64c55cfdc9d2387d245c30cb2e62",
+      "rawSha256": "3dce6f1ed84378e60770a1fb76c8c5f2dc4341ab9d2463892fd6ea03665724b6",
+      "rawBytes": 1307,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/management-endpoint.txt",
+      "bytes": 77,
+      "sha256": "ad3d78d82b41d72af9e79eeffb3e0d26dfb8c18b1055aba26b2e0dd220e317bb",
+      "rawSha256": "56d73da763762a4c59b3875da6b622e8fdcbec4c28791e01341b91363b0f4565",
+      "rawBytes": 78,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/modules.txt",
+      "bytes": 278,
+      "sha256": "11dabf232279c1f0f3a3107e719d4924f8821a1f0c8bb6d9cce4fedcd24adac1",
+      "rawSha256": "d82dfee9bf23e19d749d9c05628a948358cfcfb3eaf015853b295bbc4abbcf54",
+      "rawBytes": 280,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/msi-authoring.txt",
+      "bytes": 119,
+      "sha256": "e024aaf0f4827afb5db628d304b3d957d12218ca7e56ba4f91aae30a9c39f189",
+      "rawSha256": "30433efa7d3771722a7c6215f2a67711ea090401e37f1b2eb3b9b79d1feef75f",
+      "rawBytes": 124,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/payload-auditor.txt",
+      "bytes": 105,
+      "sha256": "eb8c88bdf6d7bffd457b38469078be30b7e97db745e82c5f24162939bad78be2",
+      "rawSha256": "2debe722d5804e54cfb397d02ed03707f449f8c5096e021cf5a6ee1175c9df7f",
+      "rawBytes": 110,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/pnp-fixtures.txt",
+      "bytes": 184,
+      "sha256": "1b5552b539daf116647b4ed96331c68e42db2ca9b23bec2fb4c986fe800b08d0",
+      "rawSha256": "4b24c11189ef209b19a5c7a5dce06783502ce0147130f84964dbbdb480e796cc",
+      "rawBytes": 186,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/policy-history-fixtures.txt",
+      "bytes": 640,
+      "sha256": "c64fa77fa52e82bdb3ecb30bf553c6fba94ca5d2221fb0623bd0ecaf7f5e2a40",
+      "rawSha256": "602762de39fb7c132f3c356819c15c174ab57d90728af87e688acc3fcfdc23fb",
+      "rawBytes": 651,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/portable-driver-models.txt",
+      "bytes": 420,
+      "sha256": "151ff531df671741923dba0744c0e24c01b3549b684777caa359df82e2953210",
+      "rawSha256": "2f2018b5df82d3009d1083cade72a6a8fe7582a7b809a3279ec8ec4176340637",
+      "rawBytes": 426,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-agent.txt",
+      "bytes": 2798,
+      "sha256": "3117b70d0f7551e1907fbfd948b70bf4a36cac8360e54c73945e690b00752e33",
+      "rawSha256": "cda634318c6d377b1c1c5791e03a37c42cceb7954fc3f2161bb45ade5e8debd2",
+      "rawBytes": 2812,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-api.txt",
+      "bytes": 1092,
+      "sha256": "49644f0393346558a2479f6492fc3b081e5b76fb8c3473afbb4634ab374817ca",
+      "rawSha256": "4efdcd593aef0112c2b9d0c34ec0cca15fc15a56322068053dd7dc2aee57dfd1",
+      "rawBytes": 1098,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-client.txt",
+      "bytes": 1254,
+      "sha256": "d7dd19514026b5b318b48784b5fe3769b5ea60a0b16a07c3f2b26de842c885a7",
+      "rawSha256": "3f44b1ac54346022850539a7aaa332cc85e2f6ad8137f2c03a3dfb73bd9fbf49",
+      "rawBytes": 1261,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-crl.txt",
+      "bytes": 885,
+      "sha256": "b76650c89b6935cd5c6b34864cb3632ed8d304f6eca55fd0ca4e5e3083fafb2d",
+      "rawSha256": "c9ff1750834cadd00edaaa5979c0037abe39f2d6845e48e2c003c5f87dd39104",
+      "rawBytes": 891,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-guard.txt",
+      "bytes": 614,
+      "sha256": "88ae857f17b80db9eee66314564a048ee44b8a67b1c20d1973c93b5c10403595",
+      "rawSha256": "d33642ddf0cd3a70311c857623e131c73e9cd8ac51239e49313f351bd7a91a94",
+      "rawBytes": 618,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-server-host.txt",
+      "bytes": 944,
+      "sha256": "9172343085b2c1b4e912427d4a18e0eaa04e0392cb0738bcbb9abf09df1af84b",
+      "rawSha256": "e6add10cd179ed9a5be13ba3c263df3c3c5ea5447c5335ebf3a5fbefad009d94",
+      "rawBytes": 950,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-service-host.txt",
+      "bytes": 2358,
+      "sha256": "9cc84838916a3cd03c11eeb9ef5af0e30e863a286bdf4ee77e2d14628ed8a2b7",
+      "rawSha256": "5c0084579ac2beb7227f03dd309733d0d94bf40d5ae1d00d864f71d354d4c5c2",
+      "rawBytes": 2370,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/publish-updater.txt",
+      "bytes": 1384,
+      "sha256": "b6767cf3423e746fb0a7b02d00742da4e9317bcdca45a7f90da0f636e204a463",
+      "rawSha256": "1c54f60d080e09867f1b9c96c752859bd24b83ffd778fb316f4a3cef47b58645",
+      "rawBytes": 1392,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/published-static-host.txt",
+      "bytes": 1836,
+      "sha256": "38ccae29cddc0f53b105e8469f96281af1decfed7624d877d8030642ebd9091b",
+      "rawSha256": "5004e7238d0c14c5eefddc8d840690d31d17252db19ca7efd07e68eefb815ca3",
+      "rawBytes": 1862,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/rust-release.txt",
+      "bytes": 3977,
+      "sha256": "207636be2e050fadf310b1cbe06d6989c9b246030d4ab7fe50d0968c330da394",
+      "rawSha256": "46fd37257c2f6ff72397b9b2c6d65150b9474fe507075cc42246488c17ef877e",
+      "rawBytes": 4077,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    },
+    {
+      "path": "logs/web-release.txt",
+      "bytes": 1017,
+      "sha256": "41b3c7ef5734affba283110129cda5ec6f8db2f2cd5cdde128d332a01ca9452a",
+      "rawSha256": "8f14d3e8ce1d7908e7af447feb064d2a57e7f9de9b6dfa4e161645135e66e5c5",
+      "rawBytes": 1034,
+      "normalization": "UTF-8 LF, trailing whitespace/empty EOF lines removed; substantive output unchanged"
+    }
+  ],
+  "fullIgnoredAudit": ".codex/audits/neutralization-20261115",
+  "scope": "Selected local proof texts; none is native driver/VPN or real-policy approval",
+  "rawLogsPreserved": true,
+  "rawLocation": ".codex/audits/neutralization-20261115 and referenced driver fixture audit"
+}
