@@ -1,0 +1,21 @@
+{
+  "schema": "kermaria-typed-production-profile-validation-v1",
+  "scope": "GROUNDED_PUBLIC_PROPOSAL_NOT_POLICY_OR_AUTHORIZATION",
+  "sourceHead": "0a7d5ab5",
+  "sourceFacts": "docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json",
+  "grounded": ["server endpoint192.168.100.225", "explicit TCP9443", "reported server common name only, not a verified SAN", "actual reported server/client DER SHA256", "NoCheck report, not native revocation proof"],
+  "unknownNotDefaulted": ["organization", "hub", "VPN IPs and physical client binding", "MAC/VLAN/port/revision", "routes", "DNS", "ACL", "root CA fingerprint", "verified SAN", "profile identifier", "owner and issuer approval references", "strict runtime trust configuration"],
+  "networkValues": "Typed routes/DNS/ACL proposal and provenance preserved; null is unknown, [] explicitly empty. Nonempty rights cannot be silently dropped into the legacy L3 profile; separate verified runtime network grant required.",
+  "runtimeCompatibilityCorrection": "PRODUCTION is not accepted by CandidateVpnRevocation.Load. Conversion now requires the existing strict PREPRODUCTION_CANDIDATE vocabulary explicitly; it never nulls trust scope to skip revocation. This internal vocabulary does not imply delivery readiness.",
+  "typedHashReview": "Pure public ProductionProfileReview computes the actual runtime serializer hash and endpoints; no store, key, CNG or policy admission lookup. Bootstrap uses it to bind the actual installed profile to owner evidence and private peers.",
+  "assertionsPassed": 32,
+  "command": "dotnet run --project windows/client/ProductionProfile.Tests/ProductionProfile.Tests.csproj -c Release --artifacts-path .codex/first-qualification-profile -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=true -- <worktree> --generate",
+  "initialOwnerCommandFailure": "-warnaserror was forwarded by dotnet run as an app argument; the fixture root was invalid. Corrected to MSBuild TreatWarningsAsErrors, first log retained; not a profile runtime failure.",
+  "sourceTestFixtures": "Complete typed model fixture uses documentation/test addresses and inert reference strings only. It never produces or installs a policy, grant or real authority approval.",
+  "actualDraft": {"profileHash": null, "admission": false, "nativeValidated": false, "isPolicy": false},
+  "sourceAgentSdkNote": "First sidecar run did not explicitly redirect NuGet cache and showed generic SDK development-certificate text. Final owner runs use project caches and disable SDK certificate generation. Read-only check found only the already observed localhost dev cert BCE572580049FECC3F6289A2BF8D33238A019785, NotBefore2026-08-31; no new localhost certificate was observed. Machine ADCS stores/keys were not probed or modified.",
+  "productionMachinesModified": false,
+  "globalSuitesRepeated": false,
+  "cleanup": "Sidecar temporary directory cleanup refused by executor before execution; no retry or outside-project cache cleanup; outputs retained, no space gain claimed",
+  "verdict": "DRAFT_INCOMPLETE_NO_GO"
+}
