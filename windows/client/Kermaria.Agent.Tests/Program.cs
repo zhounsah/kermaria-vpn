@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--managed-shutdown"))
+{
+    await ManagedShutdownTests.Run();
+    return;
+}
 if (args.Contains("--managed-local"))
 {
     ManagedLocalConnectionTests.Run();
@@ -39,6 +44,7 @@ if (args.Contains("--native-grants"))
 if (args.Contains("--protocol-selection"))
 {
     ProtocolSelectionTests.Run();
+    await ActiveTlsSelectionTests.RunAsync();
     return;
 }
 if (args.Contains("--quic-throughput"))

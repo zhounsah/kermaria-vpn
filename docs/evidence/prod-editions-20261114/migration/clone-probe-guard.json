@@ -1,0 +1,6 @@
+{
+  "test": "clone-only TCP443 probe rejects RDC-07 before network/service access",
+  "rejected": true,
+  "outputCreated": false,
+  "productionBindAttempted": false
+}

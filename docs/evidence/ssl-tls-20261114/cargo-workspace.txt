@@ -1,0 +1,567 @@
+   Compiling kvp-ha-lab v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-ha-lab)
+   Compiling kvp-openvpn-readonly v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-openvpn-readonly)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-router)
+   Compiling kvp-lab v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-lab)
+   Compiling rustls v0.23.46
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-policy)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-core)
+   Compiling quinn-proto v0.11.19
+   Compiling tokio-rustls v0.26.6
+   Compiling rustls-cng v0.7.1
+   Compiling quinn v0.11.12
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+   Compiling kvp-tap-linux v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-tap-linux)
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-switch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.36s
+     Running unittests src\lib.rs (target\debug\deps\kvp_core-def26cd94e64ad19.exe)
+
+running 12 tests
+test provider_selection::tests::no_cross_org_or_implicit_fallback ... ok
+test provider_selection::tests::conflicts_between_cross_org_owners_are_rejected_without_requested_resources ... ok
+test provider_selection::tests::only_ready_and_authorized_layer_is_selectable ... ok
+test provider_selection::tests::invalid_or_unbounded_resource_views_fail_closed ... ok
+test provider_selection::tests::only_whole_rfc1918_prefixes_are_accepted ... ok
+test tests::default_policy_denies_every_request ... ok
+test provider_selection::tests::overlapping_routes_and_dns_are_refused_across_all_owners ... ok
+test tests::organization_and_hub_boundaries_are_checked ... ok
+test provider_selection::tests::unavailable_snapshot_and_epoch_changes_fail_closed ... ok
+test provider_selection::tests::exact_selection_returns_only_a_candidate ... ok
+test tests::sstp_wireguard_selection_has_no_fallback_or_ethernet_binding ... ok
+test tests::gateway_contract_rejects_cross_org_l2_ikev2_and_unavailable_gateway ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_ha_lab-468f42c0f0956958.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\ha-lab-worker.rs (target\debug\deps\ha_lab_worker-de4f2fb633dd9f29.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\multiprocess.rs (target\debug\deps\multiprocess-749519c4cb90d60a.exe)
+
+running 13 tests
+test witness_fails_closed_on_missing_or_incomplete_journal ... ok
+test access_rejects_missing_empty_and_invalid_journals ... ok
+test witness_does_not_acknowledge_vote_that_would_overflow_journal ... ok
+test access_rejects_noncanonical_and_oversized_journals_without_rewriting ... ok
+test independent_processes_fence_stale_epoch_after_failure_partition_and_restart ... ok
+test durable_witness_and_external_access_reject_conflicts_after_restart ... ok
+test access_restart_stays_closed_and_rejects_old_epoch_and_unfenced_owner ... ok
+test access_rejects_single_file_snapshot_rollback_and_incomplete_state ... ok
+test witness_exclusive_owner_preserves_votes_through_stop_and_crash ... ok
+test witness_rejects_ambiguous_and_oversized_journals_without_rewriting_them ... ok
+test partition_and_crashes_recover_witness_and_fencing_without_old_owner_access ... ok
+test durable_journals_reject_concurrent_owners_and_release_after_exit ... ok
+test access_does_not_acknowledge_or_partially_append_when_journal_is_full ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests\scenarios.rs (target\debug\deps\scenarios-cf65753d12120c27.exe)
+
+running 7 tests
+test partition_frozen_owner_requires_external_effect ... ok
+test ownership_returns_only_after_new_fence_and_new_election ... ok
+test failure_fence_failover_address_and_old_restart ... ok
+test all_partition_and_fence_combinations_remain_exclusive ... ok
+test quorum_loss_stops_responsive_owner_and_minorities_cannot_acquire ... ok
+test witness_loss_and_total_quorum_loss ... ok
+test same_owner_recovery_requires_verified_fencing_before_rotating_epoch ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\kermaria_lab-e4a0de3363841be6.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_openvpn_readonly-c032c3b35a7be9d6.exe)
+
+running 4 tests
+test tests::records_only_non_authorizing_counters ... ok
+test tests::partial_snapshots_fail_closed ... ok
+test tests::caps_input_and_rejects_invalid_bytes ... ok
+test tests::rejects_malformed_or_duplicate_client_entries ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_policy-ec4e582dfd6e816c.exe)
+
+running 7 tests
+test enrollment_proposal_tests::first_port_proposal_has_explicit_vlan_and_no_acl ... ok
+test enrollment_proposal_tests::proposal_enforces_scope_certificate_acl_vlan_and_time ... ok
+test revision_store_tests::missing_file_is_not_recreated ... ok
+test revision_store_tests::oversized_file_is_rejected_before_replay ... ok
+test revision_store_tests::partial_write_poison_is_terminal_and_partial_record_fails_reopen ... ok
+test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_was_written ... ok
+test enrollment_proposal_tests::client_grants_require_private_canonical_routes_binding_acl_and_permits ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\openvpn_tunnels.rs (target\debug\deps\openvpn_tunnels-3db58ae56b5533c4.exe)
+
+running 3 tests
+test legacy_policy_has_no_tunnel_authority_and_duplicate_fields_are_rejected ... ok
+test exact_identity_expiry_current_journal_and_signed_revocation ... ok
+test invalid_signed_tunnel_documents_do_not_advance_the_journal ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\port_change.rs (target\debug\deps\port_change-821a5aa850922a76.exe)
+
+running 1 test
+test signed_changes_are_scoped_and_revocation_survives_verification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\provider_grants.rs (target\debug\deps\provider_grants-d5cd775d9f50d92c.exe)
+
+running 11 tests
+test provider_json_names_are_exact_and_round_trip ... ok
+test legacy_wireguard_grant_without_key_is_valid_but_denied ... ok
+test signed_duplicate_json_field_is_rejected_before_commit ... ok
+test substituted_wireguard_public_key_breaks_policy_signature ... ok
+test signed_exact_selection_expiry_and_current_revision ... ok
+test signature_legacy_quic_and_replay_equivocation ... ok
+test signed_wireguard_binding_requires_key_current_policy_and_global_authority ... ok
+test signed_keys_reject_null_malformed_duplicate_and_wrong_protocol_before_commit ... ok
+test sstp_signed_l3_only_and_legacy_policy_denies ... ok
+test separate_signed_organizations_need_global_uniqueness_authority ... ok
+test signed_invalid_grants_never_advance_journal ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\windows_revision_adversarial.rs (target\debug\deps\windows_revision_adversarial-cc08a0640e5bb3da.exe)
+
+running 4 tests
+test child_open_rejected ... ok
+test authentic_prefix_rollback_is_not_detectable_by_this_journal ... ok
+test torn_and_modified_journals_fail_closed ... ok
+test process_exclusive_open_and_release ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_protocol-43ac435c65d1df1d.exe)
+
+running 8 tests
+test v2::tests::legacy_v2_sessions_and_protocols_still_decode ... ok
+test v2::tests::v2_roundtrip_and_validate_organization ... ok
+test tests::round_trip_v1_and_reject_future_version ... ok
+test v2::tests::openvpn_tun_has_only_route_binding ... ok
+test v2::tests::access_protocol_is_closed_and_ikev2_requires_route ... ok
+test v2::tests::missing_or_invalid_org_is_rejected ... ok
+test tests::reject_unknown_and_invalid_values ... ok
+test v2::tests::sstp_and_wireguard_are_strict_l3_contracts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_router-d551217727828e38.exe)
+
+running 3 tests
+test neighbors::tests::scope_capacity_expiry_and_clock_fail_closed ... ok
+test tests::checksum_detects_corruption_without_mutating_input ... ok
+test tests::prefixes_are_canonical_and_handle_boundary_lengths ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\routing.rs (target\debug\deps\routing-dff1386fed083afc.exe)
+
+running 7 tests
+test organization_hub_and_missing_route_fail_closed ... ok
+test longest_prefix_and_gateway_are_explicit ... ok
+test return_route_and_reverse_acl_are_required ... ok
+test validates_checksum_ttl_fragments_lengths_and_mtu ... ok
+test configuration_and_event_limits_are_enforced ... ok
+test two_hubs_route_ipv4_only_with_explicit_acl ... ok
+test routed_frame_stays_in_authenticated_organization_fabric ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_server-b4b2f9425b3d7a07.exe)
+
+running 25 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test windows_host_port::tests::encode_and_decode_real_ipv4_and_padding ... ok
+test windows_host_port::tests::rejects_invalid_headers_fragments_macs_lengths_and_checksum ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test windows_host_port::tests::spec_denies_wrong_lab_guid_and_mac ... ok
+test windows_host_port::windows::diagnostic_tests::stderr_is_bounded_and_drained ... ok
+test generation_tests::verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test generation_tests::audit_mode_comes_from_verified_policy_for_all_event_types ... ok
+test policy_authority_lab::tests::client_rejects_replayed_nonce_altered_reply_and_expired_signed_statement ... ok
+test router::tests::signed_policy_controls_routes_acl_and_tenant_before_commit ... ok
+test control::windows_control_tests::port_change_is_durable_scoped_and_idempotent ... ok
+test control::windows_control_tests::crlf_record_cannot_be_silently_normalized ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test policy_authority_lab::tests::invalid_signature_scope_chain_time_and_revocation_are_closed ... ok
+test policy_authority_lab::tests::durable_revision_equivocation_idempotence_and_external_checkpoint ... ok
+test policy_authority_lab::tests::exclusive_store_malformed_missing_and_write_uncertainty ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_matches_guid_stored_as_braced_string ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_error_is_returned_with_bounded_stderr ... ok
+test status::plan_tests::signed_grant_live_session_and_lab_owner_are_required_for_plan ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.00s
+
+     Running unittests src\bin\kvp-crl-host-lab.rs (target\debug\deps\kvp_crl_host_lab-8db0ff7776d1ddf8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-enrollment-approve-lab.rs (target\debug\deps\kvp_enrollment_approve_lab-2386146115cb74aa.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-global-owner-lab.rs (target\debug\deps\kvp_global_owner_lab-2a0bdd3c0a704859.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-machine-owner-lab.rs (target\debug\deps\kvp_machine_owner_lab-68d84b7cc99d129b.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-policy-authority-lab.rs (target\debug\deps\kvp_policy_authority_lab-ef1c738f3e945637.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-port-change-approve-lab.rs (target\debug\deps\kvp_port_change_approve_lab-d836e868a5496352.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-probe-lab.rs (target\debug\deps\kvp_probe_lab-09c34d6bb7b90f78.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-server-active.rs (target\debug\deps\kvp_server_active-28a2c520e9bf5f50.exe)
+
+running 2 tests
+test provision_tests::fixture_positive_and_invalid_signature_or_crl_are_readonly ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test provision_tests::admin_configuration_is_all_or_nothing ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-server-lab.rs (target\debug\deps\kvp_server_lab-da0bc6e77c3c6aa6.exe)
+
+running 3 tests
+test key_input_tests::shutdown_command_is_one_byte_or_eof_and_invalid_data_fails ... ok
+test key_input_tests::shutdown_mode_requires_explicit_lab_flag_and_excludes_key_stdin ... ok
+test key_input_tests::piped_key_is_bounded_and_not_taken_from_a_file ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\dual_endpoint_security.rs (target\debug\deps\dual_endpoint_security-5fe82ff3a8206679.exe)
+
+running 3 tests
+test incomplete_v3_peer_does_not_block_two_signed_clients_on_same_listener ... ok
+test both_listeners_share_acl_claims_and_close_on_shutdown ... ok
+test policy_reload_revokes_and_restarts_both_accept_loops ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+     Running tests\enrollment_approval.rs (target\debug\deps\enrollment_approval-39a8de9a34340a74.exe)
+
+running 2 tests
+test approval_recovers_after_publication_interruption ... ok
+test approval_accepts_pkcs8_v1_and_rejects_wrong_public_key ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests\first_port_promotion.rs (target\debug\deps\first_port_promotion-d641df8332ebad52.exe)
+
+running 1 test
+test first_port_is_signed_loaded_and_restored_without_unsigned_ports ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.18s
+
+     Running tests\policy_authority_process.rs (target\debug\deps\policy_authority_process-421497c3d48ffdbd.exe)
+
+running 4 tests
+test tls_key_cannot_be_reused_as_authority_issuer_and_listener_stays_loopback ... ok
+test malformed_oversized_and_protocol_downgrade_refused_without_poisoning_authority ... ok
+test tls_invalid_identity_unsigned_request_expiration_and_bad_startup ... ok
+test separate_process_mtls_roles_revocation_crash_and_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+
+     Running tests\port_change.rs (target\debug\deps\port_change-97a63c1c5b448526.exe)
+
+running 2 tests
+test proposed_revocation_requires_new_signed_effective_policy ... ok
+test real_http_journal_signer_and_reload_confirm_revocation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+
+     Running tests\service_process.rs (target\debug\deps\service_process-af65934259dee400.exe)
+
+running 16 tests
+test policy_store_rejects_replay_conflicts_corruption_and_cross_organization ... ok
+test journal_authentication_rejects_tampering_wrong_key_and_middle_deletion ... ok
+test signature_is_required_and_invalid_topologies_fail_closed ... ok
+test signer_rotation_preserves_revision_floor_and_revokes_retired_key ... ok
+test stdin_shutdown_refuses_key_stdin_before_loading_files ... ok
+test v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames ... ok
+test routed_two_hubs_solicited_arp_and_ttl_error_in_real_service ... ok
+test disconnect_is_generation_bound_durable_and_closes_real_quic ... ok
+test real_server_status_tracks_real_session_without_cross_organization_access ... ok
+test stdin_shutdown_is_opt_in_and_closes_listener ... ok
+test signed_hub_promotion_preserves_control_journal_on_restart ... ok
+test invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected ... ok
+test live_revocation_and_persistent_rollback_guard ... ok
+test signed_acl_validation_preserves_revision_for_corrected_document ... ok
+test expiration_closes_a_live_session ... ok
+test two_clients_exchange_and_reconnect_with_signed_server_bindings ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.43s
+
+     Running tests\ssl_tls_defaults.rs (target\debug\deps\ssl_tls_defaults-a3453bea2fe00d66.exe)
+
+running 3 tests
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-5b6bdd32ba2efbca.exe)
+
+running 1 test
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_switch-c8a4d87cb0b6825f.exe)
+
+running 11 tests
+test guard_tests::guards_reject_rogue_servers_router_ads_and_fragment_bypasses ... ok
+test tests::forgetting_a_port_preserves_other_entries_ports_and_acl ... ok
+test tests::limits_aging_flap_and_clock ... ok
+test tests::acl_default_deny_learning_and_unicast ... ok
+test tests::arp_icmp_broadcast_multicast_and_isolation ... ok
+test tests::rate_guard_and_source_allowlist ... ok
+test tests::vlan_access_trunk_prevents_tag_injection_and_rewrites ... ok
+test tests::unicast_quota_does_not_bypass_vlan_acl_or_mac_guards ... ok
+test tests::expired_or_disabled_destination_uses_ordinary_quota ... ok
+test tests::signed_quota_buckets_preserve_flood_and_legacy_limits ... ok
+test tests::parser_bounds_tags_and_fuzz_inputs ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\fabric_isolation.rs (target\debug\deps\fabric_isolation-3c7b8129b4755453.exe)
+
+running 3 tests
+test ids_are_bounded_and_registry_has_capacity ... ok
+test remove_empty_hub_checks_organization_and_attached_ports ... ok
+test separate_organizations_can_reuse_names_ports_and_macs_without_leaks ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\hub_integration.rs (target\debug\deps\hub_integration-4b91c24cf0321927.exe)
+
+running 1 test
+test two_independent_hubs_have_separate_learning_and_acl ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\quic_switch.rs (target\debug\deps\quic_switch-aa912ccc248cf510.exe)
+
+running 1 test
+test authenticated_ethernet_reaches_only_authorized_simulated_port ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_tap_linux-aecbdfea756bca74.exe)
+
+running 2 tests
+test tests::noms_reserves_au_laboratoire ... ok
+test tests::trame_arp_completee_sans_changer_son_contenu ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\kvp_tap_linux-863a7dfb712003c7.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-transport-tap-lab.rs (target\debug\deps\kvp_transport_tap_lab-2366f673538998be.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\kvp_transport_quic-7a1d4571f7633646.exe)
+
+running 9 tests
+test active_crl_fixture_signature_and_revocation ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test active_candidate_tests::active_addresses_exclude_benchmark_and_non_unicast ... ok
+test lab_path_mtu_tests::validates_declared_path_and_ipv6_overhead ... ok
+test server_identity::tests::pin_requires_exact_sha256_without_store_or_subject_fallback ... ok
+test datagram::tests::changing_datagram_ceiling_preserves_offsets_and_reassembles ... ok
+test datagram::tests::reversed_duplicate_missing_and_expiry ... ok
+test lab_address_tests::only_explicit_benchmark_network_can_use_isolated_mode ... ok
+test datagram::tests::rejects_quota_collision_and_bad_headers ... ok
+test active_tls_loopback_handshake_uses_exclusive_alpn ... ok
+
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\bin\interop_server.rs (target\debug\deps\interop_server-0aba5fa8a0a5e471.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-quic-lab.rs (target\debug\deps\kvp_quic_lab-16745bd29edce9cd.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\admission_v3.rs (target\debug\deps\admission_v3-c63c44619cd8cccd.exe)
+
+running 2 tests
+test invalid_fields_never_generate_success ... ok
+test response_has_exact_network_order_and_scope ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\datagram_negative.rs (target\debug\deps\datagram_negative-5042e0204731e667.exe)
+
+running 2 tests
+test malformed_offsets_and_inconsistent_sizes_do_not_complete_or_corrupt_a_frame ... ok
+test missing_fragment_expires_independently_and_frees_saturated_slots ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\loopback.rs (target\debug\deps\loopback-524718d08abc63f7.exe)
+
+running 13 tests
+test benchmark_loopback_stop_and_wait ... ignored
+test non_loopback_is_rejected_before_binding ... ok
+test v3_only_client_never_falls_back_to_v2_endpoint ... ok
+test wrong_server_ca_is_rejected ... ok
+test wrong_server_name_is_rejected ... ok
+test unknown_client_ca_is_rejected ... ok
+test incompatible_version_is_rejected ... ok
+test hub_must_be_authorized_by_server ... ok
+test same_certificate_and_hub_do_not_authorize_another_organization ... ok
+échange LAB_ONLY réussi
+test authenticated_bidirectional_frames ... ok
+test datagram_mode_rejects_stream_peer_without_fallback ... ok
+test experimental_datagram_bidirectional_fragmented ... ok
+test separate_processes_exchange_frames_on_loopback ... ok
+
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests\saturation.rs (target\debug\deps\saturation-c69bc81f45be0831.exe)
+
+running 2 tests
+test benchmark_burst ... ignored
+test explicit_reconnection_after_forced_close ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\tls_tcp.rs (target\debug\deps\tls_tcp-e6c48753508dd7fd.exe)
+
+running 13 tests
+test windows_lab_mode_does_not_authorize_active_candidate_addresses ... ok
+test tls12_is_rejected ... ok
+test expired_client_is_rejected ... ok
+test expired_crl_fails_closed ... ok
+test zero_admission_nonce_is_rejected ... ok
+test missing_client_certificate_is_rejected ... ok
+test wrong_server_name_is_rejected ... ok
+test revoked_client_is_rejected ... ok
+test untrusted_chain_is_rejected ... ok
+test unauthorized_hub_is_rejected ... ok
+test wrong_client_eku_is_rejected ... ok
+test legacy_alpn_is_rejected_by_windows_listener ... ok
+test windows_alpn_tls13_bidirectional_frames_metrics_and_full_reauthentication ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+   Doc-tests kvp_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_ha_lab
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_openvpn_readonly
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_policy
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_protocol
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_router
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_switch
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_tap_linux
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_transport_quic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

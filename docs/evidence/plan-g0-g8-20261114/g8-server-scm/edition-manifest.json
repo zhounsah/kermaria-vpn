@@ -1,0 +1,31 @@
+{
+  "schema": "kermaria-lab-edition-v1",
+  "scope": "LAB_ONLY_NOT_PUBLISHED",
+  "edition": "server",
+  "version": "0.9.1",
+  "targetOS": "windows-server-2025-x64",
+  "sourceCommit": "eb5f5033dc18fb242f620cb5050fd1cc3e4344bf",
+  "sourceDirty": true,
+  "transportPrimary": "tls_tcp",
+  "tlsMinimum": "1.3",
+  "protocolAdmission": "KVP3",
+  "package": "Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+  "packageSha256": "73BCFC2333965A38B29A68175A3AB9897D55293E33545BA99F2ECE0C745A4095",
+  "buildManifest": "build-manifest.json",
+  "buildManifestSha256": "6C441C966B1B1821F85DB69437349368FC01C48EB89BA471581616D83E1117D2",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "archiveAuthenticode": false,
+  "scmHostIncluded": true,
+  "scmRegistrationQualified": false,
+  "nativeVpnQualified": false,
+  "nativeServerLifecycleQualified": false,
+  "customNdisDriverIncluded": false,
+  "profile": "NotDistributed",
+  "publicationPerformed": false,
+  "dataRootPreservedByDefault": true,
+  "prerequisites": [
+    "Windows Server 2025 x64",
+    ".NET10 and ASP.NET Core10 x64",
+    "External protected config, approved policy/journals and CNG identity"
+  ]
+}

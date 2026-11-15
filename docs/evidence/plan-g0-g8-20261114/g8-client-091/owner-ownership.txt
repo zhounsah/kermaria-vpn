@@ -1,0 +1,1 @@
+PASS MSI ownership: installation/menu only, exact registry/remove/custom actions; no native execution

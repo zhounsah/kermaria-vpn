@@ -1,0 +1,14 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.57s
+     Running unittests src\bin\kvp-server-tls-windows.rs (C:/Users/zhounsah/Documents/Dev/Kermaria VPN/.codex/g8-server-cng-091-scm-20261114/cargo\debug\deps\kvp_server_tls_windows-330c37f44e0a0a80.exe)
+
+running 6 tests
+test windows::tests::scm_shutdown_requires_explicit_byte_and_eof_fails_closed ... ok
+test windows::tests::absent_policy_is_rejected_without_store_or_network ... ok
+test windows::tests::readiness_follows_first_poll_and_rejects_initial_exit ... ok
+test windows::tests::default_tls_port_and_store_pin_validation ... ok
+test windows::tests::denies_fallback_and_invalid_inputs ... ok
+test windows::tests::listeners_restart_and_reject_other_transports_and_addresses ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

@@ -1,0 +1,7 @@
+{
+  "commit": "67d7595e",
+  "reviewScope": "read-only worker ownership, cancellation, bounded capacity and L3 dispatch",
+  "concreteDefectsIdentified": 0,
+  "dynamicTestsByReviewer": false,
+  "limit": "TCP flow double is not a native admitted VPN"
+}

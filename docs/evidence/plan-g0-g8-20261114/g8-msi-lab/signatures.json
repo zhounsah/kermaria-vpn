@@ -1,0 +1,194 @@
+{
+  "candidateMsi": "Kermaria-VPN-0.9.0-LAB_ONLY.msi",
+  "msiSha256": "5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "signatureValid": true,
+  "ownedSignedFileCount": 29,
+  "owned": [
+    {
+      "path": "Kermaria.L3Active.Client.dll",
+      "sha256": "9FAFC2667B8C9BCB35E43DE28081724B2C017AF7F0CEB34F30C871FCB520F2B6",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "Kermaria.L3Active.Client.exe",
+      "sha256": "7A2CBE619DEABF73677166354D631DE0D89E546D2A272C8C7A6F5089147885C0",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "Kermaria.ManagedAdapters.dll",
+      "sha256": "2AC31C6D37009FF24BF47519588CC5CA9725822CC0CCD3F00D31CE19D9498669",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "Kermaria.ServiceProtocol.dll",
+      "sha256": "CE00C0CBE3A2EC6BE96ED1A5879B1F0D5565B42DAEBF7E390F917C3B223CC99D",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.Agent.dll",
+      "sha256": "05AF284BD4E1F2C9F0AD3FF3101A5D99B01412ED063BA31268F6C8F1F53660E8",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.Agent.exe",
+      "sha256": "2BC8DE38B4EE7469848D1E8DF8C73CE595E26BA18F41AD5349E2164B4A82B935",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.Crl.dll",
+      "sha256": "04CB0DECF7D66556DA265A5ED8270693C48044D4D1E3A6E1B936132AE8B0CA92",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.ManagedAdapters.dll",
+      "sha256": "2AC31C6D37009FF24BF47519588CC5CA9725822CC0CCD3F00D31CE19D9498669",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.NativeVpn.dll",
+      "sha256": "4A263D4719DAC473B1AD104C93BD94FFE6232A7180BAA18956406D01F57D16C5",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.NetworkAccess.dll",
+      "sha256": "CF2DE3625752CBEEB996FAF0D0E14349BDD5ECB84FF2851EE6AC3B19706F9BC8",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.ServiceHost.dll",
+      "sha256": "4DB99F5540CC143B499058F848B7D10055497A5C84FF9640B71E4E5D66606CCF",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.ServiceHost.exe",
+      "sha256": "10CF632BD8735B7755709B961C75ECD62C49057FC65F5C0E647D10A7BC72FB8A",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "host\\Kermaria.ServiceProtocol.dll",
+      "sha256": "CE00C0CBE3A2EC6BE96ED1A5879B1F0D5565B42DAEBF7E390F917C3B223CC99D",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.Agent.dll",
+      "sha256": "05AF284BD4E1F2C9F0AD3FF3101A5D99B01412ED063BA31268F6C8F1F53660E8",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.Agent.exe",
+      "sha256": "2BC8DE38B4EE7469848D1E8DF8C73CE595E26BA18F41AD5349E2164B4A82B935",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.Crl.dll",
+      "sha256": "04CB0DECF7D66556DA265A5ED8270693C48044D4D1E3A6E1B936132AE8B0CA92",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.ManagedAdapters.dll",
+      "sha256": "2AC31C6D37009FF24BF47519588CC5CA9725822CC0CCD3F00D31CE19D9498669",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.NativeVpn.dll",
+      "sha256": "4A263D4719DAC473B1AD104C93BD94FFE6232A7180BAA18956406D01F57D16C5",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.NetworkAccess.dll",
+      "sha256": "CF2DE3625752CBEEB996FAF0D0E14349BDD5ECB84FF2851EE6AC3B19706F9BC8",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Kermaria.ServiceProtocol.dll",
+      "sha256": "CE00C0CBE3A2EC6BE96ED1A5879B1F0D5565B42DAEBF7E390F917C3B223CC99D",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "service\\Provisionner-Pbk-Managed.ps1",
+      "sha256": "DA222418054E3810C475B965437814C5E84795B7D76A394D84DB10E6A41A8B26",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\Kermaria.Crl.dll",
+      "sha256": "04CB0DECF7D66556DA265A5ED8270693C48044D4D1E3A6E1B936132AE8B0CA92",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\Kermaria.Update.dll",
+      "sha256": "5CFDCF646015668B2C7B8E7809997E666E2C2D2752961A82DE7CA61EA64B2477",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\Kermaria.Update.Service.dll",
+      "sha256": "D53DF95078199C6AD47E9B3AC1731D14DC92AB23F334CFCCB039DEB7EAF72E81",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\Kermaria.Update.Service.exe",
+      "sha256": "AED3F0387C7C0043D0445F1885AB5F6B62C870E35E9A6E64A6E426FD7A594971",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\ApplyLabHelper\\Kermaria.Crl.dll",
+      "sha256": "04CB0DECF7D66556DA265A5ED8270693C48044D4D1E3A6E1B936132AE8B0CA92",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\ApplyLabHelper\\Kermaria.Update.ApplyLab.dll",
+      "sha256": "F4E5BD09663FB07FCF5183993983DF46C67E055EB1EC5B7167C0476FA25351EA",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\ApplyLabHelper\\Kermaria.Update.ApplyLab.exe",
+      "sha256": "7331648F96F199FBEEB2F53EB1970A65FEE5DBC88490291D32526F11CA58EA6C",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "updater\\ApplyLabHelper\\Kermaria.Update.dll",
+      "sha256": "5CFDCF646015668B2C7B8E7809997E666E2C2D2752961A82DE7CA61EA64B2477",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    }
+  ],
+  "tamperedFileSignature": "HashMismatch",
+  "tamperedFileRejected": true,
+  "aclPrincipals": [
+    "S-1-5-18",
+    "S-1-5-32-544",
+    "S-1-5-21-1222060433-3777737910-2902868549-1119"
+  ],
+  "sourceCommit": "cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd",
+  "sourceDirty": true,
+  "nativeInstallExecuted": false,
+  "ndisInstalled": false
+}

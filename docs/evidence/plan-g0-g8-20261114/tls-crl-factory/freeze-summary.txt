@@ -1,0 +1,5 @@
+Gardes freeze - 2026-11-14
+Delta explicite et listener QUIC active sont refuses au chargement et avant apply. Le test verifie refus, revision et fichier inchanges. Avec delta None, factory mixte TLS/QUIC historique demarre. Aucune delta n'est fournie a QUIC.
+Le constructeur TLS refuse deja une delta hors Windows via cfg(not(windows)); test specifique ajoute, non execute sur ce poste Windows.
+Chargement delta: dernier composant controle par symlink_metadata, ouverture Windows FILE_FLAG_OPEN_REPARSE_POINT, controle FILE_ATTRIBUTE_REPARSE_POINT sur le handle; taille bornee, fichier regulier et base requis. Ceci ne garantit pas une protection complete contre les changements concurrents ou reparse dans les composants parents. Test de creation symlink refuse par Windows erreur 1314 (privilege non disponible); pas de resultat positif revendique pour ce cas.
+Tests: freeze-guards.txt: 2 passes, incluant mixte et TLS/CAPI natif sur fixtures; freeze-legacy-tls.txt: 2 passes; freeze-transport.txt: 13 + 1 passes. Aucun VPN ni PKI AD CS reelle teste. Changements non commites.

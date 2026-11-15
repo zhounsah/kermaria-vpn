@@ -1,0 +1,82 @@
+{
+  "schema": "kermaria-migration-inventory-v1",
+  "target": "RDC-07",
+  "edition": "client",
+  "capturedAtUtc": "2026-11-15T02:24:33.9410515Z",
+  "os": "Microsoft Windows 11 Entreprise",
+  "build": "26300",
+  "readOnly": true,
+  "services": [
+    {
+      "name": "KermariaVpnService",
+      "state": "Stopped",
+      "startMode": "Auto",
+      "account": "LocalSystem",
+      "executable": "C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe",
+      "commandLineSha256": "0BDC6E4F48C57121663F433766DE08A048CAD5F9881CF0F03E93730878C394EB",
+      "rawCommandLineExported": false,
+      "binaryExists": true
+    },
+    {
+      "name": "KermariaVpnPolicy",
+      "state": "Running",
+      "startMode": "Auto",
+      "account": "LocalSystem",
+      "executable": "C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe",
+      "commandLineSha256": "5EDDBF0FF6FA1419DD5EC9D4870F1684E53C7B60093DDBA779117C4E28D8CB30",
+      "rawCommandLineExported": false,
+      "binaryExists": true
+    },
+    {
+      "name": "KermariaVpnTrayManager",
+      "state": "Stopped",
+      "startMode": "Auto",
+      "account": "LocalSystem",
+      "executable": "C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe",
+      "commandLineSha256": "1A84AB4E7AF9A96DE6B0185FC6763D6B7F36BDA18B57D6F83983C5FCB43337FA",
+      "rawCommandLineExported": false,
+      "binaryExists": true
+    },
+    {
+      "name": "KermariaVpnTunnel",
+      "state": "Running",
+      "startMode": "Auto",
+      "account": "LocalSystem",
+      "executable": "C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe",
+      "commandLineSha256": "5BC46B14C27D9373FCF055A1FB1B5F8578A0ED7D525089E4256243A8B53A82E1",
+      "rawCommandLineExported": false,
+      "binaryExists": true
+    },
+    {
+      "name": "KermariaVpnUpdater",
+      "state": "Stopped",
+      "startMode": "Manual",
+      "account": "LocalSystem",
+      "executable": "C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe",
+      "commandLineSha256": "D6C6B3E3E849BBDDA9B131183BB5602647CC47D1057333570F7176B1894381F3",
+      "rawCommandLineExported": false,
+      "binaryExists": true
+    }
+  ],
+  "protectedServices": [
+    {
+      "name": "RemoteAccess",
+      "state": "Stopped",
+      "mayMutate": false
+    },
+    {
+      "name": "SEVPNCLIENT",
+      "state": "Running",
+      "mayMutate": false
+    },
+    {
+      "name": "SstpSvc",
+      "state": "Running",
+      "mayMutate": false
+    }
+  ],
+  "listeners": [],
+  "restoreBackupVerified": false,
+  "privateKeysExported": false,
+  "productionGo": false
+}

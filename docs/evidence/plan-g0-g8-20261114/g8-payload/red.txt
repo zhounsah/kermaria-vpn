@@ -1,0 +1,102 @@
+test_case_collision_including_excluded_service_exe (__main__.PayloadPreflightTests.test_case_collision_including_excluded_service_exe) ... skipped 'filesystem does not support case-distinct entries'
+test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) ... 
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='client.pfx') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='client.P12') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='private.key') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='private.pem') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='credentials.json') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='.env') ... FAIL
+  test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='id_rsa') ... FAIL
+test_standard_payload_and_determinism (__main__.PayloadPreflightTests.test_standard_payload_and_determinism) ... ok
+test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) ... 
+  test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) (directory=False) ... skipped "symlink creation unavailable: [WinError 1314] Le client ne dispose pas d�un privil�ge n�cessaire: 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-ep0ykxxk\\\\target_file' -> 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-ep0ykxxk\\\\publish\\\\linked'"
+  test_symlinks_file_and_directory (__main__.PayloadPreflightTests.test_symlinks_file_and_directory) (directory=True) ... skipped "symlink creation unavailable: [WinError 1314] Le client ne dispose pas d�un privil�ge n�cessaire: 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-ep0ykxxk\\\\target_dir' -> 'C:\\\\Users\\\\zhounsah\\\\Documents\\\\Dev\\\\Kermaria VPN\\\\.codex\\\\worktrees\\\\ssl-tls-primary-20261114\\\\.codex\\\\packaging-tests\\\\g8-ep0ykxxk\\\\publish\\\\linked'"
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='client.pfx')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='client.P12')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='private.key')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='private.pem')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='credentials.json')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='.env')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+======================================================================
+FAIL: test_known_sensitive_files (__main__.PayloadPreflightTests.test_known_sensitive_files) (name='id_rsa')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 45, in test_known_sensitive_files
+    self.assert_refused()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\msi\active-l3\test_payload.py", line 37, in assert_refused
+    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : 
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.710s
+
+FAILED (failures=7, skipped=3)

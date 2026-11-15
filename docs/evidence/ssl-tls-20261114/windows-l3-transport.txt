@@ -1,0 +1,3 @@
+PASS : plage benchmark TLS limitée à une autorisation LAB valide, autres restrictions conservées (validation locale)
+PASS : validation des adresses, port et nom serveur
+PASS : identité d'interface stable et bornée au profil sur doubles

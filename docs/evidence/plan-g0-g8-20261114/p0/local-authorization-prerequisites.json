@@ -1,0 +1,17 @@
+{
+  "collectedAtUtc": "2026-11-14T10:22:23.2223908+00:00",
+  "currentControllerPublicLeafTrusted": false,
+  "localAuthorizationClaims": {
+    "Mode": "LAB_ONLY",
+    "ProfileHash": "E568D132C5B1F538AB215FF3814325148AC6A02BC98AD0EFD346730FCD00CEDC",
+    "Organization": "org-lab",
+    "Hub": "speed8-l3",
+    "GuestSmbiosUuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+    "NotBefore": "2026-11-13T05:49:58.1412407+00:00",
+    "ExpiresAt": "2026-11-13T06:49:58.1412407+00:00",
+    "ControllerSha256": "0C8BACC480A5A45C9DBCF52F6335456BEB4947038C45BA7EC9900BCEDA99D37B"
+  },
+  "authorizationFileSha256": "C0F0F3BF5D9F350E7FA5D4E4922FE135C073609DC298C2A79A08C22C0361D3A9",
+  "trustStoreChanged": false,
+  "authorizationChanged": false
+}

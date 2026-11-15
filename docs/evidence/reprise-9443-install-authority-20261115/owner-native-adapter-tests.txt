@@ -1,0 +1,2 @@
+PASS: 5 resume assertions in separate process; injected SCM only.
+PASS: 176 assertions; injected SCM only; native adapter compiled; zero native SCM calls.

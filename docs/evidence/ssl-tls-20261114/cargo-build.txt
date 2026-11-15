@@ -1,0 +1,4 @@
+   Compiling kvp-lab v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-lab)
+   Compiling kvp-tap-linux v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-tap-linux)
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.86s

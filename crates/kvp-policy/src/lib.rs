@@ -19,6 +19,7 @@ use std::{
 use thiserror::Error;
 
 pub mod openvpn;
+pub mod production;
 use openvpn::OpenVpnTunnelGrant;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1367,6 +1368,128 @@ impl RevisionStore {
     }
 }
 
+// Shared structural/time validator. Production authority validates proposals before
+// opening custody; existing LAB/active verification semantics remain unchanged.
+fn validate_document(
+    document: &[u8],
+    expected_org: &str,
+    now: u64,
+    expected_lab: bool,
+) -> Result<(Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>), Error> {
+    if document.len() > 1_048_576 {
+        return Err(Error::Invalid);
+    }
+    let signed: SignedPolicyDocument =
+        serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+    let (p, provider_grants, openvpn_tunnels) = signed.split();
+    if p.version != 2
+        || p.lab_only != expected_lab
+        || !valid_id(&p.organization_id)
+        || p.organization_id != expected_org
+        || p.revision == 0
+        || p.issued_at >= p.expires_at
+        || p.max_sessions == 0
+        || p.max_sessions > 256
+        || p.queue_capacity == 0
+        || p.queue_capacity > 128
+        || p.bindings.is_empty()
+        || p.bindings.len() > 256
+        || p.rules.len() > 4096
+        || p.revoked_subjects.len() > 256
+    {
+        return Err(Error::Invalid);
+    }
+    if now < p.issued_at || now >= p.expires_at {
+        return Err(Error::Time);
+    }
+    let (mut identities, mut ports, mut macs) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let mut port_vlans = BTreeMap::new();
+    for b in &p.bindings {
+        if b.certificate_der.is_empty()
+            || b.certificate_der.len() > 8192
+            || b.organization_id != p.organization_id
+            || !valid_id(&b.hub_id)
+            || b.port_id == 0
+            || !(1..=4094).contains(&b.vlan_id)
+            || b.source_mac == [0; 6]
+            || b.source_mac[0] & 1 != 0
+            || b.max_unicast_frames_per_second
+                .is_some_and(|n| !(1..=65536).contains(&n))
+            || !identities.insert((&b.certificate_der, &b.hub_id))
+            || !ports.insert((&b.hub_id, b.port_id))
+            || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))
+        {
+            return Err(Error::Invalid);
+        }
+        port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
+    }
+    if let Some(router) = &p.router {
+        if router.interfaces.is_empty()
+            || router.interfaces.len() > 32
+            || router.permits.len() > 256
+        {
+            return Err(Error::Invalid);
+        }
+        let mut ids = BTreeSet::new();
+        for i in &router.interfaces {
+            if !valid_id(&i.id)
+                || !valid_id(&i.hub_id)
+                || i.port_id == 0
+                || !(1..=4094).contains(&i.vlan_id)
+                || i.mac == [0; 6]
+                || i.mac[0] & 1 != 0
+                || i.neighbors.len() > 128
+                || !ids.insert(&i.id)
+                || !ports.insert((&i.hub_id, i.port_id))
+                || !macs.insert((&i.hub_id, i.vlan_id, i.mac))
+                || !p
+                    .bindings
+                    .iter()
+                    .any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id)
+            {
+                return Err(Error::Invalid);
+            }
+            port_vlans.insert((&i.hub_id, i.port_id), i.vlan_id);
+        }
+        if router
+            .permits
+            .iter()
+            .any(|r| r.from == r.to || !ids.contains(&r.from) || !ids.contains(&r.to))
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    let mut rules = BTreeSet::new();
+    for r in &p.rules {
+        if r.organization_id != p.organization_id
+            || r.from_port == r.to_port
+            || !ports.contains(&(&r.hub_id, r.from_port))
+            || !ports.contains(&(&r.hub_id, r.to_port))
+            || port_vlans.get(&(&r.hub_id, r.from_port)) != port_vlans.get(&(&r.hub_id, r.to_port))
+            || !rules.insert((&r.hub_id, r.from_port, r.to_port))
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    let mut revoked = BTreeSet::new();
+    for s in &p.revoked_subjects {
+        if s.len() != 64
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || !revoked.insert(s)
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    if let Some(router) = &p.router {
+        validate_client_networks(&p, router)?;
+    }
+    validate_provider_grants(&p, &provider_grants)?;
+    openvpn::validate(&p, &openvpn_tunnels)?;
+    Ok((p, provider_grants, openvpn_tunnels))
+}
+
 #[derive(Clone)]
 pub struct VerifiedPolicy(
     Policy,
@@ -1485,117 +1608,11 @@ impl VerifiedPolicy {
                     .is_ok()
             })
             .ok_or(Error::Signature)?;
-        let signed: SignedPolicyDocument =
-            serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
-        let (p, provider_grants, openvpn_tunnels) = signed.split();
-        if p.version != 2
-            || p.lab_only != expected_lab
-            || !valid_id(&p.organization_id)
-            || p.organization_id != expected_org
-            || store.as_ref().is_some_and(|s| s.scope != p.organization_id)
-            || p.revision == 0
-            || p.issued_at >= p.expires_at
-            || p.max_sessions == 0
-            || p.max_sessions > 256
-            || p.queue_capacity == 0
-            || p.queue_capacity > 128
-            || p.bindings.is_empty()
-            || p.bindings.len() > 256
-            || p.rules.len() > 4096
-            || p.revoked_subjects.len() > 256
-        {
+        let (p, provider_grants, openvpn_tunnels) =
+            validate_document(document, expected_org, now, expected_lab)?;
+        if store.as_ref().is_some_and(|s| s.scope != p.organization_id) {
             return Err(Error::Invalid);
         }
-        if now < p.issued_at || now >= p.expires_at {
-            return Err(Error::Time);
-        }
-        let (mut identities, mut ports, mut macs) =
-            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        let mut port_vlans = BTreeMap::new();
-        for b in &p.bindings {
-            if b.certificate_der.is_empty()
-                || b.certificate_der.len() > 8192
-                || b.organization_id != p.organization_id
-                || !valid_id(&b.hub_id)
-                || b.port_id == 0
-                || !(1..=4094).contains(&b.vlan_id)
-                || b.source_mac == [0; 6]
-                || b.source_mac[0] & 1 != 0
-                || b.max_unicast_frames_per_second
-                    .is_some_and(|n| !(1..=65536).contains(&n))
-                || !identities.insert((&b.certificate_der, &b.hub_id))
-                || !ports.insert((&b.hub_id, b.port_id))
-                || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))
-            {
-                return Err(Error::Invalid);
-            }
-            port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
-        }
-        if let Some(router) = &p.router {
-            if router.interfaces.is_empty()
-                || router.interfaces.len() > 32
-                || router.permits.len() > 256
-            {
-                return Err(Error::Invalid);
-            }
-            let mut ids = BTreeSet::new();
-            for i in &router.interfaces {
-                if !valid_id(&i.id)
-                    || !valid_id(&i.hub_id)
-                    || i.port_id == 0
-                    || !(1..=4094).contains(&i.vlan_id)
-                    || i.mac == [0; 6]
-                    || i.mac[0] & 1 != 0
-                    || i.neighbors.len() > 128
-                    || !ids.insert(&i.id)
-                    || !ports.insert((&i.hub_id, i.port_id))
-                    || !macs.insert((&i.hub_id, i.vlan_id, i.mac))
-                    || !p
-                        .bindings
-                        .iter()
-                        .any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id)
-                {
-                    return Err(Error::Invalid);
-                }
-                port_vlans.insert((&i.hub_id, i.port_id), i.vlan_id);
-            }
-            if router
-                .permits
-                .iter()
-                .any(|r| r.from == r.to || !ids.contains(&r.from) || !ids.contains(&r.to))
-            {
-                return Err(Error::Invalid);
-            }
-        }
-        let mut rules = BTreeSet::new();
-        for r in &p.rules {
-            if r.organization_id != p.organization_id
-                || r.from_port == r.to_port
-                || !ports.contains(&(&r.hub_id, r.from_port))
-                || !ports.contains(&(&r.hub_id, r.to_port))
-                || port_vlans.get(&(&r.hub_id, r.from_port))
-                    != port_vlans.get(&(&r.hub_id, r.to_port))
-                || !rules.insert((&r.hub_id, r.from_port, r.to_port))
-            {
-                return Err(Error::Invalid);
-            }
-        }
-        let mut revoked = BTreeSet::new();
-        for s in &p.revoked_subjects {
-            if s.len() != 64
-                || !s
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-                || !revoked.insert(s)
-            {
-                return Err(Error::Invalid);
-            }
-        }
-        if let Some(router) = &p.router {
-            validate_client_networks(&p, router)?;
-        }
-        validate_provider_grants(&p, &provider_grants)?;
-        openvpn::validate(&p, &openvpn_tunnels)?;
         prepare(&p)?;
         if let Some(store) = store {
             store.commit(p.revision, document, signer)?;

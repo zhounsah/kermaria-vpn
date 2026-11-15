@@ -194,6 +194,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => return Err("LAB_ONLY : mode CRL client incomplet ou invalide".into()),
     };
+    let delta_path = optional_env("KVPN_LAB_CLIENT_DELTA_CRL")?;
+    let client_delta_crl = kvp_server::listeners::load_delta_crl(
+        delta_path.as_deref().map(std::path::Path::new),
+        client_crl.is_some(),
+    )?;
+    if client_delta_crl.is_some() && optional_env("KVPN_LAB_LISTENERS_FILE")?.is_none() {
+        return Err("delta CRL requires TLS listener configuration".into());
+    }
     let organization = std::env::var("KVPN_LAB_POLICY_ORGANIZATION")?;
     let state_path = std::env::var("KVPN_LAB_POLICY_STATE")?;
     let journal_key = std::fs::read(std::env::var("KVPN_LAB_POLICY_JOURNAL_KEY")?)?;
@@ -283,6 +291,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 certificate,
                 ca,
                 crl: client_crl.clone(),
+                delta_crl: client_delta_crl.clone(),
                 active: false,
                 lab_active_alpn: match optional_env("KVPN_LAB_WINDOWS_ALPN")? {
                     None => false,

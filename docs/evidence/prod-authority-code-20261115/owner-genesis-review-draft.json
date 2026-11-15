@@ -1,0 +1,51 @@
+{
+  "schema": "kermaria-owner-new-production-authority-review-draft-v1",
+  "status": "DRAFT_NOT_APPROVED",
+  "isAuthorization": false,
+  "isTrustAnchor": false,
+  "isPolicy": false,
+  "mode": "PRODUCTION_NEW_INSTALLATION",
+  "historicalContinuity": "BLOCKED_UNSUPPORTED",
+  "requestedOperations": [
+    "CREATE_ISSUER",
+    "GENESIS"
+  ],
+  "owner": null,
+  "custodianWindowsSid": null,
+  "custodianMachine": null,
+  "authorityId": null,
+  "organizationId": null,
+  "approvedProfileSha256": null,
+  "exactPolicySha256": null,
+  "newIssuerPublicKeySha256": null,
+  "approvalRecordSha256": null,
+  "approvedAtUnix": null,
+  "expiresAtUnix": null,
+  "independentCheckpointCustodian": null,
+  "independentCheckpointDelivery": null,
+  "revocationReviewSha256": null,
+  "revocationReviewComplete": null,
+  "minimumKnownRevokedSubjects": [
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  ],
+  "profileDraft": "docs/evidence/sprint-first-qualification-20261115/profile/production-profile-draft-public.json",
+  "publicMachineFactsReference": "docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json",
+  "tcpDataPort": 9443,
+  "serverPublicCertificateSha256": "CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113",
+  "clientPublicCertificateSha256": "B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C",
+  "certificateDerBytesVerified": false,
+  "exactCertificateExpiryUtcVerified": false,
+  "productionOperationAuthorized": false,
+  "benchExecutionAuthorized": false,
+  "missingProfileValues": [
+    "organization",
+    "hub",
+    "binding port/VLAN/MAC",
+    "VPN IP pair",
+    "transport local IP and actual listener address",
+    "confirmed SAN DNS and CA hash",
+    "explicit routes/DNS/ACL or approved empty sets",
+    "signed runtime network grant for nonempty network rights"
+  ],
+  "nextOwnerDecision": "Approve a NEW installation authority scope and identify custodian/checkpoint channel after completing the exact profile, public DER verification, revocation review and bounded policy. Then separately pin CREATE_ISSUER approval; review the resulting public key before a separate GENESIS approval. This draft is not accepted as OwnerApproval."
+}

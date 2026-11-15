@@ -1,0 +1,8 @@
+DIAG [HTTP/1.1 200 Connection Established]
+DIAG [HTTP/1.1 407 Proxy Authentication Required]/[Proxy-Authenticate: Basic realm="lab"]
+DIAG [HTTP/1.1 403 Forbidden]
+DIAG [HTTP/1.1 200 OK]/[folded: x]
+Unhandled exception. System.Exception: folded accepté
+   at Program.Reject(String reply, Type expected, String label) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\HttpConnect.Tests\Program.cs:line 74
+   at Program.Main() in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\HttpConnect.Tests\Program.cs:line 19
+   at Program.<Main>()

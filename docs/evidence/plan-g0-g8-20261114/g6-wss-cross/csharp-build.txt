@@ -1,0 +1,15 @@
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\Kermaria.Agent.dll
+  WssData.Interop.Tests -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Interop.Tests\bin\Release\net10.0-windows\Kermaria.Agent.Tests.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.28

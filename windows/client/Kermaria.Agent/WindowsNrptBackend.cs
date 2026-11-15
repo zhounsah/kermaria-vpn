@@ -61,6 +61,10 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
     }
     private static bool Same(NrptRule a, NrptRule b) => a.Id == b.Id && a.Marker == b.Marker && a.Snapshot == b.Snapshot && a.Policy == b.Policy &&
         a.Namespaces.SequenceEqual(b.Namespaces) && a.Servers.SequenceEqual(b.Servers);
+    private static NrptRule Copy(NrptRule rule) => rule with
+    {
+        Namespaces = rule.Namespaces.ToArray(), Servers = rule.Servers.ToArray()
+    };
     public NetworkObjectState Inspect(NetworkChangeSet set, NetworkOperation op)
     {
         Check(op);
@@ -86,14 +90,14 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
         if (string.IsNullOrWhiteSpace(rule.Id) || string.IsNullOrWhiteSpace(rule.Snapshot) || rule.Marker != marker ||
             !rule.Namespaces.SequenceEqual(new[] { "." + op.Key }) || !rule.Servers.SequenceEqual(op.Value.Split(',')))
             throw new InvalidOperationException("Règle NRPT créée non identifiable");
-        claims.Add(op.Id, new(set.ProfileId, set.SessionGeneration, set.AdapterIdentity, rule));
+        claims.Add(op.Id, new(set.ProfileId, set.SessionGeneration, set.AdapterIdentity, Copy(rule)));
         if (Inspect(set, op) != NetworkObjectState.Owned) throw new InvalidOperationException("Propriété NRPT non confirmée");
     }
     public void DeleteOwned(NetworkChangeSet set, NetworkOperation op)
     {
         if (Inspect(set, op) != NetworkObjectState.Owned || !claims.TryGetValue(op.Id, out var claim))
             throw new InvalidOperationException("Propriété NRPT ambiguë : suppression refusée");
-        try { api.DeleteIfUnchanged(claim.Snapshot); }
+        try { api.DeleteIfUnchanged(Copy(claim.Snapshot)); }
         catch (NrptDeleteNotAttemptedException) { throw; }
         catch { uncertain.Add(op.Id); throw; }
         // If the subsequent observation fails, a retry is unsafe even if an

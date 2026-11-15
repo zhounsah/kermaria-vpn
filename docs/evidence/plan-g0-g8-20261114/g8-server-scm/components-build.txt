@@ -1,0 +1,143 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling bytes v1.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling windows-link v0.2.1
+   Compiling itoa v1.0.18
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling thiserror v2.0.21
+   Compiling serde_core v1.0.229
+   Compiling once_cell v1.21.4
+   Compiling untrusted v0.9.0
+   Compiling rand_core v0.10.1
+   Compiling futures-core v0.3.34
+   Compiling getrandom v0.4.3
+   Compiling typenum v1.20.1
+   Compiling zeroize v1.9.1
+   Compiling cpufeatures v0.3.1
+   Compiling httparse v1.10.1
+   Compiling serde v1.0.229
+   Compiling slab v0.4.12
+   Compiling cfg_aliases v0.2.2
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.2.17
+   Compiling rustls v0.23.46
+   Compiling subtle v2.6.1
+   Compiling libc v0.2.191
+   Compiling zmij v1.0.23
+   Compiling rustls-pki-types v1.15.1
+   Compiling chacha20 v0.10.2
+   Compiling futures-task v0.3.34
+   Compiling const-oid v0.10.3
+   Compiling futures-sink v0.3.34
+   Compiling tracing-core v0.1.36
+   Compiling quinn-udp v0.5.16
+   Compiling tower-service v0.3.3
+   Compiling serde_json v1.0.154
+   Compiling rand_pcg v0.10.2
+   Compiling quinn v0.11.12
+   Compiling futures-util v0.3.34
+   Compiling data-encoding v2.11.1
+   Compiling atomic-waker v1.1.2
+   Compiling sync_wrapper v1.0.2
+   Compiling memchr v2.8.3
+   Compiling tinyvec v1.13.3
+   Compiling cc v1.10.0
+   Compiling http v1.5.0
+   Compiling tracing v0.1.44
+   Compiling log v0.4.35
+   Compiling httpdate v1.0.3
+   Compiling rustc-hash v2.1.3
+   Compiling tower-layer v0.3.3
+   Compiling lru-slab v0.1.3
+   Compiling hybrid-array v0.4.15
+   Compiling percent-encoding v2.3.2
+   Compiling smallvec v1.16.4
+   Compiling base64 v0.22.1
+   Compiling rand v0.10.3
+   Compiling bitflags v2.13.2
+   Compiling ryu v1.0.23
+   Compiling mime v0.3.17
+   Compiling matchit v0.8.4
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-switch)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-router)
+   Compiling form_urlencoded v1.2.2
+   Compiling http-body v1.1.0
+   Compiling http-body-util v0.1.5
+   Compiling ring v0.17.14
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling syn v3.0.9
+   Compiling axum-core v0.5.6
+   Compiling digest v0.11.3
+   Compiling sha1 v0.11.0
+   Compiling serde_path_to_error v0.1.20
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling tungstenite v0.30.0
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling rustls-webpki v0.103.16
+   Compiling tokio v1.54.1
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-protocol)
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-policy)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-core)
+   Compiling quinn-proto v0.11.19
+   Compiling rustls-cng v0.7.1
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling tokio-rustls v0.26.6
+   Compiling tokio-tungstenite v0.30.0
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 31.41s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+Télémétrie
+---------
+Les outils .NET collectent des données d'utilisation qui nous aident à améliorer votre expérience utilisateur. Elles sont collectées par Microsoft et partagées par la communauté. Vous pouvez refuser l'adhésion à la télémétrie en affectant la valeur '1' ou 'true' à la variable d'environnement DOTNET_CLI_TELEMETRY_OPTOUT via l'interpréteur de commandes de votre choix.
+
+Pour plus d'informations sur la télémétrie des outils CLI .NET, accédez à https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installation d'un certificat de développement HTTPS ASP.NET Core.
+Pour faire confiance au certificat, exécutez 'dotnet dev-certs https --trust'
+En savoir plus sur HTTPS : https://aka.ms/dotnet-https
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 98 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 98 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 98 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\control-api\Kermaria.ControlApi\Kermaria.ControlApi.csproj (en 6,11 sec).
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-api\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-api\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-api\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-api\bin\Kermaria.ControlApi\release_win-x64\Kermaria.ControlApi.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\publish-api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 72 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\pki\CrlService\CrlService.csproj (en 199 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-crl\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-crl\bin\CrlService\release_win-x64\CrlService.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\publish-crl\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\ssl-tls-service-host\TlsServiceHost.csproj (en 273 ms).
+  TlsServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\dotnet-host\bin\TlsServiceHost\release_win-x64\Kermaria.ServerTls.Host.dll
+  TlsServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-scm-20261114\publish-host\

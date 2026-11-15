@@ -1,0 +1,28 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.34s
+     Running unittests src\bin\kvp-server-active.rs (target\debug\deps\kvp_server_active-bf5ff19a14bbaea3.exe)
+
+running 3 tests
+test provision_tests::fixture_positive_and_invalid_signature_or_crl_are_readonly ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test provision_tests::ssl_listen_defaults_to_443_and_preserves_explicit_ports ... ok
+test provision_tests::admin_configuration_is_all_or_nothing ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\ssl_tls_defaults.rs (target\debug\deps\ssl_tls_defaults-e69e163636a7fbde.exe)
+
+running 3 tests
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-59a55aee81e13f6c.exe)
+
+running 2 tests
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.44s
+

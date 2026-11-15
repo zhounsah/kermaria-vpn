@@ -1,0 +1,86 @@
+Clean source commit verified: dda0d54c80826abf84cdf7a8d936e4df9cfd1ebb
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-switch)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-router)
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-policy)
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-transport-quic)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-core)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 30.95s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\shared\production-migration\Guard\Guard.csproj (en 350 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\server\production-edition\Host\ProductionHost.csproj (en 493 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-host\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 359 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 359 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 359 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\server\control-api\Kermaria.ControlApi\Kermaria.ControlApi.csproj (en 446 ms).
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ControlApi\release_win-x64\Kermaria.ControlApi.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 275 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\server\pki\CrlService\CrlService.csproj (en 327 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\CrlService\release_win-x64\CrlService.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-crl\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\shared\production-migration\Guard\Guard.csproj (en 308 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-guard\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-guard\
+
+added 70 packages, and audited 71 packages in 9s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.17.0 -> 12.2.2
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+npm notice To update run: npm install -g npm@12.2.2
+npm notice
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1605 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.58 kB
+dist/assets/index-DEMivuAI.css   11.90 kB │ gzip:   3.22 kB
+dist/assets/index-CyThEbG8.js   430.68 kB │ gzip: 123.61 kB
+✓ built in 3.06s
+Clean source commit verified: dda0d54c80826abf84cdf7a8d936e4df9cfd1ebb
+PASS signed manifest and archive file digests; native runtime remains NO_GO
+Clean source commit verified: dda0d54c80826abf84cdf7a8d936e4df9cfd1ebb
+
+bundle             : C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\tcp9443-postcleanup-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip
+sha256             : BC0B080F2F10CD22EF5B046FBF320094BE324D7640730EA66FC8F0E0544D4350
+scope              : PRODUCTION_TARGET_CANDIDATE
+nativeRuntimeReady : False
+deployment         : NO_GO
+

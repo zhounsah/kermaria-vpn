@@ -1,0 +1,13 @@
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1605 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.89 kB │ gzip:   0.60 kB
+dist/assets/index-DEMivuAI.css   11.90 kB │ gzip:   3.22 kB
+dist/assets/index-DnxB_twW.js   430.78 kB │ gzip: 123.62 kB
+✓ built in 4.64s

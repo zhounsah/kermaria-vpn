@@ -1,0 +1,19 @@
+PASS clean client and server, two real HTTP fetches
+PASS client revoked (CryptographicException)
+PASS server revoked (CryptographicException)
+PASS rollback after revoked CRL (CryptographicException)
+PASS expired CRL (CryptographicException)
+PASS invalid CRL signature (CryptographicException)
+PASS malformed CRL (CryptographicException)
+PASS session check with real HTTP
+PASS blocked HTTP cancelled and check drained
+PASS session propagates server revocation (CryptographicException)
+PASS HTTP unavailable fails closed (HttpRequestException)
+PASS global deadline interrupts blocked HTTP
+PASS timeout waits for non-cooperative worker to drain
+PASS supervision closes open TCP flow: revoked
+PASS supervision closes open TCP flow: rollback
+PASS supervision closes open TCP flow: HTTP 503
+PASS supervision closes open TCP flow: timeout
+PASS cancellation isolated between instances
+Session revocation suite passed (synthetic PKI, real loopback HTTP; no VPN).

@@ -1,0 +1,9 @@
+{
+  "edition": "server",
+  "version": "0.9.1",
+  "packageSha256": "73BCFC2333965A38B29A68175A3AB9897D55293E33545BA99F2ECE0C745A4095",
+  "signature": "NotApplicableToZip",
+  "sourceCommit": "eb5f5033dc18fb242f620cb5050fd1cc3e4344bf",
+  "sourceDirty": true,
+  "nativeVpnQualified": false
+}

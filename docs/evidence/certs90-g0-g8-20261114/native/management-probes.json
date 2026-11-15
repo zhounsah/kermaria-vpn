@@ -1,0 +1,120 @@
+{
+    "mode":  "LAB_ONLY",
+    "runAs":  "S-1-5-18",
+    "exeSha256":  "8B50746A692A9D99818394CC3A882B95FE43C31328FE589801F58183D49AD93D",
+    "results":  [
+                    {
+                        "case":  "management",
+                        "startedUtc":  "2026-11-14T09:11:42.0532775+00:00",
+                        "endedUtc":  "2026-11-14T09:11:43.0875947+00:00",
+                        "exitCode":  0,
+                        "events":  [
+                                       {
+                                           "mode":  "management",
+                                           "stage":  "tls_observed",
+                                           "protocol":  "Tls13",
+                                           "alpn":  "http/1.1",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "localCertificate":  "9BBABA5591E91D41E1BC93DF56EE8AD69B22DCECC2724B616571A045E2B181ED"
+                                       },
+                                       {
+                                           "mode":  "management",
+                                           "stage":  "management_http",
+                                           "httpStatus":  400,
+                                           "expected":  400,
+                                           "matches":  true,
+                                           "websocketUpgrade":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "management-old-client f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0",
+                        "startedUtc":  "2026-11-14T09:11:43.0956277+00:00",
+                        "endedUtc":  "2026-11-14T09:11:43.3846045+00:00",
+                        "exitCode":  0,
+                        "events":  [
+                                       {
+                                           "mode":  "management-old-client",
+                                           "stage":  "tls_observed",
+                                           "protocol":  "Tls13",
+                                           "alpn":  "http/1.1",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "localCertificate":  "F2BBBD5B73E5D6CE53411AC313B0F373FD34187BC91B0D94B19CE5F76668DCD0"
+                                       },
+                                       {
+                                           "mode":  "management-old-client",
+                                           "stage":  "management_http",
+                                           "httpStatus":  403,
+                                           "expected":  403,
+                                           "matches":  true,
+                                           "websocketUpgrade":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "management-no-client",
+                        "startedUtc":  "2026-11-14T09:11:43.3846045+00:00",
+                        "endedUtc":  "2026-11-14T09:11:43.6574908+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "mode":  "management-no-client",
+                                           "stage":  "tls_observed",
+                                           "protocol":  "Tls13",
+                                           "alpn":  "http/1.1",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "localCertificate":  null
+                                       },
+                                       {
+                                           "stage":  "management_http",
+                                           "result":  "failed_or_refused",
+                                           "type":  "IOException",
+                                           "message":  "Unable to read data from the transport connection: Une connexion Ã©tablie a Ã©tÃ© abandonnÃ©e par un logiciel de votre ordinateur hÃ´te..",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  true,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "tlsDone":  true,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    },
+                    {
+                        "case":  "management-wrong-server-pin 0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b",
+                        "startedUtc":  "2026-11-14T09:11:43.6574908+00:00",
+                        "endedUtc":  "2026-11-14T09:11:43.9187852+00:00",
+                        "exitCode":  1,
+                        "events":  [
+                                       {
+                                           "stage":  "tls",
+                                           "result":  "failed_or_refused",
+                                           "type":  "AuthenticationException",
+                                           "message":  "The remote certificate was rejected by the provided RemoteCertificateValidationCallback.",
+                                           "callback":  true,
+                                           "chainOk":  true,
+                                           "pinOk":  false,
+                                           "caOk":  true,
+                                           "presented":  "2B8870B077DA114AD0CE7B6832B674085DB35CCA451DF61F400ACAB01DBFAF66",
+                                           "tlsDone":  false,
+                                           "vpn":  false
+                                       }
+                                   ]
+                    }
+                ],
+    "vpnQualified":  false
+}

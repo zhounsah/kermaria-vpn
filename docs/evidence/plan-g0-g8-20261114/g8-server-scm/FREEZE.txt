@@ -1,0 +1,71 @@
+G8 SERVER EDITION 0.9.1 - LAB_ONLY / NOT PUBLISHED / NO-GO
+Host: RDC-07. Base source eb5f5033dc18fb242f620cb5050fd1cc3e4344bf plus dirty
+server lot; source hashes captured in owner-receipt.json. Client release was
+built from 4cb40400 plus its explicitly inventoried dirty packaging sources.
+
+FINAL server delivery (older intermediate ZIPs are not the delivered release):
+<project>/.codex/g8-server-cng-091-reviewed-20261114/edition-0.9.1/
+Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip
+SHA256 73BCFC2333965A38B29A68175A3AB9897D55293E33545BA99F2ECE0C745A4095
+Inner manifest SHA256 6C441C966B1B1821F85DB69437349368FC01C48EB89BA471581616D83E1117D2
+66 files hash verified, 15 first-party EXE/DLL/PS1 signatures Valid/pinned.
+ZIP and manifest containers are NOT Authenticode signed. Expected hashes need
+trusted distribution. Existing code-signing cert 77931DA59EA5084AA8538C084B816C2CBFEEA034,
+online verification unchanged, no key export, new trust, PFX, or unauthorized signer.
+
+Included code: new Kermaria.ServerTls.Host SCM LocalSystem host, real Rust
+TLS/CNG engine, API+console, CRL service, signed staging/registration scripts.
+The host holds and verifies the executable by SHA256 and existing WinVerifyTrust
+primary-signer SHA256 verifier. Protected configuration and policy/token/journal
+paths are checked; identities/policies are externally provisioned, never created
+or bundled. Persistent config/logs must be outside release binaries. Optional
+immutable release-manifest hash lookup supports binary rollback without rewriting
+persistent policy/identity data. A Windows kill-on-close Job owns the child.
+Explicit stop byte 1, timeout and pipe drainage are bounded. CRL metadata/hash
+change, expiry or loss stops the child; actual signature validation remains Rust/
+CryptoAPI's responsibility. Management is a separately named SCM entry using
+protected config, explicit HTTPS/Windows group and separate data port. Normal
+LAB entries keep their prior Windows-login restriction; only the server entry
+sets the internal server-edition flag. No authority/update-store initialization.
+
+Three service plans: KermariaVpnServerLabEngine/Management/Crl, manual/stopped by
+default. Native registration code is guarded to the authorized KVP controller VM
+UUID and administrator. RDC-07 was rejected before service mutation. Recovery uses
+the documented sc.exe restart actions; no native recovery qualification claimed.
+Stage-LabServer verifies ZIP/manifest hashes and contained signatures before using
+LabPayloadTransaction. Config/keys/certificates/profiles/journals stay in DataRoot.
+
+Focused evidence:
+- host-final-reviewed.txt: config/ready discrimination, CRL metadata, real Windows
+  process graceful stop and kill-on-close termination of a noncooperative fixture.
+  Fixtures are process-control only, not a fake VPN engine.
+- host-signature-tests.txt and release-host-signature.txt: real signed engine,
+  WinVerifyTrust and signer pin; wrong digest/signer refused, engine not executed.
+- api-final.txt: complete server settings validation and HTTPS/Host/network/group
+  boundary fixtures. A layered-validation mismatch found during review was fixed
+  before the final API rebuild; plain LAB behavior remains refused as before.
+- rust-final.txt: SIX targeted bin tests, including SCM stop byte and readiness.
+  Review found ready emitted before polling Server::run; run_initialized now polls
+  the real future through initialization before announcing readiness and refuses
+  initial exit. Fixture futures test ordering only, not admitted VPN readiness.
+  The optional management task is supervised; its loss stops the engine.
+- reviewed-verify.txt: final 66 files / 15 signatures.
+- reviewed-negative.json: FIVE archive/content/manifest/path tamper refusals.
+- reviewed-staging.json: actual signed 0.9.0 -> 0.9.1 file replacement, repair,
+  exact rollback and retirement, separate inert DataRoot unchanged; NO services.
+- server-edition metadata/release-set schema common with actual Client 0.9.1 MSI.
+
+Builds were targeted Rust dev (unoptimized), .NET Release win-x64 framework-dependent,
+UseSharedCompilation=false; existing Web dist reused. Final API/host binaries were
+republished after source fixes, engine rebuilt after readiness fix, then re-signed
+and reverified in a fresh reviewed directory. Interim candidates remain archived.
+No 213-Rust/69-Web or other global campaign repeated. No NDIS/QUIC/phase10 edits,
+SoftEther, production, SRV24/25, VM mutation, service registration/start, installer
+execution, policy fabrication, journal reset or Rust rev3 signer invocation.
+
+NOT QUALIFIED: native Windows Server2025 SCM/installation/upgrade/repair/uninstall/
+rollback/recovery, target CNG key/non-exportability, packaged client/server admitted
+traffic, physical MTU, HA, and native data preservation. G1/G2 BLOCKED_EXTERNAL;
+G8 and other runtime gates PARTIAL. Data transactions require trusted exclusive
+access/stable ACLs and stopped binaries, with two renames and manual ambiguous
+crash recovery. Retained build/fixtures; no refused cleanup retried, no space gain.

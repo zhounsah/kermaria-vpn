@@ -1,0 +1,15 @@
+{
+    "utc":  "2026-11-14T09:06:26.0787826+00:00",
+    "channel":  {
+                    "scope":  {
+                                  "organization_id":  "org-lab",
+                                  "machine_id":  "KVP-SPEED8-CLI",
+                                  "enrollment_id":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+                              },
+                    "endpoint":  "wss://KVP-MCTRL-LAB.lab.home.bzh:5089/machine/v1/managed-adapters/channel",
+                    "server_certificate_sha256":  "2b8870b077da114ad0ce7b6832b674085db35cca451df61f400acab01dbfaf66",
+                    "client_certificate_sha256":  "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed"
+                },
+    "service":  "Running",
+    "dataAuthorizationChanged":  false
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "kermaria-first-qualification-plan-v1",
+  "scope": "SOURCE_PLAN_NOT_EXECUTION_AUTHORIZATION",
+  "source": "User reply identifying the KVP-SPEED8 pair for sprint2026-11-15 15:22 Europe/Paris",
+  "host": "KERMARIA-SRV-01.home.bzh",
+  "switch": {"name": "KVP-SPEED8", "id": "610823e6-33aa-49dd-9772-bb9251439b64", "typeReported": "Private", "freshObservation": "MISSING"},
+  "machines": [
+    {"role": "server", "vmName": "KVP-MANAGED-CTRL-LAB", "vmId": "0634154f-b832-42cd-8d81-d556349e5a4f", "historicalWindowsName": "KVP-MCTRL-LAB", "historicalSmbiosUuid": "28A326A2-2BB1-4480-899E-71825C2B9405", "macReported": "00155D00D46A", "nicCountReported": 1, "stateAtUserCheck": "Off", "checkpointNameReported": "KVP-S11S12-PRE-20261113-2245", "freshGuestIdentity": "MISSING", "checkpointIdAndRollbackVerification": "MISSING"},
+    {"role": "client", "vmName": "KVP-SPEED8-CLIENT-20261110", "vmId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72", "historicalWindowsName": "KVP-SPEED8-CLI", "historicalSmbiosUuid": "AD8B4D49-9FC3-420A-885F-636D2980675C", "macReported": "00155D77AA10", "nicCountReported": 1, "stateAtUserCheck": "Off", "checkpointNameReported": "KVP-S11S12-PRE-20261113-2245", "freshGuestIdentity": "MISSING", "checkpointIdAndRollbackVerification": "MISSING"}
+  ],
+  "historicalGuestIdentityReferences": ["docs/RC1_RUST_SPEED8_RESULTATS_20261113.md", "docs/RAPPORT_SPEED8_TUNNEL_RECONNEXION_20261112.md"],
+  "codeAndSourceTestsAuthorized": true,
+  "vmStartOrModificationAuthorized": false,
+  "switchModificationAuthorized": false,
+  "campaignExecutionAuthorization": null,
+  "currentGuestAddresses": null,
+  "freshHostObservation": null,
+  "ownerApprovalRecord": null,
+  "liveGuestIdentityValidationPerformed": false,
+  "policyIssued": false,
+  "productionGo": false
+}

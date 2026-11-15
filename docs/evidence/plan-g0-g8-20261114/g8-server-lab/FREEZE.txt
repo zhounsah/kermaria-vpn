@@ -1,0 +1,25 @@
+G8.2 FREEZE - 2026-11-14 - LAB_ONLY - NO-GO
+
+Bundle prepared, not installed. Edition 0.9.0, Windows Server 2025 x64 target.
+ZIP: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-lab-20261114\Kermaria-VPN-Server-0.9.0-win-x64.zip
+ZIP SHA256: 487A0F8D20B8AC8F8346460F77DD0A5BA25B74D8DBAC18C5A8EB750BF0BA09C7
+manifest.json SHA256: 9837222ED77AA184C7AB88D928E49B7FA86171DD401D003C225F6A8DA520BBC0
+These public hashes require an independently trusted delivery channel. Neither the ZIP nor the manifest is Authenticode signed. The manifest records all 61 payload files and their hashes. Eleven first-party EXE/DLL files are Authenticode signed; third-party assemblies retain their original signatures or status. No timestamp server used.
+
+Source HEAD during builds: cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd; shared worktree had tracked and untracked changes, recorded as sourceTrackedDirty=true. HEAD later advanced independently to 96cd14e2db002c16960ea61768567fd6550f310e. Bundle is not represented as built from the later commit. Web dist used as found, its index timestamp was later than source inputs; this is a freshness heuristic, not reproducible build proof. Web dist SHA256 index.html 69CD502C09C74B855CBDB3177CF3A5CAA2E6ED78C25E126390F5A9B7E4C74397, CSS FA0675982D480404FE9DF5C97BC6858206EA882ACD23ACE674288D3184ACD1F3, JS 0FA3822816D653CF266757AADF78555B935E1A732126D0B10CF16A74BB8B2031.
+
+Build evidence, all commands exit 0:
+- cargo 1.99.1 / rustc 1.99.1, host x86_64-pc-windows-gnu: cargo build -p kvp-server --bin kvp-server-active --locked --offline; dev profile unoptimized with debug information. Workspace dependencies include QUIC libraries; no QUIC test or listener executed.
+- SDK .NET 10.0.403 / runtime 10.0.14, Windows x64: dotnet publish Release win-x64 --self-contained false, Version=0.9.0, separate artifacts and outputs, for Kermaria.ControlApi, CrlService and ActiveConfig. NUGET_PACKAGES was C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\s11-s12-completion-20261113\.codex\alwayson-completion-test\packages. Required target runtimes: .NET 10 and ASP.NET Core 10 x64; runtime presence on Server 2025 not tested.
+- Node 24.19.0 / npm 11.17.0 detected; no npm build was run. The existing dist is included as api/wwwroot, not the standby UI or mock mode. Runtime selection is not tested.
+- Rust PE import inspection reported Windows system/UCRT DLLs; target-machine dependency availability was not tested.
+
+Signing used server/control-api/prod-standby-package/Sign-Artifacts.ps1, CurrentUser/My/77931DA59EA5084AA8538C084B816C2CBFEEA034. The script validated code-signing EKU, online chain/revocation, private key availability, and Valid Authenticode after signing. No certificates or trust were created. The public certificate subject is not a claim of distribution trust.
+
+Verify-Bundle.ps1: PASS; 61 files, 11 pinned Valid signatures, both expected hashes. Test-Bundle.ps1: PASS archive-hash, content-hash, manifest-hash, manifest-path ../ and archive-path ../ rejection. Test inputs were independent copies; no service, port or engine started. Hash-pinning protects only when expected hashes are trusted. These tests do not establish native installation, service start, traffic or upgrade.
+
+Included: genuine kvp-server-active.exe, ControlApi publication, Web dist, CrlService publication, existing SCM host publication. The historical SCM host requires ACTIVE_CANDIDATE configuration and files including server-key.der and has a QUIC-named contract; its TLS compatibility, independent SCM behavior, and non-exportable CNG machine key requirement are not established. The bundle supplies no configuration or policy to make it operational; it does not satisfy the complete G8.2 production design. Specifically no signed policy fixture, policy key, CA key, server private key, tokens, credentials, kvp-port-change binaries or authority tools were intentionally included; filenames and selected standard appsettings inspected. This is not a universal content secret scan.
+
+No installation, SCM creation, firewall change, real workstation, SRV-24/25, production scripts, native repair/upgrade/rollback or real connection was performed. Other G0-G8 gates remain outside this proof. No commit was created by this lot. The shared client's changes and MSI were not modified.
+
+Dedicated working directory ACL: current user, SYSTEM and Administrators full control, inheritance disabled. Temporary build/staging and tamper copies were retained: user signaled a new cleanup denial and instructed no new bulk cleanup; no denied target was touched. Space freed by this lot: 0 bytes. Existing external NuGet cache was read, not cleaned. Build-Components.ps1 requires a fresh directory and Build-Bundle.ps1 pins cd699bfa; rebuilding after the independently advanced HEAD requires an exact source checkout and deliberate new provenance, not relabeling this artifact.

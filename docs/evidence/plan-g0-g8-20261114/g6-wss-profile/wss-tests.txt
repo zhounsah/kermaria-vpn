@@ -1,0 +1,3 @@
+PASS: WSS profile/hash/fresh/proxy exclusions/selection without TCP fallback/typed status and WPF parser (local contract fixtures)
+PASS: actual physical callback sockets: exact local bind, profile IP/port, CONNECT target, 403/407, cancellation and authority guard; no DNS and no TLS claim
+PASS: real loopback WebSocket binary stream, fragmentation, bounds, text refusal, cancellation, cleanup (WS only)

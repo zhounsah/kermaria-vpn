@@ -1,0 +1,28 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running tests\listener_delta.rs (target\debug\deps\listener_delta-d71b3cf362e924ee.exe)
+
+running 2 tests
+test factory_passes_delta_to_windows_tls_and_preserves_configuration ... ignored, requires Python cryptography for ephemeral fixture generation
+test delta_file_loading_is_bounded_and_requires_base ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_defaults.rs (target\debug\deps\ssl_tls_defaults-2e000ea25f679d21.exe)
+
+running 4 tests
+test wss_is_opt_in_and_shares_the_raw_tls_tcp_bind_namespace ... ok
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-2c6bc63a7e08a1cb.exe)
+
+running 3 tests
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+

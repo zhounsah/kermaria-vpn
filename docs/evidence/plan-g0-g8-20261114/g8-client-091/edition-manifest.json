@@ -1,0 +1,28 @@
+{
+  "schema": "kermaria-lab-edition-v1",
+  "scope": "LAB_ONLY_NOT_PUBLISHED",
+  "edition": "client",
+  "version": "0.9.1",
+  "targetOS": "windows-11-x64",
+  "sourceCommit": "4cb40400805ef73dc0f0872e82a40a022d795419",
+  "sourceDirty": true,
+  "transportPrimary": "tls_tcp",
+  "tlsMinimum": "1.3",
+  "protocolAdmission": "KVP3",
+  "package": "Kermaria-VPN-Client-0.9.1-win-x64-LAB_ONLY.msi",
+  "packageSha256": "20295F88973EF445EC986C0B732BE87EC111AFC255EFFA607ECC6589923E6B37",
+  "buildManifest": "build-manifest.json",
+  "buildManifestSha256": "964D5CA686AC1A1A7FAF71ACE251C3ADA7B7D92402A3B620CBED79F7B911E0C4",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "customNdisDriverIncluded": false,
+  "profile": "NotDistributed",
+  "prerequisites": [
+    "Windows 11 x64",
+    "approved client profile and signed policy provisioned separately",
+    "TLS 1.3 endpoint and trusted certificates",
+    "native lifecycle and VPN qualification required"
+  ],
+  "nativeVpnQualified": false,
+  "nativeMsiLifecycleQualified": false,
+  "publicationPerformed": false
+}

@@ -1,0 +1,4 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\ssl-tls-service-host\TlsServiceHost.csproj (en 298 ms).
+  TlsServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-reviewed-20261114\host-artifacts\bin\TlsServiceHost\release_win-x64\Kermaria.ServerTls.Host.dll
+  TlsServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-091-reviewed-20261114\publish-host\

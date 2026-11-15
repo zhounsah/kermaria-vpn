@@ -1,0 +1,66 @@
+{
+  "checkedAtUtc": "2026-11-14T09:35:12.6800675+00:00",
+  "newAttemptTarget": ".codex/certs90-api",
+  "newAttempt": "rejected before process creation",
+  "reason": "blocked by policy",
+  "previousRefusedTargetsNotRetried": [
+    "target",
+    "windows/client/.ssl-tls-primary-build",
+    "server/web/node_modules",
+    "server/web/.npm-cache",
+    "server/web/dist"
+  ],
+  "confirmedFreedBytes": 0,
+  "inventoryIsExhaustive": false,
+  "retained": [
+    {
+      "path": ".codex/certs90-api",
+      "files": 354,
+      "fileBytes": 112756686.0,
+      "retained": true
+    },
+    {
+      "path": ".codex/certs90-agent",
+      "files": 206,
+      "fileBytes": 83345649.0,
+      "retained": true
+    },
+    {
+      "path": "lab/ssl-tls/artifacts",
+      "files": 781,
+      "fileBytes": 618192220.0,
+      "retained": true
+    },
+    {
+      "path": "target",
+      "files": 14333,
+      "fileBytes": 9892496419.0,
+      "retained": true
+    },
+    {
+      "path": "windows/client/.ssl-tls-primary-build",
+      "files": 344,
+      "fileBytes": 20330234.0,
+      "retained": true
+    },
+    {
+      "path": "server/web/node_modules",
+      "files": 6001,
+      "fileBytes": 96337640.0,
+      "retained": true
+    },
+    {
+      "path": "server/web/.npm-cache",
+      "files": 146,
+      "fileBytes": 19295945.0,
+      "retained": true
+    },
+    {
+      "path": "server/web/dist",
+      "files": 3,
+      "fileBytes": 443418.0,
+      "retained": true
+    }
+  ],
+  "activeLabRuntime": "New API and agent are active; backups and certificates intentionally retained for rollback"
+}

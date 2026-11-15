@@ -1,0 +1,12 @@
+[
+  {
+    "script": "Build-Bundle.ps1",
+    "incorrectCommitRejected": true,
+    "outputCreated": false
+  },
+  {
+    "script": "Build-Components.ps1",
+    "incorrectCommitRejected": true,
+    "outputCreated": false
+  }
+]

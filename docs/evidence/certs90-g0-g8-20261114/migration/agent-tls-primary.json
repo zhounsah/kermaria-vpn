@@ -1,0 +1,29 @@
+{
+    "utc":  "2026-11-14T09:23:34.0650255+00:00",
+    "mode":  "LAB_ONLY",
+    "sourceCommit":  "9c84be9c1d9ca7ed1b9cb80911aa294b7a3f8415",
+    "beforeAgentDllSha256":  "8C17BF4CBDD48612593551C381D54FDBD745033D54913CECA6C0CE3D9F774E77",
+    "afterAgentDllSha256":  "A679128B0851BDA463DCB92F4D2A8E86037196C18197532F912F55C7E810BED0",
+    "beforeProfileSha256":  "9ECE26D48C376060F8A2FF814722082B34775FA1B079F51094A04CF556F95CB7",
+    "afterProfileSha256":  "11492FA1A861181A64D1D86BA8C50E90095F6A818C0ADF245B13D9D0778AB6B0",
+    "profile":  {
+                    "Id":  "speed8-l3",
+                    "ClientSha256":  "9BBABA5591E91D41E1BC93DF56EE8AD69B22DCECC2724B616571A045E2B181ED",
+                    "TransportRemotePort":  443,
+                    "TlsEndpoints":  [
+                                         {
+                                             "Address":  "198.18.10.1",
+                                             "Port":  443
+                                         }
+                                     ],
+                    "ServerName":  "KVP-MCTRL-LAB.lab.home.bzh"
+                },
+    "service":  {
+                    "State":  "Running",
+                    "ProcessId":  3280
+                },
+    "wintunUnchanged":  true,
+    "policyIssued":  false,
+    "vpnQualified":  false,
+    "dataAuthorization":  "BLOCKED_EXTERNAL_expired_authorization_and_expired_Rust_policy"
+}

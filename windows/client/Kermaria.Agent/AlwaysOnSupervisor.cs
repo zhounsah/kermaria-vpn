@@ -126,6 +126,7 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
     private long highestRevision;
     private byte[]? lastPolicyHash;
     private bool managed;
+    private bool cleanupUnconfirmed;
     private bool unavailableReported;
 
     internal async Task<TimeSpan?> StepAsync(CancellationToken stop)
@@ -240,20 +241,42 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
     }
     private async Task<TimeSpan?> TransientAsync(CancellationToken stop)
     {
-        try { if (managed) await platform.DisconnectAndReconcileAsync(stop).ConfigureAwait(false); managed = false; }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch { blocked = true; Audit("cleanup_unconfirmed"); return null; }
+        if (!await CleanupAsync(stop).ConfigureAwait(false)) return null;
         return backoff.Next(ReconnectFailure.TransportUnavailable);
     }
     private async Task<TimeSpan?> BlockAsync(string reason, CancellationToken stop)
     {
         blocked = true;
         Audit(reason);
-        // The platform must throw if revocation, route or DNS cleanup is uncertain.
-        try { if (managed) await platform.DisconnectAndReconcileAsync(stop).ConfigureAwait(false); managed = false; }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch { Audit("cleanup_unconfirmed"); }
+        await CleanupAsync(stop).ConfigureAwait(false);
         return null;
+    }
+    private async Task<bool> CleanupAsync(CancellationToken stop)
+    {
+        if (!managed) return true;
+        // Once an operation is uncertain it may still mutate OS state. Never
+        // start a second teardown or reconnect without external reconciliation.
+        if (cleanupUnconfirmed) return false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(cleanupLimit);
+        try
+        {
+            var cleanup = platform.DisconnectAndReconcileAsync(deadline.Token);
+            // Observe a late fault from a provider which ignores cancellation.
+            _ = cleanup.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            await cleanup.WaitAsync(deadline.Token).ConfigureAwait(false);
+            managed = false;
+            return true;
+        }
+        catch
+        {
+            blocked = true;
+            cleanupUnconfirmed = true;
+            Audit("cleanup_unconfirmed");
+            stop.ThrowIfCancellationRequested();
+            return false;
+        }
     }
     // The service wraps these fixed reason codes in its structured LAB_ONLY event;
     // never pass policy, identity, endpoint, exception messages or secrets here.
@@ -276,16 +299,10 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
         {
             // The service token is already cancelled on shutdown. A request may
             // have taken effect even if its acknowledgement was interrupted.
-            if (managed)
+            if (managed && !cleanupUnconfirmed)
             {
                 blocked = true;
-                using var cleanupDeadline = new CancellationTokenSource(cleanupLimit);
-                try
-                {
-                    await platform.DisconnectAndReconcileAsync(cleanupDeadline.Token).WaitAsync(cleanupDeadline.Token).ConfigureAwait(false);
-                    managed = false;
-                }
-                catch { Audit("cleanup_unconfirmed"); }
+                await CleanupAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
     }

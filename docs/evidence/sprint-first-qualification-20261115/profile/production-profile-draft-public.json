@@ -1,0 +1,73 @@
+{
+  "Id": null,
+  "DisplayName": null,
+  "TlsEndpoints": [
+    {
+      "Address": null,
+      "Port": 9443
+    }
+  ],
+  "ServerName": null,
+  "ReportedServerCommonName": "KERMARIA-SRV-25.home.bzh",
+  "ConfirmedServerSanDnsNames": null,
+  "ReportedServerSanIpAddresses": [
+    "192.168.100.225"
+  ],
+  "Organization": null,
+  "Hub": null,
+  "LocalIp": null,
+  "PeerIp": null,
+  "TransportLocalIp": null,
+  "LocalMac": null,
+  "PeerMac": null,
+  "Port": null,
+  "Vlan": null,
+  "Revision": null,
+  "AdapterName": null,
+  "RootSha256": null,
+  "ServerCertificateSha256": "CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113",
+  "ClientSha256": "B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C",
+  "NetworkProposal": {
+    "Routes": null,
+    "RoutesProvenance": null,
+    "DnsServers": null,
+    "DnsProvenance": null,
+    "Acl": null,
+    "AclProvenance": null
+  },
+  "NetworkAccessEndpoint": null,
+  "RuntimeTrustScope": null,
+  "NetworkAccessRequired": null,
+  "Authorizations": null,
+  "Source": "docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json",
+  "SourceReportedAt": "2026-11-15T13:26:00\u002B01:00",
+  "EndpointPortProvenance": "User-selected TCP 9443; listener and reachability not proven",
+  "ChainRevocationModeReported": "NoCheck",
+  "IsPolicy": false,
+  "Admission": false,
+  "NativeValidated": false,
+  "ProfileHash": null,
+  "MissingOrInvalid": [
+    "Id",
+    "DisplayName",
+    "Organization",
+    "Hub",
+    "AdapterName",
+    "VpnAddresses",
+    "TransportLocalIp",
+    "Mac",
+    "Port",
+    "Vlan",
+    "Revision",
+    "RootSha256",
+    "ConfirmedServerSanDnsName",
+    "TlsEndpoints9443",
+    "Routes",
+    "DnsServers",
+    "Acl",
+    "NetworkProposalProvenance",
+    "AuthorizationReferences",
+    "NetworkAccessRequired",
+    "RuntimeTrustScope"
+  ]
+}

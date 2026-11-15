@@ -1,0 +1,2 @@
+PASS : matrice des 16 choix, profil faisant autorité, conservation IPC, refus inconnus/doublons/null, compatibilité historique et absence de repli (tests locaux, aucun tunnel natif).
+PASS : TLS TCP 443 par défaut, endpoints explicites, reprise connectivité seule, refus authentification sans repli (tests locaux).

@@ -1,0 +1,6 @@
+The earlier exec_command attempt to remove the project-local temporary build output was rejected before execution. Target:
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\.ssl-tls-primary-build
+
+Exact visible denial text: rejected: blocked by policy
+The tool response truncated the full command in its diagnostic and supplied no more specific reason. No cleanup retry was attempted.
+The earlier read-only measurement reported 12,101,631 bytes of files before subsequent verification builds; this is not a current size or a measure of freed space.

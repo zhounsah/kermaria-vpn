@@ -19,7 +19,59 @@ internal interface IActiveTransport : IAsyncDisposable
 
 internal sealed record ActiveTlsEndpoint(string Address, ushort Port);
 
-internal sealed class TlsTransportActive : IActiveTransport
+internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy)
+{
+    internal IPEndPoint Physical => Proxy?.Endpoint ?? Target;
+    internal IPAddress RouteExclusion => Physical.Address;
+}
+
+internal static class ActiveTlsSelection
+{
+    internal static ActiveTlsEndpoint[] Endpoints(ActiveTlsEndpoint[]? configured, string defaultAddress)
+    {
+        var endpoints = configured is { Length: > 0 } ? configured : [new ActiveTlsEndpoint(defaultAddress, 443)];
+        if (endpoints.Length > 8 || endpoints.Any(e => e is null || e.Port == 0 ||
+            !IPAddress.TryParse(e.Address, out var address) || address.AddressFamily != AddressFamily.InterNetwork) ||
+            endpoints.Select(e => (IPAddress.Parse(e.Address), e.Port)).Distinct().Count() != endpoints.Length)
+            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        return endpoints;
+    }
+
+    // Production TCP uses the profile's explicitly selected port; LAB keeps its
+    // historical 443 default and endpoint behavior. WSS has its own contract.
+    internal static ActiveTlsEndpoint[] ProfileEndpoints(L3ActiveProfile profile)
+    {
+        if (profile.TlsServerCertificateSha256 is { } pin && (pin.Length != 64 || !pin.All(Uri.IsHexDigit)))
+            throw new InvalidDataException("Empreinte du certificat serveur invalide");
+        if (profile.LabAuthorization is not null)
+            return Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        if (profile.TransportRemotePort != 9443 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
+            throw new InvalidDataException("Le profil TLS actif exige TCP 9443 explicite");
+        var endpoints = Endpoints(profile.TlsEndpoints ?? [new(profile.TransportRemoteIp, profile.TransportRemotePort)], profile.TransportRemoteIp);
+        if (profile.TlsEndpoints is { Length: 0 } || endpoints.Any(e => e.Port != 9443) ||
+            !IPAddress.Parse(endpoints[0].Address).Equals(remote))
+            throw new InvalidDataException("Cibles TLS incohérentes avec le profil TCP 9443");
+        return endpoints;
+    }
+
+    internal static Task<T> ConnectViaAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints, HttpConnectProxy? proxy,
+        Func<ActiveTlsPath, CancellationToken, Task<T>> connect, CancellationToken stop) =>
+        ConnectAsync(endpoints, (endpoint, cancellation) => connect(
+            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy), cancellation), stop);
+
+    internal static async Task<T> ConnectAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints,
+        Func<ActiveTlsEndpoint, CancellationToken, Task<T>> connect, CancellationToken stop)
+    {
+        for (int i = 0; i < endpoints.Count; i++)
+        {
+            try { return await connect(endpoints[i], stop).ConfigureAwait(false); }
+            catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && i + 1 < endpoints.Count) { }
+        }
+        throw new InvalidDataException("Aucun endpoint TLS");
+    }
+}
+
+internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocationTransport
 {
     private readonly QuicFrameLifetimeLab lifetime;
     private readonly X509Certificate2 server, root, client;
@@ -34,10 +86,18 @@ internal sealed class TlsTransportActive : IActiveTransport
         this.server = server; this.root = root; this.client = client; Admission = admission; this.fresh = fresh;
     }
 
-    internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop)
+    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name, VerifiedLabL3Authorization? labAuthorization)
     {
-        QuicTransportActive.ValidateEndpoint(local, remote, name);
+        labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+        QuicTransportActive.ValidateEndpoint(local, remote, name, allowBenchmarkTransport: labAuthorization is not null);
+    }
+
+    internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
+        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null)
+    {
+        ValidateEndpoint(local, remote, name, labAuthorization);
+        if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
         QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         SslStream? tls = null;
@@ -48,12 +108,15 @@ internal sealed class TlsTransportActive : IActiveTransport
             using (var connectDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
             {
                 connectDeadline.CancelAfter(TimeSpan.FromSeconds(5));
-                try { await socket.ConnectAsync(remote, connectDeadline.Token).ConfigureAwait(false); }
+                try { await socket.ConnectAsync(proxy?.Endpoint ?? remote, connectDeadline.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException e) when (!stop.IsCancellationRequested) { throw new ActiveConnectivityException("Délai TCP dépassé", e); }
                 catch (SocketException e) when (e.SocketErrorCode is SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut)
                 { throw new ActiveConnectivityException("Connectivité TCP indisponible", e); }
             }
-            tls = new SslStream(new NetworkStream(socket, ownsSocket: false), leaveInnerStreamOpen: false);
+            var networkStream = new NetworkStream(socket, ownsSocket: false);
+            if (proxy is not null)
+                await HttpConnectTunnel.EstablishAsync(networkStream, remote, TimeSpan.FromSeconds(5), stop).ConfigureAwait(false);
+            tls = new SslStream(networkStream, leaveInnerStreamOpen: false);
             var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.Online,
                 RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag,
                 DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
@@ -63,8 +126,8 @@ internal sealed class TlsTransportActive : IActiveTransport
                 ApplicationProtocols = [alpn], ClientCertificates = new X509CertificateCollection { client },
                 CertificateChainPolicy = chain, AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) => {
-                    if (errors != SslPolicyErrors.None || certificate is null || certificate.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false;
-                    server?.Dispose(); server = new X509Certificate2(certificate); return true;
+                    if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256)) return false;
+                    server?.Dispose(); server = new X509Certificate2(certificate!); return true;
                 } };
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
@@ -86,12 +149,22 @@ internal sealed class TlsTransportActive : IActiveTransport
         }
     }
 
+    internal static bool AcceptServerCertificate(X509Certificate? certificate, X509Certificate2 root, SslPolicyErrors errors, string? pin)
+    {
+        if (errors != SslPolicyErrors.None || certificate is null) return false;
+        byte[] der = certificate.GetRawCertData();
+        if (der.AsSpan().SequenceEqual(root.RawData)) return false;
+        return pin is null || pin.Length == 64 && pin.All(Uri.IsHexDigit) &&
+            CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), Convert.FromHexString(pin));
+    }
+
     public void CheckRevocation()
     {
         QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh?.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }
+    public Task RevalidateAsync(CancellationToken stop) => SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
     public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);

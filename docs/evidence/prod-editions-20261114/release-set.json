@@ -1,0 +1,18 @@
+{
+  "schema": "kermaria-production-target-release-set-v1",
+  "deliveryTarget": "PRODUCTION",
+  "version": "1.0.0",
+  "sourceCommit": "a21f2258f7a21182343a60bfbd9b4371a4502d19",
+  "sourceClean": true,
+  "clientPackage": "Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+  "clientSha256": "FC8BB80E3499F8B487139FF0FE8FDAACFEBCF7022311839B19ECA3BD634D3F65",
+  "serverPackage": "Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+  "serverSha256": "0FCBD608D5601D476D330915894D00C86B86706F8A3E3CCD13F16A539BF49D9F",
+  "serverManifestCmsVerified": true,
+  "codeSigningCertificateThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "deployment": "NO_GO",
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "productionServicesChanged": false,
+  "privateKeysExported": false,
+  "approvedDataPolicyCreated": false
+}

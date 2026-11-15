@@ -1,0 +1,28 @@
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$original=Join-Path $root '.codex/prod-server-20261115/candidate-1.0.0/Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip'
+$results=@()
+foreach($case in @('content','manifest','signature','traversal')) {
+ $copy=Join-Path $PSScriptRoot ($case+'.zip')
+ if(Test-Path -LiteralPath $copy){throw 'Fresh test file required'}
+ Copy-Item -LiteralPath $original -Destination $copy
+ try {
+  $zip=[IO.Compression.ZipFile]::Open($copy,[IO.Compression.ZipArchiveMode]::Update)
+  try {
+   if($case -eq 'traversal') { $entry=$zip.CreateEntry('../unexpected.txt'); $s=$entry.Open(); try{$s.WriteByte(65)}finally{$s.Dispose()} }
+   else {
+    $name=switch($case){content{'roles.json'} manifest{'manifest.json'} signature{'manifest.p7s'}}
+    $entry=$zip.GetEntry($name); $s=$entry.Open()
+    try{$s.Position=0; $first=$s.ReadByte(); $s.Position=0; $s.WriteByte($first -bxor 255)} finally{$s.Dispose()}
+   }
+  } finally{$zip.Dispose()}
+  $refused=$false; $exceptionType=$null
+  try { & (Join-Path $root 'server/production-edition/Verify-ProductionBundle.ps1') -Bundle $copy -ExpectedCommit 'dda0d54c80826abf84cdf7a8d936e4df9cfd1ebb' | Out-Null }
+  catch { $refused=$true; $exceptionType=$_.Exception.GetType().Name }
+  if(-not $refused){throw "Tampering accepted: $case"}
+  $results += [ordered]@{case=$case;rejected=$refused;exceptionType=$exceptionType}
+ } finally { Remove-Item -LiteralPath $copy -Force }
+}
+$results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'actual-negative-tests.json') -Encoding utf8
+$results | Format-Table

@@ -1,0 +1,56 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "live-http-503",
+      "passed": true,
+      "client": {
+        "scenario": "live-http-503",
+        "websocketOpened": true,
+        "firstCheckPassed": true,
+        "secondCheckPassed": false,
+        "transitionServed": true,
+        "checkRejected": true,
+        "socketDisposed": true,
+        "checkpointCleaned": true,
+        "checkpointAclRestricted": true,
+        "stage": "rejected",
+        "errorType": "HttpRequestException",
+        "errors": [
+          "HttpRequestException: Response status code does not indicate success: 503 (Service Unavailable)."
+        ],
+        "elapsedMs": 196,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": null,
+      "crlHttpFetches": 5,
+      "crlPublicationsServed": [
+        "crl1",
+        "crl1",
+        "crl1",
+        "503",
+        "503"
+      ],
+      "transitions": [
+        "503"
+      ],
+      "rootSha256": "432ab7ba5a6e1721d514d273f2ff44280c263c9ed119df6ef1a2c46f9c22a45e",
+      "serverSha256": "85de7c558cb99bb287ac251a98fa3e36d76c9fb2a89fef0a6e8c705b698d9e1e",
+      "clientSha256": "93eef12d5caba6b067be2a356bf04f3e4ed4543e9db7a559849d8c3a02ed3b70"
+    }
+  ]
+}

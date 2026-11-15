@@ -1,0 +1,1 @@
+PASS TAP/QUIC boundary: 15 checks; endpoints in memory; no native driver or network.

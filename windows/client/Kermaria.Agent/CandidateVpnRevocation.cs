@@ -10,6 +10,24 @@ internal sealed record CandidateVpnTrust(string Schema,string Scope,string Issue
 internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
 {
     private readonly SemaphoreSlim gate=new(1,1);
+    // Scoped to this verifier and the worker's execution context, never shared
+    // between sessions. Transports still call CheckAsync with None.
+    private readonly AsyncLocal<CancellationToken?> sessionToken = new();
+    internal async Task RunSessionCheckAsync(Action check, CancellationToken stop, TimeSpan? timeout = null)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(timeout ?? TimeSpan.FromSeconds(10));
+        try
+        {
+            await Task.Run(() => {
+                sessionToken.Value = deadline.Token;
+                try { deadline.Token.ThrowIfCancellationRequested(); check(); deadline.Token.ThrowIfCancellationRequested(); }
+                finally { sessionToken.Value = null; }
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
+        { throw new TimeoutException("Délai de revalidation de session dépassé", e); }
+    }
     internal Uri FetchEndpoint => new(settings.CrlUrl, UriKind.Absolute);
     internal static CandidateVpnRevocation? Load(L3ActiveProfile profile)
     {
@@ -30,6 +48,8 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
     }
     internal async Task CheckAsync(X509Certificate2 client,X509Certificate2 server,X509Certificate2 issuer,CancellationToken token)
     {
+        using var session = sessionToken.Value is { } current ? CancellationTokenSource.CreateLinkedTokenSource(token, current) : null;
+        if (session is not null) token = session.Token;
         if(!string.Equals(issuer.GetCertHashString(HashAlgorithmName.SHA256),settings.IssuerSha256,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Émetteur candidat différent");
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {

@@ -1,0 +1,15 @@
+{
+  "scope": "INERT_FILES_NATIVE_WINDOWS_DPAPI_SHADOW_RESTORE",
+  "filesRestored": 3,
+  "encryption": "DPAPI CurrentUser",
+  "aclApplied": true,
+  "liveJournalAdvancedAndPreserved": true,
+  "existingDataOverwriteRefused": true,
+  "privateKeyFileRefused": true,
+  "traversalRefused": true,
+  "tamperedBlobRefused": true,
+  "nativeCngKeyUsabilityQualified": false,
+  "productionGoIssued": false,
+  "productionDataRead": false,
+  "servicesMutated": false
+}

@@ -1,0 +1,20 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.99s
+     Running unittests src\bin\kvp-server-active.rs (target\debug\deps\kvp_server_active-f3b4668d346e59c6.exe)
+
+running 3 tests
+test provision_tests::fixture_positive_and_invalid_signature_or_crl_are_readonly ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test provision_tests::ssl_listen_defaults_to_443_and_preserves_explicit_ports ... ok
+test provision_tests::admin_configuration_is_all_or_nothing ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\kvp-server-lab.rs (target\debug\deps\kvp_server_lab-f3488e197e322dd1.exe)
+
+running 3 tests
+test key_input_tests::shutdown_command_is_one_byte_or_eof_and_invalid_data_fails ... ok
+test key_input_tests::shutdown_mode_requires_explicit_lab_flag_and_excludes_key_stdin ... ok
+test key_input_tests::piped_key_is_bounded_and_not_taken_from_a_file ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

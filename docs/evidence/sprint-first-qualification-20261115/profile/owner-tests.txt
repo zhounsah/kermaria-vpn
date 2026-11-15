@@ -1,0 +1,1 @@
+PASS 32 targeted assertions; no native validation

@@ -1,0 +1,21 @@
+{
+  "root": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115",
+  "targets": [
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-client-20261114\\artifacts-release",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\artifacts-host",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\artifacts-api",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\artifacts-crl",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\artifacts-guard",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\web\\node_modules",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\npm-cache"
+  ],
+  "bytes": 1119108784.0,
+  "freeBefore": 296487493632,
+  "retained": [
+    "verified MSI and manifest",
+    "client payload and guard",
+    "server ZIP, stage, CMS and manifest",
+    "raw build logs",
+    "shared Rust and NuGet caches"
+  ]
+}

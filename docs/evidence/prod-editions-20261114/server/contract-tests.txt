@@ -1,0 +1,2 @@
+PASS archive file integrity detects tampering; synthetic data only, no signing or GO fixture
+PASS: production plan and fail-closed source gate; no package, installation, policy or network executed.

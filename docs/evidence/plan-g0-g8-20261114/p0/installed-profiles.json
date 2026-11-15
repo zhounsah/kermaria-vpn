@@ -1,0 +1,32 @@
+{
+    "Mode":  "ACTIVE_CANDIDATE",
+    "Profiles":  [
+                     {
+                         "Id":  "speed8-l3",
+                         "DisplayName":  "Kermaria Speed8 L3 LAB_ONLY",
+                         "LocalMac":  "028800000002",
+                         "PeerMac":  "028800000001",
+                         "LocalIp":  "10.254.88.2",
+                         "PeerIp":  "10.254.88.1",
+                         "Port":  801,
+                         "Vlan":  88,
+                         "Revision":  1,
+                         "AdapterName":  "Kermaria Speed8 L3",
+                         "TransportLocalIp":  "198.18.10.2",
+                         "TransportRemoteIp":  "198.18.10.1",
+                         "TransportRemotePort":  443,
+                         "ServerName":  "KVP-MCTRL-LAB.lab.home.bzh",
+                         "Organization":  "org-lab",
+                         "Hub":  "speed8-l3",
+                         "RootSha256":  "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                         "ClientSha256":  "9BBABA5591E91D41E1BC93DF56EE8AD69B22DCECC2724B616571A045E2B181ED",
+                         "LabAuthorization":  "speed8-authorization.json",
+                         "TlsEndpoints":  [
+                                              {
+                                                  "Address":  "198.18.10.1",
+                                                  "Port":  443
+                                              }
+                                          ]
+                     }
+                 ]
+}

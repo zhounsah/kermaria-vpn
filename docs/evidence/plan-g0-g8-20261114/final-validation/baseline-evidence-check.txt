@@ -1,0 +1,17 @@
+{
+  "new90DayCertificatesActive": true,
+  "unusedLabVmsStoppedGracefully": true,
+  "G0": "PASS_NATIVE_CERTIFICATES_AND_MANAGEMENT_MIGRATION",
+  "G1": "PARTIAL: real TLS13/mTLS/ALPN TCP443; diagnostic denies all grants; no admitted VPN",
+  "G2": "BLOCKED_EXTERNAL: no current approved signed data policy",
+  "G3": "PARTIAL: approved certificate rotation and real WSS revision10; data-plane engine not qualified",
+  "G4": "PARTIAL: tests and management restart; native always-on VPN absent",
+  "G5": "PASS_LOOPBACK_ONLY: native NDIS frozen",
+  "G6": "PARTIAL: CONNECT helper and synthetic TLS test; profile activation/auth proxy/WSS data absent",
+  "G7": "NOT_TESTED_NATIVE: distributed quorum/fencing and admitted VPN performance absent",
+  "G8": "NOT_TESTED: packaging and separate gateways wait for native dependencies",
+  "deltaRevocationPerTls443HandshakeQualified": false,
+  "rollbackPreparedButNotExercised": true,
+  "vpnNativeE2E": false,
+  "overall": "PARTIAL"
+}

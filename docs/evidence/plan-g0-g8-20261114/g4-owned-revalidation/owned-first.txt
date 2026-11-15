@@ -1,0 +1,6 @@
+PASS real online-chain plus fresh HTTP CRL, later revocation fails closed
+PASS timeout: caller leaves, original certificates disposable, owned public handles retained then disposed
+PASS cancellation: caller leaves, original certificates disposable, owned public handles retained then disposed
+PASS four retained worker slots, fifth refused within budget, capacity restored only after drain
+PASS production dispatcher and supervisor close existing TCP flow while validation remains non-cooperative
+PASS owned session revalidation suite; local HTTP/TCP and non-cooperative doubles, no VPN admission

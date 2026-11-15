@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>Kermaria.FirstQualification</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="../../../server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="Authenticode.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../../server/ssl-tls-service-host/Job.cs" Link="Job.cs" /><Compile Include="../../../windows/client/Kermaria.L3Active.Client/ActiveProtocol.cs" Link="ActiveProtocol.cs" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../Kermaria.ServiceProtocol/Kermaria.ServiceProtocol.csproj" /><ProjectReference Include="../../Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../windows/client/Kermaria.Agent/Kermaria.Agent.csproj" /></ItemGroup>
+</Project>

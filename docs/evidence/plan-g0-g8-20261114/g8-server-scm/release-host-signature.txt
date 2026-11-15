@@ -1,0 +1,1 @@
+PASS actual signed engine digest, WinVerifyTrust and signer pin; wrong pins rejected without executing engine

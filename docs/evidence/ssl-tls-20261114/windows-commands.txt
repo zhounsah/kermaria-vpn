@@ -1,0 +1,22 @@
+Worktree: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114
+Command outputs are in the corresponding windows-*.txt files; each command returned exit code 0.
+
+windows-build.txt
+dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release --artifacts-path windows/client/.ssl-tls-primary-build
+
+windows-l3-transport.txt
+dotnet run --project windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj -c Release --artifacts-path windows/client/.ssl-tls-primary-build
+
+windows-protocol-selection.txt
+dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release --artifacts-path windows/client/.ssl-tls-primary-build -- --protocol-selection
+
+windows-tap-quic.txt
+dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release --no-build --artifacts-path windows/client/.ssl-tls-primary-build -- --tap-quic
+
+windows-tap-frames.txt
+dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release --no-build --artifacts-path windows/client/.ssl-tls-primary-build -- --tap-frames
+
+windows-service-doubles.txt
+dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release --artifacts-path windows/client/.ssl-tls-primary-build -- --phase10d-service
+
+These tests include local simulations and do not establish a native VPN session or Windows-server interoperability.

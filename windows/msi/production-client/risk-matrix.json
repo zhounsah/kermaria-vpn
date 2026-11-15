@@ -1,0 +1,88 @@
+{
+  "schema": "kermaria-prod-client-risk-v1",
+  "version": "1.0.0",
+  "scope": "PRODUCTION_TARGET_CANDIDATE",
+  "CandidateShippingState": "NO_GO",
+  "installationGuard": "embedded executable checked in InstallExecuteSequence before InstallInitialize; contract and native behavior pending qualification",
+  "gateIntent": {
+    "location": "before InstallInitialize, in trusted installer execution path",
+    "required": "validate actual migration approval receipt against shared preflight and target, version, source commit, package hash, backup/restore and gates; fail closed on any missing, invalid, stale, mismatched or unverifiable evidence; guard must recompute local machine and MSI file hash, verify receipt authenticity, ACL and race resistance, and refuse PROD without full evidence; confirm maintenance, transactional TOCTOU and receipt evidence provenance; mandatory legacy_msi_retirement native_isolated_clone proof of safe legacy retirement and SCM ownership transition",
+    "implementation": "GUARD_IMPLEMENTED_NATIVE_GATES_NO_GO",
+    "receiptCreated": false,
+    "guardSourceCommit": "5d16ceef12d5b8d7baf61b5fe0273dd758bec7f5"
+  },
+  "risks": [
+    {
+      "risk": "legacy 0.7.1 identity verified on RDC-07",
+      "status": "IDENTIFIED_MIGRATION_NO_GO",
+      "mitigation": "family detected only; never auto-remove; verify installed instance on target at cutover"
+    },
+    {
+      "risk": "canonical SCM ownership conflicts and replacement",
+      "status": "BLOCKED",
+      "mitigation": "parent coordinates inventory, verified backups, successor and approved cutover"
+    },
+    {
+      "risk": "legacy 0.7.1 MSI ServiceControl may delete replacement services after successor installation",
+      "status": "BLOCKED_NO_GO",
+      "mechanism": "distinct UpgradeCode does not isolate the five identical SCM names; legacy uninstall can stop/delete the new services even after health succeeds",
+      "mitigation": "never run msiexec /x on legacy blindly; qualify legacy MSI retirement and service ownership transition on isolated clone with exact legacy MSI, rollback, service identities and post-removal lifecycle",
+      "requiredGate": "legacy_msi_retirement",
+      "evidenceScope": "native_isolated_clone"
+    },
+    {
+      "risk": "production updater depends on ApplyLab design",
+      "status": "DISABLED_NOT_QUALIFIED_NO_GO",
+      "mitigation": "SCM updater disabled, no automatic start and ApplyLab helper excluded; full audit and native qualification required"
+    },
+    {
+      "risk": "native MSI lifecycle and rollback",
+      "status": "NOT_TESTED_NO_GO"
+    },
+    {
+      "risk": "data admission G1/G2 and signed policy",
+      "status": "BLOCKED_EXTERNAL_NO_GO"
+    },
+    {
+      "risk": "production GO receipt and preflight",
+      "status": "GUARD_IMPLEMENTED_NO_NATIVE_RECEIPT_NO_GO"
+    },
+    {
+      "risk": "other historical package identities",
+      "status": "UNKNOWN_NO_GO",
+      "mitigation": "inventory target before any approved migration"
+    },
+    {
+      "risk": "first native clone qualification requires a clone lifecycle receipt before the initial installation can be qualified",
+      "status": "NATIVE_BOOTSTRAP_BLOCKED_NO_GO",
+      "mitigation": "design and separately qualify an isolated clone-only qualification path with NO_RUNTIME_ACTIVATION, isolation evidence and no production authorization; no bypass flag or data activation without valid policy",
+      "implementation": "NOT_IMPLEMENTED"
+    }
+  ],
+  "dataRoot": "external: profiles, policies, logs, journals and keys never authored as installer components",
+  "gates": [
+    "dataAdmission",
+    "backupRestore",
+    "cloneNative",
+    "identity",
+    "ports",
+    "coexistence",
+    "cutoverConfirmation",
+    "legacy_msi_retirement"
+  ],
+  "legacy071": {
+    "productCode": "{54EB92B8-570E-4DC5-B6F8-5502CD44014B}",
+    "upgradeCode": "{765DFBBE-AB8C-4849-BB07-126909B0BE96}",
+    "cachedMsiSha256": "5D113587EF57BE403ECE7A42D93F739D49F3B2F8462CFF955D88E6375928283E",
+    "evidence": "docs/evidence/prod-editions-20261114/migration/rdc07-msi-identity.json",
+    "observation": "read-only reported by parent; no installation or repair",
+    "detectionPolicy": "OnlyDetect; no automatic removal; no blind manual removal",
+    "sharedCanonicalServiceNames": [
+      "KermariaVpnService",
+      "KermariaVpnPolicy",
+      "KermariaVpnTrayManager",
+      "KermariaVpnTunnel",
+      "KermariaVpnUpdater"
+    ]
+  }
+}

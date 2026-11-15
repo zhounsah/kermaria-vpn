@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "file": "Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+  "sourceCommit": "f32d65b5123471cc7cd0938f2efdc52a24cd9237",
+  "sourceClean": true,
+  "packageSha256": "9762CC9AEF00FA748D02438E898E534B21A96D5EFF9C26371A2283DCB6CB197F",
+  "signature": "Valid",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "payloadFiles": 1127,
+  "guardSha256": "824F8806DA79F0A3270DEE6511843F4B7946E56537548688F7B1E993F3C76EEF",
+  "updater": "DISABLED_UNQUALIFIED",
+  "shippingState": "NO_GO",
+  "nativeLifecycleQualified": false,
+  "installed": false
+}

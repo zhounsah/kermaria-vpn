@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 161, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 38, in main
+    results.append(run_case(scenario, args.server.resolve(), args.client.resolve()))
+                   ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\lab\ssl-tls\wss-interop\run_cross.py", line 133, in run_case
+    assert client["websocketOpened"] and client["stage"] == "admission", client
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'scenario': 'valid-no-grant', 'websocketOpened': False, 'admissionReturned': False, 'stage': 'connect', 'result': 'refused', 'errorType': 'WebSocketException', 'activeTransportCreated': False, 'vpnConnected': False}

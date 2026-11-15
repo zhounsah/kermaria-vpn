@@ -316,9 +316,29 @@ pub struct PolicySource {
     store: Arc<Mutex<kvp_policy::RevisionStore>>,
     seen: String,
     active_candidate: bool,
+    production: Option<kvp_policy::production::ProductionPolicyFiles>,
     audit_mode: AuditMode,
 }
 impl PolicySource {
+    /// New-installation PROD trust, independently pinned public checkpoint and
+    /// the existing engine HMAC journal. Never loads the historical LAB signer.
+    pub fn open_production(
+        files: kvp_policy::production::ProductionPolicyFiles,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        let (trust, policy) = files.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
+            .map_err(|_| kvp_policy::Error::Invalid)?;
+        let mut store = kvp_policy::RevisionStore::open(&state_path, &trust.organization_id,
+            &trust.issuer_public_key, journal_secret)?;
+        let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked(policy.document(), policy.signature(),
+            &trust.issuer_public_key, &trust.organization_id, unix_now().ok_or(kvp_policy::Error::Time)?,
+            &mut store, prepare_policy)?;
+        let seen = format!("{}:{}", kvp_policy::fingerprint(verified.document()), kvp_policy::fingerprint(verified.signature()));
+        Ok((Self { document: PathBuf::new(), signature: PathBuf::new(), public_key: trust.issuer_public_key,
+            organization: trust.organization_id, store: Arc::new(Mutex::new(store)), seen,
+            active_candidate: true, production: Some(files), audit_mode: AuditMode::from_verified(&verified) }, verified))
+    }
     pub fn open(
         document: PathBuf,
         signature: PathBuf,
@@ -401,6 +421,7 @@ impl PolicySource {
                 store: Arc::new(Mutex::new(store)),
                 seen,
                 active_candidate,
+                production: None,
                 audit_mode: AuditMode::from_verified(&verified),
             },
             verified,
@@ -410,6 +431,23 @@ impl PolicySource {
         &mut self,
         control_hubs: Option<&BTreeSet<String>>,
     ) -> Result<Option<VerifiedPolicy>, kvp_policy::Error> {
+        if let Some(files) = &self.production {
+            // Recheck independent public floor even when raw policy is unchanged.
+            // Missing/expired authority is terminal, never a fallback to old data.
+            let (trust, p) = files.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
+                .map_err(|_| kvp_policy::Error::Store)?;
+            if trust.issuer_public_key != self.public_key || trust.organization_id != self.organization {
+                return Err(kvp_policy::Error::Store);
+            }
+            let seen = format!("{}:{}", kvp_policy::fingerprint(p.document()), kvp_policy::fingerprint(p.signature()));
+            if seen == self.seen { return Ok(None); }
+            let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked(p.document(), p.signature(),
+                &self.public_key, &self.organization, unix_now().ok_or(kvp_policy::Error::Time)?,
+                &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
+                |policy| prepare_policy_with_control_hubs(policy, control_hubs))?;
+            self.seen = seen;
+            return Ok(Some(verified));
+        }
         let bytes = match std::fs::read(&self.document) {
             Ok(v) => v,
             Err(_) => return Ok(None),
@@ -1554,5 +1592,27 @@ mod generation_tests {
             new_rx.try_recv(),
             Err(mpsc::error::TryRecvError::Disconnected)
         ));
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/support/production_fixture.rs"]
+mod production_fixture;
+#[cfg(test)]
+mod production_source_tests {
+    use super::*;
+    #[test]
+    fn production_reload_fails_closed_on_unavailable_or_replaced_external_trust() {
+        let f = production_fixture::Fixture::new();
+        let state = f.directory.path().join("fixture-only-state");
+        std::fs::write(&state, b"").unwrap();
+        let (mut source, _) = PolicySource::open_production(f.files.clone(), state, &[7; 32]).unwrap();
+        assert!(source.reload(None).unwrap().is_none());
+        let floor = std::fs::read(&f.files.checkpoint).unwrap();
+        std::fs::remove_file(&f.files.checkpoint).unwrap();
+        assert!(matches!(source.reload(None), Err(kvp_policy::Error::Store)));
+        std::fs::write(&f.files.checkpoint, floor).unwrap();
+        std::fs::write(&f.files.trust_anchor, b"{}").unwrap();
+        assert!(matches!(source.reload(None), Err(kvp_policy::Error::Store)));
     }
 }

@@ -1,0 +1,13 @@
+test_443_unknown_or_8443_is_no_go (__main__.MigrationPlanTests.test_443_unknown_or_8443_is_no_go) ... ok
+test_fixture_green_is_not_production_green (__main__.MigrationPlanTests.test_fixture_green_is_not_production_green) ... ok
+test_missing_and_external_gates_never_go (__main__.MigrationPlanTests.test_missing_and_external_gates_never_go) ... ok
+test_protected_service_mapping_rejected (__main__.MigrationPlanTests.test_protected_service_mapping_rejected) ... ok
+test_real_socket_per_ip_coexistence_model_only (__main__.MigrationPlanTests.test_real_socket_per_ip_coexistence_model_only) ... ok
+test_retirement_before_health_rejected (__main__.MigrationPlanTests.test_retirement_before_health_rejected) ... ok
+test_unknown_owner_and_duplicate_rejected (__main__.MigrationPlanTests.test_unknown_owner_and_duplicate_rejected) ... ok
+test_wildcard_exclusive_socket_blocks_dedicated_model (__main__.MigrationPlanTests.test_wildcard_exclusive_socket_blocks_dedicated_model) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.005s
+
+OK

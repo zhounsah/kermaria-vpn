@@ -34,6 +34,8 @@ Tu es responsable de l'exécution technique et de l'intégration. Dans le périm
 Ne réaudite pas sans raison un état déjà vérifié et inchangé. Privilégie une expérience qui tranche un blocage à un nouveau rapport. Ne crée pas de faux moteur, de fausse télémétrie ou de faux résultat `Connected`.
 
 ## Contexte
+Décision active du 14 novembre 2026 : le transport principal est SSL-VPN propriétaire, TLS 1.3 sur TCP 443, avec mTLS. Le développement QUIC/UDP est suspendu ; conserver son code intégralement. Les preuves QUIC historiques ne qualifient pas TLS/TCP. Finaliser les phases 11/12 selon cette priorité, sans clôture avant recette native L2/L3, Windows, révocation, reconnexion et HA. WSS, traversée de proxy, OpenVPN et SSTP nécessitent leurs propres preuves de capacité et d'interopérabilité. Référence : `docs/REORIENTATION_SSL_TLS_20261114.md`.
+
 Au début d'une mission, confirme rapidement le dépôt et le worktree réels (`git rev-parse --show-toplevel`, branche, `git status --short`). Consulte seulement les sources utiles à l'objectif. Préserve les modifications non liées et ne réinitialise pas globalement un worktree. Les sous-agents ont des périmètres de modification indépendants ; le responsable principal intègre et valide l'ensemble.
 
 ## Frontières d'exécution

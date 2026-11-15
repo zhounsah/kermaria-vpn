@@ -1,0 +1,40 @@
+G4 OWNED REVALIDATION - 2026-11-14, RDC-07
+
+Scope: periodic revalidation of L3 TLS/WSS sessions, no policy or admission.
+Legacy synchronous QUIC path is preserved. No VM, production or phase10 action.
+
+The old RunSessionCheckAsync waits for a non-cooperative callback even after its
+deadline. red-legacy.txt reproduces this on the pre-change tree (75ms deadline,
+still waiting after 400ms). The legacy diagnostic remains reproducible: the
+new bounded path is separate, not a red/green of that unchanged legacy method.
+
+TlsTransportActive and WssDataTransport implement IPeriodicRevocationTransport.
+The L3 dispatcher uses that interface. SessionCertificateRevalidation copies
+only public DER, executes validation off the session loop, and bounds the
+caller's total wait (slot acquisition included) to 10 seconds by default.
+Native chain calls cannot be interrupted. On timeout/cancellation, the caller
+fails closed while a pending worker keeps its own certificate handles and slot.
+It captures no transport/private-key/socket handles. Four worker slots maximum,
+retained until actual completion; faults remain observed. Original certificates
+and transport can be released safely. Worker cleanup releases owned public
+handles and slot in finally. Native failure never becomes successful admission.
+Online chain, EKU, root and fresh HTTP CRL/rollback checks remain enabled.
+
+owned-final.txt: actual online chain/fresh CRL and later server revocation;
+non-cooperative validator doubles for timeout/cancellation and certificate
+ownership; four retained slots, fifth refused; capacity returns only after
+drain. The production L3 dispatcher/supervisor closes an existing TCP loopback
+flow before the simulated validator is released. Original certificates are
+disposed before that release and owned snapshots remain usable, without keys.
+These doubles do NOT force a real CryptoAPI call to hang. Real native VPN,
+Wintun cleanup/reconnect latency and an OS-wide scheduling bound are NOT tested.
+
+Commands, all final targeted runs exit 0, warnings treated as errors:
+dotnet run --project windows/client/SessionRevocation.Tests/SessionRevocation.Tests.csproj --artifacts-path windows/client/SessionRevocation.Tests/artifacts -p:TreatWarningsAsErrors=true -- --owned
+Same command without -- --owned: existing HTTP/CRL/session regression suite.
+dotnet run --project windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj --artifacts-path windows/client/SessionRevocation.Tests/artifacts -p:TreatWarningsAsErrors=true
+Initial -- --bounded-red command exits nonzero as expected (legacy behavior).
+No workspace/global suite repeated. Public source/log hashes in manifest.json.
+
+No new runtime deployed. G4 PARTIAL, G1/G2 admission BLOCKED_EXTERNAL.
+Build outputs previously rejected for cleanup are retained without a retry.

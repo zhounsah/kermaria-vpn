@@ -1,0 +1,53 @@
+{
+  "head": "019478063808c981835484e928a3a9f3b2e1278d",
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "sha256": "C71E2A8768CFAC3695A965764EDE03CC082A38CF180C431BCE98168B7DA670E3"
+    },
+    {
+      "path": "crates/kvp-server/Cargo.toml",
+      "sha256": "F33D99FB16B1592410BA8F6A7F22A77EA3984C24C98EA4CCF244F1D9C185B31E"
+    },
+    {
+      "path": "crates/kvp-server/src/listeners.rs",
+      "sha256": "7F527DB45004232C70019CBFA915124659A05622EF85A9DC5EC17D71B7E793AC"
+    },
+    {
+      "path": "crates/kvp-server/tests/listener_delta.rs",
+      "sha256": "10C5D94D894D71E78E64B8ABE7463D652C96DC8DF84D7D2C56E19CEBFEC46E41"
+    },
+    {
+      "path": "crates/kvp-server/tests/ssl_tls_defaults.rs",
+      "sha256": "F883965E857BF17F85D884D283E492D1F55E1D9C59AB2EA982678539BB373E25"
+    },
+    {
+      "path": "crates/kvp-server/tests/ssl_tls_fabric.rs",
+      "sha256": "8E6C4F032AD299A5A64BF4872F11C2DE35E6013711E183C9BC75B2836CD2C87B"
+    },
+    {
+      "path": "crates/kvp-transport-quic/Cargo.toml",
+      "sha256": "BC0B1C1574791629B46856E3D66386CDBC98958E56DC5E51EE23C9A80C97C9F1"
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/lib.rs",
+      "sha256": "70074EF1A3BAC737C38F917BF16EBBA086F7470FFAB1240E0973C4B9332C85A5"
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/tls_tcp.rs",
+      "sha256": "09F5608DE6D0862236A48D1BD8AD48077258414E0F53A0B9B6E93648433EB128"
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/transport.rs",
+      "sha256": "81346AF2C5EE189B340241F629FA38E648E6EFBAD8C0EB6295D8531339604FC4"
+    },
+    {
+      "path": "crates/kvp-transport-quic/src/wss_data.rs",
+      "sha256": "7F1CDDF9CE10312D3EAC8BD26960259BB5C46F0BFA97608B45ACE69E9D66F20D"
+    },
+    {
+      "path": "crates/kvp-transport-quic/tests/wss_data.rs",
+      "sha256": "B10D75F499BBD58E11C475265C6DDBB28D1C9B1BC877027CEA2B401F5ABB6A34"
+    }
+  ]
+}

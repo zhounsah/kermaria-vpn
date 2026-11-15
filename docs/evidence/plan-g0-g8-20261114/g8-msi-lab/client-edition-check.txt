@@ -1,0 +1,9 @@
+{
+  "edition": "client",
+  "version": "0.9.0",
+  "packageSha256": "5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B",
+  "signature": "Valid",
+  "sourceCommit": "cd699bfa59e2f0bd6efbb055ab8fdc135a078bdd",
+  "sourceDirty": true,
+  "nativeVpnQualified": false
+}

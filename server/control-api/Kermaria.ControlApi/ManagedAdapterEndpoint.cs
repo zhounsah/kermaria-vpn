@@ -9,8 +9,20 @@ using Kermaria.ManagedAdapters;
 internal sealed record ManagedDeviceSummary(string ClientId, Guid EnrollmentId, string State, DateTimeOffset ExpiresAt, bool Online);
 internal sealed record ManagedAdapterBinding(Enrollment Enrollment, string CertificateSha256, DateTimeOffset ExpiresAt);
 
-internal sealed class ManagedAdapterEndpoint(string root)
+internal sealed class ManagedAdapterEndpoint
 {
+    private readonly string root;
+    private readonly Action<string> checkDirectory;
+    private readonly Action<string> checkFile;
+    internal ManagedAdapterEndpoint(string root) : this(root, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile) { }
+    // Test seam; production uses the protected Windows storage constructor above.
+    internal ManagedAdapterEndpoint(string root, Action<string> checkDirectory, Action<string> checkFile)
+    {
+        this.root = root;
+        this.checkDirectory = checkDirectory;
+        this.checkFile = checkFile;
+        overrides = new(root);
+    }
     internal ManagedAdapterBinding ExportBinding(string organization, string client, DateTimeOffset now)
     {
         lock (journalGate)
@@ -36,7 +48,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
     private readonly ConcurrentDictionary<string, byte> online = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim slots = new(MaxChannels, MaxChannels);
     private readonly object journalGate = new();
-    private readonly ManagedOverrideAuthority overrides = new(root);
+    private readonly ManagedOverrideAuthority overrides;
 
     internal async Task HandleAsync(HttpContext context, string organization, string client, string certificateSha256,
         Func<CancellationToken, Task<bool>> reauthorize, LabState audit, string correlation, TimeProvider clock)
@@ -199,7 +211,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
 
     internal ManagedDeviceSummary[] List(string organization, DateTimeOffset now)
     {
-        UpdateStorageProtection.CheckDirectory(root);
+        checkDirectory(root);
         var devices = new List<ManagedDeviceSummary>();
         int checkedDirectories = 0;
         foreach (var directory in Directory.EnumerateDirectories(root))
@@ -208,7 +220,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
                 continue;
             if (++checkedDirectories > 4096)
                 throw new InvalidDataException("Inventaire des postes trop volumineux.");
-            UpdateStorageProtection.CheckDirectory(directory);
+            checkDirectory(directory);
             if (!File.Exists(Path.Combine(directory, "enrollment.json")))
                 continue;
             var binding = ReadBinding(directory);
@@ -251,9 +263,9 @@ internal sealed class ManagedAdapterEndpoint(string root)
 
         lock (journalGate)
         {
-            UpdateStorageProtection.CheckDirectory(root);
+            checkDirectory(root);
             Directory.CreateDirectory(directory);
-            UpdateStorageProtection.CheckDirectory(directory);
+            checkDirectory(directory);
             var file = Path.Combine(directory, "enrollment.json");
             if (File.Exists(file))
             {
@@ -264,8 +276,8 @@ internal sealed class ManagedAdapterEndpoint(string root)
                 return existing;
             }
 
-            using var journal = new ManagedMachineJournal(directory, scope, UpdateStorageProtection.CheckDirectory,
-                UpdateStorageProtection.CheckFile, initialize: true);
+            using var journal = new ManagedMachineJournal(directory, scope, checkDirectory,
+                checkFile, initialize: true);
             WriteBinding(directory, file, candidate, overwrite: false);
             return candidate;
         }
@@ -289,21 +301,43 @@ internal sealed class ManagedAdapterEndpoint(string root)
         }
     }
 
-    private static void WriteBinding(string directory, string file, ManagedAdapterBinding binding, bool overwrite)
+    // The caller holds the approved identity authority lock while committing this CAS.
+    internal ManagedAdapterBinding RotateCertificate(string organization, string client, Guid enrollmentId,
+        string expectedPin, string newPin, DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        if (enrollmentId == Guid.Empty || !EngineStatusClient.ValidThumbprint(expectedPin) ||
+            !EngineStatusClient.ValidThumbprint(newPin) || expectedPin == newPin || expiresAt <= now)
+            throw new InvalidDataException("Paramètres de rotation invalides.");
+        var directory = MachineDirectory(organization, client);
+        lock (journalGate)
+        {
+            var existing = ReadBinding(directory, organization, client);
+            if (existing.Enrollment.Status != EnrollmentStatus.Enrolled || existing.Enrollment.Scope.EnrollmentId != enrollmentId ||
+                existing.CertificateSha256 != expectedPin || existing.Enrollment.Generation == long.MaxValue)
+                throw new InvalidDataException("Enrôlement ou empreinte attendue périmés.");
+            _ = ReadJournal(directory, existing.Enrollment.Scope, journal => journal.Read());
+            var updated = existing with { Enrollment = existing.Enrollment with { Generation = existing.Enrollment.Generation + 1 },
+                CertificateSha256 = newPin, ExpiresAt = expiresAt };
+            WriteBinding(directory, Path.Combine(directory, "enrollment.json"), updated, overwrite: true);
+            return updated;
+        }
+    }
+
+    private void WriteBinding(string directory, string file, ManagedAdapterBinding binding, bool overwrite)
     {
         var temporary = Path.Combine(directory, ".enrollment-" + Guid.NewGuid().ToString("N"));
         try
         {
-            UpdateStorageProtection.CheckDirectory(directory);
+            checkDirectory(directory);
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 bufferSize: 4096, FileOptions.WriteThrough))
             {
                 JsonSerializer.Serialize(stream, binding, Json);
                 stream.Flush(flushToDisk: true);
             }
-            UpdateStorageProtection.CheckFile(temporary);
+            checkFile(temporary);
             if (overwrite)
-                UpdateStorageProtection.CheckFile(file);
+                checkFile(file);
             File.Move(temporary, file, overwrite);
         }
         finally
@@ -321,7 +355,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
         return Path.Combine(root, directory);
     }
 
-    private static ManagedAdapterBinding ReadBinding(string directory, string organization, string client)
+    private ManagedAdapterBinding ReadBinding(string directory, string organization, string client)
     {
         var binding = ReadBinding(directory);
         if (binding.Enrollment.Scope.OrganizationId != organization || binding.Enrollment.Scope.MachineId != client)
@@ -329,11 +363,11 @@ internal sealed class ManagedAdapterEndpoint(string root)
         return binding;
     }
 
-    private static ManagedAdapterBinding ReadBinding(string directory)
+    private ManagedAdapterBinding ReadBinding(string directory)
     {
-        UpdateStorageProtection.CheckDirectory(directory);
+        checkDirectory(directory);
         var file = Path.Combine(directory, "enrollment.json");
-        UpdateStorageProtection.CheckFile(file);
+        checkFile(file);
         using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (input.Length is <= 0 or > 4096)
             throw new InvalidDataException("Taille d’enrôlement administré invalide.");
@@ -355,8 +389,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
     {
         lock (journalGate)
         {
-            using var journal = new ManagedMachineJournal(directory, scope, UpdateStorageProtection.CheckDirectory,
-                UpdateStorageProtection.CheckFile);
+            using var journal = new ManagedMachineJournal(directory, scope, checkDirectory, checkFile);
             return action(journal);
         }
     }

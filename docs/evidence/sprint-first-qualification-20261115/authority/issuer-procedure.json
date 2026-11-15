@@ -1,0 +1,124 @@
+{
+  "schema": "kermaria-ed25519-issuer-procedure-v1",
+  "scope": "PUBLIC_EVIDENCE_AND_PROCEDURE_ONLY",
+  "sourceHead": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+  "decision": "NO_GO",
+  "decisionMeaning": "No issuance, publication, authorization or VPN admission is established by this checklist.",
+  "facts": {
+    "historicalPublicKeySha256": "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149",
+    "historicalKeyMeaning": "Fingerprint of a public key; neither current private-key possession nor custodian identity nor authority to issue is established.",
+    "historicalBase": "Public LAB_ONLY rev2, historically signature-verified and expired 2026-11-13T10:01:02Z; not a current permission.",
+    "expiredRev2": "Policy admission refusal due to expiration; it is not evidence of a TLS failure.",
+    "independentIssuer": "NOT_PROVISIONED_IN_HISTORICAL_LAB_CONTRACT; current production provisioning NOT_VERIFIED",
+    "authorizedOperator": null,
+    "historicalRefusal": "Prior evidence reports an executor safety refusal on actual signer-journal issuance. It remains applicable; do not retry or seek an equivalent channel.",
+    "knownOwnerIntent": "Production product goal and TCP9443 requested by user; exact org/hub/profile/data scope and issuer authorization remain unresolved.",
+    "currentBenchPermission": "User supplied exact bench identities but authorized code/source tests only. No new native campaign, VM/switch change or signer execution authorized.",
+    "benchPlanReference": "docs/evidence/sprint-first-qualification-20261115/bootstrap/known-bench-plan.json"
+  },
+  "requirements": [
+    {
+      "id": "product_owner_scope_approval",
+      "status": "MISSING",
+      "requiredEvidence": "Explicit product-owner decision identifying approver, date, production organization and identities, policy scope, requested operation and any transition from LAB; independently verifiable reference. Product ownership or management approval alone does not establish custody of the historical signing key."
+    },
+    {
+      "id": "production_issuer_provisioned",
+      "status": "MISSING",
+      "requiredEvidence": "Evidence from the legitimate authority that an actual production issuer is provisioned for the approved scope, its public identity and its authorized relation to the historical pinned key. Historical independent LAB issuer NOT_PROVISIONED is not a production issuer. No rotation, substitution or trust change is presumed."
+    },
+    {
+      "id": "custodian_identified",
+      "status": "MISSING",
+      "requiredEvidence": "Named accountable custodian or authorized service, role, organization and verifiable authority to operate this exact issuer. The public fingerprint does not identify an operator."
+    },
+    {
+      "id": "issuer_permissions",
+      "status": "MISSING",
+      "requiredEvidence": "Verified issuer and custodian permissions for the exact production scope and operation, including separation of duties and controlled access; no private key or private journal needs to be disclosed to this review."
+    },
+    {
+      "id": "authorized_contact_route",
+      "status": "MISSING",
+      "requiredEvidence": "Verified contact point or service endpoint controlled by the legitimate authority, its owner and an authorized secure routing procedure. No recipient is inferred or contacted by this task."
+    },
+    {
+      "id": "independent_checkpoint_and_revision_floor",
+      "status": "MISSING",
+      "requiredEvidence": "Authority-verified current revision and digest anchored outside the signer journal's trust domain, with provenance, freshness, independence and anti-rollback process. The authority checks its real history itself; no reset, copied journal or invented checkpoint. Revision 3 is permissible only if confirmed to be the next legitimate revision."
+    },
+    {
+      "id": "historical_revocations",
+      "status": "MISSING",
+      "requiredEvidence": "Authority-verified complete current historical revocation set and delivery/freshness process, including preservation of all applicable past revocations. The rev2 public observation is a lower-bound historical fact, not proof of a complete current list."
+    },
+    {
+      "id": "separate_bench_owner_authorization",
+      "status": "MISSING",
+      "requiredEvidence": "Explicit owner authorization for an identified isolated bench, its identities, scope, lifetime and operations; documented separation from production and no reuse as production permission."
+    },
+    {
+      "id": "historical_refusal_resolution",
+      "status": "MISSING",
+      "requiredEvidence": "Resolution through the original applicable approval and executor policy process, evidenced for the exact intended action. This checklist does not override or retry the refusal."
+    }
+  ],
+  "orderedProcedure": [
+    "1. Obtain a separately documented product-owner scope decision; establish that scope approval is distinct from proof of historical-key custody and signing permission.",
+    "2. Obtain authoritative public evidence of a real production issuer, its pinned public identity and authorized relationship to the historical key; identify its accountable custodian, exact permissions and verified contact route. If any is absent, stop at MISSING.",
+    "3. Have the legitimate authority, within its own permissions and without providing private material, attest the current revision floor and independent checkpoint and reconcile the complete historical revocation set and delivery freshness. Never reset or copy the real journal.",
+    "4. Obtain distinct owner approval for the isolated bench, including its boundaries and identities; do not infer production authority from bench authorization or vice versa.",
+    "5. Resolve the historical executor refusal in its own applicable process. Any unresolved requirement keeps NO_GO. Only the legitimate issuer may subsequently decide on a separately authorized request; this procedure creates no policy, signature, grant or checkpoint.",
+    "6. A future public-artifact review must separately verify provenance, authority pin, exact scope, time bounds, monotone revision, checkpoint and preserved revocations. A public checklist or a TLS handshake alone is not native end-to-end VPN admission proof."
+  ],
+  "sources": [
+    {
+      "path": "crates/kvp-server/POLICY_AUTHORITY_LAB.md",
+      "lines": "8-10,29-40,82-90,105-112,134-139,180-194",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "LAB contract; independent issuer and checkpoint not provisioned, journal and checkpoint requirements and integration limits."
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-port-change-approve-lab.rs",
+      "lines": "73-110",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "Public source only: historical signer reads key and opens revision store before rejecting expired base; never invoked here."
+    },
+    {
+      "path": "docs/PLAN_AVANCEMENT_KERMARIA_VPN.md",
+      "lines": "35-39,46-48",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "Historical public-key fingerprint, expiration, unresolved authority and production scope."
+    },
+    {
+      "path": "docs/evidence/policy-rev3-review-20261115/public-base-check.json",
+      "lines": "2-16",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "Historical public rev2 signature, expiry and one observed revoked subject; no current completeness claim."
+    },
+    {
+      "path": "docs/evidence/policy-rev3-review-20261115/review.json",
+      "lines": "14-28,36-42",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "Historical absence of identified authorized operator and bounded signer review."
+    },
+    {
+      "path": "docs/evidence/reprise-9443-install-authority-20261115/authority-source-validation.json",
+      "lines": "6-14",
+      "head": "0a7d5ab5cb8838cc6e27ba530983858256f23fed",
+      "meaning": "Historical executor safety refusal reported; no approval or routing identified."
+    }
+  ],
+  "actionsPerformed": {
+    "externalContact": false,
+    "signerInvoked": false,
+    "privateKeyReadOrCopied": false,
+    "privateJournalReadOrCopied": false,
+    "policyIssued": false,
+    "grantCreated": false,
+    "checkpointCreatedOrModified": false,
+    "rotationPerformed": false,
+    "ownerApprovalInvented": false,
+    "productionAccessed": false
+  }
+}

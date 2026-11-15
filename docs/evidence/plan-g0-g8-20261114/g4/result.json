@@ -1,0 +1,18 @@
+{
+  "scope": "code and test doubles; no OS or network mutation",
+  "regressionBefore": "shutdown-red.txt",
+  "regressionAfter": "shutdown-tests.txt",
+  "cases": [
+    "completed fault with uncertain cleanup retains reservation",
+    "verified clean completed fault releases reservation",
+    "OS observation failure retains reservation",
+    "non-cooperative cancellation is bounded and retains reservation"
+  ],
+  "nativeVpnQualified": false,
+  "durableReconciliationAfterProcessRestart": false,
+  "otherChecks": [
+    "build.txt",
+    "always-on-regressions.txt",
+    "managed-local.txt"
+  ]
+}

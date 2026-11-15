@@ -1,0 +1,47 @@
+{
+    "utc":  "2026-11-14T09:06:22.3779538+00:00",
+    "direction":  "new",
+    "events":  [
+                   {
+                       "mode":  "LAB_ONLY",
+                       "clientId":  "KVP-SPEED8-CLI",
+                       "requestId":  "5ff26942-b95b-4695-8930-9d17ead942e9",
+                       "status":  "revoked"
+                   },
+                   {
+                       "mode":  "LAB_ONLY",
+                       "clientId":  "KVP-SPEED8-CLI",
+                       "requestId":  "5520bab9-8dd7-4abf-8e3b-1b7c691b83df",
+                       "status":  "pending"
+                   },
+                   {
+                       "mode":  "LAB_ONLY",
+                       "clientId":  "KVP-SPEED8-CLI",
+                       "requestId":  "5520bab9-8dd7-4abf-8e3b-1b7c691b83df",
+                       "status":  "approved"
+                   }
+               ],
+    "binding":  {
+                    "enrollment":  {
+                                       "version":  1,
+                                       "scope":  {
+                                                     "organizationId":  "org-lab",
+                                                     "machineId":  "KVP-SPEED8-CLI",
+                                                     "enrollmentId":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+                                                 },
+                                       "generation":  2,
+                                       "status":  "enrolled"
+                                   },
+                    "certificate_sha256":  "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed",
+                    "expires_at":  "2027-02-12T08:21:06+00:00"
+                },
+    "scope":  {
+                  "organizationId":  "org-lab",
+                  "machineId":  "KVP-SPEED8-CLI",
+                  "enrollmentId":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+              },
+    "desired":  10,
+    "applied":  10,
+    "authorityJournalReset":  false,
+    "rustPolicyChanged":  false
+}

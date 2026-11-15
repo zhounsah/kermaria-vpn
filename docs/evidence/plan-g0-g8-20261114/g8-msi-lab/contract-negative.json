@@ -1,0 +1,14 @@
+[
+  {
+    "case": "version",
+    "rejected": true
+  },
+  {
+    "case": "edition",
+    "rejected": true
+  },
+  {
+    "case": "commit",
+    "rejected": true
+  }
+]

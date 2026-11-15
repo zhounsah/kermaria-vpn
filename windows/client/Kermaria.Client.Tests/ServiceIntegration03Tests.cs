@@ -258,7 +258,7 @@ internal static class ServiceIntegration03Tests
             var reports = new List<string>(); var gate = new Gate();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
             var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => control,
-                async (config, token) => await QuicTransportLab.ConnectV3Async(config, token), deadline.Token,
+                async (config, token) => await QuicTransportLab.ConnectQuicV3Async(config, token), deadline.Token,
                 verifyAdmission: (transport, actualProfile, bound, requested) =>
                 {
                     var binding = SessionOrchestratorLab.VerifyRealAdmission(transport, actualProfile, bound, requested);
@@ -308,7 +308,7 @@ internal static class ServiceIntegration03Tests
         QuicTransportLab? transport = null;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => control,
-            async (config, token) => transport = await QuicTransportLab.ConnectV3Async(config, token), deadline.Token,
+            async (config, token) => transport = await QuicTransportLab.ConnectQuicV3Async(config, token), deadline.Token,
             verifyAdmission: SessionOrchestratorLab.VerifyRealAdmission,
             // Observe peer loss only. No readiness, ACK or frame write is injected.
             runFrames: async (_, _, _, actual, _, token) =>

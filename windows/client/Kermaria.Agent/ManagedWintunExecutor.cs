@@ -900,9 +900,16 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try
         {
-            await Task.WhenAll(sessions.StopAllAsync(), ethernet.DrainAsync(timeout.Token));
+            var ethernetDrain = ethernet.DrainAsync(timeout.Token);
+            await Task.WhenAll(sessions.StopAllAsync(), ethernetDrain);
+            if (!await ethernetDrain)
+                throw new InvalidOperationException("Nettoyage Ethernet non confirmé.");
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        catch (Exception error) when (NativeError(error) || error is OperationCanceledException)
+        {
+            audit("managed_shutdown_cleanup_unconfirmed");
+            throw new InvalidOperationException("Nettoyage natif d'arrêt non confirmé.", error);
+        }
     }
 
     public void Dispose()

@@ -1,0 +1,1 @@
+PASS : tables MSI, cinq services, d�pendances, suppression majeure, Run et r�cup�ration ; aucune installation

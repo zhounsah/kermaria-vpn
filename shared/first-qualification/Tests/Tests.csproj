@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>Kermaria.ProductionGuard.Tests</AssemblyName></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Bootstrap/Bootstrap.csproj" /><ProjectReference Include="../../production-migration/Guard/Guard.csproj" /></ItemGroup>
+</Project>

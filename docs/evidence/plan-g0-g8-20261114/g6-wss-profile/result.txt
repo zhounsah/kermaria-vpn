@@ -1,0 +1,40 @@
+G6 WSS profile integration - 2026-11-14
+Component base: c399801f. Current repository HEAD at delivery: f1d5a3c5f040f81432a84884a95fa362b5233af8
+Patch uncommitted; no installed profile, VM, production, Rust or plan modification by this lot.
+
+Behavior:
+- Optional Uri WssEndpoint omitted when null; fixed legacy hash tests cover direct and CONNECT profiles.
+- WSS requires exact data path /kermaria/data/v1 and ServerName; no userinfo, query or fragment; explicit IPv4 TlsEndpoints all match URI port.
+- Runtime selects WSS exclusively when configured. Raw TCP remains default when absent. No raw-TLS/QUIC fallback. Only locally classified pre-TLS connectivity errors may select the next explicit IP.
+- ConnectCallback verifies HTTP authority and port, binds selected physical local IP, connects explicit target IP or explicit proxy. No DNS lookup, WPAD, proxy credentials or redirect. CONNECT still names the exact target IP:port; TLS/HTTP authority remains URI hostname.
+- Existing ActiveTlsPath supplies proxy-or-target RouteExclusion and physical binding; managed routes reject overlap including proxy. No OS route mutations during tests.
+- Existing LabAuthorization and TlsTransportActive.ValidateEndpoint checks apply to local/target/proxy in ConnectViaAsync.
+- Fresh revocation mandatory for WSS in installed-policy validation and runtime. Pins, online certificate chain/revocation, observed TLS1.3/mTLS guard, negotiated data subprotocol, fresh CRL and KVP3 all precede transport return. No publication of Connected in WssDataTransport.
+- wss_data remains distinct in shared transport predicate, ActiveSessionEvidence/status (via that predicate), WPF parser and WSS data label. VPN protocol remains kermaria.
+
+Verification:
+PASS dotnet run --project windows/client/WssData.Tests/WssData.Tests.csproj -c Release -warnaserror (wss-tests.txt).
+  Profile and selection cases use contract doubles; TLS-evidence helper uses synthetic bytes, not certificates.
+  Physical callback is exercised on actual loopback sockets with an unresolvable logical name: source bind, explicit IP/port, direct and CONNECT forwarding, 403/407, cancellation, authority and port refusal. HTTP-only harness; does not test TLS or WSS upgrade.
+  Binary WS sockets exercise existing frame codec, fragments, oversize/text refusal, cancellation and >64KiB segmented write without loss.
+PASS dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release --no-restore -- --protocol-selection (direct-regression.txt).
+PASS dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release --no-restore -warnaserror (agent-build.txt); 0 warnings/errors.
+PASS dotnet build windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj -c Release -warnaserror (wpf-build.txt); 0 warnings/errors. Initial --no-restore could not run because assets were absent; targeted restore/build resolved it.
+PASS scoped git diff --check.
+
+NOT_TESTED: complete TLS1.3/mTLS WSS fixture with valid online CRLs and KVP3; native VPN traffic; real Windows routes; VM deployment. No trust/crypto relaxation. Native signer NO-GO remains applicable.
+Next decisive step: review/commit this patch, then authorized WSS data server fixture with valid CRLs and native admission policy via legitimate authority.
+
+Modified/new source paths:
+shared/Kermaria.ServiceProtocol/VpnProtocols.cs
+windows/client/Kermaria.Agent/InstalledPolicy.cs
+windows/client/Kermaria.Agent/L3ActiveSession.cs
+windows/client/Kermaria.Agent/WssDataTransport.cs
+windows/client/Kermaria.L3Active.Client/ActiveProtocol.cs
+windows/client/Kermaria.L3Active.Client/Program.cs
+windows/client/WssData.Tests/Program.cs
+windows/client/WssData.Tests/WssData.Tests.csproj
+windows/client/WssData.Tests/WssProfileTests.cs
+windows/client/WssData.Tests/WssPhysicalTests.cs
+
+Primary API reference checked: https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.connectcallback?view=net-10.0

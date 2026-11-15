@@ -1,0 +1,60 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "live-crl-replay",
+      "passed": true,
+      "client": {
+        "scenario": "live-crl-replay",
+        "websocketOpened": true,
+        "firstCheckPassed": true,
+        "secondCheckPassed": true,
+        "transitionServed": true,
+        "checkRejected": true,
+        "socketDisposed": true,
+        "checkpointCleaned": true,
+        "checkpointAclRestricted": true,
+        "stage": "rejected",
+        "errorType": "CryptographicException",
+        "errors": [
+          "CryptographicException: CRL ant\u00e9rieure ou incoh\u00e9rente."
+        ],
+        "elapsedMs": 215,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": null,
+      "crlHttpFetches": 8,
+      "crlPublicationsServed": [
+        "crl1",
+        "crl1",
+        "crl1",
+        "crl2",
+        "crl2",
+        "crl2",
+        "crl1",
+        "crl1"
+      ],
+      "transitions": [
+        "crl2",
+        "crl1"
+      ],
+      "rootSha256": "678beb45faa7e39ae8894af3d725b1b7c90ab33f356505e1a4d13ebeff6f3fbc",
+      "serverSha256": "79781cf326ee1384726951b382a345653577a2562bd933f25686638c416aeb32",
+      "clientSha256": "d9f72e76ed43cba2ddff7e947342e69a3e05daa8e9d86baa613c8c84b580fd73"
+    }
+  ]
+}

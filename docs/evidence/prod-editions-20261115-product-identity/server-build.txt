@@ -1,0 +1,189 @@
+Clean source commit verified: 83f428498e310fa6d7e1595228d87a66b4da5c4b
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling pin-project-lite v0.2.17
+   Compiling bytes v1.12.1
+   Compiling windows-link v0.2.1
+   Compiling itoa v1.0.18
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling thiserror v2.0.21
+   Compiling serde_core v1.0.229
+   Compiling rand_core v0.10.1
+   Compiling untrusted v0.9.0
+   Compiling once_cell v1.21.4
+   Compiling futures-core v0.3.34
+   Compiling getrandom v0.4.3
+   Compiling cpufeatures v0.3.1
+   Compiling zeroize v1.9.1
+   Compiling typenum v1.20.1
+   Compiling httparse v1.10.1
+   Compiling slab v0.4.12
+   Compiling serde v1.0.229
+   Compiling rustls v0.23.46
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.2.17
+   Compiling cfg_aliases v0.2.2
+   Compiling libc v0.2.191
+   Compiling subtle v2.6.1
+   Compiling const-oid v0.10.3
+   Compiling chacha20 v0.10.2
+   Compiling futures-sink v0.3.34
+   Compiling rustls-pki-types v1.15.1
+   Compiling tracing-core v0.1.36
+   Compiling futures-task v0.3.34
+   Compiling zmij v1.0.23
+   Compiling quinn-udp v0.5.16
+   Compiling tower-service v0.3.3
+   Compiling serde_json v1.0.154
+   Compiling quinn v0.11.12
+   Compiling rand_pcg v0.10.2
+   Compiling futures-util v0.3.34
+   Compiling memchr v2.8.3
+   Compiling lru-slab v0.1.3
+   Compiling log v0.4.35
+   Compiling tinyvec v1.13.3
+   Compiling cc v1.10.0
+   Compiling rustc-hash v2.1.3
+   Compiling percent-encoding v2.3.2
+   Compiling sync_wrapper v1.0.2
+   Compiling smallvec v1.16.4
+   Compiling data-encoding v2.11.1
+   Compiling rand v0.10.3
+   Compiling tower-layer v0.3.3
+   Compiling httpdate v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling tracing v0.1.44
+   Compiling http v1.5.0
+   Compiling form_urlencoded v1.2.2
+   Compiling mime v0.3.17
+   Compiling ryu v1.0.23
+   Compiling bitflags v2.13.2
+   Compiling base64 v0.22.1
+   Compiling hybrid-array v0.4.15
+   Compiling matchit v0.8.4
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-switch)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-router)
+   Compiling syn v3.0.9
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling http-body v1.1.0
+   Compiling ring v0.17.14
+   Compiling http-body-util v0.1.5
+   Compiling axum-core v0.5.6
+   Compiling digest v0.11.3
+   Compiling sha1 v0.11.0
+   Compiling serde_path_to_error v0.1.20
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling tungstenite v0.30.0
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-protocol)
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-core)
+   Compiling tokio v1.54.1
+   Compiling rustls-webpki v0.103.16
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-policy)
+   Compiling hyper v1.12.0
+   Compiling tokio-tungstenite v0.30.0
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling quinn-proto v0.11.19
+   Compiling rustls-cng v0.7.1
+   Compiling tokio-rustls v0.26.6
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 46.91s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+Télémétrie
+---------
+Les outils .NET collectent des données d'utilisation qui nous aident à améliorer votre expérience utilisateur. Elles sont collectées par Microsoft et partagées par la communauté. Vous pouvez refuser l'adhésion à la télémétrie en affectant la valeur '1' ou 'true' à la variable d'environnement DOTNET_CLI_TELEMETRY_OPTOUT via l'interpréteur de commandes de votre choix.
+
+Pour plus d'informations sur la télémétrie des outils CLI .NET, accédez à https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installation d'un certificat de développement HTTPS ASP.NET Core.
+Pour faire confiance au certificat, exécutez 'dotnet dev-certs https --trust'
+En savoir plus sur HTTPS : https://aka.ms/dotnet-https
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\shared\production-migration\Guard\Guard.csproj (en 189 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\server\production-edition\Host\ProductionHost.csproj (en 253 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-host\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 202 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 202 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 202 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\server\control-api\Kermaria.ControlApi\Kermaria.ControlApi.csproj (en 249 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ControlApi\release_win-x64\Kermaria.ControlApi.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 200 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\server\pki\CrlService\CrlService.csproj (en 235 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\CrlService\release_win-x64\CrlService.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-crl\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\shared\production-migration\Guard\Guard.csproj (en 207 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-guard\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-guard\
+
+added 70 packages, and audited 71 packages in 7s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.17.0 -> 12.2.2
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+npm notice To update run: npm install -g npm@12.2.2
+npm notice
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1605 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:   0.58 kB
+dist/assets/index-DEMivuAI.css   11.90 kB │ gzip:   3.22 kB
+dist/assets/index-CyThEbG8.js   430.68 kB │ gzip: 123.61 kB
+✓ built in 2.20s
+Clean source commit verified: 83f428498e310fa6d7e1595228d87a66b4da5c4b
+PASS signed manifest and archive file digests; native runtime remains NO_GO
+Clean source commit verified: 83f428498e310fa6d7e1595228d87a66b4da5c4b
+
+bundle             : C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\product-identity-release-20261115\.codex\prod-server-20261115\candidate-1.0.0\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip
+sha256             : F6FBAF9A18E5F4AB3C4713FB3746CF73F26B8B951B1CD1BED0BE1B702C05635F
+scope              : PRODUCTION_TARGET_CANDIDATE
+nativeRuntimeReady : False
+deployment         : NO_GO
+

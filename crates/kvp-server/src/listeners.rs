@@ -33,6 +33,54 @@ pub struct ListenerConfig {
     pub listeners: Vec<ListenerSpec>,
 }
 impl ListenerConfig {
+    /// Bootstrap a new deployment with TLS only. Explicit persisted listener
+    /// configurations are loaded by the caller and never rewritten here.
+    pub fn ssl_tls(addresses: &[SocketAddr]) -> Self {
+        Self {
+            schema_version: 1,
+            revision: 1,
+            listeners: addresses
+                .iter()
+                .enumerate()
+                .map(|(index, address)| ListenerSpec {
+                    id: format!("ssl-tls-{index}"),
+                    enabled: true,
+                    transport: "tls_tcp".into(),
+                    bind: address.ip(),
+                    port: address.port(),
+                    certificate_ref: "configured".into(),
+                })
+                .collect(),
+        }
+    }
+
+    /// An existing document wins, including its revision. create_new prevents
+    /// replacing an administrator's configuration or following a link.
+    pub fn provision_ssl_tls(
+        path: &std::path::Path,
+        addresses: &[SocketAddr],
+        active: bool,
+    ) -> std::io::Result<()> {
+        let config = Self::ssl_tls(addresses);
+        config.validate(active).map_err(std::io::Error::other)?;
+        if !path.is_absolute() {
+            return Err(std::io::Error::other("absolute listener path required"));
+        }
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(mut file) => {
+                serde_json::to_writer(&mut file, &config)?;
+                file.write_all(b"\n")?;
+                file.sync_all()
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn validate(&self, active: bool) -> Result<(), ServerError> {
         if self.schema_version != 1
             || self.revision == 0
@@ -47,10 +95,18 @@ impl ListenerConfig {
         for x in &self.listeners {
             if !valid_id(&x.id)
                 || !ids.insert(&x.id)
-                || !matches!(x.transport.as_str(), "quic_udp" | "tls_tcp")
+                || !matches!(x.transport.as_str(), "quic_udp" | "tls_tcp" | "wss_data")
                 || x.port == 0
                 || x.certificate_ref != "configured"
-                || !binds.insert((x.bind, x.port, &x.transport))
+                || !binds.insert((
+                    x.bind,
+                    x.port,
+                    if x.transport == "quic_udp" {
+                        "udp"
+                    } else {
+                        "tcp"
+                    },
+                ))
                 || !(if active {
                     kvp_transport_quic::is_active_candidate_ip(x.bind)
                 } else {
@@ -67,8 +123,65 @@ pub struct Identity {
     pub certificate: Arc<rustls::sign::CertifiedKey>,
     pub ca: CertificateDer<'static>,
     pub crl: Option<CertificateRevocationListDer<'static>>,
+    pub delta_crl: Option<CertificateRevocationListDer<'static>>,
     pub active: bool,
     pub lab_active_alpn: bool,
+}
+
+/// Load a bounded public delta CRL snapshot. CryptoAPI checks its structure,
+/// signature and validity against the peer and base on every TLS session.
+pub fn load_delta_crl(
+    path: Option<&std::path::Path>,
+    has_base: bool,
+) -> Result<Option<CertificateRevocationListDer<'static>>, std::io::Error> {
+    use std::io::Read;
+    let Some(path) = path else { return Ok(None) };
+    if !has_base || path.as_os_str().is_empty() || !cfg!(windows) {
+        return Err(std::io::Error::other(
+            "delta CRL requires a base CRL and Windows",
+        ));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(std::io::Error::other("delta CRL is a symbolic link"));
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            // FILE_ATTRIBUTE_REPARSE_POINT
+            return Err(std::io::Error::other("delta CRL is a reparse point"));
+        }
+    }
+    if !metadata.is_file() {
+        return Err(std::io::Error::other("invalid delta CRL file"));
+    }
+    let mut bytes = Vec::new();
+    file.take(1_048_577).read_to_end(&mut bytes)?;
+    if bytes.is_empty() || bytes.len() > 1_048_576 {
+        return Err(std::io::Error::other("invalid delta CRL size"));
+    }
+    Ok(Some(CertificateRevocationListDer::from(bytes)))
+}
+
+fn validate_delta_listeners(config: &ListenerConfig, identity: &Identity) -> Result<(), String> {
+    if identity.delta_crl.is_some()
+        && config
+            .listeners
+            .iter()
+            .any(|s| s.enabled && s.transport == "quic_udp")
+    {
+        return Err("delta CRL cannot be combined with an enabled QUIC listener".into());
+    }
+    Ok(())
 }
 #[derive(Clone)]
 pub enum Socket {
@@ -152,14 +265,20 @@ impl ListenerController {
         }
         let config: ListenerConfig = serde_json::from_slice(&std::fs::read(&path)?)?;
         config.validate(identity.active)?;
-        if identity.lab_active_alpn
-            && (identity.active
-                || config
-                    .listeners
-                    .iter()
-                    .any(|x| x.enabled && x.transport != "quic_udp"))
+        validate_delta_listeners(&config, &identity)?;
+        if identity
+            .delta_crl
+            .as_ref()
+            .is_some_and(|d| d.as_ref().is_empty() || d.as_ref().len() > 1_048_576)
+            || (identity.delta_crl.is_some()
+                && (identity.crl.is_none()
+                    || !(identity.active || identity.lab_active_alpn)
+                    || !cfg!(windows)))
         {
-            return Err("compatibilité Windows LAB_ONLY exclusivement QUIC".into());
+            return Err("delta CRL incompatible avec l'identité TLS".into());
+        }
+        if identity.lab_active_alpn && (identity.active || identity.crl.is_none()) {
+            return Err("compatibilité Windows LAB_ONLY : mode isolé et CRL obligatoires".into());
         }
         let live = stage(&config, &identity, &[]).await?;
         let current = Arc::new(Runtime {
@@ -221,6 +340,7 @@ impl ListenerController {
         let mut manager = self.inner.lock().await;
         next.validate(manager.identity.active)
             .map_err(|e| e.to_string())?;
+        validate_delta_listeners(&next, &manager.identity)?;
         if next == manager.current.config {
             return Ok(manager.current.clone());
         }
@@ -333,8 +453,50 @@ async fn stage(
             continue;
         }
         let address = SocketAddr::new(spec.bind, spec.port);
-        let socket = if spec.transport == "tls_tcp" {
+        let socket = if spec.transport == "wss_data" {
+            if !(identity.active || identity.lab_active_alpn) {
+                return Err(kvp_transport_quic::Error::TlsConfiguration);
+            }
             Socket::Tls(
+                kvp_transport_quic::tls_tcp::Endpoint::bind_wss_certified_with_crls(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                    identity.delta_crl.clone(),
+                    identity.active,
+                )
+                .await?,
+            )
+        } else if spec.transport == "tls_tcp" {
+            Socket::Tls(if identity.delta_crl.is_some() {
+                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_with_crls(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                    identity.delta_crl.clone(),
+                    identity.active,
+                )
+                .await?
+            } else if identity.lab_active_alpn {
+                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_windows_lab(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                )
+                .await?
+            } else {
                 kvp_transport_quic::tls_tcp::Endpoint::bind_certified(
                     address,
                     identity.certificate.clone(),
@@ -342,8 +504,8 @@ async fn stage(
                     identity.crl.clone(),
                     identity.active,
                 )
-                .await?,
-            )
+                .await?
+            })
         } else {
             Socket::Quic(kvp_transport_quic::server_endpoint_certified(
                 address,

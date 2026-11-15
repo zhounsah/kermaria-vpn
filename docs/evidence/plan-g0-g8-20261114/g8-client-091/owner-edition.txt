@@ -1,0 +1,10 @@
+{
+  "edition": "client",
+  "version": "0.9.1",
+  "packageSha256": "20295F88973EF445EC986C0B732BE87EC111AFC255EFFA607ECC6589923E6B37",
+  "signature": "Valid",
+  "sourceCommit": "4cb40400805ef73dc0f0872e82a40a022d795419",
+  "sourceDirty": true,
+  "nativeVpnQualified": false
+}
+PASS client edition and provenance

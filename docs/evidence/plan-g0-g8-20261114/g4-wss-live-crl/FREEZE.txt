@@ -1,0 +1,21 @@
+G4 WSS LIVE CRL - 2026-11-14
+Base HEAD 82a0d8dded99b934f526415c97b454093019b41a; working tree modifications uncommitted.
+Real C# OpenSocketAsync to real Rust WSS endpoint on loopback, then real SessionCertificateRevalidation.CheckAsync using actual client, opened.Server, root and CandidateVpnRevocation. Zero grants, no policy loaded, no KVP3 sent; no active transport or VPN admission.
+Windows online chain validation remains enabled. CRLs are signed fixture X509 only; fixture server certificate serial 10 revoked by CRL 2. HTTP is loopback only. Per-case unique checkpoint ACL verified as protected and current-user-only; removed after each case. Named non-exportable CNG client fixture key deleted and absence verified per case. No private key written by harness, no CA installed.
+Three selected --case runs passed: live-revoke-server, live-http-503, live-crl-replay. Initial check and WSS opened in all three; CRL 2 accepted before replay in third; expected exceptions and Rust Transport closure asserted. Durations from C# respectively 220, 196, 215 ms; these are observations, not scheduling guarantees.
+Build: dotnet build windows/client/WssData.Interop.Tests/WssData.Interop.Tests.csproj -c Release -warnaserror (exit 0, zero warnings).
+Python: bundled executable resolved by (Get-Process -Id $PID).Path -replace 'native[\\/]powershell[\\/]pwsh.exe$','python/python.exe'. For each of the three names: python -B lab/ssl-tls/wss-interop/run_cross.py --server target/debug/examples/wss_interop_deny.exe --client windows/client/WssData.Interop.Tests/bin/Release/net10.0-windows/Kermaria.Agent.Tests.dll --case <name> --evidence docs/evidence/plan-g0-g8-20261114/g4-wss-live-crl/<name>.json (exit 0).
+Initial build.txt records CS1503; corrected DirectoryInfo.Create(acl), build-final.txt succeeds. Previous successful executions repeated only after ACL assertion was added; no old cases or global suite run.
+No production, VM, policy signer, CA store or phase 10 action. This is socket/CRL loopback evidence; not VPN admission, end-to-end traffic, native session supervisor or full G4 qualification. OS chain may use its normal online CRL cache; the fresh verifier makes HTTP requests on each check.
+Shared existing build directories were used and retained because outputs/dependencies are shared with the principal; no old refused or locked cleanup retried. Empty checkpoint base retained; individual case directories removed. No claim of disk space freed.
+Owner review and verification: the three new --case runs were rerun with these
+frozen sources/binaries; all exited 0. owner-*.json and owner-*.txt bind the
+successful initial checks, exact failure types and observed Rust Transport close.
+No previous direct/proxy matrix or workspace suite was repeated. This manually
+disposes the real WSS component after failed revalidation; the native admitted
+VPN supervisor remains unqualified. Final receipt in owner-manifest.json.
+SHA256:
+916E5241A70C6A2555F7B43D31A01DC471F51B6CE01A3883A475289F3522D884  lab/ssl-tls/wss-interop/run_cross.py
+911BAF2E36759991E391C9F70EC8403BE5AAD8B4971F30B12A75E31FD58A1AFE  windows/client/WssData.Interop.Tests/Program.cs
+44137AC51D0D92D138A2953D097CF68852E9B092804D0F7D9B34B75C4AF668F6  target/debug/examples/wss_interop_deny.exe
+30338FFC823DF062BE9FF64A0B8FE46489B30AA33CE178BD34B264FCFD3AA8F1  windows/client/WssData.Interop.Tests/bin/Release/net10.0-windows/Kermaria.Agent.Tests.dll

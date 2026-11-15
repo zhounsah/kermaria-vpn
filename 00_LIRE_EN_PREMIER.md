@@ -1,5 +1,7 @@
 # Kermaria VPN — Dossier de démarrage Codex V1.2
 
+> **Priorité active du 14 novembre 2026 : SSL-VPN / TLS 1.3 sur TCP 443.** La [décision active](docs/REORIENTATION_SSL_TLS_20261114.md) remplace les priorités de développement QUIC historiques qui suivent. Le code QUIC est conservé sans développement actif. Les phases 11/12 exigent des preuves natives spécifiques TLS/TCP et restent ouvertes.
+
 Date de référence : 31 octobre 2026. Statut : **spécification de produit et lot de démarrage**, pas un logiciel déjà opérationnel.
 
 ## Vision produit

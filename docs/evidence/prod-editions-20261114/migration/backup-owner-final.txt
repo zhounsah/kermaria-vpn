@@ -1,0 +1,1 @@
+PASS native DPAPI encrypted backup/shadow restore, advanced live journal preserved, unsafe/altered inputs refused (inert fixtures)

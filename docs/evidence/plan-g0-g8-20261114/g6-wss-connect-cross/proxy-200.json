@@ -1,0 +1,47 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-200",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-200",
+        "websocketOpened": true,
+        "admissionReturned": false,
+        "stage": "admission",
+        "result": "refused",
+        "errorType": "WebSocketException",
+        "activeTransportCreated": false,
+        "vpnConnected": false,
+        "elapsedMs": 170,
+        "errors": [
+          "WebSocketException: The remote party closed the WebSocket connection without completing the close handshake."
+        ]
+      },
+      "server": {
+        "admitted": false,
+        "error": "Unauthorized"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientBytesAfterConnect": 1387
+      },
+      "crlHttpFetches": 1,
+      "rootSha256": "0eb1c4beb1c97134d69fa21671ec9c70c290a6b9f3e535e1023eef8437dbc49c",
+      "serverSha256": "39e88e7d07262bd2a39c1e91c325fdca1dfd2cdcc5dbe2b71ac2ed12af5eb72c",
+      "clientSha256": "ad2e825bb325942eb930e29581a71fbd0b96dfde8794b5a352212bfb4fcf46c3"
+    }
+  ]
+}

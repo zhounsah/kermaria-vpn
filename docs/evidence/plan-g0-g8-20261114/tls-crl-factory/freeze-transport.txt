@@ -1,0 +1,28 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.96s
+     Running tests\tls_tcp.rs (target\debug\deps\tls_tcp-ca773600b7891597.exe)
+
+running 13 tests
+test windows_lab_mode_does_not_authorize_active_candidate_addresses ... ok
+test tls12_is_rejected ... ok
+test legacy_alpn_is_rejected_by_windows_listener ... ok
+test missing_client_certificate_is_rejected ... ok
+test expired_client_is_rejected ... ok
+test expired_crl_fails_closed ... ok
+test wrong_server_name_is_rejected ... ok
+test revoked_client_is_rejected ... ok
+test wrong_client_eku_is_rejected ... ok
+test untrusted_chain_is_rejected ... ok
+test zero_admission_nonce_is_rejected ... ok
+test unauthorized_hub_is_rejected ... ok
+test windows_alpn_tls13_bidirectional_frames_metrics_and_full_reauthentication ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests\tls_windows_delta.rs (target\debug\deps\tls_windows_delta-fde94a68a30d0798.exe)
+
+running 1 test
+test tls_windows_checks_fresh_delta_before_admission ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.78s
+

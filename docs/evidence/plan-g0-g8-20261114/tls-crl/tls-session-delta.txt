@@ -1,0 +1,13 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.63s
+     Running tests\tls_windows_delta.rs (target\debug\deps\tls_windows_delta-fde94a68a30d0798.exe)
+
+running 1 test
+valid: accepted
+missing: refused
+revoked: refused
+expired: refused
+test tls_windows_checks_fresh_delta_before_admission ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.79s
+

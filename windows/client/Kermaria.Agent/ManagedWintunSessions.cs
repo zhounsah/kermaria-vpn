@@ -6,8 +6,12 @@ using Kermaria.NetworkAccess;
 
 namespace Kermaria.Agent;
 
-internal sealed class ManagedWintunSessions
+internal sealed class ManagedWintunSessions(
+    Func<ManagedWintunBinding, L3ActiveProfile, bool>? cleanupObservation = null,
+    TimeSpan? shutdownLimit = null)
 {
+    private readonly TimeSpan stopLimit = shutdownLimit is { } requested && requested > TimeSpan.Zero &&
+        requested <= TimeSpan.FromSeconds(20) ? requested : TimeSpan.FromSeconds(20);
     private sealed record Active(ManagedSessionLease Lease, L3ActiveProfile Access, ManagedWintunBinding Binding,
         CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport);
     private sealed class TransportObservation { internal string? Value; }
@@ -39,7 +43,8 @@ internal sealed class ManagedWintunSessions
 
     internal static IPAddress[] Endpoints(L3ActiveProfile profile) =>
         [IPAddress.Parse(profile.TransportLocalIp), IPAddress.Parse(profile.TransportRemoteIp),
-            .. (profile.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))];
+            .. (profile.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address)),
+            .. (ActiveHttpProxy.Parse(profile.HttpProxy) is { } proxy ? new[] { proxy.Endpoint.Address } : [])];
 
     internal bool Uses(Guid adapterId) => active.ContainsKey(adapterId);
     internal bool Connected(SessionTarget target, Guid id) => active.TryGetValue(target.AdapterId, out var session) &&
@@ -143,11 +148,20 @@ internal sealed class ManagedWintunSessions
     internal async Task StopAllAsync()
     {
         var sessions = active.Values.ToArray();
-        await Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
-        try { await Task.WhenAll(sessions.Select(session => session.Run)).WaitAsync(TimeSpan.FromSeconds(20)); }
-        catch (Exception) { /* Only completed sessions are released before the service stops. */ }
-        foreach (var session in sessions.Where(session => session.Run.IsCompleted))
-            Release(session);
+        using var deadline = new CancellationTokenSource(stopLimit);
+        var cancellations = Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
+        _ = cancellations.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try { await cancellations.WaitAsync(deadline.Token); }
+        catch (OperationCanceledException error) when (deadline.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("Arrêt des sessions : annulation native non confirmée.", error);
+        }
+        try { await Task.WhenAll(sessions.Select(session => session.Run)).WaitAsync(deadline.Token); }
+        catch (Exception) { /* Completion is insufficient: inspect OS cleanup below. */ }
+        Prune();
+        if (active.Count != 0)
+            throw new InvalidOperationException("Arrêt des sessions : nettoyage ou propriété non confirmés.");
     }
 
     private async Task StopAsync(Active session, CancellationToken stop)
@@ -167,7 +181,10 @@ internal sealed class ManagedWintunSessions
         session.Stop.Dispose();
     }
 
-    private static bool Clean(Active session)
+    private bool Clean(Active session) => cleanupObservation is null
+        ? InspectNativeCleanup(session) : cleanupObservation(session.Binding, session.Access);
+
+    private static bool InspectNativeCleanup(Active session)
     {
         var adapter = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(item =>
             Guid.TryParse(item.Id, out var id) && id == session.Binding.WindowsInterfaceId);
@@ -194,11 +211,10 @@ internal sealed class ManagedWintunSessions
         return network.Routes.Select(NetworkGrantVerifier.Prefix).Append(new IPNetwork(new IPAddress(bytes), 30));
     }
 
-    private static bool CarriesTransport(NetworkSettings network, L3ActiveProfile profile, L3ActiveProfile transport)
+    internal static bool CarriesTransport(NetworkSettings network, L3ActiveProfile profile, L3ActiveProfile transport)
     {
         var paths = Networks(network, profile);
-        var endpoints = (transport.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))
-            .Append(IPAddress.Parse(transport.TransportRemoteIp)).Append(IPAddress.Parse(transport.TransportLocalIp));
+        var endpoints = Endpoints(transport);
         return paths.Any(path => endpoints.Any(path.Contains));
     }
 }

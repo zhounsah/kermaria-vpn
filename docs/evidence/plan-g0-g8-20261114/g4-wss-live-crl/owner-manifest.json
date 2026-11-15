@@ -1,0 +1,131 @@
+{
+  "sourceBaseCommit": "82a0d8dded99b934f526415c97b454093019b41a",
+  "scope": "real local WSS/CRL, zero data admission",
+  "cases": [
+    {
+      "scenario": "live-revoke-server",
+      "passed": true,
+      "initialCheckPassed": true,
+      "milliseconds": 211,
+      "exception": "CryptographicException",
+      "serverError": "Transport",
+      "keyDeleted": true,
+      "checkpointDeleted": true
+    },
+    {
+      "scenario": "live-http-503",
+      "passed": true,
+      "initialCheckPassed": true,
+      "milliseconds": 191,
+      "exception": "HttpRequestException",
+      "serverError": "Transport",
+      "keyDeleted": true,
+      "checkpointDeleted": true
+    },
+    {
+      "scenario": "live-crl-replay",
+      "passed": true,
+      "initialCheckPassed": true,
+      "milliseconds": 216,
+      "exception": "CryptographicException",
+      "serverError": "Transport",
+      "keyDeleted": true,
+      "checkpointDeleted": true
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "lab/ssl-tls/wss-interop/run_cross.py",
+      "sha256": "916E5241A70C6A2555F7B43D31A01DC471F51B6CE01A3883A475289F3522D884"
+    },
+    {
+      "path": "windows/client/WssData.Interop.Tests/Program.cs",
+      "sha256": "911BAF2E36759991E391C9F70EC8403BE5AAD8B4971F30B12A75E31FD58A1AFE"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/SessionCertificateRevalidation.cs",
+      "sha256": "129ADCB0A7A4E80970D3865F7DC573DCC4A8A9125F2FB9C3896EB4EE90CD8BCC"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/bin/Release/net10.0-windows/Kermaria.Agent.dll",
+      "sha256": "1F20090250500B1F03006508342D8C956B2365F6024C8019C9345123CB2277A4"
+    },
+    {
+      "path": "windows/client/WssData.Interop.Tests/bin/Release/net10.0-windows/Kermaria.Agent.Tests.dll",
+      "sha256": "30338FFC823DF062BE9FF64A0B8FE46489B30AA33CE178BD34B264FCFD3AA8F1"
+    },
+    {
+      "path": "target/debug/examples/wss_interop_deny.exe",
+      "sha256": "44137AC51D0D92D138A2953D097CF68852E9B092804D0F7D9B34B75C4AF668F6"
+    }
+  ],
+  "proofFiles": [
+    {
+      "path": "build-final.txt",
+      "sha256": "EC4634B243146E24D5DB37B91EBF12DA6D6F76830B15A1F3433E4DAAAC2C937F"
+    },
+    {
+      "path": "build.txt",
+      "sha256": "5C84BE1B9BF1527C8C4A1558C06C868EE2A5344092419A8815A1300736DB126D"
+    },
+    {
+      "path": "FREEZE.txt",
+      "sha256": "4522C87A321A02FA24716AB45E35A1FAB56AED16CE48642916297F40B40FA274"
+    },
+    {
+      "path": "live-crl-replay.json",
+      "sha256": "F69DD401796BB386281DB8EB496ABAA8331774B2B8D4E2502A748A83F82E01F8"
+    },
+    {
+      "path": "live-crl-replay.txt",
+      "sha256": "45A58EAEBDE745D29AC65D98D43EDFB31726C8C99A8E7EAFC563EEB5B072EF46"
+    },
+    {
+      "path": "live-http-503.json",
+      "sha256": "139A31BA3152EE44520FF20378D298D6E4A65D3ABE460FB426CF86D8F403C1F6"
+    },
+    {
+      "path": "live-http-503.txt",
+      "sha256": "93C4C8B2E944D73C9329C4D70A738CDE8E28CD8A99B1C14715F3751DE0171E2D"
+    },
+    {
+      "path": "live-revoke-server.json",
+      "sha256": "B1D50783249BFFD6623C8208A9C9EA03DE8D74856B1621008CAD58329C6151A4"
+    },
+    {
+      "path": "live-revoke-server.txt",
+      "sha256": "E3BCF1F370BA3C97508068427E9F7AE5A36E0BB5284937BF920D387141667329"
+    },
+    {
+      "path": "owner-live-crl-replay.json",
+      "sha256": "BF04802D23E031C24F49C98581CA0C351ECE0C2472C5DA47FD75B0CC703A33B3"
+    },
+    {
+      "path": "owner-live-crl-replay.txt",
+      "sha256": "A27D2B4C44233D332F7C4E53C89D7F9E198C80D30E1CA4C904BB5B3424C6919E"
+    },
+    {
+      "path": "owner-live-http-503.json",
+      "sha256": "1598E03ADF8962DEC40BAF02795DFBFCAD8CD4A4986FA72FD9AC5ACCF4198392"
+    },
+    {
+      "path": "owner-live-http-503.txt",
+      "sha256": "19704701C48D728672F97FB3C48EB74FC263B450D24CDA8B597422B85F8591A3"
+    },
+    {
+      "path": "owner-live-revoke-server.json",
+      "sha256": "558173ED44930BECA42C42CC6F6E138ABCFCC151C30F1F87099FECAEE10038B8"
+    },
+    {
+      "path": "owner-live-revoke-server.txt",
+      "sha256": "120343FB4C7806D56A60915644A5CCF0ECEF0E258F49699C47ECA6ED2F875345"
+    }
+  ],
+  "testCngKeysRemaining": 0,
+  "probeProcessesRemaining": 0,
+  "nativeVpnE2E": false,
+  "runtimeDeployed": false,
+  "rustPolicyCreated": false,
+  "signerInvoked": false,
+  "globalTestsRepeated": false
+}

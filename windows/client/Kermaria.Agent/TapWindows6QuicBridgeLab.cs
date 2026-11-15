@@ -116,15 +116,15 @@ internal static class TapWindows6QuicBridgeLab
         if (expectedRevision == 0) throw new AuthenticationException("Signed revision missing.");
         if (!settings.ActiveTrialEnabled || !settings.Profile.Mac.SequenceEqual(Convert.FromHexString(approved.MacHex)))
             throw new AuthenticationException("TAP profile or trial authorization absent.");
-        // No TLS/TCP fallback. Only KVP3 mTLS QUIC is accepted.
+        // KVP3 admission and the same binding checks apply to the selected transport.
         using var certificates = LabServiceCertificates.Open(settings);
         var request = new FrameBridgeBinding(Convert.ToHexString(settings.Profile.InstanceId),
             settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
         var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
-            certificates.Root, certificates.Client, request, []);
+            certificates.Root, certificates.Client, request, settings.TlsEndpoints);
         await using var quic = await QuicTransportLab.ConnectV3Async(options, stop).ConfigureAwait(false);
         var admission = quic.AdmissionV3 ?? throw new AuthenticationException("KVP3 admission absent.");
-        if (quic.Kind != "quic_udp" || quic.Binding.Organization != request.Organization ||
+        if (quic.Kind is not ("quic_udp" or "tls_tcp") || quic.Binding.Organization != request.Organization ||
             quic.Binding.Hub != request.Hub || quic.Binding.Instance != request.Instance ||
             quic.Binding.Session != Convert.ToHexString(admission.SessionId.Span) ||
             admission.Vlan != settings.Profile.Vlan || admission.Port != settings.Profile.Port ||

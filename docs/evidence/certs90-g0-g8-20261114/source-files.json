@@ -1,0 +1,189 @@
+{
+  "base": "1a6bfdb8cf05636ad5e3d863dbd8ce7f62fe3f8d",
+  "functionalHead": "1ccfdbf6b6ec01943d36673ab4dfa3d782e321a3",
+  "apiDeployedCommit": "686327ae7152d3c5b7910ddec5e19ef4c1135077",
+  "agentDeployedCommit": "9c84be9c1d9ca7ed1b9cb80911aa294b7a3f8415",
+  "hashMeaning": "worktree source bytes; raw evidence protected by Git attributes",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "bc2aa3e4f64080199471c9051f7e5fe0ffb3ed0831b54cbb9bfe144200cf1cce",
+      "bytes": 767
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-tls443-diagnostic.rs",
+      "sha256": "ce28bd0cfed04deec3f14d91f6ba709590a0b3e1ab4fe86038259646166db97d",
+      "bytes": 4505
+    },
+    {
+      "path": "docs/MISSION_CODEX_CERTS_90J_G0_G8_20261114.md",
+      "sha256": "f5fc58ef16226d851e0f7ba71d4f647a4f6dbe7482dd6592107801b60817b5b4",
+      "bytes": 4419
+    },
+    {
+      "path": "docs/RESULTATS_G0_G8_SSL_TLS_20261114.md",
+      "sha256": "39b98948c8f51fe59e8da8fdae0378a6def32779232873f8bb3f8eb512e373c5",
+      "bytes": 11848
+    },
+    {
+      "path": "docs/RESULTATS_SSL_TLS_20261114.md",
+      "sha256": "a9aa014bb2308ef2ee24fccbd3e64aa541fe01515758e6b93d38b8a9fdd2b3f2",
+      "bytes": 9672
+    },
+    {
+      "path": "lab/speed8-qualification/Sync-Speed8SignedCrl.ps1",
+      "sha256": "c0ddd1b17b3235b64e9ff61bcacbe1908dad7431629b36973193e76208e31d92",
+      "bytes": 9691
+    },
+    {
+      "path": "lab/ssl-tls/Deploy-TlsPrimaryAgent.ps1",
+      "sha256": "69a59d5faaea904e4dbf23cb13d52f01f458afdc7ca73179adde67c2a2c48033",
+      "bytes": 5110
+    },
+    {
+      "path": "lab/ssl-tls/Get-GuestPreflight.ps1",
+      "sha256": "1e59d67e33053db8521d161fb4d6c35f6abf00065f6c35e85e9772ef651a2c5e",
+      "bytes": 4959
+    },
+    {
+      "path": "lab/ssl-tls/Invoke-Certs90Migration.ps1",
+      "sha256": "df6d5e53afab0426199219a0ca136870e30287012b2ae67782bd44cb73393a14",
+      "bytes": 22173
+    },
+    {
+      "path": "lab/ssl-tls/Invoke-Certs90Preflight.ps1",
+      "sha256": "6d49024293434696e84344ce542f835b696262925a8c36b54755f1ee36ccd5c8",
+      "bytes": 7163
+    },
+    {
+      "path": "lab/ssl-tls/Invoke-NativeTlsRecipes.ps1",
+      "sha256": "d769f987c966458eeced30dacfec9ce4c3eb6e52aa72793b579867014f30c567",
+      "bytes": 8851
+    },
+    {
+      "path": "lab/ssl-tls/Repair-CrlIdentitySelection.ps1",
+      "sha256": "081de59cd2616f215dd6356f8f00972e635d2839db5a202ded83e0bfcc145852",
+      "bytes": 3189
+    },
+    {
+      "path": "lab/ssl-tls/TLS443-DIAGNOSTIC-README.md",
+      "sha256": "3d59a7f4f0748e330cca0b48e4a574d125662b5134d4b96a59ccdd04bed04bf9",
+      "bytes": 5510
+    },
+    {
+      "path": "lab/ssl-tls/Tls443Probe/Program.cs",
+      "sha256": "e49f68293d38455c1002501bc515b5a52a3c6756f57b7a674afc8e29fdb41b04",
+      "bytes": 11202
+    },
+    {
+      "path": "lab/ssl-tls/Tls443Probe/Tls443Probe.csproj",
+      "sha256": "adf78de636068c5950e2f2030622f0aa20ea361ace705b3632f0ec6669430f41",
+      "bytes": 223
+    },
+    {
+      "path": "lab/ssl-tls/verify_certs90_evidence.py",
+      "sha256": "175117be23b7c7567222087ea8a59ff41519d0119ac63f4d728ac07a86a6d967",
+      "bytes": 9842
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/MachineEndpoint.cs",
+      "sha256": "11d043b0fdd07818e38839760550fb4e33e2772aee5425724a4e486529f70d25",
+      "bytes": 42282
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ManagedAdapterAdminEndpoints.cs",
+      "sha256": "ee39e8253800ef8703712947870892de291ebb5b5c2c31d370a79d31f837fd83",
+      "bytes": 16319
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ManagedAdapterEndpoint.cs",
+      "sha256": "40ccd81e82089a8018ba3112fbdb0364861fe9a5d33926a5c97870b81c76e91a",
+      "bytes": 21159
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/Program.cs",
+      "sha256": "50ace995385b99d06f0c3d0b00657bf7d74b7d347c26a0ccdbd8762af06d28d5",
+      "bytes": 114501
+    },
+    {
+      "path": "server/control-api/MachineDns.Tests/MachineDns.Tests.csproj",
+      "sha256": "77b67da92694f24e28742f1306df87ffddcc5f5f5d56dde9d4289b10a33219c8",
+      "bytes": 390
+    },
+    {
+      "path": "server/control-api/MachineDns.Tests/Program.cs",
+      "sha256": "39dc1abe4439765f6b6d135d66577d317b93da945dc1e7d3dc5e3df2812ffd73",
+      "bytes": 4425
+    },
+    {
+      "path": "server/control-api/ManagedRotation.Tests/ManagedRotation.Tests.csproj",
+      "sha256": "77b67da92694f24e28742f1306df87ffddcc5f5f5d56dde9d4289b10a33219c8",
+      "bytes": 390
+    },
+    {
+      "path": "server/control-api/ManagedRotation.Tests/Program.cs",
+      "sha256": "a9a96adc87c3cd8879318582bf4247330f8488c62c061cd7c01a2051ce17262e",
+      "bytes": 6825
+    },
+    {
+      "path": "server/web/src/ManagedAdaptersSection.tsx",
+      "sha256": "7710fd3c88a8e0cc2510ac5d2b5b58b53bf8d0854b6c893f442837e1a3526210",
+      "bytes": 26992
+    },
+    {
+      "path": "server/web/src/managedObservation.ts",
+      "sha256": "77d73f5995f575bbd3600fc21993bd7cd123cd1622518d1b043242a1ee1671f4",
+      "bytes": 1651
+    },
+    {
+      "path": "server/web/tests/managed-observation.test.mjs",
+      "sha256": "73bb468c106fd884f1a927dc964257f9d8b8a28105aff3095146b536f85a0e26",
+      "bytes": 2206
+    },
+    {
+      "path": "windows/client/HttpConnect.Tests/HttpConnect.Tests.csproj",
+      "sha256": "240a3b1ecf8df56183371107eb5ae8eaa8515ccd07cee68d69bea62276fe6eb5",
+      "bytes": 327
+    },
+    {
+      "path": "windows/client/HttpConnect.Tests/Program.cs",
+      "sha256": "a45f44675151a03c242c69aa45b4b29fabe0acdd1964abeba639b3bf54b0ee36",
+      "bytes": 8503
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveTransport.cs",
+      "sha256": "2f2aef478ec0ecfecfac19bdfd793945b8dae678da479a9ade1a26d7c959a779",
+      "bytes": 8603
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/AlwaysOnSupervisor.cs",
+      "sha256": "50aa3a4dc775a86086b9cdb94b8781c0f89a43b3391ea3f3fcf8138d05383566",
+      "bytes": 20465
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/HttpConnectProxy.cs",
+      "sha256": "632204c426b46ae1a00c102ed16e6a483966b80a946686fbed17bd97f0718b9f",
+      "bytes": 3549
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/WindowsNrptBackend.cs",
+      "sha256": "8cfe72cb9da08ed3b8d30a22fdc71397bda5cf30901a5cc83810d15c5b5b869b",
+      "bytes": 6932
+    },
+    {
+      "path": "windows/client/Kermaria.Client.Tests/AlwaysOnSprint122Tests.cs",
+      "sha256": "d242a02374d89414f74770be70b801d47ab7844cfce8c2c53104ae65bb99af29",
+      "bytes": 29117
+    },
+    {
+      "path": "windows/client/Kermaria.Client.Tests/NetworkChangeSetTests.cs",
+      "sha256": "8c45d072e6f602842076f32aa6bbb481dd138222b26afba7d57716887228747f",
+      "bytes": 16429
+    },
+    {
+      "path": "windows/client/Kermaria.Client.Tests/NrptSnapshotIsolationTests.cs",
+      "sha256": "717ecc059399ffedf4b9943b61d8ec69993f338fe743aa75b24a821cfc9f1b68",
+      "bytes": 2660
+    }
+  ]
+}

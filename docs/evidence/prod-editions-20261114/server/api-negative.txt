@@ -1,0 +1,1 @@
+PASS API production entry refuses non-SCM launch before config and network

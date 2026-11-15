@@ -1,5 +1,7 @@
 # Kermaria VPN — clôture technique des phases 11 et 12
 
+> **Priorité actualisée au 14 novembre 2026 :** voir [la décision SSL/TLS](REORIENTATION_SSL_TLS_20261114.md). La qualification prioritaire 12.1 porte désormais sur TLS 1.3/TCP 443 ; le développement QUIC est suspendu et ses anciennes preuves ne valident pas TLS. Les constatations du 13 novembre ci-dessous restent historiques ; aucune clôture native n'est ajoutée par cette réorientation.
+
 **Contrôle : 13 novembre 2026, Europe/Paris.** Statut global : **NO-GO de recette native, phases 11/12 PARTIAL**. Le présent document ne constitue pas une clôture de phase.
 
 ## Décision de sécurité

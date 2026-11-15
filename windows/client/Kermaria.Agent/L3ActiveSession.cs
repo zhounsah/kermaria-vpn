@@ -10,7 +10,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveHttpProxy? HttpProxy=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -26,6 +26,7 @@ internal static class L3ActiveProfiles
         using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
         var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
         if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || p.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
+        foreach (var profile in doc.Profiles) _ = WssDataTransport.ProfileEndpoint(profile);
         return doc.Profiles;
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
@@ -35,6 +36,36 @@ internal sealed record ManagedWintunBinding(string InternalName, string Interfac
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
+    internal static async Task RevalidateTransportAsync(IActiveTransport transport, CandidateVpnRevocation? fresh, CancellationToken stop)
+    {
+        if (transport is IPeriodicRevocationTransport periodic)
+            await periodic.RevalidateAsync(stop).ConfigureAwait(false);
+        else if (fresh is not null)
+            await fresh.RunSessionCheckAsync(transport.CheckRevocation, stop).ConfigureAwait(false);
+        else
+        {
+            stop.ThrowIfCancellationRequested();
+            await Task.Run(transport.CheckRevocation).ConfigureAwait(false);
+            stop.ThrowIfCancellationRequested();
+        }
+    }
+    internal static async Task SuperviseAsync(Task[] tasks, CancellationTokenSource linked, Action onReady, Action onStopped)
+    {
+        try
+        {
+            onReady();
+            await await Task.WhenAny(tasks);
+        }
+        finally
+        {
+            try { onStopped(); }
+            finally
+            {
+                try { linked.Cancel(); }
+                finally { try { await Task.WhenAll(tasks); } catch { } }
+            }
+        }
+    }
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null)
@@ -71,45 +102,45 @@ internal static class L3ActiveSession
         static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
         static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
-        var rip = Ip(p.TransportRemoteIp);var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias },rip):Ip(p.TransportLocalIp);
+        var wssEndpoint = WssDataTransport.ProfileEndpoint(p);
+        var tlsEndpoints = wssEndpoint is null ? ActiveTlsSelection.ProfileEndpoints(p) : ActiveTlsSelection.Endpoints(p.TlsEndpoints, p.TransportRemoteIp);
+        var firstTarget = tlsEndpoints[0];
+        var rip = Ip(firstTarget.Address);
+        var proxy = ActiveHttpProxy.ForProfile(p.HttpProxy, local, peer);
+        var physicalEndpoint = proxy?.Endpoint ?? new IPEndPoint(rip, firstTarget.Port);
+        var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port):Ip(p.TransportLocalIp);
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
         byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
         using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
         using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
+        WssDataTransport.RequireFresh(wssEndpoint, freshRevocation);
         var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
         using var network = p.NetworkAccessEndpoint is null ? null :
             await BetaNetworkClient.OpenAsync(networkProfile, client, root, freshRevocation, stop, windowsIdentity,
                 managedAdapter?.Network.Routes.ToArray(), managedAdapter?.Mode == TrafficMode.FullTunnel);
         if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
-        var tlsEndpoints = p.TlsEndpoints ?? [];
-        if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||
-            tlsEndpoints.Select(e => (Ip(e.Address), e.Port)).Distinct().Count() != tlsEndpoints.Length)
-            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        if (proxy is not null) TlsTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), proxy.Endpoint, p.ServerName, labAuthorization);
         foreach (var endpoint in tlsEndpoints)
         {
             var address = Ip(endpoint.Address);
-            QuicTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName);
+            TlsTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, labAuthorization);
         }
-        IActiveTransport connected;
-        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation, allowBenchmarkTransport: labAuthorization is not null); }
-        catch (ActiveConnectivityException) when (tlsEndpoints.Length > 0 && !stop.IsCancellationRequested)
+        async Task<IActiveTransport> ConnectPath(ActiveTlsPath path, Uri? wss, CancellationToken cancellation)
         {
-            connected = null!;
-            foreach (var endpoint in tlsEndpoints)
-            {
-                var address = Ip(endpoint.Address);
-                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, address) : lip;
-                try
-                {
-                    connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, stop);
-                    lip = binding; rip = address;
-                    break;
-                }
-                catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && endpoint != tlsEndpoints[^1]) { }
-            }
+            var physical = path.Physical;
+            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
+            IActiveTransport result = wss is null
+                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, p.TlsServerCertificateSha256)
+                : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
+                    p.ServerName, root, p.RootSha256, client, p.ClientSha256, p.Organization, p.Hub, freshRevocation!, cancellation, labAuthorization);
+            lip = binding; rip = path.RouteExclusion;
+            return result;
         }
+        IActiveTransport connected = await WssDataTransport.SelectAsync(p, freshRevocation, proxy,
+            (path, cancellation) => ConnectPath(path, null, cancellation),
+            (uri, path, cancellation) => ConnectPath(path, uri, cancellation), stop);
         await using var transport = connected;
         var a = transport.Admission;
         void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
@@ -126,7 +157,11 @@ internal static class L3ActiveSession
         device.Start();
         await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
         using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
-        CheckAdmission(); transport.CheckRevocation();
+        async Task CheckTransportRevocation(CancellationToken cancellation)
+        {
+            await RevalidateTransportAsync(transport, freshRevocation, cancellation);
+        }
+        CheckAdmission(); await CheckTransportRevocation(stop);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
         async Task Tx()
         {
@@ -171,7 +206,7 @@ internal static class L3ActiveSession
                 CheckAdmission();
                 if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
                     throw new IOException("Réseau physique modifié");
-                transport.CheckRevocation();
+                await CheckTransportRevocation(linked.Token);
                 if (RequirePolicyService && DateTimeOffset.UtcNow >= nextPolicy)
                 {
                     await InstalledPolicy.Require(p, linked.Token);
@@ -191,19 +226,8 @@ internal static class L3ActiveSession
             }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
-        try
-        {
-            Publish();
-            transportStatus?.Invoke(transport.Kind);
-            ready(true);
-            await await Task.WhenAny(tx, rx, watch, expiry);
-        }
-        finally
-        {
-            ready(false);
-            transportStatus?.Invoke(null);
-            linked.Cancel();
-            try { await Task.WhenAll(tx, rx, watch, expiry); } catch { }
-        }
+        await SuperviseAsync([tx, rx, watch, expiry], linked,
+            () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
+            () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
     }
 }

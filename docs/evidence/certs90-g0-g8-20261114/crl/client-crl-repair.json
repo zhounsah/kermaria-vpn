@@ -1,0 +1,19 @@
+{
+    "mode":  "LAB_ONLY",
+    "computer":  "KVP-SPEED8-CLI",
+    "utc":  "2026-11-14T08:51:35.5142939+00:00",
+    "beforeSha256":  "EFCFF10701079A983AD6BC543858C5B5B0BD95B6AB0B7192D2933858B053196E",
+    "afterSha256":  "91F3939032C56E8F9D5A2C138D98DA406CA1D731FD2B5EC223EAFF85D6E84317",
+    "backup":  "C:\\LAB_ONLY\\certs90-g0-g8-20261114\\crl-script-before.ps1",
+    "status":  {
+                   "stampUtc":  "2026-11-14T08:51:32.9202434+00:00",
+                   "guest":  "KVP-SPEED8-CLI",
+                   "state":  "ok",
+                   "reason":  "CRL_BASE_AND_DELTA_IMPORTED_CHAIN_ONLINE",
+                   "baseSha256":  "17B414ED5A5562DADEB72848191C31D1006FE199C85578DD95124C3B03EE7BED",
+                   "deltaSha256":  "1A3AB943562187D77C1F038951C23CB4014CFA80E36F0525EF964FF53D0F0D14",
+                   "sourceAgeMinutes":  6.42,
+                   "chainOnline":  true
+               },
+    "caOrTemplatesChanged":  false
+}

@@ -1,0 +1,15 @@
+{
+  "scope": "REAL_SIGNED_PAYLOAD_FILE_TRANSACTIONS_ONLY",
+  "baseline": "0.9.0",
+  "candidate": "0.9.1",
+  "upgrade": true,
+  "repair": true,
+  "rollbackExact": true,
+  "retirement": true,
+  "externalDataUnchanged": true,
+  "servicesRegistered": false,
+  "servicesStarted": false,
+  "nativeInstallerQualified": false,
+  "policyCreated": false,
+  "retired": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\g8-server-cng-091-release-20261114\\lifecycle-fixture\\transactions\\d63f4b9a77994b809252dcab57e4b5b0"
+}

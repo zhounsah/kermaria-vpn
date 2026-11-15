@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
 import { assertAdapterImportContext, parseAdapterRequest, prepareAdapterDraft } from "./adapterRequest";
-import { currentManagedObservation } from "./managedObservation";
+import { currentManagedObservation, managedRevisionStatus } from "./managedObservation";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
 type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number; mac_hex?: string | null; macHex?: string | null };
@@ -304,7 +304,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
 
     {snapshot ? <>
       <p className="panel-note">{detail?.online ? "Canal en ligne" : "Canal hors ligne"} · Révision demandée {revision ?? "—"} ·
-        Révision appliquée {applied?.revision ?? "—"} · {observed ? label(observed.status) : "Observation indisponible"}</p>
+        Dernière révision acquittée dans le journal {applied?.revision ?? "—"} · {managedRevisionStatus(revision, applied?.revision ?? null, observed ?? null)}</p>
       {observed?.overrideUntil ? <p className="panel-note">Dérogation relevée jusqu’à {new Date(observed.overrideUntil).toLocaleString("fr-FR")}</p> : null}
       {snapshot.lastObservationReceivedAt ? <p className="panel-note">Dernier relevé reçu {new Date(snapshot.lastObservationReceivedAt).toLocaleString("fr-FR")}</p> : null}
       {desired ? <div className="table-wrap"><table><thead><tr>

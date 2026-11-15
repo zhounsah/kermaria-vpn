@@ -1,0 +1,107 @@
+{
+  "scope": "code/build/local process and real signed payload staging",
+  "sourceBase": "eb5f5033dc18fb242f620cb5050fd1cc3e4344bf",
+  "sourceDirty": true,
+  "sourceFiles": [
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-tls-windows.rs",
+      "sha256": "0EB2D12C79C2A1E59127E6F1017D4580BCB3817507B7A01A46AFD0A9AB3425EB"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/Program.cs",
+      "sha256": "8C06BE7DBEEAD0B4E85ADF6300CDC197E24EFCCFA8271047FD3E6DD873C28C66"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ControlApiServiceConfig.cs",
+      "sha256": "7D1A550A79E268AFD817E34C6C6FA18167CB8DACE32ECBCFD1D28BE7F9B813EC"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/AdminHttpsSettings.cs",
+      "sha256": "7B72910E1E949F056892DD96DD7A90647E5952D12ECD0368311949B2B5B16984"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\AssemblyInfo.cs",
+      "sha256": "C1C863DA0A3123518E21DC1365B0D325BB0BD613A553FCB1EDE0A3938F195941"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\ChildProtocol.cs",
+      "sha256": "35CB955EB7C5E3F21B44D152EBACFAB0468AF364F6EFDD18E75A67740B7EABAD"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\HostConfig.cs",
+      "sha256": "55B91B091B2CD69812AB8CCE907BB990F421A3A905952CCC7536DA2678CC6E0F"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\Job.cs",
+      "sha256": "B97A92AEAA61DC37F9D39C6CB848E204590D54238413AE4947BB79B0BF57C24D"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\Program.cs",
+      "sha256": "6C2113D48D29241E361AD6EBC9D395E13F7C649443CA3AF194A4D2D5B512C272"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\Protection.cs",
+      "sha256": "40E705CBE3BCDE4734F79D109B958CB7A315C0A9384508089BBD3D0762360229"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\TlsServiceHost.csproj",
+      "sha256": "911F25335EC6C5DA44210D1142A8C968CC34AD942D97F3E77D17A0EC1CA86C7B"
+    },
+    {
+      "path": "server\\ssl-tls-service-host\\TrustWatch.cs",
+      "sha256": "51BAE98137FF154B632F88C17E413AF2D629153F244957DAB5AA96D1A0E97AFF"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Build-Bundle.ps1",
+      "sha256": "210DAD082A273E620E8C9AF14EBA032B0B8074C3762F90C3C3AA38C812C3A508"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Build-Cng-Bundle.ps1",
+      "sha256": "6E242447E64593B946F8092C67E192109530DB20559CD6B302170BA6BD0EA212"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Build-Cng-Components.ps1",
+      "sha256": "2867EF0A94368A23879216A2F1DC4BF479FF995C723C453108DF06445A5323B2"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Build-Components.ps1",
+      "sha256": "C4E2B77A1CF8275E0244B9B44A5EC5DCA3FE1EFE3BC4842AD05131D17223658E"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\CNG-CONTRACT.txt",
+      "sha256": "FD9F0754C59E72F8F373889C7A4C7323923A9F097852DD3CE7E20AFEC21E6174"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\LabServices.ps1",
+      "sha256": "7006998FBE60ECD1BAD0B5E85E1347A48BF86F7C2322FC1ECA8C54EA674A77EF"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Stage-LabServer.ps1",
+      "sha256": "0E94C8FE1D7E7CB938A219ECFDD3A02538AB705999BAA35EEBC7BBF64A15C026"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Test-Bundle.ps1",
+      "sha256": "A2D62A09E9B9303B0AFEB619577300A6F80D7D5213A3E9FC000F4195CBBABBE4"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Test-ServerStaging.ps1",
+      "sha256": "D6BE987C36BFF9780BC9BB5A8AC4910BEF6842174C0444C969169664195D48DD"
+    },
+    {
+      "path": "server\\ssl-tls-lab-package\\Verify-Bundle.ps1",
+      "sha256": "DD2D317F3A9B736A153D9E118BA6558176FD82537719E2FC2AF1F6914DD44A51"
+    }
+  ],
+  "hostProcessTestsPassed": true,
+  "hostSignatureTestsPassed": true,
+  "apiTargetedPassed": true,
+  "bundleFiles": 66,
+  "codeSignatures": 15,
+  "negativeBundleCases": 5,
+  "nativeScmOrInstallerLifecycleQualified": false,
+  "policyForged": false,
+  "privateKeyExported": false,
+  "globalSuitesRepeated": false,
+  "phase10OrQuicModified": false,
+  "engineTests": 6
+}

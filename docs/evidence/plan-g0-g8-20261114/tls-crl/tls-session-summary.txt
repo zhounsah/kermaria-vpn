@@ -1,0 +1,11 @@
+PASS_LOCAL_TLS_CRYPTOAPI_FIXTURE - 2026-11-14
+HEAD 849008543a3f4190bff8e1efbf9ce7c60625054e; modifications locales non commitees.
+Windows TLS ALPN actif/lab: CryptoAPI apres handshake et avant lecture de l'admission. TrustStatus zero, chaine directe leaf/root exactement et DER identiques, contexts base/delta SHA256 egaux aux valeurs fournies, Freshest impose delta. WebPKI reste en place pour TLS et EKU.
+Duree max d'attente globale trois secondes. Quatre appels CAPI simultanes max pour le processus: un appel natif en retard conserve son permis jusqu'a son retour; timeout n'annule pas CAPI. Aucun appel CAPI en mode non actif.
+
+cargo test -p kvp-transport-quic --test tls_tcp: 13 passed.
+cargo test -p kvp-transport-quic --test tls_windows_delta -- --ignored --nocapture: 1 passed; valide accepte, delta absente/revoquante/expiree refusees. Cas absent sans octet admission envoye. Sockets TLS locaux, certificats et CRL synthetiques, Python cryptography; cles privees generees en memoire transmises par pipe.
+cargo test -p kvp-transport-quic --test windows_cryptoapi_probe -- --ignored --nocapture: 1 passed, cas natifs de la sonde.
+Ancienne fonction verify QUIC: prefixe source compare octet pour octet au HEAD, identique apres normalisation CRLF de la copie de travail.
+
+Limites: bind_certified_with_crls permet injection explicite delta, aucun branchement du listener serveur existant ni chargement delta depuis Identity/environnement. Configuration existante utilisant CRL avec Freshest mais sans delta refuse les nouvelles sessions Windows; integration serveur necessaire. La CRL est un instantane lie au listener: surveillance/rechargement, remplacement et revocation des sessions deja admises non qualifies. Pas de preuve AD CS, trafic VPN ni anti-rollback. Aucune VM ou production.

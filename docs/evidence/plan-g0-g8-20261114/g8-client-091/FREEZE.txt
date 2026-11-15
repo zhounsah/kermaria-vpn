@@ -1,0 +1,23 @@
+G8.1 CLIENT 0.9.1 FREEZE - LAB_ONLY - NO GO - 2026-11-14
+
+Worktree: .codex/worktrees/ssl-tls-primary-20261114
+Branch feat/ssl-tls-primary-20261114; base HEAD 4cb40400805ef73dc0f0872e82a40a022d795419.
+No commit: parent integrates. Shared worktree contains unrelated concurrent parent changes.
+Delivery (relative to worktree): .codex/g8-client-091-20261114/release-candidate/Kermaria-VPN-Client-0.9.1-win-x64-LAB_ONLY.msi
+SHA256 20295F88973EF445EC986C0B732BE87EC111AFC255EFFA607ECC6589923E6B37; 128241664 bytes; Authenticode Valid; signer 77931DA59EA5084AA8538C084B816C2CBFEEA034.
+Source is DIRTY, not a clean commit build. release-candidate/build-manifest.json records 245 exact source file hashes, commit and dirty state; its SHA256 is recorded in edition-manifest.json. Source inventory was checked before/after build and independently validated after build. Includes client, MSI, shared managed adapters/protocol/network access, CRL and signing/UI sources. SDK binaries pinned and signature checked by builder. NuGet, SDK/toolchain and external certificate are build dependencies, not claimed in source inventory.
+Edition manifest kermaria-lab-edition-v1: client, 0.9.1, Windows 11 x64, tls_tcp/TLS 1.3/KVP3 design contract, profile NotDistributed, prerequisites, no custom NDIS driver, native VPN/lifecycle false, not published. This is not evidence the TLS data path works end to end.
+
+Build command from worktree (TEMP/TMP under base, DOTNET_CLI_HOME and NUGET_PACKAGES point to the provided existing s11-s12 cache):
+& ./windows/msi/active-l3/Build-SignedClient.ps1 -OutputDirectory <base>/release-candidate -ArtifactsDirectory <base>/artifacts-final -WixExe C:/Users/zhounsah/.dotnet/tools/wix.exe -WintunDirectory <project>/.codex/worktrees/v08-web-wpf-integration/.codex/dependencies/wintun -WireGuardSdkDirectory <project>/.codex/worktrees/v08-web-wpf-integration/.codex/dependencies/wireguard-nt -CertificatePath Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034 -ProductVersion 0.9.1 -LabOnly -AllowDirtyCandidate
+base = this worktree/.codex/g8-client-091-20261114; project = C:/Users/zhounsah/Documents/Dev/Kermaria VPN. Isolated dotnet --artifacts-path and UseSharedCompilation=false. Existing Sign-Artifacts.ps1 chain check unchanged; no trust/key/PFX creation or import and no Rust signing.
+
+Checks, all exit 0:
+Test-Manifest.ps1 -Directory <base>/release-candidate -ExpectedCommit 4cb40400805ef73dc0f0872e82a40a022d795419 -SourceRoot <worktree>: 1326 payload hashes, source hashes, MSI signature.
+Test-ClientEdition.ps1 on release-candidate: correct edition/version/commit/manifest plus shared verifier; wrong version, commit, edition rejected. 29 owned exe/dll/ps1 signatures valid with expected signer; verification.json.
+python -B windows/msi/active-l3/Test-Structure.py <MSI> 0.9.1; python -B windows/msi/active-l3/Test-Ownership.py <MSI>: exact MSI registry/remove/custom actions, components in install/menu directories, five services, upgrade sequencing, no inf/sys/cat/pfx/p12/key/pem. ConfigureKermariaRecovery is present and its source was inspected: fixed SCM recovery and Application event write; no claim of native execution.
+wix msi decompile <MSI> -x <base>/extracted-final -o <base>/decompiled-final.wxs; python -B windows/msi/active-l3/qualify_lab_candidate.py --candidate <base>/release-candidate --baseline .codex/lab-msi-20261114/candidate-0.9.0 --extracted <base>/extracted-final --work <base>/staging-final --evidence docs/evidence/plan-g0-g8-20261114/g8-client-091/staging.json. All 1326 CAB hashes matched; actual 0.9.0 to 0.9.1 MSI upgrade/downgrade table checks and file-only upgrade, repair, uninstall simulation, rollback, fixture preservation, tamper check passed. File fixture is not a real profile/key/policy/journal.
+
+0.9.0 delivery baseline retained and hash verified: 5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B.
+Private base ACL: protected; current HOME\zhounsah, SYSTEM and Administrators full control. Temporary outputs retained: explicit mission forbids new recursive cleanup; previously refused targets not retried. No free-space gain claimed.
+Native Windows Installer install, upgrade, repair, uninstall, rollback, data preservation, service execution, native Windows VPN and traffic NOT TESTED. NO installation on RDC-07/VM, no publication, production, SoftEther or QUIC. MSI metadata and isolated file staging do not prove lifecycle preservation. G8 remains LAB_ONLY/NO-GO pending authorized native qualification and other gates.

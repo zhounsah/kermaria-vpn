@@ -1,0 +1,15 @@
+{
+  "schema": "kermaria-product-identity-validation-v1",
+  "baseCommit": "4b853dfc",
+  "productName": "Kermaria VPN",
+  "editionVersion": "1.0.0",
+  "packaging": {"command": "python -B -m unittest discover -s windows/msi/production-client -p test_authoring.py -v", "passed": 6, "nativeInstallerExecuted": false},
+  "web": {"command": "node --test tests/product-identity.browser.test.mjs", "passed": 2, "browser": "Microsoft Edge via existing Playwright; Browser plugin not available", "viewport": "1440x1000", "interaction": "French to English; explicit historical UI-MOCK audit navigation", "consoleErrors": [], "api": "fixtures only; no actual engine", "mockWarningPreserved": true, "build": "npm run build exit 0"},
+  "host": {"command": "dotnet build server/production-edition/Host/ProductionHost.csproj -c Release --artifacts-path .codex/product-identity-20261115/host-build -p:UseSharedCompilation=false -warnaserror", "exitCode": 0, "warnings": 0, "errors": 0},
+  "initialUiTestFailure": "Test mistakenly selected separate historical MockApp using ui_mock=LAB_ONLY and waited for real App mode-label. Corrected test covers real App for both modes and separately asserts explicit demonstration warning and absence of API calls. No runtime failure inferred.",
+  "existingDataRootsRenamed": false,
+  "servicesChanged": false,
+  "productionDeployment": "NO_GO",
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "newInstallersBuiltByThisSourceLot": false
+}

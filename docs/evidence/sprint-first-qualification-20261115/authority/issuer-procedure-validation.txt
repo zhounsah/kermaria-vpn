@@ -1,0 +1,4 @@
+PASS: valid JSON with unique fields; HEAD and 6 tracked source paths/line ranges verified
+PASS: 9 required items MISSING, authorized operator null, decision NO_GO
+PASS: all declared actionsPerformed flags false; no signer, keys, private journal or network accessed by this validation
+LIMIT: structural checks do not establish an issuer, approvals, checkpoint, revocation completeness or VPN admission

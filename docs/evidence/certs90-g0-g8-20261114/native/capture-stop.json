@@ -1,0 +1,27 @@
+{
+  "status": [
+    "Journaux de vidage...",
+    "Fusion des m├®tadonn├®es...",
+    "Fichier journal┬á: C:\\LAB_ONLY\\certs90-g0-g8-20261114\\tls443.etl (aucun ├®v├®nement perdu)"
+  ],
+  "stopExit": 0,
+  "conversion": [
+    "Traitement en cours...",
+    "",
+    "Nombre total de paquets┬á: 19",
+    "Nombre de paquets rejet├®s┬á: 0",
+    "Paquets mis en forme┬á: 19",
+    "Fichier format├®┬á:    C:\\LAB_ONLY\\certs90-g0-g8-20261114\\tls443.pcapng"
+  ],
+  "conversionExit": 0,
+  "filterRemoval": "Tous les filtres ont ├®t├® supprim├®s.",
+  "serverError": [
+    "{\"event\":\"request_refused\",\"reason\":\"Unauthorized\"}",
+    "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+    "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+    "{\"event\":\"request_refused\",\"reason\":\"Transport\"}",
+    "{\"event\":\"request_refused\",\"reason\":\"Transport\"}"
+  ],
+  "serializationMetadataRemoved": true,
+  "originalSerializationSha256": "fee27b4e92cbefafc88a4f9dba17bfd042afd8a6600754a544ad97a9ab98c20c"
+}

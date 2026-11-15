@@ -1,0 +1,30 @@
+{
+  "schema": "kermaria-production-target-release-set-v2",
+  "productName": "Kermaria VPN",
+  "version": "1.0.0",
+  "deliveryTarget": "PRODUCTION",
+  "sourceCommit": "83f428498e310fa6d7e1595228d87a66b4da5c4b",
+  "sourceClean": true,
+  "buildWorktree": "C:/Users/zhounsah/Documents/Dev/Kermaria VPN/.codex/worktrees/product-identity-release-20261115",
+  "client": {
+    "package": "Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-client-20261114\\release-1.0.0",
+    "sha256": "E02BEBA9326FD3CF9E1B0FCEC383EB269A00357C617C93052EB9C7291518FBDE",
+    "authenticode": "Valid",
+    "nativeInstallerLifecycleQualified": false
+  },
+  "server": {
+    "package": "Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0",
+    "sha256": "F6FBAF9A18E5F4AB3C4713FB3746CF73F26B8B951B1CD1BED0BE1B702C05635F",
+    "manifestCmsVerified": true,
+    "nativeInstallerDelivered": false
+  },
+  "artifactFileNamesAreAuditLabelsNotInstalledProductNames": true,
+  "productionServicesChanged": false,
+  "existingDataRootsRenamed": false,
+  "approvedDataPolicyCreated": false,
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "deployment": "NO_GO",
+  "initialInvocationFailure": "Exact certificate path string guard rejected forward slashes before build; corrected argument only, no guard or certificate change"
+}

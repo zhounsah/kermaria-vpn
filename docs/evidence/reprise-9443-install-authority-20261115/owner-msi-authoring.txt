@@ -1,0 +1,11 @@
+test_block_and_upgrades (test_authoring.AuthoringTests.test_block_and_upgrades) ... ok
+test_component_isolation_and_data (test_authoring.AuthoringTests.test_component_isolation_and_data) ... ok
+test_guard_cli_agrees_with_authoring (test_authoring.AuthoringTests.test_guard_cli_agrees_with_authoring) ... ok
+test_payload_deterministic_and_refuses_secrets (test_authoring.AuthoringTests.test_payload_deterministic_and_refuses_secrets) ... ok
+test_product_identity_and_preservation (test_authoring.AuthoringTests.test_product_identity_and_preservation) ... ok
+test_risk_and_build_contract (test_authoring.AuthoringTests.test_risk_and_build_contract) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.263s
+
+OK

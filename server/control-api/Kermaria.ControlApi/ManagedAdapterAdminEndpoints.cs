@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.ManagedAdapters;
 using Microsoft.AspNetCore.Http.Features;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 internal static class ManagedAdapterAdminEndpoints
 {
@@ -10,6 +12,8 @@ internal static class ManagedAdapterAdminEndpoints
 
     private sealed record PasswordRequest(string Password);
     private sealed record EnrollmentRequest(Guid CertificateRequestId, DateTimeOffset ExpiresAt);
+    private sealed record RotationRequest(Guid EnrollmentId, Guid CertificateRequestId, string ExpectedCurrentPin,
+        string CertificateDerBase64, DateTimeOffset ExpiresAt);
     private static readonly JsonSerializerOptions EnrollmentJson = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -24,16 +28,18 @@ internal static class ManagedAdapterAdminEndpoints
     };
 
     internal static void Map(WebApplication app, ManagedAdapterEndpoint authority, LabState audit, TimeProvider clock,
-        MachineEndpointSettings? machineSettings = null)
+        MachineEndpointSettings? machineSettings = null,
+        Func<X509Certificate2, CancellationToken, Task<bool>>? validateRotationCertificate = null)
     {
         app.MapGet(BasePath + "/enrollment-file", (HttpContext context, string client) =>
             ExecuteAsync(context, client, "managed.adapter.enrollment", audit, actor =>
             {
                 if (machineSettings is not { Mode: "LAB_ONLY" } settings ||
-                    !System.Net.IPAddress.TryParse(settings.Addresses, out var address))
+                    (settings.ServerDnsName is not null ? !MachineEndpointSettings.ValidServerDnsName(settings.ServerDnsName) :
+                        !System.Net.IPAddress.TryParse(settings.Addresses, out _)))
                     return Task.FromResult<IResult>(Results.StatusCode(503));
                 var binding = authority.ExportBinding(actor.Organization, client, clock.GetUtcNow());
-                var endpoint = new UriBuilder("wss", address.ToString(), settings.Port, ManagementChannel.Path).Uri.AbsoluteUri;
+                var endpoint = new UriBuilder("wss", settings.ServerDnsName ?? System.Net.IPAddress.Parse(settings.Addresses).ToString(), settings.Port, ManagementChannel.Path).Uri.AbsoluteUri;
                 var bundle = new ManagedEnrollmentBundle("kermaria-managed-enrollment-v1", "LAB_ONLY", binding.Enrollment.Scope,
                     endpoint, settings.ServerCertificateSha256, binding.CertificateSha256,
                     binding.ExpiresAt < clock.GetUtcNow().AddHours(24) ? binding.ExpiresAt : clock.GetUtcNow().AddHours(24));
@@ -104,6 +110,46 @@ internal static class ManagedAdapterAdminEndpoints
                     return authority.Enroll(actor.Organization, client, enrollmentId, pin, request.ExpiresAt, now);
                 });
                 return Results.Ok(result.Enrollment);
+            }));
+
+        // LAB_ONLY: callback must perform the pinned-chain AND fresh-CRL checks of MachineEndpoint.
+        // Body: enrollment_id, certificate_request_id, expected_current_pin, certificate_der_base64, expires_at.
+        app.MapPut(BasePath + "/certificate", (HttpContext context, string client) =>
+            ExecuteAsync(context, client, "managed.adapter.enrollment", audit, async actor =>
+            {
+                if (actor.Role != "admin") throw new UnauthorizedAccessException("Rôle administrateur requis.");
+                if (machineSettings is not { Mode: "LAB_ONLY", AdcsEnrollment: not null } || validateRotationCertificate is null)
+                    return Results.StatusCode(503);
+                var request = JsonSerializer.Deserialize<RotationRequest>(await ReadBodyAsync(context, 16384), EnrollmentJson)
+                    ?? throw new InvalidDataException("Demande de rotation absente.");
+                byte[] der;
+                try { der = Convert.FromBase64String(request.CertificateDerBase64); }
+                catch (Exception e) when (e is FormatException or ArgumentNullException) { throw new InvalidDataException("Certificat invalide.", e); }
+                if (der.Length is < 128 or > 8192) throw new InvalidDataException("Taille de certificat invalide.");
+                using var certificate = X509CertificateLoader.LoadCertificate(der);
+                var now = clock.GetUtcNow();
+                var policy = machineSettings.AdcsEnrollment.CreatePolicy();
+                var pin = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
+                if (certificate.NotBefore.ToUniversalTime() > now.UtcDateTime || certificate.NotAfter.ToUniversalTime() <= now.UtcDateTime ||
+                    request.ExpiresAt <= now || request.ExpiresAt > new DateTimeOffset(certificate.NotAfter.ToUniversalTime()) ||
+                    !policy.ValidateCertificate(certificate, client))
+                    throw new UnauthorizedAccessException("Identité ou durée du certificat invalide.");
+                if (!await validateRotationCertificate(certificate, context.RequestAborted))
+                    throw new UnauthorizedAccessException("Chaîne ou révocation non validée.");
+                var result = audit.UpdateEnrollments.WithApproved(actor.Organization, entries =>
+                {
+                    var source = entries.SingleOrDefault(entry => entry.RequestId == request.CertificateRequestId &&
+                        entry.ClientId == client && entry.State == "approved" && entry.NotAfter >= request.ExpiresAt);
+                    if (source is null || UpdateMachineIdentity.Resolve(certificate, entries, clock.GetUtcNow(), policy) != client)
+                        throw new UnauthorizedAccessException("Approbation courante de l'identité absente.");
+                    if (!audit.Audit(actor, "managed.adapter.certificate.intent", client,
+                        $"{request.EnrollmentId:D}:{request.ExpectedCurrentPin}:{pin}", Correlation(context)))
+                        throw new IOException("Audit de rotation indisponible.");
+                    return authority.RotateCertificate(actor.Organization, client, request.EnrollmentId,
+                        request.ExpectedCurrentPin, pin, request.ExpiresAt, clock.GetUtcNow());
+                });
+                return Results.Json(new { enrollment = result.Enrollment, certificate_sha256 = result.CertificateSha256,
+                    expires_at = result.ExpiresAt }, OutputJson);
             }));
 
         app.MapDelete(BasePath + "/enrollment/{enrollmentId:guid}", (HttpContext context, string client, Guid enrollmentId) =>

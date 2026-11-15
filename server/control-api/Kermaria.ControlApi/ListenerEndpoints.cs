@@ -35,13 +35,13 @@ public static class ListenerContract
     internal static bool ValidError(JsonElement error) => error.ValueKind == JsonValueKind.Null ||
         (error.ValueKind == JsonValueKind.String && error.GetString()!.EnumerateRunes().Count() <= 512 && !error.GetString()!.Any(char.IsControl));
     internal static bool ValidDefinition(ListenerDefinition? x, string mode) => x is not null && LabSettings.ValidId(x.Id ?? "") &&
-        x.Type is "quic_udp" or "tls_tcp" && ValidAddress(x.Bind, mode) && x.Port != 0 && x.CertificateRef == "configured";
+        x.Type is "quic_udp" or "tls_tcp" or "wss_data" && ValidAddress(x.Bind, mode) && x.Port != 0 && x.CertificateRef == "configured";
     internal static bool HasAuditError(JsonElement snapshot) => snapshot.TryGetProperty("audit_error", out var error) && error.ValueKind == JsonValueKind.String;
     internal static bool Valid(ListenerConfig? c, string mode) => c is { SchemaVersion: 1, Listeners.Length: >= 1 and <= 32 } &&
         c.Listeners.Any(x => x is not null && x.Enabled) &&
         c.Revision > 0 && c.Listeners.All(x => ValidDefinition(x, mode)) &&
         c.Listeners.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == c.Listeners.Length &&
-        c.Listeners.Select(x => (x.Type, x.Bind, x.Port)).Distinct().Count() == c.Listeners.Length;
+        c.Listeners.Select(x => (x.Type == "quic_udp" ? "udp" : "tcp", x.Bind, x.Port)).Distinct().Count() == c.Listeners.Length;
     internal static ListenerConfig? ParseConfig(byte[] bytes, string mode) {
         try { using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 5 });
             if (!Unique(doc.RootElement)) return null;
@@ -64,7 +64,7 @@ public static class ListenerContract
                 var instanceId = item.GetProperty("instance_id").GetString();
                 var id = item.GetProperty("id").GetString();
                 var error = item.GetProperty("last_error");
-                if (!LabSettings.ValidId(id ?? "") || !ValidInstanceId(instanceId) || !instanceIds.Add(instanceId!) || item.GetProperty("type").GetString() is not ("quic_udp" or "tls_tcp") ||
+                if (!LabSettings.ValidId(id ?? "") || !ValidInstanceId(instanceId) || !instanceIds.Add(instanceId!) || item.GetProperty("type").GetString() is not ("quic_udp" or "tls_tcp" or "wss_data") ||
                     !ValidAddress(item.GetProperty("bind").GetString(), mode) || !item.GetProperty("port").TryGetUInt16(out var port) || port == 0 ||
                     item.GetProperty("state").GetString() is not ("starting" or "listening" or "failed" or "draining" or "disabled" or "stopped") ||
                     !ValidError(error) ||

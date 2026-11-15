@@ -1,0 +1,9 @@
+{
+  "clientVersion": "0.9.0",
+  "serverVersion": "0.9.0",
+  "sharedContractMatches": true,
+  "clientMsiSha256": "5DB3786C7FC73278FBA48F473DE83D57416D69CE388C28C9547DC90C294DF60B",
+  "serverZipSha256": "8CBB93C3E50281F9F712919E454AB6F5D3EA353F0103C72A8713262088D2B3C5",
+  "packagedClientServerInteropQualified": false,
+  "nativeLifecycleQualified": false
+}

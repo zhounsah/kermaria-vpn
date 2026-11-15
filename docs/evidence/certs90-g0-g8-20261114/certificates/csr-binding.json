@@ -1,0 +1,14 @@
+[
+  {
+    "identity": "new",
+    "csrSignatureValid": true,
+    "samePublicKey": true,
+    "certificateSha256": "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed"
+  },
+  {
+    "identity": "old",
+    "csrSignatureValid": true,
+    "samePublicKey": true,
+    "certificateSha256": "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
+  }
+]

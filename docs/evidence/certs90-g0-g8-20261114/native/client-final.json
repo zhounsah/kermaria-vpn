@@ -1,0 +1,326 @@
+{
+    "utc":  "2026-11-14T09:25:14.2721803+00:00",
+    "info":  {
+                 "mode":  "LAB_ONLY",
+                 "source":  "native_service_ipc_not_wpf",
+                 "utc":  "2026-11-14T09:25:14.1914897+00:00",
+                 "operation":  "ClientInfo",
+                 "result":  {
+                                "Version":  1,
+                                "Mode":  "ACTIVE_CANDIDATE",
+                                "State":  "Idle",
+                                "Result":  "accepted",
+                                "Profiles":  null,
+                                "Info":  {
+                                             "ProductVersion":  "1.0.0",
+                                             "DeviceName":  "KVP-SPEED8-CLI",
+                                             "EnrollmentState":  "configured",
+                                             "CertificateSubject":  "KVP-SPEED8-CLI.lab.home.bzh",
+                                             "CertificateExpiresAt":  "2027-02-12T08:26:06+00:00",
+                                             "UpdaterState":  "Stopped",
+                                             "Profiles":  [
+                                                              {
+                                                                  "Id":  "88222222-2222-4222-8222-222222222222",
+                                                                  "Name":  "Speed8 Web vers WPF 0.8 LAB_ONLY",
+                                                                  "Server":  "KVP-MCTRL-LAB.lab.home.bzh",
+                                                                  "Organization":  "org-lab",
+                                                                  "ConfiguredAddress":  "10.254.88.2",
+                                                                  "DnsServers":  [
+
+                                                                                 ],
+                                                                  "Authentication":  "Certificate",
+                                                                  "Protocol":  "kermaria"
+                                                              }
+                                                          ],
+                                             "AuthenticationMethods":  [
+                                                                           {
+                                                                               "Method":  "Certificate",
+                                                                               "Available":  true,
+                                                                               "Detail":  "Identité du poste installée ; autorisation vérifiée par le serveur à la connexion."
+                                                                           },
+                                                                           {
+                                                                               "Method":  "Windows",
+                                                                               "Available":  false,
+                                                                               "Detail":  "Authentification Windows non configurée."
+                                                                           },
+                                                                           {
+                                                                               "Method":  "Account",
+                                                                               "Available":  false,
+                                                                               "Detail":  "Authentification par compte utilisateur non disponible dans cette version."
+                                                                           },
+                                                                           {
+                                                                               "Method":  "Sso",
+                                                                               "Available":  false,
+                                                                               "Detail":  "Authentification SSO par navigateur non disponible dans cette version."
+                                                                           }
+                                                                       ],
+                                             "CertificateIssuer":  "CN=home-KERMARIA-SRV-03-CA, DC=home, DC=bzh",
+                                             "ServicesHealth":  {
+                                                                    "ObservedAt":  "2026-11-14T09:25:13.9933203+00:00",
+                                                                    "Services":  [
+                                                                                     {
+                                                                                         "Name":  "KermariaVpnService",
+                                                                                         "ScmState":  "Running",
+                                                                                         "IpcResponsive":  true,
+                                                                                         "Detail":  "État SCM et réponse IPC distincts"
+                                                                                     },
+                                                                                     {
+                                                                                         "Name":  "KermariaVpnTunnel",
+                                                                                         "ScmState":  "Running",
+                                                                                         "IpcResponsive":  true,
+                                                                                         "Detail":  "État SCM et réponse IPC distincts"
+                                                                                     },
+                                                                                     {
+                                                                                         "Name":  "KermariaVpnPolicy",
+                                                                                         "ScmState":  "Running",
+                                                                                         "IpcResponsive":  true,
+                                                                                         "Detail":  "État SCM et réponse IPC distincts"
+                                                                                     },
+                                                                                     {
+                                                                                         "Name":  "KermariaVpnTrayManager",
+                                                                                         "ScmState":  "Running",
+                                                                                         "IpcResponsive":  true,
+                                                                                         "Detail":  "État SCM et réponse IPC distincts"
+                                                                                     },
+                                                                                     {
+                                                                                         "Name":  "KermariaVpnUpdater",
+                                                                                         "ScmState":  "Stopped",
+                                                                                         "IpcResponsive":  null,
+                                                                                         "Detail":  "Disponibilité de mise à jour non attestée par le seul état SCM"
+                                                                                     }
+                                                                                 ],
+                                                                    "TunnelState":  "Idle",
+                                                                    "DataPlaneState":  "NotMeasured"
+                                                                },
+                                             "Protocols":  [
+                                                               {
+                                                                   "Id":  "kermaria",
+                                                                   "Label":  "Kermaria (QUIC / TLS)",
+                                                                   "State":  "implemented",
+                                                                   "Detail":  "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation."
+                                                               },
+                                                               {
+                                                                   "Id":  "ikev2",
+                                                                   "Label":  "IKEv2",
+                                                                   "State":  "implemented",
+                                                                   "Detail":  "Connexion IKEv2 selon le profil du hub, l\u0027identité Kerberos et l\u0027autorisation du serveur."
+                                                               },
+                                                               {
+                                                                   "Id":  "l2tp_ipsec",
+                                                                   "Label":  "L2TP/IPsec",
+                                                                   "State":  "implemented",
+                                                                   "Detail":  "Connexion L2TP protégée par IPsec selon le profil du hub, l\u0027identité Kerberos et l\u0027autorisation du serveur."
+                                                               },
+                                                               {
+                                                                   "Id":  "wireguard",
+                                                                   "Label":  "WireGuard",
+                                                                   "State":  "implemented",
+                                                                   "Detail":  "Connexion WireGuard selon le profil du hub, l\u0027identité Kerberos et l\u0027autorisation du serveur."
+                                                               }
+                                                           ]
+                                         },
+                                "Transport":  null,
+                                "ManagedAdapters":  {
+                                                        "State":  "available",
+                                                        "ObservedAt":  "2026-11-14T09:25:13.1068092+00:00",
+                                                        "Adapters":  [
+                                                                         {
+                                                                             "Name":  "Kermaria Speed8 L3",
+                                                                             "Kind":  "L3",
+                                                                             "State":  "Present",
+                                                                             "Addresses":  [
+                                                                                               "fe80::62ce:a001:7e6:74fc/64",
+                                                                                               "169.254.138.7/16"
+                                                                                           ],
+                                                                             "Profiles":  [
+                                                                                              "Speed8 Web vers WPF 0.8 LAB_ONLY"
+                                                                                          ],
+                                                                             "Session":  null
+                                                                         },
+                                                                         {
+                                                                             "Name":  "Kermaria RC1 L3 Test",
+                                                                             "Kind":  "L3",
+                                                                             "State":  "Present",
+                                                                             "Addresses":  [
+                                                                                               "fe80::62ce:a001:7e6:74fc/64",
+                                                                                               "169.254.139.103/16"
+                                                                                           ],
+                                                                             "Profiles":  [
+
+                                                                                          ],
+                                                                             "Session":  null
+                                                                         }
+                                                                     ],
+                                                        "ErrorCode":  null,
+                                                        "CanSuspend":  false,
+                                                        "OverrideUntil":  null,
+                                                        "AssignmentRevision":  null,
+                                                        "Assignments":  null,
+                                                        "AssignmentCards":  null,
+                                                        "OverrideProfileRevision":  null,
+                                                        "OverrideProfiles":  null,
+                                                        "OverrideCards":  null,
+                                                        "TrafficProfiles":  null,
+                                                        "PendingRetirement":  [
+
+                                                                              ]
+                                                    },
+                                "Override":  null
+                            }
+             },
+    "channel":  {
+                    "endpoint":  "wss://KVP-MCTRL-LAB.lab.home.bzh:5089/machine/v1/managed-adapters/channel",
+                    "server_certificate_sha256":  "2b8870b077da114ad0ce7b6832b674085db35cca451df61f400acab01dbfaf66",
+                    "client_certificate_sha256":  "9bbaba5591e91d41e1bc93df56ee8ad69b22dcecc2724b616571a045e2b181ed",
+                    "scope":  {
+                                  "organization_id":  "org-lab",
+                                  "machine_id":  "KVP-SPEED8-CLI",
+                                  "enrollment_id":  "9f2c53e7-20cf-4845-8f8a-1e7a9fb5e837"
+                              }
+                },
+    "crl":  {
+                "stampUtc":  "2026-11-14T09:21:46.6506980+00:00",
+                "guest":  "KVP-SPEED8-CLI",
+                "state":  "ok",
+                "reason":  "CRL_BASE_AND_DELTA_IMPORTED_CHAIN_ONLINE",
+                "baseSha256":  "17B414ED5A5562DADEB72848191C31D1006FE199C85578DD95124C3B03EE7BED",
+                "deltaSha256":  "1A3AB943562187D77C1F038951C23CB4014CFA80E36F0525EF964FF53D0F0D14",
+                "sourceAgeMinutes":  6.65,
+                "chainOnline":  true
+            },
+    "addresses":  [
+                      {
+                          "InterfaceIndex":  12,
+                          "IPAddress":  "198.18.90.2",
+                          "PrefixLength":  30
+                      },
+                      {
+                          "InterfaceIndex":  12,
+                          "IPAddress":  "198.18.10.2",
+                          "PrefixLength":  24
+                      },
+                      {
+                          "InterfaceIndex":  21,
+                          "IPAddress":  "169.254.139.103",
+                          "PrefixLength":  16
+                      },
+                      {
+                          "InterfaceIndex":  6,
+                          "IPAddress":  "169.254.138.7",
+                          "PrefixLength":  16
+                      },
+                      {
+                          "InterfaceIndex":  1,
+                          "IPAddress":  "127.0.0.1",
+                          "PrefixLength":  8
+                      }
+                  ],
+    "routes":  [
+                   {
+                       "InterfaceIndex":  21,
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  6,
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  1,
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  21,
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  6,
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  1,
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.90.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.90.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.90.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.10.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  12,
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  1,
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  1,
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   },
+                   {
+                       "InterfaceIndex":  1,
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "RouteMetric":  256
+                   }
+               ],
+    "nrpt":  [
+
+             ],
+    "agentHash":  "A679128B0851BDA463DCB92F4D2A8E86037196C18197532F912F55C7E810BED0"
+}

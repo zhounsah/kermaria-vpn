@@ -1,0 +1,22 @@
+✖ listeners WSS data remains explicit and raw TLS remains the default (43682.3357ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 44577.7514
+
+✖ failing tests:
+
+test at tests\listeners-wss.browser.test.mjs:9:1
+✖ listeners WSS data remains explicit and raw TLS remains the default (43682.3357ms)
+  locator.inputValue: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for getByRole('region', { name: 'Proposition de remplacement intégral', exact: true }).getByLabel('Type', { exact: true }).last()[22m
+  
+      at TestContext.<anonymous> (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\server\web\tests\listeners-wss.browser.test.mjs:40:27) {
+    name: 'TimeoutError',
+    log: [ "  - waiting for getByRole('region', { name: 'Proposition de remplacement intégral', exact: true }).getByLabel('Type', { exact: true }).last()" ]
+  }

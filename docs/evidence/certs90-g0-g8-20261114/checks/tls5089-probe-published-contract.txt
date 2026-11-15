@@ -1,0 +1,1 @@
+{"test":"contracts","result":"pass","scope":"local_no_tls_no_vpn"}

@@ -1,0 +1,13 @@
+{
+  "schema": "kermaria-server-migration-order-validation-v1",
+  "implementation": "server/production-edition/install/plan.py",
+  "scope": "PURE_DECLARATIVE_VALIDATOR_ONLY_NOT_AN_INSTALLER",
+  "command": "python -B -m unittest discover -s server/production-edition/install -p test_plan.py -v",
+  "passed": 5,
+  "ownerReview": "Exact allowlist agrees with shared production migration planner; explicit recorded states/mappings/digests; shared successors created once; originally stopped services not restarted; no legacy service deletion and no data or anti-replay rewind.",
+  "blockers": ["No SCM executor, durable recovery or dependency and ownership verification implemented", "First native clone lifecycle requires separate bootstrap contract: ProductionGuard already requires completed native clone lifecycle and rollback proofs before host startup", "Expired receipt during failure must not deny safe shutdown and preservation; rollback authorization not designed", "No faithful current isolated clone supplied and no approved Rust data grant"],
+  "bootstrapBypassAdded": false,
+  "receiptCreated": false,
+  "servicesChanged": false,
+  "deployment": "NO_GO"
+}

@@ -1,0 +1,71 @@
+PRODUCTION-TARGET 1.0.0 SOURCE/BUILD DELIVERY - 2026-11-15 EUROPE/PARIS
+User decision: 2026-11-14 18:18. NO PRODUCTION CUTOVER OR PRODUCTION GO.
+
+Both final artifacts were built from the SAME CLEAN detached worktree commit:
+a21f2258f7a21182343a60bfbd9b4371a4502d19
+<project>/.codex/worktrees/prod-server-release-clean-20261115
+Clean-source checks run before/after packaging; source and payload fingerprints
+are retained. Earlier f32d65b5 client output is intermediate, not final delivery.
+
+CLIENT (relative to this clean worktree):
+.codex/prod-client-20261114/release-1.0.0/
+Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi
+SHA256 FC8BB80E3499F8B487139FF0FE8FDAACFEBCF7022311839B19ECA3BD634D3F65
+Authenticode Valid; existing signer 77931DA59EA5084AA8538C084B816C2CBFEEA034.
+1127 payload files. Distinct production UpgradeCode/component identities,
+legacy-family detection only, no automatic RemoveExistingProducts on 0.7.1,
+compiled guard embedded before InstallInitialize, no ApplyLab helper, updater
+disabled/unqualified. The compiled guard refuses absent authorization without
+running an installer. Actual MSI tables checked; no native install performed.
+The legacy canonical SCM names are intentionally not pretended to be isolated:
+retirement and service ownership transition remain native-clone NO_GO gates.
+
+SERVER (relative to same clean worktree):
+.codex/prod-server-20261115/candidate-1.0.0/
+Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip
+SHA256 0FCBD608D5601D476D330915894D00C86B86706F8A3E3CCD13F16A539BF49D9F
+1110 payload files; 15 first-party EXE/DLL Authenticode signatures independently
+verified. Rust Release, .NET host/API/CRL/guard win-x64 self-contained, web rebuilt
+with npm ci + build (not 69 Web tests). ZIP container is NOT Authenticode signed;
+manifest.p7s is a real detached CMS signature, pinned signer and online chain/EKU
+verified. Manifest/source fingerprints bind the clean source and all payloads.
+Four actual archive tamper cases refused: content, manifest, CMS and traversal.
+No fake data policy or GO receipt was created for these tests.
+
+Runtime source is production-specific: host schema/service names, LocalSystem
+SCM guard, frozen package/guard/config bindings; production Rust entry invokes
+the protected verified guard before policy/CNG/ports, then independently checks
+real lab_only=false signed policy and monotonic state. Management has a distinct
+SCM entry and guarded protected config. Old LAB runtime guards remain unchanged.
+All runtime success/SCM/native/backup/443 claims are UNQUALIFIED and NO_GO.
+
+Targeted source/component evidence only: 8 planner/socket-model tests, 6 guard
+negative tests, native DPAPI shadow restore over inert files, 5 MSI authoring
+tests, production host refusal/hash/receipt and real Windows Job child-process
+tests, 2 production Rust bin tests, archive-content unit tests. No 213 Rust or
+69 Web campaign repeated. Native DPAPI verifies restored owner/group/ACE/DACL
+semantics and refuses private-key dictionaries/key-store copies. No live policy
+or journal is rewound; actual production data/key usability not qualified.
+
+Build failures investigated and fixed without lowering protection:
+- System.Private.CoreLib and four other known .NET runtime assemblies were
+  misclassified by a broad private-file regex. Only the exact known assembly
+  names in runtime roles with VALID Microsoft signatures are accepted; fake,
+  key, authority-policy and signer inputs are still rejected.
+- default CMS provider selection returned invalid-algorithm. Same existing
+  RSA CNG code-signing key is used explicitly with SHA256/PKCS1, no export or
+  certificate replacement, CheckSignature(false) and online verifier unchanged.
+  CmsSigner API reference:
+  https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.cmssigner.-ctor
+
+NO_GO prerequisites in deployment-prerequisites.json and per-target matrices:
+approved Rust data policy/local profile BLOCKED_EXTERNAL; faithful current clones
+not identified; native lifecycle/rollback/real backups, CNG, 443 HTTP.sys/SSTP
+coexistence, legacy MSI retirement and qualification bootstrap not qualified;
+updater remains disabled. No operator confirmation requested/issued until GREEN.
+Only RDC07 registry/MSI/service/listener read-only inventory was performed.
+Server audit supplied by user remains authoritative but exact bindings/binaries
+must be inventoried before cutover. No SoftEther/HTTP.sys/RRAS/SSTP/IIS/ports/IPs,
+SRV25/RDC07 service mutation, private-key export, policy/journal reset or rev3
+signer invocation. Previous denied cleanup targets untouched, outputs retained,
+no disk-space gain claimed. Do not install these candidates on production.

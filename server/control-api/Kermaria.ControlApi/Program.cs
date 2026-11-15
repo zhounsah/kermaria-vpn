@@ -8,6 +8,41 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 
+if (args.Length > 0 && args[0] == "--service-production-edition")
+{
+    if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Production management requires SCM and protected configuration.");
+    ControlApiServiceConfig.RequireLocalSystem();
+    var admission = ProductionManagementConfig.LoadAndVerify(args[2]);
+    var config = ControlApiServiceConfig.LoadCandidate(admission.ManagementConfig);
+    if (config.Port == 443 || config.EnginePort == 443 || config.AdminHttps?.Port == 443 || config.Machine?.Port == 443)
+        throw new InvalidDataException("Management and data ports must differ.");
+    string auditPath = Path.Combine(Path.GetDirectoryName(admission.ManagementConfig)!, "audit", "api-audit.jsonl");
+    void CheckAudit(string path) => ControlApiServiceConfig.CheckCandidateAudit(path, auditPath);
+    CheckAudit(auditPath);
+    using var update = UpdateStoreBootstrap.Open(config.UpdateRoot!, config.Organization, false, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, expectedMode: "PREPRODUCTION_CANDIDATE");
+    await ControlApi.Build([], config.Settings(auditPath), updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
+        machineUpdateDelivery: update.CreateDelivery(), renewal: update.CreateRenewal(), windowsService: true, auditGuard: CheckAudit,
+        windowsServiceName: "KermariaVpnServerManagement", networkAuthorityFactory: (store, root) => new NetworkGrantAuthority(root, store, config.Organization, update.CreateNetworkSigner())).RunAsync();
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--service-server-lab")
+{
+    if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Server LAB management requires SCM and an explicit protected configuration.");
+    ControlApiServiceConfig.RequireLocalSystem();
+    var config = ControlApiServiceConfig.LoadServerLab(args[2]);
+    string audit = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[2]))!, "audit", "api-audit.jsonl");
+    ControlApiServiceConfig.PrepareCandidateAudit(audit, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
+    var serverSettings = config.Settings(audit) with { ServerEdition = true };
+    serverSettings.Validate();
+    await ControlApi.Build([], serverSettings, windowsService: true,
+        auditGuard: path => ControlApiServiceConfig.CheckCandidateAudit(path, audit),
+        windowsServiceName: "KermariaVpnServerLabManagement").RunAsync();
+    return;
+}
+
 if (args.Length > 0 && args[0] is "--service-candidate" or "--initialize-update-store-candidate")
 {
     if (args.Length != 3 || args[1] != "--config") throw new InvalidOperationException("Usage : --service-candidate|--initialize-update-store-candidate --config <fichier absolu>.");
@@ -136,6 +171,8 @@ await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, mach
 
 public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null,string? EngineMode=null, ManagedNativeApiSettings? NativeGateway=null)
 {
+    // Set only by the protected Server LAB SCM entry, never an environment/config field.
+    internal bool ServerEdition { get; init; }
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_AUDITOR_TOKEN") ?? "",
@@ -161,7 +198,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             UpdateEnrollmentRootSha256 is null ||
             (UpdateEnrollmentRootSha256.Length != 0 && !EngineStatusClient.ValidThumbprint(UpdateEnrollmentRootSha256)) ||
             (Machine is not null && UpdateEnrollmentRootSha256.Length != 0 && Machine.RootCertificateSha256 != UpdateEnrollmentRootSha256) ||
-            (AllowedWindowsAdminGroupSid is not null && (DeploymentScope != "PREPRODUCTION_CANDIDATE" || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
+            (AllowedWindowsAdminGroupSid is not null && ((DeploymentScope != "PREPRODUCTION_CANDIDATE" && !(DeploymentScope == "LAB_ONLY" && ServerEdition)) || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
         AdminHttps?.Validate(this);
@@ -671,7 +708,13 @@ public static class ControlApi
         ListenerEndpoints.Map(app, state, engine);
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
         if (machine?.ManagedAdapters is { } managedAdapters)
-            ManagedAdapterAdminEndpoints.Map(app, managedAdapters, state, clock ?? TimeProvider.System, settings.Machine);
+            ManagedAdapterAdminEndpoints.Map(app, managedAdapters, state, clock ?? TimeProvider.System, settings.Machine,
+                machine.FreshCrlEnabled && settings.DeploymentScope == "LAB_ONLY" ? async (certificate, token) =>
+                {
+                    if (!machine.ValidateUpdateEnrollmentCertificate(certificate)) return false;
+                    await machine.VerifyFreshEnrollmentCrlAsync(certificate, token);
+                    return true;
+                } : null);
         app.MapGet("/api/v1/native/status", async (HttpContext c) =>
         {
             if (!LabAuthorization.Allows((Principal)c.Items["principal"]!, "observe")) return Results.StatusCode(403);
@@ -1384,7 +1427,7 @@ public sealed partial class EngineStatusClient : IDisposable
             if (snapshot.Hubs.Any(h => h.Counters is null || !Counter(h.Counters.Received) || !Counter(h.Counters.ReceivedBytes) || !Counter(h.Counters.Forwarded) || !Counter(h.Counters.ForwardedBytes) || !Counter(h.Counters.Dropped) || !Counter(h.Counters.RateLimited) || !Counter(h.Counters.MacFlaps))) return null;
             // Ces deux compteurs sont des sous-ensembles des rejets du switch.
             if (snapshot.Hubs.Any(h => ulong.Parse(h.Counters.RateLimited, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture) || ulong.Parse(h.Counters.MacFlaps, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture))) return null;
-            if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || s.Transport is not (null or "quic_udp" or "tls_tcp") || (s.ListenerId is not null && !ListenerContract.ValidInstanceId(s.ListenerId)) || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
+            if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || s.Transport is not (null or "quic_udp" or "tls_tcp" or "wss_data") || (s.ListenerId is not null && !ListenerContract.ValidInstanceId(s.ListenerId)) || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
             // Un port local n'est pas une session distante et ne peut pas lui être superposé.
             var localPorts = snapshot.LocalPorts ?? [];
             if (localPorts.Length > 256 || localPorts.Any(p => p is null || p.Type != "local_wintun" || !LabSettings.ValidId(p.HubId ?? "") || p.PortId == 0 ||

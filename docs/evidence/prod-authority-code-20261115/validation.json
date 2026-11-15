@@ -1,0 +1,174 @@
+{
+  "schema": "kermaria-production-authority-source-validation-v1",
+  "dateEuropeParis": "2026-11-15",
+  "branch": "feat/prod-authority-clean-20261115",
+  "base": "d87ce06c",
+  "codeCommits": [
+    "cc33f464",
+    "19433083",
+    "84833219"
+  ],
+  "evidenceKind": "executed tests recorded by the integrating agent; native production qualification not performed",
+  "rawExecutionLogsPreserved": false,
+  "tests": [
+    {
+      "command": "cargo test -p kvp-policy --locked",
+      "exitCode": 0,
+      "passed": 38,
+      "failed": 0,
+      "scope": "real ring Ed25519 verification with ephemeral fixture keys; journal and publication file tests; custody approval/mask tests only"
+    },
+    {
+      "command": "cargo test -p kvp-server --lib --bin kvp-server-tls-windows --bin kvp-server-production --test production_genesis --locked",
+      "exitCode": 0,
+      "passed": 37,
+      "failed": 0,
+      "scope": "real public inspector subprocess, production policy source and fixture journals; existing library/runtime tests; expected guard refusal outside LocalSystem"
+    },
+    {
+      "command": "dotnet run --project windows/client/ProductionProfile.Tests/ProductionProfile.Tests.csproj --artifacts-path .codex/artifacts-profile-final -- <absolute-worktree>",
+      "exitCode": 0,
+      "assertions": 35,
+      "scope": "profile conversion and public unknown preservation"
+    },
+    {
+      "command": "dotnet run --project windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj --artifacts-path .codex/artifacts-transport-final",
+      "exitCode": 0,
+      "scope": "local endpoint/certificate callback model checks, including leaf pin rejection; no native TLS handshake"
+    },
+    {
+      "command": "dotnet run --project shared/first-qualification/Tests/Tests.csproj --artifacts-path .codex/artifacts-firstqual-final",
+      "exitCode": 0,
+      "benchModelChecks": 29,
+      "authorityBindingChecks": 16,
+      "journalStateModelChecks": 15,
+      "scope": "isolated in-memory receipts; production guard rejects bench scope"
+    },
+    {
+      "command": "dotnet build shared/first-qualification/Bootstrap/Bootstrap.csproj --artifacts-path .codex/artifacts-bootstrap-final -v minimal",
+      "exitCode": 0,
+      "warnings": 0,
+      "errors": 0
+    }
+  ],
+  "sourceHashes": [
+    {
+      "path": "crates/kvp-policy/src/production.rs",
+      "sha256": "776b6e87a20662b13358acb419dc0ff1d8052c55f52de6439fbcd50caadda9f8",
+      "bytes": 24369
+    },
+    {
+      "path": "crates/kvp-policy/src/production/custody.rs",
+      "sha256": "ff52f27d35e3c73211b902740b88d52c694b63f935ceb8117b3f1bdb23cd8594",
+      "bytes": 27966
+    },
+    {
+      "path": "crates/kvp-policy/tests/production_authority.rs",
+      "sha256": "ab49b63d10526089be6c60d0b3941119d1253dd9c07847a55cb1794d5fc2de50",
+      "bytes": 11347
+    },
+    {
+      "path": "crates/kvp-server/src/lib.rs",
+      "sha256": "5adfe2d02771db41adba6655854d66bdfd92c32ffc1c1f88dbf5420d950dd46b",
+      "bytes": 64129
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-production.rs",
+      "sha256": "8f1855b313a512261fb00274dfe37c4833240aa574cf24c0e565b6acc6b618b0",
+      "bytes": 25265
+    },
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-tls-windows.rs",
+      "sha256": "91f5661dcd5d84bfab58523e29e44d21f8ad1bd2cd84e7db329b6de14c4a403b",
+      "bytes": 20102
+    },
+    {
+      "path": "crates/kvp-server/tests/production_genesis.rs",
+      "sha256": "7b9da2eca6cba8601ff06363ec57f8ecb1854a7d29674d29e109492cf9d31f77",
+      "bytes": 2214
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/BenchAuthorization.cs",
+      "sha256": "c122551af46f6202abb283a5d15c09c4923d232de271142e2d45afc03a13192d",
+      "bytes": 14189
+    },
+    {
+      "path": "shared/first-qualification/Bootstrap/RuntimeVerification.cs",
+      "sha256": "67f11848aa9adb56caf81831b93843b61d4836794d5f1bf61e62a37e2b1fb2f2",
+      "bytes": 14734
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ProductionProfileDraft.cs",
+      "sha256": "691af1e191a75d1aa6dfc8fa88b58bae4d0e2f19f0f772a5b50d67d73d9252a5",
+      "bytes": 10649
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveTransport.cs",
+      "sha256": "6c251424fab5c2bdf9a70e623236e72467580fb57b69afa6d205dc78b497a066",
+      "bytes": 11218
+    },
+    {
+      "path": "shared/production-migration/Guard/ProductionGuard.cs",
+      "sha256": "d824a0d9df09ebb4a8c15b848e91d83eb38ddc433eb456d66c396362cab7ac4b",
+      "bytes": 20806
+    }
+  ],
+  "compiledExecutablesBeforeTemporaryCleanup": [
+    {
+      "path": ".codex/authority-target/debug/kvp-production-authority.exe",
+      "sha256": "16143cb11147777512aa722dc4fd6d9561680c10895762f76d58c7ae353be33e",
+      "bytes": 21686313
+    },
+    {
+      "path": ".codex/authority-target/debug/kvp-server-tls-windows.exe",
+      "sha256": "20758f99957c1defe5caefe3572f5df645442010fc4c133d61e69dc9f4f8ad25",
+      "bytes": 158546539
+    },
+    {
+      "path": ".codex/authority-target/debug/kvp-server-production.exe",
+      "sha256": "627180e0483d3281f80f63a6f5abf34d897515be6ad05d9034befd5c9811f485",
+      "bytes": 158735152
+    }
+  ],
+  "productionGuardUnchangedFromBase": true,
+  "historicalSignerInvoked": false,
+  "historicalPrivateMaterialOpened": false,
+  "productionSecretCreated": false,
+  "realTrustAnchorCreatedOrInstalled": false,
+  "realGrantOrApprovalCreated": false,
+  "dpapiKeyOperationsExecuted": false,
+  "nativeCustodyAclQualificationPerformed": false,
+  "productionMachinesModified": false,
+  "vmsStarted": false,
+  "vpnTunnelQualified": false,
+  "msiRebuilt": false,
+  "remainingOwnerActions": [
+    "Complete exact profile and public DER/SAN/expiry checks",
+    "Explicitly approve new-installation authority and revocation scope",
+    "Identify actual Windows custodian SID and protected custody location",
+    "Organize independent checkpoint custody and advancement",
+    "Separate exact CREATE_ISSUER approval then review public key before GENESIS approval",
+    "Separate authorization before any bench or production action"
+  ],
+  "cleanup": {
+    "status": "REFUSED_BY_EXECUTION_POLICY_BEFORE_EXECUTION",
+    "agentDirectoriesPreviouslyRefused": [
+      ".codex/artifacts-profile-draft",
+      ".codex/dotnet-profile-draft",
+      ".codex/custody-check-target",
+      ".codex/firstqual-authority-test-artifacts"
+    ],
+    "refusedCleanupNotRetried": true,
+    "mainRefusalReason": "blocked by policy",
+    "mainDirectoriesRetained": [
+      ".codex/authority-target",
+      ".codex/authority-temp",
+      ".codex/artifacts-bootstrap-final",
+      ".codex/artifacts-firstqual-final",
+      ".codex/artifacts-profile-final",
+      ".codex/artifacts-transport-final"
+    ],
+    "freedBytesClaimed": 0,
+    "mainBuildFileBytesBeforeRefusedCleanup": 5801156824
+  }
+}

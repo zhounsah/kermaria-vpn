@@ -1,0 +1,33 @@
+G8.2 TLS/CNG FREEZE - 2026-11-14 - LAB_ONLY - NO-GO
+
+Artifact: C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\g8-server-cng-20261114\Kermaria-VPN-Server-0.9.0-win-x64.zip
+ZIP SHA256 8CBB93C3E50281F9F712919E454AB6F5D3EA353F0103C72A8713262088D2B3C5
+manifest.json SHA256 2682505BA05829B0400151BB297540029E1482E4D13E4080CB18143C01CB0AA3
+ZIP/manifest are not Authenticode signed; public hashes must be authenticated independently. Manifest inventories 27 files; Verify-Bundle.ps1 confirmed 9 owned EXE/DLL signatures Valid and pinned to 77931DA59EA5084AA8538C084B816C2CBFEEA034. Sign-Artifacts.ps1 checked code-signing EKU, online certificate chain and revocation. No timestamp. ZIP verification rejects modified archive, modified content, altered manifest, manifest traversal and ZIP traversal (5 PASS).
+
+Source: HEAD b53e92c181173d0c02b1c73bdb76be9ea961a5c5. Tracked sources clean at packaging; worktree dirty due to untracked lot files. New engine source SHA256 F2843A5597DD62C72A8D3D4C653A797AB8BD6A3DE69BB9CC2B27B26967FE8769, recorded in manifest. Earlier build's old cd699bfa ZIP remains unchanged. HEAD 96cd14e2 moved to b53e92c1 during the work; the ExpectedCommit check correctly refused the old expected value. The delta 96cd14e2..b53e92c1 affects client/plan/packaging, not the engine or API/CRL build sources; final Rust build and .NET publications observed after b53e92c1. Build scripts check ExactExpectedCommit at invocation; they do not by themselves attest that pre-existing published outputs came from that commit.
+
+Build: cargo 1.99.1 / rustc 1.99.1, x86_64-pc-windows-gnu; cargo build -p kvp-server --bin kvp-server-tls-windows --locked --offline, dev unoptimized with debug info. cargo test on that bin: 4 passed, 0 failed. SDK .NET 10.0.403, dotnet publish Release win-x64 framework-dependent for ControlApi and CrlService; NUGET_PACKAGES C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\s11-s12-completion-20261113\.codex\alwayson-completion-test\packages. Target requires .NET 10 and ASP.NET Core 10 runtime, not checked on Server 2025. Existing web dist reused, timestamp heuristic only, not rebuilt; no Web test suite. QUIC dependencies compile transitively; no QUIC listener or test was activated.
+
+New binary implements explicit LAB_ONLY with bind and all peer IPs restricted to 198.18.0.0/15 and default TCP 443; ACTIVE_CANDIDATE is distinct. LAB uses PolicySource::open, not open_active_candidate: the existing verified-policy contract requires lab_only=true for the non-active Server, while active-candidate verification requires lab_only=false. Both use existing signed-policy verification and monotonic RevisionStore; no policy grants are implied by LAB mode. Policy material absence is checked before the revision store, CNG key acquisition, and listener bind. The signed bundle executable --check-config returned 0; --run with absent policy returned 1 and created no state directory. No forged policy, signature or key was produced. Endpoint policy rev3 remains BLOCKED_EXTERNAL.
+
+The existing from_cng API selects LocalMachine/My by SHA256 and requires exact public DER before acquiring the key. No server-key.der or private-key fallback is implemented. Actual target CNG key access and key non-exportability were not tested. The real Server fabric is initialized using the verified policy; the TLS listener factory receives base and optional delta CRL. Successful startup, actual client admission, CRL freshness/revocation over a live connection, networking, and interoperability were not tested.
+
+Tests cover LAB range and mixed-peer rejection, invalid input and private-key-field rejection, default port, missing policy, first listener file creation, matching restart with revision preserved, write-sharing denial, and rejection of QUIC/WSS/other address. Listener file reading is bounded and rejects a Windows reparse-point handle; reparse rejection was code-reviewed but not exercised with a real reparse point. Parent-directory ACL protection is an external deployment prerequisite; ACLs are not provisioned or validated by the engine.
+
+No SCM wrapper or QUIC legacy host in this bundle: SCM_NOT_IMPLEMENTED and SCM_NOT_QUALIFIED. No Windows Server 2025 native execution, install, recovery, upgrade, rollback, ports, firewall or actual connection. Bundle alone is not a qualified production TLS edition. Dedicated .codex work directory inherited restricted current-user/SYSTEM/Administrators ACL; no new bulk cleanup performed after the previously reported cleanup refusal, 0 bytes reclaimed. No commit by this lot. Plan, client and prior ZIP preserved.
+
+Owner integration: four binary tests rerun successfully (owner-cng-tests.txt),
+signed binary syntax check succeeded, missing-policy --run refused with exit 1
+(owner-check-config.txt / owner-startup-denied.txt). Final bundle was independently
+verified: 27 files, 9 pinned valid signatures, five negative cases passed
+(owner-bundle-check.txt / owner-negative.json). No global suite repeated.
+The final public engine source fingerprint matches the bundled manifest exactly.
+Generic Build-Components.ps1/Build-Bundle.ps1 now delegate to the CNG path instead
+of producing the historical preparatory archive. Wrong-commit guards tested with
+no output created. Future component builds explicitly set project-local CLI home
+and TEMP/TMP; these wrapper/environment edits do not change the already built
+engine source or payload. Sources and limitations are recorded in owner-receipt.json.
+The public edition wrapper is edition-0.9.0/edition-manifest.json, schema shared
+with the client. Version/TLS/KVP3 declarations match. This is not native packaged
+client/server interoperability or SCM qualification (shared-contract.json).

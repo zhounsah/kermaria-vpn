@@ -13,7 +13,7 @@ public sealed record AdcsEnrollmentSettings(string RequiredTemplateOid,string Do
     internal EnrollmentCertificateIdentityPolicy CreatePolicy()=>new(RequiredTemplateOid,DomainDnsSuffix);
 }
 public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256,
-    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null,string? FreshCrlSourceDistributionPoint=null,AdcsEnrollmentSettings? AdcsEnrollment=null, string? ManagedAdaptersRoot = null)
+    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null,string? FreshCrlSourceDistributionPoint=null,AdcsEnrollmentSettings? AdcsEnrollment=null, string? ManagedAdaptersRoot = null, string? ServerDnsName = null)
 {
     public static MachineEndpointSettings? FromEnvironment()
     {
@@ -51,9 +51,17 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
         if(FreshCrlSourceDistributionPoint is not null&&(FreshCrlUrl is null||!Uri.TryCreate(FreshCrlSourceDistributionPoint,UriKind.Absolute,out var source)||source.Scheme is not ("http" or "ldap")||source.Fragment.Length!=0||source.UserInfo.Length!=0))throw new InvalidOperationException("Point source CRL invalide");
         if (ManagedAdaptersRoot is not null && !Path.IsPathFullyQualified(ManagedAdaptersRoot))
             throw new InvalidOperationException("Chemin de gestion machine invalide.");
+        if (ServerDnsName is not null && !ValidServerDnsName(ServerDnsName))
+            throw new InvalidOperationException("Nom DNS du serveur invalide.");
         _=AdcsEnrollment?.CreatePolicy();
         _ = ParseAddresses();
     }
+    internal static bool ValidServerDnsName(string name) =>
+        name.Length is > 0 and <= 253 && !IPAddress.TryParse(name, out _) &&
+        Uri.CheckHostName(name) == UriHostNameType.Dns && name.Contains('.') &&
+        name.Split('.').All(label => label.Length is > 0 and <= 63 && label[0] != '-' && label[^1] != '-' &&
+            label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')) &&
+        name.Split('.')[^1].Any(char.IsAsciiLetter);
 }
 
 public sealed class MachineEndpoint : IDisposable
@@ -107,7 +115,7 @@ public sealed class MachineEndpoint : IDisposable
         {
             root = LoadCertificate(StoreName.Root, settings.RootCertificateSha256);
             if (!server.HasPrivateKey || !root.Extensions.OfType<X509BasicConstraintsExtension>().Any(e => e.CertificateAuthority) ||
-                !ValidateChain(server, root, null, "1.3.6.1.5.5.7.3.1") || !HasIpSans(server, settings.ParseAddresses()))
+                !ValidateChain(server, root, null, "1.3.6.1.5.5.7.3.1") || !HasServerIdentity(server, settings))
                 throw new InvalidOperationException("Certificat serveur LAB_ONLY invalide, révoqué ou sans SAN des relais.");
             return new(settings, server, root);
         }
@@ -151,6 +159,30 @@ public sealed class MachineEndpoint : IDisposable
         policy.CustomTrustStore.Add(root);
         policy.ApplicationPolicy.Add(new Oid(eku));
         return policy;
+    }
+
+    internal static bool HasServerIdentity(X509Certificate2 certificate, MachineEndpointSettings settings)
+    {
+        if (settings.ServerDnsName is null) return HasIpSans(certificate, settings.ParseAddresses());
+        if (!MachineEndpointSettings.ValidServerDnsName(settings.ServerDnsName)) return false;
+        try
+        {
+            var sans = certificate.Extensions.Cast<X509Extension>().Where(e => e.Oid?.Value == "2.5.29.17").ToArray();
+            if (sans.Length != 1) return false;
+            var reader = new AsnReader(sans[0].RawData, AsnEncodingRules.DER);
+            var sequence = reader.ReadSequence();
+            var dnsTag = new Asn1Tag(TagClass.ContextSpecific, 2);
+            bool found = false;
+            while (sequence.HasData)
+            {
+                if (sequence.PeekTag().HasSameClassAndValue(dnsTag))
+                    found |= string.Equals(sequence.ReadCharacterString(UniversalTagNumber.IA5String, dnsTag), settings.ServerDnsName, StringComparison.OrdinalIgnoreCase);
+                else sequence.ReadEncodedValue();
+            }
+            reader.ThrowIfNotEmpty();
+            return found;
+        }
+        catch (Exception ex) when (ex is AsnContentException or ArgumentException or CryptographicException) { return false; }
     }
 
     private static bool HasIpSans(X509Certificate2 certificate, IPAddress[] required)

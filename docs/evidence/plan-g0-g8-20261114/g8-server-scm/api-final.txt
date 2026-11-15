@@ -1,0 +1,2 @@
+Administration HTTPS : réseau MGMT, TLS, Host, origine et refus vérifiés sur contextes de fixture.
+PASS server LAB management scope, separate data port, no authority bootstrap (contract fixtures only)

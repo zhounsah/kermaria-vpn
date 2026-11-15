@@ -1,0 +1,1 @@
+PASS: loopback CONNECT; TLS 1.3 synthétique, cible, refus, limites, délai et annulation

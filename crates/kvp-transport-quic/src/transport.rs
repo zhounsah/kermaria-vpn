@@ -11,12 +11,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 pub enum TransportKind {
     QuicUdp,
     TlsTcp,
+    WssData,
 }
 impl TransportKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::QuicUdp => "quic_udp",
             Self::TlsTcp => "tls_tcp",
+            Self::WssData => "wss_data",
         }
     }
 }
@@ -100,7 +102,13 @@ impl Session {
     pub fn kind(&self) -> TransportKind {
         match self {
             Self::Quic(..) => TransportKind::QuicUdp,
-            Self::Tls(..) => TransportKind::TlsTcp,
+            Self::Tls(t, _) => {
+                if t.wss_data {
+                    TransportKind::WssData
+                } else {
+                    TransportKind::TlsTcp
+                }
+            }
         }
     }
     pub fn metrics(&self) -> Arc<Metrics> {

@@ -148,21 +148,34 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
     internal static Task<QuicTransportLab> ConnectAsync(QuicTransportOptionsLab options, CancellationToken token) =>
         ConnectCoreAsync(options, token, useV3: false);
 
+    internal static Task<QuicTransportLab> ConnectQuicV3Async(QuicTransportOptionsLab options, CancellationToken token) =>
+        ConnectCoreAsync(options, token, useV3: true);
+
     internal static async Task<QuicTransportLab> ConnectV3Async(QuicTransportOptionsLab options, CancellationToken token)
     {
-        var endpoints = options.TlsEndpoints ?? [];
+        var endpoints = TlsEndpointsV3(options);
+        return await ConnectTlsEndpointsV3Async(endpoints,
+            (endpoint, cancellation) => ConnectTlsV3Async(options, endpoint, cancellation), token).ConfigureAwait(false);
+    }
+
+    internal static IReadOnlyList<IPEndPoint> TlsEndpointsV3(QuicTransportOptionsLab options)
+    {
+        var endpoints = options.TlsEndpoints is { Count: > 0 } configured ? configured :
+            [new IPEndPoint(options.RemoteEndPoint.Address, 443)];
         if (endpoints.Count > 8 || endpoints.Any(e => e is null || !IsLabPair(options.LocalEndPoint, e)) || endpoints.Distinct().Count() != endpoints.Count)
             throw new InvalidDataException("Endpoints TLS LAB_ONLY invalides");
-        try { return await ConnectCoreAsync(options, token, useV3: true).ConfigureAwait(false); }
-        catch (ActiveConnectivityException) when (endpoints.Count > 0 && !token.IsCancellationRequested)
+        return endpoints;
+    }
+
+    internal static async Task<T> ConnectTlsEndpointsV3Async<T>(IReadOnlyList<IPEndPoint> endpoints,
+        Func<IPEndPoint, CancellationToken, Task<T>> connect, CancellationToken token)
+    {
+        for (int i = 0; i < endpoints.Count; i++)
         {
-            for (int i = 0; i < endpoints.Count; i++)
-            {
-                try { return await ConnectTlsV3Async(options, endpoints[i], token).ConfigureAwait(false); }
-                catch (ActiveConnectivityException) when (i + 1 < endpoints.Count && !token.IsCancellationRequested) { }
-            }
-            throw;
+            try { return await connect(endpoints[i], token).ConfigureAwait(false); }
+            catch (ActiveConnectivityException) when (i + 1 < endpoints.Count && !token.IsCancellationRequested) { }
         }
+        throw new InvalidDataException("Aucun endpoint TLS LAB_ONLY");
     }
 
     private static async Task<QuicTransportLab> ConnectTlsV3Async(QuicTransportOptionsLab options, IPEndPoint remote, CancellationToken token)

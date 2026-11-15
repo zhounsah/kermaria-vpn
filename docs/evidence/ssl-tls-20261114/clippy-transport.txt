@@ -1,0 +1,56 @@
+    Checking subtle v2.6.1
+    Checking windows-sys v0.61.2
+    Checking base64 v0.22.1
+    Checking rustls-webpki v0.103.16
+    Checking pem v3.0.6
+    Checking rcgen v0.13.2
+    Checking rustls v0.23.46
+    Checking quinn-proto v0.11.19
+    Checking socket2 v0.6.5
+    Checking mio v1.2.4
+    Checking rustls-cng v0.7.1
+    Checking tempfile v3.27.0
+    Checking quinn-udp v0.5.16
+    Checking tokio v1.54.1
+    Checking quinn v0.11.12
+    Checking tokio-rustls v0.26.6
+    Checking kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+error: large size difference between variants
+  --> crates\kvp-transport-quic\src\transport.rs:58:1
+   |
+58 | / pub enum Session {
+59 | |     Quic(crate::Session, Arc<Metrics>),
+   | |     ---------------------------------- the second-largest variant contains at least 168 bytes
+60 | |     Tls(crate::tls_tcp::TlsSession, Arc<Metrics>),
+   | |     --------------------------------------------- the largest variant contains at least 1248 bytes
+61 | | }
+   | |_^ the entire enum is at least 1248 bytes
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#large_enum_variant
+   = note: `-D clippy::large-enum-variant` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::large_enum_variant)]`
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+   |
+60 -     Tls(crate::tls_tcp::TlsSession, Arc<Metrics>),
+60 +     Tls(Box<crate::tls_tcp::TlsSession>, Arc<Metrics>),
+   |
+
+error: this function has too many arguments (8/7)
+   --> crates\kvp-transport-quic\src\lib.rs:360:1
+    |
+360 | / fn build_server_endpoint(
+361 | |     addr: SocketAddr,
+362 | |     server_chain: Vec<CertificateDer<'static>>,
+363 | |     server_key: PrivateKeyDer<'static>,
+...   |
+368 | |     client_crl: Option<CertificateRevocationListDer<'static>>,
+369 | | ) -> Result<Endpoint, Error> {
+    | |____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+    = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+
+error: could not compile `kvp-transport-quic` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `kvp-transport-quic` (lib test) due to 2 previous errors

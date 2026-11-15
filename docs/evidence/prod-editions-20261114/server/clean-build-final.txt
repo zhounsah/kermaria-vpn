@@ -1,0 +1,88 @@
+Clean source commit verified: e0d12c3616fe35c12ac2347f18c80c357ce58ef8
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-router)
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-switch)
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-policy)
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-transport-quic)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-core)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 21.02s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+Télémétrie
+---------
+Les outils .NET collectent des données d'utilisation qui nous aident à améliorer votre expérience utilisateur. Elles sont collectées par Microsoft et partagées par la communauté. Vous pouvez refuser l'adhésion à la télémétrie en affectant la valeur '1' ou 'true' à la variable d'environnement DOTNET_CLI_TELEMETRY_OPTOUT via l'interpréteur de commandes de votre choix.
+
+Pour plus d'informations sur la télémétrie des outils CLI .NET, accédez à https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installation d'un certificat de développement HTTPS ASP.NET Core.
+Pour faire confiance au certificat, exécutez 'dotnet dev-certs https --trust'
+En savoir plus sur HTTPS : https://aka.ms/dotnet-https
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\shared\production-migration\Guard\Guard.csproj (en 165 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\server\production-edition\Host\ProductionHost.csproj (en 236 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-host\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-host\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 226 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 226 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 226 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\server\control-api\Kermaria.ControlApi\Kermaria.ControlApi.csproj (en 274 ms).
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-api\bin\Kermaria.ControlApi\release_win-x64\Kermaria.ControlApi.dll
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 209 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\server\pki\CrlService\CrlService.csproj (en 245 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-crl\bin\CrlService\release_win-x64\CrlService.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-crl\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\shared\production-migration\Guard\Guard.csproj (en 209 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\artifacts-guard\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-server-clean-final-20261115\.codex\prod-server-20261115\candidate-1.0.0\publish-guard\
+
+added 70 packages, and audited 71 packages in 7s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.17.0 -> 12.2.2
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+npm notice To update run: npm install -g npm@12.2.2
+npm notice
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1605 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.89 kB │ gzip:   0.60 kB
+dist/assets/index-DEMivuAI.css   11.90 kB │ gzip:   3.22 kB
+dist/assets/index-DnxB_twW.js   430.78 kB │ gzip: 123.62 kB
+✓ built in 2.18s
+Clean source commit verified: e0d12c3616fe35c12ac2347f18c80c357ce58ef8

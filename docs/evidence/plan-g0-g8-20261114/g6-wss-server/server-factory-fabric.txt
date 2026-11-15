@@ -1,0 +1,45 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.17s
+     Running tests\listener_delta.rs (target\debug\deps\listener_delta-d71b3cf362e924ee.exe)
+
+running 2 tests
+symlink test unavailable: Le client ne dispose pas d’un privilège nécessaire. (os error 1314)
+test delta_file_loading_is_bounded_and_requires_base ... ok
+factory valid: accepted
+factory absent: refused
+factory revoked: refused
+factory expired: refused
+factory malformed: refused
+test factory_passes_delta_to_windows_tls_and_preserves_configuration ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+
+     Running tests\ssl_tls_defaults.rs (target\debug\deps\ssl_tls_defaults-2e000ea25f679d21.exe)
+
+running 4 tests
+test wss_is_opt_in_and_shares_the_raw_tls_tcp_bind_namespace ... ok
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-2c6bc63a7e08a1cb.exe)
+
+running 3 tests
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-607eea307407c765-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1794655428190,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-607eea307407c765-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1794655428194,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-607eea307407c765-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":3,"timestamp_unix_ms":1794655428199,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"other","listener_id":"tls-test-607eea307407c765-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":4,"timestamp_unix_ms":1794655428203,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-3ed3f5a1569687f0-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1794655428209,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"remote","listener_id":"tls-test-3ed3f5a1569687f0-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1794655428213,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-6ee95a3a43e52d5e-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1794655428215,"transport":"wss_data"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-6ee95a3a43e52d5e-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1794655428225,"transport":"wss_data"}
+{"event":"session_open","hub_id":"other","listener_id":"tls-test-6ee95a3a43e52d5e-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":4,"timestamp_unix_ms":1794655428237,"transport":"wss_data"}
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+

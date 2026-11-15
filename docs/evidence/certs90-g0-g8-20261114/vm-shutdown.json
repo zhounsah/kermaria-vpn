@@ -1,0 +1,162 @@
+{
+  "recordedAt": "2026-11-14T10:13:40.1937598+01:00",
+  "host": "KERMARIA-SRV-01.home.bzh",
+  "channel": "Invoke-Command, current user",
+  "userStatement": "G2 signature blocked; G5 driver freeze; G7 native HA not yet qualifiable; client and controller actively used",
+  "coordinationSearch": "Targeted mission/evidence and lab/ssl-tls: no coordination or ownership file identified",
+  "result": {
+    "observedAt": "2026-11-14T10:14:24.9811859+01:00",
+    "host": "KERMARIA-SRV-01",
+    "switch": {
+      "name": "KVP-SPEED8",
+      "type": "Private"
+    },
+    "activeHyperVJobs": [],
+    "matchingProcesses": [],
+    "targetedRunningTasks": [],
+    "targets": [
+      {
+        "name": "KVP-NATIVE-WIN-GW-20261110",
+        "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+        "initialState": "Running",
+        "notes": "#CLUSTER-INVARIANT#:{48be9da9-c438-4f7b-bb97-cf69a64a8aed}",
+        "adapters": [
+          {
+            "Name": "Network Adapter",
+            "SwitchName": "KVP-SPEED8"
+          }
+        ],
+        "checkpoints": [
+          {
+            "Name": "KVP-S11S12-PRE-20261113-2245",
+            "Id": "79d41efe-8ac2-4d73-b867-675722e8cbc9",
+            "CreationTime": "2026-11-13T22:42:10.81462+01:00"
+          }
+        ],
+        "shutdownIntegration": [
+          {
+            "Name": "Arrêt",
+            "Enabled": true,
+            "PrimaryStatusDescription": "OK"
+          }
+        ],
+        "reasons": [],
+        "requested": true,
+        "requestError": null,
+        "finalState": "Running",
+        "job": {
+          "state": "Running",
+          "errors": []
+        }
+      },
+      {
+        "name": "KVP-SPEED8-SERVER-20261110",
+        "id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+        "initialState": "Running",
+        "notes": "#CLUSTER-INVARIANT#:{8dc48988-077f-4805-9e24-a1192eb34bde}",
+        "adapters": [
+          {
+            "Name": "Network Adapter",
+            "SwitchName": "KVP-SPEED8"
+          }
+        ],
+        "checkpoints": [
+          {
+            "Name": "KVP-S11S12-PRE-20261113-2245",
+            "Id": "4b441221-65a1-414d-bb3c-03f13225f306",
+            "CreationTime": "2026-11-13T22:41:49.341664+01:00"
+          }
+        ],
+        "shutdownIntegration": [
+          {
+            "Name": "Arrêt",
+            "Enabled": true,
+            "PrimaryStatusDescription": "OK"
+          }
+        ],
+        "reasons": [],
+        "requested": true,
+        "requestError": null,
+        "finalState": "Off",
+        "job": {
+          "state": "Completed",
+          "errors": []
+        }
+      }
+    ],
+    "excludedIds": [
+      "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "0634154f-b832-42cd-8d81-d556349e5a4f"
+    ],
+    "timeoutSeconds": 40,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "37495103-63e0-4c71-a68c-c2692c766906",
+    "PSShowComputerName": true
+  },
+  "error": null,
+  "independentReadback": {
+    "observedAt": "2026-11-14T10:14:30.2460164+01:00",
+    "targets": [
+      {
+        "name": "KVP-NATIVE-WIN-GW-20261110",
+        "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+        "state": "Running",
+        "status": "En service"
+      },
+      {
+        "name": "KVP-SPEED8-SERVER-20261110",
+        "id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+        "state": "Off",
+        "status": "Fonctionnement normal"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "9139f600-7ed8-41fd-be00-7c9363927793",
+    "PSShowComputerName": true
+  },
+  "finalRetry": {
+    "before": {
+      "time": "2026-11-14T10:27:06.5884818+01:00",
+      "name": "KVP-NATIVE-WIN-GW-20261110",
+      "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "state": "Running",
+      "status": "Fonctionnement normal",
+      "isClustered": false,
+      "integration": [
+        {
+          "Name": "Arrêt",
+          "Enabled": true,
+          "PrimaryStatusDescription": "OK",
+          "SecondaryStatusDescription": null
+        }
+      ]
+    },
+    "attempt": {
+      "method": "Msvm_ShutdownComponent.InitiateShutdown",
+      "force": false,
+      "reason": "Arret propre demande par utilisateur",
+      "returnValue": 0,
+      "job": null,
+      "error": null
+    },
+    "after": {
+      "time": "2026-11-14T10:27:19.2831178+01:00",
+      "state": "Off",
+      "status": "Fonctionnement normal",
+      "integration": [
+        {
+          "Name": "Arrêt",
+          "Enabled": true,
+          "PrimaryStatusDescription": null,
+          "SecondaryStatusDescription": null
+        }
+      ]
+    },
+    "clusterDiagnosis": "Get-ClusterGroup unavailable in remote session; IsClustered read from target VM",
+    "previousJob": "Job from previous ephemeral session inaccessible",
+    "pollLimitSeconds": 50,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "f8bf7c34-19d9-4715-aa1d-509fc573b34f",
+    "PSShowComputerName": true
+  }
+}

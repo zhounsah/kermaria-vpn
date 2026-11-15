@@ -1,0 +1,30 @@
+{
+  "schema": "kermaria-first-qualification-workflow-v1",
+  "productionGuardUnchanged": true,
+  "qualificationAuthorizationSchema": "kermaria-first-qualification-authorization-v1",
+  "qualificationScope": "ISOLATED_BENCH_ONLY",
+  "sourcePlanIsAnAuthorization": false,
+  "componentPurposeNeedsPreexistingG1G2NativePass": false,
+  "componentPurposeCanStartData": false,
+  "steps": [
+    "Obtain explicit owner authorization for a NEW bench campaign, its two exact VMIds/guest UUIDs, actions and bounded lifetime. Current permission covers code/source tests only; do not start or modify VMs/switch now.",
+    "When authorized, verify exact VM/switch identities and unique existing rollback checkpoint BEFORE any campaign change. Get-IsolatedBenchObservation.ps1 is read-only and refuses another host/switch/pair; it never starts/stops/restores anything.",
+    "Historical Windows names/SMBIOS UUIDs must match fresh actual guest observations. Require one NIC with the given MAC on the Private KVP-SPEED8 switch, exact peer membership, private bench IPv4 only and no default route/forwarding/other IPv6 path. Off, missing, stale or mismatched observations refuse execution.",
+    "Publish Kermaria.FirstQualification as win-x64 self-contained single-file, native libraries self-extracted; code-sign only through the separately authorized existing code-signing process. No policy-authority key is used. Current sprint does not sign artifacts or create owner receipts.",
+    "Create distinct client qualification Package.wxs AND Payload.wxs via New-FirstQualificationAuthoring.ps1; all component/family GUIDs differ from production. Retain normal product name. The component MSI uses the distinct qualification guard, registers manual/disabled services and never auto-starts a stored profile. It cannot install on RDC07/SRV25. No MSI is built/installed by the authoring tests.",
+    "The owner-provisioned protected authorization must bind the exact signed qualification MSI SHA256, role, actual guest identity, exact two VMIds, switch/host, owner approval record SHA256 and fresh protected host observation SHA256. It expires in at most4hours; host observations expire after5minutes. It is NOT a production receipt or a data permit.",
+    "Component installation/checks can proceed on the approved isolated guest WITHOUT claiming or requiring an already successful VPN test. A preexisting Kermaria service refuses a fresh component install. Do not overwrite existing services/data or infer an uninstall/rollback success.",
+    "For data, require SEPARATE verified evidence of the real production issuer, authorized custodian, owner data scope, independent checkpoint, exact profile, native revocation/service-key ACL and monotone-state preservation. Real public policy/signature/key hashes must match; known historical revocation remains. No synthetic grant, copied state, reset or expired-policy reuse. The ordinary active transport intentionally excludes198.18/15: a grounded, separately approved active-compatible private bench address plan is required; addresses remain UNKNOWN and this bootstrap NEVER re-addresses a VM or weakens that transport rule.",
+    "Before private journal access, the signed genuine TLS component's --check-policy checks PUBLIC artifacts with the real read-only Rust verifier. It does not sign, publish, load CNG, bind a socket or open a journal. Data startup still invokes the ordinary real verifier/store; the read-only result cannot grant admission.",
+    "A separately authorized LocalSystem data run invokes the real TLS/CNG component on explicit9443 and exact private peers, or uses the actual client's authenticated control pipe. It never invents Connected. Actual observations do not substitute for native IP/routes/DNS/ICMP/TCP/UDP/counters and negative tests.",
+    "Collect evidence on the bench with exact source/package/policy/profile identities; only observed outcomes may become native proof. Do not automatically restore a pre-data checkpoint after monotone state advanced: the legitimate preservation/recovery procedure must prevent journal rollback. No VM restore, private-state copy or signing is performed by this bootstrap.",
+    "Production still requires the ORIGINAL production guard, complete genuine native evidence and its separate authorized cutover receipt. A qualification receipt is rejected by that guard; source/model tests cannot become production GO."
+  ],
+  "buildRecipeNotExecuted": {"publish": "dotnet publish shared/first-qualification/Bootstrap/Bootstrap.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --artifacts-path <project>/.codex/<build> -o <project>/.codex/<output>", "signedCodeCertificateSha256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4", "policyAuthorityPublicKeySha256": "20d68a6cf372cc6295d8f5a8fb687a8b9cc611603062861510add19c9c1eb149", "theseRolesAreDistinct": true},
+  "notQualified": ["actual VM identity/isolation and rollback", "owner execution authorization", "signed first-qualification MSI lifecycle", "data issuer/custodian/permissions/checkpoint", "real signed current policy", "grounded approved complete profile", "native service key use/revocation", "native TLS9443 admitted tunnel", "production deployment"],
+  "vmOperationsPerformed": false,
+  "privateJournalOrKeyModified": false,
+  "signerInvoked": false,
+  "dataAdmission": false,
+  "productionGo": false
+}

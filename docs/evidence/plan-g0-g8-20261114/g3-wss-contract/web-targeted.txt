@@ -1,0 +1,42 @@
+(node:34296) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ base réelle, empreintes, ACL et refus de réponses altérées (33.502ms)
+✔ ACL directionnelles liées au port et sans doublons (0.5274ms)
+✔ intention et confirmation gardent clé, motif, CSRF et corps identiques (1.3227ms)
+✔ relecture exige organisation, clé et motif d’origine (2.3043ms)
+✔ mode avant connexion : branding neutre, laboratoire et indisponibilité distincts (1.2629ms)
+✔ liste isolée, observation du port et moteur indisponible (1.7076ms)
+✔ contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge (1.374ms)
+✔ contrôle connexion : 503 honnête, idempotence et interaction concurrente (1.0978ms)
+✔ planification : refus réel lié à l'organisation, sans faux candidat (0.6934ms)
+✔ connexion : aucun état connecté ni repli accepté (0.8504ms)
+✔ inventaire moteur lié à l'organisation, sans repli ni état connecté (3.3315ms)
+✔ ACL vide explicitement réservée à la proposition du premier port (1.0192ms)
+✔ session admin : le secret est limité à l'ouverture et les mutations portent le CSRF (0.8644ms)
+✔ lit uniquement un état moteur indisponible et des hubs simulés (0.7112ms)
+✔ signale un jeton refusé (0.4934ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (0.4798ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.7804ms)
+✔ instantané : métadonnées optionnelles des clients et de la passerelle conservées (1.4223ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.7228ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.5166ms)
+✔ déconnexion : cible et clé restent liées à la génération (0.6561ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (0.5271ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (3.3996ms)
+✔ enrôlement : reprise et réponse liée au client et à son organisation (1.0712ms)
+✔ confirmation et manifeste public gardent les données liées à la demande (1.3473ms)
+✔ lecture Web des sessions et droits L3 effectifs liés au moteur (5.709ms)
+✔ planification : cible relue, idempotence et refus fermés (6.6718ms)
+✔ Speed8 : port Wintun local et session TLS distante sont distincts et cohérents (5.2704ms)
+(node:37668) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ WSS données distinct, collision TCP refusée et numéro UDP conservé (6.8793ms)
+✔ nouveau listener TLS 443 incomplet, configurations explicites conservées à l'envoi (36.9965ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 421.8721

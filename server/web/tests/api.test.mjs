@@ -464,6 +464,8 @@ test("Speed8 : port Wintun local et session TLS distante sont distincts et cohé
   globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? json(inventory) : json(snapshot);
   const engine=(await loadDashboard("token")).engine;
   assert.deepEqual(engine,valid); assert.equal(engine.sessions.length,1); assert.equal(engine.connectedClients,1); assert.equal(engine.localPorts[0].portId,800);
+  snapshot=structuredClone(valid); snapshot.sessions[0].transport="wss_data";
+  assert.equal((await loadDashboard("token")).engine.sessions[0].transport,"wss_data");
   for (const mutate of [
     s=>s.localPorts.push({...s.localPorts[0]}), s=>s.localPorts[0].portId=801,
     s=>s.localPorts[0].portId=999, s=>s.localPorts[0].hubId="other", s=>s.localPorts[0].type="other",

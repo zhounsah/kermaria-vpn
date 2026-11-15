@@ -1,0 +1,17 @@
+{
+  "scope": "PRODUCTION_TARGET_CANDIDATE",
+  "version": "1.0.0",
+  "sourceCommit": "a21f2258f7a21182343a60bfbd9b4371a4502d19",
+  "sourceClean": true,
+  "package": "Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+  "sha256": "0FCBD608D5601D476D330915894D00C86B86706F8A3E3CCD13F16A539BF49D9F",
+  "files": 1110,
+  "ownedSignaturesVerified": 15,
+  "manifestDetachedCmsVerified": true,
+  "zipAuthenticode": false,
+  "dotnetSelfContained": true,
+  "webRebuilt": true,
+  "nativeRuntimeReady": false,
+  "deployment": "NO_GO",
+  "servicesMutated": false
+}
