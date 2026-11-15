@@ -1,0 +1,93 @@
+{
+  "schema": "kermaria-production-go-matrix-v1",
+  "target": "RDC-07",
+  "edition": "client",
+  "version": "1.0.0",
+  "status": "NO_GO",
+  "matrix": [
+    {
+      "gate": "inventory",
+      "status": "GREEN"
+    },
+    {
+      "gate": "backup_restore",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "clone_native_lifecycle",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "identity_cng_crl",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "approved_data_policy",
+      "status": "BLOCKED_EXTERNAL",
+      "reason": "Rust rev3 approval chain absent; signer refusal remains applicable"
+    },
+    {
+      "gate": "windows_l3_e2e",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "rollback_data_compatibility",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "out_of_band_access",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "legacy_msi_retirement",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "clean_source",
+      "status": "NO_GO"
+    },
+    {
+      "gate": "explicit_cutover_confirmation",
+      "status": "NO_GO"
+    }
+  ],
+  "portCoexistence": null,
+  "mapping": [
+    {
+      "old_service": "KermariaVpnService",
+      "successor_service": "KermariaVpnService",
+      "retire_when": "successor_healthy_and_rollback_verified"
+    },
+    {
+      "old_service": "KermariaVpnPolicy",
+      "successor_service": "KermariaVpnPolicy",
+      "retire_when": "successor_healthy_and_rollback_verified"
+    },
+    {
+      "old_service": "KermariaVpnTrayManager",
+      "successor_service": "KermariaVpnTrayManager",
+      "retire_when": "successor_healthy_and_rollback_verified"
+    },
+    {
+      "old_service": "KermariaVpnTunnel",
+      "successor_service": "KermariaVpnTunnel",
+      "retire_when": "successor_healthy_and_rollback_verified"
+    },
+    {
+      "old_service": "KermariaVpnUpdater",
+      "successor_service": "KermariaVpnUpdater",
+      "retire_when": "successor_healthy_and_rollback_verified"
+    }
+  ],
+  "executionPerformed": false,
+  "privateKeyExportAllowed": false,
+  "protectedStateRollbackAllowed": false,
+  "retireLegacyBeforeSuccessAllowed": false
+}

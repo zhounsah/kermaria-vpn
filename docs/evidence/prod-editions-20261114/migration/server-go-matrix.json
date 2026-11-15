@@ -1,0 +1,75 @@
+{
+  "schema": "kermaria-production-go-matrix-v1",
+  "target": "KERMARIA-SRV-25.home.bzh",
+  "edition": "server",
+  "version": "1.0.0",
+  "status": "NO_GO",
+  "auditSource": "user verified 2026-11-14 18:18 Europe/Paris",
+  "matrix": [
+    {
+      "gate": "inventory",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "backup_restore",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "clone_native_lifecycle",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "identity_cng_crl",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "approved_data_policy",
+      "status": "BLOCKED_EXTERNAL",
+      "reason": "No approved data policy; do not relaunch rev3 signer"
+    },
+    {
+      "gate": "windows_l3_e2e",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "rollback_data_compatibility",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "out_of_band_access",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    },
+    {
+      "gate": "legacy_msi_retirement",
+      "status": "NO_GO",
+      "reason": "missing native/verified evidence; fixtures are not production qualification"
+    }
+  ],
+  "portCoexistence": {
+    "status": "NO_GO",
+    "blockers": [
+      "explicit assigned dedicated IPv4 missing",
+      "assigned_on_clone unverified",
+      "httpsys_excludes_dedicated_ip_on_clone unverified",
+      "exclusive_tls443_bind_on_clone unverified",
+      "sstp_rras_unchanged_on_clone unverified",
+      "san_cng_matches_ip_or_name unverified",
+      "native clone evidence and independent hash missing"
+    ],
+    "productionNetworkChangesPerformed": false,
+    "protectedServicesMayBeStopped": false
+  },
+  "occupantTcp443": "HTTP.sys PID4 with RRAS/SSTP; actual per-address coverage unverified",
+  "inventoryComplete": false,
+  "exactLegacyServiceBinaryHashesVerified": false,
+  "productionNetworkChangesPerformed": false,
+  "executionPerformed": false,
+  "protectedServicesMayBeStopped": false
+}

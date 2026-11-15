@@ -1,0 +1,46 @@
+PRODUCTION MIGRATION FOUNDATION - DECISION 2026-11-14 18:18 EUROPE/PARIS
+Reprise/read-only tests on RDC-07, 2026-11-15. NO PRODUCTION CUTOVER.
+
+Production delivery target 1.0.0 is distinct from previous LAB 0.9.x artifacts.
+Installed client identity observed through read-only registry/MSI API, not
+Win32_Product/repair: ProductCode 54EB92B8-570E-4DC5-B6F8-5502CD44014B, version
+0.7.1, UpgradeCode 765DFBBE-AB8C-4849-BB07-126909B0BE96 shared with LAB lineage.
+Fresh read-only service inventory captures raw registry ImagePath digests,
+accounts and current states; command lines themselves are not exported.
+No service, network, runtime, installed MSI or private key was changed.
+
+Code:
+- migration_plan.py exact Kermaria allowlists, protected-service rejection,
+  successor-before-retirement rule, native-evidence scopes, clean provenance,
+  operator confirmation binding and 443 prerequisite matrix. It never executes.
+- ProductionGuard .NET executable/library verifies protected System/Admin-owned
+  receipt/evidence files, SHA256 pins, target + HKLM MachineGuid fingerprint,
+  bounded expiry, native GREEN gates, frozen legacy ImagePath and explicit
+  package-bound user confirmation. It neither creates GO nor grants data access.
+  Rust policy authority still independently required. legacy_msi_retirement must
+  be qualified on native isolated clone; no naive removal of old service owners.
+- ProtectedBackup.ps1 uses Windows DPAPI CurrentUser for contents and manifest,
+  source file read locks, private backup ACL, encrypted hashes/paths/ACL metadata,
+  rejects private-key files/crypto-store export and accepts public CNG refs only.
+  Shadow restore requires a new directory, verifies bytes and applies saved ACL.
+  It NEVER overwrites live data or rewinds authority/policy/anti-replay state.
+  Native key usability/reference restoration remains a separate unqualified gate.
+
+Targeted results: 8 Python planner/socket-model cases PASS; 6 guard negative cases
+PASS; actual Windows DPAPI encrypted backup/shadow restore over inert non-secret
+files PASS, advanced source journal fixture preserved, tampered blob and unsafe
+paths refused. No valid cutover receipt or Rust policy was produced for tests.
+The socket model shows separate loopback IP binds on one ephemeral port and
+wildcard-exclusive refusal; it does NOT qualify HTTP.sys/iplisten, SSTP or TCP443.
+
+Current matrices client-go-matrix.json/server-go-matrix.json: NO_GO, approved data
+policy BLOCKED_EXTERNAL. Server audit is user-verified; exact service binaries,
+address coverage/IP ownership and faithful-clone evidence are missing. Do not
+stop HTTP/RRAS/SSTP/IIS/SoftEther, choose 8443 automatically or alter production
+iplisten/firewall. Dedicated-IP coexistence needs native clone evidence.
+
+No real production data backed up/restored, no private key export, signature
+authority call, cloned machine claimed, registry/service mutation or native
+installer operation. No 213 Rust/69 Web global suite repeated. Fixtures/caches
+retained; no previously rejected cleanup retried. Build from a clean commit
+remains required before any release artifact can be claimed.

@@ -1,0 +1,1 @@
+PASS 6 production guard refusals; no receipt GO produced and no service/key/network mutation
