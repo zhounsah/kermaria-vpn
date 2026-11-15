@@ -13,12 +13,24 @@ namespace Kermaria.Agent;
 // Created only for positively classified connectivity failures; never trust or admission errors.
 internal sealed class ActiveConnectivityException(string message, Exception inner) : IOException(message, inner);
 
+// Deployment scope of the Ethernet transport. LAB_ONLY keeps the historical
+// bench restriction; PRODUCTION allows a routable pair, which is only ever
+// supplied by a signed profile manifest. Neither value proves isolation.
+internal static class TransportScopeLab
+{
+    internal const string Lab = "LAB_ONLY";
+    internal const string Production = "PRODUCTION";
+    internal static bool Valid(string? scope) => scope is Lab or Production;
+}
+
 // LAB_ONLY: local loopback or an explicitly named 198.18.0.0/15 pair.
+// PRODUCTION: any routable pair, reserved and unusable ranges excluded.
 // The address restriction does not establish that the OS network is isolated.
 internal sealed record QuicTransportOptionsLab(
     IPEndPoint LocalEndPoint, IPEndPoint RemoteEndPoint, string ServerName,
     X509Certificate2 ServerRoot, X509Certificate2 ClientCertificate,
-    FrameBridgeBinding Binding, IReadOnlyList<IPEndPoint>? TlsEndpoints = null);
+    FrameBridgeBinding Binding, IReadOnlyList<IPEndPoint>? TlsEndpoints = null,
+    string Scope = TransportScopeLab.Lab, string DriverIdentity = TransportScopeLab.Lab);
 
 internal static class QuicAdmissionLab
 {
@@ -52,7 +64,7 @@ internal static class QuicAdmissionLab
     }
 }
 
-internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
+internal sealed class QuicTransportLab : ILabBatchFrameEndpoint, IAsyncDisposable
 {
     private static readonly SslApplicationProtocol AlpnV2 = new("kermaria-lab/2");
     private static readonly SslApplicationProtocol AlpnV3 = new("kermaria-lab/3");
@@ -78,16 +90,57 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
         Kind = "tls_tcp";
     }
 
-    internal static bool IsLabPair(IPEndPoint local, IPEndPoint remote)
+    internal static bool IsLabPair(IPEndPoint local, IPEndPoint remote) =>
+        IsAllowedPair(local, remote, TransportScopeLab.Lab);
+
+    // The scope comes from the signed profile manifest, never from the peer.
+    internal static bool IsAllowedPair(IPEndPoint local, IPEndPoint remote, string scope)
     {
-        static bool Bench(IPAddress address)
+        if (local is null || remote is null || remote.Port == 0 ||
+            local.AddressFamily != remote.AddressFamily)
+            return false;
+        return scope switch
         {
-            var b = address.GetAddressBytes();
-            return b.Length == 4 && b[0] == 198 && (b[1] == 18 || b[1] == 19);
-        }
-        return local is not null && remote is not null && remote.Port != 0 &&
-            ((IPAddress.IsLoopback(local.Address) && IPAddress.IsLoopback(remote.Address) &&
-              local.AddressFamily == remote.AddressFamily) || (Bench(local.Address) && Bench(remote.Address)));
+            TransportScopeLab.Lab => LabAddress(local.Address) && LabAddress(remote.Address) &&
+                IPAddress.IsLoopback(local.Address) == IPAddress.IsLoopback(remote.Address),
+            TransportScopeLab.Production => RoutableAddress(local.Address) && RoutableAddress(remote.Address),
+            _ => false
+        };
+    }
+
+    private static bool BenchAddress(IPAddress address)
+    {
+        var b = address.GetAddressBytes();
+        return b.Length == 4 && b[0] == 198 && (b[1] == 18 || b[1] == 19);
+    }
+
+    private static bool LabAddress(IPAddress address) =>
+        IPAddress.IsLoopback(address) || BenchAddress(address);
+
+    // Address plans are administrator-selected, including isolated benchmark ranges.
+    // Unusable endpoints and loopback remain refused for a production tunnel.
+    // CGNAT 100.64/10 stays ALLOWED: it carries Tailscale and every client an
+    // operator places behind carrier-grade NAT. Only ranges that can never
+    // terminate a tunnel are refused, so the scope narrows the transport
+    // without excluding a usable one.
+    // IPv6 ULA fc00::/7 stays allowed for the same reason (Tailscale uses
+    // fd7a:115c:a1e0::/48); IsIPv6SiteLocal only covers the deprecated fec0::/10.
+    private static bool RoutableAddress(IPAddress address)
+    {
+        if (IPAddress.IsLoopback(address) ||
+            address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ||
+            address.IsIPv4MappedToIPv6)
+            return false;
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            return !address.IsIPv6Multicast && !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal;
+        if (address.AddressFamily != AddressFamily.InterNetwork)
+            return false;
+        var b = address.GetAddressBytes();
+        return b[0] != 0 && b[0] < 224 &&                           // this-network, multicast, reserved
+            !(b[0] == 169 && b[1] == 254) &&                        // link-local APIPA
+            !(b[0] == 192 && b[1] == 0 && b[2] == 2) &&             // TEST-NET-1
+            !(b[0] == 198 && b[1] == 51 && b[2] == 100) &&          // TEST-NET-2
+            !(b[0] == 203 && b[1] == 0 && b[2] == 113);             // TEST-NET-3
     }
 
     internal static QuicClientConnectionOptions CreateOptions(QuicTransportOptionsLab options) =>
@@ -97,8 +150,9 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
         SslApplicationProtocol alpn)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (!IsLabPair(options.LocalEndPoint, options.RemoteEndPoint))
-            throw new ArgumentException("Adresses LAB_ONLY refusées");
+        if (!TransportScopeLab.Valid(options.Scope) ||
+            !IsAllowedPair(options.LocalEndPoint, options.RemoteEndPoint, options.Scope))
+            throw new ArgumentException("Adresses de transport refusées pour ce périmètre");
         if (string.IsNullOrWhiteSpace(options.ServerName) || options.ServerName.Length > 253 ||
             options.ServerRoot is null || options.ClientCertificate is null || options.Binding is null ||
             !options.ClientCertificate.HasPrivateKey || !options.Binding.Valid ||
@@ -270,7 +324,8 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
     public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
         await lifetime.ReadAsync(token).ConfigureAwait(false);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => lifetime.WriteAsync(frame, token);
-    internal ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token) => lifetime.WriteBatchAsync(frames, token);
+    public ValueTask<LabFrameBatch> ReadBatchAsync(int maximumFrames, CancellationToken token) => lifetime.ReadBatchAsync(maximumFrames, token);
+    public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token) => lifetime.WriteBatchAsync(frames, token);
     public ValueTask DisposeAsync() => lifetime.DisposeAsync();
 }
 
@@ -330,6 +385,26 @@ internal sealed class QuicFrameLifetimeLab : IAsyncDisposable
                 var frame = await codec.ReadAsync(linked.Token).ConfigureAwait(false);
                 linked.Token.ThrowIfCancellationRequested();
                 return frame;
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    internal async ValueTask<LabFrameBatch> ReadBatchAsync(int maximumFrames, CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                var batch = await codec.ReadBatchAsync(maximumFrames, linked.Token).ConfigureAwait(false);
+                if (linked.IsCancellationRequested)
+                {
+                    batch.Dispose();
+                    linked.Token.ThrowIfCancellationRequested();
+                }
+                return batch;
             }
             catch { Seal(); throw; }
         }

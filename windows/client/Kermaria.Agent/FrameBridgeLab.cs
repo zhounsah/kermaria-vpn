@@ -58,6 +58,23 @@ public static class FrameBridgeLab
         await Task.Yield(); // start both directions even with synchronously completing endpoints
         while (true)
         {
+            if (source is ILabBatchFrameEndpoint batchSource && destination is ILabBatchFrameEndpoint batchDestination &&
+                source is not DriverFrameEndpointLab { BatchEnabled: false } && destination is not DriverFrameEndpointLab { BatchEnabled: false })
+            {
+                int limit = Math.Min(source is DriverFrameEndpointLab from ? from.BatchFrameLimit : LabFrameBatch.MaximumFrames,
+                    destination is DriverFrameEndpointLab to ? to.BatchFrameLimit : LabFrameBatch.MaximumFrames);
+                using var batch = await batchSource.ReadBatchAsync(limit, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (source.Binding != destination.Binding) throw new InvalidOperationException("LAB_ONLY batch binding mismatch");
+                foreach (var batchFrame in batch.Frames)
+                {
+                    if (!DriverProtocolLab.IsUntaggedAccessFrame(batchFrame.Span)) throw new InvalidDataException("LAB_ONLY invalid batch frame");
+                    observe?.Invoke(readEvent);
+                }
+                await batchDestination.WriteBatchAsync(batch.Frames, cancellationToken).ConfigureAwait(false);
+                foreach (var _ in batch.Frames) observe?.Invoke(writeEvent);
+                continue;
+            }
             var frame = await source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (frame is null) throw new IOException("LAB_ONLY endpoint closed");

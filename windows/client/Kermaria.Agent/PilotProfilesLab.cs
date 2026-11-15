@@ -11,7 +11,8 @@ namespace Kermaria.Agent;
 
 // The only input to this loader is administrator-provisioned machine data.
 internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles, long Revision = 0, string? Organization = null);
-internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null, bool L3Required = false, ActiveTlsEndpoint[]? TlsEndpoints = null);
+internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null, bool L3Required = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveTlsEndpoint[]? TlsEndpoints = null);
 internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings, bool L3Required = false);
 
 internal static class PilotProfilesLab
@@ -94,7 +95,13 @@ internal static class PilotProfilesLab
                     throw new InvalidDataException("SID de profil invalide");
             }
             string[] keys = ["LOCAL_IP", "REMOTE_IP", "REMOTE_PORT", "LUID", "INSTANCE_ID", "MAC", "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256"];
-            if (entry.Settings.Count != keys.Length || keys.Any(k => !entry.Settings.ContainsKey(k))) throw new InvalidDataException("Paramètres de profil invalides");
+            // Deux cles optionnelles : DEPLOYMENT_SCOPE (politique de transport)
+            // et DRIVER_IDENTITY (paquet pilote installe). Absentes, le profil
+            // reste LAB_ONLY avec son identite historique ; hors LAB, identite explicite.
+            string[] optional = ["DEPLOYMENT_SCOPE", "DRIVER_IDENTITY"];
+            if (keys.Any(k => !entry.Settings.ContainsKey(k)) ||
+                entry.Settings.Keys.Any(k => !keys.Contains(k) && !optional.Contains(k)))
+                throw new InvalidDataException("Paramètres de profil invalides");
             var settings = LabServiceSettings.Read(key => key switch {
                 "KVPN_LAB_SESSION_ENABLED" or "KVPN_LAB_SESSION_ACTIVE_TRIAL" => "LAB_ONLY",
                 _ when key.StartsWith("KVPN_LAB_SESSION_", StringComparison.Ordinal) => entry.Settings.GetValueOrDefault(key[17..]),
@@ -109,7 +116,7 @@ internal static class PilotProfilesLab
                     if (endpoint is null || endpoint.Port == 0 || !IPAddress.TryParse(endpoint.Address, out var address))
                         throw new InvalidDataException("Endpoint TLS LAB_ONLY invalide");
                     var remote = new IPEndPoint(address, endpoint.Port);
-                    if (!QuicTransportLab.IsLabPair(settings.Local, remote) || parsed.Contains(remote))
+                    if (!QuicTransportLab.IsAllowedPair(settings.Local, remote, settings.Scope) || parsed.Contains(remote))
                         throw new InvalidDataException("Endpoint TLS LAB_ONLY hors périmètre ou dupliqué");
                     parsed.Add(remote);
                 }
@@ -178,6 +185,18 @@ internal static class PilotProfilesLab
             return "ready";
         }
         catch { return "unavailable"; }
+    }
+
+    // PnP state is only a trigger to drain/retry; it is never an admission.
+    internal static bool PnpHealthy(PilotProfile profile)
+    {
+        try
+        {
+            _ = PilotMiniports.Assign(new MiniportAssignment(profile.Id, profile.Settings.Profile.Luid,
+                Convert.ToHexString(profile.Settings.Profile.InstanceId), Convert.ToHexString(profile.Settings.Profile.Mac)), PilotMiniports.Discover());
+            return true;
+        }
+        catch { return false; }
     }
 
     // The diagnostic CLI and SCM use the same machine-enrollment precondition.

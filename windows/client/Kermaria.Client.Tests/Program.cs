@@ -5,9 +5,33 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--driver-identity-contract"))
+{
+    DriverDataV2LabTests.RunIdentityContract();
+    DriverControlLabTests.Run();
+    return;
+}
+
 if (args.Contains("--commercial-neutral-client"))
 {
     await CommercialNeutralClientTests.RunAsync();
+    return;
+}
+
+if (args.Contains("--l2-io-metrics"))
+{
+    DriverIoMetricsLabTests.Run();
+    return;
+}
+
+if (args.Contains("--l2-data-v2"))
+{
+    DriverIoMetricsLabTests.Run();
+    await DriverDataV2LabTests.RunAsync();
+    await DriverFrameEndpointLabTests.RunAsync();
+    await BatchCodecLabTests.RunAsync();
+    await BatchPumpLabTests.RunAsync();
+    await ServiceIntegration03Tests.RunPumpTestsAsync();
     return;
 }
 
@@ -363,6 +387,7 @@ await TransportLifetimeLabTests.RunAsync();
 QuicAdmissionV3LabTests.Run();
 await SessionOrchestratorLabTests.RunAsync();
 await SessionLeaseProtocolLabTests.RunAsync();
+await SessionLeaseRenewalLabTests.RunAsync();
 await LabServiceSessionTests.RunAsync();
 DriverControlLabTests.Run();
 LabKernelControlProbeTests.Run();

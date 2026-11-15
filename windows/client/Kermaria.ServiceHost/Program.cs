@@ -3,6 +3,8 @@ using Kermaria.ServiceProtocol;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 if(args.SequenceEqual(new[]{"--configure-recovery"})){RecoveryConfiguration.Configure();return;}
+if(args.SequenceEqual(new[]{"--install-driver"})){DriverPackage.Install();return;}
+if(args.SequenceEqual(new[]{"--remove-driver"})){DriverPackage.Remove();return;}
 if(args.SequenceEqual(new[]{"--inspect-client"})) {
     using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
     string reply=await LocalServicePipe.Exchange(ServiceNames.Supervisor,ServiceNames.ControlPipe,c=>System.Text.Json.JsonSerializer.Serialize(new{Version=1,Challenge=c,Operation="ClientInfo"}),timeout.Token);

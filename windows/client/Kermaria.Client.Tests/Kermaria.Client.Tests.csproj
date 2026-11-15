@@ -32,6 +32,9 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/LabServiceSession.cs" Link="LabServiceSession.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/LabKernelControlProbe.cs" Link="LabKernelControlProbe.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/DriverIoMetricsLab.cs" Link="DriverIoMetricsLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/LabFrameBatch.cs" Link="LabFrameBatch.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/DriverDataV2Lab.cs" Link="DriverDataV2Lab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>

@@ -20,18 +20,33 @@ internal static class ServiceIntegration03Tests
         internal Action? AfterRead;
         internal bool FailWrite;
         internal bool FailRead;
+        // Rejoue indefiniment la meme trame : une pompe sous charge lit sans
+        // interruption, c'est la condition qui revele les refus transitoires.
+        internal int Repeat;
+        // Nombre d'ecritures a refuser avec un code Win32 donne, comme le fait
+        // un IOCTL de donnees refuse par le pilote. -1 refuse sans limite.
+        internal int RefuseWrites;
+        internal int RefuseCode = 170;
+        internal int Refused;
         internal readonly TaskCompletionSource Written = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Writes;
         public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
         {
             if (FailRead) throw new IOException("Lecture locale refusée");
             if (frame is null) await Task.Delay(Timeout.Infinite, token);
-            var result = frame; frame = null; AfterRead?.Invoke(); return result;
+            var result = frame; if (Repeat > 0) Repeat--; else frame = null; AfterRead?.Invoke(); return result;
         }
         public ValueTask WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (FailWrite) throw new IOException("Écriture locale refusée");
+            if (RefuseWrites != 0)
+            {
+                if (RefuseWrites > 0) RefuseWrites--;
+                Interlocked.Increment(ref Refused);
+                throw new IOException("IOCTL Kermaria VPN refusé",
+                    new System.ComponentModel.Win32Exception(RefuseCode));
+            }
             Interlocked.Increment(ref Writes); Written.TrySetResult(); return ValueTask.CompletedTask;
         }
     }
@@ -106,8 +121,91 @@ internal static class ServiceIntegration03Tests
                 mac, false, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl);
             await destination.Written.Task.WaitAsync(TimeSpan.FromSeconds(3)); stop.Cancel(); await Reject<OperationCanceledException>(run);
         }
+        await RunRxRefusalTestsAsync(binding, mac, Frame(false));
         await RunCandidateTestsAsync();
         Console.WriteLine("OK: pompes readiness MAC TX/RX, VLAN access, génération/session, expiration et compteurs des étapes locales (doubles)");
+    }
+
+    // Seuls les statuts de disponibilité ont une tolérance bornée.
+    // Un refus d'autorisation noyau est terminal, même si l'admission locale
+    // et le TTL restent valides.
+    private static async Task RunRxRefusalTestsAsync(FrameBridgeBinding binding, byte[] mac, byte[] frame)
+    {
+        foreach (int code in new[] { 21, 170 })
+        {
+            using var stop = new CancellationTokenSource();
+            var source = new Endpoint(binding, frame) { Repeat = 8 };
+            var destination = new Endpoint(binding) { RefuseWrites = 1, RefuseCode = code };
+            var events = new List<string>();
+            var pump = SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination, mac, false,
+                stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, events.Add);
+            await destination.Written.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            stop.Cancel(); await Reject<OperationCanceledException>(pump);
+            Check(destination.Refused == 1 && destination.Writes >= 1, "refus isolé non absorbé, code " + code);
+            Check(events.Contains("rx_push_refused") && events.Contains("rx_push"), "refus isolé non journalisé, code " + code);
+            Check(!events.Contains("rx_push_refused_persistant"), "refus isolé déclaré durable, code " + code);
+        }
+        {
+            var source = new Endpoint(binding, frame) { Repeat = 8 };
+            var destination = new Endpoint(binding) { RefuseWrites = 1, RefuseCode = 5 };
+            var events = new List<string>();
+            await Reject<IOException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination,
+                mac, false, CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl, events.Add,
+                verifyReadiness: _ => ValueTask.CompletedTask));
+            Check(destination.Refused == 1 && destination.Writes == 0 && !events.Contains("rx_push_refused"),
+                "ACCESS_DENIED RX toléré malgré une admission locale valide");
+            Check(events.Contains("rx_write_error"), "refus de sécurité RX non terminal");
+        }
+        {
+            var source = new Endpoint(binding, frame) { Repeat = 8 };
+            var destination = new Endpoint(binding) { RefuseWrites = -1 };
+            var events = new List<string>();
+            await Reject<IOException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination,
+                mac, false, CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl, events.Add,
+                maximumConsecutiveRefusals: 4));
+            Check(destination.Refused == 4 && destination.Writes == 0, "borne de refus non respectée");
+            Check(events.Count(value => value == "rx_push_refused") == 4 &&
+                events.Count(value => value == "rx_push_refused_persistant") == 1, "refus durable non journalisé");
+        }
+        {
+            var source = new Endpoint(binding, frame) { Repeat = 8 };
+            var destination = new Endpoint(binding) { RefuseWrites = -1 };
+            int lectures = 0;
+            ulong Ttl()
+            {
+                if (++lectures > 4) throw new AuthenticationException("Admission expirée");
+                return SessionLeaseProtocolLab.MaximumTtl;
+            }
+            await Reject<AuthenticationException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source,
+                destination, mac, false, CancellationToken.None, Ttl, null, maximumConsecutiveRefusals: 1000));
+            Check(destination.Writes == 0, "trame écrite après expiration de l'admission");
+        }
+        {
+            var source = new Endpoint(binding, frame) { Repeat = 8 };
+            var destination = new Endpoint(binding) { FailWrite = true };
+            await Reject<IOException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination,
+                mac, false, CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl));
+            Check(destination.Writes == 0, "écriture comptée malgré le refus");
+        }
+        foreach (int code in new[] { 5, 170 })
+        {
+            var tx = new byte[frame.Length]; frame.CopyTo(tx, 0);
+            mac.CopyTo(tx, 6); new byte[] { 2, 0, 0, 0, 0, 2 }.CopyTo(tx, 0);
+            var source = new Endpoint(binding, tx) { Repeat = 8 };
+            var destination = new Endpoint(binding) { RefuseWrites = -1, RefuseCode = code };
+            await Reject<IOException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination,
+                mac, true, CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl));
+            Check(destination.Refused == 1, "refus TX absorbé alors qu'il doit être terminal");
+        }
+        Check(!SessionOrchestratorLab.IsRetryableDriverRefusal(new IOException("sans cause")),
+            "refus sans cause jugé transitoire");
+        Check(!SessionOrchestratorLab.IsRetryableDriverRefusal(
+            new IOException("autre", new System.ComponentModel.Win32Exception(87))),
+            "code Win32 arbitraire jugé transitoire");
+        Check(!SessionOrchestratorLab.IsRetryableDriverRefusal(
+            new IOException("sécurité", new System.ComponentModel.Win32Exception(5))),
+            "ACCESS_DENIED jugé transitoire");
+        Console.WriteLine("OK : ACCESS_DENIED RX terminal dès le premier refus ; disponibilité RX bornée, refus TX terminal (doubles).");
     }
 
     private sealed class CandidateControl(CandidateEpochLab candidate) : IReadinessSessionControlLab

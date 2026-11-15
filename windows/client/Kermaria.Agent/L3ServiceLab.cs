@@ -11,10 +11,12 @@ internal sealed record L3ServiceDocumentLab(string Mode, string LocalMac, string
     uint Port, ushort Vlan, ulong Revision, string DllPath, string AdapterName,
     string TransportLocalIp, string TransportRemoteIp, ushort TransportRemotePort, string ServerName,
     string Organization, string Hub, string RootSha256, string ClientSha256,
-    bool? CreateAdapter = null, string? TunnelType = null, string? ExpectedGuestSmbiosUuid = null);
+    bool? CreateAdapter = null, string? TunnelType = null, string? ExpectedGuestSmbiosUuid = null,
+    bool? ConfigureAddress = null, string[]? DnsServers = null);
 
 internal sealed record L3ServiceConfigLab(L3WintunPolicyLab Policy, IPEndPoint Local, IPEndPoint Remote,
-    string ServerName, string Organization, string Hub, byte[] RootHash, byte[] ClientHash, Guid? ExpectedGuestSmbiosUuid);
+    string ServerName, string Organization, string Hub, byte[] RootHash, byte[] ClientHash, Guid? ExpectedGuestSmbiosUuid,
+    bool ConfigureAddress = false, IPAddress[]? DnsServers = null);
 
 internal static class L3ServiceLab
 {
@@ -83,9 +85,23 @@ internal static class L3ServiceLab
         }
         else if (doc.TunnelType is not null || doc.ExpectedGuestSmbiosUuid is not null)
             throw new InvalidDataException("Options de création sans activation explicite");
+        // Bail d'adresse optionnel : il appartient à la session et n'est pris que
+        // si le provisionnement le demande explicitement. La paire doit rester une
+        // /30 privée distincte, et le DNS reste limité à cette interface.
+        IPAddress[] dnsServers = [];
+        if (doc.ConfigureAddress == true)
+        {
+            WintunIpConfigActive.ValidatePair(localIp, peerIp);
+            dnsServers = (doc.DnsServers ?? []).Select(Ip).ToArray();
+            if (dnsServers.Length > 8 || dnsServers.Distinct().Count() != dnsServers.Length)
+                throw new InvalidDataException("Serveurs DNS LAB_ONLY invalides ou dupliqués");
+        }
+        else if (doc.DnsServers is not null)
+            throw new InvalidDataException("DNS sans bail d'adresse explicite");
         var policy = new L3WintunPolicyLab(doc.Mode, localMac, peerMac, localIp, peerIp, doc.Port, doc.Vlan, doc.Revision,
             doc.DllPath, WintunDevice.OfficialAmd64Sha256, doc.AdapterName, doc.CreateAdapter == true, doc.TunnelType);
-        return new(policy, local, remote, doc.ServerName, doc.Organization, doc.Hub, Hex(doc.RootSha256, 32), Hex(doc.ClientSha256, 32), expectedUuid);
+        return new(policy, local, remote, doc.ServerName, doc.Organization, doc.Hub, Hex(doc.RootSha256, 32),
+            Hex(doc.ClientSha256, 32), expectedUuid, doc.ConfigureAddress == true, dnsServers);
     }
 
     // Commercial builds do not ship the historical machine-specific LAB guard.
@@ -105,12 +121,19 @@ internal static class L3ServiceLab
         LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow);
         var binding = new FrameBridgeBinding("l3-lab", config.Organization, config.Hub, "pending", 1);
         var options = new QuicTransportOptionsLab(config.Local, config.Remote, config.ServerName, root, client, binding);
+        // Adresse et DNS de la session : posés après l'ouverture du périphérique,
+        // retirés à sa fermeture, et limités à cette seule interface Wintun.
+        IPAddress[] dnsServers = config.DnsServers ?? [];
+        Func<WintunDevice, CancellationToken, Task<IAsyncDisposable>>? lease = config.ConfigureAddress
+            ? async (device, ct) => await WintunIpConfigActive.ConfigureAsync(
+                device, config.Policy.LocalIp, config.Policy.PeerIp, ct, dnsServers).ConfigureAwait(false)
+            : null;
         await L3WintunBridgeLab.RunAsync(config.Policy, options, stop,
             config.Policy.CreateAdapter ? () => ValidateCurrentGuest(config.ExpectedGuestSmbiosUuid ?? throw new InvalidDataException("UUID SMBIOS absent")) : null,
             readiness,
             (eventName, count) => Kermaria.Client.Agent.AuditSink?.Invoke(JsonSerializer.Serialize(new
             {
                 timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "l3_data", direction = eventName, count
-            }))).ConfigureAwait(false);
+            })), lease).ConfigureAwait(false);
     }
 }

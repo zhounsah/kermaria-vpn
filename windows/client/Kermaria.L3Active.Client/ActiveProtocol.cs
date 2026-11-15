@@ -64,11 +64,8 @@ internal static class ActiveProtocol
         if (operation == "ClientInfo" && (result.Result != "accepted" || result.Info is not { Profiles: not null, AuthenticationMethods: not null } info || info.EnrollmentState is not ("configured" or "unconfigured" or "unavailable") || info.UpdaterState is not ("Running" or "Stopped" or "NotInstalled" or "Unavailable") || info.Profiles.Length > 128 || info.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 100 || p.Name.Any(char.IsControl) || p.DnsServers is null) || info.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != info.Profiles.Length || info.AuthenticationMethods.Length > 128 || info.AuthenticationMethods.Any(m => m is null || string.IsNullOrWhiteSpace(m.Method)))) throw new InvalidDataException("Informations client invalides");
         if(result.Info?.ServicesHealth is {} health &&
             (health.Services is null||health.Services.Length!=5||health.Services.Any(s=>s is null||!Kermaria.ServiceProtocol.ServiceNames.Valid(s.Name)||s.ScmState is not ("Running" or "Stopped" or "Start Pending" or "Stop Pending" or "Paused" or "Pause Pending" or "Continue Pending" or "NotInstalled" or "Unavailable"))||health.Services.Select(s=>s.Name).Distinct(StringComparer.Ordinal).Count()!=5||health.TunnelState!=result.State||health.DataPlaneState!="NotMeasured"))throw new InvalidDataException("État des services incohérent");
-        if (result.Info?.Protocols is { } protocols &&
-            (protocols.Length != 4 || protocols.Any(p => p is null || !VpnProtocols.Known(p.Id) ||
-                p.Label != VpnProtocols.Label(p.Id) || p.State != VpnProtocols.Catalog().Single(expected => expected.Id == p.Id).State ||
-                string.IsNullOrWhiteSpace(p.Detail) || p.Detail.Length > 512 || p.Detail.Any(char.IsControl)) ||
-                protocols.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != 4))
+        // Service and UI ship the same shared catalogue; reject any version drift.
+        if (result.Info?.Protocols is { } protocols && !protocols.SequenceEqual(VpnProtocols.Catalog()))
             throw new InvalidDataException("Catalogue des protocoles invalide");
         if ((operation == "AssignManagedAdapter") != (result.Result is "assigned" or "assignment_refused" or "disconnect_required"))
             throw new InvalidDataException("Résultat d’affectation inattendu.");

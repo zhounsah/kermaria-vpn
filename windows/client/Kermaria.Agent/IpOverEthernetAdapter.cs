@@ -10,13 +10,28 @@ namespace Kermaria.Agent;
 /// la MAC locale doit correspondre à celle de l'admission KVP3 active. L'appelant
 /// doit vérifier cette liaison, l'autorisation et sa durée de vie à chaque E/S.
 /// Aucun contrôle d'admission, routage, DNS ou état de connexion n'est effectué ici.
-/// Profil volontairement limité : un pair IPv4 unicast, sans options ni fragments.
+/// Profil volontairement limité : un pair IPv4 unicast, sans options d'en-tête.
+/// Les fragments sont relayés tels quels, sans réassemblage ni état conservé.
 /// </summary>
 public sealed class IpOverEthernetAdapter
 {
     private const int HeaderLength = 14;
     private const int IpHeaderLength = 20;
-    private const int MaxIpLength = 1500;
+    /// <summary>Longueur IPv4 totale maximale admise pour un paquet, options exclues.
+    /// C'est la seule MTU que ce codec peut transporter : l'interface tunnel doit
+    /// annoncer exactement cette valeur, sans quoi tout paquet plus grand est
+    /// rejeté ici et perdu sans aucun signal réseau. Un datagramme plus grand
+    /// reste transportable une fois fragmenté par la pile, chaque fragment
+    /// étant un paquet à part entière borné par cette même valeur.</summary>
+    public const int MaximumIpLength = 1500;
+
+    /// <summary>Indique qu'un paquet IPv4 est un fragment, c'est-à-dire qu'il porte
+    /// MF ou un décalage non nul. Sert uniquement à compter le trafic fragmenté :
+    /// la validité du fragment reste établie par le codec lui-même.</summary>
+    public static bool IsFragment(ReadOnlySpan<byte> packet) =>
+        packet.Length >= IpHeaderLength && (packet[0] >> 4) == 4 &&
+        ((packet[6] & 0x3f) != 0 || packet[7] != 0);
+    private const int MaxIpLength = MaximumIpLength;
     private readonly byte[] localMac, peerMac, localIp, peerIp;
 
     public IpOverEthernetAdapter(ReadOnlySpan<byte> localPolicyMac, ReadOnlySpan<byte> peerPolicyMac,
@@ -68,9 +83,30 @@ public sealed class IpOverEthernetAdapter
             packet[8] == 0 || packet[9] == 0 ||
             !packet.Slice(12, 4).SequenceEqual(source) || !packet.Slice(16, 4).SequenceEqual(destination))
             throw new InvalidDataException("Paquet IPv4 ou adresses non autorisés");
-        // Reserved bit, MF, and fragment offset must be zero; DF is permitted.
-        if ((BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(6, 2)) & 0xBFFF) != 0)
-            throw new InvalidDataException("Fragmentation IPv4 non prise en charge");
+        // Fragmentation IPv4 : un fragment est relayé tel quel, sans réassemblage.
+        // Le codec ne conserve donc aucun état par datagramme — ni table, ni
+        // minuterie, ni mémoire à épuiser — et c'est la pile du pair qui
+        // réassemble, avec ses propres limites. Quatre invariants de la RFC 791
+        // sont néanmoins exigés : un fragment qui les viole ne peut appartenir à
+        // aucun datagramme légitime, et ce sont les formes employées pour
+        // fabriquer des recouvrements de réassemblage chez le destinataire.
+        ushort fragmentField = BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(6, 2));
+        if ((fragmentField & 0x8000) != 0)
+            throw new InvalidDataException("Bit réservé IPv4 non nul");
+        bool moreFragments = (fragmentField & 0x2000) != 0;
+        int fragmentOffset = (fragmentField & 0x1fff) * 8;
+        if (moreFragments || fragmentOffset != 0)
+        {
+            int payloadLength = packet.Length - IpHeaderLength;
+            if ((fragmentField & 0x4000) != 0)
+                throw new InvalidDataException("Fragment IPv4 marqué DF");
+            if (payloadLength == 0)
+                throw new InvalidDataException("Fragment IPv4 sans données");
+            if (moreFragments && payloadLength % 8 != 0)
+                throw new InvalidDataException("Fragment IPv4 intermédiaire non multiple de 8");
+            if (fragmentOffset + payloadLength > 65535)
+                throw new InvalidDataException("Fragment IPv4 hors du datagramme maximal");
+        }
         uint sum = 0;
         for (int i = 0; i < IpHeaderLength; i += 2)
             sum += BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(i, 2));

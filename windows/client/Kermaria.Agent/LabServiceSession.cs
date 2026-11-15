@@ -11,7 +11,8 @@ namespace Kermaria.Agent;
 internal sealed record LabServiceSettings(
     AuthorizedSessionProfileLab Profile, IPEndPoint Local, IPEndPoint Remote,
     string ServerName, byte[] RootSha256, byte[] ClientSha256,
-    bool PresenceProbeEnabled = false, bool ActiveTrialEnabled = false, IPEndPoint[]? TlsEndpoints = null)
+    bool PresenceProbeEnabled = false, bool ActiveTrialEnabled = false, IPEndPoint[]? TlsEndpoints = null,
+    string Scope = TransportScopeLab.Lab, string DriverIdentity = DriverControlIdentityLab.Lab)
 {
     internal static LabServiceSettings? Read(Func<string, string?> get)
     {
@@ -20,7 +21,8 @@ internal sealed record LabServiceSettings(
         if (enabled is null)
         {
             string[] fields = ["LOCAL_IP", "REMOTE_IP", "REMOTE_PORT", "LUID", "INSTANCE_ID", "MAC",
-                "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256", "PRESENCE_PROBE", "ACTIVE_TRIAL"];
+                "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256", "PRESENCE_PROBE", "ACTIVE_TRIAL",
+                "DEPLOYMENT_SCOPE", "DRIVER_IDENTITY"];
             if (fields.Any(name => get("KVPN_LAB_SESSION_" + name) is not null))
                 throw new InvalidDataException("Configuration LAB_ONLY présente sans activation explicite");
             return null;
@@ -46,13 +48,22 @@ internal sealed record LabServiceSettings(
             !ulong.TryParse(Required("LUID"), NumberStyles.None, CultureInfo.InvariantCulture, out var luid) || luid == 0)
             throw new InvalidDataException("Adresse ou interface LAB_ONLY invalide");
         var localEndpoint = new IPEndPoint(local, 0); var remoteEndpoint = new IPEndPoint(remote, port);
-        if (!QuicTransportLab.IsLabPair(localEndpoint, remoteEndpoint)) throw new InvalidDataException("Réseau LAB_ONLY refusé");
+        // Absent scope stays LAB_ONLY: an older profile never widens the transport.
+        string scope = get("KVPN_LAB_SESSION_DEPLOYMENT_SCOPE") ?? TransportScopeLab.Lab;
+        if (!TransportScopeLab.Valid(scope)) throw new InvalidDataException("Périmètre de déploiement inconnu");
+        // Only legacy LAB_ONLY settings may omit the package identity. A
+        // production transport scope never implicitly chooses a driver.
+        string? driverIdentity = get("KVPN_LAB_SESSION_DRIVER_IDENTITY");
+        if (driverIdentity is null && scope == TransportScopeLab.Lab) driverIdentity = DriverControlIdentityLab.Lab;
+        _ = DriverControlIdentityLab.DevicePath(driverIdentity);
+        if (!QuicTransportLab.IsAllowedPair(localEndpoint, remoteEndpoint, scope))
+            throw new InvalidDataException("Réseau refusé pour ce périmètre");
         if (!uint.TryParse(Required("PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var accessPort) || accessPort == 0 ||
             !ushort.TryParse(Required("VLAN"), NumberStyles.None, CultureInfo.InvariantCulture, out var vlan) || vlan is < 1 or > 4094)
             throw new InvalidDataException("Port ou VLAN LAB_ONLY invalide");
         var profile = new AuthorizedSessionProfileLab(luid, Hex("INSTANCE_ID", 16), Hex("MAC", 6), Required("ORGANIZATION"), Required("HUB"), accessPort, vlan);
         return new(profile, localEndpoint, remoteEndpoint, Required("SERVER_NAME"), Hex("ROOT_SHA256", 32), Hex("CLIENT_SHA256", 32),
-            probe == "LAB_ONLY", active == "LAB_ONLY");
+            probe == "LAB_ONLY", active == "LAB_ONLY", null, scope, driverIdentity!);
     }
 }
 
@@ -154,7 +165,7 @@ internal static class LabServiceSession
             await WithRetainedResourceAsync(certificates, async () => {
                 var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
                 var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
-                    certificates.Root, certificates.Client, binding, settings.TlsEndpoints);
+                    certificates.Root, certificates.Client, binding, settings.TlsEndpoints, settings.Scope, settings.DriverIdentity);
                 _ = await (settings.ActiveTrialEnabled
                     ? SessionOrchestratorLab.RunActiveTrialAsync(settings.Profile, options, stop, report, accepted)
                     : settings.PresenceProbeEnabled

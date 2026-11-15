@@ -75,13 +75,13 @@ internal static class QuicFrameCodecLabTests
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteAsync(new byte[13], CancellationToken.None).AsTask());
             Check(output.Written.Length == 0 && !output.Closed, "invalid local frame affected stream");
         }
-        for (int count = 1; count <= 32; count++)
+        for (int count = 1; count <= 64; count++)
         {
             var frames = Enumerable.Range(0, count).Select(i => (ReadOnlyMemory<byte>)Enumerable.Repeat((byte)i, i % 2 == 0 ? 14 : 1522).ToArray()).ToArray();
             var io = new Duplex([]);
             using var codec = new QuicFrameCodecLab(io);
             await codec.WriteBatchAsync(frames, CancellationToken.None);
-            Check(io.WriteCalls == 1 && io.Written.Length <= 64 * 1024, "batch write count or size");
+            Check(io.WriteCalls == 1 && io.Written.Length <= QuicFrameCodecLab.MaximumBatchBytes, "batch write count or size");
             var reader = new Duplex(io.Written.ToArray());
             using var decoder = new QuicFrameCodecLab(reader);
             foreach (var expected in frames)
@@ -91,7 +91,7 @@ internal static class QuicFrameCodecLabTests
         using (var codec = new QuicFrameCodecLab(batchIo))
         {
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([], CancellationToken.None).AsTask());
-            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync(Enumerable.Repeat<ReadOnlyMemory<byte>>(new byte[14], 33).ToArray(), CancellationToken.None).AsTask());
+            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync(Enumerable.Repeat<ReadOnlyMemory<byte>>(new byte[14], 65).ToArray(), CancellationToken.None).AsTask());
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([new byte[14], new byte[13]], CancellationToken.None).AsTask());
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([new byte[14], new byte[1523]], CancellationToken.None).AsTask());
             Check(batchIo.WriteCalls == 0 && !batchIo.Closed, "invalid batch wrote partial data or closed codec");

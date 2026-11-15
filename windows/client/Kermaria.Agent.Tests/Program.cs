@@ -41,6 +41,13 @@ if (args.Contains("--multiprotocol"))
     MultiprotocolSessionTests.Run();
     return;
 }
+
+if (args.Contains("--rc1-pnp-safety"))
+{
+    await Rc1PnpSafetyTests.RunAsync();
+    await Rc1PnpRecoveryTests.RunAsync();
+    return;
+}
 if (args.Contains("--native-grants"))
 {
     NativeGrantTests.Run();

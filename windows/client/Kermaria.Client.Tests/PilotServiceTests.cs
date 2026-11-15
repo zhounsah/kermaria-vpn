@@ -343,6 +343,23 @@ internal static class PilotServiceTests
             x.Contains("final_revoke_unconfirmed error_kind=win32 native_code=170")) &&
             diagnosticEvents.Any(x => x.Contains("session_quarantined reason=KVX1_unconfirmed")),
             "Diagnostic typé de révocation absent de l'audit");
+        // Le cycle du bail noyau atteint l'audit, y compris un gain projeté
+        // négatif : c'est précisément la ligne qui explique qu'un
+        // renouvellement ne puisse plus prolonger l'échéance. Sans le signe
+        // moins dans le vocabulaire autorisé, elle serait écartée en silence.
+        var leaseEvents = new List<string>();
+        var leased = new PilotControllerLab([profile], leaseEvents.Add, (_, observer, _) => {
+            observer("lease_activate ttl_ms=30000 admission_expires_at=1794477580 capped=0");
+            observer("lease_renew_ok n=1 requested_ttl_ms=30000 granted_gain_ms=10004");
+            observer("lease_renew_skipped n=2 reason=no_extension requested_ttl_ms=19000 lease_remaining_ms=19616 projected_gain_ms=-616");
+            observer("lease_renew_failed n=3 requested_ttl_ms=30000 lease_remaining_ms=19990 projected_gain_ms=10009 error_kind=win32 native_code=5");
+            return Task.FromException(new IOException()); }, _ => "ready");
+        leased.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => leased.Handle(alice, Request("status")).state is "Error" or "Quarantine");
+        foreach (string expected in new[] { "lease_activate ttl_ms=30000", "granted_gain_ms=10004",
+            "projected_gain_ms=-616", "error_kind=win32 native_code=5" })
+            Require(leaseEvents.Any(x => x.Contains("\"event_name\":\"pilot_lease_diagnostic\"") && x.Contains(expected)),
+                "Diagnostic de bail absent de l'audit : " + expected);
         var beforeLease = new PilotControllerLab([profile], _ => { }, async (_, observer, stop) => {
             try { await Task.Delay(Timeout.Infinite, stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

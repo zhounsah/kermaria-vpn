@@ -31,7 +31,13 @@ foreach ($profile in $data.Profiles) {
     $fields = @('Id','DisplayName','AuthorizedSids','Settings')
     if ($profile.PSObject.Properties.Name -ccontains 'CertificateDerBase64') { $fields += 'CertificateDerBase64' }
     Assert-Properties $profile $fields
-    Assert-Properties $profile.Settings @('LOCAL_IP','REMOTE_IP','REMOTE_PORT','LUID','INSTANCE_ID','MAC','ORGANIZATION','HUB','PORT','VLAN','SERVER_NAME','ROOT_SHA256','CLIENT_SHA256')
+    # Deux cles optionnelles, acceptees par le service : DEPLOYMENT_SCOPE
+    # (politique de transport) et DRIVER_IDENTITY (paquet pilote installe).
+    $settingsFields = @('LOCAL_IP','REMOTE_IP','REMOTE_PORT','LUID','INSTANCE_ID','MAC','ORGANIZATION','HUB','PORT','VLAN','SERVER_NAME','ROOT_SHA256','CLIENT_SHA256')
+    foreach ($optional in @('DEPLOYMENT_SCOPE','DRIVER_IDENTITY')) {
+        if ($profile.Settings.PSObject.Properties.Name -ccontains $optional) { $settingsFields += $optional }
+    }
+    Assert-Properties $profile.Settings $settingsFields
 }
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $admins = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')

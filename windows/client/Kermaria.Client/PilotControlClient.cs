@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Client;
 
-public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, uint Port, string ServerName, string Mac, string Readiness);
+public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, uint Port, string ServerName, string Mac, string Readiness, ushort? TransportPort = null);
 public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode, string? ProfileId, string? Transport = null);
 
 // The service owns all connection settings and authorization. This client only sends opaque IDs.
@@ -55,29 +55,43 @@ public static class PilotControlClient
         if (manager == IntPtr.Zero) throw new IOException("Service manager unavailable");
         try
         {
-            var service = OpenService(manager, "KermariaVpnLabAgent", 0x0005); // SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS
-            if (service == IntPtr.Zero) throw new IOException("Service unavailable");
-            try
+            // L agent est enregistre sous plusieurs noms legitimes selon le
+            // role : le nom canonique du tunnel, impose par le controle de SID
+            // du pilote, ou le nom de laboratoire. Le nom n est qu une cle de
+            // recherche ; la propriete verifiee reste la meme : un service
+            // Kermaria, en processus propre, LocalSystem, dont le PID est
+            // exactement celui qui sert la conduite.
+            bool reachable = false;
+            // Noms canoniques : Kermaria.ServiceProtocol.ServiceNames.Tunnel et le nom de laboratoire.
+            foreach (string name in new[] { "KermariaVpnTunnel", "KermariaVpnLabAgent" })
             {
-                if (!QueryServiceStatusEx(service, 0, out var status, Marshal.SizeOf<ServiceStatusProcess>(), out var bytes) ||
-                    bytes < Marshal.SizeOf<ServiceStatusProcess>() || status.currentState != 4 ||
-                    status.serviceType != 0x10 || status.processId == 0 || status.processId != pid)
-                    throw new IOException("Untrusted server");
-                _ = QueryServiceConfig(service, IntPtr.Zero, 0, out var configBytes);
-                if (configBytes is <= 0 or > 4096) throw new IOException("Service configuration unavailable");
-                var buffer = Marshal.AllocHGlobal(configBytes);
+                var service = OpenService(manager, name, 0x0005); // SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS
+                if (service == IntPtr.Zero) continue;
+                reachable = true;
                 try
                 {
-                    if (!QueryServiceConfig(service, buffer, configBytes, out var written) || written > configBytes)
-                        throw new IOException("Service configuration unavailable");
-                    var config = Marshal.PtrToStructure<ServiceConfig>(buffer);
-                    if (config.serviceType != 0x10 ||
-                        !string.Equals(Marshal.PtrToStringUni(config.startName), "LocalSystem", StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Untrusted service identity");
+                    if (!QueryServiceStatusEx(service, 0, out var status, Marshal.SizeOf<ServiceStatusProcess>(), out var bytes) ||
+                        bytes < Marshal.SizeOf<ServiceStatusProcess>() || status.currentState != 4 ||
+                        status.serviceType != 0x10 || status.processId == 0 || status.processId != pid)
+                        continue;
+                    _ = QueryServiceConfig(service, IntPtr.Zero, 0, out var configBytes);
+                    if (configBytes is <= 0 or > 4096) throw new IOException("Service configuration unavailable");
+                    var buffer = Marshal.AllocHGlobal(configBytes);
+                    try
+                    {
+                        if (!QueryServiceConfig(service, buffer, configBytes, out var written) || written > configBytes)
+                            throw new IOException("Service configuration unavailable");
+                        var config = Marshal.PtrToStructure<ServiceConfig>(buffer);
+                        if (config.serviceType != 0x10 ||
+                            !string.Equals(Marshal.PtrToStringUni(config.startName), "LocalSystem", StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("Untrusted service identity");
+                        return;
+                    }
+                    finally { Marshal.FreeHGlobal(buffer); }
                 }
-                finally { Marshal.FreeHGlobal(buffer); }
+                finally { CloseServiceHandle(service); }
             }
-            finally { CloseServiceHandle(service); }
+            throw new IOException(reachable ? "Untrusted server" : "Service unavailable");
         }
         finally { CloseServiceHandle(manager); }
     }
@@ -140,7 +154,14 @@ public static class PilotControlClient
                 var readiness = Text(item, "readiness");
                 // This is the hub's uint32 virtual port ID, not the UDP endpoint port.
                 if (!Readiness.Contains(readiness) || !item.TryGetProperty("port", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetUInt32(out var port) || port == 0) throw new InvalidDataException("Invalid profile");
-                profiles.Add(new(Text(item, "id", 128), Text(item, "displayName"), Text(item, "organization"), Text(item, "hub"), port, Text(item, "serverName"), Text(item, "mac"), readiness));
+                ushort? transportPort = null;
+                if (item.TryGetProperty("transportPort", out var endpoint) && endpoint.ValueKind != JsonValueKind.Null)
+                {
+                    if (endpoint.ValueKind != JsonValueKind.Number || !endpoint.TryGetUInt16(out var number) || number == 0)
+                        throw new InvalidDataException("Invalid transport endpoint port");
+                    transportPort = number;
+                }
+                profiles.Add(new(Text(item, "id", 128), Text(item, "displayName"), Text(item, "organization"), Text(item, "hub"), port, Text(item, "serverName"), Text(item, "mac"), readiness, transportPort));
             }
             if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count) throw new InvalidDataException("Duplicate profiles");
         }

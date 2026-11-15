@@ -45,8 +45,8 @@ internal static class DriverControlLabTests
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 42);
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(16), Mode == 10 ? 0UL : 0x1234UL);
                 for (var i = 0; i < 16; ++i) bytes[24 + i] = Mode == 7 ? (byte)0 : (byte)(i + 1);
-                bytes[40] = Mode == 8 ? (byte)0 : (byte)2;
-                bytes[45] = 1;
+                bytes[40] = Mode is 23 or 24 ? (byte)0 : Mode == 8 ? (byte)1 : (byte)2;
+                bytes[45] = Mode == 24 ? (byte)0 : (byte)1;
                 if (Mode == 6) bytes[0] = (byte)'X';
                 if (Mode == 9) bytes[47] = 1;
                 return 48;
@@ -177,8 +177,12 @@ internal static class DriverControlLabTests
         Check(identity.Luid == 42 && identity.Generation == 0x1234 &&
             identity.InstanceId.Span.SequenceEqual(Enumerable.Range(1, 16).Select(i => (byte)i).ToArray()) &&
             identity.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }), "identity response");
+        identityIo.Mode = 23;
+        Check(identityControl.QueryIdentity(42).Mac.Span.SequenceEqual(new byte[] { 0, 0, 0, 0, 0, 1 }),
+            "explicit nonzero unicast MAC must not require the U/L bit");
+        identityIo.Mode = 0;
         Check(identityControl.BindIdentity(42).Generation == 0x1234 &&
-            identityIo.IdentityQueries == 2 && identityIo.Binds == 1, "identity bind needs fresh query");
+            identityIo.IdentityQueries == 3 && identityIo.Binds == 1, "identity bind needs fresh query");
         Check(identityControl.RecoverBindIdentity(identity).Generation == identity.Generation, "KVB2 recovery response");
         foreach (var mode in new[] { 20, 21, 22 })
         {
@@ -195,7 +199,7 @@ internal static class DriverControlLabTests
             frameBinding with { Generation = identity.Generation + 1 }));
         Reject<InvalidDataException>(() => identityControl.OpenDataEndpoint(identity,
             frameBinding with { Instance = "wrong" }));
-        foreach (var mode in new[] { 6, 7, 8, 9, 10 })
+        foreach (var mode in new[] { 6, 7, 8, 9, 10, 24 })
         {
             identityIo.Mode = mode;
             Reject<InvalidDataException>(() => identityControl.QueryIdentity(42));

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.ComponentModel;
 using System.Security.Authentication;
@@ -69,6 +70,8 @@ internal interface ISessionControlLab : IDisposable
 
 internal interface IReadinessSessionControlLab
 {
+    DriverIoMetricsSnapshot? CaptureIoMetrics() => null;
+    ulong[]? CaptureKernelCounters() => null;
     CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity);
     void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx);
     void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx);
@@ -80,6 +83,8 @@ internal interface IReadinessSessionControlLab
 
 internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab, IReadinessSessionControlLab
 {
+    public DriverIoMetricsSnapshot? CaptureIoMetrics() => control.CaptureIoMetrics();
+    public ulong[]? CaptureKernelCounters() => control.CaptureKernelCounters();
     public void VerifyCapabilities() => control.VerifyCapabilities();
     public void RequireReadinessCapability() => control.RequireReadinessCapability();
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
@@ -203,20 +208,20 @@ internal static class SessionOrchestratorLab
     private static readonly SessionOwnershipGuardLab SessionOwnership = new();
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
-        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open(options.DriverIdentity)),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, new UnavailableKernelReadinessGateLab(), new UnavailableKernelRecoveryFenceLab(), report);
 
     internal static Task<SessionResultLab> RunPresenceProbeAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
-        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open(options.DriverIdentity)),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, new PresenceProbeOnlyGateLab(), new KernelRecoveryFenceTrialLab(), report,
             _ => throw new NotSupportedException("Sonde de présence LAB_ONLY : ACK et Connected interdits"));
 
     internal static Task<SessionResultLab> RunActiveTrialAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null, Action<AcceptedSessionLab>? accepted = null) =>
-        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open(options.DriverIdentity)),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, new ActiveTrialReadinessGateLab(), new KernelRecoveryFenceTrialLab(), report, accepted: accepted);
 
@@ -296,6 +301,7 @@ internal static class SessionOrchestratorLab
         ulong traceEpoch = 0;
         int ackAccepted = 0;
         Task? renewal = null;
+        Task? performance = null;
         PreparedFramePumpsLab? pumps = null;
         DriverFrameEndpointLab? adapter = null;
         byte[]? pumpNonce = null; // retained until every KPR1/KPC1 call drains
@@ -391,6 +397,7 @@ internal static class SessionOrchestratorLab
             adapter = readiness.OpenDataEndpoint(identity, binding);
             if (adapter.Binding != binding || !readiness.OwnsDataEndpoint(adapter))
                 throw new InvalidDataException("Endpoint pilote d'une autre session ou FILE_OBJECT");
+            Report($"l2_perf generation={identity.Generation} mode={(adapter.BatchEnabled ? adapter.BatchFrameLimit == 1 ? "events" : "batch" : "legacy")} limit={adapter.BatchFrameLimit}");
             ValueTask VerifyDataAdmission(CancellationToken cancellation)
             {
                 if (acceptedAck is null) throw new InvalidOperationException("ACK absent avant les données");
@@ -456,9 +463,10 @@ internal static class SessionOrchestratorLab
             Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
             release.TrySetResult();
             pumps.ReleaseAfterAck();
-            renewal = RenewUntilStoppedAsync(control, lease, TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
-            var completed = await Task.WhenAny(pumps.Stopped, renewal, expiry).ConfigureAwait(false);
-            if (completed == renewal || completed == expiry) await completed.ConfigureAwait(false);
+            renewal = RenewUntilStoppedAsync(control, lease, TimeSpan.FromSeconds(10), stop.Token, leaseTtl, Report);
+            performance = ReportIoMetricsAsync(readiness, identity.Generation, Report, stop.Token);
+            var completed = await Task.WhenAny(pumps.Stopped, renewal, expiry, performance).ConfigureAwait(false);
+            if (completed == renewal || completed == expiry || completed == performance) await completed.ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (pumps.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
             throw new IOException("Direction de données LAB_ONLY arrêtée");
@@ -490,6 +498,7 @@ internal static class SessionOrchestratorLab
                     try { await preRead.ConfigureAwait(false); } catch { }
                     try { await expiry.ConfigureAwait(false); } catch { }
                     if (renewal is not null) { try { await renewal.ConfigureAwait(false); } catch { } }
+                    if (performance is not null) { try { await performance.ConfigureAwait(false); } catch { } }
                     if (adapter is not null) await adapter.DisposeAsync().ConfigureAwait(false);
                 }
                 finally
@@ -553,16 +562,71 @@ internal static class SessionOrchestratorLab
 
     // Only the prepared workers call this in the service, after a kernel ACK.
     // The loop is separately testable without inventing an ACK or opening SCM.
+    // Seuls les codes de disponibilité explicites peuvent être transitoires.
+    // Un STATUS_ACCESS_DENIED noyau reste toujours un refus de sécurité.
+    private static async Task ReportIoMetricsAsync(IReadinessSessionControlLab control, ulong generation,
+        Action<string> report, CancellationToken token)
+    {
+        var previous = control.CaptureIoMetrics()?.Operations.ToDictionary(op => op.Operation, StringComparer.Ordinal)
+            ?? new Dictionary<string, DriverIoOperationSnapshot>(StringComparer.Ordinal);
+        long stamp = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+            var now = Stopwatch.GetTimestamp();
+            var metrics = control.CaptureIoMetrics();
+            long elapsedMs = Math.Max(1, (long)Stopwatch.GetElapsedTime(stamp, now).TotalMilliseconds);
+            stamp = now;
+            if (metrics is null) continue;
+            foreach (var op in metrics.Operations)
+            {
+                previous.TryGetValue(op.Operation, out var old);
+                previous[op.Operation] = op;
+                long calls = op.Calls - (old?.Calls ?? 0);
+                if (calls <= 0) continue;
+                long ioUs = (long)((op.ElapsedTicks - (old?.ElapsedTicks ?? 0)) * 1_000_000.0 / metrics.Frequency);
+                report($"l2_perf generation={generation} op={op.Operation} ms={elapsedMs} calls={calls} " +
+                    $"frames={op.ReportedFrames - (old?.ReportedFrames ?? 0)} " +
+                    $"in={op.InputBytes - (old?.InputBytes ?? 0)} out={op.OutputBytes - (old?.OutputBytes ?? 0)} " +
+                    $"io_us={ioUs} errors={op.Failures - (old?.Failures ?? 0)}");
+            }
+            var kernel = control.CaptureKernelCounters();
+            if (kernel is not null)
+                for (int start = 0; start < kernel.Length; start += 6)
+                    report($"l2_perf generation={generation} kernel=1 part={start / 6} " +
+                        string.Join(" ", Enumerable.Range(start, Math.Min(6, kernel.Length - start))
+                            .Select(index => $"c{index}={kernel[index]}")));
+        }
+    }
+
+    private const int ErrorNotReady = 21, ErrorBusy = 170;
+    internal static bool IsRetryableDriverRefusal(Exception error) =>
+        error is IOException { InnerException: System.ComponentModel.Win32Exception inner } &&
+        inner.NativeErrorCode is ErrorNotReady or ErrorBusy;
+
     internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
         ILabFrameEndpoint source, ILabFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
         CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null,
         Func<CancellationToken, ValueTask>? verifyReadiness = null,
-        Action<string, ReadOnlyMemory<byte>>? traceFrame = null)
+        Action<string, ReadOnlyMemory<byte>>? traceFrame = null,
+        int maximumConsecutiveRefusals = 16, TimeSpan? refusalWindow = null)
     {
         if (mac.Length != 6 || (mac.Span[0] & 1) != 0 || mac.Span.ToArray().All(b => b == 0)) throw new InvalidDataException("MAC de pompe invalide");
+        if (source is ILabBatchFrameEndpoint batchSource && destination is ILabBatchFrameEndpoint batchDestination &&
+            source is not DriverFrameEndpointLab { BatchEnabled: false } && destination is not DriverFrameEndpointLab { BatchEnabled: false })
+        {
+            await PumpReadinessBatchDirectionAsync(binding, batchSource, batchDestination, mac, outgoing,
+                token, leaseTtl, observe, initial, verifyReadiness, traceFrame).ConfigureAwait(false);
+            return;
+        }
+        if (maximumConsecutiveRefusals < 1) throw new ArgumentOutOfRangeException(nameof(maximumConsecutiveRefusals));
+        var window = refusalWindow ?? TimeSpan.FromSeconds(2);
+        if (window <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(refusalWindow));
         var direction = outgoing ? "tx" : "rx";
         string stage = "admission";
         bool incomplete = false;
+        int refusals = 0;
+        long refusalsSince = 0;
         try
         {
             while (true)
@@ -595,7 +659,35 @@ internal static class SessionOrchestratorLab
                 token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
                 stage = "write";
-                await destination.WriteAsync(frame, token).ConfigureAwait(false);
+                // Seuls NOT_READY et BUSY peuvent perdre une trame RX dans une
+                // fenêtre bornée. ACCESS_DENIED reste terminal dès le premier
+                // refus : un contrôle local ne remplace pas l'autorité noyau.
+                // La continuité pendant KVR1 est assurée par l'identité du bail
+                // dans le pilote, jamais par la tolérance d'un refus de sécurité.
+                if (!outgoing)
+                {
+                    try
+                    {
+                        await destination.WriteAsync(frame, token).ConfigureAwait(false);
+                    }
+                    catch (Exception error) when (!token.IsCancellationRequested && IsRetryableDriverRefusal(error))
+                    {
+                        var now = Stopwatch.GetTimestamp();
+                        if (refusals == 0) refusalsSince = now;
+                        refusals++;
+                        observe?.Invoke("rx_push_refused");
+                        if (refusals >= maximumConsecutiveRefusals ||
+                            Stopwatch.GetElapsedTime(refusalsSince, now) >= window)
+                        {
+                            observe?.Invoke("rx_push_refused_persistant");
+                            throw;
+                        }
+                        incomplete = false;
+                        continue;
+                    }
+                    refusals = 0;
+                }
+                else await destination.WriteAsync(frame, token).ConfigureAwait(false);
                 incomplete = false;
                 observe?.Invoke(outgoing ? "quic_write" : "rx_push");
                 traceFrame?.Invoke(outgoing ? "quic_write_local" : "rx_push_local", frame);
@@ -606,6 +698,71 @@ internal static class SessionOrchestratorLab
         // An interrupted write can already have enqueued or sent its bytes.
         // This counts missing local completion, never an asserted remote loss.
         finally { if (incomplete) observe?.Invoke(direction + "_incomplete"); }
+    }
+
+    private static async Task PumpReadinessBatchDirectionAsync(FrameBridgeBinding binding,
+        ILabBatchFrameEndpoint source, ILabBatchFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
+        CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe, Task<byte[]?>? initial,
+        Func<CancellationToken, ValueTask>? verifyReadiness, Action<string, ReadOnlyMemory<byte>>? traceFrame)
+    {
+        string direction = outgoing ? "tx" : "rx", stage = "admission";
+        int incomplete = 0;
+        int limit = Math.Min(source is DriverFrameEndpointLab from ? from.BatchFrameLimit : LabFrameBatch.MaximumFrames,
+            destination is DriverFrameEndpointLab to ? to.BatchFrameLimit : LabFrameBatch.MaximumFrames);
+        async ValueTask CheckAdmission()
+        {
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
+            if (source.Binding != binding || destination.Binding != binding)
+                throw new InvalidDataException("Liaison de lot modifiée");
+        }
+        try
+        {
+            while (true)
+            {
+                stage = "admission"; await CheckAdmission().ConfigureAwait(false);
+                stage = "read";
+                LabFrameBatch batch;
+                if (initial is not null)
+                {
+                    var frame = await initial.WaitAsync(token).ConfigureAwait(false);
+                    initial = null;
+                    batch = LabFrameBatch.Single(frame ?? throw new IOException("Endpoint LAB_ONLY fermé"));
+                }
+                else batch = await source.ReadBatchAsync(limit, token).ConfigureAwait(false);
+                using (batch)
+                {
+                    incomplete = batch.Count;
+                    foreach (var frame in batch.Frames) observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
+                    // Validate the entire bounded batch before any write. Identity,
+                    // lease and readiness remain checked across every renewal wait.
+                    foreach (var frame in batch.Frames)
+                    {
+                        stage = "admission"; await CheckAdmission().ConfigureAwait(false);
+                        stage = "validation";
+                        if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span) ||
+                            (outgoing && !frame.Span.Slice(6, 6).SequenceEqual(mac.Span)) ||
+                            (!outgoing && (frame.Span[0] & 1) == 0 && !frame.Span[..6].SequenceEqual(mac.Span)))
+                            throw new InvalidDataException("Trame de lot ou identité MAC non autorisée");
+                        traceFrame?.Invoke(outgoing ? "tx_pull_local" : "quic_read_local", frame);
+                    }
+                    stage = "admission"; await CheckAdmission().ConfigureAwait(false);
+                    stage = "write";
+                    // The endpoint retries only an unaccepted, whole RX batch on
+                    // explicit saturation. ACCESS_DENIED is never retried here.
+                    await destination.WriteBatchAsync(batch.Frames, token).ConfigureAwait(false);
+                    incomplete = 0;
+                    foreach (var frame in batch.Frames)
+                    {
+                        observe?.Invoke(outgoing ? "quic_write" : "rx_push");
+                        traceFrame?.Invoke(outgoing ? "quic_write_local" : "rx_push_local", frame);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { observe?.Invoke(direction + "_" + stage + "_error"); throw; }
+        finally { for (int i = 0; i < incomplete; ++i) observe?.Invoke(direction + "_incomplete"); }
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
@@ -631,7 +788,7 @@ internal static class SessionOrchestratorLab
         }
         var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token,
             () => directionStopped.TrySetResult(), Observe);
-        var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
+        var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token, leaseTtl, report);
         // A policy can expire between renewals. Recheck while frames flow so
         // the local endpoint closes promptly even when no KVR1 is due.
         Task? expiry = leaseTtl is null ? null : WatchAdmissionAsync(leaseTtl, stop.Token);
@@ -677,23 +834,72 @@ internal static class SessionOrchestratorLab
         }
     }
 
-    private static async Task RenewUntilStoppedAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
-        TimeSpan interval, CancellationToken token, Func<ulong>? leaseTtl)
+    // Marge appliquee au gain projete d'un renouvellement. Le noyau exige une
+    // echeance strictement posterieure et traite tout refus comme terminal ;
+    // l'erreur d'estimation du client se reduit a l'ecart de latence entre deux
+    // IOCTL, de l'ordre de la milliseconde. Unites de 100 ns, soit 10 ms.
+    internal const long RenewalGainMarginTicks = 100_000;
+
+    // Journal du cycle de bail. Toutes les durees sont relatives et exprimees
+    // en millisecondes ; le nonce du bail, seul secret de KVR1/KVX1, n'est
+    // jamais consigne, et aucune echeance noyau absolue ne l'est non plus.
+    internal static async Task RenewUntilStoppedAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
+        TimeSpan interval, CancellationToken token, Func<ulong>? leaseTtl, Action<string>? report = null)
     {
         if (interval <= TimeSpan.Zero || interval >= TimeSpan.FromSeconds(30))
             throw new ArgumentOutOfRangeException(nameof(interval));
+        long attempt = 0;
         while (true)
         {
             await Task.Delay(interval, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             ulong requestedTtl = leaseTtl?.Invoke() ?? SessionLeaseProtocolLab.MaximumTtl;
-            // A capped TTL targets the same absolute policy boundary as the
-            // previous capped lease; KVR1 requires a strictly later deadline.
-            // Let the existing bounded lease expire instead of issuing a
-            // renewal that cannot reliably extend it.
-            if (leaseTtl is not null && requestedTtl < SessionLeaseProtocolLab.MaximumTtl)
-                continue;
-            control.RenewLease(lease, requestedTtl);
+            var granted = lease.GrantedLease;
+            ++attempt;
+            // Gain projete sur l'echeance noyau :
+            //   maintenant + ttl - echeance = ecoule + ttl - ttl_precedent.
+            // Le reste estime du bail minore toujours le reste reel, l'instant
+            // de reference ayant ete preleve avant l'IOCTL precedent.
+            long elapsed = granted.Stamp == 0 ? 0 : Stopwatch.GetElapsedTime(granted.Stamp).Ticks;
+            long remaining = (long)granted.Ttl - elapsed;
+            long gain = elapsed + (long)requestedTtl - (long)granted.Ttl;
+            string measured = $"requested_ttl_ms={requestedTtl / 10_000} " +
+                $"lease_remaining_ms={remaining / TimeSpan.TicksPerMillisecond} " +
+                $"projected_gain_ms={gain / TimeSpan.TicksPerMillisecond}";
+            if (granted.Stamp != 0 && remaining <= 0)
+            {
+                // Le plan de donnees rendrait desormais « acces refuse » sur une
+                // session encore annoncee connectee : fermer explicitement.
+                report?.Invoke($"lease_expired_locally n={attempt} {measured}");
+                throw new IOException("Bail noyau echu avant renouvellement");
+            }
+            // Le TTL demande reste borne par l'admission signee : il se reduit a
+            // mesure que celle-ci approche de son terme. Quand il ne permet plus
+            // d'allonger l'echeance, le bail expirera avant l'admission ; on
+            // ferme la session a ce terme au lieu de boucler a vide jusqu'au
+            // refus opaque du premier IOCTL de donnees qui suivrait l'echeance.
+            if (granted.Stamp != 0 && gain < RenewalGainMarginTicks)
+            {
+                report?.Invoke($"lease_renew_skipped n={attempt} reason=no_extension {measured}");
+                var grace = TimeSpan.FromTicks(Math.Max(0, remaining - RenewalGainMarginTicks));
+                if (grace > TimeSpan.Zero) await Task.Delay(grace, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                report?.Invoke($"lease_not_extendable n={attempt} requested_ttl_ms={requestedTtl / 10_000}");
+                throw new IOException("Bail noyau non prolongeable avant l'expiration de l'admission");
+            }
+            report?.Invoke($"lease_renew_attempt n={attempt} {measured}");
+            ulong previousDeadline = granted.Deadline;
+            try { control.RenewLease(lease, requestedTtl); }
+            catch (Exception error)
+            {
+                report?.Invoke($"lease_renew_failed n={attempt} {measured} " + RevokeFailureDiagnostic(error));
+                throw;
+            }
+            // Seule la difference de deux echeances noyau est consignee : un
+            // gain nul ou tres inferieur au gain projete signale un noyau qui
+            // n'a pas prolonge ce que le client croit tenir.
+            report?.Invoke($"lease_renew_ok n={attempt} requested_ttl_ms={requestedTtl / 10_000} " +
+                $"granted_gain_ms={(lease.GrantedLease.Deadline - previousDeadline) / 10_000}");
             // A synchronous IOCTL can return after the signed admission expires.
             // Force teardown instead of continuing after such a delayed reply.
             _ = leaseTtl?.Invoke();
@@ -766,9 +972,22 @@ internal static class SessionOrchestratorLab
             observePreparedLease?.Invoke(proposal);
             token.ThrowIfCancellationRequested();
             ulong requestedTtl = runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl;
+            ulong admissionExpiresAt = 0;
             if (transport is QuicTransportLab { AdmissionV3: { } admission })
+            {
                 requestedTtl = admission.LeaseTtlNow(requestedTtl);
+                admissionExpiresAt = admission.ExpiresAtUnixSeconds;
+            }
             activationAttempted = true;
+            // TTL initial reellement demande au noyau et terme de l'admission
+            // signee : les deux bornes dont depend toute la suite du bail.
+            // L'expiration est celle de la politique signee, pas un secret.
+            try
+            {
+                report?.Invoke($"lease_activate ttl_ms={requestedTtl / 10_000} " +
+                    $"admission_expires_at={admissionExpiresAt} capped={(requestedTtl < SessionLeaseProtocolLab.MaximumTtl ? 1 : 0)}");
+            }
+            catch { /* Diagnostics must not interrupt activation. */ }
             control.ActivateLease(proposal, requestedTtl);
             activated = true;
             if (transport is QuicTransportLab { AdmissionV3: { } afterAdmission })

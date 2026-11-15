@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Security;
 using Microsoft.Win32;
 
 namespace Kermaria.Agent;
@@ -11,6 +12,12 @@ internal sealed record MiniportAssignment(string ProfileId, ulong Luid, string I
 internal static class PilotMiniports
 {
     private const string NetworkClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
+    // Les deux paquets publient des miniports Kermaria : celui de laboratoire
+    // et celui de production. L inventaire couvre les deux, sinon une machine
+    // portant le paquet production n expose aucun adaptateur au pilotage.
+    // L autorisation ne repose pas sur cette chaine : le noyau verifie le SID
+    // du service appelant, quel que soit l identifiant materiel publie.
+    private static readonly string[] HardwareIds = [@"ROOT\KERMARIAVPN", @"ROOT\KERMARIAVPNLAB"];
     private const string EnumRoot = @"SYSTEM\CurrentControlSet\Enum\";
     [DllImport("iphlpapi.dll")] private static extern uint ConvertInterfaceGuidToLuid(ref Guid guid, out ulong luid);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Locate_DevNodeW(out uint node, string id, uint flags);
@@ -22,14 +29,22 @@ internal static class PilotMiniports
         using var networkClass = Registry.LocalMachine.OpenSubKey(NetworkClass) ?? throw new IOException("Classe réseau absente");
         var interfaces = NetworkInterface.GetAllNetworkInterfaces();
         var found = new List<PilotMiniport>();
-        foreach (string keyName in networkClass.GetSubKeyNames())
+        // La classe reseau contient des sous-cles dont la lecture est refusee
+        // meme a un administrateur ; aucune ne decrit un miniport Kermaria.
+        foreach (string keyName in Children(networkClass))
         {
-            using var key = networkClass.OpenSubKey(keyName);
-            if (key?.GetValue("NetCfgInstanceId") is not string guidText || !Guid.TryParse(guidText, out var guid) ||
-                key.GetValue("PnpInstanceID") is not string pnp || pnp.Length > 256 || pnp.Contains("..", StringComparison.Ordinal)) continue;
+            using var key = Open(networkClass, keyName);
+            if (key?.GetValue("NetCfgInstanceId") is not string guidText || !Guid.TryParse(guidText, out var guid)) continue;
+            // Selon la methode d installation, la cle de classe publie ou non
+            // PnpInstanceID : il est vide pour un paquet pose par pnputil. Le
+            // noeud de peripherique, lui, designe toujours sa cle de classe,
+            // donc le lien est refait dans ce sens quand la valeur manque.
+            string? pnp = key.GetValue("PnpInstanceID") as string;
+            if (string.IsNullOrEmpty(pnp)) pnp = LocateDeviceInstance(keyName);
+            if (pnp is null || pnp.Length > 256 || pnp.Contains("..", StringComparison.Ordinal)) continue;
             using var device = Registry.LocalMachine.OpenSubKey(EnumRoot + pnp);
             if (device?.GetValue("HardwareID") is not string[] hardware ||
-                !hardware.Contains(@"ROOT\KERMARIAVPNLAB", StringComparer.OrdinalIgnoreCase)) continue;
+                !hardware.Any(id => HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase))) continue;
             if (CM_Locate_DevNodeW(out uint node, pnp, 0) != 0 || CM_Get_DevNode_Status(out uint status, out uint problem, node, 0) != 0 ||
                 (status & 8) == 0 || (status & 0x400) != 0 || problem != 0) continue;
             using var parameters = device.OpenSubKey("Device Parameters");
@@ -46,6 +61,45 @@ internal static class PilotMiniports
         }
         ValidateInventory(found);
         return found.ToArray();
+    }
+
+    // Recherche bornee a la branche enumeree par la racine (ROOT\NET,
+    // ROOT\DEVGEN...), ou vivent les miniports virtuels. Une correspondance
+    // multiple est une incoherence et n est pas tranchee silencieusement.
+    private static string? LocateDeviceInstance(string classKeyName)
+    {
+        string expected = @"{4d36e972-e325-11ce-bfc1-08002be10318}\" + classKeyName;
+        using var root = Registry.LocalMachine.OpenSubKey(EnumRoot + "ROOT");
+        if (root is null) return null;
+        string? found = null;
+        // Certaines branches de l enumeration refusent la lecture a un
+        // administrateur ; elles sont ignorees, pas fatales. Le miniport
+        // recherche est lisible, sinon la decouverte le signale plus loin.
+        foreach (string family in Children(root))
+        {
+            using var familyKey = Open(root, family);
+            if (familyKey is null) continue;
+            foreach (string instance in Children(familyKey))
+            {
+                using var node = Open(familyKey, instance);
+                if (node?.GetValue("Driver") is not string driver ||
+                    !string.Equals(driver, expected, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found is not null) throw new InvalidDataException("Noeud de peripherique miniport ambigu");
+                found = @"ROOT\" + family + @"\" + instance;
+            }
+        }
+        return found;
+    }
+
+    private static string[] Children(RegistryKey key)
+    {
+        try { return key.GetSubKeyNames(); }
+        catch (Exception error) when (error is SecurityException or UnauthorizedAccessException) { return []; }
+    }
+    private static RegistryKey? Open(RegistryKey parent, string name)
+    {
+        try { return parent.OpenSubKey(name); }
+        catch (Exception error) when (error is SecurityException or UnauthorizedAccessException) { return null; }
     }
 
     internal static void ValidateInventory(IReadOnlyList<PilotMiniport> inventory)

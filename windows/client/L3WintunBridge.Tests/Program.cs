@@ -40,7 +40,7 @@ internal static class BridgeTests
         async Task Reject(L3WintunPolicyLab p, QuicTransportOptionsLab o, FakeTransport t, string name)
         {
             bool opened = false;
-            try { await L3WintunBridgeLab.RunCoreAsync(p, o, _ => Task.FromResult<IL3TransportLab>(t), () => { opened = true; return new FakeDevice(); }, CancellationToken.None); }
+            try { await L3WintunBridgeLab.RunCoreAsync(p, o, _ => Task.FromResult<IL3TransportLab>(t), _ => { opened = true; return Task.FromResult<IL3WintunLab>(new FakeDevice()); }, CancellationToken.None); }
             catch (Exception e) when (e is AuthenticationException or ArgumentException) { if (opened) throw new Exception(name + " opened"); return; }
             throw new Exception(name + " accepted");
         }
@@ -51,57 +51,135 @@ internal static class BridgeTests
         await Reject(policy, options, Transport(b), "mac");
         await Reject(policy, options, Transport(port:13), "port");
         await Reject(policy, options, Transport(vlan:8), "vlan");
-        await Reject(policy, options, Transport(rev:5), "revision");
+        // Anti-retour : une admission plus ancienne que la revision provisionnee
+        // est refusee. Une revision plus recente, elle, doit etre admise : sans
+        // cela une rotation de politique rend la session L3 irrecuperable.
+        await Reject(policy, options, Transport(rev:3), "revision anterieure");
         await Reject(policy, options, Transport(lifetime:1), "expiry");
         await Reject(policy, options with { ClientCertificate = root }, Transport(), "client cert");
         var rejectedReady = new List<bool>();
-        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(Transport(port: 99)), () => new FakeDevice(), CancellationToken.None, rejectedReady.Add); throw new Exception("admission refusée acceptée"); }
+        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(Transport(port: 99)), _ => Task.FromResult<IL3WintunLab>(new FakeDevice()), CancellationToken.None, rejectedReady.Add); throw new Exception("admission refusée acceptée"); }
         catch (AuthenticationException) { }
         if (rejectedReady.Count != 0) throw new Exception("connected avant admission");
-        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(Transport()), () => throw new IOException("open"), CancellationToken.None, rejectedReady.Add); throw new Exception("ouverture refusée acceptée"); }
+        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(Transport()), _ => Task.FromException<IL3WintunLab>(new IOException("open")), CancellationToken.None, rejectedReady.Add); throw new Exception("ouverture refusée acceptée"); }
         catch (IOException) { }
         if (rejectedReady.Count != 0) throw new Exception("connected sans Wintun");
         bool checkedGuest = false, created = false;
         var createPolicy = policy with { CreateAdapter = true, TunnelType = "Kermaria Lab" };
-        IL3WintunLab OpenCreation() => L3WintunBridgeLab.OpenAuthorized(createPolicy,
-            () => checkedGuest = true, () => { created = true; return new FakeDevice(); });
+        Task<IL3WintunLab> OpenCreation(CancellationToken token) => L3WintunBridgeLab.OpenAuthorized(createPolicy,
+            () => checkedGuest = true, _ => { created = true; return Task.FromResult<IL3WintunLab>(new FakeDevice()); }, token);
         try { await L3WintunBridgeLab.RunCoreAsync(createPolicy, options, _ => Task.FromResult<IL3TransportLab>(Transport(port: 99)), OpenCreation, CancellationToken.None); throw new Exception("admission invalide acceptée"); }
         catch (AuthenticationException) { }
         if (checkedGuest || created) throw new Exception("création avant admission");
-        try { L3WintunBridgeLab.OpenAuthorized(createPolicy, () => throw new InvalidDataException("hôte refusé"), () => { created = true; return new FakeDevice(); }); throw new Exception("hôte invalide accepté"); }
+        try { _ = L3WintunBridgeLab.OpenAuthorized(createPolicy, () => throw new InvalidDataException("hôte refusé"), _ => { created = true; return Task.FromResult<IL3WintunLab>(new FakeDevice()); }, CancellationToken.None); throw new Exception("hôte invalide accepté"); }
         catch (InvalidDataException) { }
         if (created) throw new Exception("création malgré refus VM");
-        try { L3WintunBridgeLab.OpenAuthorized(createPolicy, null, () => { created = true; return new FakeDevice(); }); throw new Exception("autorisation absente acceptée"); }
+        try { _ = L3WintunBridgeLab.OpenAuthorized(createPolicy, null, _ => { created = true; return Task.FromResult<IL3WintunLab>(new FakeDevice()); }, CancellationToken.None); throw new Exception("autorisation absente acceptée"); }
         catch (AuthenticationException) { }
-        using (OpenCreation()) { }
+        using (await OpenCreation(CancellationToken.None)) { }
         if (!checkedGuest || !created) throw new Exception("création autorisée non transmise");
         var device = new FakeDevice(); var transport = Transport(); using var cts = new CancellationTokenSource();
         byte[] outgoing = Packet(ai,bi), incoming = Packet(bi,ai);
         device.Input.Enqueue(outgoing);
         await transport.Input.Writer.WriteAsync(new IpOverEthernetAdapter(b,a,bi,ai).EncodePacket(incoming));
         var readyStates = new System.Collections.Concurrent.ConcurrentQueue<bool>();
-        Task run = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(transport), () => device, cts.Token, r => readyStates.Enqueue(r));
+        Task run = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(transport), _ => Task.FromResult<IL3WintunLab>(device), cts.Token, r => readyStates.Enqueue(r));
         byte[] frame = await transport.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
         byte[] received = await device.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
         if (!new IpOverEthernetAdapter(b,a,bi,ai).DecodeFrame(frame).SequenceEqual(outgoing) || !received.SequenceEqual(incoming)) throw new Exception("TX/RX");
         cts.Cancel(); try { await run; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
         if (!device.Disposed || !transport.Disposed || transport.ReadInProgress || !readyStates.SequenceEqual(new[] { true, false })) throw new Exception("drain/readiness");
-        var bad = Transport(); var dev2 = new FakeDevice();
+        // Une trame RX étrangère ou mal formée est écartée : un tiers du même VLAN
+        // ne doit pas pouvoir rompre une admission valide.
+        var bad = Transport(); var dev2 = new FakeDevice(); using var badFrameStop = new CancellationTokenSource();
         await bad.Input.Writer.WriteAsync(new byte[60]);
-        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(bad), () => dev2, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("bad frame accepted"); }
-        catch (InvalidDataException) { }
-        if (!dev2.Disposed || !bad.Disposed || dev2.Output.Reader.TryRead(out _)) throw new Exception("bad frame drain");
+        await bad.Input.Writer.WriteAsync(new IpOverEthernetAdapter(b,a,bi,ai).EncodePacket(incoming));
+        Task badRun = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(bad), _ => Task.FromResult<IL3WintunLab>(dev2), badFrameStop.Token);
+        byte[] afterBad = await dev2.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        if (!afterBad.SequenceEqual(incoming) || dev2.Output.Reader.TryRead(out _)) throw new Exception("trame RX invalide non écartée");
+        badFrameStop.Cancel(); try { await badRun; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
+        if (!dev2.Disposed || !bad.Disposed) throw new Exception("bad frame drain");
+        var rotated = Transport(rev: 9); var devRot = new FakeDevice(); using var rotStop = new CancellationTokenSource();
+        devRot.Input.Enqueue(Packet(ai, bi));
+        Task rotRun = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(rotated),
+            _ => Task.FromResult<IL3WintunLab>(devRot), rotStop.Token);
+        byte[] afterRotation = await rotated.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        if (!new IpOverEthernetAdapter(b,a,bi,ai).DecodeFrame(afterRotation).SequenceEqual(Packet(ai,bi)))
+            throw new Exception("revision plus recente refusee");
+        rotStop.Cancel(); try { await rotRun; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
+        if (!devRot.Disposed || !rotated.Disposed) throw new Exception("rotation drain");
         var txBad = Transport(); var dev3 = new FakeDevice(); using var badStop = new CancellationTokenSource();
         dev3.Input.Enqueue(new byte[] { 0x60 }); // unsolicited IPv6: must never reach KVP3
         dev3.Input.Enqueue(Packet(ai, bi));
-        Task filtered = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(txBad), () => dev3, badStop.Token);
+        Task filtered = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(txBad), _ => Task.FromResult<IL3WintunLab>(dev3), badStop.Token);
         byte[] permitted = await txBad.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
         if (!new IpOverEthernetAdapter(b,a,bi,ai).DecodeFrame(permitted).SequenceEqual(Packet(ai,bi)) || txBad.Output.Reader.TryRead(out _))
             throw new Exception("paquet local non autorisé transmis");
         badStop.Cancel(); try { await filtered; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
         if (!dev3.Disposed || !txBad.Disposed) throw new Exception("bad packet drain");
+        // La MTU de l'interface est alignee sur le codec ; un paquet plus grand
+        // ou fragmente ne doit donc plus apparaitre. S'il apparait, il est
+        // ecarte comme les autres mais compte a part, pour que le journal
+        // distingue une MTU mal posee d'une perte muette de trafic etranger.
+        var mtuBad = Transport(); var dev5 = new FakeDevice(); using var mtuStop = new CancellationTokenSource();
+        var traces = new System.Collections.Concurrent.ConcurrentBag<string>();
+        dev5.Input.Enqueue(Sized(ai, bi, IpOverEthernetAdapter.MaximumIpLength + 1));
+        // Fragment intermediaire dont la charge utile n'est pas multiple de 8 :
+        // aucun datagramme legitime ne produit cette forme, elle est refusee.
+        dev5.Input.Enqueue(Sized(ai, bi, 1400, fragment: true));
+        // Fragments valides : premier (MF, decalage nul, charge multiple de 8)
+        // puis dernier (decalage non nul). Les deux doivent traverser le tunnel.
+        dev5.Input.Enqueue(Sized(ai, bi, 1400 - 4, fragment: true));
+        dev5.Input.Enqueue(Sized(ai, bi, 533, offsetUnits: 172));
+        dev5.Input.Enqueue(Packet(ai, bi));
+        Task sized = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(mtuBad),
+            _ => Task.FromResult<IL3WintunLab>(dev5), mtuStop.Token, null, (name, _) => traces.Add(name));
+        var codec = new IpOverEthernetAdapter(b,a,bi,ai);
+        byte[][] expected = [Sized(ai, bi, 1396, fragment: true), Sized(ai, bi, 533, offsetUnits: 172), Packet(ai, bi)];
+        foreach (byte[] want in expected)
+        {
+            byte[] got = await mtuBad.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            if (!codec.DecodeFrame(got).SequenceEqual(want)) throw new Exception("paquet relaye inattendu");
+        }
+        if (mtuBad.Output.Reader.TryRead(out _)) throw new Exception("paquet hors MTU transmis au tunnel");
+        await ExpectTraces(traces, "tx_oversize", "tx_fragment_refused", "tx_fragment_sent");
+        mtuStop.Cancel(); try { await sized; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
+        if (!dev5.Disposed || !mtuBad.Disposed) throw new Exception("oversize drain");
+        // Sens RX : un fragment emis par le pair est remis a Wintun tel quel et
+        // compte a part. C'est la pile locale qui reassemble, pas le codec.
+        var rxFrag = Transport(); var dev6 = new FakeDevice(); using var rxFragStop = new CancellationTokenSource();
+        var rxTraces = new System.Collections.Concurrent.ConcurrentBag<string>();
+        byte[] peerFragment = Sized(bi, ai, 1204, fragment: true);
+        await rxFrag.Input.Writer.WriteAsync(new IpOverEthernetAdapter(b,a,bi,ai).EncodePacket(peerFragment));
+        Task rxFragRun = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(rxFrag),
+            _ => Task.FromResult<IL3WintunLab>(dev6), rxFragStop.Token, null, (name, _) => rxTraces.Add(name));
+        byte[] delivered = await dev6.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        if (!delivered.SequenceEqual(peerFragment)) throw new Exception("fragment RX non remis tel quel");
+        await ExpectTraces(rxTraces, "rx_fragment_received");
+        rxFragStop.Cancel(); try { await rxFragRun; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
+        if (!dev6.Disposed || !rxFrag.Disposed) throw new Exception("rx fragment drain");
+        // Formes de fragment qu'aucun datagramme legitime ne produit : elles sont
+        // refusees par le codec lui-meme, sans etat conserve ni reassemblage.
+        foreach (byte[] refusedPacket in new[]
+        {
+            Sized(ai, bi, 1400, fragment: true),                      // charge non multiple de 8
+            Sized(ai, bi, 1400, fragment: true, dontFragment: true),  // DF et MF ensemble
+            Sized(ai, bi, 1400, offsetUnits: 172, reserved: true),    // bit reserve pose
+            Sized(ai, bi, 20, offsetUnits: 1),                        // fragment sans donnees
+            Sized(ai, bi, 1400, offsetUnits: 8190),                   // reassemblage hors 65535
+        })
+        {
+            try { _ = codec.EncodePacket(refusedPacket); throw new Exception("fragment malforme accepte"); }
+            catch (InvalidDataException) { }
+        }
+        if (!IpOverEthernetAdapter.IsFragment(Sized(ai, bi, 533, offsetUnits: 172)) ||
+            IpOverEthernetAdapter.IsFragment(Packet(ai, bi)) ||
+            IpOverEthernetAdapter.IsFragment(Sized(ai, bi, 1400, dontFragment: true)))
+            throw new Exception("detection de fragment incorrecte");
+        if (WintunMtuLease.RequiredMtu != IpOverEthernetAdapter.MaximumIpLength)
+            throw new Exception("MTU lease and codec mismatch");
         var expiry = Transport(lifetime:4); var dev4 = new FakeDevice();
-        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(expiry), () => dev4, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(7)); throw new Exception("expiry accepted"); } catch (AuthenticationException) { }
+        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(expiry), _ => Task.FromResult<IL3WintunLab>(dev4), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(7)); throw new Exception("expiry accepted"); } catch (AuthenticationException) { }
         if (!dev4.Disposed || !expiry.Disposed || expiry.ReadInProgress) throw new Exception("expiry drain");
         Console.WriteLine("PASS : refus préouverture, TX/RX, données invalides, expiration, annulation et drainage ; doubles sans réseau.");
     }
@@ -233,9 +311,34 @@ internal static class BridgeTests
         SHA256.HashData(cert.RawData).CopyTo(x,68); x[100]=3; x[101]=3;
         return QuicAdmissionV3Lab.Parse(x,Encoding.ASCII.GetBytes("orghub"),nonce,cert.RawData,"org","hub",now);
     }
+    // Le compteur est emis apres l'ecriture du paquet : attendre sa ligne, plutot
+    // que de la supposer deja la, evite un echec qui ne dirait rien du produit.
+    static async Task ExpectTraces(System.Collections.Concurrent.ConcurrentBag<string> seen, params string[] names)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            if (names.All(seen.Contains)) return;
+            await Task.Delay(40);
+        }
+        throw new Exception("traces manquantes : attendu " + string.Join(",", names) + " ; vu " + string.Join(",", seen));
+    }
+
     static byte[] Packet(IPAddress src, IPAddress dst)
     {
         byte[] p=new byte[20]; p[0]=0x45; p[3]=20; p[8]=64; p[9]=17; src.GetAddressBytes().CopyTo(p,12); dst.GetAddressBytes().CopyTo(p,16);
+        uint sum=0; for(int i=0;i<20;i+=2) sum+=BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(i)); while(sum>65535) sum=(sum&65535)+(sum>>16);
+        BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(10),(ushort)~sum); return p;
+    }
+    // Paquet IPv4 de longueur totale choisie, avec somme de controle valide et le
+    // champ d'indicateurs/decalage compose explicitement : c'est lui qui distingue
+    // un fragment legitime d'une forme que le codec doit refuser.
+    static byte[] Sized(IPAddress src, IPAddress dst, int total, bool fragment = false,
+        int offsetUnits = 0, bool dontFragment = false, bool reserved = false)
+    {
+        byte[] p=new byte[total]; p[0]=0x45; BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(2),(ushort)total);
+        int field=(reserved?0x8000:0)|(dontFragment?0x4000:0)|(fragment?0x2000:0)|(offsetUnits&0x1fff);
+        BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(6),(ushort)field);
+        p[8]=64; p[9]=17; src.GetAddressBytes().CopyTo(p,12); dst.GetAddressBytes().CopyTo(p,16);
         uint sum=0; for(int i=0;i<20;i+=2) sum+=BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(i)); while(sum>65535) sum=(sum&65535)+(sum>>16);
         BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(10),(ushort)~sum); return p;
     }

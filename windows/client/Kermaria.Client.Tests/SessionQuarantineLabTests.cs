@@ -27,6 +27,14 @@ internal static class SessionQuarantineLabTests
                 new byte[] { 2,0,0,0,0,1 }.CopyTo(output!,40); return 48;
             }
             if (code == DriverControlLab.BindCode) { ++Binds; return 0; }
+            if (code == DriverControlLab.RecoverBindCode)
+            {
+                ++Binds; "KBR0\u0001\0\0\0"u8.CopyTo(output!);
+                BinaryPrimitives.WriteUInt64LittleEndian(output!.AsSpan(8), 42);
+                BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), Generation);
+                Enumerable.Range(1,16).Select(i => (byte)i).ToArray().CopyTo(output!,24);
+                new byte[] { 2,0,0,0,0,1 }.CopyTo(output!,40); return 48;
+            }
             if (code == DriverControlLab.ActivateCode)
             {
                 ++Activations; KernelActive = true;
@@ -143,16 +151,21 @@ internal static class SessionQuarantineLabTests
         }
         // A positively acknowledged KVX1 releases a distinct guard normally.
         var healthyGuard = new SessionOwnershipGuardLab();
+        var devices = new List<Device>(); var bindings = new List<string>();
         for (int i = 0; i < 2; i++)
         {
             var device = new Device(); var reports = new List<string>();
+            devices.Add(device);
             var outcome = await SessionOrchestratorLab.RunCoreAsync(profile, options,
                 () => new SessionControlLab(new DriverControlLab(device)),
-                (_, _) => Task.FromResult<IAsyncDisposable>(new Transport()), CancellationToken.None,
-                kernelReadiness: new Gate(), ownership: healthyGuard, report: reports.Add);
-            Check(outcome == SessionResultLab.DriverDataUnavailable && !device.KernelActive && device.Revokes == 1 && reports.Contains("final_revoke_acknowledged"),
+                (configuration, _) => { bindings.Add(configuration.Binding!.Session); return Task.FromResult<IAsyncDisposable>(new Transport()); }, CancellationToken.None,
+                kernelReadiness: new Gate(), ownership: healthyGuard, report: reports.Add, recoveryFence: new KernelRecoveryFenceTrialLab());
+            Check(outcome == SessionResultLab.DriverDataUnavailable && !device.KernelActive && device.Disposed && device.Binds == 1 && device.Revokes == 1 && reports.Contains("final_revoke_acknowledged"),
                 "confirmed revocation did not release guard");
         }
+        Check(bindings.Count == 2 && bindings[0] != bindings[1] &&
+            !devices[0].RevokeRequests[0].AsSpan(8, 16).SequenceEqual(devices[1].RevokeRequests[0].AsSpan(8, 16)),
+            "recovery reused the session or lease nonce");
         Console.WriteLine("OK: quarantaine KVA/KVX aux frontières IOCTL et garde de réconciliation après redémarrage simulé");
     }
 }

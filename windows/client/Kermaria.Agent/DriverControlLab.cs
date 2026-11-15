@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -29,6 +30,23 @@ internal interface IDriverControlIoLab : IDisposable
     uint Call(uint code, byte[] input, byte[]? output);
 }
 
+internal interface IDriverControlBufferIoLab : IDriverControlIoLab
+{
+    uint CallBuffered(uint code, byte[] input, int inputLength, byte[]? output, int outputCapacity);
+}
+
+// Provisioned package identity, independent of transport scope or adapter discovery.
+internal static class DriverControlIdentityLab
+{
+    internal const string Lab = "LAB_ONLY", Production = "PRODUCTION";
+    internal static string DevicePath(string? identity) => identity switch
+    {
+        Lab => @"\\.\KermariaVpnLabControl",
+        Production => @"\\.\KermariaVpnControl",
+        _ => throw new InvalidDataException("Identité de paquet pilote absente ou inconnue")
+    };
+}
+
 internal sealed class DriverControlLab : IDisposable
 {
     private const uint DeviceType = 0x22, MethodBuffered = 0;
@@ -47,9 +65,14 @@ internal sealed class DriverControlLab : IDisposable
     private readonly IDriverControlIoLab io;
     private bool disposed;
     private bool readinessCapable;
+    private DriverDataV2Options? dataOptions;
+    private DriverIdentityLab? dataIdentity;
+    private byte[]? dataOrganization;
 
     internal DriverControlLab(IDriverControlIoLab io) => this.io = io ?? throw new ArgumentNullException(nameof(io));
-    internal static DriverControlLab Open() => new(WindowsDriverControlIoLab.Open());
+    // Service sessions pass the identity carried by their provisioned settings.
+    internal static DriverControlLab Open(string driverIdentity, Func<string, IDriverControlIoLab>? openIo = null) =>
+        new(WindowsDriverControlIoLab.Open(driverIdentity, openIo));
 
     internal void VerifyCapabilities()
     {
@@ -293,6 +316,15 @@ internal sealed class DriverControlLab : IDisposable
     }
 
     internal bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => !disposed && endpoint.UsesControl(io);
+    internal DriverIoMetricsSnapshot? CaptureIoMetrics() => (io as IDriverIoMetricsLab)?.CaptureIoMetrics();
+    internal ulong[]? CaptureKernelCounters()
+    {
+        ThrowIfDisposed();
+        if (dataOptions?.StatsSupported != true || dataIdentity is null || dataOrganization is null) return null;
+        var response = new byte[272];
+        var request = DriverDataV2Lab.Request(4, dataIdentity.InstanceId.ToArray(), dataOrganization, dataIdentity.Generation);
+        return DriverDataV2Lab.ParseStats(response, io.Call(DriverDataV2Lab.StatsCode, request, response), dataIdentity.Generation);
+    }
 
     internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding)
     {
@@ -302,7 +334,10 @@ internal sealed class DriverControlLab : IDisposable
         if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
             binding.Generation != identity.Generation)
             throw new InvalidDataException("Liaison de données pilote incohérente");
-        return new DriverFrameEndpointLab(io, identity, binding.Organization, binding.Hub, binding.Session);
+        dataOptions = DriverDataV2Options.Negotiate(io);
+        dataIdentity = identity;
+        dataOrganization = OrganizationTagLab.ForId(binding.Organization);
+        return new DriverFrameEndpointLab(io, identity, binding.Organization, binding.Hub, binding.Session, dataOptions);
     }
 
     internal void VerifyUnadmittedDataDeniedLab()
@@ -323,17 +358,26 @@ internal sealed class DriverControlLab : IDisposable
     public void Dispose() { if (!disposed) { disposed = true; io.Dispose(); } }
 }
 
-internal sealed class WindowsDriverControlIoLab : IDriverControlIoLab
+internal sealed class WindowsDriverControlIoLab : IDriverControlBufferIoLab, IDriverIoMetricsLab, IDriverDataV2IoLab
 {
     private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000;
     private const uint ShareRead = 1, ShareWrite = 2, OpenExisting = 3;
     private readonly SafeFileHandle handle;
+    private static long nextHandleId;
+    private readonly long handleId = Interlocked.Increment(ref nextHandleId);
+    private long callSequence, renewalVersion;
+    private readonly DriverIoMetricsLab metrics = new();
+    public DriverIoMetricsSnapshot CaptureIoMetrics() => metrics.Snapshot();
     private WindowsDriverControlIoLab(SafeFileHandle handle) => this.handle = handle;
 
-    internal static WindowsDriverControlIoLab Open()
+    internal static IDriverControlIoLab Open(string driverIdentity, Func<string, IDriverControlIoLab>? openIo = null)
     {
+        var devicePath = DriverControlIdentityLab.DevicePath(driverIdentity);
+        // Tests use the very same mapping without opening a native handle. A
+        // failed open is returned to the caller; no alternate device is tried.
+        if (openIo is not null) return openIo(devicePath);
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var handle = CreateFileW(@"\\.\KermariaVpnLabControl", GenericRead | GenericWrite,
+        var handle = CreateFileW(devicePath, GenericRead | GenericWrite,
             ShareRead | ShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
         if (handle.IsInvalid)
         {
@@ -344,15 +388,60 @@ internal sealed class WindowsDriverControlIoLab : IDriverControlIoLab
         return new WindowsDriverControlIoLab(handle);
     }
 
-    public uint Call(uint code, byte[] input, byte[]? output)
+    public uint Call(uint code, byte[] input, byte[]? output) =>
+        CallBuffered(code, input, input?.Length ?? throw new ArgumentNullException(nameof(input)), output, output?.Length ?? 0);
+
+    public uint CallBuffered(uint code, byte[] input, int inputLength, byte[]? output, int outputCapacity)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if ((uint)inputLength > (uint)input.Length) throw new ArgumentOutOfRangeException(nameof(inputLength));
+        if (outputCapacity < 0 || outputCapacity > (output?.Length ?? 0)) throw new ArgumentOutOfRangeException(nameof(outputCapacity));
         if (handle.IsClosed || handle.IsInvalid) throw new ObjectDisposedException(nameof(WindowsDriverControlIoLab));
-        if (!DeviceIoControl(handle, code, input, (uint)input.Length, output,
-            (uint)(output?.Length ?? 0), out var written, IntPtr.Zero))
-            throw new IOException("IOCTL Kermaria VPN refusé", new Win32Exception(Marshal.GetLastPInvokeError()));
+        var sequence = Interlocked.Increment(ref callSequence);
+        var renewalBefore = Interlocked.Read(ref renewalVersion);
+        var started = Stopwatch.GetTimestamp();
+        if (!DeviceIoControl(handle, code, input, (uint)inputLength, output,
+            (uint)outputCapacity, out var written, IntPtr.Zero))
+        {
+            // Capture Win32 before any other call. No request bytes, nonce,
+            // kernel pointer, raw handle or absolute lease deadline are logged.
+            var error = Marshal.GetLastPInvokeError();
+            metrics.Record(code, input, output, 0, false, error, Stopwatch.GetTimestamp() - started, inputLength);
+            throw new IOException($"IOCTL Kermaria VPN refusé op={OperationName(code)} code=0x{code:X8} " +
+                $"handle_id={handleId} call={sequence} handle_open={!handle.IsClosed && !handle.IsInvalid} " +
+                $"renewal_before={renewalBefore} renewal_after={Interlocked.Read(ref renewalVersion)} " +
+                $"elapsed_us={Stopwatch.GetElapsedTime(started).TotalMicroseconds:F0} native_code={error}",
+                new Win32Exception(error));
+        }
+        metrics.Record(code, input, output, written, true, 0, Stopwatch.GetTimestamp() - started, inputLength);
+        if (code == DriverControlLab.RenewCode) Interlocked.Increment(ref renewalVersion);
         return written;
     }
+
+    internal static string OperationName(uint code) => code switch
+    {
+        DriverFrameEndpointLab.TxPullCode => "TX_PULL",
+        DriverFrameEndpointLab.RxPushCode => "RX_PUSH",
+        DriverControlLab.ActivateCode => "KVA1",
+        DriverControlLab.RenewCode => "KVR1",
+        DriverControlLab.RevokeCode => "KVX1",
+        DriverControlLab.PumpReserveCode => "KPR1",
+        DriverControlLab.PumpPresenceCode => "KPH1",
+        DriverControlLab.PumpCancelCode => "KPC1",
+        ReadinessContractLab.Ioctl => "KVL1",
+        ReadinessContractLab.QueryIoctl => "KVE1",
+        DriverControlLab.RecoverBindCode => "KVB2",
+        DriverControlLab.CapsCode => "KVQ1",
+        DriverControlLab.QueryCode => "KVI1",
+        DriverControlLab.IdentityCode => "KVI2",
+        DriverControlLab.BindCode => "KVB1",
+        DriverDataV2Lab.CapsCode => "DATA_CAPS",
+        DriverDataV2Lab.TxCode => "TX_BATCH",
+        DriverDataV2Lab.RxCode => "RX_BATCH",
+        DriverDataV2Lab.NotifyCode => "NOTIFY",
+        DriverDataV2Lab.StatsCode => "STATS",
+        _ => "unknown"
+    };
     public void Dispose() => handle.Dispose();
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]

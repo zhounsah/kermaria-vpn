@@ -7,6 +7,7 @@ using Windows.Win32.NetworkManagement.Rras;
 
 namespace Kermaria.NativeVpn.Ras;
 
+// Historical LAB fixture; compiled only in the non-distributed qualification tool.
 // Draft provisioner only: it never dials or grants access. The final bytes must
 // subsequently be hashed, protected and bound to a signed profile by the service.
 public static class RasLabProvisioning

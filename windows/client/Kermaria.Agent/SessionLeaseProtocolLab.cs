@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 
@@ -20,6 +21,14 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
     private readonly string organizationId, hubId;
     private State state;
     private ulong deadline;
+    // Le noyau date son bail en temps d'interruption noyau : cette valeur est
+    // opaque pour l'appelant, qui ne peut pas la comparer a sa propre horloge.
+    // Le TTL demande et l'instant monotone de la demande sont donc conserves
+    // pour qu'il puisse estimer, en temps local, l'echeance obtenue. L'instant
+    // est preleve AVANT l'IOCTL : le « maintenant » du noyau lui est posterieur,
+    // donc l'estimation minore toujours l'echeance reelle.
+    private ulong grantedTtl, pendingTtl;
+    private long grantedStamp, pendingStamp;
     private ulong admissionNumber;
     private string? admittedSession;
     private ulong admittedEpoch;
@@ -58,6 +67,7 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
             instanceId.CopyTo(request, 24); mac.CopyTo(request, 40);
             organization.CopyTo(request, 48); nonce.CopyTo(request, 64);
             BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(80), ttl);
+            pendingTtl = ttl; pendingStamp = Stopwatch.GetTimestamp();
             state = State.AwaitingActivation;
             return request;
         }
@@ -72,6 +82,7 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
             nonce.CopyTo(request, 8);
             BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(24), deadline);
             BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(32), ttl);
+            pendingTtl = ttl; pendingStamp = Stopwatch.GetTimestamp();
             renewalSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
             state = State.AwaitingRenewal;
             return request;
@@ -190,8 +201,17 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
             { state = State.Revoked; renewalSettled?.TrySetResult(); renewalSettled = null;
               throw new InvalidDataException("Échéance de bail invalide"); }
             deadline = next; state = State.Active;
+            grantedTtl = pendingTtl; grantedStamp = pendingStamp;
             renewalSettled?.TrySetResult(); renewalSettled = null;
         }
+    }
+    // Estimation locale et minorante du bail en cours, destinee a la seule
+    // decision « ce renouvellement peut-il allonger l'echeance ? ». Elle ne
+    // remplace jamais le controle d'horloge du noyau, qui reste l'autorite.
+    // Le nonce, unique secret de KVR1/KVX1, n'est pas expose ici.
+    internal (ulong Ttl, long Stamp, ulong Deadline) GrantedLease
+    {
+        get { lock (sync) return (grantedTtl, grantedStamp, deadline); }
     }
     // Terminal and repeatable on the same in-memory proposal. The kernel
     // must still implement idempotence, replay protection and resource drain.

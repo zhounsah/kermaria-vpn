@@ -1,29 +1,37 @@
 using System.IO;
 using System.Diagnostics;
+using System.Buffers;
+using System.ComponentModel;
 
 namespace Kermaria.Agent;
 
 // LAB_ONLY candidate for the synchronous, non-pending data IOCTL contract.
 // The trial kernel accepts these codes only for a current committed owner.
 // The caller keeps the bound control handle alive until both pumps drain.
-internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposable
+internal sealed class DriverFrameEndpointLab : ILabBatchFrameEndpoint, IAsyncDisposable
 {
     private const uint DeviceType = 0x22, MethodBuffered = 0;
     private const uint FileReadData = 1, FileWriteData = 2;
     internal const uint TxPullCode = (DeviceType << 16) | (FileReadData << 14) | (0x800u << 2) | MethodBuffered;
     internal const uint RxPushCode = (DeviceType << 16) | (FileWriteData << 14) | (0x801u << 2) | MethodBuffered;
-    private static readonly TimeSpan EmptyDelay = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan LegacyEmptyDelay = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan SaturationDelay = TimeSpan.FromMilliseconds(1);
     private readonly IDriverControlIoLab io;
     private readonly byte[] instanceId, organizationTag, txRequest;
     private readonly ulong generation;
+    private readonly DriverDataV2Options? options;
+    private readonly EventWaitHandle? notification;
     private readonly object sync = new();
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource? disposal;
     private bool txActive, rxActive;
     private long txIoStarted, rxIoStarted;
+    private int txFrameHint = DriverDataV2Lab.MaxFrame;
     private int closed;
     public FrameBridgeBinding Binding { get; }
+    internal bool BatchEnabled => notification is not null;
+    internal int BatchFrameLimit => BatchEnabled ? options!.BatchFrames : 1;
     internal bool UsesControl(IDriverControlIoLab control) => Volatile.Read(ref closed) == 0 && ReferenceEquals(io, control);
     internal bool DirectionResponsive(bool tx)
     {
@@ -33,7 +41,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
     }
 
     internal DriverFrameEndpointLab(IDriverControlIoLab io, DriverIdentityLab identity,
-        string organization, string hub, string session)
+        string organization, string hub, string session, DriverDataV2Options? options = null)
     {
         this.io = io ?? throw new ArgumentNullException(nameof(io));
         ArgumentNullException.ThrowIfNull(identity);
@@ -45,10 +53,27 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
             identity.Mac.Length != 6 || generation == 0)
             throw new ArgumentException("Liaison pilote LAB_ONLY invalide");
         txRequest = DriverProtocolLab.TxPull(instanceId, organizationTag, generation);
+        this.options = options;
+        if (options?.Enabled == true)
+        {
+            if (options.BatchFrames is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(options));
+            notification = options.EventFactory?.Invoke() ?? new EventWaitHandle(false, EventResetMode.ManualReset);
+            try
+            {
+                var handle = unchecked((ulong)notification.SafeWaitHandle.DangerousGetHandle().ToInt64());
+                _ = io.Call(DriverDataV2Lab.NotifyCode, DriverDataV2Lab.Request(3, instanceId, organizationTag, generation, handle: handle), null);
+            }
+            catch { notification.Dispose(); throw; }
+        }
     }
 
     public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
     {
+        if (notification is not null)
+        {
+            using var batch = await ReadBatchAsync(1, token).ConfigureAwait(false);
+            return batch.Frames[0].ToArray();
+        }
         Enter(tx: true, token);
         try
         {
@@ -67,7 +92,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
                 linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
                 if (written == 0)
                 {
-                    await Task.Delay(EmptyDelay, linked.Token).ConfigureAwait(false);
+                    await Task.Delay(LegacyEmptyDelay, linked.Token).ConfigureAwait(false);
                     continue;
                 }
                 if (written is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumAccessFrame)
@@ -83,6 +108,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
+        if (notification is not null) return WriteBatchAsync([frame], token);
         Enter(tx: false, token);
         try
         {
@@ -100,6 +126,113 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
             return ValueTask.CompletedTask;
         }
         finally { Leave(tx: false); }
+    }
+
+    public async ValueTask<LabFrameBatch> ReadBatchAsync(int maximumFrames, CancellationToken token)
+    {
+        if (maximumFrames is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(maximumFrames));
+        if (notification is null) return LabFrameBatch.Single((await ReadAsync(token).ConfigureAwait(false))!);
+        Enter(tx: true, token);
+        byte[]? output = null;
+        var buffered = io as IDriverControlBufferIoLab;
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            await Task.Yield();
+            var limit = Math.Min(maximumFrames, options!.BatchFrames);
+            var request = DriverDataV2Lab.Request(1, instanceId, organizationTag, generation, (uint)limit);
+            int capacity = 16 + limit * (4 + txFrameHint);
+            while (true)
+            {
+                // The kernel event is level-triggered by queue occupancy. Waiting
+                // first avoids a full buffered IOCTL for every empty/drained queue.
+                await WaitForEventAsync(notification, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                output ??= buffered is null ? new byte[capacity] : ArrayPool<byte>.Shared.Rent(capacity);
+                Volatile.Write(ref txIoStarted, Stopwatch.GetTimestamp());
+                uint written;
+                try { written = buffered is null ? io.Call(DriverDataV2Lab.TxCode, request, output) : buffered.CallBuffered(DriverDataV2Lab.TxCode, request, request.Length, output, capacity); }
+                catch (IOException error) when (error.InnerException is Win32Exception { NativeErrorCode: 122 } &&
+                    capacity < 16 + limit * (4 + DriverDataV2Lab.MaxFrame))
+                {
+                    // SHORT is non-consuming in KVD2. Grow once, then retry the
+                    // same current queue; security refusals never enter this path.
+                    if (buffered is not null) ArrayPool<byte>.Shared.Return(output, clearArray: true);
+                    output = null;
+                    capacity = 16 + limit * (4 + DriverDataV2Lab.MaxFrame);
+                    continue;
+                }
+                finally { Volatile.Write(ref txIoStarted, 0); }
+                linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                if (written > capacity) throw new InvalidDataException("Réponse TX supérieure à la capacité");
+                var frames = DriverDataV2Lab.ParseReply(output, written, 1, limit);
+                if (frames.Length != 0)
+                {
+                    txFrameHint = Math.Max(128, frames.Max(frame => frame.Length));
+                    var batch = new LabFrameBatch(output, frames, pooled: buffered is not null); output = null; return batch;
+                }
+                if (buffered is not null) ArrayPool<byte>.Shared.Return(output, clearArray: true);
+                output = null;
+            }
+        }
+        finally { if (output is not null && buffered is not null) ArrayPool<byte>.Shared.Return(output, clearArray: true); Leave(tx: true); }
+    }
+
+    private static async Task WaitForEventAsync(WaitHandle handle, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (handle.WaitOne(0)) { token.ThrowIfCancellationRequested(); return; }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = ThreadPool.RegisterWaitForSingleObject(handle, static (state, _) => ((TaskCompletionSource)state!).TrySetResult(), completion, Timeout.Infinite, true);
+        using var cancellation = token.Register(static state => ((TaskCompletionSource)state!).TrySetCanceled(), completion);
+        try { await completion.Task.ConfigureAwait(false); }
+        finally { registration.Unregister(null); }
+    }
+
+    public async ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        if (frames.Count is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(frames));
+        if (notification is null)
+        {
+            foreach (var frame in frames) if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span)) throw new InvalidDataException("Trame RX access invalide");
+            foreach (var frame in frames) await WriteAsync(frame, token).ConfigureAwait(false);
+            return;
+        }
+        Enter(tx: false, token);
+        byte[]? request = null;
+        var buffered = io as IDriverControlBufferIoLab;
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            var requestLength = DriverDataV2Lab.RequestLength(2, instanceId, organizationTag, generation, (uint)frames.Count, frames: frames);
+            request = buffered is null ? new byte[requestLength] : ArrayPool<byte>.Shared.Rent(requestLength);
+            DriverDataV2Lab.EncodeRequest(request.AsSpan(0, requestLength), 2, instanceId, organizationTag, generation, (uint)frames.Count, frames: frames);
+            var reply = new byte[16];
+            var started = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                try
+                {
+                    Volatile.Write(ref rxIoStarted, Stopwatch.GetTimestamp());
+                    uint written;
+                    try { written = buffered is null ? io.Call(DriverDataV2Lab.RxCode, request, reply) : buffered.CallBuffered(DriverDataV2Lab.RxCode, request, requestLength, reply, reply.Length); }
+                    finally { Volatile.Write(ref rxIoStarted, 0); }
+                    linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                    _ = DriverDataV2Lab.ParseReply(reply, written, 2, frames.Count);
+                    return;
+                }
+                catch (IOException ex) when (ex.InnerException is Win32Exception w && w.NativeErrorCode is 21 or 170 && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(2))
+                {
+                    var remaining = TimeSpan.FromSeconds(2) - Stopwatch.GetElapsedTime(started);
+                    if (remaining <= TimeSpan.Zero) throw;
+                    await Task.Delay(remaining < SaturationDelay ? remaining : SaturationDelay, linked.Token).ConfigureAwait(false);
+                    if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(2)) throw;
+                }
+            }
+        }
+        finally { if (request is not null && buffered is not null) ArrayPool<byte>.Shared.Return(request, clearArray: true); Leave(tx: false); }
     }
 
     private void Enter(bool tx, CancellationToken token)
@@ -142,6 +275,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
         Exception? failure = null;
         try { stop.Cancel(); } catch (Exception error) { failure = error; }
         await drained.Task.ConfigureAwait(false);
+        notification?.Dispose();
         stop.Dispose();
         if (failure is null) completion.TrySetResult(); else completion.TrySetException(failure);
     }

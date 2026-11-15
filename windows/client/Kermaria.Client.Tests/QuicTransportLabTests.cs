@@ -58,6 +58,32 @@ internal static class QuicTransportLabTests
         Check(QuicTransportLab.IsLabPair(Ep("198.18.0.1", 0), Ep("198.19.0.2", 443)), "lab range rejected");
         Check(!QuicTransportLab.IsLabPair(Ep("198.18.0.1", 0), Ep("10.0.0.1", 443)), "non-lab remote accepted");
         Check(!QuicTransportLab.IsLabPair(Ep("0.0.0.0", 0), Ep("127.0.0.1", 443)), "wildcard local accepted");
+        Check(!QuicTransportLab.IsLabPair(Ep("127.0.0.1", 0), Ep("198.18.0.2", 443)), "mixed loopback/bench pair accepted");
+        // Périmètre de déploiement : le LAB reste fermé, la production exclut
+        // les plages réservées. Le périmètre vient du manifeste signé.
+        const string prod = TransportScopeLab.Production, lab = TransportScopeLab.Lab;
+        Check(QuicTransportLab.IsAllowedPair(Ep("192.168.10.5", 0), Ep("203.0.112.9", 4433), prod), "routable pair rejected in production");
+        Check(QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("172.16.4.8", 4433), prod), "private routable pair rejected in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("172.16.4.8", 4433), lab), "routable pair accepted in lab scope");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("127.0.0.1", 0), Ep("127.0.0.1", 443), prod), "loopback accepted in production");
+        Check(QuicTransportLab.IsAllowedPair(Ep("198.18.0.1", 0), Ep("198.19.0.2", 443), prod), "explicit owner-selected isolated range rejected");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("169.254.1.2", 0), Ep("10.0.0.1", 4433), prod), "link-local accepted in production");
+        // Transports par recouvrement : le perimetre PRODUCTION ne doit pas les exclure.
+        Check(QuicTransportLab.IsAllowedPair(Ep("100.101.102.103", 0), Ep("100.64.0.1", 4433), prod), "Tailscale CGNAT rejected in production");
+        Check(QuicTransportLab.IsAllowedPair(Ep("192.168.1.20", 0), Ep("100.127.255.254", 4433), prod), "CGNAT upper bound rejected in production");
+        Check(QuicTransportLab.IsAllowedPair(Ep("fd7a:115c:a1e0::1", 0), Ep("fd7a:115c:a1e0::2", 4433), prod), "Tailscale IPv6 ULA rejected in production");
+        Check(QuicTransportLab.IsAllowedPair(Ep("fc00::1", 0), Ep("fd00::2", 4433), prod), "IPv6 ULA rejected in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("fe80::1", 0), Ep("fd00::2", 4433), prod), "IPv6 link-local accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("100.64.0.1", 0), Ep("100.64.0.2", 4433), lab), "CGNAT accepted in lab scope");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("192.0.2.1", 4433), prod), "TEST-NET-1 accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("198.51.100.1", 4433), prod), "TEST-NET-2 accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("203.0.113.1", 4433), prod), "TEST-NET-3 accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("239.1.2.3", 4433), prod), "multicast accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("0.1.2.3", 0), Ep("10.0.0.1", 4433), prod), "this-network accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("10.0.0.6", 0), prod), "zero remote port accepted in production");
+        Check(!QuicTransportLab.IsAllowedPair(Ep("10.0.0.5", 0), Ep("10.0.0.6", 4433), "AUTRE"), "unknown scope accepted");
+        Check(!TransportScopeLab.Valid(null) && !TransportScopeLab.Valid("lab_only") &&
+            TransportScopeLab.Valid(lab) && TransportScopeLab.Valid(prod), "scope validation");
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=lab", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));

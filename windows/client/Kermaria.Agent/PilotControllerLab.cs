@@ -1,10 +1,13 @@
 using System.Text.Json;
+using System.ComponentModel;
+using System.Security.Authentication;
 using Kermaria.Client;
 
 namespace Kermaria.Agent;
 
 internal sealed record PilotRequest(int version, string challenge, Guid requestId, string operation, string? profileId, Guid? commandId, Guid? sessionId);
-internal sealed record PilotPublicProfile(string id, string displayName, string organization, string hub, uint port, string serverName, string mac, string readiness);
+internal sealed record PilotPublicProfile(string id, string displayName, string organization, string hub, uint port, string serverName, string mac, string readiness,
+    ushort? transportPort = null);
 internal sealed record PilotResponse(int version, Guid requestId, string result, string state, DateTimeOffset observedAtUtc,
     PilotPublicProfile[]? profiles = null, Guid? sessionId = null, string? errorCode = null, DateTimeOffset? errorAtUtc = null, string? profileId = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? transport = null);
@@ -21,6 +24,10 @@ internal sealed class PilotControllerLab
     private readonly Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy;
     private readonly Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy;
     private readonly bool requireAcceptedProof;
+    private readonly Func<PilotProfile, bool> pnpHealthy;
+    private readonly TimeSpan recoveryInterval;
+    private readonly int recoveryLimit;
+    private readonly Func<PilotProfile, bool>? recoveryAuthorization;
     private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
     private string state = "Disconnected";
     private string? errorCode;
@@ -30,16 +37,21 @@ internal sealed class PilotControllerLab
     private Guid? sessionId;
     private CancellationTokenSource? cancellation;
     private Task? sessionTask;
-    private bool finalAck, cleanNoLease, unconfirmed, stopping;
+    private bool finalAck, cleanNoLease, unconfirmed, stopping, everConnected, observedPnpLoss;
 
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
         Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null,
         NetworkChangeManager? network = null, Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy = null,
         Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy = null,
-        bool requireAcceptedProof = true)
+        bool requireAcceptedProof = true, Func<PilotProfile, bool>? pnpHealthy = null,
+        TimeSpan? recoveryInterval = null, int recoveryLimit = 60,
+        Func<PilotProfile, bool>? recoveryAuthorization = null)
     { this.profiles = profiles; this.audit = audit; this.run = run ?? ((settings, report, token) => LabServiceSession.RunOnceAsync(settings, report, token)); this.readiness = readiness ?? PilotProfilesLab.Readiness;
       this.network = network; this.networkPolicy = networkPolicy; this.effectiveNetworkPolicy = effectiveNetworkPolicy;
-      this.requireAcceptedProof = requireAcceptedProof; }
+      this.requireAcceptedProof = requireAcceptedProof; this.pnpHealthy = pnpHealthy ?? PilotProfilesLab.PnpHealthy;
+      this.recoveryInterval = recoveryInterval ?? TimeSpan.FromSeconds(1);
+      if (this.recoveryInterval <= TimeSpan.Zero || recoveryLimit is < 1 or > 600) throw new ArgumentOutOfRangeException(nameof(recoveryLimit));
+      this.recoveryLimit = recoveryLimit; this.recoveryAuthorization = recoveryAuthorization; }
 
     internal string ManagedState { get { lock (gate) return state; } }
     internal bool ManagedCleanupConfirmed
@@ -62,6 +74,7 @@ internal sealed class PilotControllerLab
     private void State(string value, string? error = null)
     {
         state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow;
+        if (value == "Connected") everConnected = true;
         try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "pilot_state", state = value, code = error })); }
         catch { /* Audit failure must not interrupt cleanup. */ }
     }
@@ -71,7 +84,7 @@ internal sealed class PilotControllerLab
             request.operation == "status" && state == "Connected" ? actualTransport : null);
 
     private PilotPublicProfile Public(PilotProfile p) => new(p.Id, p.DisplayName, p.Settings.Profile.Organization,
-        p.Settings.Profile.Hub, p.Settings.Profile.Port, p.Settings.ServerName, BitConverter.ToString(p.Settings.Profile.Mac.ToArray()), readiness(p));
+        p.Settings.Profile.Hub, p.Settings.Profile.Port, p.Settings.ServerName, BitConverter.ToString(p.Settings.Profile.Mac.ToArray()), readiness(p), (ushort)p.Settings.Remote.Port);
 
     internal PilotResponse Handle(string sid, PilotRequest r)
     {
@@ -109,10 +122,10 @@ internal sealed class PilotControllerLab
                         else if (readiness(selected) != "ready") { result = "denied"; code = "profile_not_ready"; }
                         else
                         {
-                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; cleanNoLease = false; unconfirmed = false; actualTransport = null;
+                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; cleanNoLease = false; unconfirmed = false; everConnected = false; observedPnpLoss = false; actualTransport = null;
                             cancellation = new CancellationTokenSource(); State("Connecting");
                             var id = sessionId.Value; var token = cancellation.Token;
-                            sessionTask = Task.Run(() => RunSession(selected, id, token));
+                            sessionTask = Task.Run(() => RunSession(selected, sid, id, token));
                         }
                     }
                     else if (current?.Id != selected.Id || sessionId != r.sessionId || state is not ("Connecting" or "Connected"))
@@ -130,30 +143,178 @@ internal sealed class PilotControllerLab
     private PilotResponse ReplyHidden(PilotRequest r, string result, string code) =>
         new(1, r.requestId, result, "Disconnected", DateTimeOffset.UtcNow, errorCode: code, errorAtUtc: DateTimeOffset.UtcNow);
 
-    private async Task RunSession(PilotProfile p, Guid id, CancellationToken token)
+    private static bool IsAuthorizationFailure(Exception error)
     {
-        bool failed = false;
-        try { await run(p.Settings, message => Observe(id, message), token).ConfigureAwait(false); failed = !token.IsCancellationRequested; }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch { failed = true; }
-        bool networkFailed = false;
-        try { network?.ReconcileAndRollback(); }
-        catch { networkFailed = true; }
-        lock (gate)
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is AuthenticationException or UnauthorizedAccessException) return true;
+        return false;
+    }
+
+    private static bool IsAccessDenied(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is Win32Exception { NativeErrorCode: 5 }) return true;
+        return false;
+    }
+
+    private bool Healthy(PilotProfile profile)
+    {
+        try { return pnpHealthy(profile); }
+        catch { return false; }
+    }
+
+    private async Task RunSession(PilotProfile p, string sid, Guid id, CancellationToken token)
+    {
+        int remainingWaits = recoveryLimit, remainingAttempts = recoveryLimit;
+        bool recoveryMode = false;
+        bool l2Trial = p.Settings.ActiveTrialEnabled && !p.L3Required;
+        while (true)
         {
-            if (sessionId != id) return;
-            if (networkFailed) State("Quarantine", "network_rollback_unconfirmed");
-            else if (unconfirmed || (token.IsCancellationRequested && !finalAck && !cleanNoLease)) State("Quarantine", errorCode ?? "revoke_unconfirmed");
-            else if (failed) State("Error", "session_failed");
-            else if (finalAck || cleanNoLease) { State("Disconnected"); current = null; sessionId = null; }
-            else State("Error", "session_ended");
+            bool failed = false, authorizationFailure = false;
+            int pnpLost = 0;
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var monitorStop = new CancellationTokenSource();
+            async Task Monitor()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        await Task.Delay(recoveryInterval, monitorStop.Token).ConfigureAwait(false);
+                        bool connected;
+                        lock (gate) connected = l2Trial && sessionId == id && !stopping &&
+                            (state == "Connected" || recoveryMode && state == "Connecting");
+                        if (connected && !Healthy(p))
+                        {
+                            Interlocked.Exchange(ref pnpLost, 1);
+                            attempt.Cancel();
+                            return;
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (monitorStop.IsCancellationRequested) { }
+            }
+            var monitor = Monitor();
+            try
+            {
+                await run(p.Settings, message => Observe(id, message), attempt.Token).ConfigureAwait(false);
+                failed = !attempt.IsCancellationRequested;
+                if (failed) Diagnostic(id, "session terminee sans annulation ni acquittement");
+            }
+            catch (OperationCanceledException) when (attempt.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                failed = true;
+                bool admitted;
+                lock (gate) admitted = sessionId == id && everConnected;
+                // Win32 5 after admission can be a datapath failure on Pause.
+                // It permits no retry by itself: independently observed PnP
+                // loss and confirmed KVX1/cleanup remain mandatory.
+                authorizationFailure = IsAuthorizationFailure(error) || (!admitted && IsAccessDenied(error));
+                Diagnostic(id, Describe(error));
+            }
+            finally { monitorStop.Cancel(); await monitor.ConfigureAwait(false); }
+            // A fast data-path failure can precede the next PnP poll. PnP
+            // observation remains independent of any access-denied error.
+            bool wasConnected;
+            lock (gate)
+            {
+                wasConnected = sessionId == id && (everConnected || recoveryMode);
+                if (sessionId == id && observedPnpLoss) Interlocked.Exchange(ref pnpLost, 1);
+            }
+            if (l2Trial && !token.IsCancellationRequested && !authorizationFailure && wasConnected && !Healthy(p))
+                Interlocked.Exchange(ref pnpLost, 1);
+            bool networkFailed = false;
+            try { network?.ReconcileAndRollback(); }
+            catch { networkFailed = true; }
+            bool recover;
+            lock (gate)
+            {
+                if (sessionId != id) return;
+                if (networkFailed) { State("Quarantine", "network_rollback_unconfirmed"); return; }
+                if (unconfirmed || (!finalAck && !cleanNoLease)) { State("Quarantine", errorCode ?? "revoke_unconfirmed"); return; }
+                recover = l2Trial && !stopping && !token.IsCancellationRequested && !authorizationFailure &&
+                    Volatile.Read(ref pnpLost) != 0 && (finalAck && everConnected || recoveryMode && (finalAck || cleanNoLease));
+                if (!recover)
+                {
+                    if (failed && !token.IsCancellationRequested && !stopping) State("Error", "session_failed");
+                    else { State("Disconnected"); current = null; sessionId = null; }
+                    return;
+                }
+                State("Connecting", "pnp_recovery");
+                recoveryMode = true;
+            }
+            try
+            {
+                bool ready = false;
+                while (remainingWaits-- > 0)
+                {
+                    await Task.Delay(recoveryInterval, token).ConfigureAwait(false);
+                    if (Healthy(p)) { ready = true; break; }
+                }
+                if (!ready)
+                {
+                    lock (gate) if (sessionId == id && !token.IsCancellationRequested) State("Error", "pnp_recovery_exhausted");
+                    return;
+                }
+                // This rechecks certificates/enrollment through MachineReadiness
+                // in the real provider before creating a fresh session.
+                bool profileReady;
+                try { profileReady = readiness(p) == "ready" && recoveryAuthorization?.Invoke(p) == true; }
+                catch { profileReady = false; }
+                lock (gate)
+                {
+                    if (sessionId != id || stopping || token.IsCancellationRequested) return;
+                    if (remainingAttempts-- <= 0) { State("Error", "pnp_recovery_exhausted"); return; }
+                    if (!profileReady || !profiles.Contains(p) || !p.AuthorizedSids.Contains(sid))
+                    { State("Error", "profile_not_ready"); return; }
+                    id = Guid.NewGuid(); sessionId = id;
+                    finalAck = cleanNoLease = unconfirmed = everConnected = observedPnpLoss = false;
+                    actualTransport = null;
+                    State("Connecting");
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                lock (gate) if (sessionId == id && state != "Quarantine") { State("Disconnected"); current = null; sessionId = null; }
+                return;
+            }
         }
     }
+    // L etat publie sur l IPC reste inchange : seul le journal local gagne la
+    // cause. Sans elle, un echec de session n est pas diagnosticable.
+    private static string Describe(Exception error)
+    {
+        var text = error.GetType().Name + " : " + error.Message;
+        for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
+            text += " <- " + inner.GetType().Name + " : " + inner.Message;
+        return text.Length <= 512 ? text : text[..512];
+    }
+    private void Diagnostic(Guid id, string detail)
+    {
+        try
+        {
+            audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY",
+                event_name = "pilot_session_failure", sessionId = id, detail }));
+        }
+        catch { /* Le diagnostic ne doit pas interrompre la fin de session. */ }
+    }
+
     private void Observe(Guid id, string message)
     {
+        // Capture PnP state at the data-path failure, before teardown can take
+        // long enough for the device to disappear and reappear. Do not hold
+        // the command lock across Windows inventory discovery.
+        PilotProfile? failedProfile = null;
+        if (message.StartsWith("session_path_failed", StringComparison.Ordinal))
+            lock (gate)
+                if (sessionId == id && everConnected && current is { L3Required: false } profile && profile.Settings.ActiveTrialEnabled)
+                    failedProfile = profile;
+        bool pnpMissing = failedProfile is not null && !Healthy(failedProfile);
         lock (gate)
         {
             if (sessionId != id) return;
+            if (pnpMissing && ReferenceEquals(current, failedProfile)) observedPnpLoss = true;
             if (message is "transport_admitted=quic_udp" or "transport_admitted=tls_tcp")
             {
                 actualTransport = message["transport_admitted=".Length..];
@@ -161,15 +322,27 @@ internal sealed class PilotControllerLab
             }
             // Persist the bounded, internal revoke result before a state change
             // collapses distinct KVX1 failures into revoke_unconfirmed.
-            if (message.StartsWith("early_revoke_failure error_kind=", StringComparison.Ordinal) ||
+            // Le cycle du bail noyau est consigne au meme titre que la
+            // revocation : TTL initial, tentatives de renouvellement, reste
+            // estime, gain obtenu et code d'erreur exact de KVR1. Sans lui,
+            // une expiration prematuree se presente seulement comme un
+            // « acces refuse » sans cause. Le filtre de caracteres garantit
+            // qu'aucune donnee hors de ce vocabulaire n'atteint le journal.
+            bool leaseLine = message.StartsWith("lease_", StringComparison.Ordinal);
+            bool performanceLine = message.StartsWith("l2_perf ", StringComparison.Ordinal);
+            if (leaseLine || performanceLine ||
+                message.StartsWith("early_revoke_failure error_kind=", StringComparison.Ordinal) ||
                 message.StartsWith("final_revoke_unconfirmed error_kind=", StringComparison.Ordinal) ||
                 message.StartsWith("session_quarantined reason=", StringComparison.Ordinal))
             {
                 var detail = message.AsSpan();
-                if (detail.Length <= 120 && detail.IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ =".AsSpan()) < 0)
+                // Le signe moins fait partie du vocabulaire : un gain projete
+                // negatif est precisement le cas que l'on veut voir, et sans
+                // lui la ligne serait ecartee en silence.
+                if (detail.Length <= (performanceLine ? 256 : 160) && detail.IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ =-".AsSpan()) < 0)
                 {
                     try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY",
-                        event_name = "pilot_revoke_diagnostic", sessionId = id, detail = message })); }
+                        event_name = performanceLine ? "pilot_l2_performance" : leaseLine ? "pilot_lease_diagnostic" : "pilot_revoke_diagnostic", sessionId = id, detail = message })); }
                     catch { /* Diagnostic logging must not interrupt revocation. */ }
                 }
             }
@@ -193,10 +366,12 @@ internal sealed class PilotControllerLab
             }
             else if (message == "final_revoke_acknowledged") finalAck = true;
             else if (message == "session_cleanup_no_lease") cleanNoLease = true;
-            else if (message.StartsWith("final_revoke_unconfirmed", StringComparison.Ordinal) || message == "early_revoke_pending_timeout" ||
+            else if (message == "early_revoke_failure error_kind=win32 native_code=5" ||
+                message.StartsWith("final_revoke_unconfirmed", StringComparison.Ordinal) || message == "early_revoke_pending_timeout" ||
                 message.StartsWith("drain_unconfirmed", StringComparison.Ordinal) || message.StartsWith("session_quarantined", StringComparison.Ordinal) ||
                 message == "session_cleanup_unconfirmed_resources_retained") { unconfirmed = true; State("Quarantine", "revoke_unconfirmed"); }
-            else if (message.StartsWith("session_path_failed", StringComparison.Ordinal) && state is "Connecting" or "Connected") State("Error", "session_failed");
+            else if (message.StartsWith("session_path_failed", StringComparison.Ordinal) && state is "Connecting" or "Connected")
+                State("Connecting", "session_failed"); // Cleanup and PnP classification are still in progress.
         }
     }
     internal void ObserveAccepted(LabServiceSettings settings, AcceptedSessionLab accepted)

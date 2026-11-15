@@ -7,7 +7,7 @@ namespace Kermaria.Agent;
 internal static class LabKernelControlProbe
 {
     internal static bool Run(Action<string> report) =>
-        Run(Environment.GetEnvironmentVariable, WindowsDriverControlIoLab.Open, report);
+        Run(Environment.GetEnvironmentVariable, () => WindowsDriverControlIoLab.Open(DriverControlIdentityLab.Lab), report);
 
     // The injected factory is for tests. The SCM entry point always uses the native factory above.
     internal static bool Run(Func<string, string?> setting, Func<IDriverControlIoLab> open, Action<string> report)

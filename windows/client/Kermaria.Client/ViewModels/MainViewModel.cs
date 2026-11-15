@@ -65,7 +65,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ? profiles.FirstOrDefault(p => p.Id == snapshot.ProfileId) : null;
     public string UnavailableText => T("Non disponible", "Unavailable");
     public string ActiveProfileName => ActiveProfile?.DisplayName ?? UnavailableText;
-    public string ActiveServer => ActiveProfile is { } p ? $"{p.ServerName}:{p.Port}" : UnavailableText;
+    public string ActiveServer => ActiveProfile is { } p ? ServerEndpoint(p) : UnavailableText;
     public string ActiveOrganization => ActiveProfile?.Organization ?? UnavailableText;
     public string ActiveHub => ActiveProfile?.Hub ?? UnavailableText;
     // L'IPC ne fournit ni méthode d'authentification ni mesures de session.
@@ -96,7 +96,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedProfileName => SelectedProfile?.DisplayName ?? UnavailableText;
     public string SelectedProfileOrganization => SelectedProfile?.Organization ?? UnavailableText;
     public string SelectedProfileHub => SelectedProfile?.Hub ?? UnavailableText;
-    public string SelectedProfileServer => SelectedProfile is { } p ? $"{p.ServerName}:{p.Port}" : UnavailableText;
+    public string SelectedProfileServer => SelectedProfile is { } p ? ServerEndpoint(p) : UnavailableText;
+    static string ServerEndpoint(PilotProfile profile) => profile.TransportPort is { } port
+        ? $"{profile.ServerName}:{port}" : profile.ServerName;
     public string SelectedProfileMac => SelectedProfile?.Mac ?? UnavailableText;
     public string TransportText => State=="Connected" ? snapshot?.Transport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP",_=>UnavailableText}:UnavailableText;
     public string DetailText => snapshot is null ? T("Service inaccessible ou réponse non vérifiable.", "Service unreachable or response cannot be verified.") :
@@ -107,10 +109,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var selected = SelectedProfile;
             var detail = selected is null ? T("Sélectionnez un profil autorisé.", "Select an authorized profile.") :
-                $"{selected.Organization} — {selected.Hub} — {selected.ServerName}:{selected.Port} — {selected.Mac} — {selected.Readiness}";
+                $"{selected.Organization} — {selected.Hub} — {ServerEndpoint(selected)} — {selected.Mac} — {selected.Readiness}";
             var active = profiles.FirstOrDefault(p => p.Id == snapshot?.ProfileId);
             if (active is not null && State is "Connecting" or "Connected" or "Disconnecting")
-                detail += "\n" + T("Session réelle : ", "Actual session: ") + $"{active.DisplayName} — {active.ServerName}:{active.Port} — {active.Mac}";
+                detail += "\n" + T("Session réelle : ", "Actual session: ") + $"{active.DisplayName} — {ServerEndpoint(active)} — {active.Mac}";
             return detail;
         }
     }

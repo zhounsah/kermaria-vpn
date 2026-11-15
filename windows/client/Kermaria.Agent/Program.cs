@@ -73,8 +73,16 @@ if (args.SequenceEqual(new[] { "--initialize-managed-adapters" }))
 }
 if (args.SequenceEqual(new[] { "--service-tunnel" })) { Scm.RunL3Active(true); return; }
 if (args.SequenceEqual(new[] { "--service-l3-lab" })) { Scm.RunL3(); return; }
-if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
-Scm.Run(args[0] == "--service-lab-pilot");
+// --service-lab-tunnel : meme session LAB_ONLY, mais enregistree sous le nom
+// canonique KermariaVpnTunnel. C est le nom dont le pilote construit le SID
+// autorise lorsqu il est compile en service de tunnel gere ; sous l ancien nom
+// KermariaVpnLabAgent, le noyau refuse chaque IRP et le service ne peut meme
+// pas s attacher au SCM. Les deux autres modes sont inchanges.
+if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })
+    && !args.SequenceEqual(new[] { "--service-lab-tunnel" }))
+    throw new ArgumentException("LAB_ONLY mode required");
+if (args[0] == "--service-lab-tunnel") Scm.RunLabTunnel();
+else Scm.Run(args[0] == "--service-lab-pilot");
 
 static class Scm
 {
@@ -128,6 +136,13 @@ static class Scm
         }
         finally { CloseServiceHandle(manager); }
     }
+    static string Detail(Exception error)
+    {
+        var text = $"failed: {error.GetType().Name}: {error.Message}";
+        for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
+            text += $" <- {inner.GetType().Name}: {inner.Message}";
+        return text.Length <= 512 ? text : text[..512];
+    }
     static void Log(string name, string result) => WriteEvent(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = l3ActiveMode ? "ACTIVE_CANDIDATE" : "LAB_ONLY", event_name = name, result }));
     static void WriteEvent(string text)
     {
@@ -144,6 +159,15 @@ static class Scm
         machinePilot = useMachinePilot;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
+    // Session LAB_ONLY ordinaire, enregistree sous le nom canonique du tunnel.
+    // Seul le nom change : le reste du cycle de vie est celui de Run.
+    public static void RunLabTunnel()
+    {
+        serviceName = Kermaria.ServiceProtocol.ServiceNames.Tunnel;
+        if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() }))
+            throw new System.ComponentModel.Win32Exception();
+    }
+
     public static void RunL3()
     {
         serviceName = L3Name; l3Mode = true;
@@ -226,16 +250,31 @@ static class Scm
                 network?.ReconcileAndRollback();
                 // Only the authenticated effective-policy transport may authorize L3 changes.
                 PilotControllerLab? controller = null;
+                bool CurrentManifestStillAuthorizes(PilotProfile expected)
+                {
+                    try
+                    {
+                        var (candidate, acceptedProfiles) = PilotProfilesLab.LoadVersioned(profilePath);
+                        // A changed manifest is adopted only by the normal revision
+                        // transition after cleanup. Never recover using its old snapshot.
+                        return candidate.Revision == document.Revision && candidate.Organization == document.Organization &&
+                            JsonSerializer.Serialize(candidate) == JsonSerializer.Serialize(document) &&
+                            acceptedProfiles.Any(x => x.Id == expected.Id && x.AuthorizedSids.SetEquals(expected.AuthorizedSids));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
+                    { return false; }
+                }
                 async Task RunChecked(LabServiceSettings settings, Action<string> report, CancellationToken token)
                 {
                     var matches = controller!.ProfilesSnapshot().Where(p => ReferenceEquals(p.Settings, settings)).ToArray();
                     if (matches.Length != 1) throw new InvalidDataException("Profil de session absent ou ambigu");
+                    PilotProfileSnapshotGuard.BeforeOpeningSession(() => CurrentManifestStillAuthorizes(matches[0]), report);
                     MachineEnrollmentLab.ValidateProfile(matches[0]);
                     await LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller.ObserveAccepted(settings, accepted)).ConfigureAwait(false);
                 }
                 controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: PilotProfilesLab.MachineReadiness, network: network,
                     effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null,
-                    requireAcceptedProof: true);
+                    requireAcceptedProof: true, recoveryAuthorization: CurrentManifestStillAuthorizes);
                 void Refresh()
                 {
                     try
@@ -269,7 +308,10 @@ static class Scm
             error = Lifecycle.Run(task, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
             if (error != 0) Log("service_failure", "failed");
         }
-        catch (Exception) { error = 1064; Log("service_failure", "failed"); }
+        // Sans le type et le message, un echec de demarrage est indiagnosticable :
+        // le service sort en 1064 sans dire pourquoi. Les messages leves ici sont
+        // des libelles de configuration, jamais des secrets ; la longueur est bornee.
+        catch (Exception ex) { error = 1064; Log("service_failure", Detail(ex)); }
         finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Lifecycle.Finish(() => Set(Stopped, error)); } catch { } }
     }
 
