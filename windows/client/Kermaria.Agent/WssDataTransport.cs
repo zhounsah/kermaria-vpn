@@ -47,6 +47,8 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
                 _ = ActiveTlsSelection.ProfileEndpoints(profile);
             return null;
         }
+        if (profile.TlsServerCertificateSha256 is not null)
+            throw new InvalidDataException("L'empreinte serveur TLS n'est pas prise en charge par WSS");
         ValidateUri(uri, profile.ServerName);
         if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || profile.TlsEndpoints is not { Length: > 0 })
             throw new InvalidDataException("WSS exige des cibles TLS explicites et le protocole Kermaria");

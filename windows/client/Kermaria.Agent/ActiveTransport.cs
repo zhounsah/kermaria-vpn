@@ -41,6 +41,8 @@ internal static class ActiveTlsSelection
     // historical 443 default and endpoint behavior. WSS has its own contract.
     internal static ActiveTlsEndpoint[] ProfileEndpoints(L3ActiveProfile profile)
     {
+        if (profile.TlsServerCertificateSha256 is { } pin && (pin.Length != 64 || !pin.All(Uri.IsHexDigit)))
+            throw new InvalidDataException("Empreinte du certificat serveur invalide");
         if (profile.LabAuthorization is not null)
             return Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
         if (profile.TransportRemotePort != 9443 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
@@ -92,7 +94,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
 
     internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
         X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
-        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null)
+        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null)
     {
         ValidateEndpoint(local, remote, name, labAuthorization);
         if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
@@ -124,8 +126,8 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
                 ApplicationProtocols = [alpn], ClientCertificates = new X509CertificateCollection { client },
                 CertificateChainPolicy = chain, AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) => {
-                    if (errors != SslPolicyErrors.None || certificate is null || certificate.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false;
-                    server?.Dispose(); server = new X509Certificate2(certificate); return true;
+                    if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256)) return false;
+                    server?.Dispose(); server = new X509Certificate2(certificate!); return true;
                 } };
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
@@ -145,6 +147,15 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             catch (Exception cleanup) { socket.Dispose(); server?.Dispose(); throw new AuthenticationException("Fermeture TLS non confirmée", new AggregateException(original, cleanup)); }
             throw;
         }
+    }
+
+    internal static bool AcceptServerCertificate(X509Certificate? certificate, X509Certificate2 root, SslPolicyErrors errors, string? pin)
+    {
+        if (errors != SslPolicyErrors.None || certificate is null) return false;
+        byte[] der = certificate.GetRawCertData();
+        if (der.AsSpan().SequenceEqual(root.RawData)) return false;
+        return pin is null || pin.Length == 64 && pin.All(Uri.IsHexDigit) &&
+            CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), Convert.FromHexString(pin));
     }
 
     public void CheckRevocation()

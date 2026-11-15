@@ -28,6 +28,7 @@ internal sealed record ProductionProfileDraft
     public string? ServerName { get; init; }
     public string? ReportedServerCommonName { get; init; }
     public string[]? ConfirmedServerSanDnsNames { get; init; }
+    public string[]? ReportedServerSanIpAddresses { get; init; }
     public string? Organization { get; init; }
     public string? Hub { get; init; }
     public string? LocalIp { get; init; }
@@ -58,7 +59,8 @@ internal sealed record ProductionProfileDraft
     public string[] MissingOrInvalid => TryConvert(out _, out _, out var issues) ? [] : issues;
 
     // Imports only facts actually present. A CN is not an enumerated SAN; a leaf
-    // fingerprint is not the root. 9443 is the explicitly selected task port.
+    // fingerprint is not the root, and a certificate SAN is not a listener.
+    // 9443 is the explicitly selected task port.
     internal static ProductionProfileDraft ImportPublicFacts(string json, string provenance)
     {
         using var doc = JsonDocument.Parse(json);
@@ -71,7 +73,8 @@ internal sealed record ProductionProfileDraft
         var ips = server.GetProperty("san").GetProperty("ipAddressesReported");
         if (ips.GetArrayLength() != 1) throw new InvalidDataException("Adresse serveur ambiguë");
         return new ProductionProfileDraft {
-            TlsEndpoints = [new(ips[0].GetString(), 9443)],
+            TlsEndpoints = [new(null, 9443)],
+            ReportedServerSanIpAddresses = [ips[0].GetString() ?? throw new InvalidDataException("Adresse SAN absente")],
             NetworkProposal = new ProductionNetworkProposal(),
             ReportedServerCommonName = server.GetProperty("subjectCommonName").GetString(),
             ServerCertificateSha256 = server.GetProperty("derSha256").GetString(),
@@ -106,7 +109,7 @@ internal sealed record ProductionProfileDraft
         Need(!string.Equals(RootSha256, ClientSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(RootSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(ClientSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase), "CertificateIdentities");
         Need(Text(ServerName, 253) && Uri.CheckHostName(ServerName) == UriHostNameType.Dns && ConfirmedServerSanDnsNames is not null && ConfirmedServerSanDnsNames.Contains(ServerName!, StringComparer.OrdinalIgnoreCase), "ConfirmedServerSanDnsName");
         Need(TlsEndpoints is { Length: > 0 and <= 8 } && TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port == 9443) && TlsEndpoints.Select(e => e.Address).Distinct(StringComparer.Ordinal).Count() == TlsEndpoints.Length, "TlsEndpoints9443");
-        if (TlsEndpoints is { Length: > 0 } && TlsEndpoints[0] is { } first && first.Address == TransportLocalIp) errors.Add("TransportAddresses");
+        if (TransportLocalIp is not null && TlsEndpoints is not null && TlsEndpoints.Any(e => e is not null && e.Address == TransportLocalIp)) errors.Add("TransportAddresses");
         var routes = NetworkProposal?.Routes;
         var dns = NetworkProposal?.DnsServers;
         var acl = NetworkProposal?.Acl;
@@ -127,7 +130,7 @@ internal sealed record ProductionProfileDraft
         var endpoints = TlsEndpoints!.Select(e => new ActiveTlsEndpoint(e.Address!, checked((ushort)e.Port!.Value))).ToArray();
         profile = new L3ActiveProfile(Id!, DisplayName!, LocalMac!, PeerMac!, LocalIp!, PeerIp!, Port!.Value, Vlan!.Value, Revision!.Value,
             AdapterName!, TransportLocalIp!, endpoints[0].Address, endpoints[0].Port, ServerName!, Organization!, Hub!, RootSha256!, ClientSha256!,
-            DeploymentScope: RuntimeTrustScope, DnsServers: [], TlsEndpoints: endpoints);
+            DeploymentScope: RuntimeTrustScope, DnsServers: [], TlsEndpoints: endpoints, TlsServerCertificateSha256: ServerCertificateSha256);
         hash = InstalledPolicy.Hash(profile); // hash of the exact converted profile, not of this DTO or an approval
         problems = []; return true;
     }

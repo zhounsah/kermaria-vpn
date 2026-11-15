@@ -3,13 +3,16 @@
   "DisplayName": null,
   "TlsEndpoints": [
     {
-      "Address": "192.168.100.225",
+      "Address": null,
       "Port": 9443
     }
   ],
   "ServerName": null,
   "ReportedServerCommonName": "KERMARIA-SRV-25.home.bzh",
   "ConfirmedServerSanDnsNames": null,
+  "ReportedServerSanIpAddresses": [
+    "192.168.100.225"
+  ],
   "Organization": null,
   "Hub": null,
   "LocalIp": null,
@@ -58,6 +61,7 @@
     "Revision",
     "RootSha256",
     "ConfirmedServerSanDnsName",
+    "TlsEndpoints9443",
     "Routes",
     "DnsServers",
     "Acl",
