@@ -1,0 +1,13 @@
+{
+  "productName": "Kermaria VPN",
+  "version": "1.0.0",
+  "sourceCommit": "83f428498e310fa6d7e1595228d87a66b4da5c4b",
+  "packageSha256": "F6FBAF9A18E5F4AB3C4713FB3746CF73F26B8B951B1CD1BED0BE1B702C05635F",
+  "manifestSha256": "DE0EB2B0676645A8D08508F488D79C7E50CEFD0C5E777CB8CA0EF9C8297E9685",
+  "manifestCmsSha256": "26001B94E16455BDAFF7A178086B9F1CFAA2F3BB2525C9B37322D8BE140FFD6A",
+  "manifestCmsVerified": true,
+  "ownedSignaturesVerified": 15,
+  "files": 1111,
+  "deployment": "NO_GO",
+  "nativeRuntimeReady": false
+}

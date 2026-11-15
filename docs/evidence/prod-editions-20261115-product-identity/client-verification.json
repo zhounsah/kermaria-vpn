@@ -1,0 +1,18 @@
+{
+  "productName": "Kermaria VPN",
+  "version": "1.0.0",
+  "sourceCommit": "83f428498e310fa6d7e1595228d87a66b4da5c4b",
+  "sourceClean": true,
+  "packageSha256": "E02BEBA9326FD3CF9E1B0FCEC383EB269A00357C617C93052EB9C7291518FBDE",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "authenticode": "Valid",
+  "onlineChainVerified": true,
+  "filesVerified": 1128,
+  "actualMsiTablesVerified": true,
+  "installRoot": "%ProgramFiles%\\Kermaria VPN\\Client",
+  "newDataRoot": "%ProgramData%\\KermariaVPN\\Client",
+  "existingDataRoots": "PRESERVE_ORIGINAL_ABSOLUTE_PATHS_UNTIL_QUALIFIED_MIGRATION",
+  "deployment": "NO_GO",
+  "nativeMsiLifecycleQualified": false,
+  "productionServicesChanged": false
+}

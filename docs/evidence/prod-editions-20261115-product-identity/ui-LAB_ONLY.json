@@ -1,0 +1,15 @@
+{
+  "source": "rendered_ui_fixture_only",
+  "browserPath": "Playwright; Browser plugin not available",
+  "mode": "LAB_ONLY",
+  "title": "Kermaria VPN",
+  "productBrand": "Kermaria VPN",
+  "separateMockWarning": true,
+  "languageInteraction": "fr_to_en",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "errors": [],
+  "nativeVpnQualified": false
+}

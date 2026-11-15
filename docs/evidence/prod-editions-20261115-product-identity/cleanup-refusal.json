@@ -1,0 +1,11 @@
+{
+  "schema": "kermaria-build-cleanup-result-v1",
+  "status": "BLOCKED_BY_EXECUTOR_POLICY_BEFORE_EXECUTION",
+  "reason": "exec_command CreateProcess rejected: blocked by policy",
+  "scopeFile": "cleanup-scope.json",
+  "filesDeletedByRejectedCommand": 0,
+  "spaceFreedClaimed": 0,
+  "retryPerformed": false,
+  "preserved": ["latest verified MSI and manifest", "server ZIP and detached CMS", "payloads and stages", "all temporary outputs of this build", "sources, raw logs and public evidence"],
+  "negativeTestFixturesRemovedEarlier": "Four freshly created corrupted ZIP copies removed by their test finally block before this unrelated temporary build-directory cleanup rejection. No attempt to delete the denied targets through another channel."
+}
