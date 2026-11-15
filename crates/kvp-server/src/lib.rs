@@ -907,7 +907,7 @@ impl Server {
                     }
                     continue;
                 },
-                result = accepting.join_next() => {
+                result = accepting.join_next(), if !accepting.is_empty() => {
                     match result {
                         Some(Ok((index, result))) => {
                             restart_accept(&mut accepting, index, &live, &self.grants, &self.allowed_lab_peers, self.active_candidate);

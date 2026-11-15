@@ -10,7 +10,8 @@ use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
-const HISTORICAL_REVOKED_SUBJECT: &str = "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
+const HISTORICAL_REVOKED_SUBJECT: &str =
+    "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0";
 // Shared across lib and process tests; each uses a subset of these public fixtures.
 #[allow(dead_code)]
 pub(crate) struct Fixture {
@@ -21,7 +22,15 @@ pub(crate) struct Fixture {
     pub(crate) signature: Vec<u8>,
 }
 impl Fixture {
+    #[allow(dead_code)]
     pub(crate) fn new() -> Self {
+        Self::with_fixture_binding(true)
+    }
+    #[allow(dead_code)]
+    pub(crate) fn empty() -> Self {
+        Self::with_fixture_binding(false)
+    }
+    fn with_fixture_binding(include_binding: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let now = SystemTime::now()
@@ -34,9 +43,10 @@ impl Fixture {
                 .as_ref(),
         )
         .unwrap();
+        let bindings = if include_binding { vec![json!({"certificate_der":[1,2,3],"organization_id":"fixture-org","hub_id":"fixture-hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]})] } else { vec![] };
         let policy=serde_json::to_vec(&json!({"version":2,"lab_only":false,"organization_id":"fixture-org","revision":1,
             "issued_at":now-1,"expires_at":now+100,"max_sessions":4,"queue_capacity":4,
-            "bindings":[{"certificate_der":[1,2,3],"organization_id":"fixture-org","hub_id":"fixture-hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]}],
+            "bindings":bindings,
             "rules":[],"revoked_subjects":[HISTORICAL_REVOKED_SUBJECT]})).unwrap();
         let a=serde_json::to_vec(&json!({"version":2,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"GENESIS",
             "authority_id":"fixture-issuer","organization_id":"fixture-org","owner":"fixture-owner","custodian":"fixture-custodian",

@@ -1,5 +1,7 @@
 use kvp_server::listeners::{Identity, ListenerConfig, ListenerController};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+#[path = "support/production_fixture.rs"]
+mod support;
 
 fn fixture_identity() -> Identity {
     // Independent ephemeral fixture only, never an installed/store identity.
@@ -32,6 +34,27 @@ fn explicit_empty_and_all_disabled_are_valid_without_an_implicit_bootstrap() {
     let path = dir.path().join("not-created.json");
     assert!(ListenerConfig::provision_ssl_tls(&path, &[], false).is_err());
     assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set() {
+    let fixture = support::Fixture::empty();
+    let journal = fixture.directory.path().join("independent-empty-test-journal");
+    std::fs::write(&journal, []).unwrap();
+    let (_source, verified) = kvp_server::PolicySource::open_production(fixture.files.clone(), journal, &[7; 32]).unwrap();
+    assert!(verified.policy().bindings.is_empty(), "fixture must grant no data");
+    let path = fixture.directory.path().join("idle-listeners.json");
+    std::fs::write(&path, br#"{"schema_version":1,"revision":1,"listeners":[]}"#).unwrap();
+    let mut identity = fixture_identity();
+    identity.active = true;
+    let server = kvp_server::Server::with_listener_config(path, identity, verified,
+        Some(vec!["10.240.5.2".parse().unwrap()])).await.unwrap();
+    let (stop, receiver) = tokio::sync::oneshot::channel::<()>();
+    let run = server.run(async { let _ = receiver.await; });
+    tokio::pin!(run);
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(80), &mut run).await.is_err(), "idle engine exited before shutdown");
+    stop.send(()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(2), run).await.unwrap();
 }
 
 #[tokio::test]
