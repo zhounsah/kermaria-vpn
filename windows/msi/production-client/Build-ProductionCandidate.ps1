@@ -25,12 +25,15 @@ if($numericVersion.Major -gt 255 -or $numericVersion.Minor -gt 255 -or $numericV
 if ($QualificationRebootLabOnly -and $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED') { throw 'La variante reboot est réservée au candidat LAB_ONLY non qualifié.' }
 if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'ScheduleReboot') { throw 'ForceReboot exige QualificationRebootLabOnly.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+. (Join-Path $root 'shared/packaging/NeutralBuildEnvironment.ps1')
+Set-KermariaNeutralBuildEnvironment -RepositoryRoot $root
 $identityPath = Join-Path $root 'shared/packaging/product-identity.json'
 $identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
 if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne $ProductVersion -or $null -ne $identity.tlsDataTcpPort -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch or fixed TLS data port present; candidate refused.' }
 $sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/production-client', 'shared/production-migration/Guard', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
 $sourcePaths += 'shared/packaging/product-identity.json'
+$sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuildEnvironment.ps1','shared/packaging/audit_commercial_payload.py')
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $initialCommit = (& git -C $root rev-parse HEAD)
@@ -104,6 +107,11 @@ Copy-Item -LiteralPath $wgDll -Destination (Join-Path $payload 'service/wireguar
 Copy-Item -LiteralPath $wgLicense -Destination (Join-Path $payload 'service/WireGuardNT-LICENSE.txt')
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'service/Kermaria.NativeVpn.dll') -PathType Leaf)) { throw 'Moteurs natifs .NET absents du service.' }
 if (@(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { $_.Name -match 'NativeLab|LAB_ONLY|ApplyLab|\.(pfx|p12|key|pem)$|(^|[-_])private([-_.]|$)' }).Count -gt 0) { throw 'Artefact de laboratoire ou clé interdite dans le paquet.' }
+$auditor=Join-Path $root 'shared/packaging/audit_commercial_payload.py'
+& python -B $auditor $payload --report (Join-Path $output 'payload-neutrality-audit.json')
+if($LASTEXITCODE -ne 0){throw 'Commercial payload known-value audit failed before signing.'}
+& python -B $auditor $guardDirectory --report (Join-Path $output 'guard-neutrality-audit.json')
+if($LASTEXITCODE -ne 0){throw 'Commercial guard known-value audit failed before signing.'}
 $sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
 $owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'), (Join-Path $payload 'updater/Kermaria.Update.Service.exe'), (Join-Path $payload 'updater/Kermaria.Update.Service.dll'), (Join-Path $payload 'updater/Kermaria.Update.dll'))
 $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { ($_.Name -like 'Kermaria.*.dll' -or $_.Name -like 'Kermaria.*.exe') } | Select-Object -ExpandProperty FullName)

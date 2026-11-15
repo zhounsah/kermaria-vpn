@@ -4,6 +4,8 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Expected
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'PackageInputs.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $root 'shared/packaging/NeutralBuildEnvironment.ps1')
+Set-KermariaNeutralBuildEnvironment -RepositoryRoot $root
 $identityPath = Join-Path $root 'shared/packaging/product-identity.json'
 $identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
 if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne '1.0.0' -or $identity.PSObject.Properties.Name -contains 'tlsDataTcpPort' -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Neutral product identity contract mismatch.' }
@@ -29,7 +31,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Rust build failed.' }
     foreach ($item in @(
         @('server/production-edition/Host/ProductionHost.csproj','host'),
-        @('server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj','api'),
+        @('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),
         @('server/pki/CrlService/CrlService.csproj','crl'),
         @('shared/production-migration/Guard/Guard.csproj','guard'))) {
         & dotnet publish $item[0] -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work ('artifacts-'+$item[1])) -o (Join-Path $work ('publish-'+$item[1])) -p:Version=1.0.0 -p:UseSharedCompilation=false
@@ -59,6 +61,8 @@ try {
     $installation=Join-Path $stage 'install';New-Item -ItemType Directory -Path $installation|Out-Null
     foreach($name in @('Install-EmptyServer.ps1','ManagementEndpoint.ps1','WindowsScm.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install/$name") -Destination $installation}
     foreach($name in @('Verify-ProductionBundle.ps1','ArchiveIntegrity.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $installation}
+    & python -B (Join-Path $root 'shared/packaging/audit_commercial_payload.py') $stage --report (Join-Path $work 'payload-neutrality-audit.json')
+    if($LASTEXITCODE -ne 0){throw 'Commercial payload known-value audit failed before signing.'}
     $owned = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '^(kvp-server-production|Kermaria\..*|CrlService)\.(exe|dll)$' -or ($_.Extension -ceq '.ps1' -and $_.DirectoryName -ceq $installation) })
     if ($owned.Count -lt 5) { throw 'Expected owned binaries missing' }
     $certPath=$CodeSigningCertificatePath
@@ -68,7 +72,7 @@ try {
         Assert-ProductionPackageInput -RelativePath $p -FullPath $_.FullName
         [ordered]@{path=$p;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
-    $tracked=@(& git -C $root ls-files -- crates/kvp-server/src crates/kvp-server/Cargo.toml crates/kvp-policy/src crates/kvp-policy/Cargo.toml shared/Kermaria.Configuration server/production-edition server/control-api/Kermaria.ControlApi server/web/src server/web/index.html server/web/package-lock.json Cargo.toml Cargo.lock); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
+    $tracked=@(& git -C $root ls-files -- crates/kvp-server/src crates/kvp-server/Cargo.toml crates/kvp-policy/src crates/kvp-policy/Cargo.toml shared/Kermaria.Configuration shared/packaging server/production-edition server/control-api/Kermaria.CommercialHost server/control-api/Kermaria.ControlApi/CommercialControl.cs server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs server/web/src server/web/index.html server/web/package-lock.json Cargo.toml Cargo.lock); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
     $tracked=@($tracked|Where-Object {$_ -notmatch '/(tests|evidence|fixtures)/|/Test-|/install/(ServerInstallation|Invoke-ServerInstallation)\.ps1$'})
     & (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
     $fingerprints=@($tracked | ForEach-Object { [ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant()} })

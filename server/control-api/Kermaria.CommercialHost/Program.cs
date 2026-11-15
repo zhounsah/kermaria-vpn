@@ -1,0 +1,11 @@
+// Commercial entry point compiles no historical tenant, lab update authority,
+// fixture endpoints, machine enrollment or standby console into this executable.
+if(args.Contains("--lab",StringComparer.Ordinal))throw new ArgumentException("Historical qualification uses its separate non-distributed host");
+if(args.Contains("--initialize-commercial-admin",StringComparer.Ordinal))
+{
+    if(args.Length!=5)throw new ArgumentException("Explicit data directory and administrator identity required");
+    string Value(string key){int index=Array.IndexOf(args,key);return index>=0&&index+1<args.Length?args[index+1]:throw new ArgumentException("Missing "+key);}
+    CommercialControl.InitializeAdministrator(Value("--data-dir"),Value("--administrator-id"));
+    return;
+}
+await CommercialControl.Build(args).RunAsync();

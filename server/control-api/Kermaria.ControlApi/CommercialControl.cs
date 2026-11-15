@@ -31,7 +31,7 @@ public static class CommercialControl
     }
     public static WebApplication Build(string[] args)
     {
-        var builder=WebApplication.CreateBuilder(args);
+        var builder=WebApplication.CreateBuilder(new WebApplicationOptions{Args=args,ContentRootPath=AppContext.BaseDirectory});
         string directory=builder.Configuration["data-dir"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","Server");
         string? tokenPath=builder.Configuration["admin-token-file"];
         string? administratorId=builder.Configuration["administrator-id"];

@@ -5,6 +5,16 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+if(args.Length==2&&args[0]=="--initialize-browser-fixture")
+{
+ // Non-distributed fixture helper. This deliberately does not exercise or
+ // imitate elevated machine-administrator provisioning under LocalSystem.
+ string fixture=Path.GetFullPath(args[1]);StorageSecurity.EnsurePrivateDirectory(fixture);
+ string tokenFile=Path.Combine(fixture,"browser-fixture.token");
+ using var file=new FileStream(tokenFile,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+ file.Write(System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))));
+ Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
+}
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
 string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);string directory=Path.Combine(root,Guid.NewGuid().ToString("N"));StorageSecurity.EnsurePrivateDirectory(directory);
 string tokenPath=Path.Combine(directory,"test-admin-token.txt");string token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));File.WriteAllText(tokenPath,token);

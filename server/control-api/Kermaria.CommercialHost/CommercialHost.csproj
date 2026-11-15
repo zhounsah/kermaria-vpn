@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Kermaria.ControlApi</AssemblyName><Product>Kermaria VPN</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
+    <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
+  </ItemGroup>
+</Project>
