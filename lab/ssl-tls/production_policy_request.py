@@ -4,8 +4,10 @@ An expired authentic policy is evidence for review, never a live permission.
 The historical refused reinstatement signer is deliberately not invoked/imported.
 """
 import argparse
+import copy
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -95,6 +97,72 @@ def prepare_request(raw, signature, public, now=None):
     }
 
 
+def attach_reported_machine_facts(draft, facts, reference):
+    """Attach public metadata, never turn NoCheck/HasPrivateKey into native proof."""
+    if (facts.get("schema") != "kermaria-public-machine-observations-v1"
+            or facts.get("source") != "USER_SUPPLIED_LIVE_READ_ONLY_FACTS"
+            or facts.get("scope") != "PUBLIC_METADATA_ONLY_NOT_APPROVAL"
+            or facts.get("newMachineAccessByCodex") is not False):
+        raise ReviewError("PUBLIC_OBSERVATION_SCOPE_REQUIRED")
+    machines = facts["machines"]
+    for role, name, eku in (("server", "KERMARIA-SRV-25.home.bzh", "1.3.6.1.5.5.7.3.1"),
+                            ("client", "RDC-07", "1.3.6.1.5.5.7.3.2")):
+        machine = machines[role]
+        certificate = machine["certificate"]
+        if (machine["name"] != name or certificate["store"] != "LocalMachine/My"
+                or certificate["issuerType"] != "ADCS" or certificate["curve"] != "P-256"
+                or certificate["eku"] != eku or certificate["chainRevocationMode"] != "NoCheck"
+                or not re.fullmatch(r"[A-Fa-f0-9]{40}", certificate["thumbprintSha1"])
+                or not re.fullmatch(r"[A-Fa-f0-9]{64}", certificate["derSha256"])
+                or any(certificate[field] != "OPEN" for field in ("revocationStatus", "serviceKeyAcl", "localSystemKeyUse", "nativeMtls"))):
+            raise ReviewError("PUBLIC_MACHINE_CERTIFICATE_METADATA_INVALID")
+        datetime.strptime(certificate["notAfterDate"], "%Y-%m-%d")
+    ps = machines["server"]["powerShell"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", ps["version"]):
+        raise ReviewError("POWERSHELL_PUBLIC_VERSION_INVALID")
+    version = tuple(int(part) for part in ps["version"].split("."))
+    if ps["availableReported"] is not True or version < (7, 2) or ps["minimumPrerequisiteMet"] is not True:
+        raise ReviewError("POWERSHELL_MINIMUM_NOT_REPORTED_MET")
+    server_cleanup = machines["server"]["cleanup"]
+    client_cleanup = machines["client"]["cleanup"]
+    if (server_cleanup["legacyMsi072State"] != "ABSENT" or server_cleanup["msiexecExitCode"] != 0
+            or client_cleanup["oldMsiState"] != "ABSENT" or client_cleanup["remainingKermariaServices"] != 0
+            or machines["server"]["tcp9443"]["listenerPresentReported"] is not False
+            or machines["server"]["tcp9443"]["newEditionDeployed"] is not False):
+        raise ReviewError("PUBLIC_CLEANUP_AND_LISTENER_REPORT_INCONSISTENT")
+    result = copy.deepcopy(draft)
+    result["status"] = "DRAFT_UNSUBMITTED_PUBLIC_MACHINE_IDENTITIES_RECORDED"
+    result["serverMachinePublicCertificateSha256"] = machines["server"]["certificate"]["derSha256"].upper()
+    result["clientMachinePublicCertificateSha256"] = machines["client"]["certificate"]["derSha256"].upper()
+    result["publicMachineFactsReference"] = copy.deepcopy(reference)
+    result["publicMachineObservations"] = copy.deepcopy(facts)
+    result["environmentPrerequisites"] = {
+        "serverPowerShell": {"status": "MET_USER_REPORTED_LIVE_READ_ONLY", "version": ps["version"], "minimum": "7.2"},
+        "tcp9443": {"status": "NO_LISTENER_REPORTED", "reachability": "OPEN", "tlsOrTunnelQualified": False},
+        "legacySoftware": {"serverMsi072": "ABSENT_REPORTED_MSIEXEC_EXIT0", "serverLegacyServicesRemoved": server_cleanup["legacyServicesRemoved"],
+                           "clientOldMsi": "ABSENT_REPORTED", "clientRemainingKermariaServices": 0,
+                           "nativeInstallationOrRollbackQualified": False},
+    }
+    result["verificationStates"] = {name: "OPEN" for name in (
+        "authorityRecipient", "legitimateSignOff", "currentAuthorityCheckpoint", "verified9443Profile",
+        "revocationStatus", "serviceKeyAcl", "localSystemKeyUse", "nativeMtls", "nativeTunnelIpTcpUdp",
+        "publicDerBytesAndNamePins", "exactCertificateNotAfterUtc")}
+    result["policyLifetimeReview"] = {"serverCertificateNotAfterDate": machines["server"]["certificate"]["notAfterDate"],
+                                      "clientCertificateNotAfterDate": machines["client"]["certificate"]["notAfterDate"],
+                                      "requestedPolicyExpiresAtUtc": None, "mustNotOutliveEitherCertificate": True,
+                                      "exactCertificateNotAfterUtcVerified": False}
+    result["missingPrerequisites"] = [
+        "exact authorized authority recipient and resolution of historical refusal",
+        "current independent authority checkpoint and legitimate production sign-off",
+        "verified exact9443 profile and approved organization/hub/bindings/ACL",
+        "public DER byte/name pin confirmation; current base/delta revocation verification",
+        "service-key ACL and successful private-key use under LocalSystem without export",
+        "new exact signed policy bytes and provenance from legitimate authority",
+        "native TLS/mTLS9443 admitted tunnel with IP/TCP/UDP proof",
+    ]
+    return result
+
+
 def review_received_candidate(raw, signature, public, base_raw, base_signature, now=None):
     """Read-only screening of a received authority artifact; never commits a journal.
 
@@ -135,6 +203,7 @@ def main():
     parser.add_argument("--out", required=True, help="Fresh public request JSON below project docs/evidence")
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--signature", type=Path)
+    parser.add_argument("--machine-facts", type=Path, help="Public reported observations JSON below docs/evidence; never approval")
     args = parser.parse_args()
     output = Path(args.out).resolve()
     evidence = (ROOT / "docs/evidence").resolve()
@@ -146,6 +215,13 @@ def main():
     signature = read_public(TRUST / "policy.sig", 64)
     public = read_public(TRUST / "policy.pub", 32)
     result = prepare_request(raw, signature, public)
+    if args.machine_facts:
+        facts_path = args.machine_facts.resolve()
+        if evidence not in facts_path.parents or facts_path.suffix != ".json":
+            parser.error("Public facts JSON below project docs/evidence required")
+        facts_bytes = read_public(facts_path, 65536)
+        result = attach_reported_machine_facts(result, json.loads(facts_bytes, object_pairs_hook=unique),
+                                              {"path": facts_path.relative_to(ROOT).as_posix(), "sha256": digest(facts_bytes)})
     if args.candidate:
         if args.candidate.suffix != ".json" or args.signature.suffix != ".sig":
             parser.error("Public JSON policy and detached .sig only")

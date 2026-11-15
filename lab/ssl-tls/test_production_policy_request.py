@@ -1,5 +1,6 @@
 """Only existing authentic public rev2 is used. No key or policy signing fixture."""
 import json
+import copy
 import unittest
 from datetime import datetime, timezone
 import production_policy_request as request
@@ -12,6 +13,8 @@ class PublicAuthorityIntakeTests(unittest.TestCase):
         cls.signature = (request.TRUST / "policy.sig").read_bytes()
         cls.public = (request.TRUST / "policy.pub").read_bytes()
         cls.now = datetime(2026, 11, 15, 11, 23, tzinfo=timezone.utc)
+        cls.facts_path = request.ROOT / 'docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json'
+        cls.facts = json.loads(cls.facts_path.read_bytes())
 
     def test_request_is_not_policy_or_approval_and_preserves_revocations(self):
         draft = request.prepare_request(self.raw, self.signature, self.public, self.now)
@@ -55,6 +58,41 @@ class PublicAuthorityIntakeTests(unittest.TestCase):
                 request.prepare_request(raw, signature, self.public, self.now)
         with self.assertRaisesRegex(request.ReviewError, 'DUPLICATE_PUBLIC_FIELD'):
             json.loads('{"x":1,"x":2}', object_pairs_hook=request.unique)
+
+    def test_real_reported_hashes_attached_without_approval_or_native_claims(self):
+        original = request.prepare_request(self.raw, self.signature, self.public, self.now)
+        result = request.attach_reported_machine_facts(original, self.facts, {'path': self.facts_path.name})
+        self.assertEqual(result['serverMachinePublicCertificateSha256'], 'CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113')
+        self.assertEqual(result['clientMachinePublicCertificateSha256'], 'B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C')
+        self.assertEqual(result['environmentPrerequisites']['serverPowerShell']['version'], '7.6.5')
+        self.assertEqual(result['environmentPrerequisites']['legacySoftware']['serverMsi072'], 'ABSENT_REPORTED_MSIEXEC_EXIT0')
+        self.assertTrue(all(value == 'OPEN' for value in result['verificationStates'].values()))
+        self.assertIsNone(result['approvedTyped9443ProfileSha256'])
+        self.assertIsNone(result['authority']['authorizedRecipient'])
+        self.assertFalse(result['isAuthorization']); self.assertFalse(result['submitted'])
+        self.assertFalse(result['authority']['signerInvoked'])
+        self.assertEqual(result['authority']['approval'], 'NOT_OBTAINED')
+        self.assertEqual(result['revokedSubjectsToPreserve'], original['revokedSubjectsToPreserve'])
+        self.assertIsNone(original['serverMachinePublicCertificateSha256'], 'attachment must not mutate historical draft input')
+        self.assertIsNone(result['policyLifetimeReview']['requestedPolicyExpiresAtUtc'])
+        self.assertFalse(result['policyLifetimeReview']['exactCertificateNotAfterUtcVerified'])
+
+    def test_reported_hash_format_store_and_eku_confusion_rejected(self):
+        original = request.prepare_request(self.raw, self.signature, self.public, self.now)
+        for field, bad in [('derSha256', 'a' * 40), ('eku', '1.3.6.1.5.5.7.3.2'), ('store', 'CurrentUser/My')]:
+            facts = copy.deepcopy(self.facts); facts['machines']['server']['certificate'][field] = bad
+            with self.subTest(field=field), self.assertRaisesRegex(request.ReviewError, 'PUBLIC_MACHINE_CERTIFICATE_METADATA_INVALID'):
+                request.attach_reported_machine_facts(original, facts, {})
+
+    def test_no_check_report_cannot_claim_native_revocation_key_use_or_signoff(self):
+        original = request.prepare_request(self.raw, self.signature, self.public, self.now)
+        for field in ('revocationStatus', 'serviceKeyAcl', 'localSystemKeyUse', 'nativeMtls'):
+            facts = copy.deepcopy(self.facts); facts['machines']['client']['certificate'][field] = 'PASS'
+            with self.subTest(field=field), self.assertRaisesRegex(request.ReviewError, 'PUBLIC_MACHINE_CERTIFICATE_METADATA_INVALID'):
+                request.attach_reported_machine_facts(original, facts, {})
+        facts = copy.deepcopy(self.facts); facts['scope'] = 'APPROVED'
+        with self.assertRaisesRegex(request.ReviewError, 'PUBLIC_OBSERVATION_SCOPE_REQUIRED'):
+            request.attach_reported_machine_facts(original, facts, {})
 
 
 if __name__ == '__main__':

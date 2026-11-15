@@ -1,7 +1,7 @@
 {
   "schema": "kermaria-production-renewal-review-request-v1",
   "createdAtUtc": "2026-11-15T11:30:10.375038+00:00",
-  "status": "DRAFT_UNROUTED_MISSING_AUTHORITY_AND_TARGET_EVIDENCE",
+  "status": "DRAFT_UNSUBMITTED_PUBLIC_MACHINE_IDENTITIES_RECORDED",
   "isAuthorization": false,
   "isPolicy": false,
   "submitted": false,
@@ -38,17 +38,150 @@
     "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0"
   ],
   "existingAclSha256": "6eb1b551c15e98a2c6dfde4f1e0958fefbeca5edba3d47d7735309afd83e44bf",
-  "serverMachinePublicCertificateSha256": null,
-  "clientMachinePublicCertificateSha256": null,
+  "serverMachinePublicCertificateSha256": "CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113",
+  "clientMachinePublicCertificateSha256": "B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C",
   "approvedTyped9443ProfileSha256": null,
   "missingPrerequisites": [
     "exact authorized authority recipient and resolution of historical refusal",
-    "current public authority checkpoint and authorized production scope transition",
-    "public X509 identity evidence for actual SRV25/RDC07, not LAB VMs",
-    "exact current profile9443 and organization/hub/bindings/ACL approval",
-    "new exact signed policy bytes and provenance from legitimate authority"
+    "current independent authority checkpoint and legitimate production sign-off",
+    "verified exact9443 profile and approved organization/hub/bindings/ACL",
+    "public DER byte/name pin confirmation; current base/delta revocation verification",
+    "service-key ACL and successful private-key use under LocalSystem without export",
+    "new exact signed policy bytes and provenance from legitimate authority",
+    "native TLS/mTLS9443 admitted tunnel with IP/TCP/UDP proof"
   ],
   "approvalQuestion": "Will the legitimate authority approve a fresh bounded monotone production data policy for the actual SRV25/RDC07 identities over TLS TCP9443, preserving all previous revocations and anti-replay history?",
   "dataAdmission": "BLOCKED_EXTERNAL",
-  "publicationPerformed": false
+  "publicationPerformed": false,
+  "publicMachineFactsReference": {
+    "path": "docs/evidence/reprise-9443-install-authority-20261115/public-machine-facts-20261115-1326.json",
+    "sha256": "f9d3d31fa8362ac9f6fc125a10b365a6d239648fa3e2713bad65c16bbc577230"
+  },
+  "publicMachineObservations": {
+    "schema": "kermaria-public-machine-observations-v1",
+    "source": "USER_SUPPLIED_LIVE_READ_ONLY_FACTS",
+    "reportedAt": "2026-11-15T13:26:00+01:00",
+    "reportedAtPrecision": "minute",
+    "sourceHead": "d9f48ccc",
+    "scope": "PUBLIC_METADATA_ONLY_NOT_APPROVAL",
+    "newMachineAccessByCodex": false,
+    "machines": {
+      "server": {
+        "name": "KERMARIA-SRV-25.home.bzh",
+        "certificate": {
+          "store": "LocalMachine/My",
+          "issuerType": "ADCS",
+          "curve": "P-256",
+          "eku": "1.3.6.1.5.5.7.3.1",
+          "thumbprintSha1": "DB4A29CB9DEB2D43215E75CB55F135929DA4450B",
+          "derSha256": "CAB32FF8AE6C463911CB72E5089A2329EA64E30F0075D3CB26B3172EBEC0D113",
+          "subjectCommonName": "KERMARIA-SRV-25.home.bzh",
+          "san": {
+            "dnsPresentReported": true,
+            "dnsNamesNotEnumeratedInReport": true,
+            "ipAddressesReported": [
+              "192.168.100.225"
+            ]
+          },
+          "notAfterDate": "2027-02-07",
+          "notAfterExactUtc": null,
+          "privateKeyPresentReported": true,
+          "chainBuildReported": true,
+          "chainRevocationMode": "NoCheck",
+          "derBytesProvidedToCodex": false,
+          "revocationStatus": "OPEN",
+          "serviceKeyAcl": "OPEN",
+          "localSystemKeyUse": "OPEN",
+          "nativeMtls": "OPEN"
+        },
+        "powerShell": {
+          "version": "7.6.5",
+          "availableReported": true,
+          "requiredMinimum": "7.2",
+          "minimumPrerequisiteMet": true
+        },
+        "tcp9443": {
+          "listenerPresentReported": false,
+          "newEditionDeployed": false,
+          "nativeReachability": "OPEN"
+        },
+        "cleanup": {
+          "legacyMsi072State": "ABSENT",
+          "msiexecExitCode": 0,
+          "legacyServicesRemoved": 6,
+          "oldApplicationDirectoriesCleanedReported": true,
+          "securityStatePreservedReported": true,
+          "adcsTasksPreservedReported": true,
+          "rrasSstpIisPreservedReported": true
+        }
+      },
+      "client": {
+        "name": "RDC-07",
+        "certificate": {
+          "store": "LocalMachine/My",
+          "issuerType": "ADCS",
+          "curve": "P-256",
+          "eku": "1.3.6.1.5.5.7.3.2",
+          "thumbprintSha1": "716A9DFFA4EE919D0449A330A0598E7596620BB3",
+          "derSha256": "B0E4E6183D87F0D5AAD3ED1E006AFC97ACED194F605A9AB0BF45538A12E19F8C",
+          "subjectCommonName": "RDC-07.home.bzh",
+          "notAfterDate": "2026-12-09",
+          "notAfterExactUtc": null,
+          "privateKeyPresentReported": true,
+          "chainBuildReported": true,
+          "chainRevocationMode": "NoCheck",
+          "derBytesProvidedToCodex": false,
+          "revocationStatus": "OPEN",
+          "serviceKeyAcl": "OPEN",
+          "localSystemKeyUse": "OPEN",
+          "nativeMtls": "OPEN"
+        },
+        "cleanup": {
+          "oldMsiState": "ABSENT",
+          "remainingKermariaServices": 0,
+          "softEtherStateReported": "Running"
+        }
+      }
+    }
+  },
+  "environmentPrerequisites": {
+    "serverPowerShell": {
+      "status": "MET_USER_REPORTED_LIVE_READ_ONLY",
+      "version": "7.6.5",
+      "minimum": "7.2"
+    },
+    "tcp9443": {
+      "status": "NO_LISTENER_REPORTED",
+      "reachability": "OPEN",
+      "tlsOrTunnelQualified": false
+    },
+    "legacySoftware": {
+      "serverMsi072": "ABSENT_REPORTED_MSIEXEC_EXIT0",
+      "serverLegacyServicesRemoved": 6,
+      "clientOldMsi": "ABSENT_REPORTED",
+      "clientRemainingKermariaServices": 0,
+      "nativeInstallationOrRollbackQualified": false
+    }
+  },
+  "verificationStates": {
+    "authorityRecipient": "OPEN",
+    "legitimateSignOff": "OPEN",
+    "currentAuthorityCheckpoint": "OPEN",
+    "verified9443Profile": "OPEN",
+    "revocationStatus": "OPEN",
+    "serviceKeyAcl": "OPEN",
+    "localSystemKeyUse": "OPEN",
+    "nativeMtls": "OPEN",
+    "nativeTunnelIpTcpUdp": "OPEN",
+    "publicDerBytesAndNamePins": "OPEN",
+    "exactCertificateNotAfterUtc": "OPEN"
+  },
+  "policyLifetimeReview": {
+    "serverCertificateNotAfterDate": "2027-02-07",
+    "clientCertificateNotAfterDate": "2026-12-09",
+    "requestedPolicyExpiresAtUtc": null,
+    "mustNotOutliveEitherCertificate": true,
+    "exactCertificateNotAfterUtcVerified": false
+  },
+  "updatedAtUtc": "2026-11-15T12:35:40.488460+00:00"
 }
