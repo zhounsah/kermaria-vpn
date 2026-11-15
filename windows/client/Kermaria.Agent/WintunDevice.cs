@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
@@ -270,7 +271,7 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
             if (created && owned is null) throw new WintunCleanupUnconfirmedException("Identité de l'adaptateur créé inconnue ; retrait non confirmé");
             if (owned is { } id)
                 await WaitForOwnedRemovalAsync(id, NativeInterfacePresent,
-                    TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+                    TimeSpan.FromSeconds(30), CancellationToken.None).ConfigureAwait(false);
         }
         catch (WintunCleanupUnconfirmedException) { throw; }
         catch (Exception error) { throw new WintunCleanupUnconfirmedException("Nettoyage Wintun non confirmé", error); }
@@ -280,7 +281,10 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     {
         if (id == Guid.Empty) throw new ArgumentException("Identité d'interface absente", nameof(id));
         uint result = ConvertInterfaceGuidToLuid(ref id, out ulong luid);
-        if (result == 0 && luid != 0) return true;
+        // A convertible LUID can outlive a usable adapter during PnP teardown.
+        // Confirm presence from the current adapter snapshot before waiting.
+        if (result == 0 && luid != 0) return NetworkInterface.GetAllNetworkInterfaces()
+            .Any(n => Guid.TryParse(n.Id, out var actual) && actual == id);
         // Both pointers are provided and the GUID was captured from the owned
         // adapter. ERROR_INVALID_PARAMETER with a null result is the native
         // lookup's absent-GUID result; every other failure stays uncertain.
