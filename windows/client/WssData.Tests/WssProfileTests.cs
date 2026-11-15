@@ -20,6 +20,7 @@ internal static class WssProfileTests
         Check(!JsonSerializer.Serialize(legacy).Contains("WssEndpoint"));
         Check(InstalledPolicy.Hash(legacy with { HttpProxy = new("10.88.0.99", 8080) }) == "A24D6352F43EDF67A1C9287E85DC279A6A14D4AA1BC7947C12740FBC7585A0B8");
         Check(JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(legacy))!.WssEndpoint is null);
+        Check(WssDataTransport.ProfileEndpoint(legacy with { Protocol = VpnProtocols.WireGuard, TransportRemotePort = 51820 }) is null);
         var profile = legacy with { WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1"), TlsEndpoints = [new("10.80.0.1", 443), new("10.80.0.2", 443)] };
         Check(WssDataTransport.ProfileEndpoint(profile) == profile.WssEndpoint);
         Check(JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(profile))!.WssEndpoint == profile.WssEndpoint);
@@ -63,7 +64,7 @@ internal static class WssProfileTests
             }
             catch (Exception actual) when (ReferenceEquals(actual, error)) { Check(wssCalls == 1 && tcpCalls == 0); }
         }
-        await WssDataTransport.SelectAsync(legacy, null, null, Tcp, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
+        await WssDataTransport.SelectAsync(legacy with { TransportRemotePort = 9443 }, null, null, Tcp, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
         Check(tcpCalls == 1);
         Check(WssDataTransport.IsConnectivityFailure(new System.Net.WebSockets.WebSocketException("wrapper", new HttpRequestException("wrapper", new ActiveConnectivityException("TCP", new IOException())))));
         Check(!WssDataTransport.IsConnectivityFailure(new AuthenticationException("TLS", new ActiveConnectivityException("TCP", new IOException()))));

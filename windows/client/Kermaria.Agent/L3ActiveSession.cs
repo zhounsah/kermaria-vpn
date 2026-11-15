@@ -103,8 +103,8 @@ internal static class L3ActiveSession
         static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
         var wssEndpoint = WssDataTransport.ProfileEndpoint(p);
-        var tlsEndpoints = ActiveTlsSelection.Endpoints(p.TlsEndpoints, p.TransportRemoteIp);
-        var firstTarget = wssEndpoint is null ? new ActiveTlsEndpoint(p.TransportRemoteIp, p.TransportRemotePort) : tlsEndpoints[0];
+        var tlsEndpoints = wssEndpoint is null ? ActiveTlsSelection.ProfileEndpoints(p) : ActiveTlsSelection.Endpoints(p.TlsEndpoints, p.TransportRemoteIp);
+        var firstTarget = tlsEndpoints[0];
         var rip = Ip(firstTarget.Address);
         var proxy = ActiveHttpProxy.ForProfile(p.HttpProxy, local, peer);
         var physicalEndpoint = proxy?.Endpoint ?? new IPEndPoint(rip, firstTarget.Port);

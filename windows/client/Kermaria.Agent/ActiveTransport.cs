@@ -37,6 +37,21 @@ internal static class ActiveTlsSelection
         return endpoints;
     }
 
+    // Production TCP uses the profile's explicitly selected port; LAB keeps its
+    // historical 443 default and endpoint behavior. WSS has its own contract.
+    internal static ActiveTlsEndpoint[] ProfileEndpoints(L3ActiveProfile profile)
+    {
+        if (profile.LabAuthorization is not null)
+            return Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        if (profile.TransportRemotePort != 9443 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
+            throw new InvalidDataException("Le profil TLS actif exige TCP 9443 explicite");
+        var endpoints = Endpoints(profile.TlsEndpoints ?? [new(profile.TransportRemoteIp, profile.TransportRemotePort)], profile.TransportRemoteIp);
+        if (profile.TlsEndpoints is { Length: 0 } || endpoints.Any(e => e.Port != 9443) ||
+            !IPAddress.Parse(endpoints[0].Address).Equals(remote))
+            throw new InvalidDataException("Cibles TLS incohérentes avec le profil TCP 9443");
+        return endpoints;
+    }
+
     internal static Task<T> ConnectViaAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints, HttpConnectProxy? proxy,
         Func<ActiveTlsPath, CancellationToken, Task<T>> connect, CancellationToken stop) =>
         ConnectAsync(endpoints, (endpoint, cancellation) => connect(

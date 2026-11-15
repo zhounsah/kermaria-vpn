@@ -41,7 +41,12 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
 
     internal static Uri? ProfileEndpoint(L3ActiveProfile profile)
     {
-        if (profile.WssEndpoint is not { } uri) return null;
+        if (profile.WssEndpoint is not { } uri)
+        {
+            if (profile.Protocol == Kermaria.ServiceProtocol.VpnProtocols.Kermaria)
+                _ = ActiveTlsSelection.ProfileEndpoints(profile);
+            return null;
+        }
         ValidateUri(uri, profile.ServerName);
         if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || profile.TlsEndpoints is not { Length: > 0 })
             throw new InvalidDataException("WSS exige des cibles TLS explicites et le protocole Kermaria");
@@ -62,7 +67,7 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
     {
         var uri = ProfileEndpoint(profile);
         RequireFresh(uri, fresh);
-        var endpoints = ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        var endpoints = uri is null ? ActiveTlsSelection.ProfileEndpoints(profile) : ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
         return ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, (path, cancellation) =>
             uri is null ? tcp(path, cancellation) : wss(uri, path, cancellation), stop);
     }

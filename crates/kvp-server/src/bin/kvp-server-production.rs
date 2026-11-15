@@ -12,7 +12,6 @@ mod windows {
     struct Config {
         mode: Mode,
         bind_ip: IpAddr,
-        #[serde(default = "default_port")]
         port: u16,
         allowed_peers: Vec<IpAddr>,
         server_certificate_der: PathBuf,
@@ -41,7 +40,6 @@ mod windows {
     struct Administration { port: u16, read_token_file: PathBuf, control_token_file: PathBuf, journal_file: PathBuf }
     #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
     enum Mode { #[serde(rename = "LAB_ONLY")] Lab, #[serde(rename = "ACTIVE_CANDIDATE")] Active }
-    fn default_port() -> u16 { 443 }
     fn lab_ip(ip: IpAddr) -> bool {
         matches!(ip, IpAddr::V4(v) if { let b=v.octets(); b[0]==198 && (b[1]==18 || b[1]==19) })
     }
@@ -50,7 +48,7 @@ mod windows {
             if bytes.len() > 65536 { return Err("configuration too large".into()); }
             let c: Self = serde_json::from_slice(bytes)?;
             let allowed = |ip| match c.mode { Mode::Lab => lab_ip(ip), Mode::Active => kvp_transport_quic::is_active_candidate_ip(ip) };
-            if c.mode != Mode::Active || c.port != 443 || !allowed(c.bind_ip)
+            if c.mode != Mode::Active || c.port != 9443 || !allowed(c.bind_ip)
                 || c.allowed_peers.is_empty() || c.allowed_peers.len() > 32
                 || !c.allowed_peers.iter().all(|ip| allowed(*ip))
                 || c.policy_organization.is_empty() || c.policy_organization.len() > 128
@@ -277,9 +275,8 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
             assert!(!shutdown_requested(&mut &[0u8][..]));
             assert!(!shutdown_requested(&mut &[][..]));
         }
-        #[test]
-        fn accepts_only_active_candidate_and_port_443() {
-            let mut value = serde_json::json!({
+        fn config_fixture() -> serde_json::Value {
+            serde_json::json!({
                 "mode":"ACTIVE_CANDIDATE", "bind_ip":"10.1.2.3", "allowed_peers":["10.1.2.4"],
                 "server_certificate_der":"C:\\public\\server.der", "server_certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "client_ca_der":"C:\\public\\ca.der", "client_base_crl_der":"C:\\public\\base.crl",
@@ -289,14 +286,28 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
                 "listeners_file":"C:\\policy\\listeners.json", "guard_exe":"C:\\release\\Kermaria.ProductionGuard.exe",
                 "guard_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "receipt":"C:\\data\\receipt.json", "receipt_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-                "target_machine":"KERMARIA-SRV-25.home.bzh", "package_path":"C:\\data\\package.zip", "version":"1.0.0"
-            });
-            let parse = |v: &serde_json::Value| Config::parse(&serde_json::to_vec(v).unwrap()).is_ok();
-            assert!(parse(&value));
-            let cfg = Config::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
+                "target_machine":"KERMARIA-SRV-25.home.bzh", "package_path":"C:\\data\\package.zip", "version":"1.0.0", "port":9443
+            })
+        }
+        #[test]
+        fn missing_guard_config_is_refused() {
+            let cfg = Config::parse(&serde_json::to_vec(&config_fixture()).unwrap()).unwrap();
             assert!(require_production_guard(&cfg, Path::new(r"C:\kvp-missing-test\config.json")).is_err());
-            value["port"] = 8443.into(); assert!(!parse(&value));
-            value["port"] = 443.into(); value["mode"] = "LAB_ONLY".into(); assert!(!parse(&value));
+        }
+        #[test]
+        fn accepts_only_explicit_active_candidate_port_9443() {
+            let mut value = config_fixture();
+            value.as_object_mut().unwrap().remove("port");
+            let parse = |v: &serde_json::Value| Config::parse(&serde_json::to_vec(v).unwrap()).is_ok();
+            assert!(!parse(&value)); // missing port must not silently select 443
+            value["port"] = 9443.into();
+            assert!(parse(&value));
+            for port in [0, 443, 8443] { value["port"] = port.into(); assert!(!parse(&value)); }
+            value["port"] = 9443.into();
+            value["administration"] = serde_json::json!({"port":9443,"read_token_file":"C:\\data\\read","control_token_file":"C:\\data\\write","journal_file":"C:\\data\\journal"});
+            assert!(!parse(&value));
+            value["administration"]["port"] = 5089.into(); assert!(parse(&value));
+            value["mode"] = "LAB_ONLY".into(); assert!(!parse(&value));
         }
     }
 }

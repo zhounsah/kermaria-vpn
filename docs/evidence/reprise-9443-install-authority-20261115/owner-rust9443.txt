@@ -1,0 +1,133 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling bytes v1.12.1
+   Compiling windows-link v0.2.1
+   Compiling pin-project-lite v0.2.17
+   Compiling itoa v1.0.18
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling untrusted v0.9.0
+   Compiling once_cell v1.21.4
+   Compiling serde_core v1.0.229
+   Compiling thiserror v2.0.21
+   Compiling rand_core v0.10.1
+   Compiling futures-core v0.3.34
+   Compiling zeroize v1.9.1
+   Compiling getrandom v0.4.3
+   Compiling cpufeatures v0.3.1
+   Compiling httparse v1.10.1
+   Compiling typenum v1.20.1
+   Compiling rustls v0.23.46
+   Compiling serde v1.0.229
+   Compiling slab v0.4.12
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.2.17
+   Compiling cfg_aliases v0.2.2
+   Compiling subtle v2.6.1
+   Compiling libc v0.2.191
+   Compiling chacha20 v0.10.2
+   Compiling rustls-pki-types v1.15.1
+   Compiling const-oid v0.10.3
+   Compiling futures-sink v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling zmij v1.0.23
+   Compiling base64 v0.22.1
+   Compiling quinn-udp v0.5.16
+   Compiling tower-service v0.3.3
+   Compiling tracing-core v0.1.36
+   Compiling serde_json v1.0.154
+   Compiling quinn v0.11.12
+   Compiling futures-util v0.3.34
+   Compiling rand_pcg v0.10.2
+   Compiling httpdate v1.0.3
+   Compiling cc v1.10.0
+   Compiling sync_wrapper v1.0.2
+   Compiling rustc-hash v2.1.3
+   Compiling tower-layer v0.3.3
+   Compiling log v0.4.35
+   Compiling atomic-waker v1.1.2
+   Compiling lru-slab v0.1.3
+   Compiling http v1.5.0
+   Compiling tracing v0.1.44
+   Compiling data-encoding v2.11.1
+   Compiling smallvec v1.16.4
+   Compiling percent-encoding v2.3.2
+   Compiling tinyvec v1.13.3
+   Compiling memchr v2.8.3
+   Compiling hybrid-array v0.4.15
+   Compiling ryu v1.0.23
+   Compiling deranged v0.5.9
+   Compiling mime v0.3.17
+   Compiling num-conv v0.2.2
+   Compiling bitflags v2.13.2
+   Compiling powerfmt v0.2.1
+   Compiling rand v0.10.3
+   Compiling form_urlencoded v1.2.2
+   Compiling time-core v0.1.9
+   Compiling matchit v0.8.4
+   Compiling pem v3.0.6
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-router)
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-switch)
+   Compiling fastrand v2.5.0
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling syn v3.0.9
+   Compiling http-body v1.1.0
+   Compiling http-body-util v0.1.5
+   Compiling ring v0.17.14
+   Compiling axum-core v0.5.6
+   Compiling time v0.3.55
+   Compiling digest v0.11.3
+   Compiling sha1 v0.11.0
+   Compiling yasna v0.5.2
+   Compiling serde_path_to_error v0.1.20
+   Compiling thiserror-impl v2.0.21
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.229
+   Compiling tungstenite v0.30.0
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling tempfile v3.27.0
+   Compiling rustls-webpki v0.103.16
+   Compiling rcgen v0.13.2
+   Compiling tokio v1.54.1
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-protocol)
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-policy)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-core)
+   Compiling quinn-proto v0.11.19
+   Compiling rustls-cng v0.7.1
+   Compiling hyper v1.12.0
+   Compiling tokio-rustls v0.26.6
+   Compiling tower v0.5.3
+   Compiling tokio-tungstenite v0.30.0
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.38s
+     Running unittests src\bin\kvp-server-production.rs (C:/Users/zhounsah/Documents/Dev/Kermaria VPN/.codex/g8-server-cng-091-release-20261114/cargo\debug\deps\kvp_server_production-2ec70c37f6ecf0ea.exe)
+
+running 3 tests
+test windows::production_tests::shutdown_requires_explicit_stop_byte ... ok
+test windows::production_tests::accepts_only_explicit_active_candidate_port_9443 ... ok
+test windows::production_tests::missing_guard_config_is_refused ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+LocalSystem required
+
+Au caractère Ligne:2 : 79
+
++ ... y]::GetCurrent(); if(-not $id.IsSystem){throw 'LocalSystem required'}
+
++                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : OperationStopped: (LocalSystem required:String) [], RuntimeException
+
+    + FullyQualifiedErrorId : LocalSystem required
+
+ 
+

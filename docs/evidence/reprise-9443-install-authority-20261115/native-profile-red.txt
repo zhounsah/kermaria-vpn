@@ -1,0 +1,6 @@
+Unhandled exception. System.IO.InvalidDataException: Le profil TLS actif exige TCP 9443 explicite
+   at Kermaria.Agent.ActiveTlsSelection.ProfileEndpoints(L3ActiveProfile profile) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.Agent\ActiveTransport.cs:line 47
+   at Kermaria.Agent.WssDataTransport.ProfileEndpoint(L3ActiveProfile profile) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\Kermaria.Agent\WssDataTransport.cs:line 44
+   at WssProfileTests.Run() in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Tests\WssProfileTests.cs:line 23
+   at Program.Main() in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\windows\client\WssData.Tests\Program.cs:line 13
+   at Program.<Main>()

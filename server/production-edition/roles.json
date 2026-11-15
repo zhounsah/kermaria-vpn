@@ -11,7 +11,8 @@
   "sharedMigrationInterface": "shared/production-migration/",
   "goConditions": ["dataAdmission", "backupRestore", "cloneNative", "identity", "portCoexistence", "testedRollback", "cutoverConfirmation"],
   "goReceiptsPresent": false,
-  "portPlan": {"status": "NO_GO", "port": 443, "bindings": "UNKNOWN", "dedicatedIpRequires": ["clone_http_sys_iplisten_excludes_dedicated_ip", "native_bind_tcp_443", "sstp_unaffected"], "globalHttpSysWrite": false, "automaticAlternatePort": false},
+  "portPlan": {"status": "NO_GO", "port": 9443, "explicitUserChoice": true, "bindings": "UNKNOWN", "qualificationRequires": ["native_bind_tcp_9443", "tcp9443_reachability", "tls13_mtls_9443", "existing_http_sys_rras_sstp_iis_443_unchanged"], "protectedExistingPort": 443, "globalHttpSysWrite": false, "automaticAlternatePort": false},
+  "installationScenario": {"mode": "NEW_INSTALL_PRESERVED_STATE", "userReportedAt": "2026-11-15T12:23:00+01:00", "serviceRemovalOwner": "USER", "serverLegacyServicesReportedRemoved": 6, "clientKermariaServicesReportedRemaining": 0, "serverMsi072StillRegistered": true, "serverMsiRemoveServerError": 1603, "postCleanupInventoryVerified": false, "registeredLegacyMsiHandling": "DETECT_ONLY_NO_REMOVE_REPAIR_OR_REGISTRY_PURGE"},
   "policyAdmission": {"mode": "ACTIVE_CANDIDATE", "labOnly": false, "source": "LEGITIMATE_AUTHORITY_ONLY", "receiptPresent": false},
   "target": "Windows Server 2025 x64",
   "services": [
@@ -22,5 +23,5 @@
   "legacyNamesAreHintsOnly": true,
   "automaticDeletion": false,
   "persistentData": {"operation": "preserve_original_absolute_paths", "includes": ["identities", "certificates", "policies", "policy_signature", "policy_authority_public_key", "anti_replay_state", "journal_keys", "administrative_audit", "crl_checkpoints", "configuration", "provider_data", "logs"], "exportPrivateKeys": false, "reset": false},
-  "requirements": ["verified_inventory_and_dependency_mapping", "restorable_backup_receipt", "qualified_443_coexistence_receipt", "independent_policy_authority_approved_lab_only_false", "production_rust_service_entry", "production_management_service_entry", "native_lifecycle_and_rollback_tests", "self_contained_dotnet", "strict_online_authenticode_chain", "clean_commit_provenance"]
+  "requirements": ["verified_post_cleanup_absence_and_registered_msi_inventory", "restorable_backup_receipt", "qualified_9443_endpoint_and_443_preservation_receipt", "independent_policy_authority_approved_lab_only_false", "production_rust_service_entry", "production_management_service_entry", "native_lifecycle_and_rollback_tests", "self_contained_dotnet", "strict_online_authenticode_chain", "clean_commit_provenance"]
 }

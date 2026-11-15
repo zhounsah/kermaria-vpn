@@ -1,5 +1,6 @@
 using System.Security.Authentication;
 using System.Net;
+using System.Net.Sockets;
 using Kermaria.Agent;
 
 internal static class ActiveTlsSelectionTests
@@ -20,6 +21,40 @@ internal static class ActiveTlsSelectionTests
         Reject(() => ActiveTlsSelection.Endpoints([new("192.0.2.5", 443), new("192.0.2.5", 443)], "192.0.2.4"));
         Reject(() => ActiveTlsSelection.Endpoints([new("bad", 443)], "192.0.2.4"));
         Reject(() => ActiveTlsSelection.Endpoints([new("192.0.2.5", 0)], "192.0.2.4"));
+        var production = new L3ActiveProfile("p", "Production", "020000000001", "020000000002", "10.9.0.2", "10.9.0.1", 1, 10, 1, "adapter", "10.0.0.1", "10.0.0.2", 9443, "vpn.example", "org", "hub", new string('A', 64), new string('B', 64));
+        Check(ActiveTlsSelection.ProfileEndpoints(production).Single() == new ActiveTlsEndpoint("10.0.0.2", 9443));
+        var multi = production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 9443)] };
+        Check(ActiveTlsSelection.ProfileEndpoints(multi).Length == 2);
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 443 }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 8443 }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [] }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 443)] }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 8443)] }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.3", 9443)] }));
+        Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 7777, LabAuthorization = "lab" }).Single().Port == 443);
+        int profileCalls = 0;
+        try { await WssDataTransport.SelectAsync(production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 443)] }, null, null,
+            (path, _) => { profileCalls++; return Task.FromResult(path); }, (_, _, _) => throw new Exception(), CancellationToken.None); throw new Exception("Repli accepté"); }
+        catch (InvalidDataException) { Check(profileCalls == 0); }
+        // Real loopback socket through the profile selector; no TLS or admission claim.
+        var loopbackProfile = production with { TransportRemoteIp = "127.0.0.1" };
+        using (var listener = new TcpListener(IPAddress.Loopback, 9443))
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+        {
+            listener.Start();
+            var accept = listener.AcceptTcpClientAsync(timeout.Token).AsTask();
+            using var client = await WssDataTransport.SelectAsync(loopbackProfile, null, null, async (path, cancellation) =>
+            {
+                var socket = new TcpClient();
+                try { await socket.ConnectAsync(path.Target, cancellation); return socket; }
+                catch { socket.Dispose(); throw; }
+            }, (_, _, _) => throw new Exception("WSS non demandé"), timeout.Token);
+            using var peer = await accept;
+            await client.GetStream().WriteAsync(new byte[] { 0x94, 0x43 }, timeout.Token);
+            byte[] received = new byte[2];
+            await peer.GetStream().ReadExactlyAsync(received, timeout.Token);
+            Check(received.SequenceEqual(new byte[] { 0x94, 0x43 }) && ((IPEndPoint)peer.Client.LocalEndPoint!).Port == 9443);
+        }
         int calls = 0;
         var chosen = await ActiveTlsSelection.ConnectAsync(configured, (endpoint, _) =>
         {
@@ -107,6 +142,6 @@ internal static class ActiveTlsSelectionTests
             }
             catch (ActiveConnectivityException) { Check(calls == 1); }
         }
-        Console.WriteLine("PASS : TLS TCP 443 par défaut, endpoints explicites, reprise connectivité seule, refus authentification sans repli (tests locaux).");
+        Console.WriteLine("PASS : profil TCP 9443, refus des incohérences, socket loopback réel 9443, sélection LAB historique et refus sans repli (sans TLS ni admission).");
     }
 }
