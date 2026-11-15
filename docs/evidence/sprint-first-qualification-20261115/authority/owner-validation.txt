@@ -1,0 +1,1 @@
+PASS: issuer procedure JSON,9 explicit MISSING prerequisites,6 pinned-source paths/line ranges verified; no issuer, owner permission, checkpoint or grant created

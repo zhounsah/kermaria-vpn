@@ -1,0 +1,7 @@
+TRANSCRIBED_DIAGNOSTIC_TOOL_OUTPUT; first offline test before fixture-address correction.
+Actual component exitCode:1
+stdout:empty
+stderr:Kermaria component refused: invalid TLS configuration
+Cause established from source: ordinary ACTIVE_CANDIDATE excludes198.18/15.
+Only the source-test fixture was changed to192.0.2 documentation addresses; no socket or VM was touched.
+The subsequent real public-policy refusal and absent private-path check are in public-policy-refusal.txt.
