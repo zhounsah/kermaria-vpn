@@ -1,0 +1,71 @@
+{
+  "schema": "kermaria-production-deployment-prerequisites-v1",
+  "version": "1.0.0",
+  "target": "PRODUCTION",
+  "sourceCommit": "a21f2258f7a21182343a60bfbd9b4371a4502d19",
+  "sourceClean": true,
+  "decision": "NO_GO",
+  "rows": [
+    {
+      "gate": "signed_clean_artifacts",
+      "status": "GREEN_COMPONENT",
+      "evidence": "release-set.json; native deployment not implied"
+    },
+    {
+      "reason": "Rust rev3 refusal still applicable; no approved authority artifact; do not invoke signer",
+      "gate": "approved_data_policy_and_local_profile",
+      "status": "BLOCKED_EXTERNAL"
+    },
+    {
+      "reason": "Current RDC07 and SRV25 clone UUID/snapshot not supplied; 7-Nov references are historical",
+      "gate": "faithful_isolated_clones",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "MSI/SCM upgrade repair uninstall and real data restoration on current clones unqualified",
+      "gate": "native_lifecycle_and_rollback",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "0.7.1 shares legacy LAB UpgradeCode and canonical SCM names; blind uninstall risks successor services",
+      "gate": "legacy_msi_retirement",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "First clone-only installer qualification path without production authorization not implemented",
+      "gate": "native_qualification_bootstrap",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "ApplyLab helper excluded; updater disabled until production lifecycle qualified",
+      "gate": "updater",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "Native DPAPI/inert shadow restore passed; no real production backup or CNG usability proven",
+      "gate": "protected_backup_restore",
+      "status": "GREEN_COMPONENT_ONLY"
+    },
+    {
+      "reason": "HTTP.sys PID4 with RRAS/SSTP; binding coverage/dedicated IP unverified; no iplisten/network changes or 8443 substitution",
+      "gate": "tcp443_coexistence",
+      "status": "NO_GO"
+    },
+    {
+      "reason": "No confirmation requested until native gates and backups GREEN",
+      "gate": "explicit_cutover_confirmation",
+      "status": "NOT_REQUESTED"
+    }
+  ],
+  "forbiddenActions": [
+    "stop or move SoftEther/RRAS/SSTP/IIS to free443",
+    "export private CNG keys",
+    "reset policy anti-replay journals",
+    "forge Rust policy",
+    "mutate PROD services without confirmed cutover"
+  ],
+  "productionServicesChanged": false,
+  "productionNetworkChanged": false,
+  "privateKeysExported": false,
+  "goReceiptIssued": false
+}

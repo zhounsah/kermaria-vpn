@@ -84,8 +84,8 @@
     }
   ],
   "source": {
-    "commit": "b74a2a70399952dcd8acfc88d90afa45840fed84",
-    "clean": false
+    "commit": "a21f2258f7a21182343a60bfbd9b4371a4502d19",
+    "clean": true
   },
   "evidence": {
     "inventory": {
@@ -97,5 +97,6 @@
       "status": "BLOCKED_EXTERNAL",
       "reason": "Rust rev3 approval chain absent; signer refusal remains applicable"
     }
-  }
+  },
+  "package_sha256": "FC8BB80E3499F8B487139FF0FE8FDAACFEBCF7022311839B19ECA3BD634D3F65"
 }

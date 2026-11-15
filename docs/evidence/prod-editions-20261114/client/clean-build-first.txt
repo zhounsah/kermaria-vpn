@@ -1,0 +1,45 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 203 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 234 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.L3Active.Client\Kermaria.L3Active.Client.csproj (en 234 ms).
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.L3Active.Client\release_win-x64\Kermaria.L3Active.Client.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\candidate-1.0.0\payload\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 201 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 201 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.NativeVpn\Kermaria.NativeVpn.csproj (en 252 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 251 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.ServiceHost\Kermaria.ServiceHost.csproj (en 324 ms).
+  Sur l'ensemble des projets, 2 sur 7 sont à jour pour la restauration.
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Agent\release_win-x64\Kermaria.Agent.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ServiceHost\release_win-x64\Kermaria.ServiceHost.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\candidate-1.0.0\payload\host\
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Agent\release_win-x64\Kermaria.Agent.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\candidate-1.0.0\payload\service\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.Update\Kermaria.Update.csproj (en 300 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\windows\client\Kermaria.Update.Service\Kermaria.Update.Service.csproj (en 300 ms).
+  Sur l'ensemble des projets, 1 sur 3 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.Update -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Update\release\Kermaria.Update.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Kermaria.Update.Service\release_win-x64\Kermaria.Update.Service.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\candidate-1.0.0\payload\updater\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\shared\production-migration\Guard\Guard.csproj (en 297 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\artifacts-1.0.0\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\prod-client-clean-20261115\.codex\prod-client-20261114\candidate-1.0.0\guard\
+PASS: offline MSI identity, detect-only upgrades, disabled updater and guard sequence

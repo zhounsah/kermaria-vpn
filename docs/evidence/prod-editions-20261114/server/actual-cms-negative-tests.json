@@ -1,0 +1,22 @@
+[
+  {
+    "case": "content",
+    "rejected": true,
+    "exceptionType": "RuntimeException"
+  },
+  {
+    "case": "manifest",
+    "rejected": true,
+    "exceptionType": "MethodInvocationException"
+  },
+  {
+    "case": "signature",
+    "rejected": true,
+    "exceptionType": "MethodInvocationException"
+  },
+  {
+    "case": "traversal",
+    "rejected": true,
+    "exceptionType": "RuntimeException"
+  }
+]

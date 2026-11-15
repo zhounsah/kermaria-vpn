@@ -1,0 +1,132 @@
+{
+  "msiSha256": "9762CC9AEF00FA748D02438E898E534B21A96D5EFF9C26371A2283DCB6CB197F",
+  "sourceCommit": "f32d65b5123471cc7cd0938f2efdc52a24cd9237",
+  "sourceClean": true,
+  "payloadHashesVerified": 1127,
+  "ownedSignaturesVerified": 24,
+  "owned": [
+    {
+      "path": "Kermaria.L3Active.Client.dll",
+      "status": "Valid",
+      "sha256": "F6611ADCA8185B0CC02595C3511094B624FCA16F107F6BBF081FDCF38126EDBD"
+    },
+    {
+      "path": "Kermaria.L3Active.Client.exe",
+      "status": "Valid",
+      "sha256": "3137A1CFA7577DE9480E569C47D0FC2338A3AE9F9983C345A5BA85474CB40DAC"
+    },
+    {
+      "path": "Kermaria.ManagedAdapters.dll",
+      "status": "Valid",
+      "sha256": "0CE68D180B9BD506A06EB534D798558611949D0A8C7B704C4BE574B6A6EB5CAD"
+    },
+    {
+      "path": "Kermaria.ServiceProtocol.dll",
+      "status": "Valid",
+      "sha256": "29918E0D89C70FD406A260D16A3321EEF7CB7764158E7C801305E78A68A91A0A"
+    },
+    {
+      "path": "host\\Kermaria.Agent.dll",
+      "status": "Valid",
+      "sha256": "D9E9FBD19D62444A85198D70E61C37E131F0521D4E969CA3896D78CF04411C52"
+    },
+    {
+      "path": "host\\Kermaria.Agent.exe",
+      "status": "Valid",
+      "sha256": "2A12F210AE8B5C2C9F92845073271C49E7BC3EF3032792A2B4D0BB87515C6206"
+    },
+    {
+      "path": "host\\Kermaria.Crl.dll",
+      "status": "Valid",
+      "sha256": "E197A68E034CA43BC1FC81CF3D209A0C67C079FD00446C569FA24171EDDB96CD"
+    },
+    {
+      "path": "host\\Kermaria.ManagedAdapters.dll",
+      "status": "Valid",
+      "sha256": "0CE68D180B9BD506A06EB534D798558611949D0A8C7B704C4BE574B6A6EB5CAD"
+    },
+    {
+      "path": "host\\Kermaria.NativeVpn.dll",
+      "status": "Valid",
+      "sha256": "3B2DD0C651D5188BEE85415957ED1474A6386574B2AA126BEDD8B9AF241BE669"
+    },
+    {
+      "path": "host\\Kermaria.NetworkAccess.dll",
+      "status": "Valid",
+      "sha256": "C22643AA54B81354477CEC7B145A59A5EE76837FD0FAB6EF226755A961C76357"
+    },
+    {
+      "path": "host\\Kermaria.ServiceHost.dll",
+      "status": "Valid",
+      "sha256": "DD03736CE9296CEB853CFD85CC36498D49C9A2844BD527127D778480DEDF3089"
+    },
+    {
+      "path": "host\\Kermaria.ServiceHost.exe",
+      "status": "Valid",
+      "sha256": "4940C45FBD1BA3C1A58DF09F46939221B43CD0F60CB2CA25D0D7DFAF9981E695"
+    },
+    {
+      "path": "host\\Kermaria.ServiceProtocol.dll",
+      "status": "Valid",
+      "sha256": "29918E0D89C70FD406A260D16A3321EEF7CB7764158E7C801305E78A68A91A0A"
+    },
+    {
+      "path": "service\\Kermaria.Agent.dll",
+      "status": "Valid",
+      "sha256": "D9E9FBD19D62444A85198D70E61C37E131F0521D4E969CA3896D78CF04411C52"
+    },
+    {
+      "path": "service\\Kermaria.Agent.exe",
+      "status": "Valid",
+      "sha256": "2A12F210AE8B5C2C9F92845073271C49E7BC3EF3032792A2B4D0BB87515C6206"
+    },
+    {
+      "path": "service\\Kermaria.Crl.dll",
+      "status": "Valid",
+      "sha256": "E197A68E034CA43BC1FC81CF3D209A0C67C079FD00446C569FA24171EDDB96CD"
+    },
+    {
+      "path": "service\\Kermaria.ManagedAdapters.dll",
+      "status": "Valid",
+      "sha256": "0CE68D180B9BD506A06EB534D798558611949D0A8C7B704C4BE574B6A6EB5CAD"
+    },
+    {
+      "path": "service\\Kermaria.NativeVpn.dll",
+      "status": "Valid",
+      "sha256": "3B2DD0C651D5188BEE85415957ED1474A6386574B2AA126BEDD8B9AF241BE669"
+    },
+    {
+      "path": "service\\Kermaria.NetworkAccess.dll",
+      "status": "Valid",
+      "sha256": "C22643AA54B81354477CEC7B145A59A5EE76837FD0FAB6EF226755A961C76357"
+    },
+    {
+      "path": "service\\Kermaria.ServiceProtocol.dll",
+      "status": "Valid",
+      "sha256": "29918E0D89C70FD406A260D16A3321EEF7CB7764158E7C801305E78A68A91A0A"
+    },
+    {
+      "path": "updater\\Kermaria.Crl.dll",
+      "status": "Valid",
+      "sha256": "E197A68E034CA43BC1FC81CF3D209A0C67C079FD00446C569FA24171EDDB96CD"
+    },
+    {
+      "path": "updater\\Kermaria.Update.dll",
+      "status": "Valid",
+      "sha256": "1AF31C97872DD90512D4CC9D00FB46876EE9641613723E175C3A87365870489B"
+    },
+    {
+      "path": "updater\\Kermaria.Update.Service.dll",
+      "status": "Valid",
+      "sha256": "6CEDE0818256521F957152B197C4E92E7DFA085FFB832A2315CE53A2FFADC859"
+    },
+    {
+      "path": "updater\\Kermaria.Update.Service.exe",
+      "status": "Valid",
+      "sha256": "1FAFBFFD497CDB501EA649663F195DCA9A0585533F9567A33BF5EADD6D2DA0F7"
+    }
+  ],
+  "legacyAutoRemoval": false,
+  "nativeInstallExecuted": false,
+  "deployment": "NO_GO"
+}

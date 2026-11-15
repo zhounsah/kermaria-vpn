@@ -51,7 +51,7 @@
     },
     {
       "gate": "clean_source",
-      "status": "NO_GO"
+      "status": "GREEN"
     },
     {
       "gate": "explicit_cutover_confirmation",
@@ -89,5 +89,6 @@
   "executionPerformed": false,
   "privateKeyExportAllowed": false,
   "protectedStateRollbackAllowed": false,
-  "retireLegacyBeforeSuccessAllowed": false
+  "retireLegacyBeforeSuccessAllowed": false,
+  "inputSha256": "b7c2e0888acc8219fec790f3c63797dc765a746c32b15bb1a484a8fd8debe165"
 }
