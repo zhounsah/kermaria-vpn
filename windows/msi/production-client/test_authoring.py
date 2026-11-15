@@ -3,6 +3,24 @@ import unittest, xml.etree.ElementTree as ET, json, subprocess, sys, tempfile, u
 BASE=Path(__file__).resolve().parent
 NS={'w':'http://wixtoolset.org/schemas/v4/wxs'}
 class AuthoringTests(unittest.TestCase):
+ def test_product_identity_and_preservation(self):
+  identity=json.loads((BASE.parents[2]/'shared/packaging/product-identity.json').read_text(encoding='utf-8'))
+  pkg=ET.parse(BASE/'Package.wxs').getroot()
+  self.assertEqual(identity['displayName'],'Kermaria VPN'); self.assertFalse(identity['renamesInstalledInstances'])
+  self.assertEqual(identity['existingDataRoots'],'PRESERVE_ORIGINAL_ABSOLUTE_PATHS_UNTIL_QUALIFIED_MIGRATION')
+  self.assertEqual(pkg.find(".//w:Directory[@Id='PRODUCTFOLDER']",NS).get('Name'),'Kermaria VPN')
+  self.assertEqual(pkg.find(".//w:Directory[@Id='PRODUCTFOLDER']/w:Directory[@Id='INSTALLFOLDER']",NS).get('Name'),'Client')
+  self.assertEqual(identity['editions']['client']['installRoot'],r'%ProgramFiles%\Kermaria VPN\Client')
+  self.assertEqual(identity['editions']['server']['newDataRoot'],r'%ProgramData%\KermariaVPN\Server')
+  roles=json.loads((BASE.parents[2]/'server/production-edition/roles.json').read_text(encoding='utf-8'))
+  self.assertEqual(roles['productName'],identity['displayName'])
+  self.assertEqual(roles['newInstallation']['installRoot'],identity['editions']['server']['installRoot'])
+  self.assertEqual(roles['newInstallation']['newDataRoot'],identity['editions']['server']['newDataRoot'])
+  self.assertEqual(roles['persistentData']['operation'],'preserve_original_absolute_paths')
+  self.assertFalse(roles['nativeRuntimeReady']); self.assertEqual(roles['status'],'PLANNED_ONLY_NO_GO')
+  for role in roles['services']: self.assertNotRegex(role['plannedName'],r'(?i)lab|prod|candidate|test|qualification')
+  for service in pkg.findall('.//w:ServiceInstall',NS):
+   self.assertNotRegex(service.get('Name')+' '+service.get('DisplayName'),r'(?i)lab|prod|candidate|test|qualification')
  def test_block_and_upgrades(self):
   root=ET.parse(BASE/'Package.wxs').getroot(); pkg=root.find('w:Package',NS)
   self.assertNotEqual(pkg.get('UpgradeCode').upper(),'765DFBBE-AB8C-4849-BB07-126909B0BE96')

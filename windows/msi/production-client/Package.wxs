@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <?ifndef PackageName ?><?define PackageName="Kermaria VPN Client" ?><?endif ?>
+  <?ifndef PackageName ?><?define PackageName="Kermaria VPN" ?><?endif ?>
   <Package Name="$(var.PackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="D708401E-830A-47A6-B8F0-C0B74B3935B4" Scope="perMachine" Language="1036">
     <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
     <Upgrade Id="765DFBBE-AB8C-4849-BB07-126909B0BE96"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYACTIVEPRODUCTS" /></Upgrade>
@@ -13,7 +13,7 @@
     <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />
     <UIRef Id="KermariaActiveUI" />
-    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria VPN Production Candidate"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="HOSTDIR" Name="host" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></StandardDirectory>
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="PRODUCTFOLDER" Name="Kermaria VPN"><Directory Id="INSTALLFOLDER" Name="Client"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="HOSTDIR" Name="host" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></Directory></StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN" /></StandardDirectory>
     <Feature Id="Main" Title="Kermaria VPN"><ComponentGroupRef Id="Payload" /><ComponentRef Id="HostServices" /><ComponentRef Id="TunnelService" /><ComponentRef Id="UpdaterService" /><ComponentRef Id="Shortcut" /><ComponentRef Id="TrayLogon" /></Feature>
     <Component Id="HostServices" Directory="HOSTDIR" Guid="806AF8EE-C3FA-504F-B2B4-8F995174BD49">

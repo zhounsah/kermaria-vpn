@@ -1,0 +1,12 @@
+{
+  "schema": "kermaria-product-identity-v1",
+  "displayName": "Kermaria VPN",
+  "version": "1.0.0",
+  "editions": {
+    "client": {"installRoot": "%ProgramFiles%\\Kermaria VPN\\Client", "newDataRoot": "%ProgramData%\\KermariaVPN\\Client"},
+    "server": {"installRoot": "%ProgramFiles%\\Kermaria VPN\\Server", "newDataRoot": "%ProgramData%\\KermariaVPN\\Server"}
+  },
+  "existingDataRoots": "PRESERVE_ORIGINAL_ABSOLUTE_PATHS_UNTIL_QUALIFIED_MIGRATION",
+  "qualification": "RECORDED_SEPARATELY_IN_MANIFEST_AUDIT_AND_GO_RECEIPTS",
+  "renamesInstalledInstances": false
+}

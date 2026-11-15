@@ -25,8 +25,12 @@ if($numericVersion.Major -gt 255 -or $numericVersion.Minor -gt 255 -or $numericV
 if ($QualificationRebootLabOnly -and $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED') { throw 'La variante reboot est réservée au candidat LAB_ONLY non qualifié.' }
 if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'ScheduleReboot') { throw 'ForceReboot exige QualificationRebootLabOnly.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$identityPath = Join-Path $root 'shared/packaging/product-identity.json'
+$identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
+if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne $ProductVersion -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch.' }
 $sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/production-client', 'shared/production-migration/Guard', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
+$sourcePaths += 'shared/packaging/product-identity.json'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $initialCommit = (& git -C $root rev-parse HEAD)
 if ($LASTEXITCODE -ne 0 -or $initialCommit -cne $SourceCommit) { throw "SourceCommit mismatch." }
@@ -92,6 +96,7 @@ $guardExe = Join-Path $guardDirectory 'Kermaria.ProductionGuard.exe'
 if (-not (Test-Path -LiteralPath $guardExe -PathType Leaf)) { throw 'Exécutable autonome du garde absent.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
+Copy-Item -LiteralPath $identityPath -Destination (Join-Path $payload 'product-identity.json')
 $managedRasScript = Join-Path $payload 'service/Provisionner-Pbk-Managed.ps1'
 Copy-Item -LiteralPath (Join-Path $root 'windows/client/Kermaria.NativeVpn/Ras/Provisionner-Pbk-Managed.ps1') -Destination $managedRasScript
 Copy-Item -LiteralPath $wgDll -Destination (Join-Path $payload 'service/wireguard.dll')
@@ -123,7 +128,7 @@ if ($QualificationRebootLabOnly) {
 }
 $msi = Join-Path $output $msiName
 $wixArgs = @('build', $packageWxs, (Join-Path $PSScriptRoot 'ActiveWizard.wxs'), (Join-Path $output 'Payload.wxs'), '-ext', 'WixToolset.UI.wixext', '-loc', (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl'), '-culture', 'fr-FR', '-arch', 'x64', '-d', "GuardExe=$guardExe", '-d', "MsiVersion=$ProductVersion", '-d', "PayloadDir=$payload", '-d', "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')")
-if ($LabOnly) { $wixArgs += @('-d', 'PackageName=Kermaria VPN LAB ONLY') }
+$wixArgs += @('-d', "PackageName=$($identity.displayName)")
 if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$rebootInclude") }
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
@@ -148,7 +153,7 @@ $sourceFiles = @(Get-SourceInventory)
 if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
-[ordered]@{ schema=1; scope='PROD_CANDIDATE'; CandidateShippingState='NO_GO'; lab_only=$false; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='Kermaria.ProductionGuard'; guardSha256=(Get-FileHash -LiteralPath $guardExe -Algorithm SHA256).Hash; updater='DISABLED_UNQUALIFIED'; installationAuthorization='RECEIPT_REQUIRED'; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+[ordered]@{ schema=1; productName=$identity.displayName; installRoot=$identity.editions.client.installRoot; newDataRoot=$identity.editions.client.newDataRoot; existingDataRoots=$identity.existingDataRoots; scope='PROD_CANDIDATE'; CandidateShippingState='NO_GO'; lab_only=$false; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='Kermaria.ProductionGuard'; guardSha256=(Get-FileHash -LiteralPath $guardExe -Algorithm SHA256).Hash; updater='DISABLED_UNQUALIFIED'; installationAuthorization='RECEIPT_REQUIRED'; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
 if ($LabOnly -and -not $QualificationRebootLabOnly) {
  Copy-Item -LiteralPath (Join-Path $output 'manifest.json') -Destination (Join-Path $output 'build-manifest.json')
  [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8

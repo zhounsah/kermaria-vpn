@@ -53,6 +53,8 @@ def rows(query, count):
 try:
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
     assert props['ProductVersion'] == '1.0.0'
+    assert props['ProductName'] == 'Kermaria VPN'
+    assert props['CandidateShippingState'] == 'NO_GO'
     assert props['UpgradeCode'].upper() == '{D708401E-830A-47A6-B8F0-C0B74B3935B4}'
     upgrades = rows('SELECT `UpgradeCode`, `Attributes` FROM `Upgrade`', 2)
     assert any(code.upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}' for code, _ in upgrades)
@@ -60,6 +62,11 @@ try:
     services = rows('SELECT `Name`, `StartType` FROM `ServiceInstall`', 2)
     assert dict(services).get('KermariaVpnUpdater') == '4'
     assert len(services) == 5
+    assert all(not any(word in value.casefold() for word in ('lab', 'prod', 'candidate', 'test', 'qualification')) for row in rows('SELECT `Name`, `DisplayName` FROM `ServiceInstall`', 2) for value in row)
+    directories = {key:(parent, name.split('|')[-1]) for key,parent,name in rows('SELECT `Directory`, `Directory_Parent`, `DefaultDir` FROM `Directory`', 3)}
+    assert directories['PRODUCTFOLDER'] == ('ProgramFiles64Folder', 'Kermaria VPN')
+    assert directories['INSTALLFOLDER'] == ('PRODUCTFOLDER', 'Client')
+    assert not any(any(word in name.casefold() for word in ('lab_only', 'production candidate', 'qualification')) for _, name in directories.values())
     controls = rows('SELECT `Name`, `Event` FROM `ServiceControl`', 2)
     assert not int(dict(controls)['KermariaVpnUpdater']) & 1
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}

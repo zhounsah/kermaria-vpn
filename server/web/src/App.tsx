@@ -316,9 +316,9 @@ export default function App() {
 
   return <div className="app">
 
-    <header className="topbar"><div className="brand-mark"><ShieldCheck size={24} strokeWidth={2.6}/></div><strong>Kermaria VPN</strong><span className="lab-pill">{modeLabel}</span></header>
+    <header className="topbar"><div className="brand-mark"><ShieldCheck size={24} strokeWidth={2.6}/></div><strong>Kermaria VPN</strong></header>
 
-    <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN<br/><span>{modeLabel}</span></div></aside>
+    <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN</div></aside>
 
       <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">Français</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "—"}</strong></span><span>{t.role} : <strong>{data?.capabilities.role ?? "—"}</strong></span>{token && <button className="link-button" onClick={() => void disconnect()}><LogOut size={16}/>{t.disconnect}</button>}</div>
 

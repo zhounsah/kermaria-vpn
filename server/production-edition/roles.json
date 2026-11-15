@@ -1,6 +1,8 @@
 {
   "schema": "kermaria-server-production-roles-plan-v1",
   "version": "1.0.0",
+  "productName": "Kermaria VPN",
+  "newInstallation": {"installRoot": "%ProgramFiles%\\Kermaria VPN\\Server", "newDataRoot": "%ProgramData%\\KermariaVPN\\Server", "existingDataRoots": "PRESERVE_ORIGINAL_ABSOLUTE_PATHS_UNTIL_QUALIFIED_MIGRATION"},
   "scope": "PRODUCTION_TARGET_CANDIDATE",
   "status": "PLANNED_ONLY_NO_GO",
   "nativeRuntimeReady": false,
