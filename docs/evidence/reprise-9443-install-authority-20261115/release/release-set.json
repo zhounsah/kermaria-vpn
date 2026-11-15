@@ -1,0 +1,38 @@
+{
+  "schema": "kermaria-tcp9443-postcleanup-release-v1",
+  "productName": "Kermaria VPN",
+  "version": "1.0.0",
+  "sourceCommit": "dda0d54c80826abf84cdf7a8d936e4df9cfd1ebb",
+  "sourceClean": true,
+  "buildWorktree": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\tcp9443-postcleanup-release-20261115",
+  "tunnelTcpPort": 9443,
+  "client": {
+    "package": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\tcp9443-postcleanup-release-20261115\\.codex\\prod-client-20261114\\release-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+    "sha256": "F262C7609962EB3F1E8B294864ED3F2E1E2FB6F4C44B04A02352B9AC308C08E1",
+    "authenticode": "Valid",
+    "actualMsiTablesVerified": true,
+    "payloadFilesVerified": 1128,
+    "guardPhase": "install"
+  },
+  "server": {
+    "package": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\tcp9443-postcleanup-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+    "sha256": "BC0B080F2F10CD22EF5B046FBF320094BE324D7640730EA66FC8F0E0544D4350",
+    "manifestCmsVerified": true,
+    "manifestSha256": "2CADC0D4E230C79180F1B068ACEB2363CDD9843828337C359A2C5615FE7C2245",
+    "manifestSignatureSha256": "A6259B1DDC6FBCF4FD4A9550946C4083A04304ED0BE238665E506C2098736C37",
+    "payloadFilesVerified": 1116,
+    "ownedSignaturesVerified": 20,
+    "signedInstallerScripts": 5,
+    "installer": "install/Invoke-ServerInstallation.ps1",
+    "requiredReceipt": "kermaria-production-postcleanup-receipt-v2",
+    "powerShellMinimum": "7.2"
+  },
+  "legacyMsiHandling": "DETECT_ONLY",
+  "signerInvoked": false,
+  "realReceiptCreated": false,
+  "productionServicesChanged": false,
+  "nativeInstallerLifecycleQualified": false,
+  "nativeTlsVpnQualified": false,
+  "dataAdmission": "BLOCKED_EXTERNAL",
+  "deployment": "NO_GO"
+}
