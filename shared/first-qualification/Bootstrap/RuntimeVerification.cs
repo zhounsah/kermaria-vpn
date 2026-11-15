@@ -106,7 +106,15 @@ public static class RuntimeVerification
         string policyPath = BoundPublicFile(root, "policyPath", "policySha256");
         string signaturePath = BoundPublicFile(root, "policySignaturePath", "policySignatureSha256");
         string publicPath = BoundPublicFile(root, "policyPublicKeyPath", "policyPublicKeySha256");
-        if (!string.Equals(root.GetProperty("policyPublicKeySha256").GetString(), BenchAuthorization.AuthorityKeySha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Historical authority identity changed");
+        bool productionAuthority = BenchAuthorization.BindPolicyAuthority(root, config);
+        byte[]? checkpointBytes = null;
+        if (productionAuthority)
+        {
+            var authority = root.GetProperty("productionAuthority");
+            _ = BoundFile(authority.GetProperty("historyPath").GetString()!, authority.GetProperty("historySha256").GetString()!, 16 * 1024 * 1024);
+            _ = BoundFile(authority.GetProperty("trustAnchorPath").GetString()!, authority.GetProperty("trustAnchorSha256").GetString()!, 65536);
+            checkpointBytes = BoundFile(authority.GetProperty("checkpointPath").GetString()!, authority.GetProperty("checkpointSha256").GetString()!, 4096);
+        }
         if (new FileInfo(signaturePath).Length != 64 || new FileInfo(publicPath).Length != 32) throw new InvalidDataException("Policy signature/key size invalid");
         using var policy = JsonDocument.Parse(File.ReadAllBytes(policyPath)); BenchAuthorization.Unique(policy.RootElement);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -118,12 +126,26 @@ public static class RuntimeVerification
         if (policy.RootElement.GetProperty("organization_id").GetString() != config.GetProperty("policy_organization").GetString() ||
             config.GetProperty("policy_document").GetString() != policyPath || config.GetProperty("policy_signature").GetString() != signaturePath || config.GetProperty("policy_public_key").GetString() != publicPath)
             throw new InvalidDataException("Approved policy/config binding differs");
-        // The real Rust verifier verifies Ed25519, current revisions, revocations
-        // and its existing HMAC store. This bootstrap cannot replace that check.
-        foreach (string field in requireExistingJournal ? new[] { "policy_state", "policy_journal_key" } : Array.Empty<string>())
+        // The Rust inspector verifies the public chain before the real engine opens the HMAC store.
+        // This controller never reads, creates, resets or populates journal material.
+        bool initialize = root.TryGetProperty("initializeNewProductionJournal", out var optIn) && optIn.ValueKind == JsonValueKind.True;
+        if (!requireExistingJournal && root.TryGetProperty("initializeNewProductionJournal", out var clientOptIn) &&
+            clientOptIn.ValueKind != JsonValueKind.False)
+            throw new InvalidDataException("Journal initialization is server-only");
+        if (requireExistingJournal)
         {
-            string path = config.GetProperty(field).GetString() ?? ""; Protected(path);
-            if (new FileInfo(path).Length == 0) throw new InvalidDataException("Existing journal material required; no initialization or copying");
+            string journalPath = config.GetProperty("policy_state").GetString() ?? ""; Protected(journalPath);
+            string keyPath = config.GetProperty("policy_journal_key").GetString() ?? ""; Protected(keyPath);
+            long policyRevision = 0, checkpointRevision = 0;
+            if (initialize && checkpointBytes is not null)
+            {
+                using var checkpoint = JsonDocument.Parse(checkpointBytes); BenchAuthorization.Unique(checkpoint.RootElement);
+                policyRevision = policy.RootElement.GetProperty("revision").GetInt64();
+                checkpointRevision = checkpoint.RootElement.GetProperty("revision").GetInt64();
+            }
+            if (!BenchAuthorization.JournalStateAllowed(root, productionAuthority, policyRevision, checkpointRevision,
+                    new FileInfo(journalPath).Length, new FileInfo(keyPath).Length))
+                throw new InvalidDataException("Journal material or explicit new-production genesis conditions invalid");
         }
     }
     public static void RevalidateContext(JsonElement root)

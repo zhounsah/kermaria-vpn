@@ -41,7 +41,53 @@ foreach(int port in new[]{0,443,8443}){var r=(JsonObject)root.DeepClone();r["tcp
 {var r=(JsonObject)root.DeepClone();r["expiresAtUtc"]=now.AddHours(5);Reject(()=>Check(r,host,live));}
 {var r=(JsonObject)root.DeepClone();r["purpose"]="data";r["target"]!["guestIpv4Addresses"]=new JsonArray("10.250.0.1");r["target"]!["peerIpv4Address"]="10.250.0.2";var blocked=Check(r,host,live with{Ipv4Addresses=["10.250.0.1"]});if(blocked.Missing.Length!=7||blocked.ProductionGo||blocked.DataAdmission)throw new Exception("Private model addresses manufactured data permission");}
 {var r=(JsonObject)root.DeepClone();r["purpose"]="data";var blocked=Check(r,host,live);if(blocked.Missing.Length!=8||!blocked.Missing.Contains("approvedActiveCompatibleBenchAddresses")||blocked.DataAdmission||blocked.ProductionGo)throw new Exception("Owner bench scope became a data grant or silently re-addressed LAB198");}
+// Pure identity and config-binding models; synthetic paths and hashes are never read.
+var policyReceipt = new JsonObject { ["policyPublicKeySha256"] = BenchAuthorization.AuthorityKeySha256 };
+var policyConfig = new JsonObject();
+int authorityChecks=0;
+bool Bind(JsonObject receipt, JsonObject config) { authorityChecks++; using var r = JsonDocument.Parse(receipt.ToJsonString()); using var c = JsonDocument.Parse(config.ToJsonString()); return BenchAuthorization.BindPolicyAuthority(r.RootElement, c.RootElement); }
+if (Bind(policyReceipt, policyConfig)) throw new Exception("Historical authority selection changed");
+var productionReceipt = (JsonObject)policyReceipt.DeepClone();
+productionReceipt["policyPublicKeySha256"] = new string('c',64);
+productionReceipt["installedProfileSha256"] = new string('d',64);
+productionReceipt["productionAuthority"] = new JsonObject { ["mode"]="PRODUCTION_NEW_INSTALLATION", ["profile_sha256"]=new string('d',64),
+    ["historyPath"]=@"C:\fixture\history.json", ["historySha256"]=new string('a',64),
+    ["trustAnchorPath"]=@"C:\fixture\trust.json", ["trustAnchorSha256"]=new string('b',64),
+    ["checkpointPath"]=@"C:\fixture\checkpoint.json", ["checkpointSha256"]=new string('e',64) };
+var productionConfig = new JsonObject { ["production_authority"]=new JsonObject { ["history"]=@"C:\fixture\history.json", ["trust_anchor"]=@"C:\fixture\trust.json", ["checkpoint"]=@"C:\fixture\checkpoint.json", ["profile_sha256"]=new string('d',64), ["trust_anchor_sha256"]=new string('b',64) } };
+if (!Bind(productionReceipt, productionConfig)) throw new Exception("Independent authority not selected");
+Reject(()=>Bind(policyReceipt, productionConfig));
+{var r=(JsonObject)productionReceipt.DeepClone();r["policyPublicKeySha256"]=BenchAuthorization.AuthorityKeySha256;Reject(()=>Bind(r,productionConfig));}
+{var r=(JsonObject)productionReceipt.DeepClone();r["productionAuthority"]!["mode"]="LAB_ONLY";Reject(()=>Bind(r,productionConfig));}
+{var r=(JsonObject)productionReceipt.DeepClone();r["installedProfileSha256"]=new string('e',64);Reject(()=>Bind(r,productionConfig));}
+{var r=(JsonObject)productionReceipt.DeepClone();r["productionAuthority"]!["profile_sha256"]=new string('D',64);Reject(()=>Bind(r,productionConfig));}
+foreach(var field in new[]{"history","trust_anchor","checkpoint","profile_sha256","trust_anchor_sha256"}) { var c=(JsonObject)productionConfig.DeepClone(); c["production_authority"]![field]="wrong"; Reject(()=>Bind(productionReceipt,c)); }
+{var r=(JsonObject)productionReceipt.DeepClone();r["productionAuthority"]!["trustAnchorSha256"]=new string('B',64);Reject(()=>Bind(r,productionConfig));}
+{var r=(JsonObject)productionReceipt.DeepClone();r["productionAuthority"]!["checkpointPath"]=@"C:\fixture\trust.json";var c=(JsonObject)productionConfig.DeepClone();c["production_authority"]!["checkpoint"]=@"C:\fixture\trust.json";Reject(()=>Bind(r,c));}
+{var r=(JsonObject)productionReceipt.DeepClone();r["productionAuthority"]!["historyPath"]="relative.json";var c=(JsonObject)productionConfig.DeepClone();c["production_authority"]!["history"]="relative.json";Reject(()=>Bind(r,c));}
+{var c=(JsonObject)productionConfig.DeepClone();c["production_authority"]!["extra"]=true;Reject(()=>Bind(productionReceipt,c));}
+// Journal genesis models only: no journal, secret or checkpoint file is opened.
+int journalChecks=0;
+var journalReceipt=(JsonObject)productionReceipt.DeepClone();
+journalReceipt["role"]="server"; journalReceipt["purpose"]="data"; journalReceipt["initializeNewProductionJournal"]=true;
+bool Journal(JsonObject receipt, bool authority, long policyRevision, long checkpointRevision, long length, long keyLength)
+{ journalChecks++; using var r=JsonDocument.Parse(receipt.ToJsonString()); return BenchAuthorization.JournalStateAllowed(r.RootElement,authority,policyRevision,checkpointRevision,length,keyLength); }
+void JournalExpected(bool value, bool expected) { if(value!=expected) throw new Exception("Unexpected journal genesis decision"); }
+JournalExpected(Journal(journalReceipt,true,1,1,0,32),true);
+JournalExpected(Journal(journalReceipt,false,1,1,0,32),false);
+JournalExpected(Journal(journalReceipt,true,2,1,0,32),false);
+JournalExpected(Journal(journalReceipt,true,1,2,0,32),false);
+JournalExpected(Journal(journalReceipt,true,1,1,1,32),false);
+JournalExpected(Journal(journalReceipt,true,1,1,0,31),false);
+JournalExpected(Journal(journalReceipt,true,1,1,0,33),false);
+{var r=(JsonObject)journalReceipt.DeepClone();r["role"]="client";JournalExpected(Journal(r,true,1,1,0,32),false);}
+{var r=(JsonObject)journalReceipt.DeepClone();r["purpose"]="components";JournalExpected(Journal(r,true,1,1,0,32),false);}
+{var r=(JsonObject)journalReceipt.DeepClone();r.Remove("initializeNewProductionJournal");JournalExpected(Journal(r,true,1,1,0,32),false);JournalExpected(Journal(r,true,1,1,1,32),true);}
+{var r=(JsonObject)journalReceipt.DeepClone();r["initializeNewProductionJournal"]=false;JournalExpected(Journal(r,true,1,1,0,32),false);JournalExpected(Journal(r,false,0,0,1,1),true);}
+{var r=(JsonObject)journalReceipt.DeepClone();r["initializeNewProductionJournal"]="true";JournalExpected(Journal(r,true,1,1,0,32),false);}
+JournalExpected(Journal(journalReceipt,true,1,1,-1,32),false);
+Console.WriteLine($"PASS {journalChecks} journal state model checks; no journal or secret accessed");
 // No public checkpoint/Native GREEN fabricated: original production validator
 // must reject this distinct scope BEFORE checking any OS observation.
 using(var r=JsonDocument.Parse(root.ToJsonString()))Reject(()=>ProductionGuard.Validate(r.RootElement,server.Name,"server","1.0.0",new string('a',64),new string('b',64),now,(_,_)=>throw new Exception("Production validation reached evidence")));
-Console.WriteLine($"PASS {checks} isolated-bootstrap model checks; production validator rejects bench scope; no live VM observation or policy/grant/signature created");
+Console.WriteLine($"PASS {checks} isolated-bootstrap model checks and {authorityChecks} authority binding checks; production validator rejects bench scope; no live VM observation or policy/grant/signature created");

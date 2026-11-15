@@ -42,6 +42,56 @@ public static class BenchAuthorization
         else if (value.ValueKind == JsonValueKind.Array) foreach (var item in value.EnumerateArray()) Unique(item);
     }
 
+    // Pure receipt/config binding; authenticity and chain verification belong to the Rust inspector.
+    public static bool BindPolicyAuthority(JsonElement receipt, JsonElement config)
+    {
+        Unique(receipt); Unique(config);
+        string keyHash = receipt.GetProperty("policyPublicKeySha256").GetString() ?? "";
+        if (!Hash(keyHash)) throw new InvalidDataException("Policy public key hash required");
+        if (!receipt.TryGetProperty("productionAuthority", out var authority))
+        {
+            if (!string.Equals(keyHash, AuthorityKeySha256, StringComparison.OrdinalIgnoreCase) ||
+                config.TryGetProperty("production_authority", out var legacyConfig) && legacyConfig.ValueKind != JsonValueKind.Null)
+                throw new InvalidDataException("Historical authority identity/config changed");
+            return false;
+        }
+        if (authority.ValueKind != JsonValueKind.Object || authority.GetProperty("mode").GetString() != "PRODUCTION_NEW_INSTALLATION" ||
+            string.Equals(keyHash, AuthorityKeySha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Explicit independent production authority required");
+        var production = config.GetProperty("production_authority");
+        if (production.ValueKind != JsonValueKind.Object || production.EnumerateObject().Count() != 5)
+            throw new InvalidDataException("Exact production authority configuration required");
+        string profile = authority.GetProperty("profile_sha256").GetString() ?? "";
+        if (!Hash(profile) || profile != profile.ToLowerInvariant() ||
+            !string.Equals(profile, receipt.GetProperty("installedProfileSha256").GetString(), StringComparison.OrdinalIgnoreCase) ||
+            production.GetProperty("profile_sha256").GetString() != profile)
+            throw new InvalidDataException("Production authority profile binding differs");
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, configName) in new[] { ("history", "history"), ("trustAnchor", "trust_anchor"), ("checkpoint", "checkpoint") })
+        {
+            string path = authority.GetProperty(name + "Path").GetString() ?? "";
+            string hash = authority.GetProperty(name + "Sha256").GetString() ?? "";
+            if (!Path.IsPathFullyQualified(path) || !Hash(hash) || production.GetProperty(configName).GetString() != path ||
+                !paths.Add(Path.GetFullPath(path)))
+                throw new InvalidDataException("Production authority public file binding differs");
+            if (name == "trustAnchor" && (hash != hash.ToLowerInvariant() || production.GetProperty("trust_anchor_sha256").GetString() != hash))
+                throw new InvalidDataException("Production authority trust anchor hash binding differs");
+        }
+        return true;
+    }
+
+    // Model only: the caller has already bound the authority and public checkpoint.
+    public static bool JournalStateAllowed(JsonElement receipt, bool productionAuthority, long policyRevision,
+        long checkpointRevision, long journalLength, long journalKeyLength)
+    {
+        if (journalLength < 0 || journalKeyLength < 0) return false;
+        if (!receipt.TryGetProperty("initializeNewProductionJournal", out var optIn) || optIn.ValueKind == JsonValueKind.False)
+            return journalLength > 0 && journalKeyLength > 0;
+        return optIn.ValueKind == JsonValueKind.True && productionAuthority &&
+            receipt.GetProperty("role").GetString() == "server" && receipt.GetProperty("purpose").GetString() == "data" &&
+            policyRevision == 1 && checkpointRevision == 1 && journalLength == 0 && journalKeyLength == 32;
+    }
+
     public static BenchDecision Validate(JsonElement receipt, JsonElement host, GuestObservation live, string packageHash, DateTimeOffset now)
     {
         RejectProduction(live.Name);

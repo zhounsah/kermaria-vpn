@@ -23,6 +23,7 @@ mod windows {
         policy_signature: PathBuf,
         policy_public_key: PathBuf,
         policy_organization: String,
+        production_authority: Option<kvp_policy::production::ProductionPolicyFiles>,
         policy_state: PathBuf,
         policy_journal_key: PathBuf,
         listeners_file: PathBuf,
@@ -59,6 +60,8 @@ mod windows {
                 || !c.target_machine.eq_ignore_ascii_case("KERMARIA-SRV-25.home.bzh") || c.version != "1.0.0"
                 || !c.guard_exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Kermaria.ProductionGuard.exe"))
             { return Err("invalid TLS configuration".into()); }
+            if let Some(files) = &c.production_authority { files.validate_paths()?; }
+            if c.production_authority.is_none() { return Err("new production authority configuration required".into()); }
             let mut paths = vec![&c.server_certificate_der, &c.client_ca_der, &c.client_base_crl_der,
                 &c.policy_document, &c.policy_signature, &c.policy_public_key, &c.policy_state,
                 &c.policy_journal_key, &c.listeners_file, &c.guard_exe, &c.receipt, &c.package_path];
@@ -67,6 +70,7 @@ mod windows {
                 if a.port == 0 || a.port == c.port { return Err("management port must differ from data port".into()); }
                 paths.extend([&a.read_token_file, &a.control_token_file, &a.journal_file]);
             }
+            if let Some(files) = &c.production_authority { paths.extend([&files.history, &files.trust_anchor, &files.checkpoint]); }
             if paths.iter().any(|p| !p.is_absolute()) { return Err("absolute paths required".into()); }
             Ok(c)
         }
@@ -131,7 +135,7 @@ function CheckAcl($item,[bool]$ancestor){
  $mask=if($ancestor){[Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}else{[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}
  foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($rule.AccessControlType -eq 'Allow' -and ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and ($rule.FileSystemRights -band $mask) -ne 0 -and $rule.IdentityReference.Value -notin $trusted -and -not ($ancestor -and $rule.IdentityReference.Value -eq $installer)){throw 'ACL'}}
 }
-foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:KVP_POLICY_SIG,$env:KVP_POLICY_KEY,$env:KVP_JOURNAL_KEY,$env:KVP_POLICY_STATE,$env:KVP_LISTENERS,$env:KVP_SERVER_CERT,$env:KVP_CA,$env:KVP_CRL,$env:KVP_DELTA,$env:KVP_ADMIN_READ,$env:KVP_ADMIN_CONTROL,$env:KVP_ADMIN_JOURNAL) | Where-Object {$_}){
+foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:KVP_POLICY_SIG,$env:KVP_POLICY_KEY,$env:KVP_PROD_HISTORY,$env:KVP_PROD_TRUST,$env:KVP_PROD_FLOOR,$env:KVP_JOURNAL_KEY,$env:KVP_POLICY_STATE,$env:KVP_LISTENERS,$env:KVP_SERVER_CERT,$env:KVP_CA,$env:KVP_CRL,$env:KVP_DELTA,$env:KVP_ADMIN_READ,$env:KVP_ADMIN_CONTROL,$env:KVP_ADMIN_JOURNAL) | Where-Object {$_}){
  if(-not [IO.Path]::IsPathFullyQualified($p) -or $p.StartsWith('\\') -or $p.Substring(2).Contains(':')){throw 'path'}
  if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($p))).DriveType -ne 'Fixed'){throw 'drive'}
  $f=Get-Item -LiteralPath $p; if($f.PSIsContainer){throw 'file'}; CheckAcl $f $false
@@ -156,6 +160,9 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
             .env("KVP_POLICY_KEY", &config.policy_public_key).env("KVP_JOURNAL_KEY", &config.policy_journal_key)
             .env("KVP_POLICY_STATE", &config.policy_state).env("KVP_LISTENERS", &config.listeners_file)
             .env("KVP_SERVER_CERT", &config.server_certificate_der).env("KVP_CA", &config.client_ca_der).env("KVP_CRL", &config.client_base_crl_der);
+        if let Some(files) = &config.production_authority {
+            check_command.env("KVP_PROD_HISTORY", &files.history).env("KVP_PROD_TRUST", &files.trust_anchor).env("KVP_PROD_FLOOR", &files.checkpoint);
+        }
         if let Some(delta) = &config.client_delta_crl_der { check_command.env("KVP_DELTA", delta); }
         if let Some(admin) = &config.administration { check_command.env("KVP_ADMIN_READ", &admin.read_token_file).env("KVP_ADMIN_CONTROL", &admin.control_token_file).env("KVP_ADMIN_JOURNAL", &admin.journal_file); }
         let check = check_command.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded]).status()?;
@@ -195,10 +202,19 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         for p in [&config.policy_document, &config.policy_signature, &config.policy_public_key, &config.policy_journal_key, &config.policy_state, &config.listeners_file] { require_file(p)?; }
         if let Some(admin) = &config.administration { require_file(&admin.journal_file)?; }
         let key=std::fs::read(&config.policy_public_key)?;
+        if let Some(files) = &config.production_authority {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+            files.verify_bound(&std::fs::read(&config.policy_document)?, &std::fs::read(&config.policy_signature)?,
+                &key, &config.policy_organization, now)?;
+        }
         let secret=std::fs::read(&config.policy_journal_key)?;
         let open = if config.mode == Mode::Lab { PolicySource::open } else { PolicySource::open_active_candidate };
-        let (source, policy) = open(config.policy_document.clone(), config.policy_signature.clone(), key,
-            config.policy_organization.clone(), config.policy_state.clone(), &secret)?;
+        let (source, policy) = if let Some(files) = &config.production_authority {
+            PolicySource::open_production(files.clone(), config.policy_state.clone(), &secret)?
+        } else {
+            open(config.policy_document.clone(), config.policy_signature.clone(), key,
+                config.policy_organization.clone(), config.policy_state.clone(), &secret)?
+        };
         let ca = CertificateDer::from(std::fs::read(&config.client_ca_der)?);
         let base = CertificateRevocationListDer::from(std::fs::read(&config.client_base_crl_der)?);
         kvp_transport_quic::validate_client_crl_lab(ca.clone(), base.clone())?;
@@ -282,7 +298,8 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
                 "client_ca_der":"C:\\public\\ca.der", "client_base_crl_der":"C:\\public\\base.crl",
                 "policy_document":"C:\\policy\\policy.json", "policy_signature":"C:\\policy\\policy.sig",
                 "policy_public_key":"C:\\policy\\public.bin", "policy_organization":"org",
-                "policy_state":"C:\\policy\\state", "policy_journal_key":"C:\\policy\\journal.key",
+                "production_authority":{"history":"C:\\public\\history.json","trust_anchor":"C:\\public\\trust.json","trust_anchor_sha256":"b".repeat(64),"checkpoint":"C:\\independent\\floor.json","profile_sha256":"c".repeat(64)},
+            "policy_state":"C:\\policy\\state", "policy_journal_key":"C:\\policy\\journal.key",
                 "listeners_file":"C:\\policy\\listeners.json", "guard_exe":"C:\\release\\Kermaria.ProductionGuard.exe",
                 "guard_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "receipt":"C:\\data\\receipt.json", "receipt_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",

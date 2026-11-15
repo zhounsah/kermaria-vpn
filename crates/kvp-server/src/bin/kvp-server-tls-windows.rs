@@ -24,6 +24,7 @@ mod windows {
         policy_signature: PathBuf,
         policy_public_key: PathBuf,
         policy_organization: String,
+        production_authority: Option<kvp_policy::production::ProductionPolicyFiles>,
         policy_state: PathBuf,
         policy_journal_key: PathBuf,
         listeners_file: PathBuf,
@@ -50,6 +51,10 @@ mod windows {
                 || !c.policy_organization.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
                 || kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256).is_err()
             { return Err("invalid TLS configuration".into()); }
+            if let Some(files) = &c.production_authority {
+                if c.mode != Mode::Active { return Err("production authority requires active mode".into()); }
+                files.validate_paths()?;
+            }
             let mut paths = vec![&c.server_certificate_der, &c.client_ca_der, &c.client_base_crl_der,
                 &c.policy_document, &c.policy_signature, &c.policy_public_key, &c.policy_state,
                 &c.policy_journal_key, &c.listeners_file];
@@ -58,6 +63,7 @@ mod windows {
                 if a.port == 0 || a.port == c.port { return Err("management port must differ from data port".into()); }
                 paths.extend([&a.read_token_file, &a.control_token_file, &a.journal_file]);
             }
+            if let Some(files) = &c.production_authority { paths.extend([&files.history, &files.trust_anchor, &files.checkpoint]); }
             if paths.iter().any(|p| !p.is_absolute()) { return Err("absolute paths required".into()); }
             Ok(c)
         }
@@ -127,8 +133,12 @@ mod windows {
             let signature = std::fs::read(&config.policy_signature)?;
             let key = std::fs::read(&config.policy_public_key)?;
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
-            kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(&document, &signature, &key,
-                &config.policy_organization, now, |_| Ok(()))?;
+            if let Some(files) = &config.production_authority {
+                files.verify_bound(&document, &signature, &key, &config.policy_organization, now)?;
+            } else {
+                kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(&document, &signature, &key,
+                    &config.policy_organization, now, |_| Ok(()))?;
+            }
             println!("public policy signature/time/scope verified read-only; checkpoint, provenance and data admission remain separate");
             return Ok(());
         }
@@ -137,10 +147,19 @@ mod windows {
         // Refuse absent policy before opening the revision store or the machine private key.
         for p in [&config.policy_document, &config.policy_signature, &config.policy_public_key, &config.policy_journal_key] { require_file(p)?; }
         let key=std::fs::read(&config.policy_public_key)?;
+        if let Some(files) = &config.production_authority {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+            files.verify_bound(&std::fs::read(&config.policy_document)?, &std::fs::read(&config.policy_signature)?,
+                &key, &config.policy_organization, now)?;
+        }
         let secret=std::fs::read(&config.policy_journal_key)?;
         let open = if config.mode == Mode::Lab { PolicySource::open } else { PolicySource::open_active_candidate };
-        let (source, policy) = open(config.policy_document.clone(), config.policy_signature.clone(), key,
-            config.policy_organization.clone(), config.policy_state.clone(), &secret)?;
+        let (source, policy) = if let Some(files) = &config.production_authority {
+            PolicySource::open_production(files.clone(), config.policy_state.clone(), &secret)?
+        } else {
+            open(config.policy_document.clone(), config.policy_signature.clone(), key,
+                config.policy_organization.clone(), config.policy_state.clone(), &secret)?
+        };
         let ca = CertificateDer::from(std::fs::read(&config.client_ca_der)?);
         let base = CertificateRevocationListDer::from(std::fs::read(&config.client_base_crl_der)?);
         kvp_transport_quic::validate_client_crl_lab(ca.clone(), base.clone())?;
