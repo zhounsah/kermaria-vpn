@@ -22,6 +22,9 @@ typedef struct _KVP_SESSION_LEASE_LAB {
     NDIS_SPIN_LOCK lock;
     KVP_FILE_BINDING_LAB *file;
     KVP_SESSION_SNAPSHOT_LAB session;
+    /* Terminal-only receipt. Never used by admission, renewal or data. */
+    UCHAR revocation_nonce[16];
+    int admitted_once;
     ULONG64 last_time;
     int active, sealed;
 } KVP_SESSION_LEASE_LAB;
@@ -66,6 +69,9 @@ BOOLEAN KvpSessionLeaseMatchTrial(KVP_SESSION_LEASE_LAB *lease,
  * not stop or drain an operation already admitted elsewhere. Not connected to
  * CLEANUP, Pause, Halt, a timer, policy expiry or QUIC. */
 NDIS_STATUS KvpSessionLeaseRevoke(KVP_SESSION_LEASE_LAB *lease);
+/* Authenticate teardown even after expiry/PnP sealed and erased session.
+ * This proves only the original lease identity, never completion of drain. */
+BOOLEAN KvpSessionLeaseMatchesRevocation(KVP_SESSION_LEASE_LAB *lease, const UCHAR nonce[16]);
 /* Only after Revoke and external quiescence of all entrants. */
 VOID KvpSessionLeaseDestroy(KVP_SESSION_LEASE_LAB *lease);
 #endif

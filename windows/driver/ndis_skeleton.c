@@ -162,8 +162,15 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;
     /* Registry lock is held by caller across the exact session comparison.
      * Publication and registry storage protect this adapter until return. */
-    if (adapter != NULL && &adapter->instance_entry == entry && adapter->trial_link_initialized)
-        KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
+    if (adapter != NULL && &adapter->instance_entry == entry) {
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+        KVP_SESSION_STATE_LAB *state = (KVP_SESSION_STATE_LAB *)entry->candidate_session;
+        if (state && state == entry->candidate_owner && state->lease.file && adapter->resources.tx)
+            KvpNdisQueueClearNotification(adapter->resources.tx, state->lease.file);
+#endif
+        if (adapter->trial_link_initialized)
+            KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
+    }
 }
 BOOLEAN KvpDriverTrialPumpHeartbeat(KVP_INSTANCE_ENTRY_LAB *entry,
     KVP_FILE_BINDING_LAB *file, KVP_SESSION_STATE_LAB *state,
@@ -691,6 +698,10 @@ _Use_decl_annotations_
 VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    NDIS_STATUS withdrawal_status;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    BOOLEAN link_drained;
+#endif
     UNREFERENCED_PARAMETER(action);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     /* Close link admission before any possibly blocking rundown in Halt. */
@@ -712,14 +723,23 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     KvpNdisQueueClose(adapter->resources.tx);
 #endif
     /* Keep the LUID reserved until users have drained, before freeing adapter. */
-    (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
+    withdrawal_status = KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    link_drained = KvpLinkOwnerTrialRevocationDrained(&adapter->trial_link_owner);
     KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
     if (adapter->trial_pause_workitem) NdisFreeIoWorkItem(adapter->trial_pause_workitem);
 #endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Independent terminal proof survives adapter storage. No FILE_OBJECT or
+     * session pointer is retained, and no new generation can match it. */
+    if (withdrawal_status == NDIS_STATUS_SUCCESS && link_drained)
+        (VOID)KvpInstanceRecordHaltDrain(&g_instances, &adapter->instance_entry);
+#else
+    UNREFERENCED_PARAMETER(withdrawal_status);
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KvpLinkAdmissionDestroy(&adapter->link_admission);
 #endif

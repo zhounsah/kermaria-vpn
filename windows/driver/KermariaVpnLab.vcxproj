@@ -12,6 +12,11 @@
     <ProjectGuid>{8C4A396A-77FA-4BCC-AC68-C7013E27B88F}</ProjectGuid>
     <RootNamespace>KermariaVpnLab</RootNamespace>
     <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <!-- KVD2 requires explicit build selection, including for the production variant. -->
+    <KvpDataV2 Condition="'$(KvpDataV2)' == ''">false</KvpDataV2>
+    <KvpDataV2Features Condition="'$(KvpDataV2Features)' == ''">15</KvpDataV2Features>
+    <KvpDataQueueFrames Condition="'$(KvpDataQueueFrames)' == ''">256</KvpDataQueueFrames>
+    <KvpDataTxFastPath Condition="'$(KvpDataTxFastPath)' == ''">1</KvpDataTxFastPath>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">
@@ -23,6 +28,9 @@
     <TargetName Condition="'$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataCandidate</TargetName>
     <TargetName Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataTrial</TargetName>
     <TargetName Condition="'$(KvpLabManagedTunnelService)' == 'true'">KermariaVpnLabManagedDataTrial</TargetName>
+    <!-- Identite de production : binaire, service noyau et peripherique distincts
+         des paquets LAB_ONLY. Ne vaut pas qualification. -->
+    <TargetName Condition="'$(KvpProductionAdapter)' == 'true'">KermariaVpn</TargetName>
     <SignMode>Off</SignMode>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -39,6 +47,10 @@
     <IntDir>$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\obj\$(Platform)\$(Configuration)\</IntDir>
     <OutDir>$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\bin\$(Platform)\$(Configuration)\</OutDir>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KvpProductionAdapter)' == 'true'">
+    <IntDir>$(ProjectDir)PRODUCTION\obj\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)PRODUCTION\bin\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
@@ -47,6 +59,11 @@
       <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(KvpLabManagedTunnelService)' == 'true'">KVP_LAB_MANAGED_TUNNEL_SERVICE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- La production compile le meme plan de donnees que l'essai gere, sans
+           chaine LAB_ONLY dans l'identite du paquet. Les gardes de coherence
+           restent actives : voir kvp_ndis.h. -->
+      <PreprocessorDefinitions Condition="'$(KvpProductionAdapter)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;KVP_LAB_MANAGED_TUNNEL_SERVICE=1;KVP_PRODUCTION_ADAPTER=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpDataV2)' == 'true'">KVP_DATA_V2=1;KVP_DATA_V2_FEATURES=$(KvpDataV2Features);KVP_NDIS_QUEUE_CAPACITY=$(KvpDataQueueFrames);KVP_DATA_V2_TX_FASTPATH=$(KvpDataTxFastPath);%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;Cng.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
@@ -54,6 +71,13 @@
     <ClInclude Include="kvp_ndis.h" />
     <ClInclude Include="kvp_ipc_contract_lab.h" />
     <ClCompile Include="kvp_ipc_contract_lab.c" />
+    <ClCompile Include="kvp_data_v2_lab.c" Condition="'$(KvpDataV2)' == 'true'" />
+    <ClCompile Include="kvp_notification_lab.c" Condition="'$(KvpDataV2)' == 'true'" />
+    <ClCompile Include="ndis_rx_batch_lab.c" Condition="'$(KvpDataV2)' == 'true'" />
+    <ClInclude Include="kvp_data_v2_lab.h" />
+    <ClInclude Include="kvp_notification_lab.h" />
+    <ClInclude Include="ndis_rx_batch_lab.h" />
+    <ClInclude Include="kvp_control_data_v2_lab.inc" />
     <ClCompile Include="ndis_skeleton.c" />
     <ClCompile Include="ndis_queue_lab.c" />
     <ClCompile Include="ndis_oid_lab.c" />
@@ -77,13 +101,13 @@
     <ClCompile Include="kvp_session_lease_lab.c" />
     <ClCompile Include="kvp_session_state_lab.c" />
     <ClCompile Include="ndis_link_lab.c" />
-    <ClCompile Include="ndis_link_owner_trial_lab.c" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
-    <ClCompile Include="kvp_readiness_contract_trial_lab.c" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClCompile Include="ndis_link_owner_trial_lab.c" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClCompile Include="kvp_readiness_contract_trial_lab.c" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
     <ClCompile Include="kvp_link_admission_lab.c" />
-    <ClCompile Include="ndis_data_candidate_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
-    <ClCompile Include="ndis_rx_detached_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
-    <ClCompile Include="kvp_rx_retirement_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
-    <ClCompile Include="ndis_rx_worker_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
+    <ClCompile Include="ndis_data_candidate_lab.c" Condition="('$(KvpLabDataCandidate)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClCompile Include="ndis_rx_detached_lab.c" Condition="('$(KvpLabDataCandidate)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClCompile Include="kvp_rx_retirement_lab.c" Condition="('$(KvpLabDataCandidate)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClCompile Include="ndis_rx_worker_lab.c" Condition="('$(KvpLabDataCandidate)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
     <ClInclude Include="ndis_queue_lab.h" />
     <ClInclude Include="ndis_oid_lab.h" />
     <ClInclude Include="ndis_resources_lab.h" />
@@ -106,31 +130,38 @@
     <ClInclude Include="kvp_session_lease_lab.h" />
     <ClInclude Include="kvp_session_state_lab.h" />
     <ClInclude Include="ndis_link_lab.h" />
-    <ClInclude Include="ndis_link_owner_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
-    <ClInclude Include="ndis_effect_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
-    <ClInclude Include="kvp_readiness_contract_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClInclude Include="ndis_link_owner_trial_lab.h" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClInclude Include="ndis_effect_trial_lab.h" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
+    <ClInclude Include="kvp_readiness_contract_trial_lab.h" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
     <ClInclude Include="kvp_link_admission_lab.h" />
     <ClInclude Include="ndis_data_candidate_lab.h" />
-    <ClInclude Include="ndis_adapter_trial_lab.inc" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClInclude Include="ndis_adapter_trial_lab.inc" Condition="('$(KvpLabRealDataTrial)' == 'true' or '$(KvpProductionAdapter)' == 'true')" />
     <ClInclude Include="ndis_rx_detached_lab.h" />
     <ClInclude Include="kvp_rx_retirement_lab.h" />
     <ClInclude Include="ndis_rx_worker_lab.h" />
   </ItemGroup>
-  <Target Name="KvpVerifyCandidateIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' != 'true'">
+  <Target Name="KvpVerifyCandidateIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' != 'true' and '$(KvpProductionAdapter)' != 'true'">
     <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataCandidate'" Text="LAB_ONLY : nom du candidat inattendu ; build refuse." />
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : sortie candidate non isolee ; build refuse." />
     <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : intermediaires candidats non isoles ; build refuse." />
   </Target>
-  <Target Name="KvpVerifyManagedTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabManagedTunnelService)' == 'true'">
+  <Target Name="KvpVerifyManagedTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabManagedTunnelService)' == 'true' and '$(KvpProductionAdapter)' != 'true'">
     <Error Condition="'$(KvpLabDataCandidate)' != 'true' or '$(KvpLabRealDataTrial)' != 'true'" Text="LAB_ONLY : managed service requires DATA_TRIAL." />
     <Error Condition="'$(TargetName)' != 'KermariaVpnLabManagedDataTrial'" Text="LAB_ONLY : unexpected managed trial target." />
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\bin\$(Platform)\$(Configuration)\' or '$(IntDir)' != '$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : managed trial output not isolated." />
   </Target>
-  <Target Name="KvpVerifyTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabManagedTunnelService)' != 'true'">
+  <Target Name="KvpVerifyTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabManagedTunnelService)' != 'true' and '$(KvpProductionAdapter)' != 'true'">
     <Error Condition="'$(KvpLabDataCandidate)' != 'true'" Text="LAB_ONLY : trial without candidate refused." />
     <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataTrial'" Text="LAB_ONLY : unexpected trial target." />
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_DATA_TRIAL\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : trial output not isolated." />
     <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_DATA_TRIAL\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : trial obj not isolated." />
+  </Target>
+  <!-- La production est une variante pair, pas un candidat de laboratoire :
+       son nom et ses repertoires lui sont propres. -->
+  <Target Name="KvpVerifyProductionIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpProductionAdapter)' == 'true'">
+    <Error Condition="'$(TargetName)' != 'KermariaVpn'" Text="Nom de sortie de production inattendu ; build refuse." />
+    <Error Condition="'$(OutDir)' != '$(ProjectDir)PRODUCTION\bin\$(Platform)\$(Configuration)\'" Text="Sortie de production non isolee ; build refuse." />
+    <Error Condition="'$(IntDir)' != '$(ProjectDir)PRODUCTION\obj\$(Platform)\$(Configuration)\'" Text="Intermediaires de production non isoles ; build refuse." />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

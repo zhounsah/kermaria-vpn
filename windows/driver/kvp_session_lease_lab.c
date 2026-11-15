@@ -67,6 +67,8 @@ NDIS_STATUS KvpSessionLeaseAdmit(KVP_SESSION_LEASE_LAB *lease,
                 NdisMoveMemory(lease->session.mac,entry->mac,6);
                 NdisMoveMemory(lease->session.organization,organization,16);
                 NdisMoveMemory(lease->session.nonce,nonce,16);
+                NdisMoveMemory(lease->revocation_nonce,nonce,16);
+                lease->admitted_once = 1;
                 lease->last_time = now; lease->active = 1;
                 *deadline = lease->session.deadline;
                 status = NDIS_STATUS_SUCCESS;
@@ -202,7 +204,19 @@ NDIS_STATUS KvpSessionLeaseRevoke(KVP_SESSION_LEASE_LAB *lease)
     NdisReleaseSpinLock(&lease->lock);
     return NDIS_STATUS_SUCCESS;
 }
+BOOLEAN KvpSessionLeaseMatchesRevocation(KVP_SESSION_LEASE_LAB *lease, const UCHAR nonce[16])
+{
+    BOOLEAN matches;
+    if (!lease || !nonce || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&lease->lock);
+    matches = (BOOLEAN)(lease->admitted_once &&
+        KvpLeaseEqual(lease->revocation_nonce,nonce,16));
+    NdisReleaseSpinLock(&lease->lock);
+    return matches;
+}
 VOID KvpSessionLeaseDestroy(KVP_SESSION_LEASE_LAB *lease)
 {
+    NdisZeroMemory(lease->revocation_nonce,sizeof(lease->revocation_nonce));
+    lease->admitted_once = 0;
     NdisFreeSpinLock(&lease->lock);
 }

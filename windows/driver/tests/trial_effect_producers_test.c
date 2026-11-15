@@ -6,6 +6,7 @@
 #include "link_owner_tuple_test.c"
 #undef main
 #include "effect_native_probe.inc"
+static void KvpTestTxAfterAcquire(void) __attribute__((unused));
 #include "effect_control_probe.inc"
 
 int kvp_test_alloc_fail_after=-1;
@@ -27,6 +28,20 @@ static ULONG last_info;
 static int frame_marker,expected_marker;
 static int final_current,cleanup_sealed;
 static atomic_int cleanup_started;
+static pthread_mutex_t tx_hook_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t tx_hook_cond=PTHREAD_COND_INITIALIZER;
+static int tx_hook_enabled,tx_hook_entered,tx_hook_continue;
+static NTSTATUS tx_thread_status;
+
+static void KvpTestTxAfterAcquire(void)
+{
+    pthread_mutex_lock(&tx_hook_lock);
+    if(tx_hook_enabled) {
+        tx_hook_entered=1; pthread_cond_broadcast(&tx_hook_cond);
+        while(!tx_hook_continue) pthread_cond_wait(&tx_hook_cond,&tx_hook_lock);
+    }
+    pthread_mutex_unlock(&tx_hook_lock);
+}
 
 static NTSTATUS issue_control(int major,ULONG code,UCHAR *buffer,ULONG input,ULONG output)
 {
@@ -201,6 +216,16 @@ static NTSTATUS data_request(int rx)
     return issue_control(IRP_MJ_DEVICE_CONTROL,rx ? KVP_IOCTL_RX_PUSH_LAB : KVP_IOCTL_TX_PULL_LAB,
         b,rx ? 116 : 56,rx ? 0 : 128);
 }
+static void renew_control(void)
+{
+    UCHAR b[40]={0};
+    memcpy(b,"KVR1",4); b[4]=1; b[8]=3;
+    put64(b+24,deadline); put64(b+32,KVP_LEASE_MIN_TICKS);
+    atomic_store(&ticks,200);
+    assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_RENEW_LAB,b,40,16)==STATUS_SUCCESS);
+}
+static void *tx_request_thread(void *unused)
+{ (void)unused; tx_thread_status=data_request(0); return NULL; }
 static void run_worker(void)
 {
     NDIS_HANDLE item=pending_workitem; PVOID context=pending_context;
@@ -263,6 +288,130 @@ int main(int argc,char **argv)
         assert(adapter.resources.tx->epoch==epoch+1 && !adapter.trial_link_owner.tx_effects);
         native_copy(); close_on_irp=1;
         assert(data_request(0)==STATUS_SUCCESS && !handle.FsContext && !adapter.trial_link_owner.tx_effects);
+    } else if(!strcmp(argv[1],"renew-tx-queued")) {
+        NTSTATUS result; KVP_CONTROL_FILE_LAB *cf=handle.FsContext;
+        native_copy(); assert(adapter.resources.tx->count==1);
+        renew_control();
+        result=data_request(0);
+        printf("TX_PULL queued status_windows=0x%08X (stub mapped) old_remaining_100ns=%llu new_remaining_100ns=%llu generation=%llu admission=%llu\n",
+            result==STATUS_ACCESS_DENIED ? 0xC0000022u : (unsigned)result,
+            (unsigned long long)(deadline-atomic_load(&ticks)),
+            (unsigned long long)(cf->session.lease.session.deadline-atomic_load(&ticks)),
+            (unsigned long long)adapter.instance_entry.generation,(unsigned long long)number);
+        fflush(stdout);
+        assert(result==STATUS_SUCCESS && last_info==60 && !adapter.resources.tx->count);
+    } else if(!strcmp(argv[1],"renew-flow-12")) {
+        KVP_CONTROL_FILE_LAB *cf=handle.FsContext; ULONG64 initial_number=number;
+        ULONG64 generation=adapter.instance_entry.generation; unsigned cycle;
+        for(cycle=1;cycle<=12;++cycle) {
+            UCHAR b[40]={0}; NTSTATUS result; ULONG64 old=deadline, now;
+            native_copy(); assert(adapter.resources.tx->count==1);
+            assert(data_request(1)==STATUS_SUCCESS && pending_workitem);
+            now=atomic_fetch_add(&ticks,100)+100;
+            memcpy(b,"KVR1",4); b[4]=1; b[8]=3;
+            put64(b+24,old); put64(b+32,KVP_LEASE_MIN_TICKS);
+            assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_RENEW_LAB,b,40,16)==STATUS_SUCCESS);
+            deadline=cf->session.lease.session.deadline;
+            assert(deadline>old && handle.FsContext==cf && number==initial_number &&
+                   adapter.instance_entry.generation==generation && cf->session.trial_preparation_number==number);
+            assert(KvpLinkOwnerTrialPumpHeartbeat(&adapter.trial_link_owner,&cf->binding,&cf->session,
+                generation,adapter.instance_entry.candidate_epoch,nonce,1,deadline));
+            assert(KvpLinkOwnerTrialPumpHeartbeat(&adapter.trial_link_owner,&cf->binding,&cf->session,
+                generation,adapter.instance_entry.candidate_epoch,nonce,2,deadline));
+            result=data_request(0);
+            printf("SIMULATION LAB_ONLY cycle=%u TX_PULL status_windows=0x%08X (stub mapped) old_remaining_100ns=%llu new_remaining_100ns=%llu generation=%llu admission=%llu\n",
+                cycle,result==STATUS_ACCESS_DENIED ? 0xC0000022u : (unsigned)result,
+                (unsigned long long)(old-now),(unsigned long long)(deadline-now),
+                (unsigned long long)generation,(unsigned long long)number);
+            fflush(stdout);
+            assert(result==STATUS_SUCCESS && last_info==60 && !adapter.resources.tx->count);
+            run_worker(); assert(receive_calls==(int)cycle && !adapter.trial_link_owner.rx_effects);
+            assert(handle.FsContext==cf && number==initial_number && !pending_workitem);
+        }
+        printf("SIMULATION LAB_ONLY 12 renewals: TX=12 RX=12 same session/admission; no performance claim\n");
+    } else if(!strcmp(argv[1],"renew-tx-race") || !strcmp(argv[1],"renew-tx-race-expect-denied")) {
+        pthread_t tx; int denied=!strcmp(argv[1],"renew-tx-race-expect-denied");
+        KVP_CONTROL_FILE_LAB *cf=handle.FsContext; ULONG64 old=deadline, newer;
+        native_copy(); assert(adapter.resources.tx->count==1); tx_hook_enabled=1;
+        assert(!pthread_create(&tx,NULL,tx_request_thread,NULL));
+        pthread_mutex_lock(&tx_hook_lock);
+        while(!tx_hook_entered) pthread_cond_wait(&tx_hook_cond,&tx_hook_lock);
+        pthread_mutex_unlock(&tx_hook_lock);
+        renew_control(); newer=cf->session.lease.session.deadline;
+        pthread_mutex_lock(&tx_hook_lock); tx_hook_continue=1;
+        pthread_cond_broadcast(&tx_hook_cond); pthread_mutex_unlock(&tx_hook_lock);
+        assert(!pthread_join(tx,NULL));
+        printf("TX_PULL status_windows=0x%08X (stub mapped), old_remaining_100ns=%llu new_remaining_100ns=%llu generation=%llu admission=%llu\n",
+            tx_thread_status==STATUS_ACCESS_DENIED ? 0xC0000022u : (unsigned)tx_thread_status,
+            (unsigned long long)(old-atomic_load(&ticks)),(unsigned long long)(newer-atomic_load(&ticks)),
+            (unsigned long long)adapter.instance_entry.generation,(unsigned long long)number);
+        fflush(stdout);
+        assert(tx_thread_status==(denied ? STATUS_ACCESS_DENIED : STATUS_SUCCESS));
+        if(!denied) assert(last_info==60 && !adapter.resources.tx->count);
+    } else if(!strcmp(argv[1],"renew-rx-pending") || !strcmp(argv[1],"renew-rx-expire") ||
+              !strcmp(argv[1],"renew-rx-pause") || !strcmp(argv[1],"renew-rx-revoke") ||
+              !strcmp(argv[1],"renew-rx-cleanup") || !strcmp(argv[1],"renew-rx-old-deadline")) {
+        int alive=!strcmp(argv[1],"renew-rx-pending") || !strcmp(argv[1],"renew-rx-old-deadline");
+        ULONG64 extended;
+        assert(data_request(1)==STATUS_SUCCESS && pending_workitem);
+        renew_control();
+        extended=((KVP_CONTROL_FILE_LAB *)handle.FsContext)->session.lease.session.deadline;
+        if(!strcmp(argv[1],"renew-rx-old-deadline")) {
+            KVP_CONTROL_FILE_LAB *cf=handle.FsContext; ULONG64 newer=cf->session.lease.session.deadline;
+            assert(newer>deadline);
+            assert(KvpLinkOwnerTrialPumpHeartbeat(&adapter.trial_link_owner,&cf->binding,&cf->session,
+                adapter.instance_entry.generation,adapter.instance_entry.candidate_epoch,nonce,1,newer));
+            assert(KvpLinkOwnerTrialPumpHeartbeat(&adapter.trial_link_owner,&cf->binding,&cf->session,
+                adapter.instance_entry.generation,adapter.instance_entry.candidate_epoch,nonce,2,newer));
+            atomic_store(&ticks,deadline+1);
+            printf("RX_WORKER old_expired_by_100ns=1 new_remaining_100ns=%llu generation=%llu admission=%llu\n",
+                (unsigned long long)(newer-deadline-1),(unsigned long long)adapter.instance_entry.generation,
+                (unsigned long long)number);
+        }
+        if(!strcmp(argv[1],"renew-rx-expire")) {
+            KVP_CONTROL_FILE_LAB *cf=handle.FsContext;
+            atomic_store(&ticks,cf->session.lease.session.deadline);
+        }
+        if(!strcmp(argv[1],"renew-rx-pause")) {
+            assert(KvpLinkOwnerTrialBeginPause(&adapter.trial_link_owner,pause_drained,&adapter)==1);
+            KvpDataCandidateStopByInstance(&adapter.instance_entry);
+        }
+        if(!strcmp(argv[1],"renew-rx-revoke")) {
+            UCHAR b[24]={0}; memcpy(b,"KVX1",4); b[4]=1; b[8]=3;
+            assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0)==STATUS_DEVICE_BUSY);
+        }
+        if(!strcmp(argv[1],"renew-rx-cleanup")) close_control();
+        run_worker();
+        printf("RX_PUSH status_windows=0x00000000 (stub mapped) worker_indications=%d old_remaining_100ns=%lld new_remaining_100ns=%lld generation=%llu admission=%llu\n",
+            receive_calls,(long long)deadline-(long long)atomic_load(&ticks),
+            (long long)extended-(long long)atomic_load(&ticks),
+            (unsigned long long)adapter.instance_entry.generation,(unsigned long long)number);
+        fflush(stdout);
+        assert(receive_calls==alive && !adapter.trial_link_owner.rx_effects);
+        if(!alive && handle.FsContext) timer_callback(NULL,timer_context,NULL,NULL);
+    } else if(!strcmp(argv[1],"renew-effect-identity")) {
+        KVP_TRIAL_EFFECT_LAB fx={0}; KVP_CONTROL_FILE_LAB *cf=handle.FsContext;
+        KVP_SESSION_RESERVATION_LAB r={0}; KVP_LINK_TUPLE_TRIAL_LAB original;
+        assert(KvpDataCandidateTxAcquire(&adapter.instance_entry,&r));
+        assert(KvpDataCandidateEffectAcquireTrial(&cf->session,r.instance,KVP_LINK_EFFECT_TX_TRIAL,&fx));
+        KvpDataCandidateTxRelease(&r); original=fx.tuple;
+        renew_control(); assert(KvpDataCandidateEffectCurrentTrial(&fx));
+        fx.tuple.deadline=cf->session.lease.session.deadline+1;
+        assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.lease_nonce[0]^=1; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.kvp3_session_id[0]^=1; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        ++fx.tuple.claim_generation; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        ++fx.tuple.availability_epoch; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        ++fx.tuple.instance_generation; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.file_token=NULL; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.session_token=NULL; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.claimant=NULL; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        ++fx.tuple.luid; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.attested_flags^=1; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        fx.tuple.deadline=0; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); fx.tuple=original;
+        ++fx.number; assert(!KvpDataCandidateEffectCurrentTrial(&fx)); --fx.number;
+        assert(KvpDataCandidateEffectCurrentTrial(&fx));
+        assert(KvpDriverTrialEffectRelease(&fx)==NDIS_STATUS_SUCCESS);
     } else if(!strcmp(argv[1],"rx-order")) {
         frame_marker=1; assert(data_request(1)==STATUS_SUCCESS);
         frame_marker=2; assert(data_request(1)==STATUS_SUCCESS);

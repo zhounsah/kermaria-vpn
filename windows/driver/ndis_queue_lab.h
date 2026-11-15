@@ -13,8 +13,18 @@
 #define KVP_NDIS_FRAME_MAX 1518u
 /* Maximum TX NDIS bytes without FCS, matching MTU 1500 + Ethernet header. */
 #define KVP_NDIS_TX_FRAME_MAX 1514u
+#ifndef KVP_NDIS_QUEUE_CAPACITY
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+#define KVP_NDIS_QUEUE_CAPACITY 256u
+#else
 #define KVP_NDIS_QUEUE_CAPACITY 8u
+#endif
+#endif
 #define KVP_NDIS_MAX_STAGING 8u
+/* Baseline instrumentee : definir a 0 pour conserver le staging singleton. */
+#ifndef KVP_DATA_V2_TX_FASTPATH
+#define KVP_DATA_V2_TX_FASTPATH 1
+#endif
 
 typedef struct _KVP_NDIS_SLOT {
     ULONG length;
@@ -32,6 +42,11 @@ typedef struct _KVP_NDIS_QUEUE {
     ULONG staging;
     ULONG64 epoch;
     int closed;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    ULONG64 counters[32];
+    PVOID notification_event, notification_owner;
+    ULONG64 notification_generation;
+#endif
     KVP_NDIS_SLOT slots[KVP_NDIS_QUEUE_CAPACITY];
 } KVP_NDIS_QUEUE;
 
@@ -78,6 +93,18 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destin
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue, UCHAR *destination,
     ULONG capacity, ULONG *length, const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+#endif
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+/* An event reference transfers only on success; owner and generation must be live.
+ * Clearing with NULL requires all users to be quiesced. */
+int KvpNdisQueueSetNotification(KVP_NDIS_QUEUE *queue, PVOID event, PVOID owner, ULONG64 claim_generation);
+VOID KvpNdisQueueClearNotification(KVP_NDIS_QUEUE *queue, PVOID owner);
+VOID QueueStatsSnapshot(KVP_NDIS_QUEUE *queue, ULONG64 counters[32]);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopBatchTrial(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG max_frames, ULONG *count, ULONG *bytes,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+#endif
 #endif
 /* Purges queued copies and invalidates in-flight staging; does not drain
  * consumers which already popped a frame or protect object lifetime.

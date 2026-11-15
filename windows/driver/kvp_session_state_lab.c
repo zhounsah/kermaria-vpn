@@ -378,7 +378,10 @@ BOOLEAN KvpDataCandidateEffectCurrentTrial(KVP_TRIAL_EFFECT_LAB *effect)
                 NdisAcquireSpinLock(&state->lease.lock);
                 if (state->lease.active && !state->lease.sealed) {
                     KvpTrialTupleLocked(state,entry,&tuple);
-                    if (KvpTrialTupleEqual(&tuple,&effect->tuple))
+                    /* An effect may span a successful extension of the same
+                     * lease; never accept a deadline newer than the current one. */
+                    if (effect->tuple.deadline && effect->tuple.deadline <= tuple.deadline &&
+                        KvpTrialTupleSameIdentity(&tuple,&effect->tuple))
                         current=KvpDriverTrialEffectCurrentLocked(entry,&tuple,effect,&terminal);
                     NdisZeroMemory(&tuple,sizeof(tuple));
                 }

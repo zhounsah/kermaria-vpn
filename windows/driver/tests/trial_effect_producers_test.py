@@ -13,6 +13,7 @@ root = Path(__file__).resolve().parent.parent
 source = (root / "ndis_skeleton.c").read_text(encoding="utf-8")
 control = (root / "kvp_control_device_lab.c").read_text(encoding="utf-8")
 assert control.count("KvpControlDataArmedTrial(file));") == 1
+assert control.count("*deferred_tx=effect; /* unique storage, retained through IRP completion */") == 1
 assert source.count("            tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);") >= 1
 
 def extract(name):
@@ -42,6 +43,8 @@ with tempfile.TemporaryDirectory(prefix="kvp-effect-producers-") as temp:
     (folder / "effect_control_probe.inc").write_text(
         "#ifdef KVP_TEST_PUBLIC_CLOSED\n"+control+"\n#else\n"+
         control.replace("KvpControlDataArmedTrial(file));", "TRUE); /* TEST ONLY */")
+               .replace("*deferred_tx=effect; /* unique storage, retained through IRP completion */",
+                        "*deferred_tx=effect; /* unique storage, retained through IRP completion */\n                        KvpTestTxAfterAcquire();")
                .replace("static BOOLEAN KvpControlDataArmedTrial(",
                         "static __attribute__((unused)) BOOLEAN KvpControlDataArmedTrial(")+
         "\n#endif\n", encoding="utf-8")
@@ -60,5 +63,5 @@ with tempfile.TemporaryDirectory(prefix="kvp-effect-producers-") as temp:
     subprocess.run(compile_args+['-DKVP_TEST_PUBLIC_CLOSED=1'],check=True,timeout=30)
     subprocess.run([str(exe),"closed"],check=True,timeout=15)
     subprocess.run(compile_args,check=True,timeout=30)
-    for case in sys.argv[1:] or ("tx", "txpull", "rx", "rx-close", "rx-expire", "rx-pause", "rx-revoke", "rx-alloc", "rx-item", "release", "current-expiry-cleanup", "current-rollback-cleanup", "rx-order"):
+    for case in sys.argv[1:] or ("tx", "txpull", "renew-tx-queued", "renew-tx-race", "renew-flow-12", "renew-rx-pending", "renew-rx-old-deadline", "renew-rx-expire", "renew-rx-pause", "renew-rx-revoke", "renew-rx-cleanup", "renew-effect-identity", "rx", "rx-close", "rx-expire", "rx-pause", "rx-revoke", "rx-alloc", "rx-item", "release", "current-expiry-cleanup", "current-rollback-cleanup", "rx-order"):
         subprocess.run([str(exe), case], check=True, timeout=15)

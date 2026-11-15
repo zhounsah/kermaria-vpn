@@ -378,7 +378,46 @@ NDIS_STATUS KvpInstanceWithdrawAndDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     if (!found) return NDIS_STATUS_NOT_ACCEPTED;
     ExWaitForRundownProtectionRelease(&entry->users);
     NdisAcquireSpinLock(&registry->lock);
+    entry->withdrawal_drained = 1;
     registry->entries[i] = NULL;
     NdisReleaseSpinLock(&registry->lock);
     return NDIS_STATUS_SUCCESS;
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_STATUS KvpInstanceRecordHaltDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
+    const KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    KVP_TERMINAL_DRAIN_LAB *receipt;
+    if (!registry || !entry || KeGetCurrentIrql() != PASSIVE_LEVEL)
+        return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    if (entry->published || !entry->withdrawal_drained || !entry->luid || !entry->generation ||
+        entry->candidate_registry != registry) {
+        NdisReleaseSpinLock(&registry->lock);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    receipt = &registry->terminal_drains[registry->terminal_drain_next];
+    receipt->luid = entry->luid;
+    receipt->generation = entry->generation;
+    registry->terminal_drain_next = (registry->terminal_drain_next + 1) % KVP_TERMINAL_DRAIN_CAPACITY;
+    NdisReleaseSpinLock(&registry->lock);
+    return NDIS_STATUS_SUCCESS;
+}
+BOOLEAN KvpInstanceHaltDrained(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation)
+{
+    ULONG i;
+    BOOLEAN found = FALSE;
+    if (!registry || !luid || !generation) return FALSE;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_TERMINAL_DRAIN_CAPACITY; ++i) {
+        if (registry->terminal_drains[i].luid == luid &&
+            registry->terminal_drains[i].generation == generation) {
+            found = TRUE;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return found;
+}
+#endif

@@ -2,6 +2,21 @@
  * WDK compilation, IRQL, locking and lifetime review are outstanding. */
 #include "ndis_queue_lab.h"
 
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+#include "kvp_data_v2_lab.h"
+#include "kvp_notification_lab.h"
+static VOID KvpQueueSignal(KVP_NDIS_QUEUE *q) {
+    if (q->notification_event) { KvpEventSignalLab(q->notification_event); ++q->counters[KvpV2TxNotifySignals]; }
+}
+static VOID KvpQueuePublished(KVP_NDIS_QUEUE *q, ULONG n) {
+    q->counters[KvpV2TxProduced] += n;
+    if (q->count > q->counters[KvpV2TxHighWater]) q->counters[KvpV2TxHighWater] = q->count;
+    KvpQueueSignal(q);
+}
+static VOID KvpQueueEmptyReset(KVP_NDIS_QUEUE *q) {
+    if (!q->count && q->notification_event) KvpEventResetLab(q->notification_event);
+}
+#endif
 #define KVP_QUEUE_TAG 'qPvK'
 #define KVP_STAGING_TAG 'sPvK'
 
@@ -46,6 +61,9 @@ VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue)
 {
     if (queue == NULL) return;
     /* All producers and consumers must have stopped before this call. */
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    KvpNdisQueueClearNotification(queue, NULL);
+#endif
     NdisFreeSpinLock(&queue->lock);
     NdisZeroMemory(queue, sizeof(*queue));
     ExFreePoolWithTag(queue, KVP_QUEUE_TAG);
@@ -66,6 +84,9 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
         status = NDIS_STATUS_PAUSED;
     } else if (queue->count >= KVP_NDIS_QUEUE_CAPACITY) {
         status = NDIS_STATUS_RESOURCES;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+        ++queue->counters[KvpV2TxFullDrops];
+#endif
     } else {
         index = (queue->head + queue->count) % KVP_NDIS_QUEUE_CAPACITY;
         slot = &queue->slots[index];
@@ -81,6 +102,9 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
             } else {
                 slot->length = length;
                 ++queue->count;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+                KvpQueuePublished(queue, 1);
+#endif
             }
         }
     }
@@ -95,7 +119,7 @@ static NDIS_STATUS KvpNdisQueuePushNblImpl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LI
     )
 {
     PNET_BUFFER buffer;
-    ULONG count = 0, copied = 0, length, index, i;
+    ULONG count = 0, copied = 0, length = 0, index, i;
     ULONG64 epoch = 0;
     KVP_NDIS_SLOT *staging;
     PVOID source;
@@ -111,16 +135,62 @@ static NDIS_STATUS KvpNdisQueuePushNblImpl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LI
         if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_TX_FRAME_MAX)
             return NDIS_STATUS_INVALID_LENGTH;
     }
+#if defined(KVP_DATA_V2) && KVP_DATA_V2 && KVP_DATA_V2_TX_FASTPATH
+    /* Singleton: validate and copy into the unpublished ring slot under lock. */
+    if (count == 1) {
+        KVP_NDIS_SLOT *slot;
+        buffer = NET_BUFFER_LIST_FIRST_NB(list);
+        NdisAcquireSpinLock(&queue->lock);
+        if (queue->closed) status = NDIS_STATUS_PAUSED;
+        else if (queue->count == KVP_NDIS_QUEUE_CAPACITY) {
+            ++queue->counters[KvpV2TxFullDrops]; status = NDIS_STATUS_RESOURCES;
+        } else if (buffer == NULL || NET_BUFFER_NEXT_NB(buffer) != NULL ||
+                   NET_BUFFER_DATA_LENGTH(buffer) != length) status = NDIS_STATUS_INVALID_DATA;
+        else {
+            index = (queue->head + queue->count) % KVP_NDIS_QUEUE_CAPACITY;
+            slot = &queue->slots[index];
+            NdisZeroMemory(slot, sizeof(*slot));
+            source = NdisGetDataBuffer(buffer, length, slot->bytes, 1, 0);
+            if (!source) status = NDIS_STATUS_RESOURCES;
+            else {
+                if (source != slot->bytes) NdisMoveMemory(slot->bytes, source, length);
+                if (KvpNdisHasStandardVlanTag(slot->bytes)) status = NDIS_STATUS_NOT_SUPPORTED;
+                else {
+                    slot->length = length < KVP_NDIS_FRAME_MIN ? KVP_NDIS_FRAME_MIN : length;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    if (tuple) { slot->trial_tuple = *tuple; slot->trial_number = number; }
+#endif
+                    ++queue->count; KvpQueuePublished(queue, 1);
+                }
+            }
+            if (status != NDIS_STATUS_SUCCESS) NdisZeroMemory(slot, sizeof(*slot));
+        }
+        NdisReleaseSpinLock(&queue->lock);
+        return status;
+    }
+#endif
     NdisAcquireSpinLock(&queue->lock);
     if (queue->closed) status = NDIS_STATUS_PAUSED;
     else if (queue->staging >= KVP_NDIS_MAX_STAGING ||
-             count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
+             count > KVP_NDIS_QUEUE_CAPACITY - queue->count) {
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+        if (queue->staging >= KVP_NDIS_MAX_STAGING) ++queue->counters[KvpV2TxStagingBusy];
+        else ++queue->counters[KvpV2TxFullDrops];
+#endif
+        status = NDIS_STATUS_RESOURCES;
+    }
     else { ++queue->staging; epoch = queue->epoch; }
     NdisReleaseSpinLock(&queue->lock);
     if (status != NDIS_STATUS_SUCCESS) return status;
 
     staging = (KVP_NDIS_SLOT *)ExAllocatePool2(POOL_FLAG_NON_PAGED,
                                                count * sizeof(*staging), KVP_STAGING_TAG);
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    NdisAcquireSpinLock(&queue->lock);
+    if (staging) ++queue->counters[KvpV2TxStagingAllocations];
+    else ++queue->counters[KvpV2TxAllocationFailures];
+    NdisReleaseSpinLock(&queue->lock);
+#endif
     if (staging == NULL) status = NDIS_STATUS_RESOURCES;
     else {
         NdisZeroMemory(staging, count * sizeof(*staging));
@@ -152,13 +222,21 @@ static NDIS_STATUS KvpNdisQueuePushNblImpl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LI
     if (status == NDIS_STATUS_SUCCESS && copied != count) status = NDIS_STATUS_INVALID_DATA;
     if (status == NDIS_STATUS_SUCCESS) {
         if (queue->closed || queue->epoch != epoch) status = NDIS_STATUS_PAUSED;
-        else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
+        else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) {
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+            ++queue->counters[KvpV2TxFullDrops];
+#endif
+            status = NDIS_STATUS_RESOURCES;
+        }
         else {
             for (i = 0; i < count; ++i) {
                 index = (queue->head + queue->count + i) % KVP_NDIS_QUEUE_CAPACITY;
                 NdisMoveMemory(&queue->slots[index], &staging[i], sizeof(staging[i]));
             }
             queue->count += count;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+            KvpQueuePublished(queue, count);
+#endif
         }
     }
     --queue->staging;
@@ -219,13 +297,21 @@ static KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopImpl(KVP_NDIS_QUEUE *queue, UC
     } else {
         slot = &queue->slots[queue->head];
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-        if (tuple && (slot->trial_number!=number || !KvpTrialTupleEqual(&slot->trial_tuple,tuple))) {
+        if (tuple && (slot->trial_number!=number || !slot->trial_tuple.deadline || !tuple->deadline ||
+                      !KvpTrialTupleSameIdentity(&slot->trial_tuple,tuple))) {
             /* The caller owns a CURRENT effect. An unmatched head belongs to
              * an old generation/lease, never hand it out or stall forever.
-             * Purge the epoch, including any in-flight staging batch. Active
-             * KVR1 is still denied; a future renewal may drop queued copies. */
+             * Purge the epoch, including any in-flight staging batch.
+             * The slot deadline is metadata, not authority: the caller's
+             * effect is validated against the live lease and owner. Compare
+             * identity and admission only. Deadlines may differ either way:
+             * a consumer can acquire its effect before KVR1 while a producer
+             * enqueues after it, or a queued copy can predate the consumer. */
             if(queue->epoch==~(ULONG64)0) queue->closed=1; else ++queue->epoch;
             NdisZeroMemory(queue->slots,sizeof(queue->slots)); queue->head=0; queue->count=0;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+            KvpQueueSignal(queue);
+#endif
             NdisReleaseSpinLock(&queue->lock); return KVP_QUEUE_POP_INVALID;
         }
 #endif
@@ -237,6 +323,9 @@ static KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopImpl(KVP_NDIS_QUEUE *queue, UC
             NdisZeroMemory(slot, sizeof(*slot));
             queue->head = (queue->head + 1) % KVP_NDIS_QUEUE_CAPACITY;
             --queue->count;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+            ++queue->counters[KvpV2TxConsumed]; KvpQueueEmptyReset(queue);
+#endif
         }
     }
     NdisReleaseSpinLock(&queue->lock);
@@ -270,6 +359,9 @@ VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue)
     NdisZeroMemory(queue->slots, sizeof(queue->slots));
     queue->head = 0;
     queue->count = 0;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    KvpQueueSignal(queue);
+#endif
     NdisReleaseSpinLock(&queue->lock);
 }
 
@@ -281,5 +373,96 @@ VOID KvpNdisQueueClose(KVP_NDIS_QUEUE *queue)
     NdisZeroMemory(queue->slots, sizeof(queue->slots));
     queue->head = 0;
     queue->count = 0;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    KvpQueueSignal(queue);
+#endif
     NdisReleaseSpinLock(&queue->lock);
 }
+
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+int KvpNdisQueueSetNotification(KVP_NDIS_QUEUE *q, PVOID event, PVOID owner, ULONG64 generation)
+{
+    PVOID old = NULL; int ok = 0;
+    if (!q || !event || !owner || !generation) return 0;
+    NdisAcquireSpinLock(&q->lock);
+    if (!q->closed && (!q->notification_owner || q->notification_owner == owner)) {
+        old = q->notification_event;
+        if (old) KvpQueueSignal(q);
+        q->notification_event = event; q->notification_owner = owner; q->notification_generation = generation;
+        if (q->count || old == event) KvpQueueSignal(q); else KvpEventResetLab(event);
+        ok = 1;
+    }
+    NdisReleaseSpinLock(&q->lock);
+    if (old) KvpEventReleaseLab(old);
+    return ok;
+}
+VOID KvpNdisQueueClearNotification(KVP_NDIS_QUEUE *q, PVOID owner)
+{
+    PVOID old = NULL;
+    if (!q) return;
+    NdisAcquireSpinLock(&q->lock);
+    if (!owner || q->notification_owner == owner) {
+        old = q->notification_event;
+        if (old) KvpQueueSignal(q);
+        q->notification_event = NULL; q->notification_owner = NULL; q->notification_generation = 0;
+    }
+    NdisReleaseSpinLock(&q->lock);
+    if (old) KvpEventReleaseLab(old);
+}
+VOID QueueStatsSnapshot(KVP_NDIS_QUEUE *q, ULONG64 counters[32])
+{
+    if (!q || !counters) return;
+    NdisAcquireSpinLock(&q->lock);
+    NdisMoveMemory(counters, q->counters, sizeof(q->counters));
+    counters[KvpV2TxDepth] = q->count;
+    NdisReleaseSpinLock(&q->lock);
+}
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopBatchTrial(KVP_NDIS_QUEUE *q, UCHAR *dst,
+    ULONG capacity, ULONG max_frames, ULONG *count, ULONG *bytes,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{
+    ULONG n = 0, used = 0, i, len; KVP_NDIS_SLOT *slot;
+    KVP_QUEUE_POP_RESULT_LAB result = KVP_QUEUE_POP_FRAME;
+    if (count) *count = 0;
+    if (bytes) *bytes = 0;
+    if (!q || !dst || !count || !bytes || !tuple || !number || !tuple->deadline ||
+        !max_frames || max_frames > KVP_DATA_V2_MAX_FRAMES) return KVP_QUEUE_POP_INVALID;
+    NdisAcquireSpinLock(&q->lock);
+    if (q->closed) result = KVP_QUEUE_POP_CLOSED;
+    else if (!q->count) { KvpQueueEmptyReset(q); result = KVP_QUEUE_POP_EMPTY; }
+    else {
+        /* Validate every frame selected for publication before copying any. */
+        for (i = 0; i < q->count && i < max_frames; ++i) {
+            slot = &q->slots[(q->head + i) % KVP_NDIS_QUEUE_CAPACITY];
+            len = slot->length;
+            if (slot->trial_number != number || !slot->trial_tuple.deadline ||
+                !KvpTrialTupleSameIdentity(&slot->trial_tuple, tuple) ||
+                len < KVP_NDIS_FRAME_MIN || len > KVP_NDIS_TX_FRAME_MAX) {
+                if (q->epoch == ~(ULONG64)0) q->closed = 1; else ++q->epoch;
+                NdisZeroMemory(q->slots, sizeof(q->slots)); q->head = q->count = 0;
+                KvpQueueSignal(q); result = KVP_QUEUE_POP_INVALID; break;
+            }
+            if (capacity - used < 4u || len > capacity - used - 4u) {
+                if (!n) result = KVP_QUEUE_POP_SHORT;
+                break;
+            }
+            used += 4u + len; ++n;
+        }
+        if (result == KVP_QUEUE_POP_FRAME) {
+            used = 0;
+            for (i = 0; i < n; ++i) {
+                slot = &q->slots[q->head]; len = slot->length;
+                dst[used] = (UCHAR)len; dst[used+1] = (UCHAR)(len >> 8);
+                dst[used+2] = (UCHAR)(len >> 16); dst[used+3] = (UCHAR)(len >> 24);
+                NdisMoveMemory(dst + used + 4, slot->bytes, len); used += 4 + len;
+                NdisZeroMemory(slot, sizeof(*slot)); q->head = (q->head + 1) % KVP_NDIS_QUEUE_CAPACITY; --q->count;
+            }
+            q->counters[KvpV2TxConsumed] += n; *count = n; *bytes = used;
+            KvpQueueEmptyReset(q);
+        }
+    }
+    NdisReleaseSpinLock(&q->lock); return result;
+}
+#endif
+#endif

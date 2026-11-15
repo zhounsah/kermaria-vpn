@@ -5,6 +5,11 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "kvp_session_lease_lab.h"
+/* Ownership-only fixture: no live data admission is exercised here. */
+BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
+                                      const KVP_INSTANCE_ENTRY_LAB *entry)
+{ (void)lease; (void)entry; return 0; }
 #ifdef KVP_TEST_OLD_COMMIT_API
 #define TEST_TAKE(o,d,c,l,w,e) KvpRxRetirementTake((o),(d),(c),(l),(e))
 #define TEST_COMMIT(owner,ticket,worker) KvpRxRetirementCommit((owner),(ticket))

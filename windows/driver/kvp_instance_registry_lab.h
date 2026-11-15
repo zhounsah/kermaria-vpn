@@ -11,6 +11,12 @@
  * Generation starts from a CNG-generated per-load value and is unique within
  * one initialized registry lifetime. It is not an authorization token. */
 #define KVP_INSTANCE_REGISTRY_CAPACITY 16
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#define KVP_TERMINAL_DRAIN_CAPACITY 64
+typedef struct _KVP_TERMINAL_DRAIN_LAB {
+    ULONG64 luid, generation;
+} KVP_TERMINAL_DRAIN_LAB;
+#endif
 typedef struct _KVP_INSTANCE_ENTRY_LAB {
     EX_RUNDOWN_REF users;
     ULONG64 luid;
@@ -35,11 +41,16 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
 #endif
 #endif
     int published;
+    int withdrawal_drained; /* owner-only after users rundown completes */
 } KVP_INSTANCE_ENTRY_LAB;
 typedef struct _KVP_INSTANCE_REGISTRY_LAB {
     NDIS_SPIN_LOCK lock;
     KVP_INSTANCE_ENTRY_LAB *entries[KVP_INSTANCE_REGISTRY_CAPACITY];
     ULONG64 next_generation;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TERMINAL_DRAIN_LAB terminal_drains[KVP_TERMINAL_DRAIN_CAPACITY];
+    ULONG terminal_drain_next;
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     ULONG64 next_retirement_generation; /* unique claim-owner serial until exhaustion */
 #endif
@@ -129,4 +140,13 @@ VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
  * A false return leaves storage ownership and cleanup with the caller. */
 NDIS_STATUS KvpInstanceWithdrawAndDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     KVP_INSTANCE_ENTRY_LAB *entry);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Halt owner only: AFTER sends, queue, instance users, link effects and
+ * adapter resources have all drained/destroyed. Withdrawal alone is no proof.
+ * Bounded history, scoped to this driver load; eviction fails closed. */
+NDIS_STATUS KvpInstanceRecordHaltDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
+    const KVP_INSTANCE_ENTRY_LAB *entry);
+BOOLEAN KvpInstanceHaltDrained(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation);
+#endif
 #endif

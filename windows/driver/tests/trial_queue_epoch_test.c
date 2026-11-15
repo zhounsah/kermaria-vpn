@@ -39,10 +39,18 @@ int main(void)
     pthread_t thread;
     memset(&old_tuple, 0, sizeof(old_tuple));
     old_tuple.availability_epoch = 1;
+    old_tuple.deadline = 100;
     current = old_tuple;
     current.availability_epoch = 2;
     list.first = &buffer; list.next = NULL; list.status = 0;
     queue = KvpNdisQueueCreate(); assert(queue);
+    /* An in-flight consumer can straddle KVR1 in either direction. */
+    { KVP_LINK_TUPLE_TRIAL_LAB extended=old_tuple; extended.deadline=200;
+      assert(KvpNdisQueuePushNblTrial(queue,&list,&old_tuple,7)==NDIS_STATUS_SUCCESS);
+      assert(KvpNdisQueueTryPopTrial(queue,output,sizeof(output),&length,&extended,7)==KVP_QUEUE_POP_FRAME);
+      assert(KvpNdisQueuePushNblTrial(queue,&list,&extended,7)==NDIS_STATUS_SUCCESS);
+      assert(KvpNdisQueueTryPopTrial(queue,output,sizeof(output),&length,&old_tuple,7)==KVP_QUEUE_POP_FRAME);
+    }
     /* A short read of the current effect must preserve the copy. */
     assert(KvpNdisQueuePushNblTrial(queue, &list, &current, 8) == NDIS_STATUS_SUCCESS);
     assert(KvpNdisQueueTryPopTrial(queue, output, 1, &length, &current, 8) == KVP_QUEUE_POP_SHORT);

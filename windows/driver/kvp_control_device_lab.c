@@ -15,6 +15,14 @@
 #include "kvp_rx_retirement_lab.h"
 #include "ndis_rx_worker_lab.h"
 #endif
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+#if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE || !defined(KVP_LAB_REALDATA_TRIAL) || !KVP_LAB_REALDATA_TRIAL
+#error KVP_DATA_V2 requires the isolated DATA_TRIAL candidate
+#endif
+#include "kvp_data_v2_lab.h"
+#include "kvp_notification_lab.h"
+#include "ndis_rx_batch_lab.h"
+#endif
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 #define KVP_CONTROL_OWNER_TAG 'oPvK'
 typedef struct _KVP_CONTROL_FILE_LAB {
@@ -43,6 +51,9 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     UCHAR pump_nonce[16];
     int pump_terminal; /* file_lock; cancel/revoke/cleanup forbid resurrection */
 #endif
+#endif
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    ULONG64 v2_counters[KVP_DATA_V2_COUNTERS]; /* g_control->file_lock */
 #endif
 } KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
@@ -736,7 +747,9 @@ static BOOLEAN KvpControlTrialLinkRevocationDrained(KVP_CONTROL_FILE_LAB *file)
         drained = KvpDriverTrialLinkRevocationDrained(entry);
         KvpInstanceRelease(entry);
     }
-    /* Missing publication is not proof that a concurrent Halt has finished. */
+    /* Only Halt's explicit post-rundown/resource receipt can replace the
+     * live link check. Absence alone, Pause or a new generation cannot. */
+    else drained = KvpInstanceHaltDrained(registry,luid,generation);
     return drained;
 }
 /* Called only by CLOSE after dispatch rundown and complete session/queue/RX
@@ -853,10 +866,8 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
     ULONG code, ULONG in_size, ULONG out_size)
 {
     UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
-    KVP_SESSION_SNAPSHOT_LAB snapshot;
     ULONG64 deadline = 0;
     NDIS_STATUS status;
-    ULONG i;
     int has_session, revoke_state;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
@@ -906,29 +917,8 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
             return STATUS_DEVICE_BUSY;
         }
         if (revoke_state == 3) return STATUS_ACCESS_DENIED;
-        status = KvpSessionLeaseInspect(&file->session.lease,&snapshot);
-        if (status != NDIS_STATUS_SUCCESS) {
-            (VOID)KvpSessionStateRevoke(&file->session);
-#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            NdisAcquireSpinLock(&file->admission_lock);
-#endif
-            NdisAcquireSpinLock(&g_control->file_lock);
-            file->candidate_data_ready = 0;
-#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            file->recovery_ready = 0;
-            KvpControlPumpClearLocked(file);
-            file->pump_terminal=1;
-#endif
-            NdisReleaseSpinLock(&g_control->file_lock);
-#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            NdisReleaseSpinLock(&file->admission_lock);
-#endif
-#endif
+        if (!KvpSessionLeaseMatchesRevocation(&file->session.lease,buffer + 8))
             return STATUS_ACCESS_DENIED;
-        }
-        for (i = 0; i < 16; ++i)
-            if (buffer[8 + i] != snapshot.nonce[i]) return STATUS_ACCESS_DENIED;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
         NdisAcquireSpinLock(&file->admission_lock);
 #endif
@@ -1054,6 +1044,9 @@ static BOOLEAN KvpControlCloseSession(KVP_CONTROL_FILE_LAB *file, BOOLEAN destro
     }
     return TRUE;
 }
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+#include "kvp_control_data_v2_lab.inc"
+#endif
 _Use_decl_annotations_
 static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
 {
@@ -1068,6 +1061,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     KVP_RX_RETIREMENT_TICKET deferred_stage = {0};
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     KVP_TRIAL_EFFECT_LAB *deferred_tx=NULL;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    KVP_RX_BATCH_JOB_LAB *deferred_v2job=NULL;
+#endif
 #endif
 #endif
     NTSTATUS status = STATUS_DELETE_PENDING;
@@ -1151,6 +1147,14 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 }
             } else
 #endif
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+            if (code == KVP_IOCTL_DATA_V2_CAPS || code == KVP_IOCTL_DATA_V2_TX ||
+                code == KVP_IOCTL_DATA_V2_RX || code == KVP_IOCTL_DATA_V2_NOTIFY || code == KVP_IOCTL_DATA_V2_STATS) {
+                if (file != NULL && (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp))
+                    status=KvpControlDataV2(file,irp,code,stack->Parameters.DeviceIoControl.InputBufferLength,
+                        stack->Parameters.DeviceIoControl.OutputBufferLength,&deferred_tx,&deferred_v2job);
+            } else
+#endif
             if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB && code != KVP_IOCTL_INSTANCE_IDENTITY_LAB &&
                 code != KVP_IOCTL_RECOVER_BIND_TRIAL_LAB &&
                 code != KVP_IOCTL_SESSION_ACTIVATE_LAB && code != KVP_IOCTL_SESSION_RENEW_LAB && code != KVP_IOCTL_SESSION_REVOKE_LAB &&
@@ -1168,9 +1172,15 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     /* A snapshot admits only entry into the preflight. The
                      * typed owner effect rechecks the exact committed tuple
                      * before any queue pop or RX stage. */
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+                    { ULONG64 v2_start=KvpV2Time();
+#endif
                     status = KvpControlDataPreflight(file,irp,code,in_size,out_size,
                         &pause_ticket,&deferred_owner,&deferred_stage,&deferred_tx,
                         KvpControlDataArmedTrial(file));
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+                      KvpControlV2Record(file,code,status,irp->IoStatus.Information,in_size,v2_start); }
+#endif
 #else
                     status = KvpControlDataPreflight(file, irp, code, in_size, out_size
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
@@ -1293,6 +1303,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     IoCompleteRequest(irp, IO_NO_INCREMENT);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     if(deferred_tx) (VOID)KvpDriverTrialEffectDispose(deferred_tx);
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    if(deferred_v2job) KvpRxBatchSubmit(deferred_v2job);
+#endif
 #endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     if (deferred_owner != NULL) {
@@ -1320,8 +1333,17 @@ NDIS_STATUS KvpControlRegisterWithRegistryLab(NDIS_HANDLE driver,
     KVP_CONTROL_DEVICE_LAB *control, KVP_INSTANCE_REGISTRY_LAB *registry)
 {
     NDIS_DEVICE_OBJECT_ATTRIBUTES attributes;
+/* Le peripherique de controle suit l identite du paquet. Une variante de
+ * production ne doit ni exposer un nom de laboratoire, ni entrer en collision
+ * avec un pilote LAB_ONLY installe sur la meme machine : les deux
+ * enregistrements porteraient le meme nom et le second echouerait. */
+#if defined(KVP_PRODUCTION_ADAPTER) && KVP_PRODUCTION_ADAPTER
+    NDIS_STRING device_name = RTL_CONSTANT_STRING(L"\\Device\\KermariaVpnControl");
+    NDIS_STRING symbolic_name = RTL_CONSTANT_STRING(L"\\DosDevices\\KermariaVpnControl");
+#else
     NDIS_STRING device_name = RTL_CONSTANT_STRING(L"\\Device\\KermariaVpnLabControl");
     NDIS_STRING symbolic_name = RTL_CONSTANT_STRING(L"\\DosDevices\\KermariaVpnLabControl");
+#endif
     UNICODE_STRING sddl = RTL_CONSTANT_STRING(L"D:P(A;;GA;;;SY)");
     PDEVICE_OBJECT object = NULL;
     NDIS_HANDLE registration = NULL;

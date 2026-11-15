@@ -1,5 +1,8 @@
 /* LAB_ONLY: RX pool is allocated but no RX path is connected. */
 #include "ndis_resources_lab.h"
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+#include "ndis_rx_batch_lab.h"
+#endif
 #define KVP_NBL_POOL_TAG 'nPvK'
 
 NDIS_STATUS KvpResourcesInitialize(KVP_ADAPTER_RESOURCES *resources, NDIS_HANDLE adapter)
@@ -24,12 +27,19 @@ NDIS_STATUS KvpResourcesInitialize(KVP_ADAPTER_RESOURCES *resources, NDIS_HANDLE
     /* DataSize remains zero: the caller of NdisAllocateNetBufferAndNetBufferList supplies an MDL. */
     resources->rx_nbl_pool = NdisAllocateNetBufferListPool(adapter, &pool_parameters);
     if (resources->rx_nbl_pool == NULL) { KvpResourcesDestroy(resources); return NDIS_STATUS_RESOURCES; }
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    resources->rx_batch_pool = KvpRxBatchPoolCreate(adapter, resources->rx_nbl_pool);
+    if (!resources->rx_batch_pool) { KvpResourcesDestroy(resources); return NDIS_STATUS_RESOURCES; }
+#endif
     return NDIS_STATUS_SUCCESS;
 }
 
 VOID KvpResourcesDestroy(KVP_ADAPTER_RESOURCES *resources)
 {
     if (resources == NULL || !resources->initialized) return;
+#if defined(KVP_DATA_V2) && KVP_DATA_V2
+    KvpRxBatchPoolDestroy(resources->rx_batch_pool);
+#endif
     if (resources->rx_nbl_pool != NULL) NdisFreeNetBufferListPool(resources->rx_nbl_pool);
     KvpNdisQueueDestroy(resources->rx);
     KvpNdisQueueDestroy(resources->tx);

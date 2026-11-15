@@ -21,18 +21,23 @@ typedef struct _KVP_TRIAL_EFFECT_LAB {
     KVP_LINK_EFFECT_REF_TRIAL_LAB link;
 } KVP_TRIAL_EFFECT_LAB;
 
-static __inline BOOLEAN KvpTrialTupleEqual(const KVP_LINK_TUPLE_TRIAL_LAB *a,
+static __inline BOOLEAN KvpTrialTupleSameIdentity(const KVP_LINK_TUPLE_TRIAL_LAB *a,
     const KVP_LINK_TUPLE_TRIAL_LAB *b)
 {
     ULONG i;
     if (a->file_token != b->file_token || a->session_token != b->session_token ||
         a->claimant != b->claimant || a->claim_generation != b->claim_generation ||
         a->luid != b->luid || a->instance_generation != b->instance_generation ||
-        a->availability_epoch != b->availability_epoch || a->deadline != b->deadline ||
+        a->availability_epoch != b->availability_epoch ||
         a->attested_flags != b->attested_flags) return FALSE;
     for (i=0;i<16;++i)
         if (a->lease_nonce[i] != b->lease_nonce[i] || a->kvp3_session_id[i] != b->kvp3_session_id[i]) return FALSE;
     return (BOOLEAN)1;
+}
+static __inline BOOLEAN KvpTrialTupleEqual(const KVP_LINK_TUPLE_TRIAL_LAB *a,
+    const KVP_LINK_TUPLE_TRIAL_LAB *b)
+{
+    return (BOOLEAN)(a->deadline == b->deadline && KvpTrialTupleSameIdentity(a,b));
 }
 /* State caller owns file/session and PnP reservation until Acquire returns.
  * Current is for an already owned effect; it never acquires a file reference.
