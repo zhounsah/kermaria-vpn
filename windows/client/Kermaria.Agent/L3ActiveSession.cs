@@ -155,7 +155,16 @@ internal static class L3ActiveSession
         IActiveTransport connected = await WssDataTransport.SelectAsync(p, freshRevocation, proxy,
             (path, cancellation) => ConnectPath(path, null, cancellation),
             (uri, path, cancellation) => ConnectPath(path, uri, cancellation), stop);
-        await using var transport = connected;
+        var transport = connected;
+        bool channelCloseAttempted = false;
+        async ValueTask CloseChannel()
+        {
+            if (channelCloseAttempted) return;
+            channelCloseAttempted = true;
+            await transport.DisposeAsync();
+        }
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         var a = transport.Admission;
         void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
@@ -247,11 +256,14 @@ internal static class L3ActiveSession
             }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
-        await SuperviseAsync([tx, rx, watch, expiry], linked,
+        // Stop the authenticated data channel before releasing OS networking.
+        // The outer cleanup remains the guard for failures before this point.
+        await WintunDevice.RunWithCleanupAsync(() => SuperviseAsync([tx, rx, watch, expiry], linked,
             () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
-            () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
+            () => { try { ready(false); } finally { transportStatus?.Invoke(null); } }), CloseChannel);
         }, () => { routes?.Dispose(); return ValueTask.CompletedTask; });
         }, ip.DisposeAsync);
         }, device.DisposeAsync);
+        }, CloseChannel);
     }
 }

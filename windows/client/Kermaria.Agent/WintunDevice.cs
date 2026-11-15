@@ -281,10 +281,17 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     {
         if (id == Guid.Empty) throw new ArgumentException("Identité d'interface absente", nameof(id));
         uint result = ConvertInterfaceGuidToLuid(ref id, out ulong luid);
-        // A convertible LUID can outlive a usable adapter during PnP teardown.
-        // Confirm presence from the current adapter snapshot before waiting.
-        if (result == 0 && luid != 0) return NetworkInterface.GetAllNetworkInterfaces()
-            .Any(n => Guid.TryParse(n.Id, out var actual) && actual == id);
+        if (result == 0 && luid != 0)
+        {
+            var row = new MibIfRow2Lookup { Luid = luid };
+            // State-only lookup. A full NetworkInterface snapshot also requests
+            // NDIS statistics, which can block while the adapter is retiring.
+            uint state = GetIfEntry2Ex(2, ref row); // MibIfEntryNormalWithoutStatistics
+            if (state == 2) return false; // ERROR_FILE_NOT_FOUND: LUID retired
+            if (state != 0) throw new Win32Exception((int)state);
+            if (row.InterfaceGuid != id) throw new WintunCleanupUnconfirmedException("Identité d'interface native incohérente");
+            return row.OperStatus != OperationalStatus.NotPresent;
+        }
         // Both pointers are provided and the GUID was captured from the owned
         // adapter. ERROR_INVALID_PARAMETER with a null result is the native
         // lookup's absent-GUID result; every other failure stays uncertain.
@@ -369,6 +376,16 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToGuid(ref ulong luid, out Guid id);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceGuidToLuid(ref Guid id, out ulong luid);
+    // MIB_IF_ROW2, Windows x64 ABI. Reserve the full native row even though only
+    // identity and operational state are consumed. Wintun.Load requires x64.
+    [StructLayout(LayoutKind.Explicit, Size = 1352)]
+    private struct MibIfRow2Lookup
+    {
+        [FieldOffset(0)] public ulong Luid;
+        [FieldOffset(12)] public Guid InterfaceGuid;
+        [FieldOffset(1156)] public OperationalStatus OperStatus;
+    }
+    [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint GetIfEntry2Ex(int level, ref MibIfRow2Lookup row);
 }
 
 internal sealed class WintunCleanupUnconfirmedException(string message, Exception? inner = null)

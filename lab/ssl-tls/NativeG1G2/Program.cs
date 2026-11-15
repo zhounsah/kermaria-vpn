@@ -114,9 +114,18 @@ static class Program
         }
         var fresh = new CandidateVpnRevocation(new("kermaria-candidate-trust-v1", "independent-fixture",
             root.GetCertHashString(HashAlgorithmName.SHA256), c.CrlUrl!, checkpoint));
-        await using var transport = await TlsTransportActive.ConnectAsync(new(IPAddress.Parse(c.TransportLocal), 0),
+        var transport = await TlsTransportActive.ConnectAsync(new(IPAddress.Parse(c.TransportLocal), 0),
             new(IPAddress.Parse(c.TransportRemote), c.TransportPort), "server.g1g2.invalid", root, client,
             "independent-g1g2-fixture", "fixture", fresh, stop, serverCertificateSha256: server.GetCertHashString(HashAlgorithmName.SHA256));
+        bool channelCloseAttempted = false;
+        async ValueTask CloseChannel()
+        {
+            if (channelCloseAttempted) return;
+            channelCloseAttempted = true;
+            await transport.DisposeAsync();
+        }
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         var admission = transport.Admission;
         void Check() { if (!admission.Mac.Span.SequenceEqual(mac) || admission.Port != c.Port || admission.Vlan != c.Vlan || admission.Revision != c.Revision) throw new AuthenticationException("Admission binding mismatch"); _ = admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); }
         Check();
@@ -140,13 +149,14 @@ static class Program
             Interlocked.Increment(ref rx); Interlocked.Add(ref rxBytes, packet.Length); return true;
         }, discardInvalidFrames: true, linked.Token);
         async Task Watch() { while (true) { await Task.Delay(1000, linked.Token); Check(); await transport.RevalidateAsync(linked.Token); Emit(new { eventName = "counters", tx, rx, txBytes, rxBytes, dropped, utc = DateTimeOffset.UtcNow }); } }
-        try { await L3ActiveSession.SuperviseAsync([Tx(), Rx(), Watch()], linked,
+        try { await WintunDevice.RunWithCleanupAsync(() => L3ActiveSession.SuperviseAsync([Tx(), Rx(), Watch()], linked,
             () => Emit(new { eventName = "wintun_configured", index = device.GetInterfaceIndex(), id = device.GetInterfaceGuid(), c.LocalIp, c.PeerIp, c.DnsServers, c.Routes, utc = DateTimeOffset.UtcNow }),
-            () => Emit(new { eventName = "tunnel_stopping", tx, rx, txBytes, rxBytes, dropped, utc = DateTimeOffset.UtcNow })); }
+            () => Emit(new { eventName = "tunnel_stopping", tx, rx, txBytes, rxBytes, dropped, utc = DateTimeOffset.UtcNow })), CloseChannel); }
         finally { Emit(new { eventName = "pumps_drained", tx, rx, txBytes, rxBytes, dropped }); }
         }, () => { routes.Dispose(); return ValueTask.CompletedTask; });
         }, ip.DisposeAsync);
         }, device.DisposeAsync);
+        }, CloseChannel);
     }
     // Native route backend, with administrator fixture data only. This does not
     // assert that a production network-grant service issued these test routes.

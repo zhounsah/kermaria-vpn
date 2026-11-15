@@ -6,6 +6,15 @@ internal static class OwnedRemovalTests
     internal static async Task Run()
     {
         Guid owned = Guid.NewGuid(), other = Guid.NewGuid();
+        if (OperatingSystem.IsWindows())
+        {
+            if (WintunDevice.NativeInterfacePresent(Guid.NewGuid())) throw new Exception("GUID absent accepté");
+            var active = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && Guid.TryParse(n.Id, out _));
+            if (active is not null && !WintunDevice.NativeInterfacePresent(Guid.Parse(active.Id)))
+                throw new Exception("Interface native active introuvable par la lecture sans statistiques");
+            Console.WriteLine("PASS : lookup IP Helper natif en lecture seule, interface active et GUID absent ; aucun VPN");
+        }
         int observations = 0;
         bool PresentUntilRemoved(Guid id)
         {
