@@ -1,0 +1,31 @@
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+Télémétrie
+---------
+Les outils .NET collectent des données d'utilisation qui nous aident à améliorer votre expérience utilisateur. Elles sont collectées par Microsoft et partagées par la communauté. Vous pouvez refuser l'adhésion à la télémétrie en affectant la valeur '1' ou 'true' à la variable d'environnement DOTNET_CLI_TELEMETRY_OPTOUT via l'interpréteur de commandes de votre choix.
+
+Pour plus d'informations sur la télémétrie des outils CLI .NET, accédez à https://aka.ms/dotnet-cli-telemetry
+
+----------------
+Installation d'un certificat de développement HTTPS ASP.NET Core.
+Pour faire confiance au certificat, exécutez 'dotnet dev-certs https --trust'
+En savoir plus sur HTTPS : https://aka.ms/dotnet-https
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+PASS 6 production guard refusals; no receipt GO produced and no service/key/network mutation
+PASS post-cleanup model; no live SCM or MSI mutation
+PASS receipt model, mandatory legacy gate, v1 rejection and provenance binding
+PASS registered and absent states; unknown registration refused
+PASS 22 phase/service model checks plus all mandatory-gate omissions; no live SCM/MSI calls
+PASS CLI 13/15 arguments, strict phase parsing, MSI install wiring and Verify runtime default
+PASS exact ImagePath UTF-8 hashing and full-receipt runtime/install regression checks
+PASS 3 residual/new MSI identity-model checks; no real ProductCode asserted or MSI API invoked

@@ -1,0 +1,3 @@
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\production-migration\Guard.Tests\Program.cs(147,10): error CS0128: Une variable ou une fonction locale nommée 'clientNames' est déjà définie dans cette portée [C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\shared\production-migration\Guard.Tests\Guard.Tests.csproj]
+
+La build a échoué. Corrigez les erreurs de la build et réexécutez-la.

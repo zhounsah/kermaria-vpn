@@ -1,0 +1,15 @@
+test_guard_failure_prevents_mutation (test_executor.ExecutorTests.test_guard_failure_prevents_mutation) ... ok
+test_install_records_intent_and_only_creates_new_services (test_executor.ExecutorTests.test_install_records_intent_and_only_creates_new_services) ... ok
+test_journal_failure_stops_before_creation (test_executor.ExecutorTests.test_journal_failure_stops_before_creation) ... ok
+test_rollback_requires_ownership_and_never_touches_legacy (test_executor.ExecutorTests.test_rollback_requires_ownership_and_never_touches_legacy) ... ok
+test_no_old_service_operation_and_exact_absence (test_plan.FreshInstallTests.test_no_old_service_operation_and_exact_absence) ... ok
+test_multiple_legacy_roles_share_only_one_successor_and_keep_start_state (test_plan.PlanTests.test_multiple_legacy_roles_share_only_one_successor_and_keep_start_state) ... ok
+test_order_and_rollback_never_restore_data (test_plan.PlanTests.test_order_and_rollback_never_restore_data) ... ok
+test_reject_missing_and_ambiguous_inputs (test_plan.PlanTests.test_reject_missing_and_ambiguous_inputs) ... ok
+test_reject_protected_and_uninventoried_services (test_plan.PlanTests.test_reject_protected_and_uninventoried_services) ... ok
+test_stopped_legacy_not_started_on_rollback (test_plan.PlanTests.test_stopped_legacy_not_started_on_rollback) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.002s
+
+OK

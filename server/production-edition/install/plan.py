@@ -109,3 +109,41 @@ def rollback_plan(plan: Plan) -> tuple[Step, ...]:
         if row.original_state == "running":
             steps.append(Step("restart_legacy", row.name, "original command and SCM config unchanged; current state compatible; no journal restore"))
     return tuple(steps)
+
+
+@dataclass(frozen=True)
+class FreshPlan:
+    target: str
+    version: str
+    package_sha256: str
+    receipt_sha256: str
+    inventory_sha256: str
+    successors_absent: tuple[str, ...]
+    legacy_absent: tuple[str, ...]
+
+
+def fresh_install_plan(plan: FreshPlan) -> tuple[Step, ...]:
+    """Declarative post-cleanup install; the live guard remains mandatory."""
+    if not isinstance(plan, FreshPlan) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", plan.target or ""):
+        raise ValueError("target required")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", plan.version or "") or not all(_hash(h) for h in (plan.package_sha256, plan.receipt_sha256, plan.inventory_sha256)):
+        raise ValueError("version and bound digests required")
+    if not isinstance(plan.legacy_absent, tuple) or len(plan.legacy_absent) != len(LEGACY) or set(plan.legacy_absent) != LEGACY:
+        raise ValueError("complete legacy absence inventory required")
+    if not isinstance(plan.successors_absent, tuple) or len(plan.successors_absent) != len(SUCCESSORS) or set(plan.successors_absent) != SUCCESSORS:
+        raise ValueError("complete successor absence inventory required")
+    steps = [Step("verify_guard", "", "v2 protected receipt, actual target, package and post-cleanup inventory"),
+             Step("verify_preserved_state", "", "verify CNG, certificates, configuration, secrets, journals and rollback evidence without rewinding"),
+             Step("verify_msi_isolation", "", "record detected residual 0.7.2 identity and qualified new-family isolation; never remove it")]
+    steps.extend(Step("create_manual", name, "recheck actual absence and ownership immediately before creation") for name in sorted(SUCCESSORS))
+    steps.extend(Step("start_successor", name, "guard rechecked; no legacy service action") for name in sorted(SUCCESSORS))
+    steps.append(Step("verify_health", "", "native TLS and bidirectional traffic evidence required"))
+    return tuple(steps)
+
+
+def fresh_rollback_plan(plan: FreshPlan) -> tuple[Step, ...]:
+    fresh_install_plan(plan)
+    steps = [Step("verify_guard", "", "guard and transaction ownership rechecked")]
+    for name in sorted(SUCCESSORS, reverse=True):
+        steps.extend((Step("stop_new", name, "transaction-owned service only"), Step("delete_new", name, "transaction-owned service only, after stop")))
+    return tuple(steps)

@@ -1,6 +1,6 @@
 import unittest
 from dataclasses import replace
-from plan import Legacy, Plan, rollback_plan, validate_and_plan
+from plan import Legacy, Plan, rollback_plan, validate_and_plan, FreshPlan, fresh_install_plan, fresh_rollback_plan, LEGACY, SUCCESSORS
 
 
 class PlanTests(unittest.TestCase):
@@ -51,6 +51,17 @@ class PlanTests(unittest.TestCase):
         self.assertEqual({s.service for s in steps if s.operation == 'stop_legacy'}, {row.name for row in rows if row.original_state == 'running'})
         self.assertEqual({s.service for s in rollback_plan(plan) if s.operation == 'restart_legacy'}, {row.name for row in rows if row.original_state == 'running'})
         self.assertTrue(all(s.operation != 'delete_legacy' for s in steps + rollback_plan(plan)))
+
+
+class FreshInstallTests(unittest.TestCase):
+    def test_no_old_service_operation_and_exact_absence(self):
+        p = FreshPlan('KERMARIA-SRV-25', '1.0.0', 'a'*64, 'b'*64, 'c'*64, tuple(SUCCESSORS), tuple(LEGACY))
+        operations = [s.operation for s in fresh_install_plan(p) + fresh_rollback_plan(p)]
+        self.assertNotIn('stop_legacy', operations)
+        self.assertNotIn('restart_legacy', operations)
+        self.assertNotIn('remove_msi', operations)
+        for bad in (replace(p, legacy_absent=()), replace(p, successors_absent=()), replace(p, inventory_sha256='')):
+            with self.assertRaises(ValueError): fresh_install_plan(bad)
 
 
 if __name__ == "__main__":

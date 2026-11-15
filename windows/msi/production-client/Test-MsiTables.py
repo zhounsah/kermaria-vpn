@@ -76,7 +76,7 @@ try:
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
     kind, source, target = custom['ProductionGuardCheck']
     assert kind & 63 == 2 and not kind & 64
-    assert source == 'ProductionGuardBinary' and '--check' in target and '[OriginalDatabase]' in target
+    assert source == 'ProductionGuardBinary' and '--check' in target and '[OriginalDatabase]' in target and '--phase install' in target
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
     assert ['ProductionGuardCheck'] not in admin
     files = rows('SELECT `FileName` FROM `File`', 1)

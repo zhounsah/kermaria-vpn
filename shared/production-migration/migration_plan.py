@@ -17,7 +17,7 @@ SERVER_LEGACY = frozenset({'KermariaVpnControlApiCandidate', 'KermariaVpnControl
     'KermariaVpnNativeGatewayCandidate', 'KermariaVpnGatewayBeta'})
 PROTECTED = frozenset({'RemoteAccess', 'SstpSvc', 'W3SVC', 'HTTP', 'WAS', 'IISADMIN'})
 REQUIRED = ('inventory', 'backup_restore', 'clone_native_lifecycle', 'identity_cng_crl',
-            'approved_data_policy', 'windows_l3_e2e', 'rollback_data_compatibility', 'out_of_band_access', 'legacy_msi_retirement')
+            'approved_data_policy', 'tls_native_e2e', 'windows_l3_e2e', 'rollback_data_compatibility', 'out_of_band_access', 'legacy_msi_retirement')
 
 
 def service_mapping(edition: str, inventory: list[dict], mapping: list[dict]) -> list[dict]:
@@ -70,6 +70,20 @@ def port_coexistence(report: dict) -> dict:
             'productionNetworkChangesPerformed': False, 'protectedServicesMayBeStopped': False}
 
 
+
+def port_9443_coexistence(report: dict) -> dict:
+    blockers = []
+    if report.get('port') != 9443 or report.get('fallback_allowed') is not False:
+        blockers.append('explicit TCP9443 without fallback required')
+    for field in ('listener_inventory_9443', 'assigned_address_verified', 'protected_443_unchanged',
+                  'protected_services_unchanged', 'management_port_distinct', 'native_9443_qualification'):
+        if report.get(field) is not True:
+            blockers.append(field + ' unverified')
+    if report.get('evidence_scope') != 'native_isolated_clone' or not valid_hash(report.get('evidence_sha256')):
+        blockers.append('native clone evidence and independent hash missing')
+    return {'status': 'NO_GO' if blockers else 'GREEN', 'blockers': blockers,
+            'productionNetworkChangesPerformed': False, 'protectedServicesMayBeStopped': False}
+
 def valid_hash(value):
     return isinstance(value, str) and len(value) == 64 and all(ch in '0123456789abcdefABCDEF' for ch in value)
 
@@ -81,25 +95,36 @@ def qualify(evidence: dict, name: str) -> dict:
         return {'gate': name, 'status': 'BLOCKED_EXTERNAL', 'reason': item.get('reason', 'external authorization absent')}
     if status != 'GREEN' or item.get('scope') not in ('native_isolated_clone', 'production_readonly') or not valid_hash(item.get('sha256')):
         return {'gate': name, 'status': 'NO_GO', 'reason': 'missing native/verified evidence; fixtures are not production qualification'}
-    if name in ('clone_native_lifecycle', 'windows_l3_e2e', 'rollback_data_compatibility', 'legacy_msi_retirement') and item.get('scope') != 'native_isolated_clone':
+    if name in ('clone_native_lifecycle', 'tls_native_e2e', 'windows_l3_e2e', 'rollback_data_compatibility', 'legacy_msi_retirement', 'new_family_isolation') and item.get('scope') != 'native_isolated_clone':
         return {'gate': name, 'status': 'NO_GO', 'reason': 'isolated native clone required'}
     return {'gate': name, 'status': 'GREEN'}
 
 
 def evaluate(plan: dict) -> dict:
-    if plan.get('schema') != 'kermaria-production-migration-v1' or plan.get('edition') not in ('client', 'server'):
+    fresh = plan.get('schema') == 'kermaria-production-postcleanup-plan-v2'
+    if plan.get('schema') not in ('kermaria-production-migration-v1', 'kermaria-production-postcleanup-plan-v2') or plan.get('edition') not in ('client', 'server'):
         raise ValueError('production migration schema/edition invalid')
     if plan.get('version') != '1.0.0' or plan.get('delivery_target') != 'PRODUCTION':
         raise ValueError('explicit production edition version contract required')
-    mapping = service_mapping(plan['edition'], plan['services'], plan['mapping'])
-    matrix = [qualify(plan.get('evidence', {}), name) for name in REQUIRED]
+    if fresh:
+        snapshot = plan.get('post_cleanup', {})
+        if snapshot.get('inventory_complete') is not True or snapshot.get('services') != [] or snapshot.get('preserved_state_unchanged') is not True:
+            raise ValueError('complete post-cleanup inventory and preserved state required')
+        residual = snapshot.get('residual_msi_072', {})
+        if residual.get('detection_only') is not True or residual.get('new_family_isolated') is not True or not valid_hash(residual.get('provenance_sha256')):
+            raise ValueError('residual MSI detection, isolation and provenance required')
+        mapping = []
+    else:
+        mapping = service_mapping(plan['edition'], plan['services'], plan['mapping'])
+    gates = REQUIRED + (('post_cleanup_inventory', 'preserved_state', 'new_family_isolation', 'msi_provenance') if fresh else ())
+    matrix = [qualify(plan.get('evidence', {}), name) for name in gates]
     source = plan.get('source', {})
     source_ok = source.get('clean') is True and isinstance(source.get('commit'), str) and len(source['commit']) == 40 and all(c in '0123456789abcdef' for c in source['commit'])
     matrix.append({'gate': 'clean_source', 'status': 'GREEN' if source_ok else 'NO_GO'})
     coexistence = None
     if plan['edition'] == 'server':
-        coexistence = port_coexistence(plan.get('port_coexistence', {}))
-        matrix.append({'gate': 'tcp443_coexistence', 'status': coexistence['status'], 'reasons': coexistence['blockers']})
+        coexistence = (port_9443_coexistence if fresh else port_coexistence)(plan.get('port_coexistence', {}))
+        matrix.append({'gate': 'tcp9443_coexistence' if fresh else 'tcp443_coexistence', 'status': coexistence['status'], 'reasons': coexistence['blockers']})
     confirmation = plan.get('cutover_confirmation', {})
     # This function never produces confirmation; it checks a separately supplied
     # operator receipt bound to this exact target, package and preflight snapshot.

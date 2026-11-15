@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $identityPath = Join-Path $root 'shared/packaging/product-identity.json'
 $identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
-if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne '1.0.0' -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch.' }
+if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne '1.0.0' -or $identity.tlsDataTcpPort -ne 9443 -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch.' }
 $work = [IO.Path]::GetFullPath($WorkDirectory)
 $workParent = [IO.Path]::GetFullPath((Join-Path $root '.codex'))
 if (-not $work.StartsWith($workParent + '\', [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $work)) { throw 'A fresh project-local .codex build directory is required.' }
@@ -55,7 +55,10 @@ try {
     Copy-Item -LiteralPath (Join-Path $web 'dist') -Destination (Join-Path $stage 'api/wwwroot') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'roles.json') -Destination $stage
     Copy-Item -LiteralPath $identityPath -Destination (Join-Path $stage 'product-identity.json')
-    $owned = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '^(kvp-server-production|Kermaria\..*|CrlService)\.(exe|dll)$' })
+    $installation=Join-Path $stage 'install';New-Item -ItemType Directory -Path $installation|Out-Null
+    foreach($name in @('ServerInstallation.ps1','WindowsScm.ps1','Invoke-ServerInstallation.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install/$name") -Destination $installation}
+    foreach($name in @('Verify-ProductionBundle.ps1','ArchiveIntegrity.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $installation}
+    $owned = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '^(kvp-server-production|Kermaria\..*|CrlService)\.(exe|dll)$' -or ($_.Extension -ceq '.ps1' -and $_.DirectoryName -ceq $installation) })
     if ($owned.Count -lt 5) { throw 'Expected owned binaries missing' }
     $certPath='Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034'
     & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $certPath -ArtifactPath @($owned.FullName) | Out-Null
@@ -67,7 +70,9 @@ try {
     $tracked=@(& git -C $root ls-files); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
     & (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
     $fingerprints=@($tracked | ForEach-Object { [ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant()} })
-    $manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';productName=$identity.displayName;installRoot=$identity.editions.server.installRoot;newDataRoot=$identity.editions.server.newDataRoot;existingDataRoots=$identity.existingDataRoots;scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';sourceCommit=$ExpectedCommit;nativeRuntimeReady=$false;deployment='NO_GO';dotnet='win-x64 self-contained';zipAuthenticode=$false;manifestDetachedCms=$true;sourceFingerprints=$fingerprints;files=$files}
+    $manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';productName=$identity.displayName;installRoot=$identity.editions.server.installRoot;newDataRoot=$identity.editions.server.newDataRoot;existingDataRoots=$identity.existingDataRoots;scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';sourceCommit=$ExpectedCommit;tunnelTcpPort=9443;automaticPortFallback=$false;installer='install/Invoke-ServerInstallation.ps1';requiredReceipt='kermaria-production-postcleanup-receipt-v2';legacyMsiHandling='DETECT_ONLY_NO_REMOVE_REPAIR_OR_REGISTRY_PURGE';nativeRuntimeReady=$false;deployment='NO_GO';dotnet='win-x64 self-contained';zipAuthenticode=$false;manifestDetachedCms=$true;sourceFingerprints=$fingerprints;files=$files}
+    $manifest['installerPowerShellMinimum']='7.2'
+    $manifest['nativeInstallerLifecycleQualified']=$false
     $manifestPath=Join-Path $stage 'manifest.json'; $json=$manifest | ConvertTo-Json -Depth 8
     [IO.File]::WriteAllText($manifestPath,$json,[Text.UTF8Encoding]::new($false))
     Add-Type -AssemblyName System.Security.Cryptography.Pkcs

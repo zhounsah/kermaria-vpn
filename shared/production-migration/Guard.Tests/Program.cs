@@ -23,3 +23,135 @@ var synthetic=(JsonObject)confirmed.DeepClone();synthetic["matrix"]=new JsonArra
 using(var doc=JsonDocument.Parse("{\"scope\":1,\"scope\":2}")) { try { ProductionGuard.Unique(doc.RootElement);throw new Exception("duplicate accepted"); }catch(InvalidDataException){refused++;} }
 if(refused!=6)throw new Exception("Missing negative gate test");
 Console.WriteLine("PASS 6 production guard refusals; no receipt GO produced and no service/key/network mutation");
+
+var post = JsonNode.Parse("""{"postCleanup":{"inventoryComplete":true,"preservedStateUnchanged":true,"legacyServices":[],"residualMsi072":{"detectionOnly":true,"newFamilyIsolated":true,"registrationState":"registered","sourceMsiFile":"source.msi","sourceMsiSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","provenanceSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","productCodes":["{12345678-1234-1234-1234-123456789ABC}"]},"tunnelPort":9443,"protected443Unchanged":true,"fallbackAllowed":false}}""")!.AsObject();
+string[] serverNames=["KermariaVpnServerEngine","KermariaVpnServerManagement","KermariaVpnServerCrl"];
+string[] clientNames=["KermariaVpnService","KermariaVpnPolicy","KermariaVpnTrayManager","KermariaVpnTunnel","KermariaVpnUpdater"];
+JsonArray Approve(string[] names) => new(names.Select(name => (JsonNode)new JsonObject { ["name"]=name,["commandLineSha256"]=new string('d',64) }).ToArray());
+post["newServices"]=Approve(serverNames);
+void CheckPost(JsonObject value, ProductionGuard.InstalledService[] services, string[] products, bool pass) {
+    using var d=JsonDocument.Parse(value.ToJsonString());
+    try { ProductionGuard.ValidatePostCleanup(d.RootElement,"server",()=>services,()=>products,GuardPhase.Install,()=>false); if(!pass) throw new Exception("invalid post-cleanup accepted"); }
+    catch(InvalidDataException) { if(pass) throw; }
+}
+string[] codes=["{12345678-1234-1234-1234-123456789ABC}"];
+CheckPost(post,[],codes,true);
+CheckPost(post,[new("KermariaVpnNativeGateway",new string('a',64))],codes,false);
+CheckPost(post,[],[],false);
+var badPort=(JsonObject)post.DeepClone();badPort["postCleanup"]!["tunnelPort"]=443;CheckPost(badPort,[],codes,false);
+var badFallback=(JsonObject)post.DeepClone();badFallback["postCleanup"]!["fallbackAllowed"]=true;CheckPost(badFallback,[],codes,false);
+var badPreservation=(JsonObject)post.DeepClone();badPreservation["postCleanup"]!["preservedStateUnchanged"]=false;CheckPost(badPreservation,[],codes,false);
+Console.WriteLine("PASS post-cleanup model; no live SCM or MSI mutation");
+
+var full = new JsonObject { ["schema"]="kermaria-production-postcleanup-receipt-v2",["scope"]="PRODUCTION_CUTOVER",
+    ["target"]="TEST-SERVER",["edition"]="server",["version"]="1.0.0",["packageSha256"]=new string('a',64),["machineFingerprint"]=new string('b',64),
+    ["confirmedByUser"]=true,["issuedAtUtc"]=now.AddMinutes(-1),["expiresAtUtc"]=now.AddMinutes(10),["postCleanup"]=post["postCleanup"]!.DeepClone(),["newServices"]=Approve(serverNames) };
+string[] gates=["inventory","backup_restore","clone_native_lifecycle","identity_cng_crl","approved_data_policy","tls_native_e2e","windows_l3_e2e","rollback_data_compatibility","out_of_band_access","clean_source","legacy_msi_retirement","post_cleanup_inventory","preserved_state","new_family_isolation","msi_provenance","tcp9443_coexistence"];
+full["matrix"]=new JsonArray(gates.Select(name => (JsonNode)new JsonObject { ["gate"]=name,["status"]="GREEN",["scope"]="native_isolated_clone",["sha256"]=new string('a',64),["file"]="test.json" }).ToArray());
+void CheckFull(JsonObject value, bool pass, ProductionGuard.InstalledService[]? services = null, GuardPhase phase = GuardPhase.Runtime, bool occupied = false) {
+    using var d=JsonDocument.Parse(value.ToJsonString());
+    try { ProductionGuard.Validate(d.RootElement,"TEST-SERVER","server","1.0.0",new string('a',64),new string('b',64),now,(_,_)=>{},()=>services ?? [],()=>codes,phase,()=>occupied); if(!pass) throw new Exception("invalid receipt accepted"); }
+    catch(InvalidDataException) { if(pass) throw; }
+}
+CheckFull(full,true);
+var oldSchema=(JsonObject)full.DeepClone();oldSchema["schema"]="kermaria-production-cutover-receipt-v1";CheckFull(oldSchema,false);
+var missingGate=(JsonObject)full.DeepClone();missingGate["matrix"]!.AsArray().RemoveAt(Array.IndexOf(gates,"legacy_msi_retirement"));CheckFull(missingGate,false);
+var wrongProvenance=(JsonObject)full.DeepClone();wrongProvenance["postCleanup"]!["residualMsi072"]!["provenanceSha256"]=new string('c',64);CheckFull(wrongProvenance,false);
+Console.WriteLine("PASS receipt model, mandatory legacy gate, v1 rejection and provenance binding");
+
+var unregistered=(JsonObject)post.DeepClone();unregistered["postCleanup"]!["residualMsi072"]!["registrationState"]="absent";unregistered["postCleanup"]!["residualMsi072"]!["productCodes"]=new JsonArray();CheckPost(unregistered,[],[],true);
+var unknown=(JsonObject)post.DeepClone();unknown["postCleanup"]!["residualMsi072"]!["registrationState"]="unknown";CheckPost(unknown,[],codes,false);
+Console.WriteLine("PASS registered and absent states; unknown registration refused");
+
+int phaseChecks=0;
+void CheckPhase(JsonObject value, string edition, GuardPhase phase, ProductionGuard.InstalledService[] services, bool occupied, bool pass)
+{
+    using var d=JsonDocument.Parse(value.ToJsonString());
+    try { ProductionGuard.ValidatePostCleanup(d.RootElement,edition,()=>services,()=>codes,phase,()=>occupied); if(!pass) throw new Exception("Invalid phase/service model accepted"); }
+    catch(InvalidDataException) { if(pass) throw; }
+    phaseChecks++;
+}
+// Model an empty SCM, then creation of the three services one at a time.
+CheckPhase(post,"server",GuardPhase.Install,[],false,true);
+CheckPhase(post,"server",GuardPhase.Install,[],true,false);
+var created=new List<ProductionGuard.InstalledService>();
+foreach(string name in serverNames)
+{
+    created.Add(new(name,new string('d',64)));
+    CheckPhase(post,"server",GuardPhase.Runtime,created.ToArray(),true,true);
+    CheckPhase(post,"server",GuardPhase.Install,created.ToArray(),false,false);
+}
+CheckPhase(post,"server",GuardPhase.Runtime,[new(serverNames[0],new string('e',64))],false,false);
+CheckPhase(post,"server",GuardPhase.Runtime,[new("KermariaVpnNativeGateway",new string('d',64))],false,false);
+CheckPhase(post,"server",GuardPhase.Runtime,[new("KermariaUnexpected",new string('d',64))],false,false);
+CheckPhase(post,"server",GuardPhase.Runtime,[new("HTTP",new string('d',64))],false,false);
+CheckPhase(post,"server",GuardPhase.Runtime,[created[0],created[0]],false,false);
+CheckPhase(post,"server",(GuardPhase)99,[],false,false);
+var invalidContract=(JsonObject)post.DeepClone();invalidContract["newServices"]!.AsArray().RemoveAt(0);CheckPhase(invalidContract,"server",GuardPhase.Runtime,[],false,false);
+var foreignContract=(JsonObject)post.DeepClone();foreignContract["newServices"]![0]!["name"]="KermariaVpnArbitrary";CheckPhase(foreignContract,"server",GuardPhase.Runtime,[],false,false);
+var invalidHash=(JsonObject)post.DeepClone();invalidHash["newServices"]![0]!["commandLineSha256"]="";CheckPhase(invalidHash,"server",GuardPhase.Runtime,[],false,false);
+var duplicateContract=(JsonObject)post.DeepClone();duplicateContract["newServices"]!.AsArray().Add(duplicateContract["newServices"]![0]!.DeepClone());CheckPhase(duplicateContract,"server",GuardPhase.Runtime,[],false,false);
+var client=(JsonObject)post.DeepClone();client["newServices"]=Approve(clientNames);
+CheckPhase(client,"client",GuardPhase.Install,[],true,true);
+CheckPhase(client,"client",GuardPhase.Runtime,clientNames.Select(name=>new ProductionGuard.InstalledService(name,new string('d',64))).ToArray(),true,true);
+CheckPhase(client,"client",GuardPhase.Runtime,[new(clientNames[0],new string('e',64))],false,false);
+CheckPhase(client,"client",GuardPhase.Runtime,[new(serverNames[0],new string('d',64))],false,false);
+// Runtime must not inspect occupancy or pretend to establish listener ownership.
+using(var d=JsonDocument.Parse(post.ToJsonString()))
+    ProductionGuard.ValidatePostCleanup(d.RootElement,"server",()=>created.ToArray(),()=>codes,GuardPhase.Runtime,()=>throw new Exception("Runtime port-free check executed"));
+foreach(string gate in gates)
+{
+    var missing=(JsonObject)full.DeepClone();missing["matrix"]!.AsArray().RemoveAt(Array.IndexOf(gates,gate));CheckFull(missing,false);
+}
+Console.WriteLine($"PASS {phaseChecks} phase/service model checks plus all mandatory-gate omissions; no live SCM/MSI calls");
+
+string[] cli=["--check","--receipt","receipt.json","--receipt-sha256",new string('a',64),"--target","TEST-SERVER","--edition","server","--version","1.0.0","--package","package.msi"];
+if(GuardArguments.Parse(cli).Phase!=GuardPhase.Runtime)throw new Exception("Legacy CLI must default to runtime");
+if(GuardArguments.Parse([..cli,"--phase","install"]).Phase!=GuardPhase.Install)throw new Exception("Install CLI phase lost");
+if(GuardArguments.Parse([..cli,"--phase","runtime"]).Phase!=GuardPhase.Runtime)throw new Exception("Runtime CLI phase lost");
+foreach(var invalid in new[]{new[]{"--check"},cli.Concat(new[]{"--phase","invalid"}).ToArray(),cli.Concat(new[]{"--target","OTHER"}).ToArray(),cli.Concat(new[]{"--unknown","install"}).ToArray()})
+{
+    try { GuardArguments.Parse(invalid);throw new Exception("Bad CLI accepted"); }catch(InvalidDataException){}
+}
+var wix=System.Xml.Linq.XDocument.Load("windows/msi/production-client/Package.wxs");
+System.Xml.Linq.XNamespace ns="http://wixtoolset.org/schemas/v4/wxs";
+string command=wix.Descendants(ns+"CustomAction").Single(x=>(string?)x.Attribute("Id")=="ProductionGuardCheck").Attribute("ExeCommand")!.Value;
+if(!command.Contains("--phase install",StringComparison.Ordinal))throw new Exception("MSI must explicitly use install phase");
+// Compile-time contract: existing six-argument callers use runtime; explicit phase also compiles.
+Action<string,string,string,string,string,string> defaultVerify=(receipt,digest,target,edition,version,package)=>ProductionGuard.Verify(receipt,digest,target,edition,version,package);
+Action<string,string,string,string,string,string,GuardPhase> explicitVerify=ProductionGuard.Verify;
+if((GuardPhase)typeof(ProductionGuard).GetMethod("Verify")!.GetParameters()[6].DefaultValue! != GuardPhase.Runtime)throw new Exception("Verify default phase changed");
+Console.WriteLine("PASS CLI 13/15 arguments, strict phase parsing, MSI install wiring and Verify runtime default");
+
+// Hash the exact configured UTF-8 ImagePath, including quotes and arguments.
+string image = "\"C:\\Program Files\\Kermaria VPN\\Server\\host.exe\" --role engine";
+string exactHash=ProductionGuard.ImagePathSha256(image);
+string independentHash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(image)));
+if(exactHash!=independentHash || ProductionGuard.ImagePathSha256(image+" ")==exactHash || ProductionGuard.ImagePathSha256(image+" --other")==exactHash)throw new Exception("ImagePath was normalized");
+var exactReceipt=(JsonObject)full.DeepClone();
+foreach(var row in exactReceipt["newServices"]!.AsArray())row!["commandLineSha256"]=exactHash;
+foreach(var phase in new[]{GuardPhase.Install,GuardPhase.Runtime})
+{
+    var denial=(JsonObject)exactReceipt.DeepClone();denial["confirmedByUser"]=false;CheckFull(denial,false,phase:phase);
+    var stale=(JsonObject)exactReceipt.DeepClone();stale["expiresAtUtc"]=now.AddMinutes(-1);CheckFull(stale,false,phase:phase);
+    var fixture=(JsonObject)exactReceipt.DeepClone();fixture["matrix"]![0]!["scope"]="synthetic";CheckFull(fixture,false,phase:phase);
+}
+CheckFull(exactReceipt,true,serverNames.Select(name=>new ProductionGuard.InstalledService(name,exactHash)).ToArray(),occupied:true);
+CheckFull(exactReceipt,false,[new(serverNames[0],ProductionGuard.ImagePathSha256(image+" "))]);
+CheckFull(exactReceipt,false,[new("KermariaVpnNativeGateway",exactHash)]);
+CheckFull(exactReceipt,false,phase:GuardPhase.Install,occupied:true);
+Console.WriteLine("PASS exact ImagePath UTF-8 hashing and full-receipt runtime/install regression checks");
+
+// MSI identity-model fixtures only: these GUIDs are not actual inventory.
+var clientPost=(JsonObject)post.DeepClone();
+clientPost["newServices"]=new JsonArray(clientNames.Select(name=>(JsonNode)new JsonObject{["name"]=name,["commandLineSha256"]=new string('a',64)}).ToArray());
+string ownMsi="{87654321-4321-4321-4321-CBA987654321}";
+clientPost["newMsiProductCodes"]=new JsonArray(ownMsi);
+using(var doc=JsonDocument.Parse(clientPost.ToJsonString()))ProductionGuard.ValidatePostCleanup(doc.RootElement,"client",()=>[],()=>[codes[0],ownMsi]);
+foreach(string other in new[]{"{99999999-9999-9999-9999-999999999999}",codes[0]})
+{
+    var invalid=(JsonObject)clientPost.DeepClone();invalid["newMsiProductCodes"]=new JsonArray(other);
+    using var doc=JsonDocument.Parse(invalid.ToJsonString());
+    try{ProductionGuard.ValidatePostCleanup(doc.RootElement,"client",()=>[],()=>[codes[0],ownMsi]);throw new Exception("unapproved or overlapping MSI identity accepted");}catch(InvalidDataException){}
+}
+Console.WriteLine("PASS 3 residual/new MSI identity-model checks; no real ProductCode asserted or MSI API invoked");
