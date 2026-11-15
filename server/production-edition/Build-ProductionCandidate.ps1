@@ -57,7 +57,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'roles.json') -Destination $stage
     Copy-Item -LiteralPath $identityPath -Destination (Join-Path $stage 'product-identity.json')
     $installation=Join-Path $stage 'install';New-Item -ItemType Directory -Path $installation|Out-Null
-    foreach($name in @('Install-EmptyServer.ps1','WindowsScm.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install/$name") -Destination $installation}
+    foreach($name in @('Install-EmptyServer.ps1','ManagementEndpoint.ps1','WindowsScm.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "install/$name") -Destination $installation}
     foreach($name in @('Verify-ProductionBundle.ps1','ArchiveIntegrity.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $installation}
     $owned = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '^(kvp-server-production|Kermaria\..*|CrlService)\.(exe|dll)$' -or ($_.Extension -ceq '.ps1' -and $_.DirectoryName -ceq $installation) })
     if ($owned.Count -lt 5) { throw 'Expected owned binaries missing' }
