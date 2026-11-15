@@ -1,0 +1,22 @@
+{
+  "microsoftRuntimeSignatureVerified": true,
+  "negativeCases": [
+    {
+      "input": "api/System.Private.CoreLib.dll",
+      "rejected": true
+    },
+    {
+      "input": "api/server-key.key",
+      "rejected": true
+    },
+    {
+      "input": "api/policy.json",
+      "rejected": true
+    },
+    {
+      "input": "engine/kvp-port-change-approve-lab.exe",
+      "rejected": true
+    }
+  ],
+  "protectionDisabled": false
+}

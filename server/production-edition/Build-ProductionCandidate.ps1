@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit,
-      [Parameter(Mandatory)][string]$WorkDirectory)
+      [Parameter(Mandatory)][string]$WorkDirectory,[string]$CargoCacheDirectory)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'PackageInputs.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $work = [IO.Path]::GetFullPath($WorkDirectory)
 $workParent = [IO.Path]::GetFullPath((Join-Path $root '.codex'))
@@ -8,6 +9,13 @@ if (-not $work.StartsWith($workParent + '\', [StringComparison]::OrdinalIgnoreCa
 & (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
 New-Item -ItemType Directory -Path $work | Out-Null
 $env:CARGO_TARGET_DIR = Join-Path $work 'cargo'
+if($CargoCacheDirectory){
+ $common=(& git -C $root rev-parse --path-format=absolute --git-common-dir).Trim()
+ $allowed=Join-Path ([IO.Path]::GetDirectoryName($common)) '.codex'
+ $cache=[IO.Path]::GetFullPath($CargoCacheDirectory)
+ if(-not $cache.StartsWith($allowed+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Cargo cache must stay under project .codex.'}
+ $env:CARGO_TARGET_DIR=$cache
+}
 $env:DOTNET_CLI_HOME = Join-Path $work 'dotnet-home'
 $env:TEMP = Join-Path $work 'tmp'; $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:DOTNET_CLI_HOME,$env:TEMP | Out-Null
@@ -39,7 +47,7 @@ try {
         }
     }
     New-Item -ItemType Directory (Join-Path $stage 'engine') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $work 'cargo/release/kvp-server-production.exe') -Destination (Join-Path $stage 'engine')
+    Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination (Join-Path $stage 'engine')
     if (Test-Path (Join-Path $stage 'api/wwwroot')) { throw 'Unexpected existing web output' }
     Copy-Item -LiteralPath (Join-Path $web 'dist') -Destination (Join-Path $stage 'api/wwwroot') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'roles.json') -Destination $stage
@@ -49,7 +57,7 @@ try {
     & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $certPath -ArtifactPath @($owned.FullName) | Out-Null
     $files=@(Get-ChildItem $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
         $p=[IO.Path]::GetRelativePath($stage,$_.FullName).Replace('\','/')
-        if($p -match '(?i)(\.pfx$|\.p12$|(^|/)(policy\.(json|sig)|.*private.*|.*-key\..*|journal-key.*))'){throw "Forbidden packaged file: $p"}
+        Assert-ProductionPackageInput -RelativePath $p -FullPath $_.FullName
         [ordered]@{path=$p;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
     $tracked=@(& git -C $root ls-files); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
