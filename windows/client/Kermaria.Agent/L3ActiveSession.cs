@@ -66,6 +66,20 @@ internal static class L3ActiveSession
             }
         }
     }
+    internal static async Task ReceiveAsync(Func<CancellationToken, ValueTask<byte[]?>> read, Action check,
+        Func<byte[], byte[]> decode, Func<byte[], bool> write, bool discardInvalidFrames, CancellationToken stop)
+    {
+        await Task.Yield();
+        while (true)
+        {
+            var frame = await read(stop) ?? throw new EndOfStreamException();
+            check();
+            byte[] packet;
+            try { packet = decode(frame); }
+            catch (InvalidDataException) when (discardInvalidFrames) { continue; }
+            if (!write(packet)) throw new IOException("Anneau Wintun plein");
+        }
+    }
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null)
@@ -145,7 +159,9 @@ internal static class L3ActiveSession
         var a = transport.Admission;
         void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
-        using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         if (managedAdapter is null)
             device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id));
         else
@@ -155,8 +171,12 @@ internal static class L3ActiveSession
                 throw new InvalidDataException("Identité de carte Wintun administrée incohérente.");
         }
         device.Start();
-        await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
-        using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
+        var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
+        var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         async Task CheckTransportRevocation(CancellationToken cancellation)
         {
             await RevalidateTransportAsync(transport, freshRevocation, cancellation);
@@ -186,7 +206,8 @@ internal static class L3ActiveSession
                 if (batch.Count != 0) await transport.WriteBatchAsync(batch, linked.Token);
             }
         }
-        async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
+        Task Rx() => ReceiveAsync(transport.ReadAsync, CheckAdmission, frame => network?.Decode(frame) ?? codec.DecodeFrame(frame),
+            device.TryWritePacket, network is null, linked.Token);
          void Publish()
         {
             if (observe is null) return;
@@ -229,5 +250,8 @@ internal static class L3ActiveSession
         await SuperviseAsync([tx, rx, watch, expiry], linked,
             () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
             () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
+        }, () => { routes?.Dispose(); return ValueTask.CompletedTask; });
+        }, ip.DisposeAsync);
+        }, device.DisposeAsync);
     }
 }

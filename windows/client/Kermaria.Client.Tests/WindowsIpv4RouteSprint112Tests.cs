@@ -26,7 +26,13 @@ internal static class WindowsIpv4RouteSprint112Tests
         public void Delete(NativeIpv4Route row)
         {
             Deletes++;
-            if (!KeepAfterDelete && !Routes.Remove(row)) throw new IOException("route absente");
+            if (!KeepAfterDelete)
+            {
+                var expected = row; expected.Age = 0;
+                int index = Routes.FindIndex(current => { current.Age = 0; return current.Equals(expected); });
+                if (index < 0) throw new IOException("route absente");
+                Routes.RemoveAt(index);
+            }
             if (FailListAfterDelete) FailNextList = true;
             if (ThrowAfterDelete) throw new IOException("suppression incertaine");
         }
@@ -72,13 +78,29 @@ internal static class WindowsIpv4RouteSprint112Tests
             Reject(() => backend.Create(set, invalid));
         Check(api.Creates == 0 && api.Lists == 0, "validation backend avant appel OS");
 
+        // GetIpForwardTable reports a changing age for the same route.
+        var agingApi = new Api(); var agingBackend = Backend(agingApi); var agingOp = Op();
+        agingBackend.Create(set, agingOp);
+        var agingRow = agingApi.Routes[0]; agingRow.Age = 90; agingApi.Routes[0] = agingRow;
+        Check(agingBackend.Inspect(set, agingOp) == NetworkObjectState.Owned, "âge volatil ne doit pas retirer la propriété");
+        agingRow.Age = 180; agingApi.Routes[0] = agingRow;
+        agingBackend.DeleteOwned(set, agingOp);
+        Check(agingApi.Deletes == 1 && agingApi.Routes.Count == 0, "suppression de route malgré variation de l'âge");
+
+        var hopApi = new Api(); var hopBackend = Backend(hopApi); var hopOp = Op();
+        hopBackend.Create(set, hopOp);
+        var hopRow = hopApi.Routes[0]; hopRow.Age = 90; hopRow.NextHop++; hopApi.Routes[0] = hopRow;
+        Check(hopBackend.Inspect(set, hopOp) == NetworkObjectState.Conflict, "prochain saut modifié détecté");
+        Reject(() => hopBackend.DeleteOwned(set, hopOp));
+        Check(hopApi.Deletes == 0, "suppression du prochain saut modifié refusée");
+
         backend.Create(set, op);
         Check(backend.Inspect(set, op) == NetworkObjectState.Owned, "création reconnue");
         Reject(() => backend.Create(set, op));
         Check(backend.Inspect(set with { InterfaceIndex = 43 }, op) == NetworkObjectState.Ambiguous, "index lié au claim");
         Check(backend.Inspect(set, op with { Key = "10.20.2.0/24" }) == NetworkObjectState.Ambiguous, "identifiant réutilisé");
         Check(backend.Inspect(set, op) == NetworkObjectState.Owned, "claim conservé après requête étrangère");
-        var original = api.Routes[0]; var changed = original; changed.Metric1++;
+        var original = api.Routes[0]; var changed = original; changed.Age = 90; changed.Metric1++;
         api.Routes[0] = changed;
         Check(backend.Inspect(set, op) == NetworkObjectState.Ambiguous, "changement de capture");
         api.Routes[0] = original;

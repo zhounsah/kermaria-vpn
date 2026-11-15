@@ -1,0 +1,92 @@
+{
+    "utc":  "2026-11-15T22:30:58.1205468Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "4469B3D57E322BFF3F5FC72BCD6BB9FA",
+                       "utc":  "2026-11-15T22:29:37.0655429+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  9,
+                       "rx":  16,
+                       "txBytes":  593,
+                       "rxBytes":  1087,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T22:30:10.4512357+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  9,
+                       "rx":  16,
+                       "txBytes":  593,
+                       "rxBytes":  1087,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:30:12.8243055+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "E750D06DFA6FB0D0CDF57E41B31A3309",
+                       "utc":  "2026-11-15T22:30:13.8760722+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   }
+               ],
+    "lastCounters":  [
+                         {
+                             "eventName":  "counters",
+                             "tx":  34,
+                             "rx":  34,
+                             "txBytes":  2281,
+                             "rxBytes":  2281,
+                             "dropped":  47,
+                             "utc":  "2026-11-15T22:30:57.4620237+00:00"
+                         }
+                     ],
+    "tunnelError":  "",
+    "tunnelExit":  "",
+    "unboundOut":  "",
+    "unboundExit":  "",
+    "unboundAdapters":  [
+
+                        ],
+    "ip":  [
+               {
+                   "IPAddress":  "10.204.0.1",
+                   "InterfaceIndex":  10,
+                   "AddressState":  4
+               }
+           ]
+}

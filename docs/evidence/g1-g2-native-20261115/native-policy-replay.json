@@ -1,0 +1,17 @@
+{
+    "utc":  "2026-11-15T22:42:37.1441818Z",
+    "case":  "valid-signed-revision1-replayed-after-revocation2",
+    "nativeAdmission":  [
+                            {
+                                "eventName":  "authenticated_admission",
+                                "transport":  "tls_tcp",
+                                "Port":  1,
+                                "Vlan":  10,
+                                "Revision":  2,
+                                "session":  "A900A5FAF90E4B0320E7829EB7CAC41F",
+                                "utc":  "2026-11-15T22:41:13.7108206+00:00"
+                            }
+                        ],
+    "journalBytes":  580,
+    "engineLog":  "{\"event\":\"fixture_engine_start\",\"productionAuthorization\":false}\n{\"event\":\"session_open\",\"hub_id\":\"fixture\",\"listener_id\":\"fixture-tls-34e42ab452a97cbe-r1\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"independent-g1g2-fixture\",\"port_id\":1,\"timestamp_unix_ms\":1794782473704,\"transport\":\"tls_tcp\"}\n{\"event\":\"policy_update_refused\",\"hub_id\":\"\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794782503488}\n{\"event\":\"policy_update_refused\",\"hub_id\":\"\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794782554504}\n"
+}

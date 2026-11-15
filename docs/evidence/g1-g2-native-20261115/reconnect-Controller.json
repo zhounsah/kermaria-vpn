@@ -1,0 +1,80 @@
+{
+    "utc":  "2026-11-15T22:25:53.6001462Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "7E2AAC18ED4316BD4B253DB7260264AD",
+                       "utc":  "2026-11-15T22:22:11.2220522+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  3274,
+                       "rx":  3141,
+                       "txBytes":  2870358,
+                       "rxBytes":  2447778,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T22:25:20.7120123+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  3274,
+                       "rx":  3141,
+                       "txBytes":  2870358,
+                       "rxBytes":  2447778,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:25:23.0322399+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "C8DCD888ABA6774B47A35F90D4425775",
+                       "utc":  "2026-11-15T22:25:24.1023222+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "InvalidDataException",
+                       "message":  "Preserve existing adapter"
+                   }
+               ],
+    "lastCounters":  [
+                         {
+                             "eventName":  "counters",
+                             "tx":  3274,
+                             "rx":  3141,
+                             "txBytes":  2870358,
+                             "rxBytes":  2447778,
+                             "dropped":  47,
+                             "utc":  "2026-11-15T22:25:20.6963096+00:00"
+                         }
+                     ],
+    "ip":  [
+
+           ]
+}

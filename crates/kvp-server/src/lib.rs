@@ -315,6 +315,7 @@ pub struct PolicySource {
     organization: String,
     store: Arc<Mutex<kvp_policy::RevisionStore>>,
     seen: String,
+    verified_fingerprint: String,
     active_candidate: bool,
     production: Option<kvp_policy::production::ProductionPolicyFiles>,
     audit_mode: AuditMode,
@@ -336,7 +337,7 @@ impl PolicySource {
             &mut store, prepare_policy)?;
         let seen = format!("{}:{}", kvp_policy::fingerprint(verified.document()), kvp_policy::fingerprint(verified.signature()));
         Ok((Self { document: PathBuf::new(), signature: PathBuf::new(), public_key: trust.issuer_public_key,
-            organization: trust.organization_id, store: Arc::new(Mutex::new(store)), seen,
+            organization: trust.organization_id, store: Arc::new(Mutex::new(store)), verified_fingerprint: seen.clone(), seen,
             active_candidate: true, production: Some(files), audit_mode: AuditMode::from_verified(&verified) }, verified))
     }
     pub fn open(
@@ -419,6 +420,7 @@ impl PolicySource {
                 public_key,
                 organization,
                 store: Arc::new(Mutex::new(store)),
+                verified_fingerprint: seen.clone(),
                 seen,
                 active_candidate,
                 production: None,
@@ -440,11 +442,12 @@ impl PolicySource {
                 return Err(kvp_policy::Error::Store);
             }
             let seen = format!("{}:{}", kvp_policy::fingerprint(p.document()), kvp_policy::fingerprint(p.signature()));
-            if seen == self.seen { return Ok(None); }
+            if seen == self.verified_fingerprint { self.seen = seen; return Ok(None); }
             let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked(p.document(), p.signature(),
                 &self.public_key, &self.organization, unix_now().ok_or(kvp_policy::Error::Time)?,
                 &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
                 |policy| prepare_policy_with_control_hubs(policy, control_hubs))?;
+            self.verified_fingerprint = seen.clone();
             self.seen = seen;
             return Ok(Some(verified));
         }
@@ -464,7 +467,10 @@ impl PolicySource {
         if seen == self.seen {
             return Ok(None);
         }
-        self.seen = seen;
+        self.seen = seen.clone();
+        if seen == self.verified_fingerprint {
+            return Ok(None);
+        }
         let prepare =
             |policy: &kvp_policy::Policy| prepare_policy_with_control_hubs(policy, control_hubs);
         let verify = if self.active_candidate {
@@ -482,7 +488,10 @@ impl PolicySource {
             prepare,
         );
         match result {
-            Ok(p) => Ok(Some(p)),
+            Ok(p) => {
+                self.verified_fingerprint = seen;
+                Ok(Some(p))
+            },
             Err(kvp_policy::Error::Store) => Err(kvp_policy::Error::Store),
             Err(_) => {
                 event(self.audit_mode, "policy_update_refused", "", "", 0);

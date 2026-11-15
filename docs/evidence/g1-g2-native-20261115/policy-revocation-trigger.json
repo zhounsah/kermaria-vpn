@@ -1,0 +1,7 @@
+{
+    "action":  "SIGNED_POLICY_REVISION_2_REVOKES_CLIENT_B",
+    "startedUtc":  "2026-11-15T22:37:07.0691440Z",
+    "committedUtc":  "2026-11-15T22:37:07.3223338Z",
+    "journalBytes":  580,
+    "rollbackReset":  false
+}

@@ -1,0 +1,8 @@
+{
+    "action":  "PUBLISH_SERVER_REVOKING_CRL",
+    "startedUtc":  "2026-11-15T22:45:00.4788576Z",
+    "previousNumber":  "1",
+    "publishedSha256":  "47330B0DF43797B8D29A9B0FB82A4FA2A8E7A304342980B684C1030103A34F51",
+    "scenario":  "base1-to-server-revoked2-only; client-revoked2 never published",
+    "checkpointReset":  false
+}

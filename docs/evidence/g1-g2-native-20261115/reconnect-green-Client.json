@@ -1,0 +1,92 @@
+{
+    "utc":  "2026-11-15T22:31:02.0495528Z",
+    "machine":  "KVP-SPEED8-CLI",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "4BCAD138EF3FDE5D006A8D015AA62D1D",
+                       "utc":  "2026-11-15T22:29:40.4632999+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "23553c3b-2fc3-4e10-8fc9-72db09a7b567",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  16,
+                       "rx":  9,
+                       "txBytes":  1087,
+                       "rxBytes":  593,
+                       "dropped":  45,
+                       "utc":  "2026-11-15T22:30:10.4504188+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  16,
+                       "rx":  9,
+                       "txBytes":  1087,
+                       "rxBytes":  593,
+                       "dropped":  45
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:30:12.7210293+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "D4EE9AF98DEE8D362905FEE6D549090F",
+                       "utc":  "2026-11-15T22:30:13.7748498+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "23553c3b-2fc3-4e10-8fc9-72db09a7b567",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ]
+                   }
+               ],
+    "lastCounters":  [
+                         {
+                             "eventName":  "counters",
+                             "tx":  35,
+                             "rx":  35,
+                             "txBytes":  2350,
+                             "rxBytes":  2350,
+                             "dropped":  47,
+                             "utc":  "2026-11-15T22:31:01.7850335+00:00"
+                         }
+                     ],
+    "tunnelError":  "",
+    "tunnelExit":  "",
+    "unboundOut":  "{\"eventName\":\"fixture_key_deleted\",\"remains\":false}\r\n{\"eventName\":\"failed\",\"type\":\"AuthenticationException\",\"message\":\"N\\u00E9gociation TLS/TCP refus\\u00E9e ou ind\\u00E9termin\\u00E9e\"}\r\n",
+    "unboundExit":  "1\r\n",
+    "unboundAdapters":  [
+
+                        ],
+    "ip":  [
+               {
+                   "IPAddress":  "10.204.0.2",
+                   "InterfaceIndex":  22,
+                   "AddressState":  4
+               }
+           ]
+}

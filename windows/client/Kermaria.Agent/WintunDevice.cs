@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
@@ -12,7 +13,7 @@ namespace Kermaria.Agent;
 /// L'appelant doit autoriser ces opérations et protéger le répertoire et ses parents contre les modifications.
 /// Ce type ne configure aucune adresse, route, interface ou politique réseau.
 /// </remarks>
-public sealed class WintunDevice : IDisposable
+public sealed class WintunDevice : IDisposable, IAsyncDisposable
 {
     // Official wintun.net 0.14.1 AMD64 binary; do not accept a caller-supplied hash alone.
     public const string OfficialAmd64Sha256 = "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE";
@@ -23,6 +24,8 @@ public sealed class WintunDevice : IDisposable
     private FileStream? pinnedFile;
     private EventWaitHandle? readEvent;
     private IntPtr library, adapter, session;
+    private Guid? createdInterface;
+    private bool createdAdapter;
     private CreateAdapter? createAdapter;
     private OpenAdapter? openAdapter;
     private CloseAdapter? closeAdapter;
@@ -97,6 +100,7 @@ public sealed class WintunDevice : IDisposable
                 if (requestedGuid.HasValue) { guid = Marshal.AllocHGlobal(Marshal.SizeOf<Guid>()); Marshal.StructureToPtr(requestedGuid.Value, guid, false); }
                 adapter = create ? createAdapter!(name, tunnelType!, guid) : openAdapter!(name);
                 if (adapter == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (create) { createdAdapter = true; createdInterface = GetInterfaceGuid(); }
             }
             finally { if (guid != IntPtr.Zero) Marshal.FreeHGlobal(guid); }
         }
@@ -252,6 +256,74 @@ public sealed class WintunDevice : IDisposable
 
     ~WintunDevice() { try { Dispose(); } catch { /* Un finaliseur ne doit pas arrêter le processus. */ } }
 
+    // Closing a newly created adapter initiates PnP removal. The OS inventory
+    // can still contain it after WintunCloseAdapter returns. Reconnection must
+    // observe retirement before trying the same explicitly owned identity.
+    public async ValueTask DisposeAsync()
+    {
+        Guid? owned;
+        bool created;
+        lock (gate) { owned = createdInterface; created = createdAdapter; }
+        try
+        {
+            Dispose();
+            if (created && owned is null) throw new WintunCleanupUnconfirmedException("Identité de l'adaptateur créé inconnue ; retrait non confirmé");
+            if (owned is { } id)
+                await WaitForOwnedRemovalAsync(id, NativeInterfacePresent,
+                    TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (WintunCleanupUnconfirmedException) { throw; }
+        catch (Exception error) { throw new WintunCleanupUnconfirmedException("Nettoyage Wintun non confirmé", error); }
+    }
+
+    internal static bool NativeInterfacePresent(Guid id)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("Identité d'interface absente", nameof(id));
+        uint result = ConvertInterfaceGuidToLuid(ref id, out ulong luid);
+        if (result == 0 && luid != 0) return true;
+        // Both pointers are provided and the GUID was captured from the owned
+        // adapter. ERROR_INVALID_PARAMETER with a null result is the native
+        // lookup's absent-GUID result; every other failure stays uncertain.
+        if (result == 87 && luid == 0) return false;
+        throw new Win32Exception((int)result);
+    }
+
+    internal static async Task RunWithCleanupAsync(Func<Task> run, Func<ValueTask> cleanup)
+    {
+        Exception? primary = null;
+        try { await run().ConfigureAwait(false); }
+        catch (Exception error) { primary = error; }
+        try { await cleanup().ConfigureAwait(false); }
+        catch (Exception error)
+        {
+            if (primary is not null) throw new AggregateException("Session et nettoyage Wintun échoués", primary, error);
+            throw new WintunCleanupUnconfirmedException("Nettoyage Wintun non confirmé", error);
+        }
+        if (primary is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+    }
+
+    internal static async Task WaitForOwnedRemovalAsync(Guid owned, Func<Guid, bool> present,
+        TimeSpan timeout, CancellationToken stop)
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        if (owned == Guid.Empty || timeout <= TimeSpan.Zero || timeout > TimeSpan.FromSeconds(30))
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            stop.ThrowIfCancellationRequested();
+            if (elapsed.Elapsed >= timeout) throw new WintunCleanupUnconfirmedException("Retrait de l'interface Wintun possédée non confirmé");
+            // Native enumeration cannot be interrupted; a late observation is
+            // refused, even when it eventually reports absence.
+            bool exists = present(owned);
+            stop.ThrowIfCancellationRequested();
+            if (elapsed.Elapsed >= timeout) throw new WintunCleanupUnconfirmedException("Observation du retrait Wintun trop tardive");
+            if (!exists) return;
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1, Math.Min(100, (timeout - elapsed.Elapsed).TotalMilliseconds))), stop)
+                .ConfigureAwait(false);
+        }
+    }
+
     public void Dispose()
     {
         lock (gate)
@@ -292,7 +364,11 @@ public sealed class WintunDevice : IDisposable
     private static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess, out IntPtr target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToGuid(ref ulong luid, out Guid id);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
+    [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceGuidToLuid(ref Guid id, out ulong luid);
 }
+
+internal sealed class WintunCleanupUnconfirmedException(string message, Exception? inner = null)
+    : InvalidOperationException(message, inner);
 
 // L'enregistrement ne prend jamais possession du handle Wintun : l'appelant fournit un duplicata.
 internal static class WintunEventWait

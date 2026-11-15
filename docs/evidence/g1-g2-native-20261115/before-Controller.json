@@ -1,0 +1,207 @@
+{
+    "utc":  "2026-11-15T22:11:32.9812473Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "smbios":  "28A326A2-2BB1-4480-899E-71825C2B9405",
+    "domain":  false,
+    "adapters":  [
+                     {
+                         "Name":  "Ethernet (débogueur du noyau)",
+                         "InterfaceDescription":  "Microsoft Kernel Debug Network Adapter",
+                         "ifIndex":  6,
+                         "InterfaceGuid":  "{A2FFEE62-807F-46CF-BE55-9215A3CA8980}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Teredo Tunneling Pseudo-Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  5,
+                         "InterfaceGuid":  "{93123211-9629-4E04-82F0-EA2E4F221468}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Ethernet",
+                         "InterfaceDescription":  "Microsoft Hyper-V Network Adapter",
+                         "ifIndex":  4,
+                         "InterfaceGuid":  "{3A5AE659-30D3-42AA-B206-CCFE15675648}",
+                         "MacAddress":  "00-15-5D-00-D4-6A",
+                         "Status":  "Up"
+                     },
+                     {
+                         "Name":  "Microsoft IP-HTTPS Platform Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  3,
+                         "InterfaceGuid":  "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "6to4 Adapter",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  2,
+                         "InterfaceGuid":  "{07374750-E68B-490E-9330-9FD785CD71B6}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     }
+                 ],
+    "ip":  [
+               {
+                   "IPAddress":  "198.18.10.1",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4,
+                   "PolicyStore":  null
+               },
+               {
+                   "IPAddress":  "127.0.0.1",
+                   "PrefixLength":  8,
+                   "InterfaceIndex":  1,
+                   "PolicyStore":  null
+               }
+           ],
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   }
+               ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  4,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  1,
+                    "ServerAddresses":  [
+
+                                        ]
+                }
+            ],
+    "services":  [
+                     {
+                         "Name":  "KermariaVpnControlApiLab",
+                         "Status":  1,
+                         "StartType":  3
+                     }
+                 ],
+    "tasks":  [
+                  {
+                      "TaskName":  "KVP-LAB-SignedCRL-Validate-20261111",
+                      "State":  4
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-Iperf-20261112",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-Peer-20261112",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-Probe-20261112",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-WireGuard-20261112",
+                      "State":  3
+                  }
+              ],
+    "wintun":  [
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-diagnostic\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-final-0dde67de\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-qualified-35542820\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-v1\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-v2\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-v3\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-v4\\wintun.dll",
+                       "Length":  427552
+                   }
+               ]
+}

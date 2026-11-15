@@ -1,0 +1,233 @@
+{
+    "utc":  "2026-11-15T22:24:16.0804570Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "probeOut":  "{\"eventName\":\"native_probe\",\"from\":\"10.204.0.1\",\"to\":\"10.204.0.2\",\"icmpSent\":20,\"icmpReceived\":20,\"icmpLossPercent\":0,\"rttMinMs\":0,\"rttMeanMs\":1.3,\"rttMaxMs\":3,\"tcpBytes\":1048576,\"tcpSha256\":\"E5B015F10A0F4A8B7EB84E77186A9C42D8E927CAEC028662E7B8658F2B73C041\",\"tcpElapsedMs\":1292.067,\"tcpMbitPerSecond\":6.492393970281727,\"udpSent\":100,\"udpReceived\":100,\"udpLossPercent\":0,\"utc\":\"2026-11-15T22:23:29.3120615+00:00\"}\r\n",
+    "probeError":  "",
+    "probeExit":  "0\r\n",
+    "tunnelOut":  "{\"eventName\":\"authenticated_admission\",\"transport\":\"tls_tcp\",\"Port\":1,\"Vlan\":10,\"Revision\":1,\"session\":\"7E2AAC18ED4316BD4B253DB7260264AD\",\"utc\":\"2026-11-15T22:22:11.2220522+00:00\"}\r\n{\"eventName\":\"wintun_configured\",\"index\":10,\"id\":\"40554546-a9c4-40a6-80cc-56fb37009757\",\"LocalIp\":\"10.204.0.1\",\"PeerIp\":\"10.204.0.2\",\"DnsServers\":[\"10.204.0.2\"]}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":38,\"utc\":\"2026-11-15T22:22:20.0274732+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":44,\"utc\":\"2026-11-15T22:22:21.058203+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:22.083579+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:23.1113493+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:24.1331927+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:25.1674686+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":0,\"txBytes\":207,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:28.21038+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":0,\"txBytes\":207,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:29.2453477+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":1,\"txBytes\":276,\"rxBytes\":69,\"dropped\":47,\"utc\":\"2026-11-15T22:22:30.2789325+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":3,\"txBytes\":276,\"rxBytes\":207,\"dropped\":47,\"utc\":\"2026-11-15T22:22:31.310084+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":3,\"txBytes\":276,\"rxBytes\":207,\"dropped\":47,\"utc\":\"2026-11-15T22:22:32.3542812+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":4,\"txBytes\":276,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:33.3854017+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":5,\"rx\":4,\"txBytes\":345,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:34.4140877+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":5,\"rx\":4,\"txBytes\":345,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:35.4547298+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":5,\"rx\":4,\"txBytes\":345,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:36.4919367+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":5,\"rx\":5,\"txBytes\":345,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:22:37.518523+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":6,\"rx\":5,\"txBytes\":407,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:22:38.5418405+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":7,\"rx\":5,\"txBytes\":469,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:22:39.5704097+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":8,\"rx\":5,\"txBytes\":531,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:22:40.6185384+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":8,\"rx\":6,\"txBytes\":531,\"rxBytes\":407,\"dropped\":47,\"utc\":\"2026-11-15T22:22:41.6440528+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":9,\"rx\":7,\"txBytes\":593,\"rxBytes\":469,\"dropped\":47,\"utc\":\"2026-11-15T22:22:42.6719202+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":9,\"rx\":8,\"txBytes\":593,\"rxBytes\":531,\"dropped\":47,\"utc\":\"2026-11-15T22:22:43.7101442+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":9,\"rx\":8,\"txBytes\":593,\"rxBytes\":531,\"dropped\":47,\"utc\":\"2026-11-15T22:22:44.7411234+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":9,\"rx\":9,\"txBytes\":593,\"rxBytes\":593,\"dropped\":47,\"utc\":\"2026-11-15T22:22:45.7719855+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":10,\"rx\":9,\"txBytes\":655,\"rxBytes\":593,\"dropped\":47,\"utc\":\"2026-11-15T22:22:46.8019737+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":11,\"rx\":9,\"txBytes\":719,\"rxBytes\":593,\"dropped\":47,\"utc\":\"2026-11-15T22:22:47.823025+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":12,\"rx\":9,\"txBytes\":783,\"rxBytes\":593,\"dropped\":47,\"utc\":\"2026-11-15T22:22:48.8503437+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":13,\"rx\":10,\"txBytes\":847,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:49.8795233+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":14,\"rx\":10,\"txBytes\":911,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:50.9107582+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":14,\"rx\":10,\"txBytes\":911,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:51.9480468+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":14,\"rx\":10,\"txBytes\":911,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:52.980083+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":15,\"rx\":10,\"txBytes\":980,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:54.0133137+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":17,\"rx\":10,\"txBytes\":1113,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:55.0424195+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":18,\"rx\":10,\"txBytes\":1182,\"rxBytes\":655,\"dropped\":47,\"utc\":\"2026-11-15T22:22:56.0594446+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":18,\"rx\":11,\"txBytes\":1182,\"rxBytes\":724,\"dropped\":47,\"utc\":\"2026-11-15T22:22:57.0811019+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":19,\"rx\":12,\"txBytes\":1251,\"rxBytes\":793,\"dropped\":47,\"utc\":\"2026-11-15T22:22:58.0996389+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":20,\"rx\":13,\"txBytes\":1313,\"rxBytes\":862,\"dropped\":47,\"utc\":\"2026-11-15T22:22:59.1339363+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":21,\"rx\":13,\"txBytes\":1375,\"rxBytes\":862,\"dropped\":47,\"utc\":\"2026-11-15T22:23:00.1604996+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":22,\"rx\":14,\"txBytes\":1437,\"rxBytes\":931,\"dropped\":47,\"utc\":\"2026-11-15T22:23:01.187449+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":23,\"rx\":15,\"txBytes\":1506,\"rxBytes\":993,\"dropped\":47,\"utc\":\"2026-11-15T22:23:02.2205751+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":24,\"rx\":16,\"txBytes\":1568,\"rxBytes\":1055,\"dropped\":47,\"utc\":\"2026-11-15T22:23:03.2471999+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":24,\"rx\":17,\"txBytes\":1568,\"rxBytes\":1117,\"dropped\":47,\"utc\":\"2026-11-15T22:23:04.2693266+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":24,\"rx\":18,\"txBytes\":1568,\"rxBytes\":1186,\"dropped\":47,\"utc\":\"2026-11-15T22:23:05.3034841+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":25,\"rx\":19,\"txBytes\":1630,\"rxBytes\":1248,\"dropped\":47,\"utc\":\"2026-11-15T22:23:06.3363565+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":25,\"rx\":19,\"txBytes\":1630,\"rxBytes\":1248,\"dropped\":47,\"utc\":\"2026-11-15T22:23:07.3628097+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":25,\"rx\":19,\"txBytes\":1630,\"rxBytes\":1248,\"dropped\":47,\"utc\":\"2026-11-15T22:23:08.3913369+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":25,\"rx\":19,\"txBytes\":1630,\"rxBytes\":1248,\"dropped\":47,\"utc\":\"2026-11-15T22:23:09.4184459+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":25,\"rx\":20,\"txBytes\":1630,\"rxBytes\":1310,\"dropped\":47,\"utc\":\"2026-11-15T22:23:10.4422065+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":26,\"rx\":20,\"txBytes\":1699,\"rxBytes\":1310,\"dropped\":47,\"utc\":\"2026-11-15T22:23:11.4782962+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":27,\"rx\":20,\"txBytes\":1768,\"rxBytes\":1310,\"dropped\":47,\"utc\":\"2026-11-15T22:23:12.4964167+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":28,\"rx\":20,\"txBytes\":1837,\"rxBytes\":1310,\"dropped\":47,\"utc\":\"2026-11-15T22:23:13.5258489+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":28,\"rx\":20,\"txBytes\":1837,\"rxBytes\":1310,\"dropped\":47,\"utc\":\"2026-11-15T22:23:14.5546326+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":29,\"rx\":21,\"txBytes\":1906,\"rxBytes\":1379,\"dropped\":47,\"utc\":\"2026-11-15T22:23:15.582547+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":29,\"rx\":22,\"txBytes\":1906,\"rxBytes\":1448,\"dropped\":47,\"utc\":\"2026-11-15T22:23:16.6174866+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":29,\"rx\":23,\"txBytes\":1906,\"rxBytes\":1517,\"dropped\":47,\"utc\":\"2026-11-15T22:23:17.6424622+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":29,\"rx\":23,\"txBytes\":1906,\"rxBytes\":1517,\"dropped\":47,\"utc\":\"2026-11-15T22:23:18.6762737+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":30,\"rx\":24,\"txBytes\":1975,\"rxBytes\":1586,\"dropped\":47,\"utc\":\"2026-11-15T22:23:19.6961184+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":30,\"rx\":24,\"txBytes\":1975,\"rxBytes\":1586,\"dropped\":47,\"utc\":\"2026-11-15T22:23:20.717878+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":30,\"rx\":24,\"txBytes\":1975,\"rxBytes\":1586,\"dropped\":47,\"utc\":\"2026-11-15T22:23:21.7396914+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":30,\"rx\":24,\"txBytes\":1975,\"rxBytes\":1586,\"dropped\":47,\"utc\":\"2026-11-15T22:23:22.7575046+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":31,\"rx\":25,\"txBytes\":2049,\"rxBytes\":1655,\"dropped\":47,\"utc\":\"2026-11-15T22:23:23.7874118+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":32,\"rx\":25,\"txBytes\":2123,\"rxBytes\":1655,\"dropped\":47,\"utc\":\"2026-11-15T22:23:24.8116153+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":33,\"rx\":25,\"txBytes\":2197,\"rxBytes\":1655,\"dropped\":47,\"utc\":\"2026-11-15T22:23:25.8441366+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":34,\"rx\":25,\"txBytes\":2271,\"rxBytes\":1655,\"dropped\":47,\"utc\":\"2026-11-15T22:23:26.8736181+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":64,\"rx\":46,\"txBytes\":20043,\"rxBytes\":7387,\"dropped\":47,\"utc\":\"2026-11-15T22:23:27.9080736+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":1096,\"rx\":907,\"txBytes\":1060011,\"rxBytes\":632198,\"dropped\":47,\"utc\":\"2026-11-15T22:23:28.938891+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":1647,\"rx\":1438,\"txBytes\":1430287,\"rxBytes\":1219835,\"dropped\":47,\"utc\":\"2026-11-15T22:23:29.9718772+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":1648,\"rx\":1438,\"txBytes\":1430361,\"rxBytes\":1219835,\"dropped\":47,\"utc\":\"2026-11-15T22:23:30.9994818+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":2205,\"rx\":1991,\"txBytes\":1762673,\"rxBytes\":1852759,\"dropped\":47,\"utc\":\"2026-11-15T22:23:32.0281515+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":2762,\"rx\":2665,\"txBytes\":2415773,\"rxBytes\":2113647,\"dropped\":47,\"utc\":\"2026-11-15T22:23:33.0545871+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":2762,\"rx\":2665,\"txBytes\":2415773,\"rxBytes\":2113647,\"dropped\":47,\"utc\":\"2026-11-15T22:23:34.0882313+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3240,\"rx\":3126,\"txBytes\":2867987,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:35.1097446+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3241,\"rx\":3126,\"txBytes\":2868061,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:36.1369361+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3242,\"rx\":3126,\"txBytes\":2868135,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:37.1658353+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3242,\"rx\":3126,\"txBytes\":2868135,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:38.1923377+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3243,\"rx\":3126,\"txBytes\":2868209,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:39.2249498+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3243,\"rx\":3126,\"txBytes\":2868209,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:40.2606137+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3243,\"rx\":3126,\"txBytes\":2868209,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:41.2920656+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3243,\"rx\":3126,\"txBytes\":2868209,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:42.3254115+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3244,\"rx\":3126,\"txBytes\":2868283,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:43.3483036+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3244,\"rx\":3126,\"txBytes\":2868283,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:44.3795748+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3244,\"rx\":3126,\"txBytes\":2868283,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:45.4139826+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3244,\"rx\":3126,\"txBytes\":2868283,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:46.4367683+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3245,\"rx\":3126,\"txBytes\":2868357,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:47.4572444+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3246,\"rx\":3126,\"txBytes\":2868431,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:48.4847095+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3247,\"rx\":3126,\"txBytes\":2868505,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:49.5130209+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3247,\"rx\":3126,\"txBytes\":2868505,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:50.5378468+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3248,\"rx\":3126,\"txBytes\":2868579,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:51.5619465+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3248,\"rx\":3126,\"txBytes\":2868579,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:52.5843836+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3248,\"rx\":3126,\"txBytes\":2868579,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:53.6082487+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3255,\"rx\":3126,\"txBytes\":2869061,\"rxBytes\":2446743,\"dropped\":47,\"utc\":\"2026-11-15T22:23:56.6376632+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3255,\"rx\":3127,\"txBytes\":2869061,\"rxBytes\":2446812,\"dropped\":47,\"utc\":\"2026-11-15T22:23:57.6543823+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3257,\"rx\":3128,\"txBytes\":2869197,\"rxBytes\":2446881,\"dropped\":47,\"utc\":\"2026-11-15T22:23:58.6824203+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3257,\"rx\":3129,\"txBytes\":2869197,\"rxBytes\":2446950,\"dropped\":47,\"utc\":\"2026-11-15T22:23:59.698734+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3257,\"rx\":3129,\"txBytes\":2869197,\"rxBytes\":2446950,\"dropped\":47,\"utc\":\"2026-11-15T22:24:00.7216671+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3257,\"rx\":3130,\"txBytes\":2869197,\"rxBytes\":2447019,\"dropped\":47,\"utc\":\"2026-11-15T22:24:01.7446627+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3259,\"rx\":3130,\"txBytes\":2869333,\"rxBytes\":2447019,\"dropped\":47,\"utc\":\"2026-11-15T22:24:02.7652668+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3259,\"rx\":3130,\"txBytes\":2869333,\"rxBytes\":2447019,\"dropped\":47,\"utc\":\"2026-11-15T22:24:03.7891728+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3259,\"rx\":3130,\"txBytes\":2869333,\"rxBytes\":2447019,\"dropped\":47,\"utc\":\"2026-11-15T22:24:04.8118538+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3259,\"rx\":3131,\"txBytes\":2869333,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:05.833256+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3260,\"rx\":3131,\"txBytes\":2869400,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:06.8620436+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3261,\"rx\":3131,\"txBytes\":2869467,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:07.8787507+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3262,\"rx\":3131,\"txBytes\":2869534,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:08.9132191+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3262,\"rx\":3131,\"txBytes\":2869534,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:09.9448333+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3263,\"rx\":3131,\"txBytes\":2869601,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:10.9676473+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3264,\"rx\":3131,\"txBytes\":2869670,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:11.9906765+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3265,\"rx\":3131,\"txBytes\":2869739,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:13.0182945+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3266,\"rx\":3131,\"txBytes\":2869808,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:14.0395037+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3267,\"rx\":3131,\"txBytes\":2869875,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:15.061424+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3268,\"rx\":3131,\"txBytes\":2869944,\"rxBytes\":2447088,\"dropped\":47,\"utc\":\"2026-11-15T22:24:16.0844948+00:00\"}\r\n",
+    "tunnelError":  "",
+    "engineStatus":  {
+                         "version":  2,
+                         "mode":  "ACTIVE_CANDIDATE",
+                         "organization":  "independent-g1g2-fixture",
+                         "engineState":  "available",
+                         "hubs":  [
+                                      {
+                                          "id":  "fixture",
+                                          "ports":  [
+                                                        {
+                                                            "id":  1,
+                                                            "state":  "connected"
+                                                        },
+                                                        {
+                                                            "id":  2,
+                                                            "state":  "connected"
+                                                        }
+                                                    ],
+                                          "counters":  {
+                                                           "received":  "6429",
+                                                           "receivedBytes":  "5432408",
+                                                           "forwarded":  "6376",
+                                                           "forwardedBytes":  "5391412",
+                                                           "dropped":  "53",
+                                                           "rateLimited":  "53",
+                                                           "macFlaps":  "0"
+                                                       }
+                                      }
+                                  ],
+                         "sessions":  [
+                                          {
+                                              "hubId":  "fixture",
+                                              "portId":  1,
+                                              "state":  "connected",
+                                              "transport":  "tls_tcp",
+                                              "listenerId":  "fixture-tls-34e42ab452a97cbe-r1"
+                                          },
+                                          {
+                                              "hubId":  "fixture",
+                                              "portId":  2,
+                                              "state":  "connected",
+                                              "transport":  "tls_tcp",
+                                              "listenerId":  "fixture-tls-34e42ab452a97cbe-r1"
+                                          }
+                                      ],
+                         "localPorts":  [
+
+                                        ]
+                     },
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  10,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  10,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  10,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  10,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  10,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.203.0.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.203.0.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.203.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.203.0.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   }
+               ],
+    "ip":  [
+               {
+                   "IPAddress":  "10.204.0.1",
+                   "PrefixLength":  30,
+                   "InterfaceIndex":  10,
+                   "AddressState":  4
+               },
+               {
+                   "IPAddress":  "198.18.10.1",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4,
+                   "AddressState":  4
+               },
+               {
+                   "IPAddress":  "10.203.0.3",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4,
+                   "AddressState":  4
+               },
+               {
+                   "IPAddress":  "10.203.0.1",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4,
+                   "AddressState":  4
+               },
+               {
+                   "IPAddress":  "127.0.0.1",
+                   "PrefixLength":  8,
+                   "InterfaceIndex":  1,
+                   "AddressState":  4
+               }
+           ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  10,
+                    "ServerAddresses":  [
+                                            "10.204.0.2"
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  4,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  1,
+                    "ServerAddresses":  [
+
+                                        ]
+                }
+            ],
+    "mtu":  [
+                {
+                    "InterfaceAlias":  "KVP-G1G2-a",
+                    "InterfaceIndex":  10,
+                    "NlMtu":  1500
+                }
+            ]
+}

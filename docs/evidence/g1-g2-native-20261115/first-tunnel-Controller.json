@@ -1,0 +1,21 @@
+{
+    "machine":  "KVP-MCTRL-LAB",
+    "stdout":  "{\"eventName\":\"authenticated_admission\",\"transport\":\"tls_tcp\",\"Port\":1,\"Vlan\":10,\"Revision\":1,\"session\":\"7E2AAC18ED4316BD4B253DB7260264AD\",\"utc\":\"2026-11-15T22:22:11.2220522+00:00\"}\r\n{\"eventName\":\"wintun_configured\",\"index\":10,\"id\":\"40554546-a9c4-40a6-80cc-56fb37009757\",\"LocalIp\":\"10.204.0.1\",\"PeerIp\":\"10.204.0.2\",\"DnsServers\":[\"10.204.0.2\"]}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":38,\"utc\":\"2026-11-15T22:22:20.0274732+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":44,\"utc\":\"2026-11-15T22:22:21.058203+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:22.083579+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:23.1113493+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:24.1331927+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:25.1674686+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":0,\"txBytes\":207,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:28.21038+00:00\"}\r\n",
+    "stderr":  "",
+    "exit":  "",
+    "wintun":  [
+                   {
+                       "Name":  "KVP-G1G2-a",
+                       "ifIndex":  10,
+                       "InterfaceGuid":  "{40554546-A9C4-40A6-80CC-56FB37009757}",
+                       "Status":  "Up"
+                   }
+               ],
+    "ip":  [
+               {
+                   "IPAddress":  "10.204.0.1",
+                   "InterfaceIndex":  10,
+                   "AddressState":  4
+               }
+           ]
+}

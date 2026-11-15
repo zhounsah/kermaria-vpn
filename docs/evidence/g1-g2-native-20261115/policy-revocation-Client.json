@@ -1,0 +1,109 @@
+{
+    "utc":  "2026-11-15T22:38:33.6463527Z",
+    "machine":  "KVP-SPEED8-CLI",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "320C97C53CCBABB8619F07DE114E869F",
+                       "utc":  "2026-11-15T22:32:29.6004002+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "23553c3b-2fc3-4e10-8fc9-72db09a7b567",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  0,
+                       "rx":  0,
+                       "txBytes":  0,
+                       "rxBytes":  0,
+                       "dropped":  22,
+                       "utc":  "2026-11-15T22:32:35.1135249+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  0,
+                       "rx":  0,
+                       "txBytes":  0,
+                       "rxBytes":  0,
+                       "dropped":  22
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  2,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:32:37.3253502+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "45BE073E61ABD8A7D6406DBD575A8E54",
+                       "utc":  "2026-11-15T22:32:38.3702253+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "23553c3b-2fc3-4e10-8fc9-72db09a7b567",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  3029,
+                       "rx":  3018,
+                       "txBytes":  2702141,
+                       "rxBytes":  2439755,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T22:37:07.3006514+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  3029,
+                       "rx":  3018,
+                       "txBytes":  2702141,
+                       "rxBytes":  2439755,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  3,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:37:09.5415996+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "AuthenticationException",
+                       "message":  "Admission KVP3 refusée ou indéterminée"
+                   }
+               ],
+    "exit":  "1\r\n",
+    "ownedAdapters":  [
+
+                      ],
+    "vpnIps":  [
+
+               ],
+    "dns":  [
+
+            ]
+}

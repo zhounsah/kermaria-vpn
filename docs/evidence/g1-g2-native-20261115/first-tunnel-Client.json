@@ -1,0 +1,21 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "stdout":  "{\"eventName\":\"authenticated_admission\",\"transport\":\"tls_tcp\",\"Port\":2,\"Vlan\":10,\"Revision\":1,\"session\":\"B4FD03A0D32AD5DC51A90D00C7A4C1E2\",\"utc\":\"2026-11-15T22:22:14.8866791+00:00\"}\r\n{\"eventName\":\"wintun_configured\",\"index\":22,\"id\":\"23553c3b-2fc3-4e10-8fc9-72db09a7b567\",\"LocalIp\":\"10.204.0.2\",\"PeerIp\":\"10.204.0.1\",\"DnsServers\":[\"10.204.0.1\"]}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":38,\"utc\":\"2026-11-15T22:22:23.1018567+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":44,\"utc\":\"2026-11-15T22:22:24.1473999+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:22:25.1726719+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":1,\"txBytes\":0,\"rxBytes\":69,\"dropped\":47,\"utc\":\"2026-11-15T22:22:26.20342+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":2,\"txBytes\":0,\"rxBytes\":138,\"dropped\":47,\"utc\":\"2026-11-15T22:22:27.2411352+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":3,\"txBytes\":0,\"rxBytes\":207,\"dropped\":47,\"utc\":\"2026-11-15T22:22:28.2652456+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":4,\"txBytes\":207,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:31.3048411+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":4,\"txBytes\":207,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:22:32.3333344+00:00\"}\r\n",
+    "stderr":  "",
+    "exit":  "",
+    "wintun":  [
+                   {
+                       "Name":  "KVP-G1G2-b",
+                       "ifIndex":  22,
+                       "InterfaceGuid":  "{23553C3B-2FC3-4E10-8FC9-72DB09A7B567}",
+                       "Status":  "Up"
+                   }
+               ],
+    "ip":  [
+               {
+                   "IPAddress":  "10.204.0.2",
+                   "InterfaceIndex":  22,
+                   "AddressState":  4
+               }
+           ]
+}

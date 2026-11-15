@@ -1,0 +1,66 @@
+{
+    "utc":  "2026-11-15T22:46:34.8695184Z",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  2,
+                       "session":  "A900A5FAF90E4B0320E7829EB7CAC41F",
+                       "utc":  "2026-11-15T22:41:13.7108206+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  55,
+                       "rx":  0,
+                       "txBytes":  3645,
+                       "rxBytes":  0,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T22:45:01.2059082+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  55,
+                       "rx":  0,
+                       "txBytes":  3645,
+                       "rxBytes":  0,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "IOException",
+                       "utc":  "2026-11-15T22:45:18.2575324+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "CryptographicException",
+                       "message":  "Certificat révoqué."
+                   }
+               ],
+    "exit":  "1\r\n",
+    "ownedAdapters":  [
+
+                      ],
+    "vpnIps":  [
+
+               ],
+    "dns":  [
+
+            ]
+}

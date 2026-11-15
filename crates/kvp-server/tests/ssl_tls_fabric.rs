@@ -58,6 +58,7 @@ impl Fixture {
         let (b, b_key) = issue("client-b", ExtendedKeyUsagePurpose::ClientAuth);
         let (c, c_key) = issue("client-c", ExtendedKeyUsagePurpose::ClientAuth);
         let (d, d_key) = issue("client-d", ExtendedKeyUsagePurpose::ClientAuth);
+        let (unbound, unbound_key) = issue("unbound", ExtendedKeyUsagePurpose::ClientAuth);
         let signing = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
         let signing = Ed25519KeyPair::from_pkcs8(signing.as_ref()).unwrap();
         let policy = Policy {
@@ -153,6 +154,8 @@ impl Fixture {
             write(dir.path(), "c-key.der", &c_key),
             write(dir.path(), "d.der", &d),
             write(dir.path(), "d-key.der", &d_key),
+            write(dir.path(), "unbound.der", &unbound),
+            write(dir.path(), "unbound-key.der", &unbound_key),
         ];
         Self {
             _dir: dir,
@@ -638,6 +641,302 @@ async fn wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs(
             .unwrap(),
         ab
     );
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+// KVP3 over real TLS/TCP loopback. All certificates and policy keys are ephemeral.
+struct TlsV3(tokio_rustls::client::TlsStream<tokio::net::TcpStream>);
+impl TlsV3 {
+    async fn connect(f: &Fixture, addr: std::net::SocketAddr, index: usize) -> Self {
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName};
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(std::fs::read(&f.paths[2]).unwrap()))
+            .unwrap();
+        let mut cfg =
+            rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_root_certificates(roots)
+                .with_client_auth_cert(
+                    vec![std::fs::read(&f.paths[index]).unwrap().into()],
+                    PrivatePkcs8KeyDer::from(std::fs::read(&f.paths[index + 1]).unwrap()).into(),
+                )
+                .unwrap();
+        cfg.alpn_protocols = vec![kvp_transport_quic::ALPN_V3.to_vec()];
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(cfg))
+            .connect(ServerName::try_from("localhost").unwrap(), tcp)
+            .await
+            .unwrap();
+        assert_eq!(
+            tls.get_ref().1.protocol_version(),
+            Some(rustls::ProtocolVersion::TLSv1_3)
+        );
+        assert_eq!(
+            tls.get_ref().1.alpn_protocol(),
+            Some(kvp_transport_quic::ALPN_V3)
+        );
+        Self(tls)
+    }
+    async fn request(&mut self, org: &str, hub: &str, nonce: [u8; 16]) {
+        use tokio::io::AsyncWriteExt;
+        let mut request = b"KVP3\0\x03".to_vec();
+        request.extend_from_slice(&[org.len() as u8, hub.len() as u8]);
+        request.extend_from_slice(&nonce);
+        request.extend_from_slice(org.as_bytes());
+        request.extend_from_slice(hub.as_bytes());
+        self.0.write_all(&request).await.unwrap();
+    }
+    async fn admitted(
+        &mut self,
+        f: &Fixture,
+        index: usize,
+        nonce: [u8; 16],
+        revision: u64,
+    ) -> [u8; 110] {
+        use tokio::io::AsyncReadExt;
+        let mut response = [0; 110];
+        tokio::time::timeout(Duration::from_secs(3), self.0.read_exact(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        let binding = &f.policy.bindings[(index - 6) / 2];
+        assert_eq!(&response[..8], b"KVA3\x03\x01\0\0");
+        assert_eq!(&response[8..24], &nonce);
+        assert_eq!(&response[24..30], &binding.source_mac);
+        assert_eq!(&response[30..32], &binding.vlan_id.to_be_bytes());
+        assert_eq!(&response[32..36], &binding.port_id.to_be_bytes());
+        assert_eq!(&response[36..44], &revision.to_be_bytes());
+        assert_ne!(&response[52..68], &[0; 16]);
+        assert_eq!(
+            &response[68..100],
+            ring::digest::digest(&ring::digest::SHA256, &binding.certificate_der).as_ref()
+        );
+        assert_eq!(&response[100..], b"\x05\x03org-alab");
+        response
+    }
+    async fn closed(&mut self) {
+        use tokio::io::AsyncReadExt;
+        let mut b = [0];
+        let result = tokio::time::timeout(Duration::from_secs(5), self.0.read(&mut b))
+            .await
+            .expect("peer remained open");
+        assert!(
+            matches!(result, Ok(0) | Err(_)),
+            "unexpected data before close: {result:?}"
+        );
+    }
+    async fn send(&mut self, frame: &[u8]) {
+        use tokio::io::AsyncWriteExt;
+        self.0
+            .write_all(&(frame.len() as u16).to_be_bytes())
+            .await
+            .unwrap();
+        self.0.write_all(frame).await.unwrap();
+    }
+    async fn receive(&mut self, frame: &[u8]) {
+        use tokio::io::AsyncReadExt;
+        let mut actual = vec![0; frame.len() + 2];
+        tokio::time::timeout(Duration::from_secs(3), self.0.read_exact(&mut actual))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&actual[..2], &(frame.len() as u16).to_be_bytes());
+        assert_eq!(&actual[2..], frame);
+    }
+}
+fn publish(f: &Fixture, p: &Policy, valid_signature: bool) {
+    let bytes = serde_json::to_vec(p).unwrap();
+    let sig = if valid_signature {
+        f.signing.sign(&bytes).as_ref().to_vec()
+    } else {
+        vec![0; 64]
+    };
+    std::fs::write(&f.paths[4], sig).unwrap();
+    std::fs::write(&f.paths[3], bytes).unwrap();
+}
+#[tokio::test]
+async fn tls_v3_reload_rejects_bad_signature_and_replay_then_revokes() {
+    let f = Fixture::new();
+    let (source, policy) = kvp_server::PolicySource::open(
+        f.paths[3].clone().into(),
+        f.paths[4].clone().into(),
+        f.signing.public_key().as_ref().to_vec(),
+        "org-a".into(),
+        f._dir.path().join("reload-revisions"),
+        &[7; 32],
+    )
+    .unwrap();
+    let (mut server, addr) = start_server(&f, policy).await;
+    server.set_policy_source(source);
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let mut a = TlsV3::connect(&f, addr, 6).await;
+    a.request("org-a", "lab", [1; 16]).await;
+    a.admitted(&f, 6, [1; 16], 1).await;
+    let mut b = TlsV3::connect(&f, addr, 8).await;
+    b.request("org-a", "lab", [2; 16]).await;
+    b.admitted(&f, 8, [2; 16], 1).await;
+    let frame = ethernet(1, 2, 0xa1);
+    a.send(&frame).await;
+    b.receive(&frame).await;
+    for (index, org, hub, nonce) in [
+        (6, "other", "lab", [3; 16]),
+        (6, "org-a", "other", [4; 16]),
+        (10, "org-a", "lab", [0; 16]),
+        (14, "org-a", "lab", [11; 16]),
+    ] {
+        let mut denied = TlsV3::connect(&f, addr, index).await;
+        denied.request(org, hub, nonce).await;
+        denied.closed().await;
+    }
+    let mut next = f.policy.clone();
+    next.revision = 2;
+    next.revoked_subjects.push(kvp_policy::fingerprint(
+        &f.policy.bindings[0].certificate_der,
+    ));
+    publish(&f, &next, false);
+    tokio::time::sleep(Duration::from_millis(1400)).await;
+    a.send(&frame).await;
+    b.receive(&frame).await;
+    publish(&f, &next, true);
+    a.closed().await;
+    b.closed().await;
+    let mut revoked = TlsV3::connect(&f, addr, 6).await;
+    revoked.request("org-a", "lab", [5; 16]).await;
+    revoked.closed().await;
+    let mut survivor = TlsV3::connect(&f, addr, 8).await;
+    survivor.request("org-a", "lab", [6; 16]).await;
+    survivor.admitted(&f, 8, [6; 16], 2).await;
+    publish(&f, &f.policy, true);
+    tokio::time::sleep(Duration::from_millis(1400)).await;
+    let mut replayed = TlsV3::connect(&f, addr, 6).await;
+    replayed.request("org-a", "lab", [7; 16]).await;
+    replayed.closed().await;
+    let mut c = TlsV3::connect(&f, addr, 10).await;
+    c.request("org-a", "lab", [8; 16]).await;
+    c.admitted(&f, 10, [8; 16], 2).await;
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+#[tokio::test]
+async fn tls_v3_policy_expiry_closes_session_and_rejects_new_admission() {
+    let mut f = Fixture::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    f.policy.expires_at = now + 3;
+    publish(&f, &f.policy, true);
+    let (server, addr) = start_server(&f, verified(&f)).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let mut a = TlsV3::connect(&f, addr, 6).await;
+    a.request("org-a", "lab", [9; 16]).await;
+    a.admitted(&f, 6, [9; 16], 1).await;
+    a.closed().await;
+    let mut denied = TlsV3::connect(&f, addr, 8).await;
+    denied.request("org-a", "lab", [10; 16]).await;
+    denied.closed().await;
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn tls_v3_nonce_binding_and_fresh_session_on_distinct_connections() {
+    let f = Fixture::new();
+    let (server, addr) = start_server(&f, verified(&f)).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let nonce = [0x35; 16];
+    let fresh_nonce = [0x63; 16];
+    let mut a = TlsV3::connect(&f, addr, 6).await;
+    a.request("org-a", "lab", nonce).await;
+    let a_response = a.admitted(&f, 6, nonce, 1).await;
+    // A repeated nonzero nonce is accepted from another authenticated peer:
+    // it is a client challenge, not a server-side single-use token.
+    let mut b = TlsV3::connect(&f, addr, 8).await;
+    b.request("org-a", "lab", nonce).await;
+    let b_response = b.admitted(&f, 8, nonce, 1).await;
+    assert_ne!(&a_response[52..68], &b_response[52..68]);
+    assert_ne!(&a_response[68..100], &b_response[68..100]);
+    let mut c = TlsV3::connect(&f, addr, 10).await;
+    c.request("org-a", "lab", fresh_nonce).await;
+    let c_response = c.admitted(&f, 10, fresh_nonce, 1).await;
+    assert_ne!(&a_response[8..24], &c_response[8..24]);
+    assert_ne!(&a_response[52..68], &c_response[52..68]);
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn tls_v3_restoring_current_signature_after_refusal_keeps_sessions() {
+    let f = Fixture::new();
+    let (source, policy) = kvp_server::PolicySource::open(
+        f.paths[3].clone().into(),
+        f.paths[4].clone().into(),
+        f.signing.public_key().as_ref().to_vec(),
+        "org-a".into(),
+        f._dir.path().join("reload-revisions"),
+        &[7; 32],
+    )
+    .unwrap();
+    let (mut server, addr) = start_server(&f, policy).await;
+    server.set_policy_source(source);
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let mut a = TlsV3::connect(&f, addr, 6).await;
+    a.request("org-a", "lab", [21; 16]).await;
+    a.admitted(&f, 6, [21; 16], 1).await;
+    let mut b = TlsV3::connect(&f, addr, 8).await;
+    b.request("org-a", "lab", [22; 16]).await;
+    b.admitted(&f, 8, [22; 16], 1).await;
+    let frame = ethernet(1, 2, 0xf1);
+    a.send(&frame).await;
+    b.receive(&frame).await;
+    let original_signature = std::fs::read(&f.paths[4]).unwrap();
+    std::fs::write(&f.paths[4], [0u8; 64]).unwrap();
+    tokio::time::sleep(Duration::from_millis(2200)).await;
+    a.send(&frame).await;
+    b.receive(&frame).await;
+    std::fs::write(&f.paths[4], original_signature).unwrap();
+    tokio::time::sleep(Duration::from_millis(2200)).await;
+    a.send(&frame).await;
+    b.receive(&frame).await;
+    let mut next = f.policy.clone();
+    next.revision = 2;
+    next.revoked_subjects.push(kvp_policy::fingerprint(
+        &f.policy.bindings[0].certificate_der,
+    ));
+    publish(&f, &next, true);
+    a.closed().await;
+    b.closed().await;
+    let mut revoked = TlsV3::connect(&f, addr, 6).await;
+    revoked.request("org-a", "lab", [23; 16]).await;
+    revoked.closed().await;
+    let mut allowed = TlsV3::connect(&f, addr, 8).await;
+    allowed.request("org-a", "lab", [24; 16]).await;
+    allowed.admitted(&f, 8, [24; 16], 2).await;
     stop.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(3), task)
         .await

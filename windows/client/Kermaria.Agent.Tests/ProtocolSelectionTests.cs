@@ -64,7 +64,9 @@ internal static class ProtocolSelectionTests
         serialized.Remove("Protocol");
         Check(serialized.Deserialize<L3ActiveProfile>()!.Protocol == VpnProtocols.Kermaria);
         Check(!JsonSerializer.Serialize(legacyProfile).Contains("HttpProxy", StringComparison.Ordinal));
-        Check(InstalledPolicy.Hash(legacyProfile) == "FA42193BDF1FF5F03415B9EFB4F74BCFF9B0C16874B88E272AB29868FA48F43A");
+        // Null endpoints are omitted from the current signed-profile serialization.
+        Check(!JsonSerializer.Serialize(legacyProfile).Contains("TlsEndpoints", StringComparison.Ordinal));
+        Check(InstalledPolicy.Hash(legacyProfile) == "72265E0923A147E3AAC9585BBE1C4CD0F558661AC3F4D071E7DC740A15AD5ED8");
         var proxied = legacyProfile with { HttpProxy = new ActiveHttpProxy("10.88.0.99", 8080) };
         Check(JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(proxied)) == proxied);
         Check(InstalledPolicy.Hash(legacyProfile) != InstalledPolicy.Hash(proxied));

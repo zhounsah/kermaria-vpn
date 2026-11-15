@@ -1,0 +1,109 @@
+{
+    "utc":  "2026-11-15T22:38:28.9865962Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "E80FCBB4A189A8411CDA20E3B90A5385",
+                       "utc":  "2026-11-15T22:32:29.4787173+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  0,
+                       "rx":  0,
+                       "txBytes":  0,
+                       "rxBytes":  0,
+                       "dropped":  22,
+                       "utc":  "2026-11-15T22:32:35.0222275+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  0,
+                       "rx":  0,
+                       "txBytes":  0,
+                       "rxBytes":  0,
+                       "dropped":  22
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  2,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:32:37.1214144+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "2F27B7E00A043F5E7DEBFA541086AB40",
+                       "utc":  "2026-11-15T22:32:38.1597282+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "40554546-a9c4-40a6-80cc-56fb37009757",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ]
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  3120,
+                       "rx":  2906,
+                       "txBytes":  2504099,
+                       "rxBytes":  2621277,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T22:37:07.3004604+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  3120,
+                       "rx":  2906,
+                       "txBytes":  2504099,
+                       "rxBytes":  2621277,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  3,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T22:37:09.4738211+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "AuthenticationException",
+                       "message":  "Admission binding mismatch"
+                   }
+               ],
+    "exit":  "1\r\n",
+    "ownedAdapters":  [
+
+                      ],
+    "vpnIps":  [
+
+               ],
+    "dns":  [
+
+            ]
+}

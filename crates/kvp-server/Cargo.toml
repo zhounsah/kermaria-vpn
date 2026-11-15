@@ -35,6 +35,10 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 [features]
 lab-tools = []
 
+[[example]]
+name = "g1_g2_native"
+required-features = ["lab-tools"]
+
 [[bin]]
 name = "kvp-crl-host-lab"
 path = "src/bin/kvp-crl-host-lab.rs"

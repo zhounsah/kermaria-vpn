@@ -1,0 +1,19 @@
+{
+    "machine":  "KVP-MCTRL-LAB",
+    "role":  "a",
+    "ownedUnderlay":  [
+                          "10.203.0.1",
+                          "10.203.0.3"
+                      ],
+    "adapter":  "KVP-G1G2-a",
+    "adapterId":  "40554546-a9c4-40a6-80cc-56fb37009757",
+    "vpnIp":  "10.204.0.1",
+    "peer":  "10.204.0.2",
+    "dns":  [
+                "10.204.0.2"
+            ],
+    "initialNetworkSaved":  true,
+    "defaultRoutes":  [
+
+                      ]
+}

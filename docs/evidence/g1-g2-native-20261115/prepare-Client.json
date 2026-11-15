@@ -1,0 +1,16 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "role":  "b",
+    "ownedUnderlay":  "10.203.0.2",
+    "adapter":  "KVP-G1G2-b",
+    "adapterId":  "23553c3b-2fc3-4e10-8fc9-72db09a7b567",
+    "vpnIp":  "10.204.0.2",
+    "peer":  "10.204.0.1",
+    "dns":  [
+                "10.204.0.1"
+            ],
+    "initialNetworkSaved":  true,
+    "defaultRoutes":  [
+
+                      ]
+}

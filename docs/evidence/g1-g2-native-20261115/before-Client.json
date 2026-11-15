@@ -1,0 +1,338 @@
+{
+    "utc":  "2026-11-15T22:12:02.3617066Z",
+    "machine":  "KVP-SPEED8-CLI",
+    "smbios":  "AD8B4D49-9FC3-420A-885F-636D2980675C",
+    "domain":  false,
+    "adapters":  [
+                     {
+                         "Name":  "Ethernet (débogueur du noyau)",
+                         "InterfaceDescription":  "Microsoft Kernel Debug Network Adapter",
+                         "ifIndex":  14,
+                         "InterfaceGuid":  "{D383E7F8-55AC-4430-83AC-0024DBD05FC3}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Ethernet 2",
+                         "InterfaceDescription":  "Microsoft Hyper-V Network Adapter",
+                         "ifIndex":  11,
+                         "InterfaceGuid":  "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+                         "MacAddress":  "00-15-5D-77-AA-10",
+                         "Status":  "Up"
+                     },
+                     {
+                         "Name":  "Kermaria RC1 L3 Test",
+                         "InterfaceDescription":  "Kermaria Managed Tunnel",
+                         "ifIndex":  21,
+                         "InterfaceGuid":  "{93DC21EF-2525-AED6-B57C-73F9F45A0EBB}",
+                         "MacAddress":  "",
+                         "Status":  "Disconnected"
+                     },
+                     {
+                         "Name":  "Teredo Tunneling Pseudo-Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  9,
+                         "InterfaceGuid":  "{93123211-9629-4E04-82F0-EA2E4F221468}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Kermaria Speed8 L3",
+                         "InterfaceDescription":  "Kermaria Managed Tunnel",
+                         "ifIndex":  20,
+                         "InterfaceGuid":  "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+                         "MacAddress":  "",
+                         "Status":  "Disconnected"
+                     },
+                     {
+                         "Name":  "Microsoft IP-HTTPS Platform Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  4,
+                         "InterfaceGuid":  "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "6to4 Adapter",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  2,
+                         "InterfaceGuid":  "{07374750-E68B-490E-9330-9FD785CD71B6}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     }
+                 ],
+    "ip":  [
+               {
+                   "IPAddress":  "198.18.90.2",
+                   "PrefixLength":  30,
+                   "InterfaceIndex":  11,
+                   "PolicyStore":  null
+               },
+               {
+                   "IPAddress":  "198.18.10.2",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  11,
+                   "PolicyStore":  null
+               },
+               {
+                   "IPAddress":  "169.254.139.103",
+                   "PrefixLength":  16,
+                   "InterfaceIndex":  21,
+                   "PolicyStore":  null
+               },
+               {
+                   "IPAddress":  "169.254.138.7",
+                   "PrefixLength":  16,
+                   "InterfaceIndex":  20,
+                   "PolicyStore":  null
+               },
+               {
+                   "IPAddress":  "127.0.0.1",
+                   "PrefixLength":  8,
+                   "InterfaceIndex":  1,
+                   "PolicyStore":  null
+               }
+           ],
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  21,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  20,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  21,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  20,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.90.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.90.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.90.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  11,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256,
+                       "PolicyStore":  null
+                   }
+               ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  20,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  21,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  11,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  1,
+                    "ServerAddresses":  [
+
+                                        ]
+                }
+            ],
+    "services":  [
+                     {
+                         "Name":  "KermariaVpnPolicy",
+                         "Status":  4,
+                         "StartType":  2
+                     },
+                     {
+                         "Name":  "KermariaVpnService",
+                         "Status":  4,
+                         "StartType":  2
+                     },
+                     {
+                         "Name":  "KermariaVpnTrayManager",
+                         "Status":  4,
+                         "StartType":  2
+                     },
+                     {
+                         "Name":  "KermariaVpnTunnel",
+                         "Status":  4,
+                         "StartType":  2
+                     },
+                     {
+                         "Name":  "KermariaVpnUpdater",
+                         "Status":  1,
+                         "StartType":  3
+                     }
+                 ],
+    "tasks":  [
+                  {
+                      "TaskName":  "KVP-LAB-SignedCRL-Validate-20261111",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-RC1-WPF-20261113",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-Probe-20261112",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-Speed8-WireGuard-20261112",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-WIN-GW-IKE-20261110",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-WIN-GW-L2TP-20261110",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVP-WIN-GW-WG-CLIENT-20261110",
+                      "State":  3
+                  },
+                  {
+                      "TaskName":  "KVPN-LAB-BOOT",
+                      "State":  3
+                  }
+              ],
+    "wintun":  [
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\certs90-g0-g8-20261114\\agent-before\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\managed-adapters-20261111\\payload\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\s11-s12-completion-20261113\\candidate-runtime\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-final-0dde67de\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-qualified-35542820\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-v1\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-v2\\wintun.dll",
+                       "Length":  427552
+                   },
+                   {
+                       "FullName":  "C:\\LAB_ONLY\\speed8-tunnel-20261112\\v08-web-wpf-51bca6a2\\wintun.dll",
+                       "Length":  427552
+                   }
+               ]
+}

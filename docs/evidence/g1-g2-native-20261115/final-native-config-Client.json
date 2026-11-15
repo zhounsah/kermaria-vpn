@@ -1,0 +1,38 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "log":  "{\"eventName\":\"authenticated_admission\",\"transport\":\"tls_tcp\",\"Port\":2,\"Vlan\":10,\"Revision\":1,\"session\":\"186208BF2DFB07CCDA224B49FC05A564\",\"utc\":\"2026-11-15T22:52:28.0143999+00:00\"}\r\n{\"eventName\":\"wintun_configured\",\"index\":22,\"id\":\"278aaa28-20d8-433e-a44a-025c16580865\",\"LocalIp\":\"10.204.0.2\",\"PeerIp\":\"10.204.0.1\",\"DnsServers\":[\"10.204.0.1\"],\"Routes\":[{\"Prefix\":\"10.204.0.1/32\",\"NextHop\":\"10.204.0.1\"}],\"utc\":\"2026-11-15T22:52:33.8305454+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":40,\"utc\":\"2026-11-15T22:52:34.8596241+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":43,\"utc\":\"2026-11-15T22:52:35.8919613+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:52:36.930417+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:52:37.9631915+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:52:38.9954116+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":0,\"txBytes\":0,\"rxBytes\":0,\"dropped\":47,\"utc\":\"2026-11-15T22:52:40.0335641+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":1,\"txBytes\":0,\"rxBytes\":69,\"dropped\":47,\"utc\":\"2026-11-15T22:52:41.0776957+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":0,\"rx\":2,\"txBytes\":0,\"rxBytes\":138,\"dropped\":47,\"utc\":\"2026-11-15T22:52:42.105005+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":4,\"txBytes\":207,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:52:45.1419945+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":3,\"rx\":4,\"txBytes\":207,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:52:46.1646616+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":4,\"txBytes\":276,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:52:47.1989098+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":4,\"txBytes\":276,\"rxBytes\":276,\"dropped\":47,\"utc\":\"2026-11-15T22:52:48.2291215+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":5,\"txBytes\":276,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:52:49.2619438+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":4,\"rx\":5,\"txBytes\":276,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:52:50.29875+00:00\"}\r\n{\"eventName\":\"counters\",\"tx\":5,\"rx\":5,\"txBytes\":345,\"rxBytes\":345,\"dropped\":47,\"utc\":\"2026-11-15T22:52:51.3373302+00:00\"}\r\n",
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "10.204.0.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.1/32",
+                       "NextHop":  "10.204.0.1",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  251
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   }
+               ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  22,
+                    "ServerAddresses":  [
+                                            "10.204.0.1"
+                                        ]
+                }
+            ]
+}

@@ -1,0 +1,27 @@
+{
+  "captureSha256": "55b37f7f6d00002c17eb3bc8af67d263937ac4abb9fc039175fc00a299a4a514",
+  "bytes": 2439404,
+  "packets": 19311,
+  "firstUnix": 1794781404.869421,
+  "lastUnix": 1794781579.150066,
+  "counts": {
+    "underlay_tcp": 13044,
+    "inside_udp": 473,
+    "inside_icmp": 80,
+    "inside_tcp": 5714
+  },
+  "flows": {
+    "10.203.0.1->10.203.0.2:tcp": 7706,
+    "10.203.0.2->10.203.0.1:tcp": 5338,
+    "10.204.0.1->10.204.0.2:udp": 238,
+    "10.204.0.1->10.204.0.2:icmp": 40,
+    "10.204.0.2->10.204.0.1:icmp": 40,
+    "10.204.0.1->10.204.0.2:tcp": 2823,
+    "10.204.0.2->10.204.0.1:tcp": 2891,
+    "10.204.0.2->10.204.0.1:udp": 235
+  },
+  "rawIpv4WithEthernetLinkType": 6267,
+  "uniqueIcmpEchoRequestsAndReplies": 80,
+  "packetBytesCaptured": 128,
+  "note": "Pktmon may observe a packet more than once. Event counts are not unique application packets or a loss denominator. Wintun raw IPv4 decoding is explicitly counted."
+}

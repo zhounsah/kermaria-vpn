@@ -1,0 +1,6 @@
+{
+    "action":  "GRACEFUL_ENGINE_RESTART_AFTER_PNP_FIX",
+    "startedUtc":  "2026-11-15T22:30:10.3871564Z",
+    "restartedUtc":  "2026-11-15T22:30:10.8747508Z",
+    "journalBytes":  290
+}

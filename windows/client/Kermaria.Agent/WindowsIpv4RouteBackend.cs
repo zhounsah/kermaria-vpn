@@ -134,7 +134,11 @@ internal sealed class WindowsIpv4RouteBackend(IWindowsRouteApi api, Action<strin
             return NetworkObjectState.Conflict;
         }
         if (claim is null || uncertain.Contains(operation.Id)) return NetworkObjectState.Ambiguous;
-        if (!claim.Snapshot.Equals(matches[0]))
+        // Age is supplied by Windows and increases while the same route exists.
+        // Every other captured field remains part of the ownership check.
+        var captured = claim.Snapshot; captured.Age = 0;
+        var observed = matches[0]; observed.Age = 0;
+        if (!captured.Equals(observed))
         {
             uncertain.Add(operation.Id);
             return NetworkObjectState.Ambiguous;

@@ -1,0 +1,59 @@
+{
+    "utc":  "2026-11-15T22:32:29.8827178Z",
+    "cases":  [
+                  "wrong-ed25519-signature",
+                  "signed-expired-policy"
+              ],
+    "engineLog":  "{\"event\":\"fixture_engine_start\",\"productionAuthorization\":false}\n{\"event\":\"session_open\",\"hub_id\":\"fixture\",\"listener_id\":\"fixture-tls-34e42ab452a97cbe-r1\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"independent-g1g2-fixture\",\"port_id\":2,\"timestamp_unix_ms\":1794781813774,\"transport\":\"tls_tcp\"}\n{\"event\":\"session_open\",\"hub_id\":\"fixture\",\"listener_id\":\"fixture-tls-34e42ab452a97cbe-r1\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"independent-g1g2-fixture\",\"port_id\":1,\"timestamp_unix_ms\":1794781813875,\"transport\":\"tls_tcp\"}\n{\"event\":\"policy_update_refused\",\"hub_id\":\"\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794781944260}\n{\"event\":\"policy_applied\",\"hub_id\":\"\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794781946269}\n{\"event\":\"policy_update_refused\",\"hub_id\":\"\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"\",\"port_id\":0,\"timestamp_unix_ms\":1794781948269}\n{\"event\":\"session_open\",\"hub_id\":\"fixture\",\"listener_id\":\"fixture-tls-34e42ab452a97cbe-r1\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"independent-g1g2-fixture\",\"port_id\":1,\"timestamp_unix_ms\":1794781949478,\"transport\":\"tls_tcp\"}\n{\"event\":\"session_open\",\"hub_id\":\"fixture\",\"listener_id\":\"fixture-tls-34e42ab452a97cbe-r1\",\"mode\":\"ACTIVE_CANDIDATE\",\"organization_id\":\"independent-g1g2-fixture\",\"port_id\":2,\"timestamp_unix_ms\":1794781949599,\"transport\":\"tls_tcp\"}\n",
+    "journalBefore":  290,
+    "journalAfter":  290,
+    "status":  {
+                   "version":  2,
+                   "mode":  "ACTIVE_CANDIDATE",
+                   "organization":  "independent-g1g2-fixture",
+                   "engineState":  "available",
+                   "hubs":  [
+                                {
+                                    "id":  "fixture",
+                                    "ports":  [
+                                                  {
+                                                      "id":  1,
+                                                      "state":  "connected"
+                                                  },
+                                                  {
+                                                      "id":  2,
+                                                      "state":  "connected"
+                                                  }
+                                              ],
+                                    "counters":  {
+                                                     "received":  "0",
+                                                     "receivedBytes":  "0",
+                                                     "forwarded":  "0",
+                                                     "forwardedBytes":  "0",
+                                                     "dropped":  "0",
+                                                     "rateLimited":  "0",
+                                                     "macFlaps":  "0"
+                                                 }
+                                }
+                            ],
+                   "sessions":  [
+                                    {
+                                        "hubId":  "fixture",
+                                        "portId":  1,
+                                        "state":  "connected",
+                                        "transport":  "tls_tcp",
+                                        "listenerId":  "fixture-tls-34e42ab452a97cbe-r1"
+                                    },
+                                    {
+                                        "hubId":  "fixture",
+                                        "portId":  2,
+                                        "state":  "connected",
+                                        "transport":  "tls_tcp",
+                                        "listenerId":  "fixture-tls-34e42ab452a97cbe-r1"
+                                    }
+                                ],
+                   "localPorts":  [
+
+                                  ]
+               }
+}
