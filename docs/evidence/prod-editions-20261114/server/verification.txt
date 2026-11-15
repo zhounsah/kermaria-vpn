@@ -1,0 +1,9 @@
+Targeted source checks only; no clean release build.
+cargo test -p kvp-server --bin kvp-server-production --locked --offline: PASS 2 tests; non-LocalSystem guard refused.
+dotnet run --project server/production-edition/Host/tests/Tests.csproj: PASS config, hash, receipt rejection and Windows Job process fixture.
+dotnet build server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj: PASS 0 warnings 0 errors.
+API production entry refused non-SCM execution before reading config or binding.
+Test-ArchiveIntegrity.ps1: PASS synthetic content digest and size tamper rejections; no CMS signature tested.
+Test-ProductionContract.ps1: PASS clean-source gate rejects this dirty worktree.
+Production build and verifier scripts: PowerShell syntax parsed; no package or certificate signing executed.
+No actual GO receipt, VPN policy, CNG key, SCM service, production machine, or TLS traffic exercised.

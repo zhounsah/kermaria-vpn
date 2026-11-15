@@ -1,0 +1,12 @@
+{
+  "schema": "server-freeze-recheck-v1",
+  "head": "f32d65b5123471cc7cd0938f2efdc52a24cd9237",
+  "filesVerified": 21,
+  "sharedGuardVerified": true,
+  "hostTests": "PASS",
+  "archiveTamperTests": "PASS_SYNTHETIC_CONTENT_ONLY",
+  "cleanSourceGate": "PASS_DIRTY_REFUSAL",
+  "nativeRuntimeReady": false,
+  "deliveryBuildPerformed": false,
+  "productionMutations": false
+}

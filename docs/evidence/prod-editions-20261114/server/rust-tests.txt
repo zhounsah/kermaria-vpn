@@ -1,0 +1,24 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\ssl-tls-primary-20261114\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.33s
+     Running unittests src\bin\kvp-server-production.rs (.codex\production-server-tests\cargo\debug\deps\kvp_server_production-2ec70c37f6ecf0ea.exe)
+
+running 2 tests
+test windows::production_tests::shutdown_requires_explicit_stop_byte ... ok
+test windows::production_tests::accepts_only_active_candidate_and_port_443 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+LocalSystem required
+
+Au caractère Ligne:2 : 79
+
++ ... y]::GetCurrent(); if(-not $id.IsSystem){throw 'LocalSystem required'}
+
++                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : OperationStopped: (LocalSystem required:String) [], RuntimeException
+
+    + FullyQualifiedErrorId : LocalSystem required
+
+ 
+

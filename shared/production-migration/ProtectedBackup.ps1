@@ -36,11 +36,13 @@ function New-ProtectedMigrationBackup {
   [object[]]$CngReferences=@())
  $ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
  $root=Assert-BackupPath $DataRoot;$dest=Assert-BackupPath $Destination
+ if($root -match '(?i)\\Microsoft\\(Crypto|Protect)(\\|$)'){throw 'Windows cryptographic key stores are reference-only and must not be copied.'}
  if($dest.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or $root.StartsWith($dest+'\',[StringComparison]::OrdinalIgnoreCase) -or $root -ieq $dest){throw 'Backup and live data overlap.'}
  if($RelativeFiles.Count -eq 0 -or $RelativeFiles.Count -gt 4096){throw 'Explicit bounded file inventory required.'}
  foreach($reference in $CngReferences){
+  $referenceFields=if($reference -is [Collections.IDictionary]){@($reference.Keys)}else{@($reference.PSObject.Properties.Name)}
   if($reference.store -cne 'LocalMachine/My' -or $reference.sha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
-   $reference.PSObject.Properties.Name -contains 'privateKey' -or $reference.PSObject.Properties.Name -contains 'keyBytes'){throw 'Only public CNG references accepted.'}
+   @($referenceFields|Where-Object {$_ -notin @('store','sha256','provider','uniqueName','keyAclSha256','nonExportableVerified')}).Count -ne 0){throw 'Only public CNG references accepted.'}
  }
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
  $locks=[Collections.Generic.List[IO.FileStream]]::new();$paths=[Collections.Generic.List[string]]::new()
@@ -92,6 +94,18 @@ function Test-ProtectedMigrationRestore {
   [IO.File]::WriteAllBytes($target,$plain);[Array]::Clear($plain,0,$plain.Length)
   $acl=[Security.AccessControl.FileSecurity]::new();$acl.SetSecurityDescriptorSddlForm($file.sddl,[Security.AccessControl.AccessControlSections]'Access,Owner,Group');Set-Acl -LiteralPath $target -AclObject $acl
   if((Get-FileHash -LiteralPath $target).Hash -cne $file.sha256){throw 'Shadow restoration verification failed.'}
+  $restored=(Get-Acl -LiteralPath $target).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]'Access,Owner,Group')
+  $expectedDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$file.sddl)
+  $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new($restored)
+  $expectedDacl=[byte[]]::new($expectedDescriptor.DiscretionaryAcl.BinaryLength);$expectedDescriptor.DiscretionaryAcl.GetBinaryForm($expectedDacl,0)
+  $actualDacl=[byte[]]::new($actualDescriptor.DiscretionaryAcl.BinaryLength);$actualDescriptor.DiscretionaryAcl.GetBinaryForm($actualDacl,0)
+  # Windows may set the informational AUTO_INHERITED bit while applying an
+  # otherwise identical inherited ACL. Compare every ACE, owner/group and all
+  # other control flags, including DACL protection; never ignore permissions.
+  $mask=-bnot [int][Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+  if($expectedDescriptor.Owner.Value -cne $actualDescriptor.Owner.Value -or $expectedDescriptor.Group.Value -cne $actualDescriptor.Group.Value -or
+   ([int]$expectedDescriptor.ControlFlags -band $mask) -ne ([int]$actualDescriptor.ControlFlags -band $mask) -or
+   [Convert]::ToBase64String($expectedDacl) -cne [Convert]::ToBase64String($actualDacl)){throw 'Shadow ACL restoration differs from snapshot.'}
   $count++
  }
  [ordered]@{scope='SHADOW_RESTORE_ONLY';filesVerified=$count;contentVerified=$true;aclApplied=$true;liveDataOverwritten=$false;antiReplayStateRewound=$false;cngReferences=$manifest.cngReferences.Count;nativeKeyUsabilityVerified=$false;productionGoIssued=$false}

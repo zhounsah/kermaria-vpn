@@ -1,0 +1,106 @@
+{
+  "schema": "server-production-source-freeze-v2",
+  "headAtFreeze": "f32d65b5123471cc7cd0938f2efdc52a24cd9237",
+  "scope": "PRODUCTION_TARGET_CANDIDATE",
+  "version": "1.0.0",
+  "status": "SOURCE_CANDIDATE_NO_GO",
+  "nativeRuntimeReady": false,
+  "files": [
+    {
+      "path": "crates/kvp-server/src/bin/kvp-server-production.rs",
+      "sha256": "d767fb47f976772dc7a911d0dc03bdc3175e00d9a4b241c2973930e1df998192"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/ControlApiServiceConfig.cs",
+      "sha256": "f2fa4fb0be4722b878026487c278542114eedc07f011cbcd7cc824aadb3b48e1"
+    },
+    {
+      "path": "server/control-api/Kermaria.ControlApi/Program.cs",
+      "sha256": "a62533c57eb1a1c4230c5e9084fa678557061e2d16811dd15045e554c73dd83f"
+    },
+    {
+      "path": "server/production-edition/ArchiveIntegrity.ps1",
+      "sha256": "57105bca6cc5f364f8e4989d119af752218b3fc8c84f8aa8734f0c0fa08bf4f0"
+    },
+    {
+      "path": "server/production-edition/Build-ProductionCandidate.ps1",
+      "sha256": "3103c4af85e10c0f8fae76cb6cfaf16b47c5caecd4377fa7d80f5de446efc751"
+    },
+    {
+      "path": "server/production-edition/Get-MigrationPlan.ps1",
+      "sha256": "3b0d672fe3feef42a8368e96db785c5fa80d4eb5b2233a3097ead0090987ea47"
+    },
+    {
+      "path": "server/production-edition/Host/AssemblyInfo.cs",
+      "sha256": "583c8918f809e3dc594cdfee9def8b865dabfc1b14d0e4e0cd75b80aa2666d81"
+    },
+    {
+      "path": "server/production-edition/Host/ChildProtocol.cs",
+      "sha256": "ee2eacf5c6c9d7c4de9ee2245ee7b515134d6fa8e0dd20b13ac7927698c2dc5f"
+    },
+    {
+      "path": "server/production-edition/Host/EngineLifecycle.cs",
+      "sha256": "18a8e52f591019efb20f73508013b9fd37412ca8f648497ce64840e01209ba40"
+    },
+    {
+      "path": "server/production-edition/Host/ProductionConfig.cs",
+      "sha256": "edd8feefd23b46c7bdb27b32316bb776c0ced429b58c59da4efaa66fe70bd3ec"
+    },
+    {
+      "path": "server/production-edition/Host/ProductionHost.csproj",
+      "sha256": "e4c157f227f82ee54c058fe2dac919c1ae169caf6ba02331d5478119e5ad5b71"
+    },
+    {
+      "path": "server/production-edition/Host/Program.cs",
+      "sha256": "ba2a37dd39dba9ed2277d89e9f8f2cf4efd47c951f0db17d51695762fbaf33ff"
+    },
+    {
+      "path": "server/production-edition/Host/tests/Program.cs",
+      "sha256": "7040cbcd355aafcff762d33f5e3752074f656ad71bc9eefafb1beb8af689de97"
+    },
+    {
+      "path": "server/production-edition/Host/tests/Tests.csproj",
+      "sha256": "3e67034fef383d21956f50029cd82c50941b9fd4d704b21966956684a6facdc6"
+    },
+    {
+      "path": "server/production-edition/Host/TrustWatch.cs",
+      "sha256": "6260ce54de3f600eb2e1ff4ea34931546734c6852f0bc4f0412f8bc247355911"
+    },
+    {
+      "path": "server/production-edition/Host/VerifiedBinary.cs",
+      "sha256": "aa2763f8dddaf6e45b2bab4b1002eb604792905d5f5c8d511879f96d5fc597b4"
+    },
+    {
+      "path": "server/production-edition/roles.json",
+      "sha256": "c2e462da50485c00a2f0059c4713372b9e6114ed134a42d0a75850b81aa56682"
+    },
+    {
+      "path": "server/production-edition/Test-ArchiveIntegrity.ps1",
+      "sha256": "09ede84ab539d02228f5cd352b35c03bfb8a7b374ec160e36e81510c5a47e71d"
+    },
+    {
+      "path": "server/production-edition/Test-ProductionContract.ps1",
+      "sha256": "8430e375fa6ad38ec5245b076d7c97e113412f950ba6b5880a4303ebd0f60a2a"
+    },
+    {
+      "path": "server/production-edition/Test-SourceGate.ps1",
+      "sha256": "1981af25950ee8dd5524d319aee817561ad96e370c2a8c264df18aaa386ebc3a"
+    },
+    {
+      "path": "server/production-edition/Verify-ProductionBundle.ps1",
+      "sha256": "30b538a22ca243730faacbb81cd05bc4ada38428b1b2bc0bccc6a5ac8c125575"
+    }
+  ],
+  "sharedGuardPath": "shared/production-migration/Guard/ProductionGuard.cs",
+  "sharedGuardSha256": "9f98dd43bee43045906b4feabc31add4aa8cec40b4bbddd9f859bb6f8b99a6be",
+  "deliveryBuildPerformed": false,
+  "packageProduced": false,
+  "nativeLifecycleTestsPerformed": false,
+  "limitations": [
+    "Signed candidate build and CMS verification not executed from clean commit",
+    "No authorized production receipt, policy or CNG/SCM/TLS end-to-end qualification",
+    "Rust native guard invokes Windows PowerShell for protected ACL verification; runtime availability and policy must be qualified",
+    "Server target is restricted to KERMARIA-SRV-25.home.bzh; clone identity strategy remains to be qualified",
+    "No deployment, service registration, migration or cutover performed"
+  ]
+}

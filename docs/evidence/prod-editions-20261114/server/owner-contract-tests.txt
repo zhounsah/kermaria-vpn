@@ -1,0 +1,1 @@
+PASS: production plan and fail-closed source gate; no package, installation, policy or network executed.

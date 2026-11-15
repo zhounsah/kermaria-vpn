@@ -1,0 +1,1 @@
+PASS archive file integrity detects tampering; synthetic data only, no signing or GO fixture

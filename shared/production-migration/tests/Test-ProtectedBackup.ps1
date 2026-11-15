@@ -18,6 +18,10 @@ if([Text.Encoding]::UTF8.GetString($raw).Contains('profile.txt')){throw 'Manifes
 $badKey=$false;try{Assert-BackupRelative 'server-key.key'|Out-Null}catch{$badKey=$true}
 $badTraversal=$false;try{Assert-BackupRelative '../profile.txt'|Out-Null}catch{$badTraversal=$true}
 $overwrite=$false;try{Test-ProtectedMigrationRestore -BackupDirectory $backup -ShadowRestoreRoot $source|Out-Null}catch{$overwrite=$true}
+$referenceRejected=$false;try{New-ProtectedMigrationBackup -DataRoot $source -RelativeFiles @('profile.txt') -Destination (Join-Path $FixtureRoot 'must-not-create') -Edition client -CngReferences @(@{store='LocalMachine/My';sha256=('a'*64);privateKey='INERT_FORBIDDEN_FIELD'})|Out-Null}catch{$referenceRejected=$true}
+if(-not $referenceRejected -or (Test-Path -LiteralPath (Join-Path $FixtureRoot 'must-not-create'))){throw 'Private CNG dictionary payload accepted.'}
+$storeRejected=$false;try{New-ProtectedMigrationBackup -DataRoot (Join-Path $FixtureRoot 'Microsoft/Crypto/Keys') -RelativeFiles @('opaque') -Destination (Join-Path $FixtureRoot 'must-not-create-store-copy') -Edition client|Out-Null}catch{if($_.Exception.Message -match 'key stores are reference-only'){$storeRejected=$true}else{throw}}
+if(-not $storeRejected){throw 'Cryptographic store backup was not refused before reading.'}
 $blob=Join-Path $backup '0000.dpapi';$tamper=[IO.File]::ReadAllBytes($blob);$tamper[25]=$tamper[25] -bxor 1;[IO.File]::WriteAllBytes($blob,$tamper)
 $badBlob=$false;try{Test-ProtectedMigrationRestore -BackupDirectory $backup -ShadowRestoreRoot (Join-Path $FixtureRoot 'tamper-shadow')|Out-Null}catch{$badBlob=$true}
 if(-not ($badKey -and $badTraversal -and $overwrite -and $badBlob)){throw 'Unsafe backup input accepted'}

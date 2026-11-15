@@ -3,6 +3,8 @@ using System.Security.AccessControl;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Diagnostics;
 
 // LAB_ONLY : a protected machine file, not environment variables or command-line secrets.
 internal sealed record ControlApiServiceConfig(string Schema, string Mode, string Organization, int Port,
@@ -120,5 +122,46 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
         if (File.Exists(path)) UpdateStorageProtection.CheckFile(path);
         else if (!string.Equals(full, Path.GetFullPath(auditPath + ".update-enrollments.jsonl"), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Journal d'audit absent.");
+    }
+}
+
+internal sealed record ProductionManagementConfig(string Schema, string Scope, string TargetMachine, string Version,
+    string ManagementConfig, string ReceiptPath, string ReceiptSha256, string PackagePath,
+    string GuardPath, string GuardSha256, string SignerSha256, DateTimeOffset ExpiresUtc)
+{
+    internal static ProductionManagementConfig LoadAndVerify(string path)
+    {
+        static bool Local(string? p) => p is { Length: > 3 } && Path.IsPathFullyQualified(p) && !p.StartsWith(@"\\", StringComparison.Ordinal) && p.AsSpan(2).IndexOf(':') < 0 && string.Equals(Path.GetFullPath(p), p, StringComparison.OrdinalIgnoreCase);
+        static bool Hash(string? p) => p is { Length: 64 } && p.All(Uri.IsHexDigit);
+        static void Protect(string p) { UpdateStorageProtection.CheckDirectory(Path.GetDirectoryName(p)!); UpdateStorageProtection.CheckFile(p); }
+        if (!OperatingSystem.IsWindows() || !Local(path)) throw new InvalidDataException("Protected local configuration required.");
+        Protect(path); ControlApiServiceConfig.CheckSecretAcl(new FileInfo(path).GetAccessControl());
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is < 2 or > 16384) throw new InvalidDataException("Configuration size invalid.");
+        using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 3 });
+        UpdateStore.NoDuplicates(document.RootElement);
+        var cfg = document.Deserialize<ProductionManagementConfig>(new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException();
+        if (cfg.Schema != "kermaria-production-management-v1" || cfg.Scope != "PRODUCTION_TARGET_CANDIDATE" || cfg.Version != "1.0.0" || !string.Equals(cfg.TargetMachine, "KERMARIA-SRV-25.home.bzh", StringComparison.OrdinalIgnoreCase) || cfg.ExpiresUtc <= DateTimeOffset.UtcNow || cfg.ExpiresUtc > DateTimeOffset.UtcNow.AddDays(30) ||
+            !Local(cfg.ManagementConfig) || !Local(cfg.ReceiptPath) || !Local(cfg.PackagePath) || !Local(cfg.GuardPath) || !Hash(cfg.GuardSha256) || !Hash(cfg.ReceiptSha256) || !Hash(cfg.SignerSha256) || !string.Equals(Path.GetFileName(cfg.GuardPath), "Kermaria.ProductionGuard.exe", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Production configuration invalid.");
+        Protect(cfg.GuardPath); Protect(cfg.PackagePath);
+        void ProtectTree(string directory) {
+            UpdateStorageProtection.CheckDirectory(directory);
+            foreach (string file in Directory.EnumerateFiles(directory)) UpdateStorageProtection.CheckFile(file);
+            foreach (string child in Directory.EnumerateDirectories(directory)) ProtectTree(child);
+        }
+        ProtectTree(Path.GetDirectoryName(cfg.GuardPath)!);
+        using var guard = new FileStream(cfg.GuardPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(guard), Convert.FromHexString(cfg.GuardSha256))) throw new InvalidDataException("Guard hash mismatch.");
+        guard.Position = 0; UpdatePackageAuthenticode.Verify(cfg.GuardPath, guard, cfg.SignerSha256);
+        var start = new ProcessStartInfo(cfg.GuardPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        string systemRoot = Directory.GetParent(Environment.SystemDirectory)?.FullName ?? throw new InvalidDataException("SystemRoot missing.");
+        start.Environment.Clear(); start.Environment["SystemRoot"] = systemRoot; start.Environment["WINDIR"] = systemRoot;
+        foreach (string value in new[] { "--check", "--receipt", cfg.ReceiptPath, "--receipt-sha256", cfg.ReceiptSha256, "--target", cfg.TargetMachine, "--edition", "server", "--version", cfg.Version, "--package", cfg.PackagePath }) start.ArgumentList.Add(value);
+        using var child = Process.Start(start) ?? throw new IOException("Guard start failed.");
+        var stdout = child.StandardOutput.ReadToEndAsync(); var stderr = child.StandardError.ReadToEndAsync();
+        if (!child.WaitForExit(30000)) { child.Kill(true); throw new TimeoutException("Guard timed out."); }
+        Task.WaitAll(stdout, stderr);
+        if (child.ExitCode != 0) throw new InvalidDataException("Production guard refused.");
+        return cfg;
     }
 }

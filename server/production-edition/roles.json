@@ -1,0 +1,24 @@
+{
+  "schema": "kermaria-server-production-roles-plan-v1",
+  "version": "1.0.0",
+  "scope": "PRODUCTION_TARGET_CANDIDATE",
+  "status": "PLANNED_ONLY_NO_GO",
+  "nativeRuntimeReady": false,
+  "sourceCommit": null,
+  "sourceCommitRule": "REQUIRED_CLEAN_INTEGRATED_COMMIT_AT_BUILD",
+  "sharedMigrationInterface": "shared/production-migration/",
+  "goConditions": ["dataAdmission", "backupRestore", "cloneNative", "identity", "portCoexistence", "testedRollback", "cutoverConfirmation"],
+  "goReceiptsPresent": false,
+  "portPlan": {"status": "NO_GO", "port": 443, "bindings": "UNKNOWN", "dedicatedIpRequires": ["clone_http_sys_iplisten_excludes_dedicated_ip", "native_bind_tcp_443", "sstp_unaffected"], "globalHttpSysWrite": false, "automaticAlternatePort": false},
+  "policyAdmission": {"mode": "ACTIVE_CANDIDATE", "labOnly": false, "source": "LEGITIMATE_AUTHORITY_ONLY", "receiptPresent": false},
+  "target": "Windows Server 2025 x64",
+  "services": [
+    {"role": "tls_engine", "plannedName": "KermariaVpnServerEngine", "legacyCandidates": ["KermariaVpnNativeGateway", "KermariaVpnQuicL3Active"], "mappingStatus": "UNVERIFIED_INVENTORY_REQUIRED", "startup": "Manual"},
+    {"role": "management_web", "plannedName": "KermariaVpnServerManagement", "legacyCandidates": ["KermariaVpnControlApiCandidate", "KermariaVpnControlApiProdStandby"], "mappingStatus": "UNVERIFIED_INVENTORY_REQUIRED", "startup": "Manual"},
+    {"role": "crl", "plannedName": "KermariaVpnServerCrl", "legacyCandidates": ["KermariaVpnCrlCandidate"], "mappingStatus": "UNVERIFIED_INVENTORY_REQUIRED", "startup": "Manual"}
+  ],
+  "legacyNamesAreHintsOnly": true,
+  "automaticDeletion": false,
+  "persistentData": {"operation": "preserve_original_absolute_paths", "includes": ["identities", "certificates", "policies", "policy_signature", "policy_authority_public_key", "anti_replay_state", "journal_keys", "administrative_audit", "crl_checkpoints", "configuration", "provider_data", "logs"], "exportPrivateKeys": false, "reset": false},
+  "requirements": ["verified_inventory_and_dependency_mapping", "restorable_backup_receipt", "qualified_443_coexistence_receipt", "independent_policy_authority_approved_lab_only_false", "production_rust_service_entry", "production_management_service_entry", "native_lifecycle_and_rollback_tests", "self_contained_dotnet", "strict_online_authenticode_chain", "clean_commit_provenance"]
+}

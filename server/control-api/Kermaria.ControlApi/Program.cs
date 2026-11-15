@@ -8,6 +8,25 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 
+if (args.Length > 0 && args[0] == "--service-production-edition")
+{
+    if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Production management requires SCM and protected configuration.");
+    ControlApiServiceConfig.RequireLocalSystem();
+    var admission = ProductionManagementConfig.LoadAndVerify(args[2]);
+    var config = ControlApiServiceConfig.LoadCandidate(admission.ManagementConfig);
+    if (config.Port == 443 || config.EnginePort == 443 || config.AdminHttps?.Port == 443 || config.Machine?.Port == 443)
+        throw new InvalidDataException("Management and data ports must differ.");
+    string auditPath = Path.Combine(Path.GetDirectoryName(admission.ManagementConfig)!, "audit", "api-audit.jsonl");
+    void CheckAudit(string path) => ControlApiServiceConfig.CheckCandidateAudit(path, auditPath);
+    CheckAudit(auditPath);
+    using var update = UpdateStoreBootstrap.Open(config.UpdateRoot!, config.Organization, false, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, expectedMode: "PREPRODUCTION_CANDIDATE");
+    await ControlApi.Build([], config.Settings(auditPath), updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
+        machineUpdateDelivery: update.CreateDelivery(), renewal: update.CreateRenewal(), windowsService: true, auditGuard: CheckAudit,
+        windowsServiceName: "KermariaVpnServerManagement", networkAuthorityFactory: (store, root) => new NetworkGrantAuthority(root, store, config.Organization, update.CreateNetworkSigner())).RunAsync();
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--service-server-lab")
 {
     if (args.Length != 3 || args[1] != "--config" || !WindowsServiceHelpers.IsWindowsService())

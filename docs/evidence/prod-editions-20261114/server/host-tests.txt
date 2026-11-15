@@ -1,0 +1,2 @@
+PASS production configuration syntax/refusal tests; no receipt or runtime qualified
+PASS bad binary hash and missing receipt refused; Windows Job killed a local child fixture
