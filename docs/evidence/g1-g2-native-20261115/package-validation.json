@@ -1,0 +1,16 @@
+{
+  "client": {
+    "sourceFingerprintsMatched": 264,
+    "expectedSourceCommit": "298ba3ffeb9c9b0baf1578a9adc56358c685e03d",
+    "msiSha256": "a434ab658788a3288723b98fc486475bd7fe98936e0230e6b5fb3522dc713586",
+    "authenticode": "Valid; fresh native Get-AuthenticodeSignature observed by parent and reviewer"
+  },
+  "server": {
+    "sourceFingerprintsMatched": 105,
+    "expectedSourceCommit": "298ba3ffeb9c9b0baf1578a9adc56358c685e03d",
+    "zipSha256": "a6af5222253b05b9ed43b2d9ae80f8a97b59702356ac888ad3aa1079815c2824",
+    "cms": "Verified by signed-manifest/archive checker; original unchanged after same-length tampered-copy refusal"
+  },
+  "nativeInstallerExecuted": false,
+  "publicPublisherQualified": false
+}

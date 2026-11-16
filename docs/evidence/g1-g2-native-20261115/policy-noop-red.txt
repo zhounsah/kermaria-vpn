@@ -1,0 +1,26 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.37s
+     Running tests\ssl_tls_fabric.rs (.codex\g1g2-main\target\debug\deps\ssl_tls_fabric-7bff5011d05c817a.exe)
+
+running 1 test
+test tls_v3_restoring_current_signature_after_refusal_keeps_sessions ... FAILED
+
+failures:
+
+---- tls_v3_restoring_current_signature_after_refusal_keeps_sessions stdout ----
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-de800cfc4c04b91f-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1794782285226,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-de800cfc4c04b91f-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1794782285230,"transport":"tls_tcp"}
+{"event":"policy_update_refused","hub_id":"","mode":"LAB_ONLY","organization_id":"","port_id":0,"timestamp_unix_ms":1794782286223}
+{"event":"policy_applied","hub_id":"","mode":"LAB_ONLY","organization_id":"","port_id":0,"timestamp_unix_ms":1794782288224}
+
+thread 'tls_v3_restoring_current_signature_after_refusal_keeps_sessions' (42372) panicked at crates\kvp-server\tests\ssl_tls_fabric.rs:738:39:
+called `Result::unwrap()` on an `Err` value: Os { code: 10053, kind: ConnectionAborted, message: "Une connexion établie a été abandonnée par un logiciel de votre ordinateur hôte." }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tls_v3_restoring_current_signature_after_refusal_keeps_sessions
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 4.45s
+
+error: test failed, to rerun pass `-p kvp-server --test ssl_tls_fabric`

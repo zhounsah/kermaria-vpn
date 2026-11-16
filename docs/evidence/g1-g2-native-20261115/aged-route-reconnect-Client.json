@@ -1,0 +1,119 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "9385F5C69EF587E52A4A1FA27D4F0195",
+                       "utc":  "2026-11-15T22:59:44.8790991+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "278aaa28-20d8-433e-a44a-025c16580865",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T22:59:50.7483036+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  3024,
+                       "rx":  2917,
+                       "txBytes":  2534396,
+                       "rxBytes":  2584342,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T23:06:25.4968536+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  3024,
+                       "rx":  2917,
+                       "txBytes":  2534396,
+                       "rxBytes":  2584342,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T23:06:27.7275557+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "858FE8F666E23A9F58C749DFE74EBC95",
+                       "utc":  "2026-11-15T23:06:28.7836005+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "278aaa28-20d8-433e-a44a-025c16580865",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:06:34.2350244+00:00"
+                   }
+               ],
+    "lastCounters":  [
+                         {
+                             "eventName":  "counters",
+                             "tx":  40,
+                             "rx":  40,
+                             "txBytes":  2735,
+                             "rxBytes":  2735,
+                             "dropped":  46,
+                             "utc":  "2026-11-15T23:07:58.546561+00:00"
+                         }
+                     ],
+    "tunnelExit":  "",
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "10.204.0.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.1/32",
+                       "NextHop":  "10.204.0.1",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  251
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256
+                   }
+               ],
+    "utc":  "2026-11-15T23:08:00.0097294Z"
+}

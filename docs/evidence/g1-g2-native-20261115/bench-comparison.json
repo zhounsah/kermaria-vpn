@@ -1,0 +1,20 @@
+{
+  "Controller": {
+    "ip": true,
+    "routes": true,
+    "dns": true,
+    "services": true,
+    "campaignTasksAbsent": true,
+    "campaignRulesAbsent": true,
+    "campaignListenersAbsent": true
+  },
+  "Client": {
+    "ip": true,
+    "routes": true,
+    "dns": true,
+    "services": true,
+    "campaignTasksAbsent": true,
+    "campaignRulesAbsent": true,
+    "campaignListenersAbsent": true
+  }
+}

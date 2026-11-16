@@ -1,0 +1,14 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.25s
+     Running tests\ssl_tls_fabric.rs (.codex\g1g2-main\target\debug\deps\ssl_tls_fabric-7bff5011d05c817a.exe)
+
+running 7 tests
+test tls_v3_nonce_binding_and_fresh_session_on_distinct_connections ... ok
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+test tls_v3_policy_expiry_closes_session_and_rejects_new_admission ... ok
+test tls_v3_reload_rejects_bad_signature_and_replay_then_revokes ... ok
+test tls_v3_restoring_current_signature_after_refusal_keeps_sessions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.14s

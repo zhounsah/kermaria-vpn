@@ -1,13 +1,19 @@
-# PLAN D'AVANCEMENT KERMARIA VPN
+# PLAN D’AVANCEMENT KERMARIA VPN
 
-**Référence unique — mission autorité PROD du 15/11 : nouvelle genèse Ed25519 implémentée, lecture intégrée au moteur et au bootstrap ; code/tests uniquement, aucune autorité réelle provisionnée.**
-**Cible de livraison : éditions PRODUCTION 1.0.0 ; candidats antérieurs construits/signés, nouveaux commits validés sur sources uniquement, bascule NO-GO.** Les livraisons LAB 0.9.x ci-dessous restent historiques et ne sont pas promues.
-**Nom visible des deux éditions : Kermaria VPN.** Les suffixes de qualification sont réservés à l'audit des artefacts, aux manifestes et aux preuves ; ils ne font pas partie du nom produit, des nouveaux noms SCM ni des nouveaux chemins d'installation/données. Ce nom ne constitue aucune preuve de readiness.
-Les `newDataRoot` des manifestes décrivent les chemins cibles de provisionnement, **pas un déplacement déjà implémenté/qualifié des données actives**. Le runtime client conserve actuellement `%ProgramData%\KermariaVpnL3Active` et les références de mise à jour existantes ; le serveur exige des chemins absolus provisionnés séparément. La sélection/migration des racines cibles reste à raccorder et qualifier avant livraison opérationnelle, sans perte de profils, policies, clés ou journaux.
-**Branche active :** `feat/prod-authority-clean-20261115`, worktree `.codex/worktrees/prod-authority-clean-20261115`, base propre `d87ce06c`. Les branches et livraisons antérieures ci-dessous sont historiques.
-**Verdict : PARTIAL / NO-GO VPN natif Windows.** Les preuves antérieures TLS443/WSS sont conservées ; ce lot ne qualifie aucun nouveau tunnel Windows avec trafic bidirectionnel.
+**État actif — campagne G1/G2 du 15–16 novembre 2026 : deux paquets v1.0.0 signés sont livrés, source `298ba3ffeb9c9b0baf1578a9adc56358c685e03d`. G1 est validé sur le banc indépendant ; G2 reste PARTIAL.**
 
-Ce document réunit plan et avancement G0–G8. Il remplace comme document de pilotage actif `PLAN_EXECUTION_SSL_TLS_20261114.md` et `PLAN_PHASES_11_12_20261113.md`. Le rapport `RESULTATS_G0_G8_SSL_TLS_20261114.md` reste la **source des preuves détaillées**. Les anciens fichiers ne doivent pas être utilisés comme états actuels sans relecture.
+Branche `feat/g1-g2-native-e2e-20261115`, worktree `.codex/worktrees/g1-g2-native-e2e-20261115`. Main n’est pas fusionné ou déployé par cette campagne. Les comptes rendus ci-dessous restent historiques ; leurs anciens blocages d’autorité LAB ne remplacent pas les résultats de cette nouvelle fixture isolée.
+
+- [Paquets, hashes, mesures et verdicts](evidence/g1-g2-native-20261115/release-set.json) ; [preuve et commandes](evidence/g1-g2-native-20261115/README.md).
+- **SOURCE_PASS** : 214 tests Rust PASS/6 ignorés, régressions C# et builds self-contained, scans connus pré-signature, tables MSI, signatures Authenticode/CMS et contrôle d’intégrité. Trois commits techniques : `7ad89578`, `448867a8`, `298ba3ff`.
+- **LAB_NATIVE_PASS G1 et datapath partagé de G2** : vrais TLS 1.3/mTLS/KVP3 et politique Ed25519 ; Wintun, IP/DNS et routes hôtes explicites ; ICMP 20/20, UDP 100/100 et TCP 1 Mio intègre par sens. Dernier écho TCP : 10,04/6,65 Mbit/s ; RTT moyens 1,15/0,30 ms. Reconnexion : nouvelles admissions en 3,60/3,44 s, IP/routes/DNS en 9,34/8,92 s. Ce n’est pas un benchmark de capacité.
+- **PARTIAL G2** : les deux VM sont en réalité Server 2025, donc aucune recette Windows 11. La fermeture sur révocation est effective et les ressources finissent absentes, mais le contrôleur ne confirme pas toujours le retrait Wintun dans son budget de 30 s ; cet échec reste ouvert et terminal, sans faux Connected ni retry après nettoyage incertain.
+- **PARTIAL G8 / PRODUCTION_NO_GO** : MSI client et ZIP serveur signés par la PKI interne, installateurs non exécutés. Aucun reçu de déploiement ou grant de production fabriqué ; éditeur commercial public et lifecycle natif restent non qualifiés. Les configurations initiales restent vides ; fixtures et données du banc sont exclues des livrables.
+- Banc restauré : IP/routes/DNS/services initiaux identiques, tâches/règles/listeners de campagne absents ; deux VM Off, checkpoints inchangés. Aucun autre VM/service de production, GPO, autorité VPN historique ou clé privée historique modifié. AD CS SRV-22 a seulement été consulté pour la signature de code autorisée ; le certificat existant a suffi.
+
+**Prochaine action décisive :** identifier/autoriser une VM Windows 11 isolée, requalifier le retrait contrôleur, puis exécuter la recette MSI/SCM sur les cibles de laboratoire adaptées. G3–G7 et les phases 11/12 restent ouverts selon leurs preuves propres.
+
+## Historique conservé
 
 ## Mission autorité PROD du 15/11 — résultat sur sources
 
@@ -106,14 +112,14 @@ Le point historique reste `kvp-port-change-approve-lab` ([référence](DEMONSTRA
 | Gate | État vérifié | Pour le clôturer réellement |
 | --- | --- | --- |
 | **G0 — Certificats/mTLS** | **PASS gestion native** : X.509 90 jours, clés SYSTEM, CRL, WSS 5089, révision 10 | Conserver tests négatifs et surveillance, sans requalifier les autres étapes par déduction |
-| **G1 — Tunnel TLS** | **BLOCKED_EXTERNAL pour l'admission** ; PASS_TLS_NATIVE LAB443 historique conservé ; code9443 ciblé testé, pas de PASS_TLS_NATIVE SRV-25:9443 | Policy légitime et profil, paquets9443 reconstruits/signés, prévol après retrait utilisateur puis trafic réellement admis et révocation fail-closed native |
-| **G2 — Windows L3 / Wintun** | **BLOCKED_EXTERNAL** : agent/profil présents, état Idle, pas d'IP VPN | Politique Rust approuvée et signée, profil local valide ; IP, routes et DNS split, ICMP/TCP/UDP bidirectionnels, retrait OS exact |
+| **G1 — Tunnel TLS** | **LAB_NATIVE_PASS** sur les fixtures indépendantes : TLS1.3/mTLS/KVP3, Ed25519, trafic et révocations/rejeux ; PRODUCTION_NO_GO | Identités/policy/floor de production légitimes et qualification séparée ; aucune promotion de fixture |
+| **G2 — Windows L3 / Wintun** | **PARTIAL** : données/réconnexion/IP/routes/DNS natives Server2025 PASS ; Windows11 absent ; retrait contrôleur parfois non confirmé dans 30s | Résoudre/requalifier le retrait, puis recette native Windows11 et service commercial, sans confondre harness et GUI/SCM |
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
 | **G4 — Always On** | **PARTIAL** : attente TLS/WSS bornée, quatre workers max ; CRL révoquante/503/rejeu refusés après ouverture WSS C#/Rust et fermeture observée ; supervision non coopérative testée séparément sur TCP | Boot avant session, rupture/reprise VPN, revalidation/révocation et temps de fermeture sur VPN admis, état OS Connected réel, rollback et réconciliation durable |
 | **G5 — L2, hubs et ACL** | **PASS_LOOPBACK seulement** : fabric Rust et isolation testés, pas Windows Ethernet | ARP/trames bidirectionnelles via interface native, hubs/ACL, refus inter-hubs, VLAN selon besoin, pilote NDIS déjà admissible |
 | **G6 — HTTP CONNECT / WSS données** | **PARTIAL** : interop directe/CONNECT, connexions concurrentes et contre-pression WSS réelle testées avant admission ; bornes codec 14–1522 vérifiées en mémoire | Admission légitime et trafic VPN conjoint, MTU native, profils approuvés, routes OS via proxy d'entreprise réel, auth 407 si nécessaire ; révocation des sessions admises |
 | **G7 — HA / performance** | **NOT_TESTED natif** : HA simulée, débit VPN Windows inconnu | Deux nœuds et témoin indépendants, quorum/fencing, failover du VPN TLS, iperf3 dans les deux sens, RTT/CPU/pertes |
-| **G8 — Packaging / OpenVPN / SSTP** | **PARTIAL / PROD NO-GO** : candidats1.0.0 antérieurs signés, bootstrap séparé codé/testé, autorisation composants distincte des droits de données ; banc toujours Off/non exécuté | Autorisation de nouvelle campagne, checkpoints/isolation/identités fraîches, artefacts de qualification signés et lifecycle/rollback natifs, profil complet et autorité réelle ; garde production et signature inchangés |
+| **G8 — Packaging / OpenVPN / SSTP** | **SOURCE_PASS paquets1.0.0 signés**, source298ba3ff ; lifecycle installateurs PARTIAL et PRODUCTION_NO_GO | VMWindows11 isolée, MSI/SCM install/upgrade/repair/uninstall/rollback, signature éditeur commercial ; OpenVPN/SSTP preuves séparées |
 
 **Phases 11/12 : restent ouvertes.** G0 est validé pour la gestion, pas pour le transport de données. Aucune clôture des autres gates sans preuve `PASS_NATIVE_E2E`. La phase 10 suspendue reste une dépendance explicite des validations NDIS et de l'aptitude à la production.
 

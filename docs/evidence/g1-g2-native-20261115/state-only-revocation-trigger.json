@@ -1,0 +1,7 @@
+{
+    "action":  "STATE_ONLY_FINAL_SERVER_AND_CLIENT_B_REVOCATION",
+    "startedUtc":  "2026-11-15T23:53:42.8770814Z",
+    "crlSha256":  "C98F39F62218A6F19009A53BF3EA7CD40D98BFF441677B7E8A9A6028786D5C4C",
+    "publication":  3,
+    "checkpointReset":  false
+}

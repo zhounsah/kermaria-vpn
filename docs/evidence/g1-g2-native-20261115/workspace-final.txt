@@ -1,0 +1,665 @@
+   Compiling kvp-ha-lab v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-ha-lab)
+   Compiling kvp-openvpn-readonly v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-openvpn-readonly)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-router)
+   Compiling rustls v0.23.46
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-core)
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-policy)
+   Compiling quinn-proto v0.11.19
+   Compiling rustls-cng v0.7.1
+   Compiling tokio-rustls v0.26.6
+   Compiling quinn v0.11.12
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-server)
+   Compiling kvp-tap-linux v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-tap-linux)
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\crates\kvp-switch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.66s
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_core-def26cd94e64ad19.exe)
+
+running 12 tests
+test provider_selection::tests::conflicts_between_cross_org_owners_are_rejected_without_requested_resources ... ok
+test provider_selection::tests::exact_selection_returns_only_a_candidate ... ok
+test provider_selection::tests::no_cross_org_or_implicit_fallback ... ok
+test provider_selection::tests::invalid_or_unbounded_resource_views_fail_closed ... ok
+test provider_selection::tests::only_ready_and_authorized_layer_is_selectable ... ok
+test provider_selection::tests::unavailable_snapshot_and_epoch_changes_fail_closed ... ok
+test tests::default_policy_denies_every_request ... ok
+test provider_selection::tests::only_whole_rfc1918_prefixes_are_accepted ... ok
+test tests::gateway_contract_rejects_cross_org_l2_ikev2_and_unavailable_gateway ... ok
+test tests::sstp_wireguard_selection_has_no_fallback_or_ethernet_binding ... ok
+test provider_selection::tests::overlapping_routes_and_dns_are_refused_across_all_owners ... ok
+test tests::organization_and_hub_boundaries_are_checked ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_ha_lab-468f42c0f0956958.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\scenarios.rs (.codex\g1g2-main\target\debug\deps\scenarios-fdb9af57bab084e8.exe)
+
+running 7 tests
+test all_partition_and_fence_combinations_remain_exclusive ... ok
+test failure_fence_failover_address_and_old_restart ... ok
+test ownership_returns_only_after_new_fence_and_new_election ... ok
+test partition_frozen_owner_requires_external_effect ... ok
+test quorum_loss_stops_responsive_owner_and_minorities_cannot_acquire ... ok
+test same_owner_recovery_requires_verified_fencing_before_rotating_epoch ... ok
+test witness_loss_and_total_quorum_loss ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_openvpn_readonly-c032c3b35a7be9d6.exe)
+
+running 4 tests
+test tests::partial_snapshots_fail_closed ... ok
+test tests::caps_input_and_rejects_invalid_bytes ... ok
+test tests::records_only_non_authorizing_counters ... ok
+test tests::rejects_malformed_or_duplicate_client_entries ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_policy-ec4e582dfd6e816c.exe)
+
+running 11 tests
+test production::custody::platform::ancestor_mask_allows_sibling_creation_but_blocks_path_mutation ... ok
+test enrollment_proposal_tests::proposal_enforces_scope_certificate_acl_vlan_and_time ... ok
+test enrollment_proposal_tests::first_port_proposal_has_explicit_vlan_and_no_acl ... ok
+test production::custody::tests::publication_store_rejects_create_before_storage_or_callback ... ok
+test production::custody::tests::with_key_rejects_create_before_storage_or_callback ... ok
+test revision_store_tests::missing_file_is_not_recreated ... ok
+test production::custody::tests::create_rejects_genesis_before_storage_or_key_operations ... ok
+test revision_store_tests::oversized_file_is_rejected_before_replay ... ok
+test revision_store_tests::partial_write_poison_is_terminal_and_partial_record_fails_reopen ... ok
+test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_was_written ... ok
+test enrollment_proposal_tests::client_grants_require_private_canonical_routes_binding_acl_and_permits ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\bin\kvp-production-authority.rs (.codex\g1g2-main\target\debug\deps\kvp_production_authority-fc15db61cef7d355.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\openvpn_tunnels.rs (.codex\g1g2-main\target\debug\deps\openvpn_tunnels-57398cad47d575fa.exe)
+
+running 3 tests
+test legacy_policy_has_no_tunnel_authority_and_duplicate_fields_are_rejected ... ok
+test exact_identity_expiry_current_journal_and_signed_revocation ... ok
+test invalid_signed_tunnel_documents_do_not_advance_the_journal ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\port_change.rs (.codex\g1g2-main\target\debug\deps\port_change-df7f0d78a9e16a6b.exe)
+
+running 1 test
+test signed_changes_are_scoped_and_revocation_survives_verification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\production_authority.rs (.codex\g1g2-main\target\debug\deps\production_authority-c15402802ec22ae4.exe)
+
+running 24 tests
+test duplicate_owner_fields_and_unknown_fields_do_not_authorize_key_operations ... ok
+test owner_set_bytes_are_covered_by_approval_pin ... ok
+test owner_sets_are_required_even_when_empty ... ok
+test owner_exclusion_rejects_exact_issuer_before_custody ... ok
+test v1_owner_approval_cannot_authorize_any_new_operation ... ok
+test owner_exclusion_accepts_distinct_issuer ... ok
+test owner_sets_reject_duplicates_and_malformed_hashes ... ok
+test trust_anchor_rejects_owner_excluded_key_and_bad_set ... ok
+test legacy_anchor_advance_requires_explicit_v2_provisioning_before_custody ... ok
+test v2_anchor_requires_explicit_exclusions_and_revocations ... ok
+test advance_cannot_drop_owner_trust_constraints ... ok
+test legacy_anchor_cannot_publish_new_files ... ok
+test exact_approval_required_before_custody_and_no_lab_promotion ... ok
+test empty_owner_approved_genesis_has_no_grants_and_refuses_admission ... ok
+test legacy_verification_still_checks_signature_checkpoint_and_revocations ... ok
+test expired_base_refused_before_private_key_callback ... ok
+test trust_key_scope_profile_and_genesis_are_pinned ... ok
+test explicitly_provisioned_v2_anchor_and_owner_approval_can_advance_existing_chain ... ok
+test revocations_cannot_be_removed_or_reauthorized ... ok
+test pinned_v1_anchor_without_exclusions_verifies_original_bytes_readonly ... ok
+test monotone_chain_checkpoint_replay_and_equivocation ... ok
+test atomic_publication_never_overwrites_and_verifies_actual_engine_bytes ... ok
+test cli_missing_approval_refuses_before_any_real_issuer_operation ... ok
+test cli_legacy_advance_refuses_before_publication_lock_or_private_key_access ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\provider_grants.rs (.codex\g1g2-main\target\debug\deps\provider_grants-c2dd7dee8e13f606.exe)
+
+running 11 tests
+test provider_json_names_are_exact_and_round_trip ... ok
+test signed_duplicate_json_field_is_rejected_before_commit ... ok
+test legacy_wireguard_grant_without_key_is_valid_but_denied ... ok
+test signed_wireguard_binding_requires_key_current_policy_and_global_authority ... ok
+test sstp_signed_l3_only_and_legacy_policy_denies ... ok
+test substituted_wireguard_public_key_breaks_policy_signature ... ok
+test signed_exact_selection_expiry_and_current_revision ... ok
+test signed_keys_reject_null_malformed_duplicate_and_wrong_protocol_before_commit ... ok
+test signature_legacy_quic_and_replay_equivocation ... ok
+test separate_signed_organizations_need_global_uniqueness_authority ... ok
+test signed_invalid_grants_never_advance_journal ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\windows_revision_adversarial.rs (.codex\g1g2-main\target\debug\deps\windows_revision_adversarial-259826080f3d5f64.exe)
+
+running 4 tests
+test child_open_rejected ... ok
+test authentic_prefix_rollback_is_not_detectable_by_this_journal ... ok
+test torn_and_modified_journals_fail_closed ... ok
+test process_exclusive_open_and_release ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_protocol-43ac435c65d1df1d.exe)
+
+running 8 tests
+test v2::tests::legacy_v2_sessions_and_protocols_still_decode ... ok
+test tests::round_trip_v1_and_reject_future_version ... ok
+test v2::tests::v2_roundtrip_and_validate_organization ... ok
+test v2::tests::openvpn_tun_has_only_route_binding ... ok
+test v2::tests::access_protocol_is_closed_and_ikev2_requires_route ... ok
+test v2::tests::missing_or_invalid_org_is_rejected ... ok
+test tests::reject_unknown_and_invalid_values ... ok
+test v2::tests::sstp_and_wireguard_are_strict_l3_contracts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_router-d551217727828e38.exe)
+
+running 3 tests
+test tests::checksum_detects_corruption_without_mutating_input ... ok
+test tests::prefixes_are_canonical_and_handle_boundary_lengths ... ok
+test neighbors::tests::scope_capacity_expiry_and_clock_fail_closed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\routing.rs (.codex\g1g2-main\target\debug\deps\routing-dff1386fed083afc.exe)
+
+running 7 tests
+test configuration_and_event_limits_are_enforced ... ok
+test longest_prefix_and_gateway_are_explicit ... ok
+test organization_hub_and_missing_route_fail_closed ... ok
+test validates_checksum_ttl_fragments_lengths_and_mtu ... ok
+test return_route_and_reverse_acl_are_required ... ok
+test routed_frame_stays_in_authenticated_organization_fabric ... ok
+test two_hubs_route_ipv4_only_with_explicit_acl ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (.codex\g1g2-main\target\debug\deps\kvp_server-5c6d450765a58994.exe)
+
+running 27 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test commercial_empty_tests::owner_empty_policy_constructs_no_hubs_or_grants ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test windows_host_port::tests::rejects_invalid_headers_fragments_macs_lengths_and_checksum ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test windows_host_port::tests::spec_denies_wrong_lab_guid_and_mac ... ok
+test windows_host_port::tests::encode_and_decode_real_ipv4_and_padding ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test windows_host_port::windows::diagnostic_tests::stderr_is_bounded_and_drained ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test generation_tests::verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered ... ok
+test control::windows_control_tests::port_change_is_durable_scoped_and_idempotent ... ok
+test generation_tests::audit_mode_comes_from_verified_policy_for_all_event_types ... ok
+test policy_authority_lab::tests::client_rejects_replayed_nonce_altered_reply_and_expired_signed_statement ... ok
+test control::windows_control_tests::crlf_record_cannot_be_silently_normalized ... ok
+test policy_authority_lab::tests::durable_revision_equivocation_idempotence_and_external_checkpoint ... ok
+test router::tests::signed_policy_controls_routes_acl_and_tenant_before_commit ... ok
+test policy_authority_lab::tests::invalid_signature_scope_chain_time_and_revocation_are_closed ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test policy_authority_lab::tests::exclusive_store_malformed_missing_and_write_uncertainty ... ok
+test production_source_tests::production_reload_fails_closed_on_unavailable_or_replaced_external_trust ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_matches_guid_stored_as_braced_string ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_error_is_returned_with_bounded_stderr ... ok
+test status::plan_tests::signed_grant_live_session_and_lab_owner_are_required_for_plan ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.86s
+
+     Running unittests src\bin\kvp-server-production.rs (.codex\g1g2-main\target\debug\deps\kvp_server_production-ed35389143ac0734.exe)
+
+running 3 tests
+test windows::production_tests::shutdown_requires_explicit_stop_byte ... ok
+test windows::production_tests::accepts_explicit_nonzero_ports_and_receipt_identity ... ok
+test windows::production_tests::missing_guard_config_is_refused ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+LocalSystem required
+
+Au caractère Ligne:2 : 79
+
++ ... y]::GetCurrent(); if(-not $id.IsSystem){throw 'LocalSystem required'}
+
++                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : OperationStopped: (LocalSystem required:String) [], RuntimeException
+
+    + FullyQualifiedErrorId : LocalSystem required
+
+
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 653.
+
+running 3 tests
+test both_listeners_share_acl_claims_and_close_on_shutdown ... ok
+test incomplete_v3_peer_does_not_block_two_signed_clients_on_same_listener ... ok
+test policy_reload_revokes_and_restarts_both_accept_loops ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 5 tests
+test explicit_empty_and_all_disabled_are_valid_without_an_implicit_bootstrap ... ok
+test persistence_failure_preserves_revision_and_never_overwrites_foreign_temp ... ok
+test refused_bind_is_observable_without_replacing_active_configuration ... ok
+test configured_disabled_revision_commits_without_creating_a_listener ... ok
+test idle_engine_waits_for_shutdown_instead_of_exiting_on_an_empty_accept_set ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test factory_passes_delta_to_windows_tls_and_preserves_configuration ... ignored, requires Python cryptography for ephemeral fixture generation
+test delta_file_loading_is_bounded_and_requires_base ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test production_source_accepts_genesis_and_refuses_changed_independent_floor_before_journal ... ok
+test legacy_pinned_anchor_reopens_fixture_journal_without_rewrite_or_reset ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 4 tests
+test wss_is_opt_in_and_shares_the_raw_tls_tcp_bind_namespace ... ok
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 7 tests
+test tls_v3_nonce_binding_and_fresh_session_on_distinct_connections ... ok
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+test tls_v3_policy_expiry_closes_session_and_rejects_new_admission ... ok
+test tls_v3_reload_rejects_bad_signature_and_replay_then_revokes ... ok
+test tls_v3_restoring_current_signature_after_refusal_keeps_sessions ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.06s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 11 tests
+test guard_tests::guards_reject_rogue_servers_router_ads_and_fragment_bypasses ... ok
+test tests::arp_icmp_broadcast_multicast_and_isolation ... ok
+test tests::acl_default_deny_learning_and_unicast ... ok
+test tests::forgetting_a_port_preserves_other_entries_ports_and_acl ... ok
+test tests::limits_aging_flap_and_clock ... ok
+test tests::vlan_access_trunk_prevents_tag_injection_and_rewrites ... ok
+test tests::rate_guard_and_source_allowlist ... ok
+test tests::unicast_quota_does_not_bypass_vlan_acl_or_mac_guards ... ok
+test tests::expired_or_disabled_destination_uses_ordinary_quota ... ok
+test tests::signed_quota_buckets_preserve_flood_and_legacy_limits ... ok
+test tests::parser_bounds_tags_and_fuzz_inputs ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 3 tests
+test ids_are_bounded_and_registry_has_capacity ... ok
+test remove_empty_hub_checks_organization_and_attached_ports ... ok
+test separate_organizations_can_reuse_names_ports_and_macs_without_leaks ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 1 test
+test two_independent_hubs_have_separate_learning_and_acl ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 1 test
+test authenticated_ethernet_reaches_only_authorized_simulated_port ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test tests::noms_reserves_au_laboratoire ... ok
+test tests::trame_arp_completee_sans_changer_son_contenu ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 10 tests
+test active_crl_fixture_signature_and_revocation ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test active_candidate_tests::active_addresses_allow_owner_selected_unicast_and_refuse_unusable_endpoints ... ok
+test lab_path_mtu_tests::validates_declared_path_and_ipv6_overhead ... ok
+test lab_address_tests::only_explicit_benchmark_network_can_use_isolated_mode ... ok
+test server_identity::tests::pin_requires_exact_sha256_without_store_or_subject_fallback ... ok
+test datagram::tests::changing_datagram_ceiling_preserves_offsets_and_reassembles ... ok
+test datagram::tests::reversed_duplicate_missing_and_expiry ... ok
+test datagram::tests::rejects_quota_collision_and_bad_headers ... ok
+test active_tls_loopback_handshake_uses_exclusive_alpn ... ok
+test wss_data::tests::in_memory_backpressure_and_outgoing_message_limit ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test invalid_fields_never_generate_success ... ok
+test response_has_exact_network_order_and_scope ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test malformed_offsets_and_inconsistent_sizes_do_not_complete_or_corrupt_a_frame ... ok
+test missing_fragment_expires_independently_and_frees_saturated_slots ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 3 tests
+test incoming_valid_bounds_and_wire_format ... ok
+test incoming_invalid_lengths_close_the_codec ... ok
+test outgoing_bounds_and_wire_format ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 1 test
+test retained_bounded_stream_waits_cancels_and_closes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 12 tests
+test benchmark_loopback_stop_and_wait ... ignored
+test non_loopback_is_rejected_before_binding ... ok
+test v3_only_client_never_falls_back_to_v2_endpoint ... ok
+test wrong_server_ca_is_rejected ... ok
+test wrong_server_name_is_rejected ... ok
+test unknown_client_ca_is_rejected ... ok
+test incompatible_version_is_rejected ... ok
+test hub_must_be_authorized_by_server ... ok
+test same_certificate_and_hub_do_not_authorize_another_organization ... ok
+test authenticated_bidirectional_frames ... ok
+test datagram_mode_rejects_stream_peer_without_fallback ... ok
+test experimental_datagram_bidirectional_fragmented ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 2 tests
+test benchmark_burst ... ignored
+test explicit_reconnection_after_forced_close ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 13 tests
+test windows_lab_mode_does_not_authorize_active_candidate_addresses ... ok
+test tls12_is_rejected ... ok
+test legacy_alpn_is_rejected_by_windows_listener ... ok
+test missing_client_certificate_is_rejected ... ok
+test expired_client_is_rejected ... ok
+test revoked_client_is_rejected ... ok
+test expired_crl_fails_closed ... ok
+test wrong_client_eku_is_rejected ... ok
+test untrusted_chain_is_rejected ... ok
+test wrong_server_name_is_rejected ... ok
+test zero_admission_nonce_is_rejected ... ok
+test unauthorized_hub_is_rejected ... ok
+test windows_alpn_tls13_bidirectional_frames_metrics_and_full_reauthentication ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 1 test
+test tls_windows_checks_fresh_delta_before_admission ... ignored, requires Python cryptography for ephemeral key generation
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 1 test
+test cryptoapi_memory_store_fixture_observations ... ignored, requires public DER generated with generate_cryptoapi_fixtures.py and KVP_CRYPTOAPI_FIXTURES
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 6.
+
+running 7 tests
+test wss_mtls_and_crl_required ... ok
+test wss_grant_and_alpn_required ... ok
+test wss_binary_messages_preserve_kvp3_bytes_and_bidirectional_frames ... ok
+test wss_bad_path_and_query_refused ... ok
+test wss_bad_subprotocol_and_duplicate_refused ... ok
+test wss_invalid_and_oversize_headers_refused ... ok
+test wss_text_and_oversize_messages_refused ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+cargo.exe:
+Line |
+   9 |  cargo test --workspace --locked --offline 2>&1 | Tee-Object '.codex/g …
+     |  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Cannot process the XML from the 'Error' stream of 'C:\Users\zhounsah\.cargo\bin\cargo.exe': Data at the root level is invalid. Line 1, position 4.
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,5 @@
+{
+    "stdout":  "{\"stage\":\"created\",\"guid\":\"13c82248-4453-4372-a169-2c909060e370\",\"index\":10,\"utc\":\"2026-11-15T23:24:32.2226278+00:00\"}\r\n{\"stage\":\"ip_removed\",\"utc\":\"2026-11-15T23:24:34.4124135+00:00\"}\r\n{\"stage\":\"during_close\",\"utc\":\"2026-11-15T23:24:34.4490241+00:00\",\"interfaces\":[{\"Name\":\"KVP-Retirement-Diagnostic\",\"status\":\"Down\",\"NetworkInterfaceType\":53}],\"elapsedMs\":29.2035}\r\n{\"stage\":\"closed\",\"utc\":\"2026-11-15T23:24:34.9946414+00:00\"}\r\n",
+    "stderr":  "",
+    "exit":  "0\r\n"
+}

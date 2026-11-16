@@ -1,0 +1,10 @@
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\Kermaria.Agent\release\Kermaria.Agent.dll
+  NativeG1G2 -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\dotnet-artifacts\bin\NativeG1G2\release_win-x64\Kermaria.NativeLab.dll
+  NativeG1G2 -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-main\payload\native\

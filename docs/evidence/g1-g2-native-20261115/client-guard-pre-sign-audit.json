@@ -1,0 +1,17 @@
+{
+  "schema": "kermaria-commercial-payload-audit-v1",
+  "knownValueGate": "PASS",
+  "files": [
+    {
+      "path": "Kermaria.ProductionGuard.exe",
+      "bytes": 73574187,
+      "sha256": "9e7af2ea865bd86ad0721036a71293d2448be264ca78c44cb04779ed87d02f7d"
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Known patterns only; source/dependency review required",
+    "Unpacked payload only; MSI/CAB/ZIP and signatures require separate validation",
+    "No native installation or VPN qualification"
+  ]
+}

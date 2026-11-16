@@ -1,0 +1,82 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "23EE0EDCFC58A0A46D970F17D48D0273",
+                       "utc":  "2026-11-15T23:36:40.4671112+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "707b2d3a-7944-459a-98f9-b6b2a582a980",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:36:46.4828744+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  1402,
+                       "rx":  1404,
+                       "txBytes":  1217924,
+                       "rxBytes":  1220948,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T23:38:32.3987019+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  1402,
+                       "rx":  1404,
+                       "txBytes":  1217924,
+                       "rxBytes":  1220948,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T23:38:34.590673+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "9E66EA98F83E8FD31DFB2CAC91E5211E",
+                       "utc":  "2026-11-15T23:38:35.6746461+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "707b2d3a-7944-459a-98f9-b6b2a582a980",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:38:40.9721578+00:00"
+                   }
+               ],
+    "exit":  "",
+    "utc":  "2026-11-15T23:39:51.4704947Z"
+}

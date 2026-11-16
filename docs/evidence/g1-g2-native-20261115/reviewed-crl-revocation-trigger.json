@@ -1,0 +1,7 @@
+{
+    "action":  "FINAL_SERVER_AND_CLIENT_B_CRL_PUBLICATION_3",
+    "startedUtc":  "2026-11-15T23:19:18.7049562Z",
+    "crlSha256":  "341F631B29549ECE28D00807009FF556FC5BDEF5F6BCFD18F8EE2E28256C773E",
+    "oldFixtureAJournalsPreserved":  true,
+    "checkpointReset":  false
+}

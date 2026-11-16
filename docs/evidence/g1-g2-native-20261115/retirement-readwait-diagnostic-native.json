@@ -1,0 +1,5 @@
+{
+    "stdout":  "{\"stage\":\"created\",\"guid\":\"6bea9548-b31a-4793-9672-9368c560b778\",\"index\":10,\"utc\":\"2026-11-15T23:27:05.775607+00:00\"}\r\n{\"stage\":\"read_waits_cancelled\",\"handles\":384,\"utc\":\"2026-11-15T23:27:05.8412573+00:00\"}\r\n{\"stage\":\"ip_removed\",\"utc\":\"2026-11-15T23:27:07.6698661+00:00\"}\r\n{\"stage\":\"during_close\",\"utc\":\"2026-11-15T23:27:07.7074377+00:00\",\"interfaces\":[{\"Name\":\"KVP-Retirement-Diagnostic\",\"status\":\"Down\",\"NetworkInterfaceType\":53}],\"elapsedMs\":30.0815}\r\n{\"stage\":\"closed\",\"utc\":\"2026-11-15T23:27:08.2308105+00:00\"}\r\n",
+    "stderr":  "",
+    "exit":  "0\r\n"
+}

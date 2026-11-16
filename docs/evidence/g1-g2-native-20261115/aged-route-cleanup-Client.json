@@ -1,0 +1,61 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "state":  "Ready",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "858FE8F666E23A9F58C749DFE74EBC95",
+                       "utc":  "2026-11-15T23:06:28.7836005+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "278aaa28-20d8-433e-a44a-025c16580865",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:06:34.2350244+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  80,
+                       "rx":  60,
+                       "txBytes":  5365,
+                       "rxBytes":  4050,
+                       "dropped":  46,
+                       "utc":  "2026-11-15T23:10:32.362406+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  80,
+                       "rx":  60,
+                       "txBytes":  5365,
+                       "rxBytes":  4050,
+                       "dropped":  46
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   }
+               ],
+    "exit":  "0\r\n",
+    "routes":  [
+
+               ],
+    "adapters":  [
+
+                 ],
+    "utc":  "2026-11-15T23:10:36.7727765Z"
+}

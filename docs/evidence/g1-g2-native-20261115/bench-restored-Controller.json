@@ -1,0 +1,166 @@
+{
+    "utc":  "2026-11-16T00:02:34.2079322Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "removedTaskNames":  [
+                             "KVP-G1G2-20261115-tunnel-a",
+                             "KVP-G1G2-20261115-probe-a",
+                             "KVP-G1G2-20261115-serve-probes-a",
+                             "KVP-G1G2-20261115-engine-a",
+                             "KVP-G1G2-20261115-crl-a",
+                             "KVP-G1G2-20261115-retirement-diagnostic"
+                         ],
+    "removedRuleNames":  [
+                             "KVP-G1G2-20261115-icmp",
+                             "KVP-G1G2-20261115-tcp",
+                             "KVP-G1G2-20261115-udp",
+                             "KVP-G1G2-20261115-port9443",
+                             "KVP-G1G2-20261115-port18088"
+                         ],
+    "adapters":  [
+                     {
+                         "Name":  "Ethernet (débogueur du noyau)",
+                         "InterfaceDescription":  "Microsoft Kernel Debug Network Adapter",
+                         "ifIndex":  6,
+                         "InterfaceGuid":  "{A2FFEE62-807F-46CF-BE55-9215A3CA8980}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Teredo Tunneling Pseudo-Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  5,
+                         "InterfaceGuid":  "{93123211-9629-4E04-82F0-EA2E4F221468}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "Ethernet",
+                         "InterfaceDescription":  "Microsoft Hyper-V Network Adapter",
+                         "ifIndex":  4,
+                         "InterfaceGuid":  "{3A5AE659-30D3-42AA-B206-CCFE15675648}",
+                         "MacAddress":  "00-15-5D-00-D4-6A",
+                         "Status":  "Up"
+                     },
+                     {
+                         "Name":  "Microsoft IP-HTTPS Platform Interface",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  3,
+                         "InterfaceGuid":  "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     },
+                     {
+                         "Name":  "6to4 Adapter",
+                         "InterfaceDescription":  "",
+                         "ifIndex":  2,
+                         "InterfaceGuid":  "{07374750-E68B-490E-9330-9FD785CD71B6}",
+                         "MacAddress":  "",
+                         "Status":  "Not Present"
+                     }
+                 ],
+    "ip":  [
+               {
+                   "IPAddress":  "198.18.10.1",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4
+               },
+               {
+                   "IPAddress":  "127.0.0.1",
+                   "PrefixLength":  8,
+                   "InterfaceIndex":  1
+               }
+           ],
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   }
+               ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  4,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  1,
+                    "ServerAddresses":  [
+
+                                        ]
+                }
+            ],
+    "services":  [
+                     {
+                         "Name":  "KermariaVpnControlApiLab",
+                         "Status":  1,
+                         "StartType":  3
+                     }
+                 ],
+    "campaignTasksRemaining":  [
+
+                               ],
+    "campaignRulesRemaining":  [
+
+                               ],
+    "campaignListeners":  [
+
+                          ],
+    "privateFixturesPreservedRestricted":  true
+}

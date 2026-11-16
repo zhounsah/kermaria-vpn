@@ -1,0 +1,120 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "utc":  "2026-11-15T23:20:58.9581636Z",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "B23342261AACF9479658A1DB1916F363",
+                       "utc":  "2026-11-15T23:15:12.0191423+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "278aaa28-20d8-433e-a44a-025c16580865",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:15:18.3077366+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  30,
+                       "rx":  30,
+                       "txBytes":  2000,
+                       "rxBytes":  2000,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T23:17:04.3389416+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  30,
+                       "rx":  30,
+                       "txBytes":  2000,
+                       "rxBytes":  2000,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-15T23:17:06.5163828+00:00"
+                   },
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "DA36250324707BAAF3FB484130A9F6DD",
+                       "utc":  "2026-11-15T23:17:07.581482+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "278aaa28-20d8-433e-a44a-025c16580865",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-15T23:17:13.3042922+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  2938,
+                       "rx":  2747,
+                       "txBytes":  2786150,
+                       "rxBytes":  2427390,
+                       "dropped":  47,
+                       "utc":  "2026-11-15T23:19:19.7114938+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  2938,
+                       "rx":  2747,
+                       "txBytes":  2786150,
+                       "rxBytes":  2427390,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "CryptographicException",
+                       "message":  "Certificat révoqué."
+                   }
+               ],
+    "exit":  "1\r\n",
+    "ownedAdapters":  [
+
+                      ],
+    "vpnRoutes":  [
+
+                  ],
+    "vpnIps":  [
+
+               ],
+    "vpnDns":  [
+
+               ]
+}

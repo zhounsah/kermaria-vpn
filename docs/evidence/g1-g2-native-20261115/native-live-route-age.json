@@ -1,0 +1,41 @@
+{
+    "utc":  "2026-11-15T23:05:08.1795314Z",
+    "nativeRows":  [
+                       {
+                           "Destination":  16829450,
+                           "Mask":  4294967295,
+                           "NextHop":  16829450,
+                           "InterfaceIndex":  10,
+                           "Age":  320,
+                           "Protocol":  2,
+                           "Metric1":  261
+                       },
+                       {
+                           "Destination":  33606666,
+                           "Mask":  4294967295,
+                           "NextHop":  33606666,
+                           "InterfaceIndex":  10,
+                           "Age":  320,
+                           "Protocol":  3,
+                           "Metric1":  256
+                       },
+                       {
+                           "Destination":  50383882,
+                           "Mask":  4294967295,
+                           "NextHop":  16829450,
+                           "InterfaceIndex":  10,
+                           "Age":  320,
+                           "Protocol":  2,
+                           "Metric1":  261
+                       },
+                       {
+                           "Destination":  4294967295,
+                           "Mask":  4294967295,
+                           "NextHop":  16829450,
+                           "InterfaceIndex":  10,
+                           "Age":  326,
+                           "Protocol":  2,
+                           "Metric1":  261
+                       }
+                   ]
+}

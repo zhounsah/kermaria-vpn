@@ -1,0 +1,12 @@
+{
+  "target": ".codex/g1g2-main/target",
+  "action": "Remove-Item -LiteralPath <project-local-target> -Recurse -Force",
+  "result": "blocked by policy",
+  "processCreated": false,
+  "deletedBytes": 0,
+  "observedFreedBytes": null,
+  "retriedThroughAnotherChannel": false,
+  "previouslyRefusedAgentPathsRetried": false,
+  "lastVerifiedMsiPreserved": true,
+  "buildOutputsRetained": true
+}

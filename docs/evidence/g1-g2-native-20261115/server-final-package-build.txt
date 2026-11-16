@@ -1,0 +1,75 @@
+Clean source commit verified: 298ba3ffeb9c9b0baf1578a9adc56358c685e03d
+    Finished `release` profile [optimized] target(s) in 0.18s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\shared\production-migration\Guard\Guard.csproj (en 5,19 sec).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\server\production-edition\Host\ProductionHost.csproj (en 5,3 sec).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-host\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-host\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\publish-host\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 226 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\server\control-api\Kermaria.CommercialHost\CommercialHost.csproj (en 267 ms).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-api\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-api\bin\CommercialHost\release_win-x64\Kermaria.ControlApi.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\publish-api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 174 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\server\pki\CrlService\CrlService.csproj (en 212 ms).
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-crl\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-crl\bin\CrlService\release_win-x64\CrlService.dll
+  CrlService -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\publish-crl\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\shared\production-migration\Guard\Guard.csproj (en 205 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\artifacts-guard\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\publish-guard\
+
+added 70 packages, and audited 71 packages in 6s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.17.0 -> 12.2.2
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+npm notice To update run: npm install -g npm@12.2.2
+npm notice
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 30 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.87 kB │ gzip:  0.59 kB
+dist/assets/index-DEMivuAI.css   11.90 kB │ gzip:  3.22 kB
+dist/assets/index-CFyJcR9Q.js   229.10 kB │ gzip: 71.90 kB
+✓ built in 742ms
+PASS: 1107 files, 0 findings; no native or signature claim
+Clean source commit verified: 298ba3ffeb9c9b0baf1578a9adc56358c685e03d
+PASS signed manifest and archive file digests; native runtime remains NO_GO
+Clean source commit verified: 298ba3ffeb9c9b0baf1578a9adc56358c685e03d
+
+bundle             : C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\g1-g2-native-e2e-20261115\.codex\g1g2-final-server\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip
+sha256             : A6AF5222253B05B9ED43B2D9AE80F8A97B59702356AC888AD3AA1079815C2824
+scope              : PRODUCTION_TARGET_CANDIDATE
+nativeRuntimeReady : False
+deployment         : NO_GO

@@ -1,0 +1,35 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "ip":  "10.204.0.2",
+    "utc":  "2026-11-15T23:00:49.7874681Z",
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "10.204.0.3/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256,
+                       "Age":  null
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.2/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256,
+                       "Age":  null
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.1/32",
+                       "NextHop":  "10.204.0.1",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  251,
+                       "Age":  null
+                   },
+                   {
+                       "DestinationPrefix":  "10.204.0.0/30",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  22,
+                       "RouteMetric":  256,
+                       "Age":  null
+                   }
+               ]
+}

@@ -1,0 +1,93 @@
+{
+  "sourceCommit": "298ba3ffeb9c9b0baf1578a9adc56358c685e03d",
+  "branch": "feat/g1-g2-native-e2e-20261115",
+  "version": "1.0.0",
+  "artifacts": [
+    {
+      "edition": "client",
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g1g2-final-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "sha256": "a434ab658788a3288723b98fc486475bd7fe98936e0230e6b5fb3522dc713586",
+      "format": "MSI",
+      "sourceCommit": "298ba3ffeb9c9b0baf1578a9adc56358c685e03d"
+    },
+    {
+      "edition": "server",
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g1g2-final-server\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179950012,
+      "sha256": "a6af5222253b05b9ed43b2d9ae80f8a97b59702356ac888ad3aa1079815c2824",
+      "format": "ZIP with signed CMS manifest",
+      "sourceCommit": "298ba3ffeb9c9b0baf1578a9adc56358c685e03d"
+    }
+  ],
+  "signatureScope": "INTERNAL_PKI_QUALIFICATION_ONLY",
+  "publicCommercialPublisherQualified": false,
+  "nativeInstallerLifecycleQualified": false,
+  "nativeGuestOperatingSystems": {
+    "Controller": "Windows Server 2025 Standard 10.0.26100 x64",
+    "Client": "Windows Server 2025 Standard 10.0.26100 x64"
+  },
+  "windows11NativeQualified": false,
+  "metrics": {
+    "Controller": {
+      "eventName": "native_probe",
+      "from": "10.204.0.1",
+      "to": "10.204.0.2",
+      "icmpSent": 20,
+      "icmpReceived": 20,
+      "icmpLossPercent": 0,
+      "rttMinMs": 1,
+      "rttMeanMs": 1.15,
+      "rttMaxMs": 2,
+      "tcpBytes": 1048576,
+      "tcpSha256": "AB89C73BAB2965551E14F10D04C06959B2BB130DEE2D639A5385E8D863A3272A",
+      "tcpElapsedMs": 835.8927,
+      "tcpMbitPerSecond": 10.035508145961796,
+      "udpSent": 100,
+      "udpReceived": 100,
+      "udpLossPercent": 0,
+      "utc": "2026-11-15T23:47:10.7047276+00:00"
+    },
+    "Client": {
+      "eventName": "native_probe",
+      "from": "10.204.0.2",
+      "to": "10.204.0.1",
+      "icmpSent": 20,
+      "icmpReceived": 20,
+      "icmpLossPercent": 0,
+      "rttMinMs": 0,
+      "rttMeanMs": 0.3,
+      "rttMaxMs": 3,
+      "tcpBytes": 1048576,
+      "tcpSha256": "F16E4A90CABB2BC6A94FFA8CF8873F1D7C0DF25EAC05563748B76C29835E171F",
+      "tcpElapsedMs": 1260.8461,
+      "tcpMbitPerSecond": 6.653157748594376,
+      "udpSent": 100,
+      "udpReceived": 100,
+      "udpLossPercent": 0,
+      "utc": "2026-11-15T23:47:16.0981711+00:00"
+    }
+  },
+  "reconnection": {
+    "Controller": {
+      "authenticatedSeconds": 3.595438,
+      "configuredSeconds": 9.338573,
+      "freshSession": true
+    },
+    "Client": {
+      "authenticatedSeconds": 3.43816,
+      "configuredSeconds": 8.921187,
+      "freshSession": true
+    }
+  },
+  "gates": {
+    "G1": "LAB_NATIVE_PASS for independent fixture transport/admission; PRODUCTION_NO_GO",
+    "G2": "PARTIAL: real data/reconnection/configuration pass on Server 2025; controller retirement budget unconfirmed; Windows 11 unavailable",
+    "G8": "SOURCE_PASS built and signed candidates; native installer lifecycle PARTIAL; PRODUCTION_NO_GO"
+  },
+  "lastControllerCleanup": "Authentication revocation and data stop observed; native retirement not confirmed in 30-second budget; final adapter/IP/routes/DNS/PnP absent after process exit",
+  "benchRestored": true,
+  "vmFinalState": "Off",
+  "historicalPolicyKeysOrJournalsModified": false,
+  "productionDeploymentPerformed": false
+}
