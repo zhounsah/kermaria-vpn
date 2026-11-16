@@ -5,4 +5,5 @@ import App from "./App";
 import { MockApp } from "./MockApp";
 import { isMockUi } from "./mock";
 import "./styles.css";
-createRoot(document.getElementById("root")!).render(<React.StrictMode>{isMockUi()?<MockApp/>:<App/>}</React.StrictMode>);
+import { LanguageProvider } from "./i18n";
+createRoot(document.getElementById("root")!).render(<React.StrictMode><LanguageProvider>{isMockUi()?<MockApp/>:<App/>}</LanguageProvider></React.StrictMode>);

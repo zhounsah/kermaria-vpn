@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -24,6 +25,72 @@ public sealed class ConfigurationStore
     }
     public ProductConfiguration Read()=>History().Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
     public ProductConfiguration ReadRevision(ulong revision)=>revision==0?ProductConfiguration.Empty:History().Entries.SingleOrDefault(x=>x.Configuration.Revision==revision)?.Configuration??throw new InvalidDataException("Unknown configuration revision");
+    // Explicit downgrade preparation: export the SAME revision history without
+    // presentation-only fields. Never rewind trust, identities or replay journals.
+    public object ExportLegacyHistory(ulong expected,string actor,string reason)
+    {
+        if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
+        StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
+        if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
+        using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+        var history=History();
+        ulong revision=history.Entries.LastOrDefault()?.Configuration.Revision??0;
+        if(revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        var legacy=new ConfigurationHistory(history.Entries.Select(entry=>entry with { Configuration=entry.Configuration with {
+            Hubs=entry.Configuration.Hubs.Select(x=>x with { Name=null }).ToArray(),
+            AddressPools=entry.Configuration.AddressPools.Select(x=>x with { Name=null }).ToArray(),
+            Acl=entry.Configuration.Acl.Select(x=>x with { Description=null }).ToArray(),
+            Transports=entry.Configuration.Transports.Select(x=>x with { Name=null }).ToArray()
+        }}).ToArray());
+        byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(legacy,Options);
+        string folderName="legacy-export-r"+revision+"-"+Guid.NewGuid().ToString("N");
+        string exportDirectory=Path.Combine(directory,folderName);
+        StorageSecurity.EnsurePrivateDirectory(exportDirectory,machineOwned);
+        string export=Path.Combine(exportDirectory,"configuration-history.json");
+        using(var file=OpenPrivateFile(export+".pending")){file.Write(bytes);file.Flush(true);}
+        StorageSecurity.Verify(export+".pending",true);
+        string hash=Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var receipt=new { actor,reason,at=DateTimeOffset.UtcNow,revision,fileName=folderName+"/configuration-history.json",receiptName=folderName+"/READY.json",sha256=hash,presentationFieldsRemoved=true,automaticRestore=false };
+        byte[] audit=JsonSerializer.SerializeToUtf8Bytes(receipt,Options);
+        string marker=Path.Combine(exportDirectory,"READY.json");
+        using(var file=OpenPrivateFile(marker+".pending")){file.Write(audit);file.Flush(true);}
+        StorageSecurity.Verify(marker+".pending",true);
+        // READY is published last. An export without it is incomplete and unusable.
+        File.Move(export+".pending",export);
+        File.Move(marker+".pending",marker);
+        StorageSecurity.Verify(export,true);StorageSecurity.Verify(marker,true);
+        return receipt;
+    }
+    internal void RecordModuleInspection(ulong expected,string actor,string reason,string inspectionId,string manifestSha256,string stage,string outcome,string? id,string? version,bool cleanupRequired)
+    {
+        StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
+        if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
+        using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+        ulong observedRevision=History().Entries.LastOrDefault()?.Configuration.Revision??0;
+        if(stage=="intent"&&observedRevision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        if(stage is not("intent" or "result")||!Guid.TryParseExact(inspectionId,"N",out _)||manifestSha256.Length!=64||!manifestSha256.All(Uri.IsHexDigit))throw new InvalidDataException("Invalid inspection audit");
+        byte[] audit=JsonSerializer.SerializeToUtf8Bytes(new { actor,reason,at=DateTimeOffset.UtcNow,revision=expected,observedRevision,inspectionId,manifestSha256,stage,outcome,moduleId=id,version,cleanupRequired,action="inspect_verified_module",activationPerformed=false,configurationCreated=false },Options);
+        string fileName=Path.Combine(directory,"module-inspection-"+inspectionId+"-"+stage+".json");
+        using(var file=OpenPrivateFile(fileName+".pending")){file.Write(audit);file.Flush(true);}
+        StorageSecurity.Verify(fileName+".pending",true);File.Move(fileName+".pending",fileName);
+    }
+    private FileStream OpenPrivateFile(string filePath)
+    {
+        if(OperatingSystem.IsWindows())
+        {
+            FileSecurity acl;
+            if(machineOwned)acl=StorageSecurity.CreateMachineCredentialSecurity();
+            else
+            {
+                using var identity=WindowsIdentity.GetCurrent();
+                var current=identity.User??throw new InvalidDataException("Storage owner unavailable");
+                acl=new FileSecurity();acl.SetOwner(current);acl.SetAccessRuleProtection(true,false);
+                foreach(var sid in new[]{current,new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null),new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null)})acl.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,AccessControlType.Allow));
+            }
+            return new FileInfo(filePath).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,acl);
+        }
+        return new FileStream(filePath,new FileStreamOptions { Mode=FileMode.CreateNew,Access=FileAccess.Write,Share=FileShare.None,Options=FileOptions.WriteThrough,UnixCreateMode=UnixFileMode.UserRead|UnixFileMode.UserWrite });
+    }
     public ProductConfiguration Commit(ProductConfiguration next,ulong expected,string actor,string reason)
     {
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");

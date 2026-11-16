@@ -1,3 +1,4 @@
+import { useLanguage } from "./i18n";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
@@ -93,7 +94,7 @@ function Panel({ title, icon, actions, children }: { title: string; icon: ReactN
 
 export default function App() {
 
-  const [language, setLanguage] = useState<Lang>("fr");
+  const { language, setLanguage } = useLanguage();
   const providerConnectAttempt = useRef(new ProviderConnectAttempt());
 
   const [page, setPage] = useState<Page>("dashboard");

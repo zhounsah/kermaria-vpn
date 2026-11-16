@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLanguage, translate } from "./i18n";
 import EngineConnectionWizard from "./EngineConnectionWizard";
 import "./SecurityCenter.css";
 
@@ -6,50 +7,54 @@ type Props={organizations:Array<{id:string;name:string}>;token?:string;onClose:(
 type Certificate={available:boolean;subject?:string;issuer?:string;sha256?:string;serialNumber?:string;notBefore?:string;notAfter?:string;dateValid?:boolean};
 type Crl={configured:boolean;available:boolean;sha256?:string;bytes?:number};
 type Snapshot={available:true;organizationId:string;serviceState:string;identityDirectoryLinked:boolean;serverCertificate:Certificate;clientAuthority:Certificate;baseCrl:Crl;deltaCrl:Crl};
-function object(value:unknown):value is Record<string,unknown>{return value!==null&&typeof value==="object"&&!Array.isArray(value);}
-function date(value?:string){if(!value)return "Non disponible";const parsed=new Date(value);return Number.isNaN(parsed.getTime())?"Non disponible":parsed.toLocaleString("fr-FR");}
-function unavailable(reason:unknown){
- switch(reason){
-  case "engine_service_absent":return "Aucun service moteur Kermaria n’est configuré sur ce serveur. L’installation de la console ne crée pas de moteur VPN autorisé.";
-  case "engine_organization_mismatch":return "Le moteur installé appartient à une autre organisation. Choisissez son organisation pour consulter ses certificats.";
-  case "engine_authorization_expired":return "Le profil du moteur a expiré. Ses informations ne peuvent pas être validées.";
-  case "release_signer_mismatch":return "La signature du moteur ne correspond pas à cette installation. Le raccordement est refusé.";
-  default:return "Les informations du moteur ne sont pas accessibles. Vérifiez son raccordement avant de poursuivre.";
- }
-}
+const object=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+function date(value:string|undefined,language:string){if(!value)return translate("Non disponible","Unavailable");const parsed=new Date(value);return Number.isNaN(parsed.getTime())?translate("Non disponible","Unavailable"):parsed.toLocaleString(language==="fr"?"fr-FR":"en-GB");}
+function unavailable(reason:unknown){switch(reason){
+ case "engine_service_absent":return translate("Aucun service moteur Kermaria n’est configuré sur ce serveur.","No Kermaria engine service is configured on this server.");
+ case "engine_organization_mismatch":return translate("Le moteur appartient à une autre organisation.","The engine belongs to another organization.");
+ case "engine_authorization_expired":return translate("Le profil du moteur a expiré.","The engine profile has expired.");
+ case "release_signer_mismatch":return translate("La signature du moteur ne correspond pas à cette installation.","The engine signature does not match this installation.");
+ default:return translate("Les informations du moteur ne sont pas accessibles.","Engine information is unavailable.");}}
 function CertificateDetails({value,title}:{value:Certificate;title:string}){
- return <section className="sc-certificate"><h4>{title}</h4>{!value.available?<p>Certificat non disponible dans le profil du moteur.</p>:<>
-  <dl><dt>Délivré à</dt><dd>{value.subject||"Non renseigné"}</dd><dt>Délivré par</dt><dd>{value.issuer||"Non renseigné"}</dd><dt>Valable à partir du</dt><dd>{date(value.notBefore)}</dd><dt>Valable jusqu’au</dt><dd>{date(value.notAfter)}</dd><dt>Numéro de série</dt><dd>{value.serialNumber}</dd><dt>Empreinte SHA-256</dt><dd className="sc-fingerprint">{value.sha256}</dd></dl>
-  <p className={value.dateValid?"sc-date-ok":"sc-warning"}>{value.dateValid?"Le certificat est dans sa période de validité.":"Le certificat est expiré ou n’est pas encore valable."}</p>
- </>}</section>;
+ const {t,language}=useLanguage();
+ return <section className="sc-certificate"><h4>{title}</h4>{!value.available?<p>{t("Certificat non disponible dans le profil du moteur.","Certificate unavailable in the engine profile.")}</p>:<>
+ <dl><dt>{t("Délivré à","Subject")}</dt><dd>{value.subject||t("Non renseigné","Not specified")}</dd><dt>{t("Délivré par","Issuer")}</dt><dd>{value.issuer||t("Non renseigné","Not specified")}</dd><dt>{t("Valable à partir du","Valid from")}</dt><dd>{date(value.notBefore,language)}</dd><dt>{t("Valable jusqu’au","Valid until")}</dt><dd>{date(value.notAfter,language)}</dd><dt>{t("Numéro de série","Serial number")}</dt><dd>{value.serialNumber||"—"}</dd><dt>{t("Empreinte SHA-256","SHA-256 fingerprint")}</dt><dd className="sc-fingerprint">{value.sha256||"—"}</dd></dl>
+ <p className={value.dateValid===true?"sc-date-ok":"sc-warning"}>{value.dateValid===true?t("Le certificat est dans sa période de validité.","The certificate is within its validity period."):value.dateValid===false?t("Le certificat est expiré ou n’est pas encore valable.","The certificate has expired or is not yet valid."):t("Validité des dates non disponible.","Date validity unavailable.")}</p></>}</section>;
 }
 export default function SecurityCenter({organizations,token="",onClose}:Props){
+ const {t}=useLanguage();
  const [organization,setOrganization]=useState(organizations[0]?.id??"");
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [wizard,setWizard]=useState(false);
  const load=useCallback(async()=>{
   setSnapshot(null);setError("");if(!organization)return;setBusy(true);
-  try{
-   const response=await fetch("/api/v1/engine-setup/security",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({organizationId:organization})});
-   if(!response.ok)throw new Error(response.status===401?"Reconnectez-vous avec votre accès administrateur.":"Impossible de consulter les certificats du moteur.");
-   const data:unknown=await response.json();if(!object(data))throw new Error("Réponse du serveur non reconnue.");
+  try{const response=await fetch("/api/v1/engine-setup/security",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({organizationId:organization})});
+   if(!response.ok)throw new Error(response.status===401?translate("Reconnectez-vous avec votre accès administrateur.","Sign in again with administrator access."):translate("Impossible de consulter les certificats du moteur.","Unable to read engine certificates."));
+   const data:unknown=await response.json();if(!object(data))throw new Error(translate("Réponse du serveur non reconnue.","Unrecognized server response."));
    if(data.available!==true){setError(unavailable(data.reason));return;}
-   if(data.organizationId!==organization||typeof data.serviceState!=="string"||!object(data.serverCertificate)||!object(data.clientAuthority)||!object(data.baseCrl)||!object(data.deltaCrl))throw new Error("Réponse du serveur non reconnue.");
+   if(data.organizationId!==organization||typeof data.serviceState!=="string"||!object(data.serverCertificate)||!object(data.clientAuthority)||!object(data.baseCrl)||!object(data.deltaCrl))throw new Error(translate("Réponse du serveur non reconnue.","Unrecognized server response."));
    setSnapshot(data as Snapshot);
-  }catch(e){setError(e instanceof Error?e.message:"Service indisponible.");}finally{setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:translate("Service indisponible.","Service unavailable."));}finally{setBusy(false);}
  },[organization,token]);
  useEffect(()=>{void load();},[load]);
  if(wizard)return <EngineConnectionWizard organizationId={organization} token={token} disabled={busy} onClose={()=>{setWizard(false);void load();}}/>;
+ const methods=[
+  {title:"Active Directory Certificate Services (AD CS)",description:t("Utiliser une autorité Microsoft existante et un modèle autorisé.","Use an existing Microsoft authority and an authorized template."),status:t("Intégration à qualifier ; sélection et renouvellement indisponibles.","Integration requires qualification; selection and renewal unavailable."),steps:t("Parcours prévu : choisir l’autorité, son certificat public et un modèle autorisé.","Planned steps: choose the authority, its public certificate and an authorized template.")},
+  {title:t("Importer un certificat PFX / PEM","Import a PFX / PEM certificate"),description:t("Utiliser un certificat existant avec sa chaîne et sa clé privée.","Use an existing certificate with its chain and private key."),status:t("Import sécurisé et vérification clé/certificat indisponibles.","Secure import and key/certificate verification unavailable."),steps:t("Parcours prévu : importer le certificat, sa chaîne et sa clé, puis vérifier leur correspondance.","Planned steps: import the certificate, chain and key, then verify that they match.")},
+  {title:t("Renouvellement automatique ACME","Automatic ACME renewal"),description:t("Obtenir et renouveler un certificat après validation du domaine.","Obtain and renew a certificate after domain validation."),status:t("Assistant ACME indisponible.","ACME wizard unavailable."),steps:t("Parcours prévu : choisir un fournisseur, valider le domaine et configurer le renouvellement.","Planned steps: choose a provider, validate the domain and configure renewal.")},
+  {title:t("Configuration avancée","Advanced configuration"),description:t("Fournisseurs personnalisés et paramètres pour intégrateurs.","Custom providers and integration settings."),status:t("Déclaration de configuration uniquement ; raccordement au moteur non établi ici.","Configuration declaration only; engine integration is not established here."),steps:t("Consultez les paramètres avancés et la documentation du fournisseur avant toute configuration.","Review the advanced settings and provider documentation before configuring.")}
+ ];
  return <div className="sc-overlay"><div role="dialog" aria-modal="true" aria-labelledby="sc-title" className="sc-dialog">
-  <header><div><h2 id="sc-title">Certificats et sécurité</h2><p>Consultez le certificat du serveur et les autorités utilisées pour identifier les clients.</p></div><button type="button" className="secondary" onClick={onClose}>Fermer</button></header>
-  {organizations.length===0?<section className="sc-message"><h3>Aucune organisation enregistrée</h3><p>Créez d’abord votre organisation et votre hub depuis la fenêtre du serveur. Aucun certificat ni aucune autorité ne sera créé automatiquement.</p></section>:<>
-   <div className="sc-toolbar"><label>Organisation<select value={organization} onChange={e=>setOrganization(e.target.value)} disabled={busy}>{organizations.map(o=><option key={o.id} value={o.id}>{o.name} ({o.id})</option>)}</select></label><button type="button" className="secondary" disabled={busy} onClick={()=>void load()}>Actualiser</button><button type="button" className="primary" disabled={busy} onClick={()=>setWizard(true)}>Vérifier le raccordement du moteur</button></div>
-   {busy&&<p role="status">Lecture des informations du moteur…</p>}{error&&<p className="sc-message" role="alert">{error}</p>}
-   {snapshot&&<><p className="sc-state">Service moteur : <strong>{snapshot.serviceState==="Running"?"Démarré":snapshot.serviceState==="Stopped"?"Arrêté":"En transition"}</strong> · Annuaire : <strong>{snapshot.identityDirectoryLinked?"raccordé dans le profil":"non raccordé dans le profil"}</strong></p>
-    <CertificateDetails title="Certificat du serveur VPN" value={snapshot.serverCertificate}/><CertificateDetails title="Autorité de certification des clients" value={snapshot.clientAuthority}/>
-    <section className="sc-certificate"><h4>Révocation des certificats</h4><table><thead><tr><th>Liste</th><th>Fichier</th><th>Empreinte SHA-256</th></tr></thead><tbody>{[["Liste principale",snapshot.baseCrl],["Mise à jour complémentaire",snapshot.deltaCrl]].map(([label,value])=>{const crl=value as Crl;return <tr key={String(label)}><td>{String(label)}</td><td>{!crl.configured?"Non configuré":crl.available?"Lisible":"Indisponible ou illisible"}</td><td className="sc-fingerprint">{crl.sha256??"—"}</td></tr>;})}</tbody></table><p>Le moteur vérifie la signature et l’actualité des listes avant d’autoriser le trafic. Leur lecture ici ne confirme pas ces vérifications.</p></section>
-   </>}
-  </>}
-  <footer><strong>Consultation des certificats</strong><p>La sélection et le remplacement des certificats dans cette fenêtre ne sont pas encore disponibles. Les paramètres PKI avancés décrivent des extensions ; ils ne configurent pas les certificats du moteur.</p></footer>
+ <header><div><h2 id="sc-title">{t("Certificats et sécurité","Certificates and security")}</h2><p>{t("Consultez le profil enregistré et les informations disponibles du moteur.","Review the saved profile and available engine information.")}</p></div><button type="button" className="secondary" onClick={onClose}>{t("Fermer","Close")}</button></header>
+ {organizations.length===0?<section className="sc-message"><h3>{t("Aucune organisation enregistrée","No saved organization")}</h3><p>{t("Créez d’abord une organisation. Aucun certificat ni aucune autorité ne sera créé automatiquement.","Create an organization first. No certificate or authority will be created automatically.")}</p></section>:<>
+ <div className="sc-toolbar"><label>{t("Organisation","Organization")}<select value={organization} onChange={e=>setOrganization(e.target.value)} disabled={busy}>{organizations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label><button type="button" disabled={busy} onClick={()=>void load()}>{t("Actualiser","Refresh")}</button><button type="button" disabled={busy} onClick={()=>setWizard(true)}>{t("Vérifier le raccordement du moteur","Check engine connection")}</button></div>
+ {busy&&<p className="sc-message" role="status">{t("Lecture des informations du moteur…","Reading engine information…")}</p>}{error&&<p className="sc-message" role="alert">{error}</p>}
+ {snapshot&&<p className="sc-state">{t("Service moteur observé :","Observed engine service:")} <strong>{snapshot.serviceState}</strong> · {t("Annuaire dans le profil :","Directory in profile:")} <strong>{snapshot.identityDirectoryLinked?t("raccordé","linked"):t("non raccordé","not linked")}</strong></p>}
+ </>}
+ <section className="sc-certificate"><h3>{t("Certificat présenté aux clients","Certificate presented to clients")}</h3><p>{t("État observé : non vérifiable. Le profil enregistré ne confirme pas le certificat effectivement présenté en TLS.","Observed state: unverifiable. The saved profile does not confirm the certificate actually presented over TLS.")}</p><button type="button" disabled>{t("Choisir un certificat — indisponible","Choose a certificate — unavailable")}</button><p>{t("Configuration souhaitée : aucune modification dans cet écran. Configuration enregistrée : voir le profil ci-dessous lorsqu’il est disponible.","Desired configuration: no changes on this screen. Saved configuration: see the profile below when available.")}</p></section>
+ {snapshot&&<><CertificateDetails title={t("Certificat serveur dans le profil enregistré","Server certificate in saved profile")} value={snapshot.serverCertificate}/><CertificateDetails title={t("Autorité cliente dans le profil enregistré","Client authority in saved profile")} value={snapshot.clientAuthority}/></>}
+ <section className="sc-certificate"><h3>{t("Choisir une méthode de gestion des certificats","Choose a certificate management method")}</h3><div className="sc-methods">{methods.map(method=><article className="sc-method" key={method.title}><h4>{method.title}</h4><p>{method.description}</p><p>{method.steps}</p><p><strong>{t("Disponibilité :","Availability:")}</strong> {method.status}</p><button type="button" disabled>{t("Non disponible","Unavailable")}</button></article>)}</div></section>
+ <section className="sc-certificate"><h3>{t("Autorités approuvées","Trusted authorities")}</h3><p>{t("L’import d’un certificat public et sa validation ne sont pas disponibles dans cette version.","Public certificate import and validation are unavailable in this version.")}</p><button type="button" disabled>{t("Ajouter une autorité de confiance","Add a trusted authority")}</button></section>
+ <section className="sc-certificate"><h3>{t("Révocation et renouvellement","Revocation and renewal")}</h3><p>{t("La fréquence, la source et la validité CRL/OCSP ainsi que le renouvellement ne sont pas observables ici.","CRL/OCSP frequency, source and validity, and renewal are not observable here.")}</p>{snapshot&&<><table><thead><tr><th>{t("Liste","List")}</th><th>{t("Fichier configuré","Configured file")}</th><th>{t("Empreinte SHA-256","SHA-256 fingerprint")}</th></tr></thead><tbody>{[[t("Liste principale","Base list"),snapshot.baseCrl],[t("Mise à jour complémentaire","Delta list"),snapshot.deltaCrl]].map(([label,value])=>{const crl=value as Crl;return <tr key={String(label)}><td>{String(label)}</td><td>{!crl.configured?t("Non configuré","Not configured"):crl.available?t("Lisible","Readable"):t("Indisponible ou illisible","Unavailable or unreadable")}</td><td className="sc-fingerprint">{crl.sha256??"—"}</td></tr>;})}</tbody></table><p>{t("La lecture des fichiers ne confirme ni leur signature ni leur actualité.","Reading files does not confirm their signature or freshness.")}</p></>}</section>
  </div></div>;
 }

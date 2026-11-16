@@ -1,15 +1,16 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Kermaria.Configuration;
 
 public sealed record Organization(string Id, string Name);
-public sealed record Hub(string Id, string OrganizationId, string Layer);
+public sealed record Hub(string Id, string OrganizationId, string Layer, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 public sealed record NetworkRoute(string Prefix, string? NextHop);
-public sealed record AccessRule(string Id, string OrganizationId, string HubId, string Action, string Protocol, string Source, string Destination, int? Port);
-public sealed record AddressPool(string Id, string OrganizationId, string Prefix, string[] DnsServers, Dictionary<string,string> DhcpOptions);
-public sealed record Transport(string Id, string ModuleId, string Address, int Port, string PkiProviderId, bool Enabled);
+public sealed record AccessRule(string Id, string OrganizationId, string HubId, string Action, string Protocol, string Source, string Destination, int? Port, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
+public sealed record AddressPool(string Id, string OrganizationId, string Prefix, string[] DnsServers, Dictionary<string,string> DhcpOptions, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+public sealed record Transport(string Id, string ModuleId, string Address, int Port, string PkiProviderId, bool Enabled, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 // The administrator supplies a complete package description; nothing is installed by default.
 public sealed record ModulePackageFile(string FileName, string Sha256, string SignerCertificateSha256, bool Native);
 public sealed record PackageManifest(string RootDirectory, string EntryPoint, string TypeName, ModulePackageFile[] Files);
@@ -32,6 +33,7 @@ public sealed record ProductConfiguration(int SchemaVersion, ulong Revision, Org
         var organizations=c.Organizations.Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
         var hubs=c.Hubs.ToDictionary(x=>x.Id,StringComparer.Ordinal);var modules=c.Modules.ToDictionary(x=>x.Id,StringComparer.Ordinal);
         if(c.Organizations.Any(x=>string.IsNullOrWhiteSpace(x.Name)||x.Name.Length>256))throw new InvalidDataException("Organization name required");
+        if(c.Hubs.Any(x=>x.Name is {Length: >256})||c.AddressPools.Any(x=>x.Name is {Length: >256})||c.Acl.Any(x=>x.Description is {Length: >512})||c.Transports.Any(x=>x.Name is {Length: >256}))throw new InvalidDataException("Display name or description too long");
         if(c.Hubs.Any(x=>!organizations.Contains(x.OrganizationId)||x.Layer is not("L2" or "L3")))throw new InvalidDataException("Hub organization/layer invalid");
         foreach(var pool in c.AddressPools){if(!organizations.Contains(pool.OrganizationId)||!IPNetwork.TryParse(pool.Prefix,out _)||pool.DnsServers is null||pool.DnsServers.Any(x=>!IPAddress.TryParse(x,out _))||pool.DhcpOptions is null)throw new InvalidDataException("Address pool/DNS/DHCP invalid");}
         foreach(var route in c.Routes)if(!IPNetwork.TryParse(route.Prefix,out _)||route.NextHop is not null&&!IPAddress.TryParse(route.NextHop,out _))throw new InvalidDataException("Route invalid");
@@ -101,6 +103,45 @@ public sealed class ModuleRegistry
     private readonly SemaphoreSlim gate=new(1,1);
     private IDataAdmissionProvider? admission;
     private bool cleanupRequired;
+    public object[] AvailableModules()
+    {
+        gate.Wait();
+        try { lock(installed) return installed.Values.OrderBy(x=>x.Id,StringComparer.Ordinal).Select(x=>(object)new { id=x.Id,version=x.Version }).ToArray(); }
+        finally { gate.Release(); }
+    }
+    public async Task<object> InspectPackageAsync(ConfigurationStore store,PackageManifest package,ulong expected,string actor,string reason,CancellationToken stop)
+    {
+        if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
+        await gate.WaitAsync(stop);
+        try
+        {
+            if(running.Count!=0||cleanupRequired)throw new InvalidOperationException("Stop modules and resolve cleanup before inspecting trusted code");
+            var config=store.Read();if(config.Revision!=expected)throw new InvalidOperationException("Revision conflict");
+            ProductConfiguration.ValidatePackage(package,config.TrustAnchors);
+            string inspectionId=Guid.NewGuid().ToString("N");
+            string manifestSha256=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(package)));
+            store.RecordModuleInspection(expected,actor,reason,inspectionId,manifestSha256,"intent","pending",null,null,cleanupRequired);
+            string? id=null,version=null;bool inspected=false;
+            try
+            {
+                // This explicit operation constructs only code authenticated by LoadPackage.
+                // A durable intent exists BEFORE any constructor or identity getter executes.
+                var module=load(package,config);
+                try
+                {
+                    id=module.Id;version=module.Version;
+                    if(!ProductConfiguration.Id(id)||string.IsNullOrWhiteSpace(version)||version.Length>128)throw new InvalidDataException("Module identity/version invalid");
+                    if(store.Read().Revision!=expected)throw new InvalidOperationException("Revision conflict");
+                }
+                finally { try { await module.DisposeAsync(); } catch { cleanupRequired=true;throw; } }
+                inspected=true;
+                return new { id,version,activationPerformed=false,configurationCreated=false };
+            }
+            finally { store.RecordModuleInspection(expected,actor,reason,inspectionId,manifestSha256,"result",inspected?"inspected":"failed",id,version,cleanupRequired); }
+
+        }
+        finally { gate.Release(); }
+    }
     public void Register(IProductModule module){gate.Wait();try{if(!ProductConfiguration.Id(module.Id)||!installed.TryAdd(module.Id,module))throw new InvalidDataException("Duplicate module implementation");}finally{gate.Release();}}
     public Task ActivateAsync(ProductConfiguration config,string id,CancellationToken stop)=>ActivateAsync(()=>config,id,stop);
     public async Task ActivateAsync(Func<ProductConfiguration> readConfiguration,string id,CancellationToken stop)

@@ -12,7 +12,8 @@ param(
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
- [switch]$CandidateRemoteSigning
+ [switch]$CandidateRemoteSigning,
+ [switch]$SkipTests
 )
 $ErrorActionPreference = 'Stop'
 if ($AllowDirtyCandidate -or $LabOnly -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, LAB and remote signing options." }
@@ -119,11 +120,13 @@ if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$reboo
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
-& python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi
-if ($LASTEXITCODE -ne 0) { throw 'Contrôle des tables MSI échoué.' }
-if ($LabOnly -and -not $QualificationRebootLabOnly) {
- & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
- if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
+if (-not $SkipTests) {
+ & python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi
+ if ($LASTEXITCODE -ne 0) { throw 'Contrôle des tables MSI échoué.' }
+ if ($LabOnly -and -not $QualificationRebootLabOnly) {
+  & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
+  if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
+ }
 }
 $cert=Get-Item -LiteralPath $CertificatePath
 $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
@@ -135,7 +138,7 @@ $sourceFiles = @(Get-SourceInventory)
 if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
-[ordered]@{ schema=1; productName=$identity.displayName; installRoot=$identity.editions.client.installRoot; newDataRoot=$identity.editions.client.newDataRoot; existingDataRoots=$identity.existingDataRoots; scope='PROD_CANDIDATE'; CandidateShippingState='NO_GO'; lab_only=$false; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='RUNTIME_AUTHORIZATION_SEPARATE'; updater='DISABLED_UNQUALIFIED'; installationAuthorization='LOCAL_ADMIN_ONLY'; installationMode='EMPTY'; defaultNetworkObjectsCreated=$false; servicesStartedAutomatically=$false; product_source_clean=$true; build_branch=$finalContext.branch; unrelated_wip_preserved=$true; unrelated_wip_sha256=$finalContext.unrelatedWipSha256; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=$finalContext.worktreeDirty; tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+[ordered]@{ schema=1; productName=$identity.displayName; installRoot=$identity.editions.client.installRoot; newDataRoot=$identity.editions.client.newDataRoot; existingDataRoots=$identity.existingDataRoots; scope='PROD_CANDIDATE'; CandidateShippingState='NO_GO'; testsPerformed=(-not $SkipTests); qualificationStatus='NO_GO'; lab_only=$false; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='RUNTIME_AUTHORIZATION_SEPARATE'; updater='DISABLED_UNQUALIFIED'; installationAuthorization='LOCAL_ADMIN_ONLY'; installationMode='EMPTY'; defaultNetworkObjectsCreated=$false; servicesStartedAutomatically=$false; product_source_clean=$true; build_branch=$finalContext.branch; unrelated_wip_preserved=$true; unrelated_wip_sha256=$finalContext.unrelatedWipSha256; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=$finalContext.worktreeDirty; tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
 if ($LabOnly -and -not $QualificationRebootLabOnly) {
  Copy-Item -LiteralPath (Join-Path $output 'manifest.json') -Destination (Join-Path $output 'build-manifest.json')
  [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8

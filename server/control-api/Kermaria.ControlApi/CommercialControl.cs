@@ -126,6 +126,10 @@ public static class CommercialControl
         CommercialSessionsApi.MapCommercialSessionsApi(app,store,directory,()=>administratorId!);
         CommercialEngineSetupApi.MapCommercialEngineSetupApi(app,store,directory,()=>administratorId!);
         app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
+        app.MapPost("/api/v1/configuration/export-legacy",(HttpContext context)=>{
+            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
+            return Results.Json(store.ExportLegacyHistory(expected,administratorId!,CommercialAuditReason.Read(context)));
+        });
         app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
             if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
             using var memory=new MemoryStream();await context.Request.Body.CopyToAsync(memory,context.RequestAborted);
@@ -140,6 +144,19 @@ public static class CommercialControl
             return Results.Json(registry.Rollback(store,(ulong)revision,expected,administratorId!,CommercialAuditReason.Read(context)));
         });
         app.MapGet("/api/v1/modules",()=>store.Read().Modules.Select(x=>new{id=x.Id,version=x.Version,configured=x.Enabled,state=registry.State(x.Id)}));
+        // Only verified, registered implementations are offered as available modules.
+        // A fresh installation has an empty catalog; no capability is fabricated.
+        app.MapGet("/api/v1/modules/catalog",()=>registry.AvailableModules());
+        app.MapPost("/api/v1/modules/inspect",async(HttpContext context,CancellationToken stop)=>{
+            if(context.Request.ContentLength is null or <1 or >1048576)return Results.BadRequest(new{error="bounded_manifest_required"});
+            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
+            using var memory=new MemoryStream();
+            await context.Request.Body.CopyToAsync(memory,stop);
+            if(memory.Length>1048576)return Results.BadRequest(new{error="bounded_manifest_required"});
+            using var doc=JsonDocument.Parse(memory.ToArray());ConfigurationStore.Unique(doc.RootElement);
+            var package=doc.Deserialize<PackageManifest>(new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase,UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow})??throw new InvalidDataException("Package manifest required");
+            return Results.Json(await registry.InspectPackageAsync(store,package,expected,administratorId!,CommercialAuditReason.Read(context),stop));
+        });
         app.MapPost("/api/v1/modules/install",async(PackageManifest package,HttpContext context,CancellationToken stop)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
             var result=await registry.InstallPackageAsync(store,package,expected,administratorId!,CommercialAuditReason.Read(context),stop);
