@@ -1,4 +1,4 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="1.0.0" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
     <Property Id="SERVERFOLDER" Secure="yes" />
     <Property Id="KERMARIA_SERVER_BUILD" Secure="yes"><RegistrySearch Id="ServerBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" /></Property>
@@ -14,7 +14,7 @@
     <Property Id="InstallationMode" Value="EMPTY" />
     <Property Id="VpnAdmissionDefault" Value="DENY" />
     <MediaTemplate EmbedCab="yes" />
-    <UIRef Id="WixUI_Minimal" />
+    <ui:WixUI Id="WixUI_Minimal" />
     <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="SERVERPRODUCTFOLDER" Name="Kermaria VPN"><Directory Id="SERVERFOLDER" Name="Server"><Directory Id="SERVERAPIFOLDER" Name="api" /></Directory></Directory></StandardDirectory>
     <Feature Id="Main" Title="Kermaria VPN Server"><ComponentGroupRef Id="ServerPayload" /><ComponentRef Id="ServerConsoleService" /></Feature>
     <Component Id="ServerConsoleService" Directory="SERVERAPIFOLDER" Guid="C74BDE28-D824-4A3F-90B2-D00E1BBF22D3">
