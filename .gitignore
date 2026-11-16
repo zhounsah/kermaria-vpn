@@ -23,3 +23,6 @@
 .env.*
 **/artifacts/
 **/DriverTestCert/
+
+# Signed release bundles are distributed separately from source Git.
+/Releases/
