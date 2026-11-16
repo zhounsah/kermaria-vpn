@@ -1,0 +1,27 @@
+{
+  "utc": "2026-11-16T03:55:45.2513738Z",
+  "sourceCommit": "362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2",
+  "shippingSourceChanged": false,
+  "clientSourceFingerprints": 264,
+  "serverSourceFingerprints": 105,
+  "clientPayloadFiles": 1110,
+  "serverArchiveFiles": 1107,
+  "clientManifestAndPayloadVerified": true,
+  "serverArchiveAndCmsVerified": true,
+  "serverOnlineEntireChainRevocationRequired": true,
+  "msiAuthenticodeStatus": "Valid",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "publicPublisherQualified": false,
+  "artifacts": [
+    {
+      "name": "Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "sha256": "C28387097C34E58833F2B3A6C41C5E23A65F28E8A2021B297A0A496F46965B0D"
+    },
+    {
+      "name": "Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179949964,
+      "sha256": "5354BE0F4DEE826EAAAC89D5A182A53BAAA0E350EA5E34013CD3803A0251B494"
+    }
+  ]
+}

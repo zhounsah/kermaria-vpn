@@ -1,0 +1,13 @@
+{
+    "utc":  "2026-11-16T03:45:42.4955774Z",
+    "running":  false,
+    "stdout":  "{\"event\":\"install-a\",\"utc\":\"2026-11-16T03:45:12.3053578Z\",\"value\":{\"status\":\"Stopped\",\"dataProvisioned\":false,\"mode\":\"Manual\"}}\r\n{\"event\":\"failed\",\"utc\":\"2026-11-16T03:45:14.4277435Z\",\"value\":{\"type\":\"FormatException\",\"message\":\"The format of value \u00270\u0027 is invalid.\"}}\r\n{\"event\":\"rollback-owned-service-only\",\"utc\":\"2026-11-16T03:45:15.5421498Z\",\"value\":{\"serviceAbsent\":true,\"dataDeleted\":false,\"dataPreserved\":true,\"releaseAPreserved\":true,\"checkpointRestored\":false,\"privateStateUnchanged\":null,\"releaseBPreserved\":false}}\r\n",
+    "stderr":  "\u001b[31;1mInvoke-RestMethod: \u001b[0mC:\\LAB_ONLY\\g2-pnp-cause-20261116\\Test-ServerSecurityStateLifecycleNative.ps1:100\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1mLine |\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m 100 | \u001b[0m .  $persisted=\u001b[36;1mInvoke-RestMethod \"$url/api/v1/configuration\" -Method Put\u001b[0m .\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[0m\u001b[36;1m     | \u001b[31;1m               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[31;1m\u001b[31;1m\u001b[36;1m     | \u001b[31;1mThe format of value \u00270\u0027 is invalid.\u001b[0m\r\n",
+    "service":  {
+
+                },
+    "rootExists":  true,
+    "releaseAExists":  true,
+    "releaseBExists":  false,
+    "dataExists":  true
+}

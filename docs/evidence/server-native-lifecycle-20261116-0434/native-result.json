@@ -1,0 +1,95 @@
+{
+  "utc": "2026-11-16T03:56:15.9921005Z",
+  "nativeEvents": [
+    {
+      "event": "install-a",
+      "utc": "2026-11-16T03:55:06.8740244Z",
+      "value": {
+        "dataProvisioned": false,
+        "mode": "Manual",
+        "status": "Stopped"
+      }
+    },
+    {
+      "event": "admin-to-system-persisted",
+      "utc": "2026-11-16T03:55:08.5666425Z",
+      "value": {
+        "credentialProtected": true,
+        "actor": "persistence-admin",
+        "serviceAccount": "LocalSystem",
+        "businessObjects": 0,
+        "historyEntries": 1,
+        "revision": 1
+      }
+    },
+    {
+      "event": "direct-signed-installer-refusal",
+      "utc": "2026-11-16T03:55:12.39335Z",
+      "value": {
+        "releaseBNotCreated": true,
+        "privateStateUnchanged": true,
+        "stateRunningUnchanged": true,
+        "refused": true,
+        "pidUnchanged": true
+      }
+    },
+    {
+      "event": "same-version-reinstallation-preserved",
+      "utc": "2026-11-16T03:55:37.1928042Z",
+      "value": {
+        "dataAdmission": "denied_until_independently_authorized_policy",
+        "sameCredentialAuthenticated": true,
+        "wrongCredential": 401,
+        "businessObjects": 0,
+        "version": "1.0.0",
+        "automaticRepairClaim": false,
+        "staleCas": 409,
+        "upgradeClaim": false,
+        "revision": 1,
+        "credentialIdentityHistoryAclUnchanged": true
+      }
+    },
+    {
+      "event": "rollback-owned-service-only",
+      "utc": "2026-11-16T03:55:38.1168824Z",
+      "value": {
+        "checkpointRestored": false,
+        "dataPreserved": true,
+        "dataDeleted": false,
+        "privateStateUnchanged": true,
+        "serviceAbsent": true,
+        "releaseAPreserved": true,
+        "releaseBPreserved": true
+      }
+    }
+  ],
+  "stderrEmpty": true,
+  "processExited": true,
+  "exitCodeAvailable": false,
+  "baselineUnchanged": {
+    "dns": true,
+    "ip": true,
+    "services": true,
+    "routes": true
+  },
+  "serviceAbsent": true,
+  "managementPortAbsent": true,
+  "privateDirectoriesPreserved": [
+    {
+      "root": "C:\\LAB_ONLY\\server-lifecycle-20261116-0434",
+      "dataPreserved": true
+    },
+    {
+      "root": "C:\\LAB_ONLY\\server-lifecycle-20261116-0434b",
+      "dataPreserved": true
+    },
+    {
+      "root": "C:\\LAB_ONLY\\server-lifecycle-20261116-0434c",
+      "dataPreserved": true
+    },
+    {
+      "root": "C:\\LAB_ONLY\\server-lifecycle-20261116-0434d",
+      "dataPreserved": true
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+    "utc":  "2026-11-16T03:56:52.1675027Z",
+    "switch":  {
+                   "name":  "KVP-SPEED8",
+                   "id":  "610823e6-33aa-49dd-9772-bb9251439b64",
+                   "type":  "Private"
+               },
+    "beforeShutdown":  [
+                           {
+                               "id":  "0634154f-b832-42cd-8d81-d556349e5a4f",
+                               "checkpointId":  "c299af8d-151b-47e5-bf93-c7195ba99f00",
+                               "nicMac":  "00155D00D46A",
+                               "state":  "Running",
+                               "checkpointName":  "KVP-S11S12-PRE-20261113-2245",
+                               "diskChains":  [
+                                                  [
+                                                      {
+                                                          "path":  "F:\\KermariaVPN\\LAB-ManagedAdapters-20261111\\CTRL\\Virtual Hard Disks\\KVP-MANAGED-CTRL-LAB_FADD8808-F70F-4D56-9A04-74C200808E6C.avhdx",
+                                                          "parent":  "F:\\KermariaVPN\\LAB-ManagedAdapters-20261111\\CTRL\\Virtual Hard Disks\\KVP-MANAGED-CTRL-LAB.vhdx",
+                                                          "type":  "Differencing"
+                                                      },
+                                                      {
+                                                          "path":  "F:\\KermariaVPN\\LAB-ManagedAdapters-20261111\\CTRL\\Virtual Hard Disks\\KVP-MANAGED-CTRL-LAB.vhdx",
+                                                          "parent":  "",
+                                                          "type":  "Dynamic"
+                                                      }
+                                                  ]
+                                              ],
+                               "name":  "KVP-MANAGED-CTRL-LAB",
+                               "switchId":  "610823e6-33aa-49dd-9772-bb9251439b64"
+                           },
+                           {
+                               "id":  "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+                               "checkpointId":  "87b76c72-f77e-4195-99c8-db4bc865452b",
+                               "nicMac":  "00155D77AA10",
+                               "state":  "Off",
+                               "checkpointName":  "KVP-S11S12-PRE-20261113-2245",
+                               "diskChains":  [
+                                                  [
+                                                      {
+                                                          "path":  "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_A682C16C-6AB6-4737-B0DB-BB83C2E50668.avhdx",
+                                                          "parent":  "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client.vhdx",
+                                                          "type":  "Differencing"
+                                                      },
+                                                      {
+                                                          "path":  "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client.vhdx",
+                                                          "parent":  "",
+                                                          "type":  "Dynamic"
+                                                      }
+                                                  ]
+                                              ],
+                               "name":  "KVP-SPEED8-CLIENT-20261110",
+                               "switchId":  "610823e6-33aa-49dd-9772-bb9251439b64"
+                           }
+                       ],
+    "afterShutdown":  [
+                          {
+                              "id":  "0634154f-b832-42cd-8d81-d556349e5a4f",
+                              "name":  "KVP-MANAGED-CTRL-LAB",
+                              "switchId":  "610823e6-33aa-49dd-9772-bb9251439b64",
+                              "checkpointId":  "c299af8d-151b-47e5-bf93-c7195ba99f00",
+                              "nicMac":  "00155D00D46A",
+                              "state":  "Off"
+                          },
+                          {
+                              "id":  "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+                              "name":  "KVP-SPEED8-CLIENT-20261110",
+                              "switchId":  "610823e6-33aa-49dd-9772-bb9251439b64",
+                              "checkpointId":  "87b76c72-f77e-4195-99c8-db4bc865452b",
+                              "nicMac":  "00155D77AA10",
+                              "state":  "Off"
+                          }
+                      ],
+    "checkpointRestored":  false,
+    "otherVmsModified":  false
+}
