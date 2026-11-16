@@ -88,7 +88,7 @@ try:
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
-    assert ['KERMARIA_PREVIOUS_CLIENT_FAMILY'] in rows('SELECT `Property` FROM `Upgrade`',1)
+    assert ['KERMARIA_PREVIOUS_CLIENT_FAMILY'] in rows('SELECT `ActionProperty` FROM `Upgrade`',1)
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
     assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)
