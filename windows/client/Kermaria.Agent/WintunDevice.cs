@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Agent;
@@ -27,6 +29,10 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     private IntPtr library, adapter, session;
     private Guid? createdInterface;
     private bool createdAdapter;
+    private string? createdDeviceInstance;
+    internal string? CreatedPnpInstance => createdDeviceInstance;
+    internal Action<string>? LifecycleTrace { get; set; }
+    private void Trace(string stage) { try { LifecycleTrace?.Invoke(stage); } catch { } }
     private CreateAdapter? createAdapter;
     private OpenAdapter? openAdapter;
     private CloseAdapter? closeAdapter;
@@ -101,7 +107,12 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
                 if (requestedGuid.HasValue) { guid = Marshal.AllocHGlobal(Marshal.SizeOf<Guid>()); Marshal.StructureToPtr(requestedGuid.Value, guid, false); }
                 adapter = create ? createAdapter!(name, tunnelType!, guid) : openAdapter!(name);
                 if (adapter == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
-                if (create) { createdAdapter = true; createdInterface = GetInterfaceGuid(); }
+                if (create)
+                {
+                    createdAdapter = true;
+                    createdInterface = GetInterfaceGuid();
+                    createdDeviceInstance = FindPresentPnpInstance(createdInterface.Value);
+                }
             }
             finally { if (guid != IntPtr.Zero) Marshal.FreeHGlobal(guid); }
         }
@@ -264,17 +275,79 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     {
         Guid? owned;
         bool created;
-        lock (gate) { owned = createdInterface; created = createdAdapter; }
+        string? instance;
+        lock (gate) { owned = createdInterface; created = createdAdapter; instance = createdDeviceInstance; }
         try
         {
+            Trace("dispose_async_begin");
             Dispose();
-            if (created && owned is null) throw new WintunCleanupUnconfirmedException("Identité de l'adaptateur créé inconnue ; retrait non confirmé");
+            Trace("native_dispose_returned");
+            if (created && (owned is null || instance is null)) throw new WintunCleanupUnconfirmedException("Identité de l'adaptateur créé inconnue ; retrait non confirmé");
             if (owned is { } id)
-                await WaitForOwnedRemovalAsync(id, NativeInterfacePresent,
+                // IP Helper may retain a Down row after the real devnode has
+                // disappeared. Check the exact PnP instance captured at create.
+                await WaitForOwnedRemovalAsync(id, expected => {
+                    if (expected != id) throw new WintunCleanupUnconfirmedException("Identité de retrait incohérente");
+                    return NativePnpDevicePresent(instance!);
+                },
                     TimeSpan.FromSeconds(30), CancellationToken.None).ConfigureAwait(false);
+            Trace("retirement_confirmed");
         }
         catch (WintunCleanupUnconfirmedException) { throw; }
         catch (Exception error) { throw new WintunCleanupUnconfirmedException("Nettoyage Wintun non confirmé", error); }
+    }
+
+    internal static bool NativePnpDevicePresent(string instance)
+    {
+        if (string.IsNullOrWhiteSpace(instance) || instance.Length > 1024 || instance.Contains('\0'))
+            throw new ArgumentException("Identité PnP invalide", nameof(instance));
+        uint result = CM_Locate_DevNodeW(out _, instance, 0); // NORMAL, never PHANTOM
+        return result switch {
+            0 => true,
+            0x0d => false, // CR_NO_SUCH_DEVNODE
+            _ => throw new WintunCleanupUnconfirmedException($"Observation PnP impossible ({result})")
+        };
+    }
+
+    internal static string FindPresentPnpInstance(Guid interfaceId)
+    {
+        if (interfaceId == Guid.Empty) throw new ArgumentException("Identité d'interface absente", nameof(interfaceId));
+        var netClass = new Guid("4d36e972-e325-11ce-bfc1-08002be10318");
+        IntPtr devices = SetupDiGetClassDevsW(ref netClass, null, IntPtr.Zero, 2); // PRESENT
+        if (devices == new IntPtr(-1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        string? found = null;
+        try
+        {
+            for (uint i = 0; ; i++)
+            {
+                var info = new DeviceInfoData { Size = (uint)Marshal.SizeOf<DeviceInfoData>() };
+                if (!SetupDiEnumDeviceInfo(devices, i, ref info))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == 259) break;
+                    throw new Win32Exception(error);
+                }
+                IntPtr handle = SetupDiOpenDevRegKey(devices, ref info, 1, 0, 2, 0x20019);
+                if (handle == new IntPtr(-1))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error is 2 or 3 || error == unchecked((int)0xe0000204)) continue; // no driver key
+                    throw new Win32Exception(error); // unknown device cannot be ruled out as a duplicate
+                }
+                using var safe = new SafeRegistryHandle(handle, ownsHandle: true);
+                using var key = RegistryKey.FromHandle(safe);
+                if (key.GetValue("NetCfgInstanceId") is not string value || !Guid.TryParse(value, out var candidate) || candidate != interfaceId) continue;
+                var name = new StringBuilder(1024);
+                if (!SetupDiGetDeviceInstanceIdW(devices, ref info, name, (uint)name.Capacity, out _))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (found is not null) throw new WintunCleanupUnconfirmedException("Attribution PnP ambiguë");
+                found = name.ToString();
+            }
+            if (found is null || !NativePnpDevicePresent(found))
+                throw new WintunCleanupUnconfirmedException("Attribution PnP de l'adaptateur créé absente");
+            return found;
+        }
+        finally { SetupDiDestroyDeviceInfoList(devices); }
     }
 
     internal static bool NativeInterfacePresent(Guid id)
@@ -339,16 +412,18 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
     {
         lock (gate)
         {
+            Trace("lifetime_cancel_begin");
             lifetime.Cancel();
-            try { if (session != IntPtr.Zero) { endSession!(session); session = IntPtr.Zero; } }
+            Trace("lifetime_cancel_returned");
+            try { if (session != IntPtr.Zero) { Trace("end_session_begin"); endSession!(session); session = IntPtr.Zero; Trace("end_session_returned"); } }
             finally
             {
                 // Les enregistrements actifs conservent leur référence au SafeHandle jusqu'au nettoyage.
-                readEvent?.Dispose(); readEvent = null;
-                try { if (adapter != IntPtr.Zero) { closeAdapter!(adapter); adapter = IntPtr.Zero; } }
+                Trace("read_event_close_begin"); readEvent?.Dispose(); readEvent = null; Trace("read_event_close_returned");
+                try { if (adapter != IntPtr.Zero) { Trace("close_adapter_begin"); closeAdapter!(adapter); adapter = IntPtr.Zero; Trace("close_adapter_returned"); } }
                 finally
                 {
-                    if (library != IntPtr.Zero) { FreeLibrary(library); library = IntPtr.Zero; }
+                    if (library != IntPtr.Zero) { Trace("free_library_begin"); FreeLibrary(library); library = IntPtr.Zero; Trace("free_library_returned"); }
                     pinnedFile?.Dispose(); pinnedFile = null;
                 }
             }
@@ -386,6 +461,14 @@ public sealed class WintunDevice : IDisposable, IAsyncDisposable
         [FieldOffset(1156)] public OperationalStatus OperStatus;
     }
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint GetIfEntry2Ex(int level, ref MibIfRow2Lookup row);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceInfoData { public uint Size; public Guid ClassGuid; public uint DevInst; public UIntPtr Reserved; }
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr SetupDiGetClassDevsW(ref Guid classGuid, string? enumerator, IntPtr parent, uint flags);
+    [DllImport("setupapi.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetupDiEnumDeviceInfo(IntPtr devices, uint index, ref DeviceInfoData info);
+    [DllImport("setupapi.dll", SetLastError = true)] private static extern IntPtr SetupDiOpenDevRegKey(IntPtr devices, ref DeviceInfoData info, uint scope, uint profile, uint keyType, uint access);
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetupDiGetDeviceInstanceIdW(IntPtr devices, ref DeviceInfoData info, StringBuilder name, uint capacity, out uint needed);
+    [DllImport("setupapi.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetupDiDestroyDeviceInfoList(IntPtr devices);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Locate_DevNodeW(out uint devInst, string instance, uint flags);
 }
 
 internal sealed class WintunCleanupUnconfirmedException(string message, Exception? inner = null)

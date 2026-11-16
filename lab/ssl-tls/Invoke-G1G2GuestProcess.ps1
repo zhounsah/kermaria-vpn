@@ -2,7 +2,8 @@
 param([Parameter(Mandatory)][ValidateSet('Controller','Client')][string]$Role,
       [Parameter(Mandatory)][ValidateSet('engine','crl','tunnel','serve-probes','probe')][string]$Kind,
       [Parameter(Mandatory)][string]$GuestBridge,
-      [Parameter(Mandatory)][string]$CampaignRoot)
+      [Parameter(Mandatory)][string]$CampaignRoot,
+      [ValidatePattern('^KVP-[A-Za-z0-9-]+$')][string]$TaskPrefix='KVP-G1G2-20261115')
 $ErrorActionPreference='Stop'
 if($CampaignRoot -notmatch '^C:\\LAB_ONLY\\[A-Za-z0-9-]+$'){throw 'EXPLICIT_LAB_ROOT_REQUIRED'}
 $code={
@@ -10,7 +11,7 @@ $code={
     $root='CAMPAIGN_ROOT';$kind='PROCESS_KIND';$dir="$root\payload\fixture"
     $role=if($env:COMPUTERNAME -eq 'KVP-MCTRL-LAB'){'a'}elseif($env:COMPUTERNAME -eq 'KVP-SPEED8-CLI'){'b'}else{throw 'ISOLATED_LAB_GUEST_REQUIRED'}
     if($kind -in @('engine','crl') -and $role -ne 'a'){throw 'CONTROLLER_ONLY'}
-    $name="KVP-G1G2-20261115-$kind-$role"
+    $name="TASK_PREFIX-$kind-$role"
     if(Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue){throw 'PRESERVE_EXISTING_TASK'}
     $exe="$root\payload\native\Kermaria.NativeLab.exe"
     $arguments="$kind $dir\config-$role.json"
@@ -35,5 +36,5 @@ $process.ExitCode|Set-Content "$root\$kind-$role.exit.txt"
     Start-ScheduledTask -TaskName $name
     [pscustomobject]@{machine=$env:COMPUTERNAME;task=$name;kind=$kind;utc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json
 }
-$text=$code.ToString().Replace('CAMPAIGN_ROOT',$CampaignRoot).Replace('PROCESS_KIND',$Kind)
+$text=$code.ToString().Replace('CAMPAIGN_ROOT',$CampaignRoot).Replace('PROCESS_KIND',$Kind).Replace('TASK_PREFIX',$TaskPrefix)
 & $GuestBridge -Role $Role -ScriptBlock ([scriptblock]::Create($text))

@@ -13,7 +13,10 @@ internal static class OwnedRemovalTests
                 .FirstOrDefault(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && Guid.TryParse(n.Id, out _));
             if (active is not null && !WintunDevice.NativeInterfacePresent(Guid.Parse(active.Id)))
                 throw new Exception("Interface native active introuvable par la lecture sans statistiques");
+            if (WintunDevice.NativePnpDevicePresent(@"SWD\Wintun\" + Guid.NewGuid().ToString("B")))
+                throw new Exception("Instance PnP absente acceptée");
             Console.WriteLine("PASS : lookup IP Helper natif en lecture seule, interface active et GUID absent ; aucun VPN");
+            Console.WriteLine("PASS : absence d'instance PnP native en lecture seule ; aucune attribution Wintun ni aucun VPN exercé ici");
         }
         int observations = 0;
         bool PresentUntilRemoved(Guid id)

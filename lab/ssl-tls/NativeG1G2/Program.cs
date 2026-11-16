@@ -7,6 +7,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using Kermaria.Agent;
 
 // Deliberately outside all commercial entry points and packaging.
@@ -18,6 +19,15 @@ record Config(string Mode, string Machine, Guid Smbios, string Role, string Tran
 
 static class Program
 {
+    static Config? RunningConfig;
+    static readonly Dictionary<Guid, string> OwnedInstances = [];
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate void VendorLogger(int level, ulong timestamp, IntPtr message);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate void SetVendorLogger(VendorLogger logger);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
+    [DllImport("iphlpapi.dll")] static extern uint GetCurrentThreadCompartmentId();
+    static readonly VendorLogger VendorLog = (level, timestamp, message) => {
+        try { Emit(new { eventName = "wintun_vendor", level, timestamp, message = Marshal.PtrToStringUni(message), utc = DateTimeOffset.UtcNow }); } catch { }
+    };
     static void Emit(object value) { Console.WriteLine(JsonSerializer.Serialize(value)); Console.Out.Flush(); }
     static Config Load(string path)
     {
@@ -42,6 +52,7 @@ static class Program
         {
             if (args.Length != 2) throw new ArgumentException("tunnel|probe|serve-probes CONFIG");
             var c = Load(args[1]);
+            RunningConfig = c;
             if (args[0] == "probe") { await Probe(c); return 0; }
             if (args[0] == "serve-probes") { await ServeProbes(c); return 0; }
             if (args[0] != "tunnel") throw new ArgumentException();
@@ -91,7 +102,20 @@ static class Program
             }
             return 0;
         }
-        catch (Exception e) { Emit(new { eventName = "failed", type = e.GetType().Name, message = e.Message }); return 1; }
+        catch (Exception e)
+        {
+            Emit(new { eventName = "failed", type = e.GetType().Name, message = e.Message, utc = DateTimeOffset.UtcNow });
+            if (RunningConfig is { } config && Environment.GetEnvironmentVariable("KVPN_LAB_FAILURE_HOLD") == "LAB_ONLY")
+            {
+                Emit(new { eventName = "failure_handle_snapshot", snapshot = NativeHandleSnapshot.Capture(), present = WintunDevice.NativeInterfacePresent(config.AdapterId), compartment = GetCurrentThreadCompartmentId(), utc = DateTimeOffset.UtcNow });
+                await Task.Delay(3000);
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                Emit(new { eventName = "failure_after_gc", snapshot = NativeHandleSnapshot.Capture(), present = WintunDevice.NativeInterfacePresent(config.AdapterId), utc = DateTimeOffset.UtcNow });
+                await Task.Delay(150000);
+                Emit(new { eventName = "failure_hold_end", present = WintunDevice.NativeInterfacePresent(config.AdapterId), utc = DateTimeOffset.UtcNow });
+            }
+            return 1;
+        }
     }
     static async Task Tunnel(Config c, string dir, X509Certificate2 root, X509Certificate2 client, CancellationToken stop)
     {
@@ -131,10 +155,32 @@ static class Program
         Check();
         Emit(new { eventName = "authenticated_admission", transport = transport.Kind, admission.Port, admission.Vlan, admission.Revision, session = Convert.ToHexString(admission.SessionId.Span), utc = DateTimeOffset.UtcNow });
         var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        IntPtr diagnosticModulePin = IntPtr.Zero;
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
-        if (NetworkInterface.GetAllNetworkInterfaces().Any(n => n.Name == c.Adapter || Guid.TryParse(n.Id, out var id) && id == c.AdapterId)) throw new InvalidDataException("Preserve existing adapter");
+        if (Environment.GetEnvironmentVariable("KVPN_LAB_FAILURE_HOLD") == "LAB_ONLY")
+            Emit(new { eventName = "connected_handle_snapshot", snapshot = NativeHandleSnapshot.Capture(), utc = DateTimeOffset.UtcNow });
+        device.LifecycleTrace = stage => Emit(new { eventName = "wintun_lifecycle", stage, handles = Process.GetCurrentProcess().HandleCount, utc = DateTimeOffset.UtcNow });
+        var module = GetModuleHandleW(Path.Combine(AppContext.BaseDirectory, "wintun.dll"));
+        if (module == IntPtr.Zero) throw new InvalidOperationException("Loaded Wintun module not found for diagnostics");
+        Marshal.GetDelegateForFunctionPointer<SetVendorLogger>(NativeLibrary.GetExport(module, "WintunSetLogger"))(VendorLog);
+        if (Environment.GetEnvironmentVariable("KVPN_LAB_PIN_WINTUN") == "LAB_ONLY")
+        {
+            diagnosticModulePin = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"));
+            Emit(new { eventName = "module_retention_diagnostic", enabled = true, utc = DateTimeOffset.UtcNow });
+        }
+        foreach (var existing in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.Name == c.Adapter || Guid.TryParse(n.Id, out var id) && id == c.AdapterId))
+        {
+            // Only an identity created by this process and positively retired
+            // through Configuration Manager may have residual IP Helper data.
+            if (Guid.TryParse(existing.Id, out var id) && id == c.AdapterId &&
+                OwnedInstances.TryGetValue(id, out string? previous) && !WintunDevice.NativePnpDevicePresent(previous)) continue;
+            throw new InvalidDataException("Preserve existing adapter");
+        }
         device.Open(c.Adapter, true, "KermariaFixture", c.AdapterId); device.Start();
+        if (device.GetInterfaceGuid() != c.AdapterId || device.CreatedPnpInstance is not { } instance)
+            throw new InvalidDataException("Created fixture adapter identity mismatch");
+        OwnedInstances[c.AdapterId] = instance;
         var ip = await WintunIpConfigActive.ConfigureAsync(device, IPAddress.Parse(c.LocalIp), IPAddress.Parse(c.PeerIp), stop, c.DnsServers.Select(IPAddress.Parse).ToArray());
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
@@ -150,12 +196,15 @@ static class Program
         }, discardInvalidFrames: true, linked.Token);
         async Task Watch() { while (true) { await Task.Delay(1000, linked.Token); Check(); await transport.RevalidateAsync(linked.Token); Emit(new { eventName = "counters", tx, rx, txBytes, rxBytes, dropped, utc = DateTimeOffset.UtcNow }); } }
         try { await WintunDevice.RunWithCleanupAsync(() => L3ActiveSession.SuperviseAsync([Tx(), Rx(), Watch()], linked,
-            () => Emit(new { eventName = "wintun_configured", index = device.GetInterfaceIndex(), id = device.GetInterfaceGuid(), c.LocalIp, c.PeerIp, c.DnsServers, c.Routes, utc = DateTimeOffset.UtcNow }),
+            () => Emit(new { eventName = "wintun_configured", index = device.GetInterfaceIndex(), id = device.GetInterfaceGuid(), pnpInstance = device.CreatedPnpInstance, c.LocalIp, c.PeerIp, c.DnsServers, c.Routes, utc = DateTimeOffset.UtcNow }),
             () => Emit(new { eventName = "tunnel_stopping", tx, rx, txBytes, rxBytes, dropped, utc = DateTimeOffset.UtcNow })), CloseChannel); }
         finally { Emit(new { eventName = "pumps_drained", tx, rx, txBytes, rxBytes, dropped }); }
         }, () => { routes.Dispose(); return ValueTask.CompletedTask; });
         }, ip.DisposeAsync);
-        }, device.DisposeAsync);
+        }, async () => {
+            try { await device.DisposeAsync(); }
+            finally { if (diagnosticModulePin != IntPtr.Zero) { NativeLibrary.Free(diagnosticModulePin); diagnosticModulePin = IntPtr.Zero; } }
+        });
         }, CloseChannel);
     }
     // Native route backend, with administrator fixture data only. This does not
