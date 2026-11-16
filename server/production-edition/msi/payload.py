@@ -12,14 +12,14 @@ for path in sorted(root.rglob('*')):
  if path.is_symlink() or path.is_junction():raise SystemExit('Redirected payload refused')
  if not path.is_file():continue
  relative=path.relative_to(root).as_posix()
- if relative=='api/Kermaria.ControlApi.exe':continue
+ if relative in ('api/Kermaria.ControlApi.exe','setup/Kermaria.Server.Setup.exe'):continue
  if path.suffix.lower() in {'.key','.pfx','.p12','.pem'}:raise SystemExit('Secret payload refused')
  parent=path.parent.relative_to(root).as_posix()
  current=base;parts=[]
  for part in path.parent.relative_to(root).parts:
   parts.append(part);key='/'.join(parts)
-  if key=='api':
-   if key not in dirs:dirs[key]=E.SubElement(fragment,q('DirectoryRef'),{'Id':'SERVERAPIFOLDER'})
+  if key in ('api','setup'):
+   if key not in dirs:dirs[key]=E.SubElement(fragment,q('DirectoryRef'),{'Id':'SERVERAPIFOLDER' if key=='api' else 'SERVERSETUPFOLDER'})
   elif key not in dirs:dirs[key]=E.SubElement(current,q('Directory'),{'Id':'D'+uuid.uuid5(uuid.NAMESPACE_URL,'kermaria-server-dir/'+key).hex,'Name':part})
   current=dirs[key]
  identity=uuid.uuid5(uuid.NAMESPACE_URL,'kermaria-server-msi/'+relative)

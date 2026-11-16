@@ -33,16 +33,17 @@ public static class CommercialControl
     {
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{Args=args,ContentRootPath=AppContext.BaseDirectory});
         string directory=builder.Configuration["data-dir"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","Server");
+        var access=AdministratorAccess.Load(directory);
         string? tokenPath=builder.Configuration["admin-token-file"];
-        string? administratorId=builder.Configuration["administrator-id"];
-        if(tokenPath is null&&File.Exists(Path.Combine(directory,"administrator.token")))
+        string? administratorId=access?.AdministratorId??builder.Configuration["administrator-id"];
+        if(access is null&&tokenPath is null&&File.Exists(Path.Combine(directory,"administrator.token")))
         {
             tokenPath=Path.Combine(directory,"administrator.token");
             using var identity=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory,"administrator.json")));
             administratorId=identity.RootElement.GetProperty("administratorId").GetString();
         }
         byte[]? credential=null;
-        if(tokenPath is not null)
+        if(access is null&&tokenPath is not null)
         {
             if(!ProductConfiguration.Id(administratorId))throw new InvalidDataException("Administrator identity required");
             StorageSecurity.Verify(tokenPath,true);
@@ -52,9 +53,10 @@ public static class CommercialControl
         }
         // A loopback ephemeral management socket is not a VPN/network object.
         // An administrator may provide an explicit URL without recompilation.
-        string url=builder.Configuration["management-url"]??"http://127.0.0.1:0";
+        string url=builder.Configuration["management-url"]??access?.ManagementUrl??"http://127.0.0.1:0";
         if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not("http" or "https")||
             uri.Scheme=="http"&&!uri.IsLoopback)throw new InvalidDataException("Management requires HTTPS or loopback HTTP");
+        string managementAuthority=uri.GetLeftPart(UriPartial.Authority);
         builder.WebHost.UseUrls(url);
         string? consoleOrigin=builder.Configuration["console-origin"];
         if(consoleOrigin is not null&&(!Uri.TryCreate(consoleOrigin,UriKind.Absolute,out var originUri)||originUri.Scheme is not("http" or "https")||originUri.GetLeftPart(UriPartial.Authority)!=consoleOrigin))throw new InvalidDataException("Explicit console origin must be an HTTP(S) authority");
@@ -63,18 +65,63 @@ public static class CommercialControl
         registry.RestoreConfiguredPackages(store.Read());
         builder.Services.AddSingleton(store);builder.Services.AddSingleton(registry);
         var app=builder.Build();
+        var sessions=new Dictionary<string,DateTimeOffset>();
+        var attempts=new Queue<DateTimeOffset>();
+        var loginGate=new SemaphoreSlim(1,1);
         app.Use(async(context,next)=>{
             context.Response.Headers.CacheControl="no-store";
-            if(context.Request.Method is not("GET" or "HEAD")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules"))
+            bool login=context.Request.Method=="POST"&&string.Equals(context.Request.Path.Value,"/api/v1/admin/login",StringComparison.Ordinal);
+            bool mutation=context.Request.Method is not("GET" or "HEAD");
+            if(access is not null&&!string.Equals(context.Request.Scheme+"://"+context.Request.Host.Value,managementAuthority,StringComparison.OrdinalIgnoreCase)){context.Response.StatusCode=403;return;}
+            if(mutation&&access is not null&&(!context.Request.Headers.TryGetValue("Origin",out var requestOrigin)||!string.Equals(requestOrigin.ToString(),managementAuthority,StringComparison.OrdinalIgnoreCase))){context.Response.StatusCode=403;return;}
+            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")))
             {
-                string header=context.Request.Headers.Authorization.ToString();
-                byte[] supplied=SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(header.StartsWith("Bearer ",StringComparison.Ordinal)?header[7..]:""));
-                if(credential is null||!CryptographicOperations.FixedTimeEquals(supplied,credential)){context.Response.StatusCode=401;return;}
-                if(context.Request.Headers.TryGetValue("Origin",out var origin)&&origin.ToString()!=context.Request.Scheme+"://"+context.Request.Host.Value&&origin.ToString()!=consoleOrigin){context.Response.StatusCode=403;return;}
+                bool authorized=false;
+                if(access is not null&&context.Request.Cookies.TryGetValue("kermaria_admin",out var session))
+                    lock(sessions){authorized=sessions.TryGetValue(session,out var expires)&&expires>DateTimeOffset.UtcNow;if(!authorized)sessions.Remove(session);}
+                else if(access is null&&credential is not null)
+                {
+                    string header=context.Request.Headers.Authorization.ToString();
+                    byte[] supplied=SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(header.StartsWith("Bearer ",StringComparison.Ordinal)?header[7..]:""));
+                    authorized=CryptographicOperations.FixedTimeEquals(supplied,credential);
+                }
+                if(!authorized){context.Response.StatusCode=401;return;}
+                if(access is null&&context.Request.Headers.TryGetValue("Origin",out var origin)&&origin.ToString()!=context.Request.Scheme+"://"+context.Request.Host.Value&&origin.ToString()!=consoleOrigin){context.Response.StatusCode=403;return;}
             }
             try{await next(context);}catch(InvalidOperationException){context.Response.StatusCode=409;await context.Response.WriteAsJsonAsync(new{error="revision_or_module_state_conflict"});}catch(Exception e)when(e is InvalidDataException or IOException or JsonException or ArgumentException){context.Response.StatusCode=400;await context.Response.WriteAsJsonAsync(new{error="invalid_administrator_configuration"});}
         });
-        app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=credential is not null,dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false});
+        app.MapPost("/api/v1/admin/login",async(HttpContext context)=>{
+            if(access is null)return Results.Unauthorized();
+            if(context.Request.ContentLength is null or <1 or >4096)return Results.BadRequest();
+            lock(attempts){var now=DateTimeOffset.UtcNow;while(attempts.Count>0&&now-attempts.Peek()>TimeSpan.FromMinutes(1))attempts.Dequeue();if(attempts.Count>=10)return Results.StatusCode(429);attempts.Enqueue(now);}
+            try
+            {
+                using var deadline=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);deadline.CancelAfter(TimeSpan.FromSeconds(5));
+                using var limited=new MemoryStream();byte[] buffer=new byte[4097];int total=0,read;
+                while((read=await context.Request.Body.ReadAsync(buffer.AsMemory(total,buffer.Length-total),deadline.Token))>0){total+=read;if(total>4096)return Results.BadRequest();}
+                limited.Write(buffer,0,total);limited.Position=0;
+                using var json=await JsonDocument.ParseAsync(limited,cancellationToken:deadline.Token);
+                if(json.RootElement.ValueKind!=JsonValueKind.Object||!json.RootElement.TryGetProperty("username",out var name)||name.ValueKind!=JsonValueKind.String||!json.RootElement.TryGetProperty("password",out var pass)||pass.ValueKind!=JsonValueKind.String)return Results.BadRequest();
+                string username=name.GetString()??"",password=pass.GetString()??"";
+                if(username.Length>128||password.Length is <12 or >128)return Results.Unauthorized();
+                if(!await loginGate.WaitAsync(0,context.RequestAborted))return Results.StatusCode(429);
+                try
+                {
+                byte[] derived=Rfc2898DeriveBytes.Pbkdf2(password,Convert.FromBase64String(access.Salt),access.Iterations,HashAlgorithmName.SHA256,32);
+                bool valid=CryptographicOperations.FixedTimeEquals(derived,Convert.FromBase64String(access.PasswordHash));CryptographicOperations.ZeroMemory(derived);
+                if(!valid||!string.Equals(username,access.AdministratorId,StringComparison.Ordinal))return Results.Unauthorized();
+                string session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));var expiry=DateTimeOffset.UtcNow.AddMinutes(15);
+                lock(sessions){foreach(var expired in sessions.Where(x=>x.Value<=DateTimeOffset.UtcNow).Select(x=>x.Key).ToArray())sessions.Remove(expired);if(sessions.Count>=128)return Results.StatusCode(429);sessions.Add(session,expiry);}
+                context.Response.Cookies.Append("kermaria_admin",session,new CookieOptions{HttpOnly=true,Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/",Expires=expiry,IsEssential=true});
+                return Results.Ok(new{authenticated=true});
+                }
+                finally{loginGate.Release();}
+            }
+            catch(OperationCanceledException) when(!context.RequestAborted.IsCancellationRequested){return Results.StatusCode(StatusCodes.Status408RequestTimeout);}
+            catch(JsonException){return Results.BadRequest();}
+        });
+        app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue("kermaria_admin",out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete("kermaria_admin",new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
+        app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false});
         app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
         app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
             if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
