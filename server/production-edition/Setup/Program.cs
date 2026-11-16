@@ -23,7 +23,14 @@ internal sealed class SetupWindow : Window {
   p.Children.Add(new TextBlock{Text="Choisissez un port local et créez votre accès. Aucun hub, profil, certificat VPN ou tunnel ne sera créé.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)});
   void Field(string label,Control control){p.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,10,0,4)});control.Padding=new Thickness(7);p.Children.Add(control);}
   Field("Port de gestion local (1 à 65535)",port);Field("Nom administrateur",user);Field("Mot de passe (12 à 128 caractères)",password);Field("Confirmer le mot de passe",confirm);
-  try{var old=AdministratorAccess.Load(data);if(old is not null){port.Text=new Uri(old.ManagementUrl).Port.ToString();user.Text=old.AdministratorId;}}catch{status.Text="La configuration existante doit être vérifiée avant modification.";}
+  try{var old=AdministratorAccess.Load(data);if(old is not null){port.Text=new Uri(old.ManagementUrl).Port.ToString();user.Text=old.AdministratorId;
+    var open=new Button{Content="Démarrer et ouvrir la console existante",Padding=new Thickness(10),Margin=new Thickness(0,14,0,0)};
+    p.Children.Add(open);open.Click+=async(_,_)=>{open.IsEnabled=false;try{await Task.Run(()=>{
+      string expected=Path.Combine(root,"api","Kermaria.ControlApi.exe");using var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+Service);
+      if((key?.GetValue("ImagePath") as string)?.StartsWith('"'+expected+'"',StringComparison.OrdinalIgnoreCase)!=true)throw new InvalidDataException("Service non attribué à cette installation.");
+      using var controller=new ServiceController(Service);controller.Refresh();if(controller.Status==ServiceControllerStatus.Stopped)controller.Start();controller.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(30));
+    });Process.Start(new ProcessStartInfo(old.ManagementUrl){UseShellExecute=true});}catch(Exception e){status.Text="Ouverture interrompue : "+e.GetType().Name;}finally{open.IsEnabled=true;}};
+  }}catch{status.Text="La configuration existante doit être vérifiée avant modification.";}
   finish.Margin=new Thickness(0,22,0,12);p.Children.Add(finish);p.Children.Add(status);finish.Click+=async(_,_)=>await Configure();
  }
  async Task Configure(){

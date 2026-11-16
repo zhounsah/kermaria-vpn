@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="1.0.1" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
+  <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
     <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." Schedule="afterInstallInitialize" />
     <Property Id="SERVERFOLDER" Secure="yes" />
     <Property Id="KERMARIA_SERVER_BUILD" Secure="yes"><RegistrySearch Id="ServerBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" /></Property>

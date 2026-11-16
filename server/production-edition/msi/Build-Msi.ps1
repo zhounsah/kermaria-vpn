@@ -1,7 +1,8 @@
 #requires -Version 7.2
 param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$ExpectedBundleSha256,
  [Parameter(Mandatory)][string]$ExpectedPayloadCommit,[Parameter(Mandatory)][string]$CertificatePath,
- [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe)
+ [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,
+ [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.2')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
@@ -28,7 +29,7 @@ try{foreach($entry in $archive.Entries){
  $from=$entry.Open();try{$to=[IO.File]::Open($target,'CreateNew','Write','None');try{$from.CopyTo($to)}finally{$to.Dispose()}}finally{$from.Dispose()}
 }}finally{$archive.Dispose()}
 foreach($item in @(@('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),@('server/production-edition/Setup/Setup.csproj','setup'))){
- & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work ('build-'+$item[1])) -o (Join-Path $payload $item[1]) -p:Version=1.0.1 -p:UseSharedCompilation=false
+ & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work ('build-'+$item[1])) -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
  if($LASTEXITCODE){throw 'Server wizard publication failed'}
 }
 $web=Join-Path $work 'wwwroot'
@@ -39,8 +40,8 @@ $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup') -
 & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName)|Out-Null
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
-$out=Join-Path $work 'Kermaria-VPN-Server-1.0.1-x64.msi'
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -o $out
+$out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -o $out
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signature=Set-AuthenticodeSignature -LiteralPath $out -Certificate $cert -HashAlgorithm SHA256
 if($signature.Status -ne 'Valid'){throw 'Server MSI signing failed'}
