@@ -1,0 +1,15 @@
+.ecw-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: #0009; }
+.ecw-dialog { box-sizing: border-box; background: #fff; color: #18212c; width: min(43rem, 100%); max-height: 90vh; overflow: auto; padding: 1.4rem; border-radius: .65rem; display: grid; gap: 1.2rem; }
+.ecw-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+.ecw-dialog h3, .ecw-dialog h4, .ecw-dialog p { margin: 0; }
+.ecw-eyebrow { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #4b6175; }
+.ecw-steps { display: flex; flex-wrap: wrap; gap: .5rem 1rem; list-style: none; padding: 0; margin: 0; color: #526272; }
+.ecw-steps [aria-current="step"] { color: #135d76; font-weight: 700; }
+.ecw-dialog section, .ecw-dialog form, .ecw-dialog fieldset, .ecw-summary { display: grid; gap: .8rem; }
+.ecw-dialog fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ecw-dialog label:not(.ecw-check) { display: grid; gap: .3rem; }
+.ecw-dialog input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.ecw-check { display: flex; align-items: center; gap: .5rem; }
+.ecw-summary { padding: .9rem; background: #f1f6f8; border-radius: .4rem; }
+.ecw-error { color: #9b2525; }
+.ecw-actions { display: flex; flex-wrap: wrap; gap: .6rem; }

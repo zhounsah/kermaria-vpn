@@ -54,6 +54,19 @@ try{& npm run build -- --outDir $web;if($LASTEXITCODE){throw 'Server Web publica
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup') -Recurse -File|Where-Object{$_.Name -match '^Kermaria\..*\.(dll|exe)$'})
 & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName)|Out-Null
+# Bind the actual rebuilt payload, including the engine, to a fresh signed
+# runtime manifest. The v1 host protocol version is independent of MSI version.
+$files=@(Get-ChildItem $payload -Recurse -File|Sort-Object FullName|ForEach-Object{
+ [ordered]@{path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/');bytes=$_.Length;sha256=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()}
+})
+$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=(& git -C $root rev-parse HEAD).Trim();baseHostAndCrlPayloadCommit=$ExpectedPayloadCommit;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
+$manifestPath=Join-Path $payload 'manifest.json'
+[IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+Add-Type -AssemblyName System.Security.Cryptography.Pkcs
+$cms=[Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new([IO.File]::ReadAllBytes($manifestPath)),$true)
+$signer=[Security.Cryptography.Pkcs.CmsSigner]::new($cert);$signer.DigestAlgorithm=[Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+$cms.ComputeSignature($signer);$cms.CheckSignature($false)
+[IO.File]::WriteAllBytes((Join-Path $payload 'manifest.p7s'),$cms.Encode())
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
 $out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
@@ -61,7 +74,7 @@ $out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signature=Set-AuthenticodeSignature -LiteralPath $out -Certificate $cert -HashAlgorithm SHA256
 if($signature.Status -ne 'Valid'){throw 'Server MSI signing failed'}
-[ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseHostAndCrlPayloadCommit=$ExpectedPayloadCommit;engineApiWebAndSetupCommit=(& git -C $root rev-parse HEAD).Trim();engineSha256=(Get-FileHash $engine).Hash;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeTestsPerformed=$false}|ConvertTo-Json|Set-Content (Join-Path $work 'provenance.json')
+[ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseHostAndCrlPayloadCommit=$ExpectedPayloadCommit;engineApiWebAndSetupCommit=(& git -C $root rev-parse HEAD).Trim();engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeTestsPerformed=$false}|ConvertTo-Json|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
  $release=Join-Path $root 'Releases';New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))

@@ -118,6 +118,16 @@ public static class CommercialSessionsApi
             return value;
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
+    // Wizard calls this only after validating the fixed SCM service and its protected configuration.
+    internal static async Task<bool> ProbeAndSaveConnection(string dataDirectory, string organization, int port, string tokenFile, string actor, string reason, CancellationToken cancellation)
+    {
+        if (!ProductConfiguration.Id(organization) || port is < 1 or > 65535 || string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || string.IsNullOrWhiteSpace(reason) || reason.Length > 1024) throw new InvalidDataException();
+        var connection = new Connection(port, tokenFile);
+        if (await FetchSessions(connection, organization, cancellation) is null) return false;
+        new ConnectionStore(dataDirectory).PutCurrent(organization, connection, actor, reason);
+        return true;
+    }
+    internal static void ValidateWizardToken(string path) { using var token = ReadToken(path); }
     private static async Task<(int, EngineAck?)> SendDisconnect(Connection connection, string org, string hub, uint port, string generation, string hash, Guid key, CancellationToken cancellation)
     {
         try {
@@ -186,9 +196,19 @@ public static class CommercialSessionsApi
         }
         public Connections Read() { using var guard = Lock(); return Load(); }
         public Connection? Get(string org) { var s = Read(); return s.Organizations.GetValueOrDefault(org); }
+        public void PutCurrent(string org, Connection connection, string actor, string reason)
+        {
+            using var guard = Lock(); var current = Load();
+            if (current.Organizations.TryGetValue(org, out var prior) && prior == connection) return;
+            Save(org, connection, current, current.Revision, actor, reason);
+        }
         public Connections Put(string org, Connection connection, ulong expected, string actor, string reason)
         {
             using var guard = Lock(); var current = Load(); if (current.Revision != expected) throw new InvalidOperationException();
+            return Save(org, connection, current, expected, actor, reason);
+        }
+        private Connections Save(string org, Connection connection, Connections current, ulong expected, string actor, string reason)
+        {
             var audit = current.Audit ?? []; if (audit.Length >= 1024) throw new InvalidDataException("Connection audit capacity reached");
             current.Organizations[org] = connection; ulong revision = checked(expected + 1);
             var next = current with { Revision = revision, Audit = [..audit, new ConnectionAudit(revision, actor, reason, DateTimeOffset.UtcNow, org, connection.Port)] };

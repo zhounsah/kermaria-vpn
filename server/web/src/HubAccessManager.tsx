@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import EngineConnectionWizard from "./EngineConnectionWizard";
 import "./HubAccessManager.css";
 
 type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; onEditingChange?: (editing: boolean) => void };
@@ -7,7 +8,6 @@ type User = { id: string; organizationId: string; hubId: string; displayName: st
 type Directory = { schemaVersion: 1; revision: number; groups: Group[]; users: User[]; [key: string]: unknown };
 type Session = { portId: number; generation: string; certificateThumbprint?: string; certificateSha256?: string; state?: string; [key: string]: unknown };
 type SessionList = { available: true; revision: string; sessions: Session[] };
-type Engine = { configured: boolean; revision: string; organizationIds: string[]; port: number | null; rootIdentityDirectoryPath: string };
 type Editor = { kind: "user"; originalId: string | null; originalFingerprint: string | null; value: User } | { kind: "group"; originalId: string | null; originalFingerprint: string | null; value: Group };
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const hashPattern = /^[a-fA-F0-9]{64}$/;
@@ -61,11 +61,6 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [disconnectReason, setDisconnectReason] = useState("");
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
-  const [engine, setEngine] = useState<Engine | null>(null);
-  const [engineError, setEngineError] = useState("");
-  const [enginePort, setEnginePort] = useState("");
-  const [tokenFile, setTokenFile] = useState("");
-  const [engineReason, setEngineReason] = useState("");
   useEffect(() => { onEditingChange?.(editor !== null || engineOpen); return () => onEditingChange?.(false); }, [editor !== null, engineOpen, onEditingChange]);
   const scope = `${organizationId}\u0000${hubId}`;
   const currentScope = useRef(scope); currentScope.current = scope;
@@ -154,44 +149,21 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       setNotice(refreshed ? "Déconnexion acquittée par le serveur ; sessions actualisées." : "Déconnexion acquittée par le serveur, mais actualisation des sessions impossible : leur état actuel est inconnu.");
     } catch (e) { if (currentScope.current === scope) setSessionError(message(e)); } finally { setBusy(false); }
   }
-  async function loadEngine(preserveDraft = false) {
-    setEngineError(""); setEngine(null);
-    try {
-      const data = await request("/api/v1/engine-connection", token);
-      if (!isObject(data) || typeof data.configured !== "boolean" || typeof data.revision !== "string" || !/^\d+$/.test(data.revision) || !Array.isArray(data.organizationIds) || !data.organizationIds.every((id: unknown) => typeof id === "string") || (data.port !== null && (!Number.isInteger(data.port) || (data.port as number) < 1 || (data.port as number) > 65535)) || typeof data.rootIdentityDirectoryPath !== "string") throw new Error("Configuration moteur indisponible : contrat incompatible.");
-      if (currentScope.current !== scope) return;
-      const result = data as Engine;
-      setEngine(result);
-      if (!preserveDraft) { setEnginePort(result.organizationIds.length === 1 && result.organizationIds[0] === organizationId && result.port !== null ? String(result.port) : ""); setTokenFile(""); }
-    } catch (e) { if (currentScope.current === scope) setEngineError(message(e)); }
-  }
-  async function saveEngine(event: FormEvent) {
-    event.preventDefault(); if (!engine || disabled || busy) return;
-    const revision = engine.revision;
-    const port = Number(enginePort);
-    if (revision === undefined || revision === null || String(revision) === "") { setEngineError("Révision de connexion indisponible : enregistrement impossible. Rechargez la configuration."); return; }
-    if (!Number.isInteger(port) || port < 1 || port > 65535 || !tokenFile.trim() || !engineReason.trim()) { setEngineError("Indiquez un port valide, le chemin du fichier de jeton et un motif."); return; }
-    setBusy(true); setEngineError("");
-    try {
-      await request("/api/v1/engine-connection", token, { method: "PUT", headers: { "If-Match": String(revision), "X-Change-Reason": engineReason.trim() }, body: JSON.stringify({ organizationId, port, controlTokenFile: tokenFile.trim() }) });
-      if (currentScope.current !== scope) return;
-      setEngineOpen(false); setNotice("Configuration moteur acceptée par le serveur. Actualisez les sessions pour vérifier la connexion."); setSessions(null); if (tab === "sessions") await loadSessions();
-    } catch (e) { if (currentScope.current === scope) setEngineError(message(e)); } finally { setBusy(false); }
-  }
   return <section className="ham" aria-label="Accès au hub">
-    <h3>Utilisateurs, groupes et sessions</h3><p>L’annuaire ne donne pas à lui seul accès au VPN : l’activation mTLS et une politique signée autorisant l’accès restent obligatoires. Le contrôle de l’activation et de la désactivation des utilisateurs et groupes nécessite un moteur configuré explicitement avec cet annuaire via <code>identity_directory</code>. Cette interface ne vérifie pas que ce contrôle est effectivement actif.</p>
+    <h3>Utilisateurs, groupes et sessions</h3><p>L’annuaire ne donne pas à lui seul accès au VPN : l’activation mTLS et une politique signée autorisant l’accès restent obligatoires. Utilisez l’assistant pour relier cet annuaire au moteur et appliquer les activations et désactivations.</p>
+    <div className="ham-actions"><button type="button" disabled={disabled || busy} onClick={() => setEngineOpen(true)}>Relier le moteur et l’annuaire</button></div>
     <div className="ham-tabs" role="tablist" aria-label="Gestion des accès">{([ ["users", "Utilisateurs"], ["groups", "Groupes"], ["sessions", "Sessions"] ] as const).map(([key, label]) => <button type="button" role="tab" aria-selected={tab === key} key={key} onClick={() => { setTab(key); setNotice(""); setEditError(""); }}>{label}</button>)}</div>
     {notice && <p role="status">{notice}</p>}
     {tab !== "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadDirectory()}>Actualiser l’annuaire</button><button type="button" disabled={disabled || busy || !directory} onClick={() => openEditor(tab === "users" ? "user" : "group")}>Créer {tab === "users" ? "un utilisateur" : "un groupe"}</button></div>
       {directoryError && <p role="alert">{directoryError}</p>}{editError && !editor && <p role="alert">{editError}</p>}
       {directory && (tab === "users" ? <><table><thead><tr><th>Utilisateur</th><th>Certificat SHA-256</th><th>Groupes</th><th>État</th><th>Actions</th></tr></thead><tbody>{users.map(user => <tr key={user.id}><td>{user.displayName} ({user.id})</td><td className="ham-hash">{user.certificateSha256}</td><td>{user.groupIds.join(", ") || "Aucun"}</td><td>{user.enabled ? "Activé" : "Désactivé"}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("user", user)}>Modifier</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("user", user.id)}>Supprimer</button></td></tr>)}</tbody></table>{users.length === 0 && <p>Aucun utilisateur dans ce hub.</p>}</> : <><table><thead><tr><th>Groupe</th><th>État</th><th>Actions</th></tr></thead><tbody>{groups.map(group => <tr key={group.id}><td>{group.name} ({group.id})</td><td>{group.enabled ? "Activé" : "Désactivé"}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("group", group)}>Modifier</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("group", group.id)}>Supprimer</button></td></tr>)}</tbody></table>{groups.length === 0 && <p>Aucun groupe dans ce hub.</p>}</>)}
     </>}
-    {tab === "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadSessions()}>Actualiser les sessions</button><button type="button" onClick={() => { setEngineOpen(true); setEngineReason(""); void loadEngine(); }}>Configurer la connexion moteur</button></div>
+    {tab === "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadSessions()}>Actualiser les sessions</button></div>
       {sessionError && <p role="alert">{sessionError}</p>}{sessions && <><p>Révision observée : {sessions.revision}</p><table><thead><tr><th>Sélection</th><th>Port</th><th>Génération</th><th>Certificat / identité associée</th><th>État observé</th></tr></thead><tbody>{sessions.sessions.map(session => { const fingerprint = session.certificateSha256 ?? session.certificateThumbprint; const matches = fingerprint ? users.filter(user => user.certificateSha256.toLowerCase() === fingerprint.toLowerCase()) : []; return <tr key={`${session.portId}:${session.generation}`}><td><input type="radio" name="ham-session" aria-label={`Sélectionner le port ${session.portId}`} checked={selected?.portId === session.portId && selected.generation === session.generation} onChange={() => { setSelected(session); setDisconnectReason(""); attempt.current = null; }} /></td><td>{session.portId}</td><td className="ham-hash">{session.generation}</td><td className="ham-hash">{fingerprint ?? "Indisponible"}{matches.length === 1 && <> · Annuaire : {matches[0].displayName}</>}{matches.length > 1 && <> · Plusieurs correspondances dans l’annuaire</>}</td><td>{session.state ?? "Indisponible"}</td></tr>; })}</tbody></table>{sessions.sessions.length === 0 && <p>Aucune session dans l’instantané retourné.</p>}<form onSubmit={disconnect} className="ham-actions"><label>Motif de déconnexion<input required value={disconnectReason} onChange={e => setDisconnectReason(e.target.value)} /></label><button type="submit" disabled={disabled || busy || !selected || !disconnectReason.trim()}>Déconnecter la session sélectionnée</button></form></>}
     </>}
     {editor && <div className="ham-overlay"><div role="dialog" aria-modal="true" aria-labelledby="ham-editor-title" className="ham-dialog"><h3 id="ham-editor-title">{editor.originalId ? "Modifier" : "Créer"} {editor.kind === "user" ? "un utilisateur" : "un groupe"}</h3><form onSubmit={submitEditor}><fieldset disabled={disabled || busy}><label>Identifiant<input required maxLength={64} pattern="[A-Za-z0-9_-]{1,64}" disabled={editor.originalId !== null} value={editor.value.id} onChange={e => setEditor({ ...editor, value: { ...editor.value, id: e.target.value } } as Editor)} /></label>
       {editor.kind === "user" ? <><label>Nom affiché<input required value={editor.value.displayName} onChange={e => setEditor({ ...editor, value: { ...editor.value, displayName: e.target.value } })} /></label><label>Empreinte SHA-256 du certificat mTLS<input required maxLength={64} pattern="[A-Fa-f0-9]{64}" value={editor.value.certificateSha256} onChange={e => setEditor({ ...editor, value: { ...editor.value, certificateSha256: e.target.value } })} /></label><fieldset><legend>Groupes du hub (facultatif)</legend>{groups.map(group => <label key={group.id}><input type="checkbox" checked={editor.value.groupIds.includes(group.id)} onChange={e => setEditor({ ...editor, value: { ...editor.value, groupIds: e.target.checked ? [...editor.value.groupIds, group.id] : editor.value.groupIds.filter(id => id !== group.id) } })} /> {group.name} ({group.id})</label>)}{groups.length === 0 && <p>Aucun groupe disponible.</p>}</fieldset></> : <label>Nom du groupe<input required value={editor.value.name} onChange={e => setEditor({ ...editor, value: { ...editor.value, name: e.target.value } })} /></label>}
       <label><input type="checkbox" checked={editor.value.enabled} onChange={e => setEditor({ ...editor, value: { ...editor.value, enabled: e.target.checked } } as Editor)} /> Activé dans l’annuaire</label><label>Motif de la modification<input required maxLength={1024} value={reason} onChange={e => setReason(e.target.value)} /></label><button type="submit">Enregistrer</button></fieldset><button type="button" disabled={busy} onClick={() => { setEditor(null); setEditError(""); }}>Annuler</button></form>{editError && <p role="alert">{editError}</p>}{editError && <button type="button" onClick={() => void loadDirectory()}>Recharger l’annuaire en conservant la saisie</button>}</div></div>}
-    {engineOpen && <div className="ham-overlay"><div role="dialog" aria-modal="true" aria-labelledby="ham-engine-title" className="ham-dialog"><h3 id="ham-engine-title">Connexion au moteur</h3><p>Indiquez le port et le chemin, sur le serveur, d’un fichier contenant un jeton technique de contrôle de 32 à 256 caractères alphanumériques ASCII (lettres et chiffres). Ce fichier n’est pas un mot de passe utilisateur et son chemin n’est pas retourné par l’API.</p><button type="button" onClick={() => void loadEngine(true)}>Recharger la configuration en conservant la saisie</button>{engineError && <p role="alert">{engineError}</p>}{engine && <><p>Organisation actuelle : {engine.organizationIds.includes(organizationId) ? "connexion configurée" : "aucune connexion configurée"}. Révision : {engine.revision}.</p><p>Chemin de l’annuaire d’identités : <code>{engine.rootIdentityDirectoryPath}</code>. Pour son contrôle par le moteur en production, configurez explicitement <code>identity_directory</code> ; l’état effectif n’est pas vérifié ici.</p><form onSubmit={saveEngine}><fieldset disabled={disabled || busy}><label>Port de contrôle<input type="number" min="1" max="65535" required value={enginePort} onChange={e => setEnginePort(e.target.value)} /></label><label>Chemin du fichier de jeton sur le serveur<input required value={tokenFile} onChange={e => setTokenFile(e.target.value)} /></label><label>Motif de la modification<input required maxLength={1024} value={engineReason} onChange={e => setEngineReason(e.target.value)} /></label><button type="submit">Enregistrer</button></fieldset></form></>}<button type="button" disabled={busy} onClick={() => setEngineOpen(false)}>Fermer</button></div></div>}
+    {engineOpen && <EngineConnectionWizard organizationId={organizationId} token={token} disabled={disabled} onClose={refresh => { setEngineOpen(false); if (refresh) void loadSessions(); }} />}
   </section>;
 }

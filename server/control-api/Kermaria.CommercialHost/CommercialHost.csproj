@@ -7,6 +7,8 @@
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIdentityApi.cs" Link="CommercialIdentityApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSessionsApi.cs" Link="CommercialSessionsApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialEngineSetupApi.cs" Link="CommercialEngineSetupApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
   </ItemGroup>
