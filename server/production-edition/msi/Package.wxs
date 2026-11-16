@@ -1,0 +1,27 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="1.0.0" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
+    <Property Id="SERVERFOLDER" Secure="yes" />
+    <Property Id="KERMARIA_SERVER_BUILD" Secure="yes"><RegistrySearch Id="ServerBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" /></Property>
+    <Launch Condition="VersionNT64 AND MsiNTProductType &lt;&gt; 1 AND KERMARIA_SERVER_BUILD &gt;= 26100" Message="Windows Server 2025 x64 ou supérieur est requis." />
+    <Launch Condition="NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS" Message="Correctifs et transformations non pris en charge." />
+    <SetProperty Id="SERVERFOLDER" Value="[ProgramFiles64Folder]Kermaria VPN\Server\" Before="AppSearch" Sequence="both" Condition="NOT Installed AND NOT SERVERFOLDER" />
+    <Property Id="KERMARIA_SERVER_DIRECTORY_EXISTS" Secure="yes"><DirectorySearch Id="ServerDirectory" Path="[SERVERFOLDER]" Depth="0" AssignToProperty="yes" /></Property>
+    <Property Id="KERMARIA_SERVER_SERVICE_EXISTS" Secure="yes"><RegistrySearch Id="ServerService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnServerManagement" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Property Id="KERMARIA_REUSE_DATA" Secure="yes" />
+    <Property Id="KERMARIA_SERVER_DATA_EXISTS" Secure="yes"><DirectorySearch Id="ServerData" Path="[CommonAppDataFolder]KermariaVPN\Server\" Depth="0" AssignToProperty="yes" /></Property>
+    <Launch Condition="Installed OR NOT (KERMARIA_SERVER_DIRECTORY_EXISTS OR KERMARIA_SERVER_SERVICE_EXISTS)" Message="Une cible ou un service serveur existe déjà. Une maintenance explicitement attribuée est nécessaire ; les fichiers existants sont préservés." />
+    <Launch Condition="Installed OR NOT KERMARIA_SERVER_DATA_EXISTS OR KERMARIA_REUSE_DATA = 1" Message="Des données serveur existent. Leur reprise explicite exige KERMARIA_REUSE_DATA=1 ; aucune donnée n'est supprimée." />
+    <Property Id="InstallationMode" Value="EMPTY" />
+    <Property Id="VpnAdmissionDefault" Value="DENY" />
+    <MediaTemplate EmbedCab="yes" />
+    <UIRef Id="WixUI_Minimal" />
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="SERVERPRODUCTFOLDER" Name="Kermaria VPN"><Directory Id="SERVERFOLDER" Name="Server"><Directory Id="SERVERAPIFOLDER" Name="api" /></Directory></Directory></StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN Server"><ComponentGroupRef Id="ServerPayload" /><ComponentRef Id="ServerConsoleService" /></Feature>
+    <Component Id="ServerConsoleService" Directory="SERVERAPIFOLDER" Guid="C74BDE28-D824-4A3F-90B2-D00E1BBF22D3">
+      <File Id="ServerConsoleExe" Source="$(var.PayloadDir)\api\Kermaria.ControlApi.exe" KeyPath="yes" />
+      <ServiceInstall Id="ServerManagement" Name="KermariaVpnServerManagement" DisplayName="Kermaria VPN — console serveur" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--windows-service true --data-dir &quot;[CommonAppDataFolder]KermariaVPN\Server&quot;" />
+      <ServiceControl Id="ServerManagementControl" Name="KermariaVpnServerManagement" Stop="both" Remove="uninstall" Wait="yes" />
+      <RemoveFolder Id="RemoveEmptyServerFolder" Directory="SERVERFOLDER" On="uninstall" />
+    </Component>
+  </Package>
+</Wix>
