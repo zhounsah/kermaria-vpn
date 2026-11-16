@@ -46,7 +46,10 @@ internal sealed class SetupWindow : Window {
     bool wasRunning=controller.Status==ServiceControllerStatus.Running;
     var previous=AdministratorAccess.Load(data);
     void CheckPort(){var listener=new TcpListener(IPAddress.Loopback,number);listener.Server.ExclusiveAddressUse=true;try{listener.Start();}catch(SocketException){throw new InvalidDataException("Ce port est déjà occupé. Choisissez un autre port.");}finally{listener.Stop();}}
-    if(!wasRunning||previous?.ManagementUrl!=url)CheckPort();
+    var legacyUrl=System.Text.RegularExpressions.Regex.Match(image,"--management-url\\s+(?:\"([^\"]+)\"|(\\S+))");
+    string? oldUrl=previous?.ManagementUrl;
+    if(oldUrl is null&&legacyUrl.Success)oldUrl=legacyUrl.Groups[1].Success?legacyUrl.Groups[1].Value:legacyUrl.Groups[2].Value;
+    if(!wasRunning||!string.Equals(oldUrl,url,StringComparison.OrdinalIgnoreCase))CheckPort();
     string credentialFile=Path.Combine(data,"administrator-access.json");
     byte[]? backup=File.Exists(credentialFile)?File.ReadAllBytes(credentialFile):null;
     bool written=false;
@@ -62,7 +65,11 @@ internal sealed class SetupWindow : Window {
       controller.Refresh();if(written){
        if(controller.Status!=ServiceControllerStatus.Stopped){controller.Stop();controller.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(30));}
        if(backup is null)File.Delete(credentialFile);
-       else{using var file=new FileInfo(credentialFile).Create(FileMode.Create, System.Security.AccessControl.FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());file.Write(backup);file.Flush(true);}
+       else{
+        string temporary=Path.Combine(data,".administrator-restore-"+Guid.NewGuid().ToString("N")+".tmp");
+        using(var file=new FileInfo(temporary).Create(FileMode.CreateNew,System.Security.AccessControl.FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){file.Write(backup);file.Flush(true);}
+        File.Move(temporary,credentialFile,true);
+       }
       }
       controller.Refresh();if(wasRunning&&controller.Status==ServiceControllerStatus.Stopped){controller.Start();controller.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(30));}
      }catch{throw new IOException("Reprise automatique incomplète : vérifiez le service. Les données métier sont conservées.");}
@@ -71,7 +78,7 @@ internal sealed class SetupWindow : Window {
    });
    password.Clear();confirm.Clear();status.Text="Console prête : "+url+". Connectez-vous avec le nom et le mot de passe choisis.";
    readyUrl=url;Process.Start(new ProcessStartInfo(url){UseShellExecute=true});finish.Content="Ouvrir la console";
-  }catch(Exception e){status.Text=e is InvalidDataException?e.Message:"Configuration interrompue : "+e.GetType().Name+". Vos données existantes sont conservées.";}
+  }catch(Exception e){status.Text=e is InvalidDataException||e is IOException&&e.Message.StartsWith("Reprise automatique incomplète",StringComparison.Ordinal)?e.Message:"Configuration interrompue : "+e.GetType().Name+". Vos données existantes sont conservées.";}
   finally{finish.IsEnabled=true;}
  }
  [STAThread]static void Main(){new Application().Run(new SetupWindow());}

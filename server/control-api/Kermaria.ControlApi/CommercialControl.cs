@@ -53,7 +53,7 @@ public static class CommercialControl
         }
         // A loopback ephemeral management socket is not a VPN/network object.
         // An administrator may provide an explicit URL without recompilation.
-        string url=builder.Configuration["management-url"]??access?.ManagementUrl??"http://127.0.0.1:0";
+        string url=access?.ManagementUrl??builder.Configuration["management-url"]??"http://127.0.0.1:0";
         if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not("http" or "https")||
             uri.Scheme=="http"&&!uri.IsLoopback)throw new InvalidDataException("Management requires HTTPS or loopback HTTP");
         string managementAuthority=uri.GetLeftPart(UriPartial.Authority);
