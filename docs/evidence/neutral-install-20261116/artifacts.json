@@ -1,0 +1,15 @@
+{
+  "sourceCommit": "618d912a13cdcc016d5f0debfa2594676d47d25e",
+  "branch": "main",
+  "productSourceClean": true,
+  "globalWorktreeDirty": true,
+  "unrelatedWipPreserved": true,
+  "clientSourceCount": 267,
+  "serverSourceCount": 149,
+  "clientSha256": "14CEF7F00D18F2FA540D8568A836C9EDE69E1C0218A10C667C166DA801C3E199",
+  "serverSha256": "BA9F85C326EFCB5234D0AF3BE11AD82068CFC0CF27909E1D564A54C3E25F1F06",
+  "clientInstallAuthorization": "LOCAL_ADMIN_ONLY",
+  "serverRequiredReceipt": "NONE_FOR_SOFTWARE_INSTALL",
+  "clientBytes": 104562688,
+  "serverBytes": 179957031
+}

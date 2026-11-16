@@ -1,0 +1,30 @@
+{
+    "utc":  "2026-11-16T10:50:54.6925724Z",
+    "controllerLeftRunningIdle":  true,
+    "targets":  [
+                    {
+                        "switchId":  [
+                                         "610823e6-33aa-49dd-9772-bb9251439b64"
+                                     ],
+                        "name":  "KVP-MANAGED-CTRL-LAB",
+                        "id":  "0634154f-b832-42cd-8d81-d556349e5a4f",
+                        "checkpointId":  [
+                                             "c299af8d-151b-47e5-bf93-c7195ba99f00"
+                                         ],
+                        "state":  "Running"
+                    },
+                    {
+                        "switchId":  [
+                                         "610823e6-33aa-49dd-9772-bb9251439b64"
+                                     ],
+                        "name":  "KVP-SPEED8-CLIENT-20261110",
+                        "id":  "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+                        "checkpointId":  [
+                                             "87b76c72-f77e-4195-99c8-db4bc865452b"
+                                         ],
+                        "state":  "Off"
+                    }
+                ],
+    "checkpointRestored":  false,
+    "otherVmsModified":  false
+}

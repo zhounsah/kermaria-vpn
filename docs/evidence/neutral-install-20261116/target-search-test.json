@@ -1,0 +1,15 @@
+{
+  "default": {
+    "target": "C:\\Program Files\\Kermaria VPN\\Client\\",
+    "occupied": ""
+  },
+  "absent": {
+    "target": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\neutral-install-20261116\\absent-install-target",
+    "occupied": ""
+  },
+  "occupied": {
+    "target": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\neutral-install-20261116\\occupied-install-target",
+    "occupied": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\neutral-install-20261116\\occupied-install-target\\"
+  },
+  "noInstallation": true
+}

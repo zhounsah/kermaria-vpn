@@ -2,83 +2,72 @@
   "schema": "kermaria-release-qualification-v1",
   "version": "1.0.0",
   "shippingState": "PRODUCTION_NO_GO",
+  "softwareInstallationState": "EMPTY_INSTALLABLE",
   "signatureScope": "INTERNAL_PKI_QUALIFICATION",
   "evidence": [
     {
-      "sha256": "3296A9331ACCF2B6E9246691AD24F1F93E6BDB089748BBAE4162D26924C4DBD8",
-      "path": "docs/evidence/g2-pnp-cause-20261116/release-set.json"
+      "path": "docs/evidence/neutral-install-20261116/artifacts.json",
+      "sha256": "D989E1EAC71EDB3A8FF7E4DD59FD644864BDA7259C16A362C14FFB789289F16D"
     },
     {
-      "sha256": "B26F56CB99BE00A8FFA11E47E31923C314EF34E9221FFCDB2FCC7D14D430E6D6",
-      "path": "docs/evidence/server-native-lifecycle-20261116-0434/native-result.json"
+      "path": "docs/evidence/neutral-install-20261116/native-final.json",
+      "sha256": "4D57C24F513DD146E7228F2BCFC989D9C74D71F532879AD39F657980AB561177"
     },
     {
-      "sha256": "2374994B6F7E9CB2DAB8CDBB5CB9E4E8BC579E1FA5BC5203C08EF0BEF99F0BEA",
-      "path": "docs/evidence/server-native-lifecycle-20261116-0434/package-integrity.json"
-    },
-    {
-      "path": "docs/evidence/release-publish-20261116/native-observed.json",
-      "sha256": "FE2774A8442C5654B4F2AAF308E1043B4AA4CEFF87E2A54079C050BF2E8C092C"
-    },
-    {
-      "path": "docs/evidence/msi-os-detection-20261116/artifacts.json",
-      "sha256": "7575F2F7A72017866EDF691E88BD1A6246877E609C35CB9D3D16A3AFFAB8CD61"
-    },
-    {
-      "sha256": "86BA57CCE29F9BCDB8A6793871BB3194DD9DBCE133D9DC50ADAB15259D214F56",
-      "path": "docs/evidence/msi-os-detection-20261116/native-final.json"
+      "path": "docs/evidence/neutral-install-20261116/os-test.txt",
+      "sha256": "249B03285D05961C5459DF3119BB7E8C27EEEDA7C7ABC876CA9B4B9391DE597F"
     }
   ],
   "gates": [
     {
-      "status": "SOURCE_PASS",
-      "detail": "Paquets appariés, sources propres au build, signatures et CMS contrôlés lors de la publication.",
-      "gate": "Sources, signatures et intégrité"
+      "gate": "Sources produit et provenance",
+      "detail": "Build apparié depuis main commité, 267 sources client et149 serveur vérifiées ; WIP sans rapport exclu et fingerprinté sans modification.",
+      "status": "SOURCE_PASS"
     },
     {
-      "status": "LAB_NATIVE_PASS sur source 362bcdec",
-      "detail": "Deux invités Server 2025 : ICMP20/20, UDP100/100, TCP1Mio intègre par sens ; reconnexion 9,14/8,50s ; retrait PnP 2,413/2,084s après révocation. Rebuild ultérieur non qualifié automatiquement.",
-      "gate": "G1/G2 natifs TLS/Wintun"
+      "gate": "Installation client hors domaine",
+      "detail": "Windows Server2025 standalone : msiexec install0 sansreçu, cinqservices arrêtés(manuel/updaterdésactivé), aucuneconfiguration créée.",
+      "status": "LAB_NATIVE_PASS"
     },
     {
-      "status": "LAB_NATIVE_PASS sur paquet source 6f92dae7",
-      "detail": "ZIP exact corrigé : installation et réinstallation même version, identité/historique/ACL conservés, refus sur service actif,401/409 et nettoyage du seul service ; IP/routes/DNS/services initiaux identiques.",
-      "gate": "Serveur installation vide et réinstallation 1.0"
+      "gate": "Démarrage client explicite vide",
+      "detail": "IPC installé réel : profils0, étatIdle, connexion à un profil inconnu refusée ; aucun tunnel ni modification réseau.",
+      "status": "LAB_NATIVE_PASS"
     },
     {
-      "status": "NOT_TESTED",
-      "detail": "Aucun banc Windows 11 pour installation autorisé. Détection Windows 11 vérifiée en session MSI restreinte sans installation. Nouveau MSI refusé1603 sur Server 2025 avant InstallInitialize, services/chemins inchangés.",
-      "gate": "Client Windows 11 MSI natif"
+      "gate": "Réparation et désinstallation client",
+      "detail": "msiexec repair0 etuninstall0 sansreçu ; données préservées, services possédés retirés, IP/routes/DNS etservices précédents identiques.",
+      "status": "LAB_NATIVE_PASS"
     },
     {
-      "status": "NOT_QUALIFIED",
-      "detail": "Phases repair/uninstall liées à une autorisation exacte et au MSI machine enregistré ; tests de validateur seulement. Aucun upgrade de famille historique ni cycle natif Windows 11 qualifié.",
-      "gate": "MSI upgrade, repair, désinstallation et rollback"
+      "gate": "Installation serveur sansreçu",
+      "detail": "Même ZIP : install sansOwnerApproval, serviceManualStopped, réinstallation avecPreserveExistingData explicite ; identité/historique/ACL préservés,401/409 etnettoyage service possédé.",
+      "status": "LAB_NATIVE_PASS"
     },
     {
-      "status": "PARTIAL",
-      "detail": "Contrôles sources et refus de collisions ; aucune coexistence native sur clone représentatif qualifiée.",
-      "gate": "Coexistence SoftEther/RRAS/IIS"
-    },
-    {
-      "status": "NOT_QUALIFIED",
-      "detail": "PKI interne valide pour qualification, pas signature de distribution publique ni horodatage commercial durable.",
-      "gate": "Signature éditeur public"
-    },
-    {
-      "status": "NOT_PROVISIONED",
-      "detail": "Fixture de laboratoire distincte ; autorité réelle, identité, politique, historique de révocation et checkpoint indépendant à provisionner par la filière approuvée.",
-      "gate": "Politique et checkpoint de production"
-    },
-    {
-      "status": "NOT_GRANTED",
-      "detail": "Aucun reçu de bascule production fourni ; publication de fichiers locale sans installation ni déploiement.",
-      "gate": "Reçu et autorisation de déploiement"
-    },
-    {
-      "detail": "MSI signé corrigé : Windows 11 build26300 accepté avec VersionNT64compat602 ; AppSearch lit le build réel HKLM64. Six cas négatifs de propriétés refusés. Session restreinte sans installation ni service, pas une recette MSI complète.",
-      "gate": "Détection Windows 11 du MSI",
+      "gate": "Compatibilité Windows11",
+      "detail": "ContrôleOS sur Windows11x64build26300 en sessionMSI restreinte, sansinstallation. Le cycle Windows11 complet reste nonqualifié ; aucunPASSWin11 déduit du serveur.",
       "status": "NATIVE_READONLY_PASS"
+    },
+    {
+      "gate": "Activation VPN",
+      "detail": "Configuration, identités, certificats/politiques/ACL administrés et admission valides obligatoires. Installation logicielle sans reçu etsansdomaine ; aucungrant réseau fourni.",
+      "status": "UNCONFIGURED_DENY_DEFAULT"
+    },
+    {
+      "gate": "G1/G2 données historiques",
+      "detail": "TLS1.3/mTLS/KVP3 ettraficbidirectionnel/reconnexion/révocation établis sur fixture indépendante ; pas un PASSdece rebuild ni uneautorisation production.",
+      "status": "LAB_NATIVE_PASS source362bcdec"
+    },
+    {
+      "gate": "Signature publique",
+      "detail": "Signature PKI interne valide ; diffusion/éditeurpublic ethorodatagecommercial durable nonqualifiés, confianceWindows selonpolitiquedéploiement.",
+      "status": "NOT_QUALIFIED"
+    },
+    {
+      "gate": "Modules optionnels",
+      "detail": "Updater désactivé etcheminEthernet/piloteLAB nonlivré/nonqualifié ; aucunparamètreréseau ni module métier activé automatiquement.",
+      "status": "DISABLED_OR_UNQUALIFIED"
     }
   ]
 }

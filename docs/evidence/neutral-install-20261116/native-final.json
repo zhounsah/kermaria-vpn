@@ -1,0 +1,24 @@
+{
+    "utc":  "2026-11-16T10:47:19.0981118Z",
+    "result":  {
+                   "utc":  "2026-11-16T10:46:20.5363561Z",
+                   "exitCode":  0,
+                   "clientInstallRepairUninstallNoReceipt":  true,
+                   "serverLifecycleNoReceipt":  true,
+                   "sourceCommit":  "618d912a13cdcc016d5f0debfa2594676d47d25e"
+               },
+    "launch":  {
+                   "utc":  "2026-11-16T10:44:27.5227056Z",
+                   "pid":  4764,
+                   "sourceCommit":  "618d912a13cdcc016d5f0debfa2594676d47d25e",
+                   "clientSha256":  "14CEF7F00D18F2FA540D8568A836C9EDE69E1C0218A10C667C166DA801C3E199",
+                   "serverSha256":  "BA9F85C326EFCB5234D0AF3BE11AD82068CFC0CF27909E1D564A54C3E25F1F06",
+                   "clientTestSha":  "DD0A0AE579E872B93A9951B44467431983BD750E81F87A097DAAF016608700B5",
+                   "serverTestSha":  "ABC513595844A5EB9F0AB1AB93B995EB71F959EE1B26E1001D4918F5EBA7A86C"
+               },
+    "stdout":  "{\"utc\":\"2026-11-16T10:44:47.5453438Z\",\"event\":\"empty-install\",\"value\":{\"dataCreated\":false,\"msiExit\":0,\"servicesManualStopped\":true,\"partOfDomain\":false,\"receiptSupplied\":false,\"msiSha256\":\"14CEF7F00D18F2FA540D8568A836C9EDE69E1C0218A10C667C166DA801C3E199\"}}\r\n{\"utc\":\"2026-11-16T10:45:00.6623160Z\",\"event\":\"manual-start-empty-ipc\",\"value\":{\"emptyProfiles\":true,\"unknownProfileDenied\":true,\"state\":\"Idle\"}}\r\n{\"utc\":\"2026-11-16T10:45:18.0990547Z\",\"event\":\"repair\",\"value\":{\"servicesStopped\":true,\"msiExit\":0,\"receiptSupplied\":false,\"dataPreserved\":true}}\r\n{\"utc\":\"2026-11-16T10:45:25.8963701Z\",\"event\":\"uninstall\",\"value\":{\"msiExit\":0,\"windows11LifecycleClaim\":false,\"originalNetworkAndServicesUnchanged\":true,\"ownedServicesAbsent\":true,\"os\":\"Microsoft Windows Server 2025 Standard\",\"dataPreserved\":true}}\r\n{\"event\":\"install-a\",\"utc\":\"2026-11-16T10:45:50.4573658Z\",\"value\":{\"dataProvisioned\":false,\"status\":\"Stopped\",\"mode\":\"Manual\"}}\r\n{\"event\":\"admin-to-system-persisted\",\"utc\":\"2026-11-16T10:45:52.0713197Z\",\"value\":{\"historyEntries\":1,\"serviceAccount\":\"LocalSystem\",\"actor\":\"persistence-admin\",\"businessObjects\":0,\"credentialProtected\":true,\"revision\":1}}\r\n{\"event\":\"direct-signed-installer-refusal\",\"utc\":\"2026-11-16T10:45:55.1621615Z\",\"value\":{\"pidUnchanged\":true,\"refused\":true,\"releaseBNotCreated\":true,\"privateStateUnchanged\":true,\"stateRunningUnchanged\":true}}\r\n{\"event\":\"same-version-reinstallation-preserved\",\"utc\":\"2026-11-16T10:46:19.7011796Z\",\"value\":{\"staleCas\":409,\"wrongCredential\":401,\"sameCredentialAuthenticated\":true,\"credentialIdentityHistoryAclUnchanged\":true,\"upgradeClaim\":false,\"version\":\"1.0.0\",\"dataAdmission\":\"denied_until_independently_authorized_policy\",\"businessObjects\":0,\"automaticRepairClaim\":false,\"revision\":1}}\r\n{\"event\":\"rollback-owned-service-only\",\"utc\":\"2026-11-16T10:46:20.5345538Z\",\"value\":{\"dataDeleted\":false,\"releaseBPreserved\":true,\"checkpointRestored\":false,\"serviceAbsent\":true,\"privateStateUnchanged\":true,\"releaseAPreserved\":true,\"dataPreserved\":true}}\r\n",
+    "stderr":  "",
+    "clientServicesAbsent":  true,
+    "serverServiceAbsent":  true,
+    "managementPortAbsent":  true
+}
