@@ -51,6 +51,8 @@ def rows(query, count):
         msi.MsiCloseHandle(view)
 
 try:
+    launches = rows('SELECT `Condition`, `Description` FROM `LaunchCondition`', 2)
+    assert any(condition == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in message.casefold() for condition, message in launches)
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
     assert props['ProductVersion'] == '1.0.0'
     assert props['ProductName'] == 'Kermaria VPN'
@@ -71,14 +73,20 @@ try:
     assert not int(dict(controls)['KermariaVpnUpdater']) & 1
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}
     assert 'RemoveExistingProducts' not in actions
-    assert actions['ProductionGuardCheck'][0] == ''
-    assert actions['ProductionGuardCheck'][1] < actions['InstallInitialize'][1]
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
-    kind, source, target = custom['ProductionGuardCheck']
-    assert kind & 63 == 2 and not kind & 64
-    assert source == 'ProductionGuardBinary' and '--check' in target and '[OriginalDatabase]' in target and '--phase install' in target
+    for action, phase, condition in (
+        ('ProductionGuardCheck', 'install', 'NOT Installed'),
+        ('ProductionGuardRepair', 'repair', 'Installed AND NOT (REMOVE~="ALL")'),
+        ('ProductionGuardUninstall', 'uninstall', 'Installed AND REMOVE~="ALL"'),
+    ):
+        assert actions[action][0] == condition
+        assert actions[action][1] < actions['InstallInitialize'][1]
+        kind, source, target = custom[action]
+        assert kind & 63 == 2 and not kind & 64
+        assert source == 'ProductionGuardBinary' and all(token in target for token in ('--check', '--receipt ', '[KVPRECEIPT]', '--receipt-sha256 ', '[KVPRECEIPTSHA256]', '--target ', '[ComputerName]', '--package ', '[OriginalDatabase]', '--edition client', '--version ', '--phase ' + phase))
+        assert all(x in target for x in ('--product-code', '[ProductCode]', '--reinstall', '[REINSTALL]', '--remove', '[REMOVE]')) if phase != 'install' else ('--product-code' not in target)
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
-    assert ['ProductionGuardCheck'] not in admin
+    assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)
     names = [row[0].split('|')[-1].lower() for row in files]
     assert 'wintun.dll' in names and not any('applylab' in x for x in names)

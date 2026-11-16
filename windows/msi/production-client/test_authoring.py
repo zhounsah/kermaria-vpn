@@ -29,13 +29,31 @@ class AuthoringTests(unittest.TestCase):
   self.assertNotIn('0',[x.get('Condition') for x in pkg.findall('w:Launch',NS)])
   guard=pkg.find("w:CustomAction[@Id='ProductionGuardCheck']",NS); self.assertEqual(guard.get('Return'),'check'); self.assertEqual(guard.get('BinaryRef'),'ProductionGuardBinary')
   self.assertIn('[OriginalDatabase]',guard.get('ExeCommand')); self.assertIn('--check',guard.get('ExeCommand'))
-  step=pkg.find("w:InstallExecuteSequence/w:Custom[@Action='ProductionGuardCheck']",NS); self.assertEqual(step.get('Before'),'InstallInitialize'); self.assertIsNone(step.get('Condition'))
+  step=pkg.find("w:InstallExecuteSequence/w:Custom[@Action='ProductionGuardCheck']",NS); self.assertEqual(step.get('Before'),'InstallInitialize'); self.assertEqual(step.get('Condition'),'NOT Installed')
   self.assertEqual(pkg.find("w:Property[@Id='CandidateShippingState']",NS).get('Value'),'NO_GO')
   upgrades=pkg.findall('w:Upgrade',NS)
   self.assertIn('765DFBBE-AB8C-4849-BB07-126909B0BE96',[u.get('Id').upper() for u in upgrades])
   self.assertTrue(all(v.get('OnlyDetect')=='yes' for u in upgrades for v in u.findall('w:UpgradeVersion',NS)))
   self.assertIsNone(pkg.find('w:MajorUpgrade',NS))
   self.assertNotIn('RemoveExistingProducts',(BASE/'Package.wxs').read_text(encoding='utf-8'))
+ def test_patch_and_transforms_globally_refused(self):
+  pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
+  launches=pkg.findall('w:Launch',NS)
+  self.assertTrue(any(x.get('Condition') == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in x.get('Message','').lower() for x in launches))
+ def test_all_msi_transaction_phases_are_guarded(self):
+  pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
+  expected={'ProductionGuardCheck':('install','NOT Installed'), 'ProductionGuardRepair':('repair','Installed AND NOT (REMOVE~="ALL")'), 'ProductionGuardUninstall':('uninstall','Installed AND REMOVE~="ALL"')}
+  for action,(phase,condition) in expected.items():
+   guard=pkg.find(f"w:CustomAction[@Id='{action}']",NS)
+   self.assertIsNotNone(guard,action)
+   self.assertEqual(guard.get('BinaryRef'),'ProductionGuardBinary'); self.assertEqual(guard.get('Return'),'check')
+   command=guard.get('ExeCommand'); self.assertIn('--phase '+phase,command)
+   for argument in ('--check','--receipt ', '--receipt-sha256 ', '--target ', '--package ', '--edition client', '--version '): self.assertIn(argument,command)
+   self.assertIn('[OriginalDatabase]',command); self.assertIn('[KVPRECEIPT]',command); self.assertIn('[KVPRECEIPTSHA256]',command)
+   if phase != 'install': self.assertIn('--product-code &quot;',ET.tostring(guard,encoding='unicode')); self.assertIn('[ProductCode]',command); self.assertIn('--reinstall',command); self.assertIn('[REINSTALL]',command); self.assertIn('--remove',command); self.assertIn('[REMOVE]',command)
+   else: self.assertNotIn('--product-code',command)
+   step=pkg.find(f"w:InstallExecuteSequence/w:Custom[@Action='{action}']",NS)
+   self.assertEqual(step.get('Before'),'InstallInitialize'); self.assertEqual(step.get('Condition'),condition)
  def test_guard_cli_agrees_with_authoring(self):
   root=ET.parse(BASE/'Package.wxs').getroot()
   command=root.find(".//w:CustomAction[@Id='ProductionGuardCheck']",NS).get('ExeCommand')

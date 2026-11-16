@@ -13,7 +13,7 @@ namespace Kermaria.ProductionMigration;
 
 // This verifies a separately authorized, hash-pinned operator receipt. It neither
 // creates approval nor substitutes for the Rust signed data-policy verification.
-public enum GuardPhase { Install, Runtime }
+public enum GuardPhase { Install, Runtime, Repair, Uninstall }
 
 public static class ProductionGuard
 {
@@ -22,6 +22,7 @@ public static class ProductionGuard
     private static readonly string[] ClientServices = ["KermariaVpnService", "KermariaVpnPolicy", "KermariaVpnTrayManager", "KermariaVpnTunnel", "KermariaVpnUpdater"];
     private static readonly string[] ServerServices = ["KermariaVpnServerEngine", "KermariaVpnServerManagement", "KermariaVpnServerCrl"];
     internal sealed record InstalledService(string Name, string CommandLineSha256);
+    internal sealed record InstalledMsi(int State, string ProductCode, string Version, string LocalPackageSha256);
     internal static bool Hash(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     internal static string ImagePathSha256(string image) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(image)));
     private static bool Trusted(SecurityIdentifier sid) => sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
@@ -61,7 +62,7 @@ public static class ProductionGuard
         else if (element.ValueKind == JsonValueKind.Array) foreach (var child in element.EnumerateArray()) Unique(child);
     }
     internal static void Validate(JsonElement root, string target, string edition, string version, string packageHash,
-        string machineFingerprint, DateTimeOffset now, Action<string, string> checkEvidence, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null)
+        string machineFingerprint, DateTimeOffset now, Action<string, string> checkEvidence, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null, Func<string, InstalledMsi>? installedMsi = null, string? transactionProductCode = null)
     {
         Unique(root);
         string Text(string name) => root.GetProperty(name).GetString() ?? "";
@@ -91,10 +92,10 @@ public static class ProductionGuard
         if (required.Count != 0) throw new InvalidDataException("Native qualification gates missing");
         var sourceMsi = root.GetProperty("postCleanup").GetProperty("residualMsi");
         checkEvidence(sourceMsi.GetProperty("sourceMsiFile").GetString() ?? "", sourceMsi.GetProperty("sourceMsiSha256").GetString() ?? "");
-        ValidatePostCleanup(root, edition, enumerateServices, enumerateProducts, phase, endpointOccupied, actualEndpointPort);
+        ValidatePostCleanup(root, edition, enumerateServices, enumerateProducts, phase, endpointOccupied, actualEndpointPort, installedMsi, transactionProductCode, version);
     }
 
-    internal static void ValidatePostCleanup(JsonElement root, string edition, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null)
+    internal static void ValidatePostCleanup(JsonElement root, string edition, Func<InstalledService[]>? enumerateServices = null, Func<string[]>? enumerateProducts = null, GuardPhase phase = GuardPhase.Runtime, Func<bool>? endpointOccupied = null, int? actualEndpointPort = null, Func<string, InstalledMsi>? installedMsi = null, string? transactionProductCode = null, string? packageVersion = null)
     {
         if (!Enum.IsDefined(phase) || edition is not ("client" or "server")) throw new InvalidDataException("Guard phase/edition invalid");
         Unique(root);
@@ -144,15 +145,80 @@ public static class ProductionGuard
                 !string.Equals(expectedImage, service.CommandLineSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Unapproved, legacy or changed SCM service");
         }
+        if (phase is GuardPhase.Repair or GuardPhase.Uninstall && (edition != "client" || observed.Count != allowed.Length))
+            throw new InvalidDataException("Maintenance requires all client services");
         // Runtime does not attest port ownership or tunnel health. The actual
         // engine must bind exclusively and fail if an adverse listener owns it.
         var newProductCodes = root.TryGetProperty("newMsiProductCodes", out var codes) ? codes.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : [];
         if (newProductCodes.Any(x => !Guid.TryParseExact(x, "B", out _)) || newProductCodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != newProductCodes.Length ||
             newProductCodes.Intersect(expected, StringComparer.OrdinalIgnoreCase).Any() || edition == "server" && newProductCodes.Length != 0 || newProductCodes.Length > 1)
             throw new InvalidDataException("New MSI identity not isolated from residual registrations");
+        if (phase is GuardPhase.Repair or GuardPhase.Uninstall)
+        {
+            if (edition != "client" || !root.TryGetProperty("maintenance", out var maintenance) || maintenance.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Maintenance authorization missing");
+            string operation = maintenance.GetProperty("operation").GetString() ?? "";
+            string productCode = maintenance.GetProperty("installedProductCode").GetString() ?? "";
+            string installedVersion = maintenance.GetProperty("installedVersion").GetString() ?? "";
+            string cachedHash = maintenance.GetProperty("localPackageSha256").GetString() ?? "";
+            if (operation != (phase == GuardPhase.Repair ? "repair" : "uninstall") ||
+                !Guid.TryParseExact(productCode, "B", out _) || !Guid.TryParseExact(transactionProductCode, "B", out _) ||
+                !string.Equals(productCode, transactionProductCode, StringComparison.OrdinalIgnoreCase) ||
+                newProductCodes.Length != 1 || !string.Equals(productCode, newProductCodes[0], StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(packageVersion) || installedVersion != packageVersion || !Hash(cachedHash))
+                throw new InvalidDataException("Maintenance receipt binding invalid");
+            var registered = (installedMsi ?? LiveInstalledMsi)(productCode);
+            if (registered.State != 5 || !string.Equals(registered.ProductCode, productCode, StringComparison.OrdinalIgnoreCase) ||
+                registered.Version != installedVersion || !Hash(registered.LocalPackageSha256) ||
+                !string.Equals(registered.LocalPackageSha256, cachedHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Installed MSI identity or cached package mismatch");
+        }
         var products = (enumerateProducts ?? LiveResidualProducts)().Except(newProductCodes, StringComparer.OrdinalIgnoreCase);
         if (!products.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).SequenceEqual(expected.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException("Residual MSI inventory changed");
+    }
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int MsiQueryProductStateW(string productCode);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiGetProductInfoW(string productCode, string property, StringBuilder value, ref uint size);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiGetProductInfoExW(string productCode, string? userSid, uint context, string property, StringBuilder value, ref uint size);
+    private static string MachineMsiProperty(string productCode, string property)
+    {
+        var value = new StringBuilder(32768);
+        uint size = (uint)value.Capacity;
+        // MSIINSTALLCONTEXT_MACHINE: do not accept a per-user registration.
+        if (MsiGetProductInfoExW(productCode, null, 4, property, value, ref size) != 0 || size == 0 || size >= value.Capacity)
+            throw new InvalidDataException("Machine MSI property unavailable");
+        return value.ToString();
+    }
+    private static string InstalledMsiProperty(string productCode, string property)
+    {
+        var value = new StringBuilder(32768);
+        uint size = (uint)value.Capacity;
+        if (MsiGetProductInfoW(productCode, property, value, ref size) != 0 || size == 0 || size >= value.Capacity)
+            throw new InvalidDataException("Installed MSI property unavailable");
+        return value.ToString();
+    }
+    private static InstalledMsi LiveInstalledMsi(string productCode)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        int state = MsiQueryProductStateW(productCode);
+        if (state != 5) throw new InvalidDataException("Installed MSI is not in DEFAULT state");
+        string version = InstalledMsiProperty(productCode, "VersionString"); // MSI ProductVersion
+        string path = InstalledMsiProperty(productCode, "LocalPackage");
+        // MsiGetProductInfo can return a non-cache path. Require agreement with
+        // the documented machine-context cache path from MsiGetProductInfoEx.
+        string machinePath = MachineMsiProperty(productCode, "LocalPackage");
+        string machineVersion = MachineMsiProperty(productCode, "VersionString");
+        if (!string.Equals(path, machinePath, StringComparison.OrdinalIgnoreCase) || version != machineVersion)
+            throw new InvalidDataException("Installed MSI machine registration differs");
+        ProtectedPath(path);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length is < 1 or > 1073741824) throw new InvalidDataException("Installed MSI cache size invalid");
+        string hash = Convert.ToHexString(SHA256.HashData(file));
+        return new InstalledMsi(state, productCode, version, hash);
     }
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -234,9 +300,14 @@ public static class ProductionGuard
     {
         return MsiProductInventory.Read().Select(x => x.ProductCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
-    public static void Verify(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,null);
-    public static void VerifyEndpoint(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256,int actualEndpointPort, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,actualEndpointPort);
-    private static void VerifyCore(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase,int? actualEndpointPort)
+    public static void Verify(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,null,null);
+    public static void VerifyEndpoint(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256,int actualEndpointPort, GuardPhase phase = GuardPhase.Runtime) => VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,actualEndpointPort,null);
+    public static void VerifyMaintenance(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase, string productCode)
+    {
+        if (phase is not (GuardPhase.Repair or GuardPhase.Uninstall) || edition != "client") throw new InvalidDataException("Invalid maintenance phase or edition");
+        VerifyCore(receiptPath,receiptSha256,targetMachine,edition,version,packageSha256,phase,null,productCode);
+    }
+    private static void VerifyCore(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase,int? actualEndpointPort, string? transactionProductCode)
     {
         if (!OperatingSystem.IsWindows() || edition is not ("client" or "server") || !Hash(receiptSha256) || !Enum.IsDefined(phase)) throw new InvalidDataException("Production guard arguments invalid");
         if (!string.Equals(Environment.MachineName, targetMachine.Split('.')[0], StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Wrong target machine");
@@ -254,6 +325,6 @@ public static class ProductionGuard
             string path = Path.Combine(directory, relative); ProtectedPath(path);
             using var evidence = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (evidence.Length < 1 || evidence.Length > (Path.GetExtension(relative) == ".msi" ? 1073741824 : 16777216) || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(evidence), Convert.FromHexString(digest))) throw new InvalidDataException("Evidence digest mismatch");
-        }, phase: phase, actualEndpointPort: actualEndpointPort);
+        }, phase: phase, actualEndpointPort: actualEndpointPort, transactionProductCode: transactionProductCode);
     }
 }

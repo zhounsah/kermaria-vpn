@@ -117,6 +117,60 @@ var wix=System.Xml.Linq.XDocument.Load("windows/msi/production-client/Package.wx
 System.Xml.Linq.XNamespace ns="http://wixtoolset.org/schemas/v4/wxs";
 string command=wix.Descendants(ns+"CustomAction").Single(x=>(string?)x.Attribute("Id")=="ProductionGuardCheck").Attribute("ExeCommand")!.Value;
 if(!command.Contains("--phase install",StringComparison.Ordinal))throw new Exception("MSI must explicitly use install phase");
+// Synthetic client receipt; the production validator executes with injected inventories.
+string maintenanceCode="{87654321-4321-4321-4321-CBA987654321}";
+string cacheHash=new string('c',64);
+var clientReceipt=(JsonObject)full.DeepClone();
+clientReceipt["edition"]="client";
+clientReceipt["newServices"]=Approve(clientNames);
+clientReceipt["matrix"]!.AsArray().RemoveAt(Array.IndexOf(gates,"endpoint_coexistence"));
+clientReceipt["newMsiProductCodes"]=new JsonArray(maintenanceCode);
+var completeClient=clientNames.Select(name=>new ProductionGuard.InstalledService(name,new string('d',64))).ToArray();
+void MaintenanceCheck(JsonObject receipt, GuardPhase phase, ProductionGuard.InstalledService[] services,
+    ProductionGuard.InstalledMsi msi, string transactionCode, bool pass)
+{
+    using var doc=JsonDocument.Parse(receipt.ToJsonString());
+    int evidenceChecks=0;
+    try {
+        ProductionGuard.Validate(doc.RootElement,"TEST-SERVER","client","1.0.0",new string('a',64),new string('b',64),now,
+            (_,_)=>evidenceChecks++,()=>services,()=>[codes[0],maintenanceCode],phase,
+            installedMsi: code => code == maintenanceCode ? msi : throw new InvalidDataException("Wrong product requested"), transactionProductCode:transactionCode);
+        if(!pass)throw new Exception("Invalid maintenance accepted");
+        if(evidenceChecks!=16)throw new Exception("Receipt evidence validation skipped");
+    } catch(InvalidDataException) { if(pass)throw; }
+}
+foreach(var phase in new[]{GuardPhase.Repair,GuardPhase.Uninstall})
+{
+    if(GuardArguments.Parse([..cli,"--phase",phase.ToString().ToLowerInvariant(),"--product-code",maintenanceCode,"--reinstall",phase==GuardPhase.Repair?"ALL":"","--remove",phase==GuardPhase.Uninstall?"ALL":""]).Phase!=phase)throw new Exception("Maintenance CLI phase lost");
+    foreach(var flags in new[]{new[]{"",""},new[]{"SOME",""},new[]{"ALL","SOME"},new[]{"ALL","ALL"}})
+    {
+        try { GuardArguments.Parse([..cli,"--phase",phase.ToString().ToLowerInvariant(),"--product-code",maintenanceCode,"--reinstall",flags[0],"--remove",flags[1]]); throw new Exception("Non-matching maintenance transaction accepted"); }
+        catch(InvalidDataException) { }
+    }
+    var receipt=(JsonObject)clientReceipt.DeepClone();
+    receipt["maintenance"]=new JsonObject { ["operation"]=phase.ToString().ToLowerInvariant(), ["installedProductCode"]=maintenanceCode, ["installedVersion"]="1.0.0", ["localPackageSha256"]=cacheHash };
+    var valid=new ProductionGuard.InstalledMsi(5,maintenanceCode,"1.0.0",cacheHash);
+    MaintenanceCheck(receipt,phase,completeClient,valid,maintenanceCode,true);
+    var wrongOp=(JsonObject)receipt.DeepClone();wrongOp["maintenance"]!["operation"]=phase==GuardPhase.Repair?"uninstall":"repair";MaintenanceCheck(wrongOp,phase,completeClient,valid,maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,completeClient,valid with { State=2 },maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,completeClient,valid with { ProductCode=codes[0] },maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,completeClient,valid with { Version="2.0.0" },maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,completeClient,valid with { LocalPackageSha256=new string('e',64) },maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,completeClient,valid,codes[0],false);
+    MaintenanceCheck(receipt,phase,completeClient[..4],valid,maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,[..completeClient[..4],completeClient[0]],valid,maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,[..completeClient,new("KermariaExtra",new string('d',64))],valid,maintenanceCode,false);
+    MaintenanceCheck(receipt,phase,[..completeClient[..4],new(clientNames[4],new string('e',64))],valid,maintenanceCode,false);
+    var noAuth=(JsonObject)receipt.DeepClone();noAuth.Remove("maintenance");MaintenanceCheck(noAuth,phase,completeClient,valid,maintenanceCode,false);
+    var denied=(JsonObject)receipt.DeepClone();denied["confirmedByUser"]=false;MaintenanceCheck(denied,phase,completeClient,valid,maintenanceCode,false);
+    for(int gateIndex=0;gateIndex<receipt["matrix"]!.AsArray().Count;gateIndex++)
+    {
+        var missing=(JsonObject)receipt.DeepClone();missing["matrix"]!.AsArray().RemoveAt(gateIndex);
+        MaintenanceCheck(missing,phase,completeClient,valid,maintenanceCode,false);
+    }
+    var mismatch=(JsonObject)receipt.DeepClone();mismatch["maintenance"]!["installedVersion"]="2.0.0";MaintenanceCheck(mismatch,phase,completeClient,valid,maintenanceCode,false);
+}
+Console.WriteLine("PASS maintenance receipt, operation, registered MSI identity and complete service checks");
 // Compile-time contract: existing six-argument callers use runtime; explicit phase also compiles.
 Action<string,string,string,string,string,string> defaultVerify=(receipt,digest,target,edition,version,package)=>ProductionGuard.Verify(receipt,digest,target,edition,version,package);
 Action<string,string,string,string,string,string,GuardPhase> explicitVerify=ProductionGuard.Verify;

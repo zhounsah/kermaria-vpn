@@ -1,0 +1,67 @@
+{
+  "schema": "kermaria-release-qualification-v1",
+  "version": "1.0.0",
+  "shippingState": "PRODUCTION_NO_GO",
+  "signatureScope": "INTERNAL_PKI_QUALIFICATION",
+  "evidence": [
+    {
+      "sha256": "3296A9331ACCF2B6E9246691AD24F1F93E6BDB089748BBAE4162D26924C4DBD8",
+      "path": "docs/evidence/g2-pnp-cause-20261116/release-set.json"
+    },
+    {
+      "sha256": "B26F56CB99BE00A8FFA11E47E31923C314EF34E9221FFCDB2FCC7D14D430E6D6",
+      "path": "docs/evidence/server-native-lifecycle-20261116-0434/native-result.json"
+    },
+    {
+      "sha256": "2374994B6F7E9CB2DAB8CDBB5CB9E4E8BC579E1FA5BC5203C08EF0BEF99F0BEA",
+      "path": "docs/evidence/server-native-lifecycle-20261116-0434/package-integrity.json"
+    }
+  ],
+  "gates": [
+    {
+      "status": "SOURCE_PASS",
+      "detail": "Paquets appariés, sources propres au build, signatures et CMS contrôlés lors de la publication.",
+      "gate": "Sources, signatures et intégrité"
+    },
+    {
+      "status": "LAB_NATIVE_PASS sur source 362bcdec",
+      "detail": "Deux invités Server 2025 : ICMP20/20, UDP100/100, TCP1Mio intègre par sens ; reconnexion 9,14/8,50s ; retrait PnP 2,413/2,084s après révocation. Rebuild ultérieur non qualifié automatiquement.",
+      "gate": "G1/G2 natifs TLS/Wintun"
+    },
+    {
+      "status": "LAB_NATIVE_PASS sur paquet source 362bcdec",
+      "detail": "SCM LocalSystem, identité/historique/ACL conservés, refus direct sur service actif, 401 et CAS409 ; état initial restauré.",
+      "gate": "Serveur installation vide et réinstallation 1.0"
+    },
+    {
+      "status": "NOT_TESTED",
+      "detail": "Aucune cible Windows 11 identifiée et autorisée ; les deux cibles autorisées exécutent Server 2025.",
+      "gate": "Client Windows 11 MSI natif"
+    },
+    {
+      "status": "NOT_QUALIFIED",
+      "detail": "Phases repair/uninstall liées à une autorisation exacte et au MSI machine enregistré ; tests de validateur seulement. Aucun upgrade de famille historique ni cycle natif Windows 11 qualifié.",
+      "gate": "MSI upgrade, repair, désinstallation et rollback"
+    },
+    {
+      "status": "PARTIAL",
+      "detail": "Contrôles sources et refus de collisions ; aucune coexistence native sur clone représentatif qualifiée.",
+      "gate": "Coexistence SoftEther/RRAS/IIS"
+    },
+    {
+      "status": "NOT_QUALIFIED",
+      "detail": "PKI interne valide pour qualification, pas signature de distribution publique ni horodatage commercial durable.",
+      "gate": "Signature éditeur public"
+    },
+    {
+      "status": "NOT_PROVISIONED",
+      "detail": "Fixture de laboratoire distincte ; autorité réelle, identité, politique, historique de révocation et checkpoint indépendant à provisionner par la filière approuvée.",
+      "gate": "Politique et checkpoint de production"
+    },
+    {
+      "status": "NOT_GRANTED",
+      "detail": "Aucun reçu de bascule production fourni ; publication de fichiers locale sans installation ni déploiement.",
+      "gate": "Reçu et autorisation de déploiement"
+    }
+  ]
+}

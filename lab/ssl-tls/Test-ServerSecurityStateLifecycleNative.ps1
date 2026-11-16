@@ -1,6 +1,9 @@
 #requires -Version 7.2
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedScriptSha256,
+      [ValidatePattern('^C:\\LAB_ONLY\\[A-Za-z0-9_\\-]+$')][string]$InputDirectory='C:\LAB_ONLY\empty-server-20261116\input',
+      [ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$ExpectedBundleSha256='5354BE0F4DEE826EAAAC89D5A182A53BAAA0E350EA5E34013CD3803A0251B494',
+      [ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedSourceCommit='362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2',
       [ValidatePattern('^C:\\LAB_ONLY\\server-lifecycle-20261116-[A-Za-z0-9-]+$')][string]$CampaignRoot='C:\LAB_ONLY\server-lifecycle-20261116-0434d')
 $ErrorActionPreference='Stop'
 $env:PSModulePath=Join-Path $PSHOME 'Modules'
@@ -12,11 +15,11 @@ if(-not $IsWindows -or [Environment]::MachineName -ine 'KVP-MCTRL-LAB' -or
 if(-not ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Elevated operator required'}
 $root=[IO.Path]::GetFullPath($CampaignRoot)
 $data=Join-Path $root 'data';$releaseA=Join-Path $root 'release-a';$releaseB=Join-Path $root 'release-b'
-$inputRoot='C:\LAB_ONLY\empty-server-20261116\input'
+$inputRoot=$InputDirectory
 $bundle=Join-Path $inputRoot 'server.zip';$installer=Join-Path $inputRoot 'install\Install-EmptyServer.ps1'
 $url='http://127.0.0.1:18081';$serviceName='KermariaVpnServerManagement'
-$bundleHash='5354BE0F4DEE826EAAAC89D5A182A53BAAA0E350EA5E34013CD3803A0251B494'
-$source='362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2'
+$bundleHash=$ExpectedBundleSha256
+$source=$ExpectedSourceCommit
 $signer='C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4'
 function Emit($event,$value){[pscustomobject]@{event=$event;utc=[DateTime]::UtcNow.ToString('o');value=$value}|ConvertTo-Json -Depth 10 -Compress|Write-Output}
 function CommandFor($release){'"'+(Join-Path $release 'api\Kermaria.ControlApi.exe')+'" --windows-service true --data-dir "'+$data+'" --management-url "'+$url+'"'}
