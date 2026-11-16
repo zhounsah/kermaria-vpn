@@ -1,0 +1,18 @@
+{
+    "utc":  "2026-11-16T07:03:38.8009514Z",
+    "targets":  [
+                    {
+                        "name":  "KVP-MANAGED-CTRL-LAB",
+                        "id":  "0634154f-b832-42cd-8d81-d556349e5a4f",
+                        "state":  "Off"
+                    },
+                    {
+                        "name":  "KVP-SPEED8-CLIENT-20261110",
+                        "id":  "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+                        "state":  "Off"
+                    }
+                ],
+    "checkpointsUnchanged":  true,
+    "checkpointRestored":  false,
+    "otherVmsModified":  false
+}

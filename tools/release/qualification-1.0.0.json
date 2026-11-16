@@ -15,6 +15,10 @@
     {
       "sha256": "2374994B6F7E9CB2DAB8CDBB5CB9E4E8BC579E1FA5BC5203C08EF0BEF99F0BEA",
       "path": "docs/evidence/server-native-lifecycle-20261116-0434/package-integrity.json"
+    },
+    {
+      "path": "docs/evidence/release-publish-20261116/native-observed.json",
+      "sha256": "FE2774A8442C5654B4F2AAF308E1043B4AA4CEFF87E2A54079C050BF2E8C092C"
     }
   ],
   "gates": [
@@ -29,13 +33,13 @@
       "gate": "G1/G2 natifs TLS/Wintun"
     },
     {
-      "status": "LAB_NATIVE_PASS sur paquet source 362bcdec",
-      "detail": "SCM LocalSystem, identité/historique/ACL conservés, refus direct sur service actif, 401 et CAS409 ; état initial restauré.",
+      "status": "LAB_NATIVE_PASS sur paquet source ee1439f2",
+      "detail": "Nouveau ZIP exact : installation, SCM LocalSystem, réinstallation même version ; identité/historique/ACL conservés, refus sur service actif, mauvais credential401 et CAS409 ; rollback service seul.",
       "gate": "Serveur installation vide et réinstallation 1.0"
     },
     {
       "status": "NOT_TESTED",
-      "detail": "Aucune cible Windows 11 identifiée et autorisée ; les deux cibles autorisées exécutent Server 2025.",
+      "detail": "Aucune cible Windows 11 autorisée. Nouveau MSI exécuté sur Server 2025 : OS refusé1603 avant InstallInitialize, services/chemins inchangés ; cela ne qualifie pas Windows 11.",
       "gate": "Client Windows 11 MSI natif"
     },
     {

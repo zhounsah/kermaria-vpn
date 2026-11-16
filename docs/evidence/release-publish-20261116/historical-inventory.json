@@ -1,0 +1,277 @@
+{
+  "utc": "2026-11-16T06:22:19.7872954Z",
+  "files": [
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.4\\Kermaria-VPN-0.8.4.msi",
+      "bytes": 128188416,
+      "lastWriteUtc": "2026-11-13T01:17:31.5700000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.3\\Kermaria-VPN-0.8.3.msi",
+      "bytes": 128184320,
+      "lastWriteUtc": "2026-11-13T00:52:01.0200000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.2-final\\Kermaria-VPN-0.8.2.msi",
+      "bytes": 128180224,
+      "lastWriteUtc": "2026-11-13T00:38:17.5240000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.1\\Kermaria-VPN-0.8.1.msi",
+      "bytes": 128180224,
+      "lastWriteUtc": "2026-11-13T00:08:55.0110000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\delivery\\client-0.8.0\\Kermaria-VPN-0.8.0.msi",
+      "bytes": 128159744,
+      "lastWriteUtc": "2026-11-12T23:55:14.6900000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts\\v08-msi-final\\Kermaria-VPN-0.8.2.msi",
+      "bytes": 128180224,
+      "lastWriteUtc": "2026-11-13T00:38:17.5240000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts\\v08-msi-c7b9404\\Kermaria-VPN-0.8.0.msi",
+      "bytes": 128159744,
+      "lastWriteUtc": "2026-11-12T23:55:14.6900000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts\\v08-msi-9a203998\\Kermaria-VPN-0.8.1.msi",
+      "bytes": 128180224,
+      "lastWriteUtc": "2026-11-13T00:08:55.0110000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts\\v08-msi-084\\Kermaria-VPN-0.8.4.msi",
+      "bytes": 128188416,
+      "lastWriteUtc": "2026-11-13T01:17:31.5700000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-web-wpf-integration\\.codex\\artifacts\\v08-msi-083\\Kermaria-VPN-0.8.3.msi",
+      "bytes": 128184320,
+      "lastWriteUtc": "2026-11-13T00:52:01.0200000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\v08-l2-performance\\.build\\perf-v2\\observer.zip",
+      "bytes": 33029088,
+      "lastWriteUtc": "2026-11-13T00:21:17.9710963Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-scm-20261114\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37422887,
+      "lastWriteUtc": "2026-11-14T15:12:45.0247541Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\reprise-appdata-20261111\\msi\\Kermaria-VPN-Server-0.7.2.msi",
+      "bytes": 69603328,
+      "lastWriteUtc": "2026-11-10T23:50:55.6880000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-lab-20261114\\Kermaria-VPN-Server-0.9.0-win-x64.zip",
+      "bytes": 37341699,
+      "lastWriteUtc": "2026-11-14T14:03:45.8887720Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 180834723,
+      "lastWriteUtc": "2026-11-15T03:25:12.4054581Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-reviewed-20261114\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37495767,
+      "lastWriteUtc": "2026-11-14T15:39:14.0312154Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-reviewed-20261114\\edition-0.9.1\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37495767,
+      "lastWriteUtc": "2026-11-14T15:39:14.0312154Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\product-identity-release-20261115\\.codex\\prod-client-20261114\\release-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178724864,
+      "lastWriteUtc": "2026-11-15T03:25:23.3280000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g2-pnp-native-20261116-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "lastWriteUtc": "2026-11-16T01:49:55.3680000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-release-20261114\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37422983,
+      "lastWriteUtc": "2026-11-14T15:28:26.2600435Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-release-20261114\\edition-0.9.1\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37422983,
+      "lastWriteUtc": "2026-11-14T15:28:26.2600435Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g1g2-reviewed-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "lastWriteUtc": "2026-11-15T23:19:50.8700000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-20261114\\Kermaria-VPN-Server-0.9.0-win-x64.zip",
+      "bytes": 32115876,
+      "lastWriteUtc": "2026-11-14T14:14:52.6464540Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-20261114\\edition-0.9.0\\Kermaria-VPN-Server-0.9.0-win-x64-LAB_ONLY.zip",
+      "bytes": 32115876,
+      "lastWriteUtc": "2026-11-14T14:14:52.6464540Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g1g2-final-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "lastWriteUtc": "2026-11-15T23:56:35.4170000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g1g2-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "lastWriteUtc": "2026-11-15T23:07:27.1590000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g2-pnp-cause-20261116\\agent-installer\\native-input\\server.zip",
+      "bytes": 179950012,
+      "lastWriteUtc": "2026-11-15T23:55:53.9344630Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g2-pnp-cause-20261116\\server-install-input.zip",
+      "bytes": 25588,
+      "lastWriteUtc": "2026-11-16T01:50:06.2523564Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-final-20261114\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37422885,
+      "lastWriteUtc": "2026-11-14T15:19:55.9919891Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\g8-server-cng-091-final-20261114\\edition-0.9.1\\Kermaria-VPN-Server-0.9.1-win-x64-LAB_ONLY.zip",
+      "bytes": 37422885,
+      "lastWriteUtc": "2026-11-14T15:19:55.9919891Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g2-pnp-cause-20261116\\server-release\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179949964,
+      "lastWriteUtc": "2026-11-16T01:49:12.4514912Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g1g2-reviewed-server\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179950019,
+      "lastWriteUtc": "2026-11-15T23:19:07.4841573Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\tcp9443-postcleanup-release-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 180879136,
+      "lastWriteUtc": "2026-11-15T12:09:13.5127465Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\tcp9443-postcleanup-release-20261115\\.codex\\prod-client-20261114\\release-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178741248,
+      "lastWriteUtc": "2026-11-15T12:09:16.0180000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\prod-server-release-clean-20261115\\.codex\\prod-server-20261115\\candidate-1.0.0\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 180833240,
+      "lastWriteUtc": "2026-11-15T02:59:23.8895436Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g1g2-release-server\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179949987,
+      "lastWriteUtc": "2026-11-15T23:07:11.4159670Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g1g2-final-server\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179950012,
+      "lastWriteUtc": "2026-11-15T23:55:53.9344630Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\prod-server-release-clean-20261115\\.codex\\prod-client-20261114\\release-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178728960,
+      "lastWriteUtc": "2026-11-15T03:02:11.6520000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\prod-client-clean-20261115\\.codex\\prod-client-20261114\\candidate-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178724864,
+      "lastWriteUtc": "2026-11-15T02:34:38.6280000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\.codex\\lab-msi-20261114\\client-0.9.0\\Kermaria-VPN-Client-0.9.0-win-x64-LAB_ONLY.msi",
+      "bytes": 128249856,
+      "lastWriteUtc": "2026-11-14T13:51:55.1680000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\.codex\\lab-msi-20261114\\candidate-0.9.0\\Kermaria-VPN-0.9.0-LAB_ONLY.msi",
+      "bytes": 128249856,
+      "lastWriteUtc": "2026-11-14T13:51:55.1680000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\.codex\\g8-client-091-20261114\\release-candidate\\Kermaria-VPN-Client-0.9.1-win-x64-LAB_ONLY.msi",
+      "bytes": 128241664,
+      "lastWriteUtc": "2026-11-14T14:39:08.0210000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\.codex\\g8-client-091-20261114\\candidate\\Kermaria-VPN-Client-0.9.1-win-x64-LAB_ONLY.msi",
+      "bytes": 128245760,
+      "lastWriteUtc": "2026-11-14T14:36:38.5200000Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\lab\\ssl-tls\\artifacts\\tls443-server-win-x64.zip",
+      "bytes": 14633288,
+      "lastWriteUtc": "2026-11-14T08:53:53.4977984Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    },
+    {
+      "path": ".codex\\worktrees\\ssl-tls-primary-20261114\\lab\\ssl-tls\\artifacts\\tls443-server-cryptoapi-win-x64.zip",
+      "bytes": 14583214,
+      "lastWriteUtc": "2026-11-14T08:57:18.1952091Z",
+      "disposition": "PRESERVED_IN_PLACE_NOT_CANONICAL"
+    }
+  ],
+  "deleted": 0,
+  "moved": 0
+}

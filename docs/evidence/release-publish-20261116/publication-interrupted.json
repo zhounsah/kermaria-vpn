@@ -1,0 +1,84 @@
+[
+  {
+    "directory": ".staging-1.0.0-e151dbf021ae4476b0d050d1142f6782",
+    "files": [
+      {
+        "Name": "INSTALLATION.md",
+        "Length": 4087
+      },
+      {
+        "Name": "Kermaria-VPN-Client-1.0.0-x64.msi",
+        "Length": 178221056
+      },
+      {
+        "Name": "Kermaria-VPN-Server-1.0.0-x64.zip",
+        "Length": 179955826
+      },
+      {
+        "Name": "QUALIFICATION.md",
+        "Length": 4519
+      },
+      {
+        "Name": "release-manifest.json",
+        "Length": 75599
+      },
+      {
+        "Name": "release-manifest.p7s",
+        "Length": 2079
+      },
+      {
+        "Name": "ReleaseCommon.ps1",
+        "Length": 7373
+      },
+      {
+        "Name": "SHA256SUMS.txt",
+        "Length": 200
+      },
+      {
+        "Name": "Verify-Release.ps1",
+        "Length": 3405
+      }
+    ]
+  },
+  {
+    "directory": "Kermaria VPN 1.0.0",
+    "files": [
+      {
+        "Name": "INSTALLATION.md",
+        "Length": 4087
+      },
+      {
+        "Name": "Kermaria-VPN-Client-1.0.0-x64.msi",
+        "Length": 178221056
+      },
+      {
+        "Name": "Kermaria-VPN-Server-1.0.0-x64.zip",
+        "Length": 179955826
+      },
+      {
+        "Name": "QUALIFICATION.md",
+        "Length": 4519
+      },
+      {
+        "Name": "release-manifest.json",
+        "Length": 75599
+      },
+      {
+        "Name": "release-manifest.p7s",
+        "Length": 2079
+      },
+      {
+        "Name": "ReleaseCommon.ps1",
+        "Length": 7373
+      },
+      {
+        "Name": "SHA256SUMS.txt",
+        "Length": 200
+      },
+      {
+        "Name": "Verify-Release.ps1",
+        "Length": 3405
+      }
+    ]
+  }
+]
