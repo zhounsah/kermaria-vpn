@@ -58,6 +58,7 @@ try:
     assert any(condition == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in message.casefold() for condition, message in launches)
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
     assert 'KERMARIA_WINDOWS_BUILD' in props.get('SecureCustomProperties', '').split(';')
+    assert {'KVPRECEIPT', 'KVPRECEIPTSHA256'} <= set(props.get('SecureCustomProperties', '').split(';'))
     assert props['ProductVersion'] == '1.0.0'
     assert props['ProductName'] == 'Kermaria VPN'
     assert props['CandidateShippingState'] == 'NO_GO'
@@ -79,8 +80,13 @@ try:
     assert actions['AppSearch'][1] < actions['LaunchConditions'][1] < actions['InstallInitialize'][1]
     ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
     assert ui['AppSearch'] < ui['LaunchConditions']
+    assert actions['LaunchConditions'][1] < actions['MissingProductionReceipt'][1] < actions['InstallInitialize'][1]
+    assert ui['LaunchConditions'] < ui['MissingProductionReceipt']
+    assert actions['MissingProductionReceipt'][0] == 'NOT KVPRECEIPT OR NOT KVPRECEIPTSHA256'
     assert 'RemoveExistingProducts' not in actions
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
+    missing_type, _, missing_message = custom['MissingProductionReceipt']
+    assert missing_type & 63 == 19 and 'autorisation' in missing_message
     for action, phase, condition in (
         ('ProductionGuardCheck', 'install', 'NOT Installed'),
         ('ProductionGuardRepair', 'repair', 'Installed AND NOT (REMOVE~="ALL")'),
@@ -88,6 +94,7 @@ try:
     ):
         assert actions[action][0] == condition
         assert actions[action][1] < actions['InstallInitialize'][1]
+        assert actions['MissingProductionReceipt'][1] < actions[action][1]
         kind, source, target = custom[action]
         assert kind & 63 == 2 and not kind & 64
         assert source == 'ProductionGuardBinary' and all(token in target for token in ('--check', '--receipt ', '[KVPRECEIPT]', '--receipt-sha256 ', '[KVPRECEIPTSHA256]', '--target ', '[ComputerName]', '--package ', '[OriginalDatabase]', '--edition client', '--version ', '--phase ' + phase))
