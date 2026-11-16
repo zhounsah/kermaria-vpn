@@ -1,5 +1,15 @@
 # PLAN D’AVANCEMENT KERMARIA VPN
 
+**État actif — 16 novembre 2026, livraison canonique vérifiée : `Releases/Kermaria VPN 1.0.0/` à la racine officielle contient les deux paquets appariés source `ee1439f2a94d970dc5b876015d8b4b9a08e16d85`, les instructions, la qualification, les sommes SHA256 et le manifeste CMS signé. PRODUCTION_NO_GO conservé.**
+
+- **SOURCE_PASS livraison** : neuf fichiers vérifiés, MSI Authenticode et CMS serveur/livraison valides avec révocation Online/EntireChain, empreintes sources client264/serveur147 concordantes. Noms commerciaux propres ; octets et gardes internes inchangés. Republication à l’identique PASS, aucun fichier de livraison réécrit ; mauvais signataire, instructions altérées et revendication production refusés. [Résultats et limites exactes](evidence/release-publish-20261116/README.md).
+- **LAB_NATIVE_PASS serveur, nouveau paquet ee1439f2** : installation vide, service Manual/LocalSystem, réinstallation même version avec credential/identité/historique/ACL conservés, refus direct sur service actif,401/409 et retrait du seul service possédé. Nouveau MSI réellement exécuté sur Server2025 : refus OS1603 avant InstallInitialize, services/chemins inchangés. **Ce refus ne qualifie pas Windows11.** [Journal natif des deux paquets exacts](evidence/release-publish-20261116/native-observed.json).
+- **G1/G2 natifs précédents conservés sur source362bcdec** : TLS1.3/mTLS/KVP3, trafic bidirectionnel et nettoyage borné établis ci-dessous ; pas de transfert automatique du PASS au rebuild ee1439f2.
+- **PARTIAL / PRODUCTION_NO_GO** : cible Windows11 isolée et autorisée absente ; cycle MSI Windows11/upgrade/repair/rollback, coexistence native SoftEther/RRAS/IIS et signature d’éditeur public non qualifiés. Politique/checkpoint et reçus de déploiement de production non provisionnés ; aucun grant fabriqué. `QUALIFICATION.md` distribué expose ces gates.
+- Le refus de renommage initial n’est plus reproductible après redémarrage ; droits effectifs et essais ciblés de renommage passent. Le dossier final déjà présent est vérifié et réutilisé sans modification. Le staging initial était également valide avant sa disparition pendant l’intervention concurrente de consolidation/nettoyage. Aucun effacement ni changement de permissions effectué par cette campagne de reprise ; WIP préservé, pas de nouvelle campagne VM ni de production.
+
+## Historique — avant livraison canonique, source362bcdec
+
 **État actif — 16 novembre 2026, supervision 04 h 34 : G1/G2 natifs Server2025 PASS conservés ; installation serveur vierge et réinstallation 1.0.0 avec identité/historique/ACL conservés PASS. V1.0 reste PRODUCTION_NO_GO.**
 
 Source des nouveaux paquets v1.0.0 : **`362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2`**, branche `feat/g1-g2-native-e2e-20261115`, même worktree. [Cause et preuves concises](evidence/g2-pnp-cause-20261116/README.md), [paquets/hashes/mesures](evidence/g2-pnp-cause-20261116/release-set.json).

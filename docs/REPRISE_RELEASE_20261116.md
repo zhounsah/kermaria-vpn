@@ -1,5 +1,7 @@
 # Reprise après arrêt demandé de RDC-07
 
+**Reprise exécutée le16/11 : livraison finale vérifiée, republication à l’identique et tests négatifs PASS.** Voir le [résultat actif](evidence/release-publish-20261116/README.md) et le plan unique mis à jour. Les éléments ci-dessous décrivent l’arrêt et les incertitudes de cet instant. Le reflog confirme les intégrations concurrentes de main et le chat « Reprise qualification native » traite la consolidation/nettoyage autorisée. Le dossier canonique n’a pas été réécrit par cette reprise. L’erreur de renommage d’origine n’a pas été reproduite et aucune correction de permissions ou de sécurité n’a été tentée.
+
 Arrêt propriétaire demandé le 16/11/2026 vers 08 h 03 Paris. Travail suspendu, aucune publication de production revendiquée.
 
 - Worktree : `.codex/worktrees/g1-g2-native-e2e-20261115`, branche `feat/g1-g2-native-e2e-20261115`. Commit de code/build : `ee1439f2a94d970dc5b876015d8b4b9a08e16d85`.

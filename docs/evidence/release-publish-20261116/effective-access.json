@@ -1,0 +1,32 @@
+[
+  {
+    "operation": "create_child_directory",
+    "result": {
+      "desired": 4,
+      "granted": 4,
+      "allowed": true,
+      "restrictedToken": true
+    },
+    "path": "C:/Users/zhounsah/Documents/Dev/Kermaria VPN/Releases"
+  },
+  {
+    "operation": "delete_child",
+    "result": {
+      "desired": 64,
+      "granted": 64,
+      "allowed": true,
+      "restrictedToken": true
+    },
+    "path": "C:/Users/zhounsah/Documents/Dev/Kermaria VPN/Releases"
+  },
+  {
+    "operation": "delete_or_rename_source",
+    "result": {
+      "desired": 65536,
+      "granted": 65536,
+      "allowed": true,
+      "restrictedToken": true
+    },
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\.staging-1.0.0-e151dbf021ae4476b0d050d1142f6782"
+  }
+]

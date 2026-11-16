@@ -1,0 +1,20 @@
+[
+  {
+    "exception": null,
+    "hresult": null,
+    "moved": true,
+    "operation": "control"
+  },
+  {
+    "exception": null,
+    "hresult": null,
+    "moved": true,
+    "operation": "authenticode"
+  },
+  {
+    "exception": null,
+    "hresult": null,
+    "moved": true,
+    "operation": "msi-com"
+  }
+]

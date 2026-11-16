@@ -1,0 +1,36 @@
+[
+  {
+    "manifestSha256": "768BDDC4D4841B9406230E35B2835223C4040B9B80777B5B6FD3EAFA86AF20EA",
+    "cmsSha256": "C6058C636D0EFF28134BD6FE0E1A8D290712ABF969F7B794E4CAA7D8EB67F11E",
+    "verification": {
+      "status": "SOURCE_PASS",
+      "shippingState": "PRODUCTION_NO_GO",
+      "sourceCommit": "ee1439f2a94d970dc5b876015d8b4b9a08e16d85",
+      "version": "1.0.0",
+      "verifiedFiles": 9,
+      "msiAuthenticode": "Valid",
+      "serverCms": "Valid",
+      "releaseCms": "Valid",
+      "onlineRevocationRequired": true,
+      "sourceFingerprintsVerified": true
+    },
+    "directory": ".staging-1.0.0-e151dbf021ae4476b0d050d1142f6782"
+  },
+  {
+    "manifestSha256": "E6599DBF612EBAB1BAAD76CC273F83DE99DD461B1E42D3668D1D412EAB4BC577",
+    "cmsSha256": "C5C91F8528160A486016F71E13239E8899C23D484A63ACF21D3A9CFB35D069CB",
+    "verification": {
+      "status": "SOURCE_PASS",
+      "shippingState": "PRODUCTION_NO_GO",
+      "sourceCommit": "ee1439f2a94d970dc5b876015d8b4b9a08e16d85",
+      "version": "1.0.0",
+      "verifiedFiles": 9,
+      "msiAuthenticode": "Valid",
+      "serverCms": "Valid",
+      "releaseCms": "Valid",
+      "onlineRevocationRequired": true,
+      "sourceFingerprintsVerified": true
+    },
+    "directory": "Kermaria VPN 1.0.0"
+  }
+]

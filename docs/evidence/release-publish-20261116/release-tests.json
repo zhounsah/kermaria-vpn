@@ -1,0 +1,19 @@
+{
+  "positive": {
+    "status": "SOURCE_PASS",
+    "shippingState": "PRODUCTION_NO_GO",
+    "sourceCommit": "ee1439f2a94d970dc5b876015d8b4b9a08e16d85",
+    "version": "1.0.0",
+    "verifiedFiles": 9,
+    "msiAuthenticode": "Valid",
+    "serverCms": "Valid",
+    "releaseCms": "Valid",
+    "onlineRevocationRequired": true,
+    "sourceFingerprintsVerified": true
+  },
+  "productionRefused": true,
+  "wrongSignerRefused": true,
+  "changedSignedInstructionsRefused": true,
+  "testFilesPreserved": true,
+  "releaseModified": false
+}
