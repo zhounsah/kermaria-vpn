@@ -52,14 +52,13 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [reason, setReason] = useState("");
   const [editError, setEditError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sessions, setSessions] = useState<SessionList | null>(null);
   const [sessionError, setSessionError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Session | null>(null);
-  const [disconnectReason, setDisconnectReason] = useState("");
+  const disconnectReason = "Déconnexion administrative de session depuis la console";
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
   useEffect(() => { onEditingChange?.(editor !== null || engineOpen); return () => onEditingChange?.(false); }, [editor !== null, engineOpen, onEditingChange]);
@@ -92,7 +91,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   useEffect(() => { setDirectory(null); setSessions(null); setSelected(null); setEditor(null); setNotice(""); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
   useEffect(() => { if (tab === "sessions") void loadSessions(); }, [tab, loadSessions]);
   function openEditor(kind: "user" | "group", row?: User | Group) {
-    setReason(""); setEditError("");
+    setEditError("");
     const originalFingerprint = row ? rowFingerprint(kind, row) : null;
     if (kind === "user") setEditor({ kind, originalId: row?.id ?? null, originalFingerprint, value: row ? { ...(row as User), groupIds: [...(row as User).groupIds] } : { id: "", organizationId, hubId, displayName: "", certificateSha256: "", groupIds: [], enabled: true } });
     else setEditor({ kind, originalId: row?.id ?? null, originalFingerprint, value: row ? { ...(row as Group) } : { id: "", organizationId, hubId, name: "", enabled: true } });
@@ -112,7 +111,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   async function submitEditor(event: FormEvent) {
     event.preventDefault(); if (!editor || !directory || disabled || busy) return;
     const value = editor.value;
-    if (!idPattern.test(value.id) || !reason.trim()) { setEditError("Identifiant : 1 à 64 lettres, chiffres, tirets ou underscores. Un motif est obligatoire."); return; }
+    if (!idPattern.test(value.id)) { setEditError("Identifiant : 1 à 64 lettres, chiffres, tirets ou underscores."); return; }
     if (editor.kind === "user" && (!editor.value.displayName.trim() || !hashPattern.test(editor.value.certificateSha256))) { setEditError("Indiquez un nom et une empreinte SHA-256 de certificat de 64 caractères hexadécimaux."); return; }
     if (editor.kind === "group" && !(value as Group).name.trim()) { setEditError("Indiquez le nom du groupe."); return; }
     const rows = editor.kind === "user" ? directory.users : directory.groups;
@@ -125,19 +124,19 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     }
     if (rows.some(row => inScope(row) && row.id === value.id && row.id !== editor.originalId)) { setEditError("Cet identifiant existe déjà dans ce hub."); return; }
     const next = editor.kind === "user" ? { ...directory, users: [...directory.users.filter(row => !(inScope(row) && row.id === editor.originalId)), editor.value] } : { ...directory, groups: [...directory.groups.filter(row => !(inScope(row) && row.id === editor.originalId)), editor.value] };
-    if (await saveDirectory(next, reason)) { setEditor(null); setNotice("Annuaire enregistré par le serveur."); }
+    if (await saveDirectory(next, `${editor.originalId ? "Modification" : "Création"} ${editor.kind === "user" ? "utilisateur" : "groupe"} ${value.id} dans le hub ${hubId}`)) { setEditor(null); setNotice("Annuaire enregistré par le serveur."); }
   }
   async function removeRow(kind: "user" | "group", id: string) {
     if (!directory || disabled || busy) return;
     setEditError("");
     if (kind === "group" && users.some(user => user.groupIds.includes(id))) { setEditError("Ce groupe est encore référencé par un utilisateur du hub. Retirez d’abord ses appartenances."); return; }
-    const why = window.prompt(`Motif obligatoire de suppression de ${id} :`);
-    if (!why?.trim()) return;
+    if (!window.confirm(`Supprimer ${kind === "user" ? "l’utilisateur" : "le groupe"} ${id} ?`)) return;
+    const why = `Suppression ${kind === "user" ? "utilisateur" : "groupe"} ${id} dans le hub ${hubId}`;
     const next = kind === "user" ? { ...directory, users: directory.users.filter(row => !(inScope(row) && row.id === id)) } : { ...directory, groups: directory.groups.filter(row => !(inScope(row) && row.id === id)) };
     if (await saveDirectory(next, why)) setNotice("Suppression enregistrée par le serveur.");
   }
   async function disconnect(event: FormEvent) {
-    event.preventDefault(); if (!selected || !disconnectReason.trim() || disabled || busy) return;
+    event.preventDefault(); if (!selected  || disabled || busy) return;
     const signature = JSON.stringify([organizationId, hubId, selected.portId, selected.generation, disconnectReason.trim()]);
     if (!attempt.current || attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true); setSessionError(""); setNotice("");
@@ -145,7 +144,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       const ack = await request(`${sessionPath}/disconnect`, token, { method: "POST", body: JSON.stringify({ portId: selected.portId, generation: selected.generation, reason: disconnectReason.trim(), idempotencyKey: attempt.current.key }) });
       if (!isObject(ack) || (ack.result !== "disconnected" && ack.result !== "replayed")) throw new Error("Accusé de déconnexion non reconnu : résultat inconnu. Actualisez les sessions avant de réessayer.");
       if (currentScope.current !== scope) return;
-      setSelected(null); setDisconnectReason(""); attempt.current = null;
+      setSelected(null); attempt.current = null;
       const refreshed = await loadSessions();
       setNotice(refreshed ? "Déconnexion acquittée par le serveur ; sessions actualisées." : "Déconnexion acquittée par le serveur, mais actualisation des sessions impossible : leur état actuel est inconnu.");
     } catch (e) { if (currentScope.current === scope) setSessionError(message(e)); } finally { setBusy(false); }
@@ -160,11 +159,11 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       {directory && (tab === "users" ? <><table><thead><tr><th>Utilisateur</th><th>Certificat SHA-256</th><th>Groupes</th><th>État</th><th>Actions</th></tr></thead><tbody>{users.map(user => <tr key={user.id}><td>{user.displayName} ({user.id})</td><td className="ham-hash">{user.certificateSha256}</td><td>{user.groupIds.join(", ") || "Aucun"}</td><td>{user.enabled ? "Activé" : "Désactivé"}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("user", user)}>Modifier</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("user", user.id)}>Supprimer</button></td></tr>)}</tbody></table>{users.length === 0 && <p>Aucun utilisateur dans ce hub.</p>}</> : <><table><thead><tr><th>Groupe</th><th>État</th><th>Actions</th></tr></thead><tbody>{groups.map(group => <tr key={group.id}><td>{group.name} ({group.id})</td><td>{group.enabled ? "Activé" : "Désactivé"}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("group", group)}>Modifier</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("group", group.id)}>Supprimer</button></td></tr>)}</tbody></table>{groups.length === 0 && <p>Aucun groupe dans ce hub.</p>}</>)}
     </>}
     {tab === "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadSessions()}>Actualiser les sessions</button></div>
-      {sessionError && <p role="alert">{sessionError}</p>}{sessions && <><p>Révision observée : {sessions.revision}</p><table><thead><tr><th>Sélection</th><th>Port</th><th>Génération</th><th>Certificat / identité associée</th><th>État observé</th></tr></thead><tbody>{sessions.sessions.map(session => { const fingerprint = session.certificateSha256 ?? session.certificateThumbprint; const matches = fingerprint ? users.filter(user => user.certificateSha256.toLowerCase() === fingerprint.toLowerCase()) : []; return <tr key={`${session.portId}:${session.generation}`}><td><input type="radio" name="ham-session" aria-label={`Sélectionner le port ${session.portId}`} checked={selected?.portId === session.portId && selected.generation === session.generation} onChange={() => { setSelected(session); setDisconnectReason(""); attempt.current = null; }} /></td><td>{session.portId}</td><td className="ham-hash">{session.generation}</td><td className="ham-hash">{fingerprint ?? "Indisponible"}{matches.length === 1 && <> · Annuaire : {matches[0].displayName}</>}{matches.length > 1 && <> · Plusieurs correspondances dans l’annuaire</>}</td><td>{session.state ?? "Indisponible"}</td></tr>; })}</tbody></table>{sessions.sessions.length === 0 && <p>Aucune session dans l’instantané retourné.</p>}<form onSubmit={disconnect} className="ham-actions"><label>Motif de déconnexion<input required value={disconnectReason} onChange={e => setDisconnectReason(e.target.value)} /></label><button type="submit" disabled={disabled || busy || !selected || !disconnectReason.trim()}>Déconnecter la session sélectionnée</button></form></>}
+      {sessionError && <p role="alert">{sessionError}</p>}{sessions && <><p>Révision observée : {sessions.revision}</p><table><thead><tr><th>Sélection</th><th>Port</th><th>Génération</th><th>Certificat / identité associée</th><th>État observé</th></tr></thead><tbody>{sessions.sessions.map(session => { const fingerprint = session.certificateSha256 ?? session.certificateThumbprint; const matches = fingerprint ? users.filter(user => user.certificateSha256.toLowerCase() === fingerprint.toLowerCase()) : []; return <tr key={`${session.portId}:${session.generation}`}><td><input type="radio" name="ham-session" aria-label={`Sélectionner le port ${session.portId}`} checked={selected?.portId === session.portId && selected.generation === session.generation} onChange={() => { setSelected(session); attempt.current = null; }} /></td><td>{session.portId}</td><td className="ham-hash">{session.generation}</td><td className="ham-hash">{fingerprint ?? "Indisponible"}{matches.length === 1 && <> · Annuaire : {matches[0].displayName}</>}{matches.length > 1 && <> · Plusieurs correspondances dans l’annuaire</>}</td><td>{session.state ?? "Indisponible"}</td></tr>; })}</tbody></table>{sessions.sessions.length === 0 && <p>Aucune session dans l’instantané retourné.</p>}<form onSubmit={disconnect} className="ham-actions"><button type="submit" disabled={disabled || busy || !selected }>Déconnecter la session sélectionnée</button></form></>}
     </>}
     {editor && <div className="ham-overlay"><div role="dialog" aria-modal="true" aria-labelledby="ham-editor-title" className="ham-dialog"><h3 id="ham-editor-title">{editor.originalId ? "Modifier" : "Créer"} {editor.kind === "user" ? "un utilisateur" : "un groupe"}</h3><form onSubmit={submitEditor}><fieldset disabled={disabled || busy}><label>Identifiant<input required maxLength={64} pattern="[A-Za-z0-9_-]{1,64}" disabled={editor.originalId !== null} value={editor.value.id} onChange={e => setEditor({ ...editor, value: { ...editor.value, id: e.target.value } } as Editor)} /></label>
       {editor.kind === "user" ? <><label>Nom affiché<input required value={editor.value.displayName} onChange={e => setEditor({ ...editor, value: { ...editor.value, displayName: e.target.value } })} /></label><label>Empreinte SHA-256 du certificat mTLS<input required maxLength={64} pattern="[A-Fa-f0-9]{64}" value={editor.value.certificateSha256} onChange={e => setEditor({ ...editor, value: { ...editor.value, certificateSha256: e.target.value } })} /></label><fieldset><legend>Groupes du hub (facultatif)</legend>{groups.map(group => <label key={group.id}><input type="checkbox" checked={editor.value.groupIds.includes(group.id)} onChange={e => setEditor({ ...editor, value: { ...editor.value, groupIds: e.target.checked ? [...editor.value.groupIds, group.id] : editor.value.groupIds.filter(id => id !== group.id) } })} /> {group.name} ({group.id})</label>)}{groups.length === 0 && <p>Aucun groupe disponible.</p>}</fieldset></> : <label>Nom du groupe<input required value={editor.value.name} onChange={e => setEditor({ ...editor, value: { ...editor.value, name: e.target.value } })} /></label>}
-      <label><input type="checkbox" checked={editor.value.enabled} onChange={e => setEditor({ ...editor, value: { ...editor.value, enabled: e.target.checked } } as Editor)} /> Activé dans l’annuaire</label><label>Motif de la modification<input required maxLength={1024} value={reason} onChange={e => setReason(e.target.value)} /></label><button type="submit">Enregistrer</button></fieldset><button type="button" disabled={busy} onClick={() => { setEditor(null); setEditError(""); }}>Annuler</button></form>{editError && <p role="alert">{editError}</p>}{editError && <button type="button" onClick={() => void loadDirectory()}>Recharger l’annuaire en conservant la saisie</button>}</div></div>}
+      <label><input type="checkbox" checked={editor.value.enabled} onChange={e => setEditor({ ...editor, value: { ...editor.value, enabled: e.target.checked } } as Editor)} /> Activé dans l’annuaire</label><button type="submit">Enregistrer</button></fieldset><button type="button" disabled={busy} onClick={() => { setEditor(null); setEditError(""); }}>Annuler</button></form>{editError && <p role="alert">{editError}</p>}{editError && <button type="button" onClick={() => void loadDirectory()}>Recharger l’annuaire en conservant la saisie</button>}</div></div>}
     {engineOpen && <EngineConnectionWizard organizationId={organizationId} token={token} disabled={disabled} onClose={refresh => { setEngineOpen(false); if (refresh) void loadSessions(); }} />}
   </section>;
 }

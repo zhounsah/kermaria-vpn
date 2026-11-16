@@ -56,7 +56,7 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState("");
+  const reason = "Raccordement du moteur et de l’annuaire depuis la console";
   const [restart, setRestart] = useState(false);
   const inspect = useCallback(async () => {
     setBusy(true); setError(""); setInspection(null); setResult(null); setStep("inspect");
@@ -76,7 +76,7 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
 
   async function apply(event: FormEvent) {
     event.preventDefault();
-    if (!inspection || !reason.trim() || disabled || busy) return;
+    if (!inspection || disabled || busy) return;
     setBusy(true); setError("");
     try {
       const response = await post("/api/v1/engine-setup/apply", { organizationId, expectedConfigSha256: inspection.engineConfigSha256, reason: reason.trim(), restart }, token, reason.trim());
@@ -96,7 +96,7 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
     <header><div><p className="ecw-eyebrow">Configuration du moteur</p><h3 id="ecw-title">Relier l’annuaire au moteur</h3></div><button type="button" disabled={busy} onClick={() => onClose(result?.applied === true)}>Fermer</button></header>
     <ol className="ecw-steps" aria-label="Étapes"><li aria-current={step === "inspect" ? "step" : undefined}>1. Vérifier le moteur</li><li aria-current={step === "confirm" ? "step" : undefined}>2. Confirmer</li><li aria-current={step === "result" ? "step" : undefined}>3. Résultat</li></ol>
     {step === "inspect" && <section><h4>Vérifier le moteur installé</h4><p>Recherchez le moteur Kermaria de cette organisation.</p>{busy && <p role="status">Vérification en cours…</p>}{error && <p className="ecw-error" role="alert">{error}</p>}{inspection && <div className="ecw-summary"><p><strong>Organisation :</strong> {inspection.organizationId}</p><p><strong>État du service :</strong> {inspection.serviceState}</p>{typeof inspection.port === "number" && <p><strong>Port détecté :</strong> {inspection.port}</p>}<p><strong>Annuaire :</strong> {inspection.linked ? "lié" : "non lié"}</p></div>}<div className="ecw-actions"><button type="button" disabled={busy} onClick={() => void inspect()}>Vérifier à nouveau</button><button type="button" disabled={busy || disabled || !inspection} onClick={() => setStep("confirm")}>Continuer</button></div></section>}
-    {step === "confirm" && inspection && <section><h4>Confirmer le raccordement</h4><p>Le moteur sera raccordé à l’annuaire de cette installation. Si le moteur fonctionne, autorisez son redémarrage pour appliquer le raccordement.</p><form onSubmit={apply}><fieldset disabled={busy}><label>Motif de la modification<input value={reason} onChange={e => setReason(e.target.value)} required maxLength={1024} /></label><label className="ecw-check"><input type="checkbox" checked={restart} onChange={e => setRestart(e.target.checked)} /> Autoriser le redémarrage du moteur</label><p>Le redémarrage peut interrompre les sessions actives.</p>{error && <p className="ecw-error" role="alert">{error}</p>}<div className="ecw-actions"><button type="button" onClick={() => setStep("inspect")}>Retour</button><button type="submit" disabled={disabled || !reason.trim()}>{busy ? "Application en cours…" : "Appliquer"}</button></div></fieldset></form></section>}
+    {step === "confirm" && inspection && <section><h4>Confirmer le raccordement</h4><p>Le moteur sera raccordé à l’annuaire de cette installation. Si le moteur fonctionne, autorisez son redémarrage pour appliquer le raccordement.</p><form onSubmit={apply}><fieldset disabled={busy}><label className="ecw-check"><input type="checkbox" checked={restart} onChange={e => setRestart(e.target.checked)} /> Autoriser le redémarrage du moteur</label><p>Le redémarrage peut interrompre les sessions actives.</p>{error && <p className="ecw-error" role="alert">{error}</p>}<div className="ecw-actions"><button type="button" onClick={() => setStep("inspect")}>Retour</button><button type="submit" disabled={disabled}>{busy ? "Application en cours…" : "Appliquer"}</button></div></fieldset></form></section>}
     {step === "result" && result && <section><h4>Résultat</h4><div className="ecw-summary"><p><strong>Configuration :</strong> {result.applied === true ? "appliquée" : result.applied === false ? "non appliquée" : "résultat inconnu"}</p><p><strong>Moteur joignable :</strong> {result.engineVerified === true ? "oui" : result.engineVerified === false ? "non confirmé" : "inconnu"}</p><p><strong>Redémarrage :</strong> {result.restartRequested ? "demandé" : "non demandé"}</p></div>{result.message && <p role="status">{result.message}</p>}{result.applied === null && <p>Vérifiez à nouveau avant de réessayer.</p>}<div className="ecw-actions"><button type="button" disabled={busy} onClick={() => void inspect()}>Vérifier à nouveau</button><button type="button" onClick={() => onClose(true)}>Fermer et actualiser les sessions</button></div></section>}
   </div></div>;
 }

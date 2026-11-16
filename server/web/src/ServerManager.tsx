@@ -43,7 +43,6 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [error, setError] = useState("");
   const [target, setTarget] = useState<EditorTarget | null>(null);
   const [pendingBeforeEditor,setPendingBeforeEditor]=useState(false);
-  const [commitReason,setCommitReason]=useState("");
   const [committing,setCommitting]=useState(false);
   const [editorEditing, setEditorEditing] = useState(false);
   const [accessEditing,setAccessEditing]=useState(false);
@@ -88,11 +87,11 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     if (editorEditing && !window.confirm("Abandonner le formulaire ouvert ? Les modifications déjà appliquées au brouillon seront conservées.")) return;
     setTarget(null); setEditorEditing(false);
   }
-  function openEditor(next: EditorTarget) { setPendingBeforeEditor(value!==JSON.stringify(editableConfiguration(baseline),null,2));setCommitReason("");setTarget(next); setEditorEditing(Boolean(next.focusId)); }
+  function openEditor(next: EditorTarget) { setPendingBeforeEditor(value!==JSON.stringify(editableConfiguration(baseline),null,2));setTarget(next); setEditorEditing(Boolean(next.focusId)); }
   async function commitEditor(){
     if(!target)return;
     if(pendingBeforeEditor&&!window.confirm("Le brouillon contenait déjà des modifications avant cette fenêtre. Elles seront toutes enregistrées, y compris celles des autres hubs. Continuer ?"))return;
-    setCommitting(true);try{if(await onCommit(commitReason))setTarget(null);}finally{setCommitting(false);}
+    setCommitting(true);try{if(await onCommit("Modification : "+target.title+(target.focusId?" — "+target.focusId:"")))setTarget(null);}finally{setCommitting(false);}
   }
   async function removeSelectedHub(){
     if(!selected||disabled||committing)return;
@@ -128,6 +127,6 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       <section className="sm-section"><div className="sm-section-heading"><div><h3>Paramètres du serveur</h3><p>Choisissez ce que vous souhaitez gérer.</p></div></div><div className="sm-settings"><button type="button" className="primary" disabled={disabled || creating || committing} onClick={() => setSecurityOpen(true)}>Consulter les certificats et la sécurité</button>{settings.map(setting => <button type="button" className="secondary" key={setting.section} disabled={disabled || creating || committing} onClick={() => openEditor(setting)}>{setting.title}</button>)}</div><details className="sm-advanced-settings"><summary>Paramètres avancés</summary><p>Les fournisseurs PKI sont une extension générique non raccordée au moteur ; leur déclaration ne configure pas une autorité de certification.</p><div className="sm-settings">{advancedSettings.map(setting => <button type="button" className="secondary" key={setting.section} disabled={disabled || creating || committing} onClick={() => openEditor({ ...setting, advanced: true })}>{setting.title}</button>)}<button type="button" className="secondary" disabled={disabled||creating||committing} onClick={()=>openEditor({section:"organizations",title:"Configuration avancée",advanced:true})}>Toute la configuration</button></div></details></section>
     </>}
     {securityOpen && <SecurityCenter organizations={securityOrganizations} token={token} onClose={() => setSecurityOpen(false)} />}
-    {target && <div className="sm-overlay"><div className="sm-modal" role="dialog" aria-modal="true" aria-labelledby="sm-modal-title"><div className="sm-modal-heading"><div><h2 id="sm-modal-title">{target.title}</h2><p>Les modifications appliquées restent dans le brouillon jusqu’à l’enregistrement global.</p></div><button type="button" className="secondary" onClick={closeEditor}>Fermer</button></div><ConfigurationEditor key={`${target.section}:${target.focusId ?? ""}:${target.scope?.hubId ?? ""}:${target.scope?.organizationId ?? ""}`} value={value} onChange={onChange} baseline={baseline} disabled={disabled||committing} onEditingChange={reportEditorEditing} initialSection={target.section} focusId={target.focusId} scope={target.scope} compact={!target.advanced} /><div className="sm-save-footer"><label>Motif de la modification<input value={commitReason} disabled={disabled||committing} maxLength={1024} onChange={e=>setCommitReason(e.target.value)}/></label><button type="button" className="primary" disabled={disabled||committing||editorEditing||!commitReason.trim()} onClick={()=>void commitEditor()}>Enregistrer</button><span>{editorEditing?"Appliquez le formulaire au brouillon avant enregistrement.":"Enregistre le brouillon complet avec contrôle de révision."}</span></div></div></div>}
+    {target && <div className="sm-overlay"><div className="sm-modal" role="dialog" aria-modal="true" aria-labelledby="sm-modal-title"><div className="sm-modal-heading"><div><h2 id="sm-modal-title">{target.title}</h2><p>Les modifications appliquées restent dans le brouillon jusqu’à l’enregistrement global.</p></div><button type="button" className="secondary" onClick={closeEditor}>Fermer</button></div><ConfigurationEditor key={`${target.section}:${target.focusId ?? ""}:${target.scope?.hubId ?? ""}:${target.scope?.organizationId ?? ""}`} value={value} onChange={onChange} baseline={baseline} disabled={disabled||committing} onEditingChange={reportEditorEditing} initialSection={target.section} focusId={target.focusId} scope={target.scope} compact={!target.advanced} /><div className="sm-save-footer"><button type="button" className="primary" disabled={disabled||committing||editorEditing} onClick={()=>void commitEditor()}>Enregistrer</button><span>{editorEditing?"Appliquez le formulaire au brouillon avant enregistrement.":"Enregistre le brouillon complet avec contrôle de révision."}</span></div></div></div>}
   </div>;
 }
