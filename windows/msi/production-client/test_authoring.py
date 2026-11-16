@@ -40,6 +40,19 @@ class AuthoringTests(unittest.TestCase):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
   launches=pkg.findall('w:Launch',NS)
   self.assertTrue(any(x.get('Condition') == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in x.get('Message','').lower() for x in launches))
+ def test_windows11_gate_uses_real_64bit_registry_build(self):
+  pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
+  self.assertTrue(any(x.get('Condition') == 'VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD >= 22000' for x in pkg.findall('w:Launch',NS)))
+  prop=pkg.find("w:Property[@Id='KERMARIA_WINDOWS_BUILD']",NS)
+  self.assertIsNotNone(prop)
+  self.assertEqual(prop.get('Secure'),'yes')
+  self.assertIsNone(prop.get('Value'))
+  search=prop.find('w:RegistrySearch',NS)
+  self.assertEqual(search.get('Root'),'HKLM')
+  self.assertEqual(search.get('Key'),r'SOFTWARE\Microsoft\Windows NT\CurrentVersion')
+  self.assertEqual(search.get('Name'),'CurrentBuildNumber')
+  self.assertEqual(search.get('Type'),'raw')
+  self.assertEqual(search.get('Bitness'),'always64')
  def test_all_msi_transaction_phases_are_guarded(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
   expected={'ProductionGuardCheck':('install','NOT Installed'), 'ProductionGuardRepair':('repair','Installed AND NOT (REMOVE~="ALL")'), 'ProductionGuardUninstall':('uninstall','Installed AND REMOVE~="ALL"')}

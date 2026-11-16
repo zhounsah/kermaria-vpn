@@ -3,6 +3,14 @@ using System.Text.Json.Nodes;
 using Kermaria.ProductionMigration;
 
 // Receipt parser/control fixtures only. No real GO/production authorization issued.
+ProductionGuard.ValidateClientPlatform(true,"22000","WinNT");
+ProductionGuard.ValidateClientPlatform(true,"26300","WinNT");
+foreach(var item in new[]{(true,"19045","WinNT"),(true,"26300","ServerNT"),(true,"26300","LanmanNT"),(false,"26300","WinNT"),(true,"","WinNT"),(true,"invalid","WinNT"),(true,"26300","")})
+{
+    try{ProductionGuard.ValidateClientPlatform(item.Item1,item.Item2,item.Item3);throw new Exception("Unsupported client platform accepted");}
+    catch(InvalidDataException){}
+}
+Console.WriteLine("PASS Windows 11 client platform predicate: boundaries, old OS, server, architecture and missing values; fixture checks only");
 int refused = 0;
 var now = DateTimeOffset.UtcNow;
 var root = new JsonObject { ["schema"]="kermaria-production-cutover-receipt-v1",["scope"]="PRODUCTION_CUTOVER",

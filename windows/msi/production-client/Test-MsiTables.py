@@ -52,8 +52,12 @@ def rows(query, count):
 
 try:
     launches = rows('SELECT `Condition`, `Description` FROM `LaunchCondition`', 2)
+    assert any(condition == 'VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD >= 22000' for condition, _ in launches)
+    assert ('KERMARIA_WINDOWS_BUILD', 'KermariaWindowsBuildRegistry') in rows('SELECT `Property`, `Signature_` FROM `AppSearch`', 2)
+    assert ('2', r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '18') in rows('SELECT `Root`, `Key`, `Name`, `Type` FROM `RegLocator`', 4)
     assert any(condition == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in message.casefold() for condition, message in launches)
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
+    assert 'KERMARIA_WINDOWS_BUILD' in props.get('SecureCustomProperties', '').split(';')
     assert props['ProductVersion'] == '1.0.0'
     assert props['ProductName'] == 'Kermaria VPN'
     assert props['CandidateShippingState'] == 'NO_GO'
@@ -72,6 +76,9 @@ try:
     controls = rows('SELECT `Name`, `Event` FROM `ServiceControl`', 2)
     assert not int(dict(controls)['KermariaVpnUpdater']) & 1
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}
+    assert actions['AppSearch'][1] < actions['LaunchConditions'][1] < actions['InstallInitialize'][1]
+    ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
+    assert ui['AppSearch'] < ui['LaunchConditions']
     assert 'RemoveExistingProducts' not in actions
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
     for action, phase, condition in (

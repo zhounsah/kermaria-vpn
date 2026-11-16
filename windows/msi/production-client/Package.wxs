@@ -3,7 +3,11 @@
   <Package Name="$(var.PackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="D708401E-830A-47A6-B8F0-C0B74B3935B4" Scope="perMachine" Language="1036">
     <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
     <Upgrade Id="765DFBBE-AB8C-4849-BB07-126909B0BE96"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYACTIVEPRODUCTS" /></Upgrade>
-    <Launch Condition="VersionNT64 &gt;= 1000 AND MsiNTProductType = 1" Message="Windows client x64 requis ; Windows 11 doit être vérifié par le prévol." />
+    <!-- VersionNT64 is compatibility-manifest dependent; it can be 602/603 on Windows 11. -->
+    <Property Id="KERMARIA_WINDOWS_BUILD" Secure="yes">
+      <RegistrySearch Id="KermariaWindowsBuildRegistry" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD &gt;= 22000" Message="Windows 11 x64 (build 22000 ou supérieur), édition cliente, est requis." />
     <Launch Condition="NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS" Message="Correctifs MSI et transformations non pris en charge." />
     <Property Id="CandidateShippingState" Value="NO_GO" />
     <Binary Id="ProductionGuardBinary" SourceFile="$(var.GuardExe)" />
