@@ -24,6 +24,20 @@ public static class ProductionGuard
     internal sealed record InstalledService(string Name, string CommandLineSha256);
     internal sealed record InstalledMsi(int State, string ProductCode, string Version, string LocalPackageSha256);
     internal static bool Hash(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
+    internal static void ValidateClientPlatform(bool nativeX64, string? build, string? productType)
+    {
+        if (!nativeX64 || !int.TryParse(build, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) || number < 22000 ||
+            !string.Equals(productType, "WinNT", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Windows 11 x64 client platform required");
+    }
+    internal static void VerifyCurrentClientPlatform()
+    {
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var os = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        using var product = machine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\ProductOptions");
+        ValidateClientPlatform(RuntimeInformation.OSArchitecture == Architecture.X64,
+            os?.GetValue("CurrentBuildNumber") as string, product?.GetValue("ProductType") as string);
+    }
     internal static string ImagePathSha256(string image) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(image)));
     private static bool Trusted(SecurityIdentifier sid) => sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
 
@@ -310,6 +324,7 @@ public static class ProductionGuard
     private static void VerifyCore(string receiptPath, string receiptSha256, string targetMachine, string edition, string version, string packageSha256, GuardPhase phase,int? actualEndpointPort, string? transactionProductCode)
     {
         if (!OperatingSystem.IsWindows() || edition is not ("client" or "server") || !Hash(receiptSha256) || !Enum.IsDefined(phase)) throw new InvalidDataException("Production guard arguments invalid");
+        if (edition == "client") VerifyCurrentClientPlatform(); // Independently recheck; never trust an MSI property supplied by a caller.
         if (!string.Equals(Environment.MachineName, targetMachine.Split('.')[0], StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Wrong target machine");
         ProtectedPath(receiptPath);
         using var input = new FileStream(receiptPath, FileMode.Open, FileAccess.Read, FileShare.Read);

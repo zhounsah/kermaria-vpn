@@ -19,6 +19,14 @@
     {
       "path": "docs/evidence/release-publish-20261116/native-observed.json",
       "sha256": "FE2774A8442C5654B4F2AAF308E1043B4AA4CEFF87E2A54079C050BF2E8C092C"
+    },
+    {
+      "path": "docs/evidence/msi-os-detection-20261116/artifacts.json",
+      "sha256": "7575F2F7A72017866EDF691E88BD1A6246877E609C35CB9D3D16A3AFFAB8CD61"
+    },
+    {
+      "sha256": "86BA57CCE29F9BCDB8A6793871BB3194DD9DBCE133D9DC50ADAB15259D214F56",
+      "path": "docs/evidence/msi-os-detection-20261116/native-final.json"
     }
   ],
   "gates": [
@@ -33,13 +41,13 @@
       "gate": "G1/G2 natifs TLS/Wintun"
     },
     {
-      "status": "LAB_NATIVE_PASS sur paquet source ee1439f2",
-      "detail": "Nouveau ZIP exact : installation, SCM LocalSystem, réinstallation même version ; identité/historique/ACL conservés, refus sur service actif, mauvais credential401 et CAS409 ; rollback service seul.",
+      "status": "LAB_NATIVE_PASS sur paquet source 6f92dae7",
+      "detail": "ZIP exact corrigé : installation et réinstallation même version, identité/historique/ACL conservés, refus sur service actif,401/409 et nettoyage du seul service ; IP/routes/DNS/services initiaux identiques.",
       "gate": "Serveur installation vide et réinstallation 1.0"
     },
     {
       "status": "NOT_TESTED",
-      "detail": "Aucune cible Windows 11 autorisée. Nouveau MSI exécuté sur Server 2025 : OS refusé1603 avant InstallInitialize, services/chemins inchangés ; cela ne qualifie pas Windows 11.",
+      "detail": "Aucun banc Windows 11 pour installation autorisé. Détection Windows 11 vérifiée en session MSI restreinte sans installation. Nouveau MSI refusé1603 sur Server 2025 avant InstallInitialize, services/chemins inchangés.",
       "gate": "Client Windows 11 MSI natif"
     },
     {
@@ -66,6 +74,11 @@
       "status": "NOT_GRANTED",
       "detail": "Aucun reçu de bascule production fourni ; publication de fichiers locale sans installation ni déploiement.",
       "gate": "Reçu et autorisation de déploiement"
+    },
+    {
+      "detail": "MSI signé corrigé : Windows 11 build26300 accepté avec VersionNT64compat602 ; AppSearch lit le build réel HKLM64. Six cas négatifs de propriétés refusés. Session restreinte sans installation ni service, pas une recette MSI complète.",
+      "gate": "Détection Windows 11 du MSI",
+      "status": "NATIVE_READONLY_PASS"
     }
   ]
 }

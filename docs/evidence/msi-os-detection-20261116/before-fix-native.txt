@@ -1,0 +1,5 @@
+VersionNT=602
+VersionNT64=602
+MsiNTProductType=1
+WindowsBuild=9200
+conditionResult=0

@@ -18,5 +18,5 @@ if(-not $p.WaitForExit(60000)){throw 'Native MSI refusal did not complete in 60 
 $p.Refresh();$after=Snapshot
 $unchanged=(($before|ConvertTo-Json -Depth 5 -Compress) -ceq ($after|ConvertTo-Json -Depth 5 -Compress))
 $log=[IO.File]::ReadAllText($LogPath)
-if($p.ExitCode -ne 1603 -or -not $unchanged -or $log -notmatch 'Windows client x64 requis' -or $log -match 'Action start [^\r\n]*InstallInitialize'){throw 'Expected native unsupported OS refusal or preservation not established'}
+if($p.ExitCode -ne 1603 -or -not $unchanged -or $log -notmatch 'Windows 11 x64' -or $log -match 'Action start [^\r\n]*InstallInitialize'){throw 'Expected native unsupported OS refusal or preservation not established'}
 [ordered]@{utc=[DateTime]::UtcNow.ToString('o');os=(Get-CimInstance Win32_OperatingSystem).Caption;msiSha256=$ExpectedSha256;nativeMsiexecExitCode=$p.ExitCode;unsupportedServerOsRefused=$true;beforeInstallInitialize=$true;servicesAndClientPathsUnchanged=$true;receiptSupplied=$false;windows11LifecycleQualified=$false}|ConvertTo-Json -Depth 4

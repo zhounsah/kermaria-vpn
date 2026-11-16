@@ -1,0 +1,2 @@
+actualVersionNT64=602; actualBuild=26300; actualProductType=1; actualCondition=1
+PASS restricted native AppSearch/current OS and six condition fixtures; no installation sequence, service or machine configuration executed

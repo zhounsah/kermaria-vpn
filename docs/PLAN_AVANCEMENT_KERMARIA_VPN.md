@@ -1,5 +1,11 @@
 # PLAN D’AVANCEMENT KERMARIA VPN
 
+**État actif — correction du faux refus Windows11, 16 novembre 2026 : livraison canonique reconstruite/signée depuis `6f92dae73c648d355f301997d0cd6e436a8e8128`.** Le contrôle MSI utilisait une version OS de compatibilité (`VersionNT64=602` observé sur Windows11build26300). Il lit désormais le build réel HKLM64 via AppSearch, propriété publique Secure, avec architecture/type/build recontrôlés indépendamment par le garde. Détection native en session restreinte PASS sans installation sur le PC ; six cas de propriétés incompatibles refusés, tests du garde et tables MSI PASS. [Preuves ciblées](evidence/msi-os-detection-20261116/README.md).
+
+Le MSI et le ZIP serveur appariés sont dans `Releases/Kermaria VPN 1.0.0/` ; ancien ensemble signé neuf fichiers conservé dans `Releases/Archives/1.0.0-before-os-detection-fix-ee1439f2/`, aucun effacement. Nouveau ZIP : installation/réinstallation native Server2025 PASS, identité/historique/ACL préservés ; nouveau MSI : refus natif Server2025 avant InstallInitialize PASS. IP/routes/DNS/services initiaux identiques ; contrôleur laissé Running idle, VM cliente Off, checkpoints inchangés. Empreintes sources265/147, signatures et manifestes vérifiés. **PRODUCTION_NO_GO demeure : la détection Windows11 ne qualifie pas une installation/maintenance MSI complète ; signature publique, politique/checkpoint et autorisations de production restent à qualifier/provisionner.**
+
+## Historique — livraison avant correction de détection OS
+
 **État actif — 16 novembre 2026, livraison canonique vérifiée : `Releases/Kermaria VPN 1.0.0/` à la racine officielle contient les deux paquets appariés source `ee1439f2a94d970dc5b876015d8b4b9a08e16d85`, les instructions, la qualification, les sommes SHA256 et le manifeste CMS signé. PRODUCTION_NO_GO conservé.**
 
 - **SOURCE_PASS livraison** : neuf fichiers vérifiés, MSI Authenticode et CMS serveur/livraison valides avec révocation Online/EntireChain, empreintes sources client264/serveur147 concordantes. Noms commerciaux propres ; octets et gardes internes inchangés. Republication à l’identique PASS, aucun fichier de livraison réécrit ; mauvais signataire, instructions altérées et revendication production refusés. [Résultats et limites exactes](evidence/release-publish-20261116/README.md).

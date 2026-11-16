@@ -1,0 +1,11 @@
+{
+  "sourceCommit": "6f92dae73c648d355f301997d0cd6e436a8e8128",
+  "clientSourceCount": 265,
+  "clientFiles": 1110,
+  "clientSha256": "8682321A512726E6F5CECFF8B47123F7B1FFF3D18221204C28E3819E62F696C3",
+  "serverSha256": "3BB239753C7FAB61F3DEB7280974F740943EE3EC5F831C5F0844DB281E9775E7",
+  "clientManifestSha256": "AB0C79776A03135705471D61D14C6A746D4CA758DEDBEC4589DF4C5B18A15177",
+  "restrictedNativeOsTest": "actualVersionNT64=602; actualBuild=26300; actualProductType=1; actualCondition=1\r\nPASS restricted native AppSearch/current OS and six condition fixtures; no installation sequence, service or machine configuration executed\r\n",
+  "installationOnOwnerPc": false,
+  "signatureStatus": "Valid"
+}

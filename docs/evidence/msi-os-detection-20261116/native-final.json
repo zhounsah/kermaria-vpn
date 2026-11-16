@@ -1,0 +1,116 @@
+{
+    "utc":  "2026-11-16T08:45:57.9364575Z",
+    "result":  {
+                   "utc":  "2026-11-16T08:45:34.5589330Z",
+                   "exitCode":  0,
+                   "serverLifecycleCompleted":  true,
+                   "clientServerOsRefusalCompleted":  true
+               },
+    "process":  {
+                    "utc":  "2026-11-16T08:44:22.4978667Z",
+                    "pid":  3804,
+                    "sourceCommit":  "6f92dae73c648d355f301997d0cd6e436a8e8128",
+                    "serverSha256":  "3BB239753C7FAB61F3DEB7280974F740943EE3EC5F831C5F0844DB281E9775E7",
+                    "clientSha256":  "8682321A512726E6F5CECFF8B47123F7B1FFF3D18221204C28E3819E62F696C3",
+                    "scriptSha256":  "788242151E73C051D57A986A54F2153771423FE59CCFF33DF731A90721ED8B38"
+                },
+    "stdout":  "{\"event\":\"install-a\",\"utc\":\"2026-11-16T08:44:54.2589945Z\",\"value\":{\"status\":\"Stopped\",\"mode\":\"Manual\",\"dataProvisioned\":false}}\r\n{\"event\":\"admin-to-system-persisted\",\"utc\":\"2026-11-16T08:44:56.9356487Z\",\"value\":{\"credentialProtected\":true,\"serviceAccount\":\"LocalSystem\",\"historyEntries\":1,\"businessObjects\":0,\"revision\":1,\"actor\":\"persistence-admin\"}}\r\n{\"event\":\"direct-signed-installer-refusal\",\"utc\":\"2026-11-16T08:45:00.6290134Z\",\"value\":{\"refused\":true,\"releaseBNotCreated\":true,\"stateRunningUnchanged\":true,\"pidUnchanged\":true,\"privateStateUnchanged\":true}}\r\n{\"event\":\"same-version-reinstallation-preserved\",\"utc\":\"2026-11-16T08:45:26.5490720Z\",\"value\":{\"version\":\"1.0.0\",\"credentialIdentityHistoryAclUnchanged\":true,\"businessObjects\":0,\"sameCredentialAuthenticated\":true,\"automaticRepairClaim\":false,\"wrongCredential\":401,\"staleCas\":409,\"dataAdmission\":\"denied_until_independently_authorized_policy\",\"revision\":1,\"upgradeClaim\":false}}\r\n{\"event\":\"rollback-owned-service-only\",\"utc\":\"2026-11-16T08:45:27.4794849Z\",\"value\":{\"privateStateUnchanged\":true,\"serviceAbsent\":true,\"releaseAPreserved\":true,\"dataPreserved\":true,\"releaseBPreserved\":true,\"checkpointRestored\":false,\"dataDeleted\":false}}\r\n{\r\n  \"utc\": \"2026-11-16T08:45:34.5322621Z\",\r\n  \"os\": \"Microsoft Windows Server 2025 Standard\",\r\n  \"msiSha256\": \"8682321A512726E6F5CECFF8B47123F7B1FFF3D18221204C28E3819E62F696C3\",\r\n  \"nativeMsiexecExitCode\": 1603,\r\n  \"unsupportedServerOsRefused\": true,\r\n  \"beforeInstallInitialize\": true,\r\n  \"servicesAndClientPathsUnchanged\": true,\r\n  \"receiptSupplied\": false,\r\n  \"windows11LifecycleQualified\": false\r\n}\r\n",
+    "stderr":  "",
+    "serviceAbsent":  true,
+    "portAbsent":  true,
+    "ip":  [
+               {
+                   "IPAddress":  "198.18.10.1",
+                   "PrefixLength":  24,
+                   "InterfaceIndex":  4
+               },
+               {
+                   "IPAddress":  "127.0.0.1",
+                   "PrefixLength":  8,
+                   "InterfaceIndex":  1
+               }
+           ],
+    "routes":  [
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "255.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "224.0.0.0/4",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "198.18.10.0/24",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  4,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.255.255.255/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.1/32",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   },
+                   {
+                       "DestinationPrefix":  "127.0.0.0/8",
+                       "NextHop":  "0.0.0.0",
+                       "InterfaceIndex":  1,
+                       "RouteMetric":  256
+                   }
+               ],
+    "dns":  [
+                {
+                    "InterfaceIndex":  4,
+                    "ServerAddresses":  [
+
+                                        ]
+                },
+                {
+                    "InterfaceIndex":  1,
+                    "ServerAddresses":  [
+
+                                        ]
+                }
+            ],
+    "services":  [
+                     {
+                         "Name":  "KermariaVpnControlApiLab",
+                         "Status":  1,
+                         "StartType":  3
+                     }
+                 ]
+}
