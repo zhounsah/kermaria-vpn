@@ -1,0 +1,125 @@
+{
+  "sourceCommit": "362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2",
+  "version": "1.0.0",
+  "cause": "False positive cleanup observer: IP Helper retains a Down/LUID metadata row while Configuration Manager reports the exact devnode absent. Proven with TLS process still alive; GC and DLL retention did not fix metadata retention.",
+  "fix": "Capture exact PnP instance via NetCfgInstanceId attribution at creation; only Configuration Manager NORMAL absence13 proves devnode retirement, other errors fail closed. Owned harness metadata is reusable only for a GUID this process created and positively retired.",
+  "boundedRevocation": {
+    "Controller": {
+      "dataStopSeconds": 0.366392,
+      "pnpRemovalConfirmedSeconds": 2.412643,
+      "failureType": "CryptographicException",
+      "onlyExpectedRevocationFailure": true,
+      "allOwnedResourcesAbsent": true
+    },
+    "Client": {
+      "dataStopSeconds": 0.02365,
+      "pnpRemovalConfirmedSeconds": 2.084267,
+      "failureType": "CryptographicException",
+      "onlyExpectedRevocationFailure": true,
+      "allOwnedResourcesAbsent": true
+    }
+  },
+  "metrics": {
+    "Controller": {
+      "eventName": "native_probe",
+      "from": "10.204.0.1",
+      "to": "10.204.0.2",
+      "icmpSent": 20,
+      "icmpReceived": 20,
+      "icmpLossPercent": 0,
+      "rttMinMs": 1,
+      "rttMeanMs": 1.05,
+      "rttMaxMs": 2,
+      "tcpBytes": 1048576,
+      "tcpSha256": "ABD9BD92F84DFFB5FC7ACF8134B50FB2174B7844D3EA815E053F462436BE1501",
+      "tcpElapsedMs": 1665.2507,
+      "tcpMbitPerSecond": 5.037444512108597,
+      "udpSent": 100,
+      "udpReceived": 100,
+      "udpLossPercent": 0,
+      "utc": "2026-11-16T01:35:23.8280338+00:00"
+    },
+    "Client": {
+      "eventName": "native_probe",
+      "from": "10.204.0.2",
+      "to": "10.204.0.1",
+      "icmpSent": 20,
+      "icmpReceived": 20,
+      "icmpLossPercent": 0,
+      "rttMinMs": 0,
+      "rttMeanMs": 0.1,
+      "rttMaxMs": 1,
+      "tcpBytes": 1048576,
+      "tcpSha256": "81AEF324D452BD9B5A48A67C6BC86B170FE52B60D8B5BC2B85262B61CFD9B143",
+      "tcpElapsedMs": 886.6375,
+      "tcpMbitPerSecond": 9.461147312176623,
+      "udpSent": 100,
+      "udpReceived": 100,
+      "udpLossPercent": 0,
+      "utc": "2026-11-16T01:35:28.7940389+00:00"
+    }
+  },
+  "reconnection": {
+    "Controller": {
+      "authenticatedSeconds": 3.399546,
+      "configuredSeconds": 9.142488,
+      "sameOwnedGuid": true,
+      "capturedPnpInstance": "SWD\\WINTUN\\{0364ABDE-C81F-400F-9CA5-F7C84F57DDB5}"
+    },
+    "Client": {
+      "authenticatedSeconds": 3.159288,
+      "configuredSeconds": 8.503404,
+      "sameOwnedGuid": true,
+      "capturedPnpInstance": "SWD\\WINTUN\\{C9009F9B-645C-4AD3-9E6B-D790066B84F8}"
+    }
+  },
+  "nativeGuestOperatingSystems": {
+    "Controller": "Windows Server 2025 Standard 26100 x64",
+    "Client": "Windows Server 2025 Standard 26100 x64"
+  },
+  "nativeWindows11Qualified": false,
+  "nativeServerInstallation": {
+    "validateExit": 0,
+    "installExit": 0,
+    "manualStoppedInitially": true,
+    "idleProduct": {
+      "productName": "Kermaria VPN",
+      "configured": false,
+      "administratorConfigured": false,
+      "dataAdmission": "denied_until_independently_authorized_policy",
+      "networkObjectsCreatedAutomatically": false
+    },
+    "unauthenticatedConfigurationStatus": 401,
+    "helperRefusesExistingService": true,
+    "ownedServiceRollback": true,
+    "dataWasEmpty": true,
+    "releaseAndDataPreserved": true,
+    "upgradeRepairNativeQualified": false
+  },
+  "artifacts": [
+    {
+      "edition": "client",
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\prod-client-20261114\\g2-pnp-native-20261116-1.0.0\\Kermaria-VPN-Client-1.0.0-win-x64-PROD_CANDIDATE-NO_GO.msi",
+      "bytes": 178212864,
+      "sha256": "c28387097c34e58833f2b3a6c41c5e23a65f28e8a2021b297a0a496f46965b0d"
+    },
+    {
+      "edition": "server",
+      "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\worktrees\\g1-g2-native-e2e-20261115\\.codex\\g2-pnp-cause-20261116\\server-release\\Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip",
+      "bytes": 179949964,
+      "sha256": "5354be0f4dee826eaaac89d5a182a53baaa0e350ea5e34013cd3803a0251b494"
+    }
+  ],
+  "signatureScope": "INTERNAL_PKI_QUALIFICATION",
+  "gates": {
+    "G1": "LAB_NATIVE_PASS independent fixture",
+    "G2": "LAB_NATIVE_PASS for scoped Server2025 TLS/Wintun traffic, reconnect and bounded revocation/cleanup; Windows11 NOT_TESTED",
+    "G8": "LAB_NATIVE_PASS for empty server ZIP install/start-idle/stop/owned-service-removal; MSI client and upgrade/repair NOT_TESTED",
+    "production": "PRODUCTION_NO_GO"
+  },
+  "initialNetworkAndServicesRestored": true,
+  "vmsFinalState": "Off",
+  "checkpointRestored": false,
+  "otherVMsOrProductionModified": false,
+  "refusedDeletionRetried": false
+}

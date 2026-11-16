@@ -1,0 +1,4 @@
+PASS : configuration L3 stricte et refus ACL permissive.
+PASS : profil IPv4 actif /30 privé sans réseau benchmark.
+PASS : commandes typées, refus non-admin, état et drainage sur doubles.
+PASS : refus préouverture, TX/RX, données invalides, expiration, annulation et drainage ; doubles sans réseau.

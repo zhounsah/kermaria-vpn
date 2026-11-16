@@ -1,0 +1,13 @@
+{
+  "schema": "kermaria-empty-install-approval-v1",
+  "scope": "EMPTY_INSTALL_ONLY",
+  "target": "KVP-MCTRL-LAB",
+  "owner": "HOME\\zhounsah",
+  "authorizationReference": "Owner recadrage 2026-11-16 01:33 Europe/Paris: native server installation on authorized isolated KVP controller",
+  "packageSha256": "5354BE0F4DEE826EAAAC89D5A182A53BAAA0E350EA5E34013CD3803A0251B494",
+  "releaseDirectory": "C:\\LAB_ONLY\\empty-server-20261116\\release",
+  "dataDirectory": "C:\\LAB_ONLY\\empty-server-20261116\\data",
+  "managementUrl": "http://127.0.0.1:18081",
+  "dataAdmissionAuthorized": false,
+  "expiresAtUtc": "2026-11-16T03:50:05.9985132+00:00"
+}

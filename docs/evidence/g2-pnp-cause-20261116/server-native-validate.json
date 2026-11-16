@@ -1,0 +1,17 @@
+{
+    "operation":  "Validate",
+    "utc":  "2026-11-16T01:53:49.7925271Z",
+    "exit":  0,
+    "output":  [
+                   "",
+                   "\u001b[32;1mstatus          : \u001b[0mEMPTY_INSTALL_PREFLIGHT_ONLY",
+                   "\u001b[32;1mmanagementUrl   : \u001b[0mhttp://127.0.0.1:18081",
+                   "\u001b[32;1mdataAdmission   : \u001b[0mFalse",
+                   "\u001b[32;1mnetworkObjects  : \u001b[0m{}",
+                   "\u001b[32;1mservicesChanged : \u001b[0mFalse",
+                   ""
+               ],
+    "serviceExists":  false,
+    "releaseExists":  false,
+    "dataExists":  false
+}

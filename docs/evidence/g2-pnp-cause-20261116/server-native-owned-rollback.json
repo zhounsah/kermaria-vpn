@@ -1,0 +1,24 @@
+{
+    "startedUtc":  "2026-11-16T01:58:15.1058046Z",
+    "endedUtc":  "2026-11-16T01:58:16.3783091Z",
+    "serviceAbsent":  true,
+    "listenerAbsent":  true,
+    "dataPreserved":  true,
+    "dataBefore":  [
+
+                   ],
+    "dataAfter":  [
+
+                  ],
+    "releasePreserved":  true,
+    "dataDirectoryPreserved":  true,
+    "oldServices":  [
+                        {
+                            "Name":  "KermariaVpnControlApiLab",
+                            "Status":  1,
+                            "StartType":  3
+                        }
+                    ],
+    "checkpointRestored":  false,
+    "existingDataDeleted":  false
+}

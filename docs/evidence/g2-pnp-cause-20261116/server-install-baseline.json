@@ -1,0 +1,21 @@
+{
+    "utc":  "2026-11-16T01:47:40.8575714Z",
+    "machine":  "KVP-MCTRL-LAB",
+    "smbios":  "28A326A2-2BB1-4480-899E-71825C2B9405",
+    "os":  {
+               "Caption":  "Microsoft Windows Server 2025 Standard",
+               "Version":  "10.0.26100",
+               "BuildNumber":  "26100"
+           },
+    "serviceAbsent":  true,
+    "releaseAbsent":  true,
+    "dataAbsent":  true,
+    "managementPortFree":  true,
+    "baselineServices":  [
+                             {
+                                 "Name":  "KermariaVpnControlApiLab",
+                                 "Status":  1,
+                                 "StartType":  3
+                             }
+                         ]
+}

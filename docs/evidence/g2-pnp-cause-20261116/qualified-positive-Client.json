@@ -1,0 +1,6 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "utc":  "2026-11-16T01:35:29.6399249Z",
+    "probe":  "{\"eventName\":\"native_probe\",\"from\":\"10.204.0.2\",\"to\":\"10.204.0.1\",\"icmpSent\":20,\"icmpReceived\":20,\"icmpLossPercent\":0,\"rttMinMs\":0,\"rttMeanMs\":0.1,\"rttMaxMs\":1,\"tcpBytes\":1048576,\"tcpSha256\":\"81AEF324D452BD9B5A48A67C6BC86B170FE52B60D8B5BC2B85262B61CFD9B143\",\"tcpElapsedMs\":886.6375,\"tcpMbitPerSecond\":9.461147312176623,\"udpSent\":100,\"udpReceived\":100,\"udpLossPercent\":0,\"utc\":\"2026-11-16T01:35:28.7940389+00:00\"}\r\n",
+    "exit":  "0\r\n"
+}

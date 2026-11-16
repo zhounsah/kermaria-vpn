@@ -1,0 +1,24 @@
+{
+  "files": [
+    {
+      "path": "install/ArchiveIntegrity.ps1",
+      "sha256": "082A18F13A4DDDB74A74846BF88A8D800627A2D9045999E24465DACC1C38E709"
+    },
+    {
+      "path": "install/Install-EmptyServer.ps1",
+      "sha256": "91B53C5EE5C2B90D863CDEDDC23D80875F7D30399A602DD89A9C60706B69AAEA"
+    },
+    {
+      "path": "install/ManagementEndpoint.ps1",
+      "sha256": "542F273B05217369FB3A1468C8B38436C4D4000F31E444DBFBBD8226ED76F5DC"
+    },
+    {
+      "path": "install/Verify-ProductionBundle.ps1",
+      "sha256": "A83D7F87C4E86C4FD072D3DE9C9AF953072C80590ABB7A5FCA713953EAD4E57E"
+    },
+    {
+      "path": "install/WindowsScm.ps1",
+      "sha256": "005033E0F5DC0DFC7F5463B2FA6643E0C89514206FEE96675C9BFA71CCD4F0C5"
+    }
+  ]
+}

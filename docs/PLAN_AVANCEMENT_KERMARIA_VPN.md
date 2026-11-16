@@ -1,5 +1,19 @@
 # PLAN D’AVANCEMENT KERMARIA VPN
 
+**État actif — recadrage G1/G2 du 16 novembre 2026 : cause du faux retard PnP identifiée et corrigée ; révocation/nettoyage natifs bornés PASS sur les deux VM ; installation serveur vierge et démarrage idle natifs PASS.**
+
+Source des nouveaux paquets v1.0.0 : **`362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2`**, branche `feat/g1-g2-native-e2e-20261115`, même worktree. [Cause et preuves concises](evidence/g2-pnp-cause-20261116/README.md), [paquets/hashes/mesures](evidence/g2-pnp-cause-20261116/release-set.json).
+
+- **Cause** : une ligne IP Helper `Down`/LUID persistait après disparition réelle du périphérique. La corrélation avec CM et les inventaires indépendants dans un processus TLS encore vivant prouve ce faux positif. Capture exacte GUID → instance PnP à la création, puis CM NORMAL, absence13 uniquement ; erreurs inconnues et attribution ambiguë restent terminales.
+- **LAB_NATIVE_PASS G1/G2, invités Server2025** : vrais TLS1.3/mTLS/KVP3/Ed25519, Wintun, IP/DNS/routes, ICMP20/20, UDP100/100 et TCP1Mio intègre par sens ; reconnexion complète9,14/8,50s. Après publication CRL3 révoquante, données arrêtées0,366/0,024s et PnP confirmé absent2,413/2,084s. Aucun faux cleanup PASS, aucun reset d’une révocation.
+- **LAB_NATIVE_PASS installation serveur vierge** : nouveau ZIP CMS362 validé/installé sur le contrôleur, service Manual/LocalSystem d’abord Stopped puis Running idle sur loopback. Configuration vide, données refusées, API configuration401 sans credential ; retrait du seul nouveau service, données/release conservés. Ce test ne qualifie pas les upgrades ni la restauration de données métier (dossier neuf vide).
+- **SOURCE_PASS paquets** : MSI Authenticode valide et ZIP/CMS vérifiés depuis le même commit propre ; source264/105 concordante. Signature PKI interne de qualification ; fixtures non distribuées, état neuf vide et refus par défaut préservés.
+- **PRODUCTION_NO_GO inchangé** : aucune VM Windows11 créée/autorisée ni recette Windows11 annoncée ; MSI client natif, upgrades/repair et éditeur commercial public non qualifiés. Aucun déploiement PC/SRV25, aucune modification de production ou de confiance historique.
+- Banc restauré puis deux VM Off, mêmes NIC/switch/checkpoints ; données du test d’installation conservées, aucun checkpoint restauré. Aucune tentative de suppression refusée relancée.
+
+## Historique — tour clos à 703678d2
+
+
 **État actif — campagne G1/G2 du 15–16 novembre 2026 : deux paquets v1.0.0 signés sont livrés, source `298ba3ffeb9c9b0baf1578a9adc56358c685e03d`. G1 est validé sur le banc indépendant ; G2 reste PARTIAL.**
 
 Branche `feat/g1-g2-native-e2e-20261115`, worktree `.codex/worktrees/g1-g2-native-e2e-20261115`. Main n’est pas fusionné ou déployé par cette campagne. Les comptes rendus ci-dessous restent historiques ; leurs anciens blocages d’autorité LAB ne remplacent pas les résultats de cette nouvelle fixture isolée.
@@ -113,13 +127,13 @@ Le point historique reste `kvp-port-change-approve-lab` ([référence](DEMONSTRA
 | --- | --- | --- |
 | **G0 — Certificats/mTLS** | **PASS gestion native** : X.509 90 jours, clés SYSTEM, CRL, WSS 5089, révision 10 | Conserver tests négatifs et surveillance, sans requalifier les autres étapes par déduction |
 | **G1 — Tunnel TLS** | **LAB_NATIVE_PASS** sur les fixtures indépendantes : TLS1.3/mTLS/KVP3, Ed25519, trafic et révocations/rejeux ; PRODUCTION_NO_GO | Identités/policy/floor de production légitimes et qualification séparée ; aucune promotion de fixture |
-| **G2 — Windows L3 / Wintun** | **PARTIAL** : données/réconnexion/IP/routes/DNS natives Server2025 PASS ; Windows11 absent ; retrait contrôleur parfois non confirmé dans 30s | Résoudre/requalifier le retrait, puis recette native Windows11 et service commercial, sans confondre harness et GUI/SCM |
+| **G2 — Windows L3 / Wintun** | **LAB_NATIVE_PASS sur Server2025** : TLS/Wintun, IP/routes/DNS, trafic/reconnexion et retrait CM après révocation2,413/2,084s ; Windows11 NOT_TESTED | Recette sur OS client adapté avec autorisation distincte ; aucune nouvelle VM créée ni déduction Win11 depuis Server2025 |
 | **G3 — Web/API/agent/moteur** | **PARTIAL** : rotation CAS, Web et révision 10 observée, ancien client refusé | Même identité, hub, ACL, révision signée et accusé réel du moteur VPN, non uniquement du canal de gestion |
 | **G4 — Always On** | **PARTIAL** : attente TLS/WSS bornée, quatre workers max ; CRL révoquante/503/rejeu refusés après ouverture WSS C#/Rust et fermeture observée ; supervision non coopérative testée séparément sur TCP | Boot avant session, rupture/reprise VPN, revalidation/révocation et temps de fermeture sur VPN admis, état OS Connected réel, rollback et réconciliation durable |
 | **G5 — L2, hubs et ACL** | **PASS_LOOPBACK seulement** : fabric Rust et isolation testés, pas Windows Ethernet | ARP/trames bidirectionnelles via interface native, hubs/ACL, refus inter-hubs, VLAN selon besoin, pilote NDIS déjà admissible |
 | **G6 — HTTP CONNECT / WSS données** | **PARTIAL** : interop directe/CONNECT, connexions concurrentes et contre-pression WSS réelle testées avant admission ; bornes codec 14–1522 vérifiées en mémoire | Admission légitime et trafic VPN conjoint, MTU native, profils approuvés, routes OS via proxy d'entreprise réel, auth 407 si nécessaire ; révocation des sessions admises |
 | **G7 — HA / performance** | **NOT_TESTED natif** : HA simulée, débit VPN Windows inconnu | Deux nœuds et témoin indépendants, quorum/fencing, failover du VPN TLS, iperf3 dans les deux sens, RTT/CPU/pertes |
-| **G8 — Packaging / OpenVPN / SSTP** | **SOURCE_PASS paquets1.0.0 signés**, source298ba3ff ; lifecycle installateurs PARTIAL et PRODUCTION_NO_GO | VMWindows11 isolée, MSI/SCM install/upgrade/repair/uninstall/rollback, signature éditeur commercial ; OpenVPN/SSTP preuves séparées |
+| **G8 — Packaging / OpenVPN / SSTP** | **SOURCE_PASS paquets1.0.0 source362bcdec** ; **LAB_NATIVE_PASS installation serveur vierge/start idle/stop/retrait service attribué** ; MSI client/upgrade/repair PARTIAL et PRODUCTION_NO_GO | Lifecycle client sur cible adaptée, upgrades et identité éditeur commerciale ; protocoles tiers preuves séparées |
 
 **Phases 11/12 : restent ouvertes.** G0 est validé pour la gestion, pas pour le transport de données. Aucune clôture des autres gates sans preuve `PASS_NATIVE_E2E`. La phase 10 suspendue reste une dépendance explicite des validations NDIS et de l'aptitude à la production.
 

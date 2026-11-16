@@ -1,0 +1,16 @@
+{
+  "Controller": {
+    "dataStopSeconds": 0.366392,
+    "pnpRemovalConfirmedSeconds": 2.412643,
+    "failureType": "CryptographicException",
+    "onlyExpectedRevocationFailure": true,
+    "allOwnedResourcesAbsent": true
+  },
+  "Client": {
+    "dataStopSeconds": 0.02365,
+    "pnpRemovalConfirmedSeconds": 2.084267,
+    "failureType": "CryptographicException",
+    "onlyExpectedRevocationFailure": true,
+    "allOwnedResourcesAbsent": true
+  }
+}

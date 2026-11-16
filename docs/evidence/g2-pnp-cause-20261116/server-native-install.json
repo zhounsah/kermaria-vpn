@@ -1,0 +1,34 @@
+{
+    "operation":  "Install",
+    "startedUtc":  "2026-11-16T01:54:28.6087332Z",
+    "endedUtc":  "2026-11-16T01:54:58.4509724Z",
+    "exit":  0,
+    "output":  [
+                   "",
+                   "\u001b[32;1mstatus          : \u001b[0mEMPTY_INSTALL_PREFLIGHT_ONLY",
+                   "\u001b[32;1mmanagementUrl   : \u001b[0mhttp://127.0.0.1:18081",
+                   "\u001b[32;1mdataAdmission   : \u001b[0mFalse",
+                   "\u001b[32;1mnetworkObjects  : \u001b[0m{}",
+                   "\u001b[32;1mservicesChanged : \u001b[0mFalse",
+                   "",
+                   "\u001b[32;1mstatus             : \u001b[0mEMPTY_CONSOLE_SERVICE_REGISTERED_NOT_STARTED",
+                   "\u001b[32;1mmanagementUrl      : \u001b[0mhttp://127.0.0.1:18081",
+                   "\u001b[32;1mdataAdmission      : \u001b[0mFalse",
+                   "\u001b[32;1mnetworkObjects     : \u001b[0m{}",
+                   "\u001b[32;1mdataPreserved      : \u001b[0mTrue",
+                   "\u001b[32;1mnativeVpnQualified : \u001b[0mFalse",
+                   ""
+               ],
+    "service":  {
+                    "Name":  "KermariaVpnServerManagement",
+                    "State":  "Stopped",
+                    "StartMode":  "Manual",
+                    "StartName":  "LocalSystem",
+                    "PathName":  "\"C:\\LAB_ONLY\\empty-server-20261116\\release\\api\\Kermaria.ControlApi.exe\" --windows-service true --data-dir \"C:\\LAB_ONLY\\empty-server-20261116\\data\" --management-url \"http://127.0.0.1:18081\""
+                },
+    "dataExists":  false,
+    "releaseExists":  true,
+    "managementListener":  [
+
+                           ]
+}

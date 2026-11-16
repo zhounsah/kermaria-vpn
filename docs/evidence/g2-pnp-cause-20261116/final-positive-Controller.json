@@ -1,0 +1,6 @@
+{
+    "machine":  "KVP-MCTRL-LAB",
+    "probe":  "{\"eventName\":\"native_probe\",\"from\":\"10.204.0.1\",\"to\":\"10.204.0.2\",\"icmpSent\":20,\"icmpReceived\":20,\"icmpLossPercent\":0,\"rttMinMs\":0,\"rttMeanMs\":0.6,\"rttMaxMs\":2,\"tcpBytes\":1048576,\"tcpSha256\":\"BAC9F61EC7D3AA9697975E9392CD0DA0B2A86483C99579E7D41ABCCC8FAD43D1\",\"tcpElapsedMs\":1060.3369,\"tcpMbitPerSecond\":7.911266692689842,\"udpSent\":100,\"udpReceived\":100,\"udpLossPercent\":0,\"utc\":\"2026-11-16T01:29:14.4540741+00:00\"}\r\n",
+    "exit":  "0\r\n",
+    "utc":  "2026-11-16T01:29:15.2541043Z"
+}

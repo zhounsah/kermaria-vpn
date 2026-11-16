@@ -1,0 +1,258 @@
+{
+    "utc":  "2026-11-16T01:10:08.6009354Z",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "86E97E849CB4F3D9E1A57310151116B8",
+                       "utc":  "2026-11-16T01:07:49.966896+00:00"
+                   },
+                   {
+                       "eventName":  "connected_handle_snapshot",
+                       "snapshot":  {
+                                        "available":  true,
+                                        "owned":  709,
+                                        "types":  {
+                                                      "Event":  243,
+                                                      "File":  69,
+                                                      "TpWorkerFactory":  4,
+                                                      "IoCompletion":  7,
+                                                      "Key":  67,
+                                                      "IRTimer":  8,
+                                                      "WaitCompletionPacket":  58,
+                                                      "EtwRegistration":  143,
+                                                      "Directory":  2,
+                                                      "SchedulerSharedData":  1,
+                                                      "ALPC Port":  13,
+                                                      "Mutant":  7,
+                                                      "Semaphore":  44,
+                                                      "WindowStation":  2,
+                                                      "Desktop":  1,
+                                                      "Section":  10,
+                                                      "Thread":  29,
+                                                      "Timer":  1
+                                                  },
+                                        "deviceFiles":  [
+                                                            "\\Device\\ConDrv",
+                                                            "\\Device\\CNG",
+                                                            "\\Device\\KsecDD",
+                                                            "\\Device\\Nsi",
+                                                            "\\Device\\DeviceApi"
+                                                        ]
+                                    },
+                       "utc":  "2026-11-16T01:07:50.0108468+00:00"
+                   },
+                   {
+                       "eventName":  "module_retention_diagnostic",
+                       "enabled":  true,
+                       "utc":  "2026-11-16T01:07:50.0236106+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392648702169155,
+                       "message":  "Using existing driver 0.14",
+                       "utc":  "2026-11-16T01:07:50.2179482+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392648702233098,
+                       "message":  "Creating adapter",
+                       "utc":  "2026-11-16T01:07:50.2234526+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "0c66c55f-35f4-4484-96c6-d018ba17b99c",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.2/32",
+                                          "NextHop":  "10.204.0.2"
+                                      }
+                                  ],
+                       "utc":  "2026-11-16T01:07:56.1678481+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  2724,
+                       "rx":  2713,
+                       "txBytes":  2439775,
+                       "rxBytes":  2440925,
+                       "dropped":  47,
+                       "utc":  "2026-11-16T01:08:54.1941499+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  2724,
+                       "rx":  2713,
+                       "txBytes":  2439775,
+                       "rxBytes":  2440925,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "dispose_async_begin",
+                       "handles":  1195,
+                       "utc":  "2026-11-16T01:08:56.1331358+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_begin",
+                       "handles":  1195,
+                       "utc":  "2026-11-16T01:08:56.1369131+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_returned",
+                       "handles":  1195,
+                       "utc":  "2026-11-16T01:08:56.1378358+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_begin",
+                       "handles":  1195,
+                       "utc":  "2026-11-16T01:08:56.138687+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_returned",
+                       "handles":  1192,
+                       "utc":  "2026-11-16T01:08:56.1546638+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_begin",
+                       "handles":  1192,
+                       "utc":  "2026-11-16T01:08:56.1558381+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_returned",
+                       "handles":  1191,
+                       "utc":  "2026-11-16T01:08:56.1567997+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_begin",
+                       "handles":  1191,
+                       "utc":  "2026-11-16T01:08:56.1575247+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_returned",
+                       "handles":  1186,
+                       "utc":  "2026-11-16T01:08:56.2380266+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_begin",
+                       "handles":  1186,
+                       "utc":  "2026-11-16T01:08:56.2396558+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_returned",
+                       "handles":  1186,
+                       "utc":  "2026-11-16T01:08:56.2408935+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "native_dispose_returned",
+                       "handles":  1185,
+                       "utc":  "2026-11-16T01:08:56.2416805+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "AggregateException",
+                       "message":  "Session et nettoyage Wintun échoués (A task was canceled.) (Retrait de l\u0027interface Wintun possédée non confirmé)",
+                       "utc":  "2026-11-16T01:09:26.2643322+00:00"
+                   },
+                   {
+                       "eventName":  "failure_handle_snapshot",
+                       "snapshot":  {
+                                        "available":  true,
+                                        "owned":  1150,
+                                        "types":  {
+                                                      "Event":  476,
+                                                      "File":  83,
+                                                      "TpWorkerFactory":  4,
+                                                      "IoCompletion":  7,
+                                                      "Key":  163,
+                                                      "IRTimer":  8,
+                                                      "WaitCompletionPacket":  132,
+                                                      "EtwRegistration":  147,
+                                                      "Directory":  2,
+                                                      "SchedulerSharedData":  1,
+                                                      "ALPC Port":  13,
+                                                      "Mutant":  10,
+                                                      "Semaphore":  42,
+                                                      "WindowStation":  2,
+                                                      "Desktop":  1,
+                                                      "Section":  10,
+                                                      "Thread":  48,
+                                                      "Timer":  1
+                                                  },
+                                        "deviceFiles":  [
+                                                            "\\Device\\ConDrv",
+                                                            "\\Device\\CNG",
+                                                            "\\Device\\KsecDD",
+                                                            "\\Device\\Nsi",
+                                                            "\\Device\\DeviceApi"
+                                                        ]
+                                    },
+                       "present":  true,
+                       "compartment":  1,
+                       "utc":  "2026-11-16T01:09:26.2768076+00:00"
+                   },
+                   {
+                       "eventName":  "failure_after_gc",
+                       "snapshot":  {
+                                        "available":  true,
+                                        "owned":  674,
+                                        "types":  {
+                                                      "Event":  222,
+                                                      "File":  73,
+                                                      "TpWorkerFactory":  4,
+                                                      "IoCompletion":  7,
+                                                      "Key":  51,
+                                                      "IRTimer":  8,
+                                                      "WaitCompletionPacket":  47,
+                                                      "EtwRegistration":  146,
+                                                      "Directory":  2,
+                                                      "SchedulerSharedData":  1,
+                                                      "ALPC Port":  13,
+                                                      "Mutant":  10,
+                                                      "Semaphore":  42,
+                                                      "WindowStation":  2,
+                                                      "Desktop":  1,
+                                                      "Section":  10,
+                                                      "Thread":  34,
+                                                      "Timer":  1
+                                                  },
+                                        "deviceFiles":  [
+                                                            "\\Device\\ConDrv",
+                                                            "\\Device\\CNG",
+                                                            "\\Device\\KsecDD",
+                                                            "\\Device\\Nsi",
+                                                            "\\Device\\DeviceApi"
+                                                        ]
+                                    },
+                       "present":  true,
+                       "utc":  "2026-11-16T01:09:29.3082966+00:00"
+                   }
+               ],
+    "state":  "Running"
+}

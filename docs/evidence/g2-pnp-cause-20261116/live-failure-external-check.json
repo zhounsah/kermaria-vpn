@@ -1,0 +1,17 @@
+{
+    "utc":  "2026-11-16T01:10:35.2958254Z",
+    "taskState":  "Running",
+    "pnpResult":  13,
+    "pnpStatus":  0,
+    "pnpProblem":  0,
+    "guidResult":  0,
+    "luid":  14918723521478656,
+    "ifResult":  0,
+    "ifStatus":  2,
+    "getNetAdapter":  [
+
+                      ],
+    "netInterfaces":  [
+
+                      ]
+}

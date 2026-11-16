@@ -1,0 +1,305 @@
+{
+  "sourceCommit": "362bcdec21b5dd71bb0a6def889eb80a8a6ee8d2",
+  "files": [
+    {
+      "path": "artifact-verification.json",
+      "bytes": 1611,
+      "sha256": "05a9fd910bd14b58f60345239d6e6d271952672cc62c2989e8d107dd75b6162c"
+    },
+    {
+      "path": "baseline-reconnect-Client.json",
+      "bytes": 45699,
+      "sha256": "a2b84b8bd2e188a4f004bf5f573ed2dff7701dbec07d2a8148f8750362b34a71"
+    },
+    {
+      "path": "baseline-reconnect-Controller.json",
+      "bytes": 37849,
+      "sha256": "be3dbc66db6b9c0f53f06986d567436354396fd1f0db93510ca4c01cbad46b85"
+    },
+    {
+      "path": "bench-final-off.json",
+      "bytes": 952,
+      "sha256": "992611137c546d47620b355a5200291e16a6e84a109f3fc7dcc7b71042fcb230"
+    },
+    {
+      "path": "bounded-revocation-result.json",
+      "bytes": 462,
+      "sha256": "652428d88610a99fd522b65da636296a21b0c28ec2c3e8166d1c19333e855f90"
+    },
+    {
+      "path": "bridge-tests.txt",
+      "bytes": 305,
+      "sha256": "c4faa8ffca4109160cce007ec31fe554ef205edbe0efb1cd8199b32c27415849"
+    },
+    {
+      "path": "client-manifest.json",
+      "bytes": 215411,
+      "sha256": "9c8566d8c9d91ef1e50e694471926395430c5787f4cacd9f5563b4f9e1560e8f"
+    },
+    {
+      "path": "client-package-build.txt",
+      "bytes": 8693,
+      "sha256": "716c11f0635cd4a4a9b2ec99bb51a48890837397bdf1b070a2a91d72eefdead3"
+    },
+    {
+      "path": "correlated-pnp-observation.json",
+      "bytes": 195186,
+      "sha256": "5fce3b77b94b15ee3332ed93b95abae22ddf2e1b2e16e88a78d089d98520a618"
+    },
+    {
+      "path": "empty-install-input-hashes.json",
+      "bytes": 758,
+      "sha256": "9bb5dd80334b132399bd33338c8c57c16982e657b7d3206c6fcc07275413b5c4"
+    },
+    {
+      "path": "empty-install-owner-record.json",
+      "bytes": 655,
+      "sha256": "ff2af7977ad5bf0a78059b8281ea9a2bb63ab9b28a78bca501f6df2cfb990879"
+    },
+    {
+      "path": "external-observer-trigger.json",
+      "bytes": 111,
+      "sha256": "0f0f7ddb7255441d4cdc90d1651f3f4bad3ec2f43a0a094d293430cccb0bae39"
+    },
+    {
+      "path": "failure-hold-diagnostic.json",
+      "bytes": 13759,
+      "sha256": "8106fe777777ef197ba32fb1f3d9193ef6f2a0ad8dbcf67a458ba116270a7033"
+    },
+    {
+      "path": "final-positive-Client.json",
+      "bytes": 587,
+      "sha256": "6f0d485b21bcb83724de55704ed990e3cc77a5a4c310b6efa3d41b4166e65b97"
+    },
+    {
+      "path": "final-positive-Controller.json",
+      "bytes": 585,
+      "sha256": "e81c4e9c416e38d04caffe0aad33a2443522ab26dfed9e6981d25b5dc5b8642d"
+    },
+    {
+      "path": "final-reconnect-Client.json",
+      "bytes": 8608,
+      "sha256": "51b6820f9a6f1ba15134cf1a00083ccf4e6cacd7fadca2aa195d71563fe22ee1"
+    },
+    {
+      "path": "final-reconnect-Controller.json",
+      "bytes": 9933,
+      "sha256": "633b1f6bee5a3c67a4118d89ac727bcfbadd89f95d964e9fef966cd06aca6f69"
+    },
+    {
+      "path": "final-reconnect-trigger.json",
+      "bytes": 136,
+      "sha256": "510f8f2e0aa8ffac81050d24f636ba913440eef66b67cd9302ac97ceac332b3a"
+    },
+    {
+      "path": "final-revocation-trigger.json",
+      "bytes": 236,
+      "sha256": "c39fb8dbb158e56602984ca75ba5d66b6ab54164728f08ef2b36a9e99cf6d2fe"
+    },
+    {
+      "path": "fixed-manual-cleanup-Client.json",
+      "bytes": 6450,
+      "sha256": "4385ae7b530297b9c97d1ad392b88a5eacf706c8733b461e4e0a05972ecbc929"
+    },
+    {
+      "path": "fixed-manual-cleanup-Controller.json",
+      "bytes": 6448,
+      "sha256": "b8705907bea6176358bc134da4b73d4470092350ad663166854b77a2cf2e0c19"
+    },
+    {
+      "path": "fixed-reconnect-Client.json",
+      "bytes": 7992,
+      "sha256": "05ff28d28aaa1127cba4a34757df041edf7dbc54dce98cf252decb33e10b983f"
+    },
+    {
+      "path": "fixed-reconnect-Controller.json",
+      "bytes": 8001,
+      "sha256": "f8e0e8671674f73e48f0d3a2e965835de99845289d7856b75bb19fd25084cdf4"
+    },
+    {
+      "path": "fixed-reconnect-trigger.json",
+      "bytes": 100,
+      "sha256": "d2fd079516d3ae10d0c2d5ed97817cd1f729ee0fb92b6b77d17d2a7db66cc59f"
+    },
+    {
+      "path": "handle-diagnostic-trigger.json",
+      "bytes": 108,
+      "sha256": "e61d8a4ac1d936244381e7d42fe46b8d7711766f2346dcaa5abdd5917a592d2f"
+    },
+    {
+      "path": "live-failure-external-check.json",
+      "bytes": 350,
+      "sha256": "f848892aa57e6749f84392bcfd6c2f154534ef623bd7918d2120506ad284f406"
+    },
+    {
+      "path": "managed-shutdown-tests.txt",
+      "bytes": 133,
+      "sha256": "f0bb28b9abdb02961f8de680944e734c24f8dc44aab8adc1b7163648a62acf9d"
+    },
+    {
+      "path": "module-pin-result.json",
+      "bytes": 13745,
+      "sha256": "c3ca659014f6e5bb954cf32e9ef4abd7f3470ee94d1606ad806ed4f2161d08b8"
+    },
+    {
+      "path": "module-pin-trigger.json",
+      "bytes": 102,
+      "sha256": "1dbae3bcdc96c9eb6893f143eb242b1e75b240f1c9a3ce031ae88f3d0b8cb50f"
+    },
+    {
+      "path": "pnp-final-tests.txt",
+      "bytes": 733,
+      "sha256": "6aeddee6478d309e167c35074cf3940c1469572450b4ba22b7acd14f3851bde8"
+    },
+    {
+      "path": "prepared-Client.json",
+      "bytes": 176,
+      "sha256": "3376bba6ba19d28673457f6096db8632453927e7500076b78d8ddcf94d9c07f7"
+    },
+    {
+      "path": "prepared-Controller.json",
+      "bytes": 255,
+      "sha256": "13c51d22a52996a41d1ff2cbbe591a4529a8dc5c60204093c84852434a2e0913"
+    },
+    {
+      "path": "qualified-positive-Client.json",
+      "bytes": 585,
+      "sha256": "483464f2ed0cfd93841dc176d0ab22c3840f028f40373b8bb4a9bbe221b7c94a"
+    },
+    {
+      "path": "qualified-positive-Controller.json",
+      "bytes": 586,
+      "sha256": "40e1f31bdc439509cdeb2950e843c498c10fb8f821775250feaf6087e727dcaf"
+    },
+    {
+      "path": "qualified-reconnect-Client.json",
+      "bytes": 8607,
+      "sha256": "e38484bfb39b0dfb349eb7bdc0250f8f83dfc97a306ff3071161d03edde6e172"
+    },
+    {
+      "path": "qualified-reconnect-Controller.json",
+      "bytes": 8621,
+      "sha256": "794aae662175aab0db10c9e2bab57c5fe91d793f2e21ad02a36efa305d989e09"
+    },
+    {
+      "path": "qualified-reconnect-trigger.json",
+      "bytes": 109,
+      "sha256": "cd579dc0b0d9685cdb7a1b26aa95732d24167858944e1cccb1e2fcce1d8b50c5"
+    },
+    {
+      "path": "qualified-revocation-cleanup-Client.json",
+      "bytes": 13415,
+      "sha256": "f64db1c476e5ba35653306d86212082f404892ae9e6ab2225ad3ce52e0ac45d5"
+    },
+    {
+      "path": "qualified-revocation-cleanup-Controller.json",
+      "bytes": 13430,
+      "sha256": "362167e7bd8caa065ddadb715b5aa9fe256dd5aa046b6d9e5b3c201d5c061ce4"
+    },
+    {
+      "path": "qualified-revocation-trigger.json",
+      "bytes": 224,
+      "sha256": "dc84c5fd8916491004233a6a344d6997688e9f43745fa03e04682c309e4ee9ad"
+    },
+    {
+      "path": "README.md",
+      "bytes": 6593,
+      "sha256": "60c65e87f90e0cd4b8c64cab6e4c6db09c4c14a8b6daecc0063dd122ce58c623"
+    },
+    {
+      "path": "ready-Client.json",
+      "bytes": 15688,
+      "sha256": "7ab914296c7dffbd1251ee0b1857811c5f3dd4a2336f985a1e925a51fdffd9b8"
+    },
+    {
+      "path": "ready-Controller.json",
+      "bytes": 16503,
+      "sha256": "f563f2b9a3c58c64c09a1c3a3e6364c31a20a6c21218dd7b68d98db9443c9d42"
+    },
+    {
+      "path": "reconnect-trigger.json",
+      "bytes": 118,
+      "sha256": "1c359e083acf15a0f231fdb9e063e334eaf493664557eef7f13773c4f9eafcde"
+    },
+    {
+      "path": "release-set.json",
+      "bytes": 5021,
+      "sha256": "3296a9331accf2b6e9246691ad24f1f93e6bdb089748bbae4162d26924c4dbd8"
+    },
+    {
+      "path": "restoration-comparison.json",
+      "bytes": 445,
+      "sha256": "6c236d20007623c9576a5144a0e4d38414866c2419d52cd2a1bdba0ff1a9b5df"
+    },
+    {
+      "path": "restored-Client.json",
+      "bytes": 19523,
+      "sha256": "1682b0041cd79345299e0e5c60dea1f9ba7f21ccfd8567934e4f44b8cadd494a"
+    },
+    {
+      "path": "restored-Controller.json",
+      "bytes": 10316,
+      "sha256": "03a247cc0257d2adb0ae4e18638096c07dc1de43dbcab59a68ee84777a45cf54"
+    },
+    {
+      "path": "server-cms-prerequisite.json",
+      "bytes": 223,
+      "sha256": "cd974895b3a179ca7aea28feb40a65d489a1497b984f57ad9f673219cedea3d0"
+    },
+    {
+      "path": "server-install-baseline.json",
+      "bytes": 727,
+      "sha256": "5c181fcfddc9f681edf704a5c8585e17c24c11c11918a9996c052b5993d74501"
+    },
+    {
+      "path": "server-install-input-metadata.json",
+      "bytes": 360,
+      "sha256": "797b72ba3eee38d43025c0511ff62db4924104a8b2501d0ccad0b25a5e16abc9"
+    },
+    {
+      "path": "server-manifest.json",
+      "bytes": 214539,
+      "sha256": "bcd98546c81250a0004c5fd7d30328e60d6d5e8686d61260ef207c5fdf844cb6"
+    },
+    {
+      "path": "server-manifest.p7s",
+      "bytes": 2079,
+      "sha256": "debad82af201769266c272a2d4d00fc34bb38476b043faa4adfb31dbe71616f6"
+    },
+    {
+      "path": "server-native-existing-refused.json",
+      "bytes": 924,
+      "sha256": "8780807d8d388083e99e2947bcbcc3b623bb45577c1dd35b15fee56ed8a987af"
+    },
+    {
+      "path": "server-native-install.json",
+      "bytes": 1710,
+      "sha256": "f850f664d96bb9871fd8474ff83b538aefbb410460422a675f8dee2d3e518aab"
+    },
+    {
+      "path": "server-native-owned-rollback.json",
+      "bytes": 681,
+      "sha256": "ae3ae315a1803bfb6faeecbc26b3fe0d85f4a78524da67afc18a854791a3a6a0"
+    },
+    {
+      "path": "server-native-start-idle.json",
+      "bytes": 1411,
+      "sha256": "b7079d1460e41cc1bf29648ef7c971db08a2d32d3069d1ef71894a8f2f5adeb8"
+    },
+    {
+      "path": "server-native-validate.json",
+      "bytes": 644,
+      "sha256": "eef298a7482acf3d33023e494341a21a415c92461e72c205ce224af448e57e96"
+    },
+    {
+      "path": "server-package-build.txt",
+      "bytes": 6101,
+      "sha256": "c71230db3c2c6fc24169e71e22044073ccba34dfa484d12983ff100a696db8f3"
+    },
+    {
+      "path": "source-final-tests.txt",
+      "bytes": 733,
+      "sha256": "6aeddee6478d309e167c35074cf3940c1469572450b4ba22b7acd14f3851bde8"
+    }
+  ]
+}

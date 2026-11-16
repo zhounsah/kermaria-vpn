@@ -1,0 +1,36 @@
+{
+    "startedUtc":  "2026-11-16T01:56:22.2530723Z",
+    "observedUtc":  "2026-11-16T01:56:23.9281581Z",
+    "service":  {
+                    "Name":  "KermariaVpnServerManagement",
+                    "State":  "Running",
+                    "StartMode":  "Manual",
+                    "StartName":  "LocalSystem",
+                    "PathName":  "\"C:\\LAB_ONLY\\empty-server-20261116\\release\\api\\Kermaria.ControlApi.exe\" --windows-service true --data-dir \"C:\\LAB_ONLY\\empty-server-20261116\\data\" --management-url \"http://127.0.0.1:18081\"",
+                    "ProcessId":  4404
+                },
+    "listeners":  [
+                      {
+                          "LocalAddress":  "127.0.0.1",
+                          "LocalPort":  18081,
+                          "OwningProcess":  4404
+                      }
+                  ],
+    "product":  {
+                    "productName":  "Kermaria VPN",
+                    "configured":  false,
+                    "administratorConfigured":  false,
+                    "dataAdmission":  "denied_until_independently_authorized_policy",
+                    "networkObjectsCreatedAutomatically":  false
+                },
+    "configurationWithoutCredential":  401,
+    "dataFiles":  [
+
+                  ],
+    "vpnInterfaces":  [
+
+                      ],
+    "vpnListeners":  [
+
+                     ]
+}

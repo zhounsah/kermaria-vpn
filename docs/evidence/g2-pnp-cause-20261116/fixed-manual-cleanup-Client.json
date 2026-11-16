@@ -1,0 +1,147 @@
+{
+    "machine":  "KVP-SPEED8-CLI",
+    "utc":  "2026-11-16T01:26:35.2713261Z",
+    "exit":  "0\r\n",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  2,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "6D632B78F85E5039102C522F56C61C33",
+                       "utc":  "2026-11-16T01:24:16.8221369+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392658570221870,
+                       "message":  "Using existing driver 0.14",
+                       "utc":  "2026-11-16T01:24:17.0230637+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392658570282059,
+                       "message":  "Creating adapter",
+                       "utc":  "2026-11-16T01:24:17.0292899+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  22,
+                       "id":  "b48f991c-e18f-4321-bc96-370133bd77a8",
+                       "pnpInstance":  "SWD\\WINTUN\\{B48F991C-E18F-4321-BC96-370133BD77A8}",
+                       "LocalIp":  "10.204.0.2",
+                       "PeerIp":  "10.204.0.1",
+                       "DnsServers":  [
+                                          "10.204.0.1"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.1/32",
+                                          "NextHop":  "10.204.0.1"
+                                      }
+                                  ],
+                       "utc":  "2026-11-16T01:24:22.5095186+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  38,
+                       "rx":  35,
+                       "txBytes":  2552,
+                       "rxBytes":  2345,
+                       "dropped":  46,
+                       "utc":  "2026-11-16T01:26:32.2987583+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  38,
+                       "rx":  35,
+                       "txBytes":  2552,
+                       "rxBytes":  2345,
+                       "dropped":  46
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "dispose_async_begin",
+                       "handles":  7937,
+                       "utc":  "2026-11-16T01:26:34.3036998+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_begin",
+                       "handles":  7937,
+                       "utc":  "2026-11-16T01:26:34.3074833+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_returned",
+                       "handles":  7937,
+                       "utc":  "2026-11-16T01:26:34.3086469+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_begin",
+                       "handles":  7937,
+                       "utc":  "2026-11-16T01:26:34.3096583+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_returned",
+                       "handles":  7934,
+                       "utc":  "2026-11-16T01:26:34.3205952+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_begin",
+                       "handles":  7934,
+                       "utc":  "2026-11-16T01:26:34.3220662+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_returned",
+                       "handles":  7933,
+                       "utc":  "2026-11-16T01:26:34.3235448+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_begin",
+                       "handles":  7933,
+                       "utc":  "2026-11-16T01:26:34.3247759+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_returned",
+                       "handles":  7932,
+                       "utc":  "2026-11-16T01:26:34.3896734+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_begin",
+                       "handles":  7932,
+                       "utc":  "2026-11-16T01:26:34.391053+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_returned",
+                       "handles":  7931,
+                       "utc":  "2026-11-16T01:26:34.3929775+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "native_dispose_returned",
+                       "handles":  7930,
+                       "utc":  "2026-11-16T01:26:34.3941086+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "retirement_confirmed",
+                       "handles":  7930,
+                       "utc":  "2026-11-16T01:26:34.3962221+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   }
+               ]
+}

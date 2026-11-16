@@ -1,0 +1,178 @@
+{
+    "machine":  "KVP-MCTRL-LAB",
+    "utc":  "2026-11-16T01:22:32.3998701Z",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "E748FAF11D1F638AAE9506115DBCBD93",
+                       "utc":  "2026-11-16T01:16:59.877215+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392654200916499,
+                       "message":  "Using existing driver 0.14",
+                       "utc":  "2026-11-16T01:17:00.092498+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392654200965818,
+                       "message":  "Creating adapter",
+                       "utc":  "2026-11-16T01:17:00.0976031+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "0c66c55f-35f4-4484-96c6-d018ba17b99c",
+                       "pnpInstance":  "SWD\\WINTUN\\{0C66C55F-35F4-4484-96C6-D018BA17B99C}",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.2/32",
+                                          "NextHop":  "10.204.0.2"
+                                      }
+                                  ],
+                       "utc":  "2026-11-16T01:17:05.6137858+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  35,
+                       "rx":  53,
+                       "txBytes":  2345,
+                       "rxBytes":  3457,
+                       "dropped":  46,
+                       "utc":  "2026-11-16T01:19:07.7277118+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  35,
+                       "rx":  53,
+                       "txBytes":  2345,
+                       "rxBytes":  3457,
+                       "dropped":  46
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "dispose_async_begin",
+                       "handles":  7770,
+                       "utc":  "2026-11-16T01:19:09.6907953+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_begin",
+                       "handles":  7770,
+                       "utc":  "2026-11-16T01:19:09.6944053+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_returned",
+                       "handles":  7770,
+                       "utc":  "2026-11-16T01:19:09.6953342+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_begin",
+                       "handles":  7770,
+                       "utc":  "2026-11-16T01:19:09.696155+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_returned",
+                       "handles":  7767,
+                       "utc":  "2026-11-16T01:19:09.7141561+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_begin",
+                       "handles":  7767,
+                       "utc":  "2026-11-16T01:19:09.7155312+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_returned",
+                       "handles":  7766,
+                       "utc":  "2026-11-16T01:19:09.7165098+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_begin",
+                       "handles":  7766,
+                       "utc":  "2026-11-16T01:19:09.7175798+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_returned",
+                       "handles":  7761,
+                       "utc":  "2026-11-16T01:19:09.7883781+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_begin",
+                       "handles":  7761,
+                       "utc":  "2026-11-16T01:19:09.7897074+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_returned",
+                       "handles":  7760,
+                       "utc":  "2026-11-16T01:19:09.791273+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "native_dispose_returned",
+                       "handles":  7759,
+                       "utc":  "2026-11-16T01:19:09.7921324+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "retirement_confirmed",
+                       "handles":  7759,
+                       "utc":  "2026-11-16T01:19:09.7941086+00:00"
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  0,
+                       "error":  "EndOfStreamException",
+                       "utc":  "2026-11-16T01:19:09.7953095+00:00"
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  1,
+                       "error":  "ActiveConnectivityException",
+                       "utc":  "2026-11-16T01:19:12.8383803+00:00"
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  2,
+                       "error":  "ActiveConnectivityException",
+                       "utc":  "2026-11-16T01:19:15.8794668+00:00"
+                   },
+                   {
+                       "eventName":  "reconnecting",
+                       "attempt":  3,
+                       "error":  "ActiveConnectivityException",
+                       "utc":  "2026-11-16T01:19:18.9260971+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   },
+                   {
+                       "eventName":  "failed",
+                       "type":  "ActiveConnectivityException",
+                       "message":  "Connectivité TCP indisponible",
+                       "utc":  "2026-11-16T01:19:22.2024532+00:00"
+                   }
+               ],
+    "exit":  "1\r\n",
+    "probe":  "{\"eventName\":\"failed\",\"type\":\"PingException\",\"message\":\"An exception occurred during a Ping request.\",\"utc\":\"2026-11-16T01:20:18.4696665+00:00\"}\r\n"
+}

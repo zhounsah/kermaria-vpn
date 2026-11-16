@@ -1,0 +1,3562 @@
+{
+    "utc":  "2026-11-16T01:04:57.0941057Z",
+    "events":  [
+                   {
+                       "eventName":  "authenticated_admission",
+                       "transport":  "tls_tcp",
+                       "Port":  1,
+                       "Vlan":  10,
+                       "Revision":  1,
+                       "session":  "C9F76993B596D3906060ED74EAC535AC",
+                       "utc":  "2026-11-16T01:01:25.014081+00:00"
+                   },
+                   {
+                       "eventName":  "connected_handle_snapshot",
+                       "snapshot":  {
+                                        "available":  true,
+                                        "owned":  715,
+                                        "types":  {
+                                                      "Event":  246,
+                                                      "TpWorkerFactory":  4,
+                                                      "IoCompletion":  7,
+                                                      "Key":  67,
+                                                      "IRTimer":  8,
+                                                      "WaitCompletionPacket":  58,
+                                                      "EtwRegistration":  143,
+                                                      "Directory":  2,
+                                                      "File":  69,
+                                                      "SchedulerSharedData":  1,
+                                                      "Mutant":  7,
+                                                      "ALPC Port":  13,
+                                                      "Semaphore":  44,
+                                                      "WindowStation":  2,
+                                                      "Desktop":  1,
+                                                      "Section":  10,
+                                                      "Thread":  32,
+                                                      "Timer":  1
+                                                  },
+                                        "deviceFiles":  [
+                                                            "\\Device\\ConDrv",
+                                                            "\\Device\\CNG",
+                                                            "\\Device\\KsecDD",
+                                                            "\\Device\\Nsi",
+                                                            "\\Device\\DeviceApi"
+                                                        ]
+                                    },
+                       "utc":  "2026-11-16T01:01:25.0574007+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392644852607127,
+                       "message":  "Using existing driver 0.14",
+                       "utc":  "2026-11-16T01:01:25.2619688+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_vendor",
+                       "level":  0,
+                       "timestamp":  134392644852667460,
+                       "message":  "Creating adapter",
+                       "utc":  "2026-11-16T01:01:25.2671917+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_configured",
+                       "index":  10,
+                       "id":  "0c66c55f-35f4-4484-96c6-d018ba17b99c",
+                       "LocalIp":  "10.204.0.1",
+                       "PeerIp":  "10.204.0.2",
+                       "DnsServers":  [
+                                          "10.204.0.2"
+                                      ],
+                       "Routes":  [
+                                      {
+                                          "Prefix":  "10.204.0.2/32",
+                                          "NextHop":  "10.204.0.2"
+                                      }
+                                  ],
+                       "utc":  "2026-11-16T01:01:31.0920794+00:00"
+                   },
+                   {
+                       "eventName":  "tunnel_stopping",
+                       "tx":  2873,
+                       "rx":  2743,
+                       "txBytes":  2461302,
+                       "rxBytes":  2424074,
+                       "dropped":  47,
+                       "utc":  "2026-11-16T01:02:56.5189854+00:00"
+                   },
+                   {
+                       "eventName":  "pumps_drained",
+                       "tx":  2873,
+                       "rx":  2743,
+                       "txBytes":  2461302,
+                       "rxBytes":  2424074,
+                       "dropped":  47
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "dispose_async_begin",
+                       "handles":  1311,
+                       "utc":  "2026-11-16T01:02:58.5613178+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_begin",
+                       "handles":  1311,
+                       "utc":  "2026-11-16T01:02:58.5651997+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "lifetime_cancel_returned",
+                       "handles":  1311,
+                       "utc":  "2026-11-16T01:02:58.5662868+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_begin",
+                       "handles":  1311,
+                       "utc":  "2026-11-16T01:02:58.5670981+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "end_session_returned",
+                       "handles":  1308,
+                       "utc":  "2026-11-16T01:02:58.5894562+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_begin",
+                       "handles":  1308,
+                       "utc":  "2026-11-16T01:02:58.5909118+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "read_event_close_returned",
+                       "handles":  1307,
+                       "utc":  "2026-11-16T01:02:58.5918988+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_begin",
+                       "handles":  1307,
+                       "utc":  "2026-11-16T01:02:58.5926192+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "close_adapter_returned",
+                       "handles":  1302,
+                       "utc":  "2026-11-16T01:02:58.6698449+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_begin",
+                       "handles":  1302,
+                       "utc":  "2026-11-16T01:02:58.6712983+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "free_library_returned",
+                       "handles":  1301,
+                       "utc":  "2026-11-16T01:02:58.6728171+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "native_dispose_returned",
+                       "handles":  1300,
+                       "utc":  "2026-11-16T01:02:58.6736429+00:00"
+                   },
+                   {
+                       "eventName":  "wintun_lifecycle",
+                       "stage":  "retirement_confirmed",
+                       "handles":  1300,
+                       "utc":  "2026-11-16T01:02:58.793376+00:00"
+                   },
+                   {
+                       "eventName":  "fixture_key_deleted",
+                       "remains":  false
+                   }
+               ],
+    "external":  [
+                     {
+                         "utc":  "2026-11-16T01:02:44.9778756Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:45.5024689Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:46.0092364Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:46.5111310Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:47.0209004Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:47.5257093Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:48.0297135Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:48.5332715Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:49.0419313Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:49.5560973Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:50.0595471Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:50.5626423Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:51.0698778Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:51.5831744Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:52.0992101Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:52.6079350Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:53.1226831Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:53.6309098Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:54.1343391Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:54.6430948Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:55.1502695Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:55.6553839Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:56.1634193Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:56.6656178Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:57.1707772Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:57.6733408Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:58.1782579Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  1,
+                                             "Compartment":  1,
+                                             "PnpResult":  0,
+                                             "PnpStatus":  25174026,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:58.6791908Z",
+                         "observation":  {
+                                             "GuidResult":  0,
+                                             "IfResult":  0,
+                                             "OperStatus":  2,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  14918723521478656
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:59.1891513Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:02:59.7039907Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:00.2120234Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:00.7163727Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:01.2290939Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:01.7325388Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:02.2462125Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:02.7532254Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:03.2686008Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:03.7718326Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:04.2730516Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:04.7845505Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:05.3005054Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:05.8064964Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:06.3205202Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:06.8354323Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:07.3485285Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:07.8570936Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:08.3657805Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:08.8797460Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:09.3887650Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:09.8965414Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:10.4109737Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:10.9146540Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:11.4230533Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:11.9317236Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:12.4409460Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:12.9548994Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:13.4684628Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:13.9768217Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:14.4803463Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:14.9888395Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:15.5027717Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:16.0115224Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:16.5204750Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:17.0287102Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:17.5320491Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:18.0411769Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:18.5545425Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:19.0631810Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:19.5665553Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:20.0817360Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:20.5837990Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:21.0930087Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:21.6062820Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:22.1099570Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:22.6237551Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:23.1272507Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:23.6411299Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:24.1497061Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:24.6529831Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:25.1613522Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:25.6652227Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:26.1736374Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:26.6821728Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:27.1909642Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:27.7045061Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:28.2129224Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:28.7267347Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:29.2304452Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:29.7334658Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:30.2478088Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:30.7562498Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:31.2712898Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:31.7835929Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:32.2978454Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:32.8118565Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:33.3250612Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:33.8361466Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:34.3474865Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:34.8529394Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:35.3593974Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:35.8680719Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:36.3823887Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:36.8908100Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:37.3939174Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:37.9023353Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:38.4165478Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:38.9250293Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:39.4372504Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:39.9476904Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:40.4567762Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:40.9703361Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:41.4793881Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:41.9929587Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:42.5016691Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:43.0157974Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:43.5242837Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:44.0391974Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:44.5472578Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:45.0549288Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:45.5694688Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:46.0726791Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:46.5870633Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:47.1007434Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:47.6040783Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:48.1128382Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:48.6269583Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:49.1304443Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:49.6334631Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:50.1427626Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:50.6559918Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:51.1566245Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:51.6680021Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:52.1769726Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:52.6854446Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:53.1991612Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:53.7129971Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:54.2216898Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:54.7358140Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:55.2436800Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:55.7582639Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:56.2673173Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:56.7771974Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:57.2930468Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:57.7931989Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:58.2937961Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:58.8056313Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:59.3095956Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:03:59.8250044Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:00.3311576Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:00.8415206Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:01.3537298Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:01.8679241Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:02.3816370Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:02.8901960Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:03.4043480Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:03.9126997Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:04.4161844Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:04.9195061Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:05.4335900Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:05.9420231Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:06.4522304Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:06.9645311Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:07.4786432Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:07.9819679Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:08.4851682Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:08.9990994Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:09.5076524Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:10.0123430Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:10.5200468Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:11.0288106Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:11.5425083Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:12.0460558Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:12.5495355Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:13.0528901Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:13.5612640Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:14.0699187Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:14.5839875Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:15.0928477Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:15.6063649Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:16.1150167Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:16.6289157Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:17.1375529Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:17.6517933Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:18.1600769Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:18.6746063Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:19.1825865Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:19.6966084Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:20.2106310Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:20.7193703Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:21.2275913Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:21.7416550Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:22.2485777Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:22.7641523Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:23.2730558Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:23.7818592Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:24.2889059Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:24.7931550Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:25.2960688Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:25.7978194Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:26.3032177Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:26.8140378Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:27.3302203Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:27.8345413Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:28.3386668Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:28.8521011Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:29.3660284Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:29.8796458Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:30.3831975Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:30.8973403Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:31.4006912Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:31.9142234Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:32.4182821Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:32.9210120Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:33.4300412Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:33.9435170Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:34.4573936Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:34.9656172Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:35.4753133Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:35.9885073Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:36.5023791Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:37.0109940Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:37.5200414Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:38.0334712Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:38.5476129Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:39.0613431Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:39.5697669Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:40.0784027Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:40.5925751Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:41.1066713Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:41.6207086Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:42.1233337Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:42.6371651Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:43.1458954Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:43.6494437Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:44.1579433Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:44.6721578Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:45.1808500Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:45.6895386Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:46.2030375Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:46.7116752Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:47.2257033Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:47.7290506Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:48.2378684Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:48.7470255Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:49.2525116Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:49.7533056Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:50.2619858Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:50.7700445Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:51.2738992Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:51.7858599Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:52.2859694Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:52.7892499Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:53.3018036Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:53.8170724Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:54.3318073Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:54.8391545Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:55.3493827Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:55.8616153Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:56.3754437Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     },
+                     {
+                         "utc":  "2026-11-16T01:04:56.8769682Z",
+                         "observation":  {
+                                             "GuidResult":  87,
+                                             "IfResult":  4294967295,
+                                             "OperStatus":  0,
+                                             "Compartment":  1,
+                                             "PnpResult":  13,
+                                             "PnpStatus":  0,
+                                             "PnpProblem":  0,
+                                             "Luid":  0
+                                         }
+                     }
+                 ],
+    "task":  "Ready"
+}

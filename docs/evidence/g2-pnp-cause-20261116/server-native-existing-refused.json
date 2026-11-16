@@ -1,0 +1,8 @@
+{
+    "utc":  "2026-11-16T01:58:12.6921056Z",
+    "operation":  "refuse-existing-service",
+    "exit":  1,
+    "error":  "\u001b[31;1mException: \u001b[0mC:\\LAB_ONLY\\empty-server-20261116\\input\\Test-EmptyServerNative.ps1:61\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1mLine |\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m  61 | \u001b[0m . nt\u0027\" -ErrorAction Stop) { \u001b[36;1mthrow \u0027Management service already exists\u0027\u001b[0m }\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[0m\u001b[36;1m     | \u001b[31;1m                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\u001b[0m\r\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[31;1m\u001b[31;1m\u001b[36;1m     | \u001b[31;1mManagement service already exists\u001b[0m\r\n",
+    "servicePreserved":  true,
+    "processUnchanged":  true
+}

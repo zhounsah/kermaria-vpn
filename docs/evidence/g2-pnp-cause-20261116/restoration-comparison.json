@@ -1,0 +1,22 @@
+{
+  "Controller": {
+    "ip": true,
+    "routes": true,
+    "dns": true,
+    "services": true,
+    "tasksAbsent": true,
+    "rulesAbsent": true,
+    "listenersAbsent": true,
+    "newServerServiceAbsent": true
+  },
+  "Client": {
+    "ip": true,
+    "routes": true,
+    "dns": true,
+    "services": true,
+    "tasksAbsent": true,
+    "rulesAbsent": true,
+    "listenersAbsent": true,
+    "newServerServiceAbsent": true
+  }
+}
