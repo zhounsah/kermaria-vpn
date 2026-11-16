@@ -1,0 +1,43 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.ManagedAdapters\Kermaria.ManagedAdapters.csproj (en 190 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.ServiceProtocol\Kermaria.ServiceProtocol.csproj (en 216 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.L3Active.Client\Kermaria.L3Active.Client.csproj (en 216 ms).
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.L3Active.Client\release_win-x64\Kermaria.L3Active.Client.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117\payload\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.NetworkAccess\Kermaria.NetworkAccess.csproj (en 218 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\pki\Kermaria.Crl\Kermaria.Crl.csproj (en 218 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 218 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.NativeVpn\Kermaria.NativeVpn.csproj (en 245 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.Agent\Kermaria.Agent.csproj (en 245 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.ServiceHost\Kermaria.ServiceHost.csproj (en 269 ms).
+  Sur l'ensemble des projets, 2 sur 8 sont à jour pour la restauration.
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Agent\release_win-x64\Kermaria.Agent.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ServiceHost\release_win-x64\Kermaria.ServiceHost.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117\payload\host\
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.NetworkAccess\release\Kermaria.NetworkAccess.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ManagedAdapters\release\Kermaria.ManagedAdapters.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.ServiceProtocol\release\Kermaria.ServiceProtocol.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.NativeVpn\release\Kermaria.NativeVpn.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Agent\release_win-x64\Kermaria.Agent.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117\payload\service\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.Update.Service\Kermaria.Update.Service.csproj (en 268 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.Update\Kermaria.Update.csproj (en 268 ms).
+  Sur l'ensemble des projets, 1 sur 3 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Crl\release\Kermaria.Crl.dll
+  Kermaria.Update -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Update\release\Kermaria.Update.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117-artifacts\bin\Kermaria.Update.Service\release_win-x64\Kermaria.Update.Service.dll
+  Kermaria.Update.Service -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\client-engine-ad-20261117\payload\updater\
+PASS: 1110 files, 0 findings; no native or signature claim

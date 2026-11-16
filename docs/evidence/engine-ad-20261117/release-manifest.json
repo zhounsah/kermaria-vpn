@@ -1,0 +1,47 @@
+{
+  "schema": "kermaria-engine-ad-local-release-v1",
+  "date": "2026-11-17",
+  "sourceBranch": "main",
+  "sourceCommit": "407b3005357cb84e308db4656830cda5e13f1bf2",
+  "baseCrlAndGuardPayloadCommit": "618d912a13cdcc016d5f0debfa2594676d47d25e",
+  "serverHostRebuiltFromSource": true,
+  "qualification": "INTERNAL_CANDIDATE",
+  "productionQualified": false,
+  "testsPerformed": false,
+  "installationPerformed": false,
+  "productionDeploymentPerformed": false,
+  "networkLayerChosenBy": "CLIENT",
+  "directoryAuthentication": "LDAPS",
+  "localAuthenticationChannel": "AUTHENTICATED_WINDOWS_NAMED_PIPE",
+  "pkiProviderRequired": false,
+  "clientCertificateRequiredByDefault": false,
+  "tlsServerCertificateRequired": true,
+  "automaticBusinessObjectsCreated": false,
+  "files": [
+    {
+      "edition": "server",
+      "file": "Kermaria-VPN-Server-1.0.10-x64.msi",
+      "bytes": 130560000,
+      "sha256": "E893A7DDF5461604D2DEBBB08BB9ABCCA48952A6A1AB7909D1D9FB275772B591",
+      "authenticodeStatus": "Valid",
+      "signatureScope": "EXISTING_INTERNAL_PKI",
+      "extractedFilesMatched": 1506
+    },
+    {
+      "edition": "client",
+      "file": "Kermaria-VPN-Client-1.0.1-x64.msi",
+      "bytes": 104599552,
+      "sha256": "5C382FFBC75382DB7F1FF9C87C9D8D09DE0AFCC8F6D85B0DE10E46F581EEA2C3",
+      "authenticodeStatus": "Valid",
+      "signatureScope": "EXISTING_INTERNAL_PKI",
+      "extractedFilesMatched": 1110
+    }
+  ],
+  "limitations": [
+    "No native MSI, AD, L2/L3 traffic or HA qualification performed.",
+    "L2 requires an existing compatible Kermaria Ethernet miniport.",
+    "AD sessions refuse certificate-only v1 dynamic network grants.",
+    "Nonce cache is bounded to 16384 per process and fails closed at saturation.",
+    "Signatures use the existing internal PKI, not neutral public commercial signing."
+  ]
+}

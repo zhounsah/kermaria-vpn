@@ -1,0 +1,23 @@
+{
+  "schema": "kermaria-scoped-graphify-map-v1",
+  "sourceCommit": "407b3005357cb84e308db4656830cda5e13f1bf2",
+  "files": 282,
+  "nodes": 6057,
+  "edges": 17643,
+  "semanticAnalysis": false,
+  "scope": [
+    "server/web/src",
+    "shared/Kermaria.Configuration",
+    "crates/kvp-server/src",
+    "crates/kvp-policy/src",
+    "crates/kvp-protocol/src",
+    "crates/kvp-transport-quic/src",
+    "server/control-api/Kermaria.CommercialHost",
+    "server/control-api/Kermaria.ControlApi",
+    "server/production-edition/Host",
+    "windows/client/Kermaria.Agent",
+    "windows/client/Kermaria.ServiceHost",
+    "windows/client/Kermaria.L3Active.Client"
+  ],
+  "testsExecuted": false
+}

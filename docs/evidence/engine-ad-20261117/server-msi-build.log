@@ -1,0 +1,55 @@
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-protocol)
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-policy)
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-transport-quic)
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-core)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 28.71s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 4,57 sec).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\control-api\Kermaria.CommercialHost\CommercialHost.csproj (en 4,65 sec).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-api\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-api\bin\CommercialHost\release_win-x64\Kermaria.ControlApi.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\payload\api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 185 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\production-edition\Setup\Setup.csproj (en 213 ms).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-setup\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  Setup -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-setup\bin\Setup\release_win-x64\Kermaria.Server.Setup.dll
+  Setup -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\payload\setup\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\production-migration\Guard\Guard.csproj (en 194 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\production-edition\Host\ProductionHost.csproj (en 1,26 sec).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-host\bin\Guard\release_win-x64\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\build-host\bin\ProductionHost\release_win-x64\Kermaria.ServerProduction.Host.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\payload\host\
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build --outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\wwwroot
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1597 modules transformed.
+
+(!) outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\wwwroot is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../.codex/builds/server-engine-ad-20261117/wwwroot/index.html                   0.87 kB │ gzip:   0.59 kB
+../../.codex/builds/server-engine-ad-20261117/wwwroot/assets/index-DzgRuIhJ.css   30.12 kB │ gzip:   6.66 kB
+../../.codex/builds/server-engine-ad-20261117/wwwroot/assets/index-CF8ejqJ_.js   354.86 kB │ gzip: 107.58 kB
+✓ built in 1.52s
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\Releases\Kermaria-VPN-Server-1.0.10-x64.msi
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-engine-ad-20261117\Kermaria-VPN-Server-1.0.10-x64.msi

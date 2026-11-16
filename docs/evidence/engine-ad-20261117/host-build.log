@@ -1,0 +1,11 @@
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\production-migration\Guard\Guard.csproj (en 63 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\production-edition\Host\ProductionHost.csproj (en 216 ms).
+  Guard -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\engine-setup-ad-20261116\dotnet-host\bin\Guard\release\Kermaria.ProductionGuard.dll
+  ProductionHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\engine-setup-ad-20261116\dotnet-host\bin\ProductionHost\release\Kermaria.ServerProduction.Host.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:04.74
