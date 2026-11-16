@@ -27,6 +27,8 @@ public sealed class ConfigurationStore
     public ProductConfiguration Commit(ProductConfiguration next,ulong expected,string actor,string reason)
     {
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
+        var identities=new HubIdentityDirectory(directory);
+        using var identityScopeLock=identities.LockForScopeChange();
         StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
         if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
         using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
@@ -34,6 +36,7 @@ public sealed class ConfigurationStore
         if(current.Revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
         if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))throw new InvalidDataException("Established trust cannot be removed/replaced by ordinary configuration rollback; an explicit trust-transition provider is required");
         next=next with{Revision=checked(expected+1)};ProductConfiguration.Validate(next);
+        HubIdentityDirectory.Validate(identities.Read(),next);
         var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next)]);
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
         string temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");

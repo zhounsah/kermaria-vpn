@@ -20,6 +20,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+mod identity_directory;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod global_resource_owner_lab;
@@ -120,6 +121,7 @@ pub struct Server {
     listeners: Option<listeners::ListenerController>,
     host_port: Option<(windows_host_port::Spec, CertificateDer<'static>)>,
     windows_trust: bool,
+    identity_directory: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -738,6 +740,7 @@ impl Server {
             listeners,
             host_port: None,
             windows_trust: false,
+            identity_directory: None,
         })
     }
 
@@ -779,6 +782,13 @@ impl Server {
             state.revision_store = Some(source.store.clone());
         }
         self.source = Some(source);
+    }
+
+    /// Optional additional deny-only certificate restriction; never replaces signed policy.
+    pub fn set_identity_directory(&mut self, path: PathBuf) -> Result<(), ServerError> {
+        if !path.is_absolute() { return Err(ServerError::InvalidPolicy); }
+        self.identity_directory = Some(path);
+        Ok(())
     }
 
     /// LAB_ONLY : carte locale, séparée des sessions authentifiées distantes.
@@ -914,6 +924,24 @@ impl Server {
                         let mut state = self.state.lock().expect("state lock");
                         if !state.sessions.is_empty() { state.epoch = state.epoch.wrapping_add(1); state.sessions.clear(); event(audit_mode, "policy_expired", "", "", 0); }
                     }
+                    if let Some(path) = &self.identity_directory {
+                        let directory = identity_directory::Directory::load(path).ok();
+                        let mut state = self.state.lock().expect("state lock");
+                        let removed: Vec<_> = state.sessions.iter().filter_map(|(key, session)| {
+                            session.certificate_sha256.as_ref().filter(|cert|
+                                !directory.as_ref().is_some_and(|d| d.permits(&key.0, &key.1, cert)))
+                                .map(|_| (key.clone(), session.generation))
+                        }).collect();
+                        for (key, generation) in removed {
+                            if remove_session_generation(&mut state.sessions, &key, generation) {
+                                let purged = state.fabric.hub_mut(&key.0, &key.0, &key.1)
+                                    .map(|hub| hub.forget_port(key.2).unwrap_or(0)).unwrap_or(0);
+                                let mut record = event_record(audit_mode, "identity_session_disconnected", &key.0, &key.1, key.2);
+                                record["entries"] = purged.into();
+                                eprintln!("{record}");
+                            }
+                        }
+                    }
                     continue;
                 },
                 result = accepting.join_next(), if !accepting.is_empty() => {
@@ -953,6 +981,13 @@ impl Server {
                     ring::digest::digest(&ring::digest::SHA256, authenticated.certificate.as_ref());
                 let mut certificate_sha256 = [0u8; 32];
                 certificate_sha256.copy_from_slice(digest.as_ref());
+                if self.identity_directory.as_ref().is_some_and(|path|
+                    !identity_directory::Directory::load(path).is_ok_and(|d|
+                        d.permits(&key.0, &key.1, &certificate_sha256))) {
+                    event(audit_mode, "identity_session_refused", &key.0, &key.1, key.2);
+                    authenticated.session.close();
+                    continue;
+                }
                 let mut generation = [0u8; 16];
                 use ring::rand::SecureRandom;
                 if ring::rand::SystemRandom::new()

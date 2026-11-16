@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kermaria.Configuration;
+
+public static class CommercialSessionsApi
+{
+    private sealed record Connection(int Port, string ControlTokenFile);
+    private sealed record ConnectionAudit(ulong Revision, string Actor, string Reason, DateTimeOffset At, string OrganizationId, int Port);
+    private sealed record Connections(ulong Revision, Dictionary<string, Connection> Organizations, ConnectionAudit[]? Audit = null);
+    private sealed record ConnectionInput(string? OrganizationId, int Port, string? ControlTokenFile);
+    private sealed record DisconnectRequest(uint PortId, string? Generation, string? Reason, string? IdempotencyKey);
+    private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string CertificateThumbprint);
+    private sealed record EngineSessions(string Mode, string Organization, string Revision, EngineSession[] Sessions);
+    private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 12 };
+    private static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+
+    // The host must authenticate both GET routes and apply its normal mutation/origin checks.
+    public static void MapCommercialSessionsApi(WebApplication app, ConfigurationStore store, string dataDirectory, Func<string>? actor = null)
+    {
+        var state = new ConnectionStore(dataDirectory);
+        app.MapGet("/api/v1/engine-connection", () => {
+            try {
+                var value = state.Read(); var configured = store.Read().Organizations.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+                var ids = value.Organizations.Keys.Where(configured.Contains).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                return Results.Json(new { configured = ids.Length != 0, organizationIds = ids, revision = value.Revision.ToString(CultureInfo.InvariantCulture), port = ids.Length == 1 ? (int?)value.Organizations[ids[0]].Port : null, directoryPath = state.DirectoryPath, rootIdentityDirectoryPath = Path.Combine(state.DirectoryPath, "hub-identities.json") });
+            } catch (Exception e) when (StorageFailure(e)) { return Unavailable("configuration_unavailable"); }
+        });
+        app.MapPut("/api/v1/engine-connection", async (HttpContext context) => {
+            try {
+                var input = await ReadInput<ConnectionInput>(context, 8192);
+                if (input is null || !ProductConfiguration.Id(input.OrganizationId) || input.Port is < 1 or > 65535 || input.ControlTokenFile is null || !store.Read().Organizations.Any(x => x.Id == input.OrganizationId)) return Results.BadRequest();
+                if (!ParseRevision(context.Request.Headers.IfMatch.ToString(), out var revision)) return Results.BadRequest(new { error = "expected_connection_revision_required" });
+                string? currentActor = actor?.Invoke(); string reason = context.Request.Headers["X-Change-Reason"].ToString();
+                if (string.IsNullOrWhiteSpace(currentActor) || currentActor.Length > 256 || string.IsNullOrWhiteSpace(reason) || reason.Length > 1024) return Results.BadRequest(new { error = "actor_and_change_reason_required" });
+                using (var token = ReadToken(input.ControlTokenFile)) { }
+                var next = state.Put(input.OrganizationId!, new Connection(input.Port, Path.GetFullPath(input.ControlTokenFile)), revision, currentActor, reason);
+                return Results.Json(new { configured = true, organizationIds = next.Organizations.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray(), revision = next.Revision.ToString(CultureInfo.InvariantCulture), port = input.Port, directoryPath = state.DirectoryPath, rootIdentityDirectoryPath = Path.Combine(state.DirectoryPath, "hub-identities.json") });
+            } catch (InvalidOperationException) { return Results.Conflict(new { error = "connection_revision_conflict" }); }
+            catch (Exception e) when (StorageFailure(e) || e is JsonException or ArgumentException or OperationCanceledException) { return Results.BadRequest(new { error = "invalid_engine_connection" }); }
+        });
+        app.MapGet("/api/v1/hubs/{org}/{hub}/sessions", async (string org, string hub, HttpContext context) => {
+            try {
+                if (!ValidScope(store, org, hub)) return Results.NotFound();
+                var connection = state.Get(org); if (connection is null) return Unavailable("unconfigured");
+                var snapshot = await FetchSessions(connection, org, context.RequestAborted);
+                if (snapshot is null) return Unavailable("unreachable_or_invalid_engine_response");
+                return Results.Json(new { available = true, source = "engine", revision = snapshot.Revision, sessions = snapshot.Sessions.Where(x => x.HubId == hub).ToArray() });
+            } catch (Exception e) when (StorageFailure(e) || e is ArgumentException) { return Unavailable("configuration_unavailable"); }
+        });
+        app.MapPost("/api/v1/hubs/{org}/{hub}/sessions/disconnect", async (string org, string hub, HttpContext context) => {
+            try {
+                if (!ValidScope(store, org, hub)) return Results.NotFound();
+                var input = await ReadInput<DisconnectRequest>(context, 8192);
+                if (input is null || input.PortId == 0 || !LowerHex(input.Generation, 32) || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 1024 || !Guid.TryParseExact(input.IdempotencyKey, "D", out var key) || key == Guid.Empty || input.IdempotencyKey != key.ToString("D")) return Results.BadRequest();
+                var connection = state.Get(org); if (connection is null) return Unavailable("unconfigured");
+                // The engine checks the exact generation and its idempotency journal. A
+                // preliminary GET would reject a safe replay after an ACK was lost.
+                string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.Reason)));
+                var (status, ack) = await SendDisconnect(connection, org, hub, input.PortId, input.Generation!, hash, key, context.RequestAborted);
+                if (status == 200) return Results.Json(new { available = true, source = "engine", result = ack!.Result });
+                if (status is 403 or 409 or 429) return Results.StatusCode(status);
+                return Unavailable("unreachable_or_invalid_engine_response");
+            } catch (Exception e) when (StorageFailure(e) || e is ArgumentException or JsonException or OperationCanceledException) { return Unavailable("configuration_unavailable"); }
+        });
+    }
+
+    private static bool StorageFailure(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.Security.SecurityException or NotSupportedException or OverflowException;
+    private static IResult Unavailable(string reason) => Results.Json(new { available = false, reason }, statusCode: 503);
+    private static bool ValidScope(ConfigurationStore store, string org, string hub) => ProductConfiguration.Id(org) && ProductConfiguration.Id(hub) && store.Read().Hubs.Any(x => x.Id == hub && x.OrganizationId == org);
+    private static bool LowerHex(string? s, int length) => s is not null && s.Length == length && s.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    private static bool ParseRevision(string text, out ulong n) => ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n.ToString(CultureInfo.InvariantCulture) == text;
+    private static bool ValidMode(string? mode) => mode is "ACTIVE_CANDIDATE" or "PRODUCTION_TARGET";
+
+    private static async Task<T?> ReadInput<T>(HttpContext context, int max) where T : class
+    {
+        if (context.Request.ContentLength is null or < 1 || context.Request.ContentLength > max) throw new InvalidDataException();
+        byte[] bytes = await ReadBounded(context.Request.Body, max, context.RequestAborted);
+        using var doc = JsonDocument.Parse(bytes); ConfigurationStore.Unique(doc.RootElement);
+        return doc.Deserialize<T>(Json);
+    }
+    private static async Task<byte[]> ReadBounded(Stream stream, int max, CancellationToken token)
+    {
+        using var output = new MemoryStream(); var buffer = new byte[4096]; int n;
+        while ((n = await stream.ReadAsync(buffer, token)) != 0) { if (output.Length + n > max) throw new InvalidDataException(); output.Write(buffer, 0, n); }
+        if (output.Length == 0) throw new InvalidDataException(); return output.ToArray();
+    }
+    private static async Task<T> ReadResponse<T>(HttpResponseMessage response, int max, CancellationToken token)
+    {
+        if (response.Content.Headers.ContentLength > max) throw new InvalidDataException();
+        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        byte[] bytes = await ReadBounded(stream, max, token);
+        using var doc = JsonDocument.Parse(bytes); ConfigurationStore.Unique(doc.RootElement);
+        return doc.Deserialize<T>(Json) ?? throw new InvalidDataException();
+    }
+    private static HttpRequestMessage Request(HttpMethod method, Connection connection, string path, string token)
+    {
+        var request = new HttpRequestMessage(method, $"http://127.0.0.1:{connection.Port}{path}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token); return request;
+    }
+    private static async Task<EngineSessions?> FetchSessions(Connection connection, string org, CancellationToken cancellation)
+    {
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(connection.ControlTokenFile);
+            using var request = Request(HttpMethod.Get, connection, "/internal/v1/effective-sessions?organization=" + Uri.EscapeDataString(org), token.Value);
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            var value = await ReadResponse<EngineSessions>(response, 65536, deadline.Token);
+            if (!ValidMode(value.Mode) || value.Organization != org || !ParseRevision(value.Revision, out var revision) || revision == 0 || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !ProductConfiguration.Id(x.HubId) || x.PortId == 0 || !LowerHex(x.Generation, 32) || x.State != "connected" || x.CertificateThumbprint is null || x.CertificateThumbprint.Length != 64 || !x.CertificateThumbprint.All(Uri.IsHexDigit)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            return value;
+        } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
+    }
+    private static async Task<(int, EngineAck?)> SendDisconnect(Connection connection, string org, string hub, uint port, string generation, string hash, Guid key, CancellationToken cancellation)
+    {
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(connection.ControlTokenFile);
+            using var request = Request(HttpMethod.Post, connection, "/internal/v1/sessions/disconnect", token.Value);
+            request.Content = System.Net.Http.Json.JsonContent.Create(new { organization = org, id = hub, name = $"{port}-{generation}", reasonHash = hash, key = key.ToString("D") });
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            int status = (int)response.StatusCode; if (status != 200) return (status is 403 or 409 or 429 ? status : 503, null);
+            var ack = await ReadResponse<EngineAck>(response, 4096, deadline.Token);
+            return ValidMode(ack.Mode) && ack.Organization == org && ack.Id == hub && ack.Result is "disconnected" or "replayed" ? (200, ack) : (503, null);
+        } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return (503, null); }
+    }
+
+    private sealed class Token : IDisposable
+    {
+        private readonly byte[] bytes;
+        public Token(byte[] bytes) => this.bytes = bytes;
+        public string Value => Encoding.ASCII.GetString(bytes);
+        public void Dispose() => CryptographicOperations.ZeroMemory(bytes);
+    }
+    private static Token ReadToken(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || Directory.Exists(path)) throw new InvalidDataException();
+        StorageSecurity.Verify(path, true); RequireMachineOwner(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is < 32 or > 256) throw new InvalidDataException();
+        var bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes);
+        if (bytes.Any(x => !(x is >= (byte)'0' and <= (byte)'9' or >= (byte)'A' and <= (byte)'Z' or >= (byte)'a' and <= (byte)'z'))) { CryptographicOperations.ZeroMemory(bytes); throw new InvalidDataException(); }
+        return new Token(bytes);
+    }
+    private static void RequireMachineOwner(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var owner = new FileInfo(path).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (owner is null || !(owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))) throw new InvalidDataException();
+    }
+    private sealed class ConnectionStore
+    {
+        public string DirectoryPath { get; }
+        private readonly string path, lockPath;
+        public ConnectionStore(string directory) { if (!Path.IsPathFullyQualified(directory)) throw new InvalidDataException(); DirectoryPath = Path.GetFullPath(directory); path = Path.Combine(DirectoryPath, "engine-connections.json"); lockPath = Path.Combine(DirectoryPath, "engine-connections.lock"); }
+        private FileStream OpenPrivate(string file, FileMode mode)
+        {
+            if (OperatingSystem.IsWindows()) return new FileInfo(file).Create(mode, FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity());
+            return new FileStream(file, new FileStreamOptions { Mode = mode, Access = FileAccess.ReadWrite, Share = FileShare.None, Options = FileOptions.WriteThrough, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+        }
+        private FileStream Lock()
+        {
+            StorageSecurity.Verify(DirectoryPath, false);
+            if (File.Exists(lockPath)) { StorageSecurity.Verify(lockPath, true); RequireMachineOwner(lockPath); }
+            return OpenPrivate(lockPath, FileMode.OpenOrCreate);
+        }
+        private Connections Load()
+        {
+            if (!File.Exists(path)) return new Connections(0, new Dictionary<string, Connection>(StringComparer.Ordinal));
+            StorageSecurity.Verify(path, true); RequireMachineOwner(path);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length is < 1 or > 1048576) throw new InvalidDataException();
+            var bytes = new byte[(int)file.Length]; file.ReadExactly(bytes);
+            using var doc = JsonDocument.Parse(bytes); ConfigurationStore.Unique(doc.RootElement);
+            var state = doc.Deserialize<Connections>(Json) ?? throw new InvalidDataException();
+            if (state.Revision == 0 || state.Organizations is null || state.Organizations.Count > 4096 || state.Organizations.Any(x => !ProductConfiguration.Id(x.Key) || x.Value is null || x.Value.Port is < 1 or > 65535 || string.IsNullOrEmpty(x.Value.ControlTokenFile) || !Path.IsPathFullyQualified(x.Value.ControlTokenFile))) throw new InvalidDataException();
+            if (state.Audit is { } audit && (audit.Length > 1024 || audit.Any(x => x is null || x.Revision == 0 || x.Revision > state.Revision || string.IsNullOrWhiteSpace(x.Actor) || x.Actor.Length > 256 || string.IsNullOrWhiteSpace(x.Reason) || x.Reason.Length > 1024 || !ProductConfiguration.Id(x.OrganizationId) || x.Port is < 1 or > 65535) || audit.Zip(audit.Skip(1), (a,b) => a.Revision >= b.Revision).Any(x => x) || audit.Length > 0 && audit[^1].Revision != state.Revision)) throw new InvalidDataException();
+            return state;
+        }
+        public Connections Read() { using var guard = Lock(); return Load(); }
+        public Connection? Get(string org) { var s = Read(); return s.Organizations.GetValueOrDefault(org); }
+        public Connections Put(string org, Connection connection, ulong expected, string actor, string reason)
+        {
+            using var guard = Lock(); var current = Load(); if (current.Revision != expected) throw new InvalidOperationException();
+            var audit = current.Audit ?? []; if (audit.Length >= 1024) throw new InvalidDataException("Connection audit capacity reached");
+            current.Organizations[org] = connection; ulong revision = checked(expected + 1);
+            var next = current with { Revision = revision, Audit = [..audit, new ConnectionAudit(revision, actor, reason, DateTimeOffset.UtcNow, org, connection.Port)] };
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json); if (bytes.Length > 1048576) throw new InvalidDataException();
+            string temp = Path.Combine(DirectoryPath, "engine-connections-" + Guid.NewGuid().ToString("N") + ".tmp");
+            using (var file = OpenPrivate(temp, FileMode.CreateNew)) { file.Write(bytes); file.Flush(true); }
+            File.Move(temp, path, true); return next;
+        }
+    }
+}

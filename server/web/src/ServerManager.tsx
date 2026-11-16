@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ConfigurationEditor, { editableConfiguration } from "./ConfigurationEditor";
+import HubAccessManager from "./HubAccessManager";
 import "./ServerManager.css";
 
 type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
-type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; onEditingChange: (editing: boolean) => void; onCommit:(reason:string,valueOverride?:string)=>Promise<boolean> };
+type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?:string; onEditingChange: (editing: boolean) => void; onCommit:(reason:string,valueOverride?:string)=>Promise<boolean> };
 type EditorTarget = { advanced?:boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 
 const settings: EditorTarget[] = [
@@ -16,8 +17,6 @@ const settings: EditorTarget[] = [
   { section: "organizations", title: "Organisations" },
 ];
 const unavailable = [
-  ["Utilisateurs et groupes", "Gestion des utilisateurs et groupes indisponible dans cet éditeur."],
-  ["Sessions", "État et gestion des sessions indisponibles dans ce brouillon."],
   ["Pont réseau", "Configuration du pont réseau indisponible dans cet éditeur."],
   ["NAT", "Configuration NAT indisponible dans cet éditeur."],
   ["OpenVPN", "Configuration et interopérabilité OpenVPN indisponibles dans cet éditeur."],
@@ -35,7 +34,7 @@ function parseDraft(value: string): Draft | null {
 }
 function text(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value) : "—"; }
 
-export default function ServerManager({ value, onChange, baseline, disabled, onEditingChange, onCommit }: Props) {
+export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -51,8 +50,9 @@ export default function ServerManager({ value, onChange, baseline, disabled, onE
   const [commitReason,setCommitReason]=useState("");
   const [committing,setCommitting]=useState(false);
   const [editorEditing, setEditorEditing] = useState(false);
+  const [accessEditing,setAccessEditing]=useState(false);
   const reportEditorEditing = useCallback((editing: boolean) => setEditorEditing(editing), []);
-  useEffect(() => { onEditingChange(creating || target!==null || committing); return () => onEditingChange(false); }, [creating, target!==null, committing, onEditingChange]);
+  useEffect(() => { onEditingChange(creating || target!==null || committing || accessEditing); return () => onEditingChange(false); }, [creating, target!==null, committing, accessEditing, onEditingChange]);
 
   const draft = parseDraft(value);
   if (!draft) return <div className="server-manager"><p role="alert">Le brouillon est invalide. Corrigez le document avancé ; rien ne sera enregistré automatiquement.</p><textarea aria-label="Réparer la configuration avancée" rows={20} style={{width:"100%"}} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}/></div>;
@@ -106,12 +106,13 @@ export default function ServerManager({ value, onChange, baseline, disabled, onE
   return <div className="server-manager">
     <div className="sm-heading"><div><h2>Gestion du serveur</h2><p>Configuration du brouillon · les changements prennent effet après enregistrement par l’administrateur.</p></div></div>
     {detail ? <section className="sm-section" aria-label="Gestion du hub">
-      <div className="sm-section-heading"><div><button type="button" className="secondary" onClick={() => setDetailsId(null)}>← Serveur</button><h3>Hub {text(detail.id)}</h3><p>Organisation : {text(detail.organizationId)} · Couche : {text(detail.layer)} · Sessions : indisponible</p></div></div>
+      <div className="sm-section-heading"><div><button type="button" className="secondary" disabled={accessEditing} onClick={() => setDetailsId(null)}>← Serveur</button><h3>Hub {text(detail.id)}</h3><p>Organisation : {text(detail.organizationId)} · Couche : {text(detail.layer)} · Sessions : indisponible</p></div></div>
       <div className="sm-tiles">
         <button type="button" disabled={disabled} onClick={() => openEditor({ section: "hubs", title: "Propriétés du hub", focusId: text(detail.id), scope: { hubId: text(detail.id) } })}><strong>Propriétés</strong><span>Modifier la configuration du hub.</span></button>
         <button type="button" disabled={disabled} onClick={() => openEditor({ section: "acl", title: "Règles d’accès", scope: { hubId: text(detail.id), organizationId: detailOrg } })}><strong>Règles d’accès</strong><span>Configurer les règles du hub.</span></button>
         <button type="button" disabled={disabled} onClick={() => openEditor({ section: "addressPools", title: "Adresses IP et DNS", scope: { organizationId: detailOrg } })}><strong>Adresses IP et DNS</strong><span>Configurer les pools de l’organisation.</span></button>
       </div>
+      <HubAccessManager key={`${detailOrg}:${text(detail.id)}`} organizationId={detailOrg} hubId={text(detail.id)} disabled={disabled||committing||value!==JSON.stringify(editableConfiguration(baseline),null,2)} token={token} onEditingChange={setAccessEditing}/>
       <details className="sm-other-functions"><summary>Autres fonctions</summary><div className="sm-unavailable">{unavailable.map(([label, reason]) => <div key={label}><button type="button" disabled title={reason}>{label}</button><small>{reason}</small></div>)}</div></details>
     </section> : <>
       <section className="sm-section" aria-label="Hubs configurés"><div className="sm-section-heading"><div><h3>Hubs configurés</h3><p>Sélectionnez un hub, puis gérez-le ; un double-clic ouvre aussi sa gestion.</p></div><div className="sm-actions"><button type="button" className="primary" disabled={disabled || creating || committing} onClick={() => { setNewOrganization(organizations.length===0);setOrganizationId(organizations.length===1?String(organizations[0].id):"");setLayer("L3");setCreating(true); setError(""); }}>Créer un hub</button><button type="button" className="secondary" disabled={disabled || !selected || creating || committing} onClick={() => setDetailsId(selectedId)}>Gérer le hub</button></div></div>

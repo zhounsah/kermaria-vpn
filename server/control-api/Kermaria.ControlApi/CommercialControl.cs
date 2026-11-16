@@ -74,7 +74,7 @@ public static class CommercialControl
             bool mutation=context.Request.Method is not("GET" or "HEAD");
             if(access is not null&&!string.Equals(context.Request.Scheme+"://"+context.Request.Host.Value,managementAuthority,StringComparison.OrdinalIgnoreCase)){context.Response.StatusCode=403;return;}
             if(mutation&&access is not null&&(!context.Request.Headers.TryGetValue("Origin",out var requestOrigin)||!string.Equals(requestOrigin.ToString(),managementAuthority,StringComparison.OrdinalIgnoreCase))){context.Response.StatusCode=403;return;}
-            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")))
+            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/hubs")))
             {
                 bool authorized=false;
                 if(access is not null&&context.Request.Cookies.TryGetValue("kermaria_admin",out var session))
@@ -122,6 +122,8 @@ public static class CommercialControl
         });
         app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue("kermaria_admin",out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete("kermaria_admin",new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
         app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false});
+        app.MapCommercialIdentityApi(store,new HubIdentityDirectory(directory),()=>administratorId!);
+        CommercialSessionsApi.MapCommercialSessionsApi(app,store,directory,()=>administratorId!);
         app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
         app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
             if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});

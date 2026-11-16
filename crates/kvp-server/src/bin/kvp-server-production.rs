@@ -27,6 +27,7 @@ mod windows {
         policy_state: PathBuf,
         policy_journal_key: PathBuf,
         listeners_file: PathBuf,
+        identity_directory: Option<PathBuf>,
         administration: Option<Administration>,
         guard_exe: PathBuf,
         guard_sha256: String,
@@ -72,6 +73,7 @@ mod windows {
                 &c.policy_document, &c.policy_signature, &c.policy_public_key, &c.policy_state,
                 &c.policy_journal_key, &c.listeners_file, &c.guard_exe, &c.receipt, &c.package_path];
             if let Some(p) = &c.client_delta_crl_der { paths.push(p); }
+            if let Some(p) = &c.identity_directory { paths.push(p); }
             if let Some(a) = &c.administration {
                 if a.port == 0 || a.port == c.port { return Err("management port must differ from data port".into()); }
                 paths.extend([&a.read_token_file, &a.control_token_file, &a.journal_file]);
@@ -237,6 +239,7 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
             certificate: identity, ca, crl: Some(base), delta_crl: delta, active, lab_active_alpn: !active,
         }, policy, Some(config.allowed_peers)).await.map_err(|e| e.to_string())?;
         server.set_policy_source(source);
+        if let Some(path) = config.identity_directory { server.set_identity_directory(path)?; }
         let mut management_stop = None;
         let mut management_task = None;
         let mut management_failure = None;
