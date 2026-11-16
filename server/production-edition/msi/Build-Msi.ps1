@@ -65,7 +65,12 @@ $manifestPath=Join-Path $payload 'manifest.json'
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
 $cms=[Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new([IO.File]::ReadAllBytes($manifestPath)),$true)
 $signer=[Security.Cryptography.Pkcs.CmsSigner]::new($cert);$signer.DigestAlgorithm=[Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
-$cms.ComputeSignature($signer);$cms.CheckSignature($false)
+$private=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+if($null -eq $private){throw 'Expected existing RSA signing provider unavailable'}
+try{
+ $signer.PrivateKey=$private;$signer.SignaturePadding=[Security.Cryptography.RSASignaturePadding]::Pkcs1
+ $cms.ComputeSignature($signer);$cms.CheckSignature($false)
+}finally{$private.Dispose()}
 [IO.File]::WriteAllBytes((Join-Path $payload 'manifest.p7s'),$cms.Encode())
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
