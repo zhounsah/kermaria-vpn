@@ -1,0 +1,38 @@
+{
+  "schema": "kermaria-uxui-v2-local-release-v1",
+  "date": "2026-11-16",
+  "sourceBranch": "main",
+  "sourceCommit": "f0926f2c264ecf64afe0f1780e5c4610382d8666",
+  "qualification": "INTERNAL_CANDIDATE_NOT_PUBLIC_COMMERCIAL_SIGNING",
+  "productionQualified": false,
+  "testsPerformed": false,
+  "installationPerformed": false,
+  "productionDeploymentPerformed": false,
+  "files": [
+    {
+      "edition": "server",
+      "file": "Kermaria-VPN-Server-1.0.9-x64.msi",
+      "bytes": 130240512,
+      "sha256": "A42F8F948C5DC83DC57DD3960E746CD379C21E4448ABFD9E57748C8770EC52D1",
+      "authenticodeStatus": "Valid",
+      "signatureScope": "EXISTING_INTERNAL_PKI",
+      "sourceCommit": "f0926f2c264ecf64afe0f1780e5c4610382d8666",
+      "extractedFilesMatched": 1505
+    },
+    {
+      "edition": "client",
+      "file": "Kermaria-VPN-Client-1.0.0-x64.msi",
+      "bytes": 104574976,
+      "sha256": "7B4A46DC761C3CC414C3024449624119FEC495DE60CC205A527C80D1B4586249",
+      "authenticodeStatus": "Valid",
+      "signatureScope": "EXISTING_INTERNAL_PKI",
+      "sourceCommit": "f0926f2c264ecf64afe0f1780e5c4610382d8666",
+      "extractedFilesMatched": 1110
+    }
+  ],
+  "limitations": [
+    "Signatures use the existing internal PKI and retain its identifiers.",
+    "UI interaction, MSI lifecycle and native VPN qualification were not performed.",
+    "Server host and CRL base assets are pinned to 618d912a13cdcc016d5f0debfa2594676d47d25e."
+  ]
+}

@@ -1,0 +1,96 @@
+   Compiling windows-sys v0.61.2
+   Compiling http v1.5.0
+   Compiling hybrid-array v0.4.15
+   Compiling quote v1.0.47
+   Compiling ring v0.17.14
+   Compiling getrandom v0.4.3
+   Compiling form_urlencoded v1.2.2
+   Compiling quinn v0.11.12
+   Compiling bitflags v2.13.2
+   Compiling ryu v1.0.23
+   Compiling base64 v0.22.1
+   Compiling mime v0.3.17
+   Compiling serde_path_to_error v0.1.20
+   Compiling matchit v0.8.4
+   Compiling kvp-switch v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-switch)
+   Compiling kvp-router v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-router)
+   Compiling serde_json v1.0.154
+   Compiling rand v0.10.3
+   Compiling syn v3.0.9
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling http-body v1.1.0
+   Compiling http-body-util v0.1.5
+   Compiling axum-core v0.5.6
+   Compiling digest v0.11.3
+   Compiling sha1 v0.11.0
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling thiserror v2.0.21
+   Compiling tungstenite v0.30.0
+   Compiling serde v1.0.229
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.4
+   Compiling quinn-udp v0.5.16
+   Compiling tokio v1.54.1
+   Compiling kvp-protocol v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-protocol)
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-core v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-core)
+   Compiling rustls v0.23.46
+   Compiling rustls-webpki v0.103.16
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-policy)
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling tokio-tungstenite v0.30.0
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling quinn-proto v0.11.19
+   Compiling rustls-cng v0.7.1
+   Compiling tokio-rustls v0.26.6
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+    Finished `release` profile [optimized] target(s) in 37.11s
+
+Bienvenue dans .NET 10.0 !
+---------------------
+Version du kit SDK : 10.0.403
+
+----------------
+écrivez votre première application : https://aka.ms/dotnet-hello-world
+Découvrez les nouveautés : https://aka.ms/dotnet-whats-new
+Explorez la documentation : https://aka.ms/dotnet-docs
+signaler les problèmes et trouver une source sur GitHub : https://github.com/dotnet/core
+Utilisez « dotnet --help » pour afficher les commandes disponibles ou visitez : https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 2,94 sec).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\control-api\Kermaria.CommercialHost\CommercialHost.csproj (en 2,98 sec).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\build-api\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\build-api\bin\CommercialHost\release_win-x64\Kermaria.ControlApi.dll
+  CommercialHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\payload\api\
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\Kermaria.Configuration.csproj (en 198 ms).
+  Restauration effectuée de C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\production-edition\Setup\Setup.csproj (en 228 ms).
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\build-setup\bin\Kermaria.Configuration\release\Kermaria.Configuration.dll
+  Setup -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\build-setup\bin\Setup\release_win-x64\Kermaria.Server.Setup.dll
+  Setup -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\payload\setup\
+
+> kermaria-vpn-admin-lab@0.1.0 build
+> tsc --noEmit && vite build --outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\wwwroot
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 1594 modules transformed.
+
+(!) outDir C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\wwwroot is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../.codex/builds/server-uxui-v2-final-20261116/wwwroot/index.html                   0.87 kB │ gzip:   0.59 kB
+../../.codex/builds/server-uxui-v2-final-20261116/wwwroot/assets/index-kY9STW23.css   28.83 kB │ gzip:   6.47 kB
+../../.codex/builds/server-uxui-v2-final-20261116/wwwroot/assets/index-BOH0CEV6.js   334.65 kB │ gzip: 101.84 kB
+✓ built in 1.66s
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\Releases\Kermaria-VPN-Server-1.0.9-x64.msi
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\server-uxui-v2-final-20261116\Kermaria-VPN-Server-1.0.9-x64.msi

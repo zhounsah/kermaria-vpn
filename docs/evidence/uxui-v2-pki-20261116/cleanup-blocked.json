@@ -1,0 +1,65 @@
+{
+  "schema": "kermaria-build-cleanup-blocked-v1",
+  "status": "BLOCKED_BY_AUTOMATIC_APPROVAL_REVIEW",
+  "reason": "blocked by policy",
+  "recursiveDeletionExecuted": false,
+  "retryPerformed": false,
+  "retainedDirectories": [
+    {
+      "relative": ".codex/builds/server-uxui-v2-20261116",
+      "files": 1099,
+      "logicalBytes": 397893302.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/builds/server-uxui-v2-final-20261116",
+      "files": 3286,
+      "logicalBytes": 1390497355.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/builds/client-uxui-v2-20261116",
+      "files": 1115,
+      "logicalBytes": 538714598.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/builds/client-uxui-v2-20261116-artifacts",
+      "files": 1318,
+      "logicalBytes": 438060995.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/uxui-v2-20261116/server-extract",
+      "files": 1513,
+      "logicalBytes": 546076167.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/uxui-v2-20261116/client-extract",
+      "files": 1117,
+      "logicalBytes": 432686472.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/uxui-v2-20261116/dotnet-check",
+      "files": 54,
+      "logicalBytes": 1415290.0,
+      "retained": true
+    },
+    {
+      "relative": ".codex/uxui-v2-20261116/mapping",
+      "files": 13,
+      "logicalBytes": 1149031.0,
+      "retained": true
+    },
+    {
+      "relative": "server/web/dist",
+      "files": 3,
+      "logicalBytes": 364348.0,
+      "retained": true
+    }
+  ],
+  "reusedDependencyCachesPreserved": true,
+  "previousBuildsPreserved": true
+}

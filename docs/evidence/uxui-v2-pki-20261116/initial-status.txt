@@ -1,0 +1,16 @@
+ M backlog/LOTS_CODEX.md
+ M docs/ETAT_IMPLEMENTATION.md
+?? docs/HANDOFF-CODEX-S11-S12-20261113.md
+?? docs/INSTALLATION_SKILLS_CODEX_20261113.md
+?? docs/Kermaria_VPN_UXUI_V2_PKI.md
+?? docs/MISSION_CODEX_PHASES_11_12_20261113.md
+?? docs/MISSION_CODEX_SSL_TLS_E2E_20261114.md
+?? docs/PROPOSITION_ADCS_CRL_3M_1M_20261114.md
+?? docs/RESULTAT_ADCS_CRL_20261114.md
+?? docs/UX_UI_REFONTE_FR_EN_20261116.md
+?? docs/preuves/
+?? lab/evidence/s11-s12-native-readiness-20261113/recheck-20261113-2250.json
+?? lab/srv01-speed8/STATUS-SERVER.md
+?? windows/driver/tests/ownership_full_rx_pipeline_test.c
+?? windows/driver/tests/ownership_full_rx_pipeline_test.sh
+?? windows/driver/tests/ownership_full_rx_stubs/

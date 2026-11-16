@@ -1,0 +1,16 @@
+{
+  "file": "Kermaria-VPN-Server-1.0.9-x64.msi",
+  "sha256": "A42F8F948C5DC83DC57DD3960E746CD379C21E4448ABFD9E57748C8770EC52D1",
+  "baseHostAndCrlPayloadCommit": "618d912a13cdcc016d5f0debfa2594676d47d25e",
+  "engineApiWebAndSetupCommit": "f0926f2c264ecf64afe0f1780e5c4610382d8666",
+  "engineSha256": "0BD910EAB9A5097FB585DD558B6087E75E2DE51EB18652C67B8FC18ED4B29FA5",
+  "manifestSha256": "390E8D1B4197CC0FB59104A9B8BACA81C53CDF53C42F759DDD02E27FDEF3F7EF",
+  "manifestDetachedCms": true,
+  "bundleSha256": "BA9F85C326EFCB5234D0AF3BE11AD82068CFC0CF27909E1D564A54C3E25F1F06",
+  "installationMode": "EMPTY_WITH_LOCAL_ADMIN_WIZARD",
+  "receiptRequired": false,
+  "domainRequired": false,
+  "serviceStarts": "AfterExplicitWizardConfiguration",
+  "passwordOnCommandLine": false,
+  "nativeTestsPerformed": false
+}

@@ -1,0 +1,217 @@
+{
+  "schema": "kermaria-signature-metadata-classification-v1",
+  "rawKnownValueGate": "FAIL",
+  "findingCount": 34,
+  "allDetectedReferencesConfinedToSignatureMetadata": true,
+  "findings": [
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "manifest.p7s",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "detached-cms-signature"
+    },
+    {
+      "path": "manifest.p7s",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "detached-cms-signature"
+    },
+    {
+      "path": "setup/Kermaria.Configuration.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "setup/Kermaria.Configuration.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.dll",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.dll",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.exe",
+      "rule": "personal_domain",
+      "occurrences": 1,
+      "classification": "authenticode-certificate-table"
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.exe",
+      "rule": "personal_host",
+      "occurrences": 5,
+      "classification": "authenticode-certificate-table"
+    }
+  ],
+  "limitations": [
+    "The distributed signatures still contain internal PKI identifiers.",
+    "No claim of neutral public commercial signing.",
+    "No changes to payload bytes or signatures."
+  ]
+}
