@@ -19,7 +19,7 @@ public static class CommercialIdentityApi
             string match = context.Request.Headers.IfMatch.ToString();
             if (match.Length >= 2 && match[0] == '"' && match[^1] == '"') match = match[1..^1];
             if (!ulong.TryParse(match, NumberStyles.None, CultureInfo.InvariantCulture, out var revision)) return Results.BadRequest(new { error = "expected_revision_required" });
-            string reason = context.Request.Headers["X-Change-Reason"].ToString();
+            string reason = CommercialAuditReason.Read(context);
             if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1024 || reason.Any(char.IsControl)) return Results.BadRequest(new { error = "change_reason_required" });
             using var memory = new MemoryStream();
             byte[] buffer = new byte[8192];

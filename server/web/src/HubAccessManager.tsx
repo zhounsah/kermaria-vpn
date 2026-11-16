@@ -1,3 +1,4 @@
+import { auditHeaders } from "./auditReason";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
 import "./HubAccessManager.css";
@@ -102,7 +103,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       const payload = { schemaVersion: next.schemaVersion, revision: next.revision,
         groups: next.groups.map(({ id, organizationId, hubId, name, enabled }) => ({ id, organizationId, hubId, name, enabled })),
         users: next.users.map(({ id, organizationId, hubId, displayName, certificateSha256, groupIds, enabled }) => ({ id, organizationId, hubId, displayName, certificateSha256, groupIds, enabled })) };
-      const data = await request("/api/v1/identities", token, { method: "PUT", headers: { "If-Match": String(next.revision), "X-Change-Reason": changeReason.trim() }, body: JSON.stringify(payload) });
+      const data = await request("/api/v1/identities", token, { method: "PUT", headers: { "If-Match": String(next.revision), ...auditHeaders(changeReason.trim()) }, body: JSON.stringify(payload) });
       if (!validDirectory(data)) { setDirectory(null); throw new Error("Réponse d’enregistrement invalide : résultat inconnu. Rechargez l’annuaire avant toute nouvelle modification."); }
       if (currentScope.current !== scope) return false;
       setDirectory(data); setDirectoryError(""); return true;

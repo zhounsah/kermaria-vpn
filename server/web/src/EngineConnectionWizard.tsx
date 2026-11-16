@@ -1,3 +1,4 @@
+import { auditHeaders } from "./auditReason";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import "./EngineConnectionWizard.css";
 
@@ -36,7 +37,7 @@ function backendMessage(data: unknown): string | undefined {
 async function post(path: string, body: object, token: string, reason?: string): Promise<{ ok: boolean; status: number; data: unknown }> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (reason) headers["X-Change-Reason"] = reason;
+  if (reason) Object.assign(headers, auditHeaders(reason));
   const response = await fetch(path, { method: "POST", credentials: "same-origin", cache: "no-store", headers, body: JSON.stringify(body) });
   let data: unknown = null;
   try { data = await response.json(); } catch { /* A missing response is not an acknowledgement. */ }

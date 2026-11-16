@@ -38,7 +38,7 @@ public static class CommercialSessionsApi
                 var input = await ReadInput<ConnectionInput>(context, 8192);
                 if (input is null || !ProductConfiguration.Id(input.OrganizationId) || input.Port is < 1 or > 65535 || input.ControlTokenFile is null || !store.Read().Organizations.Any(x => x.Id == input.OrganizationId)) return Results.BadRequest();
                 if (!ParseRevision(context.Request.Headers.IfMatch.ToString(), out var revision)) return Results.BadRequest(new { error = "expected_connection_revision_required" });
-                string? currentActor = actor?.Invoke(); string reason = context.Request.Headers["X-Change-Reason"].ToString();
+                string? currentActor = actor?.Invoke(); string reason = CommercialAuditReason.Read(context);
                 if (string.IsNullOrWhiteSpace(currentActor) || currentActor.Length > 256 || string.IsNullOrWhiteSpace(reason) || reason.Length > 1024) return Results.BadRequest(new { error = "actor_and_change_reason_required" });
                 using (var token = ReadToken(input.ControlTokenFile)) { }
                 var next = state.Put(input.OrganizationId!, new Connection(input.Port, Path.GetFullPath(input.ControlTokenFile)), revision, currentActor, reason);

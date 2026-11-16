@@ -88,7 +88,7 @@ public static class CommercialControl
                 if(!authorized){context.Response.StatusCode=401;return;}
                 if(access is null&&context.Request.Headers.TryGetValue("Origin",out var origin)&&origin.ToString()!=context.Request.Scheme+"://"+context.Request.Host.Value&&origin.ToString()!=consoleOrigin){context.Response.StatusCode=403;return;}
             }
-            try{await next(context);}catch(InvalidOperationException){context.Response.StatusCode=409;await context.Response.WriteAsJsonAsync(new{error="revision_or_module_state_conflict"});}catch(Exception e)when(e is InvalidDataException or IOException or JsonException or ArgumentException){context.Response.StatusCode=400;await context.Response.WriteAsJsonAsync(new{error="invalid_administrator_configuration"});}
+            try{await next(context);}catch(InvalidOperationException){context.Response.StatusCode=409;await context.Response.WriteAsJsonAsync(new{error="revision_or_module_state_conflict"});}catch(Exception e)when(e is InvalidDataException or IOException or JsonException or ArgumentException){context.Response.StatusCode=400;await context.Response.WriteAsJsonAsync(new{error=e is InvalidDataException&&e.Message is ("Invalid audit reason encoding" or "Explicit audit reason required")?"invalid_audit_reason":"invalid_administrator_configuration"});}
         });
         app.MapPost("/api/v1/admin/login",async(HttpContext context)=>{
             if(access is null)return Results.Unauthorized();
@@ -132,22 +132,22 @@ public static class CommercialControl
             if(memory.Length>1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
             var next=ConfigurationStore.Parse(memory.ToArray());
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
-            string actor=administratorId!;string reason=context.Request.Headers["X-Change-Reason"].ToString();
+            string actor=administratorId!;string reason=CommercialAuditReason.Read(context);
             return Results.Json(registry.Reconfigure(store,next,revision,actor,reason));
         });
         app.MapPost("/api/v1/configuration/rollback/{revision:long}",(long revision,HttpContext context)=>{
             if(revision<0||!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest();
-            return Results.Json(registry.Rollback(store,(ulong)revision,expected,administratorId!,context.Request.Headers["X-Change-Reason"].ToString()));
+            return Results.Json(registry.Rollback(store,(ulong)revision,expected,administratorId!,CommercialAuditReason.Read(context)));
         });
         app.MapGet("/api/v1/modules",()=>store.Read().Modules.Select(x=>new{id=x.Id,version=x.Version,configured=x.Enabled,state=registry.State(x.Id)}));
         app.MapPost("/api/v1/modules/install",async(PackageManifest package,HttpContext context,CancellationToken stop)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
-            var result=await registry.InstallPackageAsync(store,package,expected,administratorId!,context.Request.Headers["X-Change-Reason"].ToString(),stop);
+            var result=await registry.InstallPackageAsync(store,package,expected,administratorId!,CommercialAuditReason.Read(context),stop);
             return Results.Json(result);
         });
         app.MapDelete("/api/v1/modules/{id}/package",async(string id,HttpContext context,CancellationToken stop)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
-            var result=await registry.UninstallPackageAsync(store,id,expected,administratorId!,context.Request.Headers["X-Change-Reason"].ToString(),stop);
+            var result=await registry.UninstallPackageAsync(store,id,expected,administratorId!,CommercialAuditReason.Read(context),stop);
             return Results.Json(result);
         });
         app.MapPost("/api/v1/modules/{id}/activate",async(string id,CancellationToken stop)=>{await registry.ActivateAsync(store.Read,id,stop);return Results.Json(new{id,state=registry.State(id),nativeVpnTrafficQualified=false});});
