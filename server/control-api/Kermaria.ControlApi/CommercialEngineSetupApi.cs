@@ -25,6 +25,28 @@ public static class CommercialEngineSetupApi
 
     public static void MapCommercialEngineSetupApi(WebApplication app,ConfigurationStore store,string dataDirectory,Func<string> actor)
     {
+        app.MapPost("/api/v1/engine-setup/security",async(HttpContext context)=>{
+            try{
+                var input=await ReadInput(context);var target=Inspect(input.OrganizationId,store,dataDirectory);
+                using var document=JsonDocument.Parse(target.Config);var config=document.RootElement;
+                object Certificate(string field){
+                    try{
+                        byte[] bytes=ReadProtected(config.GetProperty(field).GetString()??"",1048576,false);
+                        using var certificate=X509CertificateLoader.LoadCertificate(bytes);
+                        return new{available=true,subject=certificate.Subject,issuer=certificate.Issuer,sha256=certificate.GetCertHashString(HashAlgorithmName.SHA256),serialNumber=certificate.SerialNumber,notBefore=certificate.NotBefore.ToUniversalTime(),notAfter=certificate.NotAfter.ToUniversalTime(),dateValid=certificate.NotBefore.ToUniversalTime()<=DateTime.UtcNow&&certificate.NotAfter.ToUniversalTime()>DateTime.UtcNow};
+                    }catch(Exception e)when(Known(e)){return new{available=false};}
+                }
+                object Crl(string field){
+                    if(!config.TryGetProperty(field,out var path)||path.ValueKind==JsonValueKind.Null)return new{configured=false,available=false};
+                    try{
+                        byte[] bytes=ReadProtected(path.GetString()??"",1048576,false);
+                        _=CertificateRevocationListBuilder.Load(bytes,out _);
+                        return new{configured=true,available=true,sha256=Hash(bytes),bytes=bytes.Length};
+                    }catch(Exception e)when(Known(e)){return new{configured=true,available=false};}
+                }
+                return Results.Json(new{available=true,organizationId=target.Organization,serviceState=target.State,identityDirectoryLinked=target.Linked,serverCertificate=Certificate("server_certificate_der"),clientAuthority=Certificate("client_ca_der"),baseCrl=Crl("client_base_crl_der"),deltaCrl=Crl("client_delta_crl_der"),source="configured_engine_profile",chainValidationPerformed=false,configurationEditable=false});
+            }catch(Exception e)when(Known(e)){return Results.Json(new{available=false,reason=Reason(e)});}
+        });
         app.MapPost("/api/v1/engine-setup/inspect",async(HttpContext context)=>{
             try{var input=await ReadInput(context);var t=Inspect(input.OrganizationId,store,dataDirectory);
                 return Results.Json(new{available=true,organizationId=t.Organization,serviceState=t.State,engineConfigSha256=Hash(t.Config),linked=t.Linked,port=t.Port});
@@ -134,9 +156,9 @@ public static class CommercialEngineSetupApi
     }
     private static bool Same(string a,string b)=>Path.IsPathFullyQualified(a)&&Path.GetFullPath(a).Equals(Path.GetFullPath(b),StringComparison.OrdinalIgnoreCase);
     private static string Hash(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));
-    private static byte[] ReadProtected(string path,int maximum)
+    private static byte[] ReadProtected(string path,int maximum,bool confidential=true)
     {
-        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.AsSpan(2).IndexOf(':')>=0)throw new Refusal("invalid_configuration");StorageSecurity.Verify(path,true);
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.AsSpan(2).IndexOf(':')>=0)throw new Refusal("invalid_configuration");StorageSecurity.Verify(path,confidential);
         if(OperatingSystem.IsWindows()){var owner=new FileInfo(path).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             if(owner is null||!owner.IsWellKnown(WellKnownSidType.LocalSystemSid)&&!owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))throw new Refusal("invalid_configuration_permissions");}
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);if(file.Length is <2||file.Length>maximum)throw new Refusal("invalid_configuration");var bytes=new byte[(int)file.Length];file.ReadExactly(bytes);return bytes;

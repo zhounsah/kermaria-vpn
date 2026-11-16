@@ -6,6 +6,10 @@
 .sm-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px; }
 .sm-actions, .sm-settings { display: flex; flex-wrap: wrap; gap: 8px; }
 .sm-settings { padding: 0 16px 16px; }
+.sm-advanced-settings, .sm-other-functions { border-top: 1px solid #e3eaf2; padding: 14px 16px; }
+.sm-advanced-settings summary, .sm-other-functions summary { cursor: pointer; font-weight: 600; color: #315c83; }
+.sm-advanced-settings p, .sm-other-functions p { color: #60748b; font-size: .9rem; line-height: 1.5; margin: 10px 0; }
+.sm-advanced-settings .sm-settings { padding: 4px 0 0; }
 .sm-empty { padding: 16px; color: #60748b; margin: 0; }
 .server-manager tr.sm-selected { background: #e9f2ff; }
 .sm-row-button { border: 0; padding: 0; background: transparent; color: #195ca4; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }

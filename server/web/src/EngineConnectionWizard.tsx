@@ -21,10 +21,16 @@ function unavailableReason(reason: unknown): string {
     case "engine_start_timeout": return "Le raccordement est enregistré, mais le démarrage du moteur n’a pas été confirmé. Vérifiez ses autorisations et son état avant de réessayer.";
     case "configuration_write_incomplete_engine_stopped": return "L’écriture de la configuration a échoué. Le moteur reste arrêté ; la configuration précédente a été conservée pour récupération.";
     case "service_stopped": return "Le service moteur est arrêté ou indisponible.";
+    case "engine_organization_mismatch": return "Le moteur appartient à une autre organisation. Sélectionnez cette organisation avant de le raccorder.";
+    case "engine_authorization_expired": return "Le profil autorisé du moteur a expiré. Son autorisation doit être renouvelée avant le raccordement.";
+    case "release_signer_mismatch": case "invalid_service_identity": return "Le service détecté ne correspond pas au moteur Kermaria de cette installation. Le raccordement est refusé.";
+    case "invalid_configuration_permissions": return "Les permissions de la configuration du moteur ne permettent pas un raccordement sécurisé.";
+    case "setup_in_progress": case "service_transition_in_progress": return "Une opération sur le moteur est déjà en cours. Patientez, puis vérifiez à nouveau.";
+    case "engine_configuration_or_service_unavailable": return "Le service moteur ou son profil est inaccessible. Vérifiez sa configuration et son autorisation.";
     case "configuration_unavailable": case "invalid_configuration": return "La configuration du moteur est indisponible ou invalide.";
     case "restart_required": case "engine_running_restart_required": case "engine_config_locked": return "Le moteur fonctionne. Autorisez son redémarrage pour appliquer le raccordement.";
     case "config_changed": case "configuration_changed": case "config_conflict": return "La configuration a changé depuis la vérification. Vérifiez à nouveau le moteur.";
-    default: return typeof reason === "string" && reason.trim() ? reason.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 500) : "Le moteur installé ne peut pas être vérifié. Vérifiez que le service Kermaria existe et est accessible.";
+    default: return "Le moteur ne peut pas être vérifié. Vérifiez que son service est installé, configuré et accessible.";
   }
 }
 function backendMessage(data: unknown): string | undefined {
