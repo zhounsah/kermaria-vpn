@@ -53,8 +53,8 @@ def rows(query, count):
 try:
     launches = rows('SELECT `Condition`, `Description` FROM `LaunchCondition`', 2)
     assert any(condition == 'VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD >= 22000' for condition, _ in launches)
-    assert ('KERMARIA_WINDOWS_BUILD', 'KermariaWindowsBuildRegistry') in rows('SELECT `Property`, `Signature_` FROM `AppSearch`', 2)
-    assert ('2', r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '18') in rows('SELECT `Root`, `Key`, `Name`, `Type` FROM `RegLocator`', 4)
+    assert ['KERMARIA_WINDOWS_BUILD', 'KermariaWindowsBuildRegistry'] in rows('SELECT `Property`, `Signature_` FROM `AppSearch`', 2)
+    assert ['2', r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '18'] in rows('SELECT `Root`, `Key`, `Name`, `Type` FROM `RegLocator`', 4)
     assert any(condition == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in message.casefold() for condition, message in launches)
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
     assert 'KERMARIA_WINDOWS_BUILD' in props.get('SecureCustomProperties', '').split(';')
