@@ -6,8 +6,10 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 try
 {
     if (args.Length != 3 || args[1] != "--config" || args[0] is not ("--check-config" or "--service")) throw new InvalidOperationException("Usage: --check-config|--service --config PATH");
-    var config = ProductionConfig.LoadProtected(args[2]);
-    if (args[0] == "--check-config") { Console.WriteLine("Configuration syntax and ACL checked; receipt, engine and qualification not verified."); return; }
+    bool commercial = CommercialHostConfig.IsCommercial(args[2]);
+    if (commercial) _ = CommercialHostConfig.Load(args[2]);
+    else _ = ProductionConfig.LoadProtected(args[2]);
+    if (args[0] == "--check-config") { Console.WriteLine("Host configuration syntax and ACL checked; runtime not qualified."); return; }
     if (!WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("SCM required");
     using var identity = WindowsIdentity.GetCurrent();
     if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true) throw new InvalidOperationException("LocalSystem required");
@@ -15,7 +17,8 @@ try
     builder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnServerEngine");
     builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
     builder.Services.AddSingleton(new HostConfigurationPath(args[2]));
-    builder.Services.AddHostedService<TlsEngineService>();
+    if (commercial) builder.Services.AddHostedService<CommercialEngineService>();
+    else builder.Services.AddHostedService<TlsEngineService>();
     await builder.Build().RunAsync();
 }
 catch (Exception e) { Console.Error.WriteLine("Production host refused: " + e.GetType().Name); Environment.ExitCode = 1; }

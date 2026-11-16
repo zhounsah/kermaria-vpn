@@ -3,18 +3,22 @@ import { useLanguage } from "./i18n";
 
 type Hub = { id: string; name?: string; organizationId: string };
 type Props = { hubs: Hub[]; organizations: { id: string; name: string }[]; token?: string };
-type Session = { hubId: string; portId: number; generation: string; state: string; certificateThumbprint: string };
+type Session = { hubId: string; portId: number; generation: string; state: string; certificateThumbprint: string | null; identity_type?: "directory" | "certificate"; directory_subject_id?: string | null; layer?: "L2" | "L3" | null };
 type Snapshot = { revision: string; sessions: Session[] };
 type Result = { key: string; status: "loading" } | { key: string; status: "error"; reason: string } | { key: string; status: "ready"; snapshot: Snapshot };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+function validIdentity(item: Record<string,unknown>): boolean {
+  if(item.identity_type==="directory")return item.state==="admitted"&&item.certificateThumbprint===null&&item.certificate_sha256===null&&(item.layer==="L2"||item.layer==="L3")&&typeof item.directory_subject_id==="string"&&item.directory_subject_id.length<=184&&/^S-1-(?:[0-9]+-){1,14}[0-9]+$/.test(item.directory_subject_id);
+  return (item.identity_type===undefined||item.identity_type===null||item.identity_type==="certificate")&&item.state==="connected"&&typeof item.certificateThumbprint==="string"&&/^[0-9a-fA-F]{64}$/.test(item.certificateThumbprint);
+}
 function parseSnapshot(value: unknown, hubId: string): Snapshot | null {
   if (!isObject(value) || value.available !== true || value.source !== "engine" || typeof value.revision !== "string" || !/^[1-9][0-9]*$/.test(value.revision) || !Array.isArray(value.sessions) || value.sessions.length > 256) return null;
   const seen = new Set<number>();
   for (const item of value.sessions) {
-    if (!isObject(item) || item.hubId !== hubId || !Number.isSafeInteger(item.portId) || (item.portId as number) < 1 || (item.portId as number) > 4294967295 || typeof item.generation !== "string" || !/^[0-9a-f]{32}$/.test(item.generation) || item.state !== "connected" || typeof item.certificateThumbprint !== "string" || !/^[0-9a-fA-F]{64}$/.test(item.certificateThumbprint) || seen.has(item.portId as number)) return null;
+    if (!isObject(item) || item.hubId !== hubId || !Number.isSafeInteger(item.portId) || (item.portId as number) < 1 || (item.portId as number) > 4294967295 || typeof item.generation !== "string" || !/^[0-9a-f]{32}$/.test(item.generation) || !validIdentity(item) || seen.has(item.portId as number)) return null;
     seen.add(item.portId as number);
   }
   return { revision: value.revision, sessions: value.sessions as Session[] };
@@ -84,7 +88,7 @@ export default function ObservedConnections({ hubs, organizations, token = "" }:
       <button type="button" disabled={!selected || visible?.status === "loading"} onClick={() => setRefresh(value => value + 1)}>{t("Actualiser", "Refresh")}</button>
       {!selected ? <p>{t("Sélectionnez un réseau pour consulter ses sessions.", "Select a network to view its sessions.")}</p> : !visible || visible.status === "loading" ? <p role="status">{t("Lecture des sessions…", "Loading sessions…")}</p> : visible.status === "error" ? <p role="alert">{errorMessage(visible.reason)} {t("Nombre de sessions inconnu.", "Session count unknown.")}</p> : <>
         <p>{t("Révision de l’instantané :", "Snapshot revision:")} {visible.snapshot.revision} · {t("Sessions observées :", "Observed sessions:")} {visible.snapshot.sessions.length}</p>
-        {visible.snapshot.sessions.length === 0 ? <p>{t("Aucune session dans cet instantané.", "No sessions in this snapshot.")}</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>{t("Port", "Port")}</th><th>{t("Génération", "Generation")}</th><th>{t("Empreinte du certificat", "Certificate fingerprint")}</th><th>{t("État retourné par le moteur", "State returned by engine")}</th></tr></thead><tbody>{visible.snapshot.sessions.map(session => <tr key={`${session.portId}:${session.generation}`}><td>{session.portId}</td><td><code>{session.generation}</code></td><td><code>{session.certificateThumbprint}</code></td><td>{session.state === "connected" ? t("Connecté", "Connected") : session.state}</td></tr>)}</tbody></table></div>}
+        {visible.snapshot.sessions.length === 0 ? <p>{t("Aucune session dans cet instantané.", "No sessions in this snapshot.")}</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>{t("Port", "Port")}</th><th>{t("Génération", "Generation")}</th><th>{t("Identité authentifiée", "Authenticated identity")}</th><th>{t("État retourné par le moteur", "State returned by engine")}</th></tr></thead><tbody>{visible.snapshot.sessions.map(session => <tr key={`${session.portId}:${session.generation}`}><td>{session.portId}</td><td><code>{session.generation}</code></td><td><code>{session.identity_type==="directory"?`${session.directory_subject_id} · ${session.layer}`:session.certificateThumbprint}</code></td><td>{session.state === "admitted" ? t("Admis par le moteur", "Admitted by engine") : session.state === "connected" ? t("Connecté", "Connected") : session.state}</td></tr>)}</tbody></table></div>}
         <p className="panel-note">{t("Instantané ponctuel : les sessions peuvent évoluer depuis cette lecture.", "Point-in-time snapshot: sessions may have changed since this read.")}</p>
       </>}
     </>}

@@ -36,6 +36,8 @@ public sealed class ConfigurationStore
         var history=History();
         ulong revision=history.Entries.LastOrDefault()?.Configuration.Revision??0;
         if(revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        if(history.Entries.Any(entry=>entry.Configuration.Hubs.Any(h=>h.Layer=="client_selected")||entry.Configuration.Transports.Any(t=>t.PkiProviderId is null)))
+            throw new InvalidOperationException("Legacy export cannot preserve client-selected layers or optional PKI semantics");
         var legacy=new ConfigurationHistory(history.Entries.Select(entry=>entry with { Configuration=entry.Configuration with {
             Hubs=entry.Configuration.Hubs.Select(x=>x with { Name=null }).ToArray(),
             AddressPools=entry.Configuration.AddressPools.Select(x=>x with { Name=null }).ToArray(),

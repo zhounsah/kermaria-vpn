@@ -62,7 +62,7 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
             url.UserInfo.Length != 0 || url.Fragment.Length != 0 || string.IsNullOrWhiteSpace(config.CheckpointDirectory))
             throw new InvalidDataException("Confiance non liée au profil");
     }
-    internal async Task CheckAsync(X509Certificate2 client,X509Certificate2 server,X509Certificate2 issuer,CancellationToken token)
+    internal async Task CheckAsync(X509Certificate2? client,X509Certificate2 server,X509Certificate2 issuer,CancellationToken token)
     {
         using var session = sessionToken.Value is { } current ? CancellationTokenSource.CreateLinkedTokenSource(token, current) : null;
         if (session is not null) token = session.Token;
@@ -70,7 +70,7 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
             string checkpoint=Path.Combine(settings.CheckpointDirectory,"vpn-crl.v1.json");
-            await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
+            if (client is not null) await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
             await FreshCrlVerifier.VerifyLeafAsync(server,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
         }finally{gate.Release();}
     }

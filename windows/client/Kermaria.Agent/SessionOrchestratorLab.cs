@@ -108,6 +108,11 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
 
 internal enum SessionResultLab { DriverDataUnavailable }
 
+internal interface IBoundTlsAdmission : ILabFrameEndpoint, IAsyncDisposable
+{
+    QuicAdmissionV3Lab Admission { get; }
+}
+
 // This checks that the negotiated kernel contract exists; it does not attest
 // that either pump is running or authorize a link transition.
 internal interface IKernelReadinessGateLab
@@ -978,6 +983,11 @@ internal static class SessionOrchestratorLab
                 requestedTtl = admission.LeaseTtlNow(requestedTtl);
                 admissionExpiresAt = admission.ExpiresAtUnixSeconds;
             }
+            else if (transport is IBoundTlsAdmission tlsAdmission)
+            {
+                requestedTtl = tlsAdmission.Admission.LeaseTtlNow(requestedTtl);
+                admissionExpiresAt = tlsAdmission.Admission.ExpiresAtUnixSeconds;
+            }
             activationAttempted = true;
             // TTL initial reellement demande au noyau et terme de l'admission
             // signee : les deux bornes dont depend toute la suite du bail.
@@ -992,6 +1002,8 @@ internal static class SessionOrchestratorLab
             activated = true;
             if (transport is QuicTransportLab { AdmissionV3: { } afterAdmission })
                 _ = afterAdmission.LeaseTtlNow(SessionLeaseProtocolLab.MinimumTtl);
+            else if (transport is IBoundTlsAdmission afterTlsAdmission)
+                _ = afterTlsAdmission.Admission.LeaseTtlNow(SessionLeaseProtocolLab.MinimumTtl);
             token.ThrowIfCancellationRequested();
             if (runFrames is not null)
                 await runFrames(control, bound, binding, transport, proposal, token).ConfigureAwait(false);

@@ -4,6 +4,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -46,7 +47,7 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
@@ -54,7 +55,7 @@ internal static class ActivePipe
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -71,6 +72,9 @@ internal sealed class ActiveWindow : Window
     string? actualTransport;
     string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","wss_data"=>"WSS données","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
     string currentState = "Unavailable", page = "Connexion", selectedHub = "", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
+    int selectedLayer = 3;
+    EthernetAdapter[]? ethernetAdapters;
+    Guid? selectedEthernetAdapter;
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
     bool exitRequested;
@@ -208,13 +212,34 @@ internal sealed class ActiveWindow : Window
             Render();
         };
         summary.Children.Add(choices);
+        if (selectedProtocol == VpnProtocols.Kermaria)
+        {
+            summary.Children.Add(Text("Mode réseau de cette connexion", 13, Muted));
+            var layers = new ComboBox { ItemsSource = new[] { "L3 — IP", "L2 — Ethernet" }, SelectedIndex = selectedLayer == 3 ? 0 : 1, MinHeight = 34, Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted" };
+            layers.SelectionChanged += (_, _) => { selectedLayer = layers.SelectedIndex == 1 ? 2 : 3; Render(); };
+            summary.Children.Add(layers);
+            if (selectedLayer == 2)
+            {
+                summary.Children.Add(Text("Sélectionnez un adaptateur Kermaria déjà installé et autorisé pour ce profil.", 13, Muted));
+                var discover = Button("Rechercher les adaptateurs Ethernet"); discover.IsEnabled = !busy && currentState is "Idle" or "Faulted";
+                discover.Click += async (_, _) => await DiscoverEthernet(); summary.Children.Add(discover);
+                if (ethernetAdapters is { Length: > 0 })
+                {
+                    var adapterChoices = new ComboBox { ItemsSource = ethernetAdapters, DisplayMemberPath = nameof(EthernetAdapter.InterfaceGuid), SelectedItem = ethernetAdapters.FirstOrDefault(a => a.InterfaceGuid == selectedEthernetAdapter), MinHeight = 34 };
+                    adapterChoices.SelectionChanged += (_, _) => { selectedEthernetAdapter = (adapterChoices.SelectedItem as EthernetAdapter)?.InterfaceGuid; Render(); };
+                    summary.Children.Add(adapterChoices);
+                }
+                else if (ethernetAdapters is not null) summary.Children.Add(Text("Aucun adaptateur Kermaria détecté.", 13, Muted));
+                if (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication != "DirectoryPassword") summary.Children.Add(Text("L2 nécessite un profil de compte VPN KVP4.", 13, Muted));
+            }
+        }
         if (!string.IsNullOrEmpty(selectedHub) && !string.IsNullOrEmpty(selectedProtocol) && available.Length == 0)
             summary.Children.Add(Text("Aucun profil installé pour ce protocole et ce hub sur ce poste. Cela ne signifie pas que le hub refuse le protocole : configurez un profil client.", 13, Muted));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         summary.Children.Add(buttons);
         var connect = Button("Connecter", true);
-        connect.IsEnabled = !busy && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
+        connect.IsEnabled = !busy && (selectedProtocol != VpnProtocols.Kermaria || selectedLayer == 3 || selectedEthernetAdapter is not null && available.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "DirectoryPassword") && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
             currentState is "Idle" or "Faulted";
         connect.Click += async (_, _) => await Command("Connect");
         buttons.Children.Add(connect);
@@ -240,6 +265,7 @@ internal sealed class ActiveWindow : Window
         {
             "Kerberos" => "Windows / Kerberos - session Windows actuelle",
             "Certificate" or "MachineCertificate" => "Certificat du poste",
+            "DirectoryPassword" => "Compte VPN et mot de passe",
             "ProtectedCredentials" => "Compte de laboratoire protégé",
             "WireGuardKey" => "Clé WireGuard autorisée",
             _ => "Non disponible"
@@ -311,11 +337,26 @@ internal sealed class ActiveWindow : Window
     }
     async Task Command(string operation)
     {
-        if (busy) return; busy = true; message = ""; Render();
-        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
+        if (busy) return;
+        string? username = null; byte[]? protectedPassword = null;
+        if (operation == "Connect" && info?.Profiles.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "DirectoryPassword")
+        {
+            var prompt = new DirectoryCredentialWindow { Owner = this };
+            if (prompt.ShowDialog() != true) return;
+            username = prompt.Username; protectedPassword = prompt.ProtectedPassword;
+        }
+        busy = true; message = ""; Render();
+        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null, layer: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && username is not null ? selectedLayer : null, username: username, protectedPassword: protectedPassword, ethernetAdapter: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && selectedLayer == 2 ? selectedEthernetAdapter : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
-        finally { busy = false; Render(); }
+        finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); busy = false; Render(); }
         await Refresh();
+    }
+    async Task DiscoverEthernet()
+    {
+        if (busy) return; busy = true; Render();
+        try { ethernetAdapters = (await ActivePipe.Send("EthernetAdapters")).EthernetAdapters; if (!ethernetAdapters!.Any(a => a.InterfaceGuid == selectedEthernetAdapter)) selectedEthernetAdapter = null; }
+        catch (Exception e) when (IsServiceError(e)) { ethernetAdapters = null; message = "Inventaire Ethernet indisponible."; }
+        finally { busy = false; Render(); }
     }
     static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
     void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }

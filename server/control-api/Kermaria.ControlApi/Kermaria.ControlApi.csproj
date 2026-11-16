@@ -24,4 +24,6 @@
     <Content Include="wwwroot-prod-standby\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup><PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.14" /></ItemGroup>
+<ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" /></ItemGroup>
 </Project>

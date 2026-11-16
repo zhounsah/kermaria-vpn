@@ -16,7 +16,7 @@ public static class CommercialSessionsApi
     private sealed record Connections(ulong Revision, Dictionary<string, Connection> Organizations, ConnectionAudit[]? Audit = null);
     private sealed record ConnectionInput(string? OrganizationId, int Port, string? ControlTokenFile);
     private sealed record DisconnectRequest(uint PortId, string? Generation, string? Reason, string? IdempotencyKey);
-    private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string CertificateThumbprint);
+    private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint, [property:JsonPropertyName("identity_type")] string? IdentityType=null, [property:JsonPropertyName("directory_subject_id")] string? DirectorySubjectId=null, [property:JsonPropertyName("certificate_sha256")] string? CertificateSha256=null, string? Layer=null);
     private sealed record EngineSessions(string Mode, string Organization, string Revision, EngineSession[] Sessions);
     private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 12 };
@@ -77,7 +77,7 @@ public static class CommercialSessionsApi
     private static bool ValidScope(ConfigurationStore store, string org, string hub) => ProductConfiguration.Id(org) && ProductConfiguration.Id(hub) && store.Read().Hubs.Any(x => x.Id == hub && x.OrganizationId == org);
     private static bool LowerHex(string? s, int length) => s is not null && s.Length == length && s.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static bool ParseRevision(string text, out ulong n) => ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n.ToString(CultureInfo.InvariantCulture) == text;
-    private static bool ValidMode(string? mode) => mode is "ACTIVE_CANDIDATE" or "PRODUCTION_TARGET";
+    private static bool ValidMode(string? mode) => mode is "ACTIVE_CANDIDATE" or "PRODUCTION_TARGET" or "COMMERCIAL";
 
     private static async Task<T?> ReadInput<T>(HttpContext context, int max) where T : class
     {
@@ -105,6 +105,12 @@ public static class CommercialSessionsApi
         var request = new HttpRequestMessage(method, $"http://127.0.0.1:{connection.Port}{path}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token); return request;
     }
+    private static bool ValidSessionIdentity(EngineSession value)
+    {
+        static bool Hash(string? hash)=>hash is {Length:64}&&hash.All(Uri.IsHexDigit);
+        if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&System.Text.RegularExpressions.Regex.IsMatch(value.DirectorySubjectId,@"^S-1-(?:[0-9]+-){1,14}[0-9]+$");
+        return value.IdentityType is null or "certificate" && value.State=="connected"&&Hash(value.CertificateThumbprint)&&value.DirectorySubjectId is null&&value.Layer is null&&(value.CertificateSha256 is null||string.Equals(value.CertificateSha256,value.CertificateThumbprint,StringComparison.OrdinalIgnoreCase));
+    }
     private static async Task<EngineSessions?> FetchSessions(Connection connection, string org, CancellationToken cancellation)
     {
         try {
@@ -114,7 +120,7 @@ public static class CommercialSessionsApi
             using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (!response.IsSuccessStatusCode) return null;
             var value = await ReadResponse<EngineSessions>(response, 65536, deadline.Token);
-            if (!ValidMode(value.Mode) || value.Organization != org || !ParseRevision(value.Revision, out var revision) || revision == 0 || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !ProductConfiguration.Id(x.HubId) || x.PortId == 0 || !LowerHex(x.Generation, 32) || x.State != "connected" || x.CertificateThumbprint is null || x.CertificateThumbprint.Length != 64 || !x.CertificateThumbprint.All(Uri.IsHexDigit)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            if (!ValidMode(value.Mode) || value.Organization != org || !ParseRevision(value.Revision, out var revision) || revision == 0 || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !ProductConfiguration.Id(x.HubId) || x.PortId == 0 || !LowerHex(x.Generation, 32) || !ValidSessionIdentity(x)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
             return value;
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }

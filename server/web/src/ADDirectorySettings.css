@@ -1,0 +1,6 @@
+.ad-directory-settings, .ad-directory-settings form, .ad-directory-settings fieldset { display: grid; gap: .8rem; }
+.ad-directory-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ad-directory-settings label:not(.ecw-check) { display: grid; gap: .3rem; }
+.ad-directory-settings input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; }
+.ad-directory-settings .ecw-check { display: flex; align-items: center; gap: .5rem; }
+.ad-directory-settings .ecw-error { color: #9b2525; }

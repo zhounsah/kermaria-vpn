@@ -176,7 +176,7 @@ pub fn check_proposal(approval: &ApprovedAction, document: &[u8], now: u64) -> R
     if a.approved_at > now || a.expires_at <= now || fingerprint(document) != a.policy_sha256 {
         return Err(Error::Approval);
     }
-    let (p, _, _) =
+    let (p, _, _, _) =
         validate_document(document, &a.organization_id, now, false).map_err(policy_error)?;
     if p.issued_at < a.approved_at || p.expires_at > a.expires_at {
         return Err(Error::Approval);
@@ -433,7 +433,7 @@ pub fn issue(
     {
         return Err(Error::Approval);
     }
-    let (policy, _, _) =
+    let (policy, _, _, _) =
         validate_document(policy_document, &a.organization_id, now, false).map_err(policy_error)?;
     if policy.issued_at < a.approved_at || policy.expires_at > a.expires_at {
         return Err(Error::Approval);

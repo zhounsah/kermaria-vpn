@@ -41,6 +41,19 @@ internal sealed class QuicAdmissionV3Lab
             ? long.MaxValue : checked((long)remainingSeconds * 1000);
     }
 
+    // KVP4 is also a server assertion. It is never an independent policy proof.
+    internal static QuicAdmissionV3Lab FromV4(byte[] mac, byte[] sessionId, ushort vlan, uint port,
+        ulong revision, ulong expiresAt, string organization, string hub)
+    {
+        long timestamp = Stopwatch.GetTimestamp();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!Stopwatch.IsHighResolution || mac.Length != 6 || mac.All(b => b == 0) || (mac[0] & 1) != 0 ||
+            sessionId.Length != 16 || sessionId.All(b => b == 0) || vlan is < 1 or > 4094 ||
+            port == 0 || revision == 0 || now < 0 || expiresAt <= (ulong)now)
+            throw new AuthenticationException("Admission KVP4 invalide ou expirée");
+        return new(mac, sessionId, vlan, port, revision, expiresAt, now, timestamp, organization, hub);
+    }
+
     internal static byte[] Request(string organization, string hub, ReadOnlySpan<byte> nonce)
     {
         _ = QuicAdmissionLab.Request(organization, hub);

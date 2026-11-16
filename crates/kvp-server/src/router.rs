@@ -28,6 +28,9 @@ pub(crate) struct RouterEngine {
 
 impl RouterEngine {
     pub fn new(policy: &Policy) -> Result<Option<Self>, ()> {
+        Self::new_with_subjects(policy, &[])
+    }
+    pub fn new_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding]) -> Result<Option<Self>, ()> {
         let Some(config) = &policy.router else {
             return Ok(None);
         };
@@ -65,9 +68,9 @@ impl RouterEngine {
                     || n.mac[0] & 1 != 0
                     || !ips.insert(n.address)
                     || !macs.insert(n.mac)
-                    || !policy.bindings.iter().any(|b| {
+                    || !(policy.bindings.iter().any(|b| {
                         b.hub_id == i.hub_id && b.vlan_id == i.vlan_id && b.source_mac == n.mac
-                    })
+                    }) || subjects.iter().any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id && b.source_mac == n.mac))
                 {
                     return Err(());
                 }

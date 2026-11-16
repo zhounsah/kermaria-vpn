@@ -15,7 +15,7 @@ public static class CommercialEngineSetupApi
     private const string ServiceName="KermariaVpnServerEngine";
     private static readonly SemaphoreSlim Gate=new(1,1);
     private sealed record Input(string? OrganizationId,string? ExpectedConfigSha256,string? Reason,bool Restart);
-    private sealed record Target(string Organization,string State,string Command,string HostPath,string HostHash,string ConfigPath,byte[] Config,int Port,string TokenFile,bool Linked);
+    private sealed record Target(string Organization,string State,string Command,string HostPath,string HostHash,string ConfigPath,byte[] Config,int Port,string TokenFile,bool Linked,bool Commercial);
     private sealed class Refusal(string reason):Exception(reason);
     [StructLayout(LayoutKind.Sequential)]
     private struct ServiceConfig { public uint Type,Start,Error; public IntPtr Binary,Group;public uint Tag;public IntPtr Dependencies,Account,Display; }
@@ -49,7 +49,7 @@ public static class CommercialEngineSetupApi
         });
         app.MapPost("/api/v1/engine-setup/inspect",async(HttpContext context)=>{
             try{var input=await ReadInput(context);var t=Inspect(input.OrganizationId,store,dataDirectory);
-                return Results.Json(new{available=true,organizationId=t.Organization,serviceState=t.State,engineConfigSha256=Hash(t.Config),linked=t.Linked,port=t.Port});
+                return Results.Json(new{available=true,organizationId=t.Organization,serviceState=t.State,engineConfigSha256=Hash(t.Config),linked=t.Linked,port=t.Port,commercial=t.Commercial});
             }catch(Exception e)when(Known(e)){return Results.Json(new{available=false,reason=Reason(e)});}
         });
         app.MapPost("/api/v1/engine-setup/apply",async(HttpContext context)=>{
@@ -62,6 +62,7 @@ public static class CommercialEngineSetupApi
                 var input=await ReadInput(context);string who=actor();
                 if(string.IsNullOrWhiteSpace(who)||who.Length>256||string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl)||input.ExpectedConfigSha256 is not{Length:64}||!input.ExpectedConfigSha256.All(Uri.IsHexDigit))throw new Refusal("invalid_request");
                 var target=Inspect(input.OrganizationId,store,dataDirectory);
+                if(target.Commercial)throw new Refusal("commercial_use_provision_api");
                 original=target;
                 if(!Hash(target.Config).Equals(input.ExpectedConfigSha256,StringComparison.OrdinalIgnoreCase))throw new Refusal("configuration_changed");
                 using var service=new ServiceController(ServiceName);
@@ -134,25 +135,32 @@ public static class CommercialEngineSetupApi
         if(!Same(args[0],host)||args[1]!="--service"||args[2]!="--config")throw new Refusal("invalid_service_identity");
         byte[] hostBytes=ReadProtected(args[3],16384);using var hostDocument=JsonDocument.Parse(hostBytes);ConfigurationStore.Unique(hostDocument.RootElement);var h=hostDocument.RootElement;
         string Field(string name)=>h.GetProperty(name).GetString()??throw new Refusal("invalid_configuration");
-        if(Field("schema")!="kermaria-production-engine-host-v1"||Field("scope")!="PRODUCTION_TARGET_CANDIDATE"||!Same(Field("enginePath"),Path.Combine(release,"engine","kvp-server-production.exe"))||!Same(Field("manifestPath"),Path.Combine(release,"manifest.json")))throw new Refusal("invalid_configuration");
-        if(h.GetProperty("expiresUtc").GetDateTimeOffset()<=DateTimeOffset.UtcNow)throw new Refusal("engine_authorization_expired");
+        bool commercial=Field("schema")=="kermaria-commercial-engine-host-v1";
+        if(!Same(Field("enginePath"),Path.Combine(release,"engine","kvp-server-production.exe"))||!Same(Field("manifestPath"),Path.Combine(release,"manifest.json")))throw new Refusal("invalid_configuration");
+        if(commercial){
+            if(!Same(args[3],Path.Combine(dataDirectory,"engine-provision","host.json")))throw new Refusal("invalid_configuration");
+            EngineProvisionApi.VerifyOwnedInstallation(dataDirectory);
+        }else{
+            if(Field("schema")!="kermaria-production-engine-host-v1"||Field("scope")!="PRODUCTION_TARGET_CANDIDATE")throw new Refusal("invalid_configuration");
+            if(h.GetProperty("expiresUtc").GetDateTimeOffset()<=DateTimeOffset.UtcNow)throw new Refusal("engine_authorization_expired");
+        }
         string enginePath=Field("engineConfig");byte[] bytes=ReadProtected(enginePath,65536);
         if(enginePath.StartsWith(release.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))throw new Refusal("invalid_configuration");
         using var engine=JsonDocument.Parse(bytes);ConfigurationStore.Unique(engine.RootElement);var e=engine.RootElement;
-        if(e.GetProperty("mode").GetString()!="ACTIVE_CANDIDATE"||e.GetProperty("policy_organization").GetString()!=organization)throw new Refusal("engine_organization_mismatch");
+        if(e.GetProperty("mode").GetString()!=(commercial?"COMMERCIAL":"ACTIVE_CANDIDATE")||e.GetProperty("policy_organization").GetString()!=organization)throw new Refusal("engine_organization_mismatch");
         var admin=e.GetProperty("administration");int port=admin.GetProperty("port").GetInt32();string token=admin.GetProperty("control_token_file").GetString()??"";
         if(port is <1 or >65535)throw new Refusal("invalid_configuration");CommercialSessionsApi.ValidateWizardToken(token);
         StorageSecurity.Verify(host,false);
         // X509CertificateLoader loads certificate encodings, not signed PE files.
         // This only extracts the pin; WinVerifyTrust below verifies the signature.
 #pragma warning disable SYSLIB0057
-        using var signed=X509Certificate.CreateFromSignedFile(typeof(CommercialEngineSetupApi).Assembly.Location);
+        using var signed=X509Certificate.CreateFromSignedFile(commercial?(Environment.ProcessPath??throw new Refusal("release_signer_mismatch")):typeof(CommercialEngineSetupApi).Assembly.Location);
 #pragma warning restore SYSLIB0057
         string signer=signed.GetCertHashString(HashAlgorithmName.SHA256);
         if(!signer.Equals(Field("signerSha256"),StringComparison.OrdinalIgnoreCase))throw new Refusal("release_signer_mismatch");
         using(var locked=new FileStream(host,FileMode.Open,FileAccess.Read,FileShare.Read))UpdatePackageAuthenticode.Verify(host,locked,signer);
         bool linked=e.TryGetProperty("identity_directory",out var path)&&path.ValueKind==JsonValueKind.String&&Same(path.GetString()??"",Path.Combine(dataDirectory,"hub-identities.json"));
-        return new(organization!,state,command,args[3],Hash(hostBytes),enginePath,bytes,port,token,linked);
+        return new(organization!,state,command,args[3],Hash(hostBytes),enginePath,bytes,port,token,linked,commercial);
     }
     private static bool Same(string a,string b)=>Path.IsPathFullyQualified(a)&&Path.GetFullPath(a).Equals(Path.GetFullPath(b),StringComparison.OrdinalIgnoreCase);
     private static string Hash(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));

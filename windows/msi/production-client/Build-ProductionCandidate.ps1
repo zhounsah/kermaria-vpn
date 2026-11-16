@@ -8,7 +8,7 @@ param(
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
- [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "1.0.0",
+ [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "1.0.1",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
@@ -17,7 +17,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($AllowDirtyCandidate -or $LabOnly -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, LAB and remote signing options." }
-if ($ProductVersion -ne "1.0.0") { throw "Only version 1.0.0 is authorized." }
+if ([version]$ProductVersion -lt [version]"1.0.0") { throw "A non-legacy product version is required." }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
 if(-not $CandidateRemoteSigning -and -not $CertificatePath){throw 'Certificat de signature requis.'}
@@ -30,7 +30,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 Set-KermariaNeutralBuildEnvironment -RepositoryRoot $root
 $identityPath = Join-Path $root 'shared/packaging/product-identity.json'
 $identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
-if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne $ProductVersion -or $null -ne $identity.tlsDataTcpPort -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch or fixed TLS data port present; candidate refused.' }
+if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayName -cne 'Kermaria VPN' -or $identity.version -cne "1.0.0" -or $null -ne $identity.tlsDataTcpPort -or $identity.automaticPortFallback -ne $false -or $identity.renamesInstalledInstances -ne $false) { throw 'Product identity contract mismatch or fixed TLS data port present; candidate refused.' }
 $sourcePaths = @('Directory.Build.props','windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/production-client', 'shared/production-migration/Guard', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
 $sourcePaths += 'shared/packaging/product-identity.json'

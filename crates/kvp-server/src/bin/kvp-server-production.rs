@@ -1,6 +1,9 @@
 //! Production-target Windows TLS/CNG entry; runtime remains blocked pending guard integration.
 //! No PKCS#8 fallback, no QUIC or administrative listener is selected here.
 #[cfg(windows)]
+#[path = "kvp-server-production/commercial.rs"]
+mod commercial;
+#[cfg(windows)]
 mod windows {
     use kvp_server::{listeners::{Identity, ListenerConfig}, PolicySource, Server, StatusConfig, ControlConfig};
     use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
@@ -200,6 +203,10 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         let metadata = config_file.metadata()?;
         if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 || metadata.len() > 65536 { return Err("unsafe configuration file".into()); }
         let mut config_bytes = Vec::new(); config_file.read_to_end(&mut config_bytes)?;
+        let mode: serde_json::Value = serde_json::from_slice(&config_bytes)?;
+        if mode.get("mode").and_then(|v| v.as_str()) == Some("COMMERCIAL") {
+            return super::commercial::main(&args[1], config_path, &config_bytes).await;
+        }
         let config = Config::parse(&config_bytes)?;
         if args[1] == "--check-config" { println!("configuration syntax valid; no policy, store or network checked"); return Ok(()); }
         let service = args[1] == "--run-service";

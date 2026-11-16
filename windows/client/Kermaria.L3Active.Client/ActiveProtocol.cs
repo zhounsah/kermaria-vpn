@@ -6,12 +6,14 @@ internal sealed record Profile(string Id, string DisplayName, string Protocol = 
 internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria, string? Hub=null);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null);
+internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, string PnpId);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (operation != "Connect" && (layer is not null || username is not null || protectedPassword is not null || ethernetAdapter is not null)) throw new InvalidDataException("Paramètres de connexion inattendus");
         if (operation == "EnrollManagedMachine")
         {
             if (enrollment is null || profileId is not null || protocol is not null || localOverride is not null || assignment is not null || traffic is not null)
@@ -46,6 +48,9 @@ internal static class ActiveProtocol
         if (operation == "Connect")
         {
             if (!ValidId(profileId) || (protocol is not null && !VpnProtocols.Known(protocol))) throw new InvalidDataException("Profil invalide");
+            if (layer is not (null or 2 or 3) || (username is null) != (protectedPassword is null) || (layer == 2) != (ethernetAdapter is not null) || ethernetAdapter == Guid.Empty) throw new InvalidDataException("Identifiants ou adaptateur invalides");
+            if (layer is not null || username is not null)
+                return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileId = profileId, Protocol = protocol, Layer = layer, Credentials = username is null ? null : new { Username = username, ProtectedPassword = protectedPassword }, EthernetAdapter = ethernetAdapter }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
             if (protocol is not null)
                 return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileId = profileId, Protocol = protocol });
             return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileId = profileId });
@@ -73,6 +78,9 @@ internal static class ActiveProtocol
             throw new InvalidDataException("Résultat de choix de trafic inattendu.");
         if ((operation == "ManagedAdapters" || result.ManagedAdapters is not null) && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
             throw new InvalidDataException("Inventaire des adaptateurs invalide");
+        if (operation == "EthernetAdapters" && (result.EthernetAdapters is null || result.EthernetAdapters.Length > 128 ||
+            result.EthernetAdapters.Any(a => a is null || a.InterfaceGuid == Guid.Empty || a.InterfaceIndex <= 0 || string.IsNullOrWhiteSpace(a.PnpId) || a.PnpId.Length > 256)))
+            throw new InvalidDataException("Inventaire Ethernet invalide");
         if (operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride")
         {
             var reply = result.Override;

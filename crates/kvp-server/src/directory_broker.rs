@@ -1,0 +1,570 @@
+//! Windows-only authenticated local broker. Directory authentication alone
+//! never constitutes admission to the VPN. This assumes the signed installer
+//! and protected provisioning establish the SCM service before it starts;
+//! file validation is not cryptographic attestation of mapped process pages.
+use serde::Deserialize;
+use std::path::PathBuf;
+
+#[derive(Clone)]
+pub struct Broker {
+    pipe_name: String,
+    token_file: PathBuf,
+    executable: PathBuf,
+    executable_sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Response {
+    authenticated: bool,
+    principal: Option<String>,
+    #[serde(rename = "subjectId")]
+    subject_id: Option<String>,
+}
+
+struct Secret(Vec<u8>);
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
+
+impl Broker {
+    pub fn new(
+        pipe_name: String,
+        token_file: PathBuf,
+        executable: PathBuf,
+        executable_sha256: String,
+    ) -> Result<Self, ()> {
+        let name = pipe_name.strip_prefix(r"\\.\pipe\").ok_or(())?;
+        if name.is_empty()
+            || name.len() > 120
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+            || !token_file.is_absolute()
+            || !executable.is_absolute()
+            || executable_sha256.len() != 64
+            || !executable_sha256.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err(());
+        }
+        Ok(Self {
+            pipe_name,
+            token_file,
+            executable,
+            executable_sha256,
+        })
+    }
+
+    #[cfg(not(windows))]
+    pub async fn verify(&self, _: &str, _: &str, _: &[u8]) -> Result<String, ()> {
+        Err(())
+    }
+
+    #[cfg(windows)]
+    pub async fn verify(
+        &self,
+        organization: &str,
+        username: &str,
+        password: &[u8],
+    ) -> Result<String, ()> {
+        use std::os::windows::io::AsRawHandle;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut pipe = tokio::net::windows::named_pipe::ClientOptions::new()
+            .open(&self.pipe_name)
+            .map_err(|_| ())?;
+        // Nothing, including the bearer, is sent until process identity, pinned
+        // executable, signature, and protected ancestors have been verified.
+        let guard = windows::verify_server(
+            pipe.as_raw_handle(),
+            &self.executable,
+            &self.executable_sha256,
+        )?;
+        let (token, _token_guard) = windows::read_token(&self.token_file)?;
+        if token.0.len() != 64 || !token.0.iter().all(u8::is_ascii_hexdigit) {
+            return Err(());
+        }
+        let password = std::str::from_utf8(password).map_err(|_| ())?;
+        let token_text = std::str::from_utf8(&token.0).map_err(|_| ())?;
+        let mut body = Secret(Vec::new());
+        body.0.extend_from_slice(b"{\"token\":");
+        serde_json::to_writer(&mut body.0, token_text).map_err(|_| ())?;
+        body.0.extend_from_slice(b",\"organizationId\":");
+        serde_json::to_writer(&mut body.0, organization).map_err(|_| ())?;
+        body.0.extend_from_slice(b",\"username\":");
+        serde_json::to_writer(&mut body.0, username).map_err(|_| ())?;
+        body.0.extend_from_slice(b",\"password\":");
+        serde_json::to_writer(&mut body.0, password).map_err(|_| ())?;
+        body.0.push(b'}');
+        if body.0.len() > 8192 {
+            return Err(());
+        }
+        let result = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            pipe.write_all(&(body.0.len() as u32).to_be_bytes())
+                .await
+                .map_err(|_| ())?;
+            pipe.write_all(&body.0).await.map_err(|_| ())?;
+            pipe.flush().await.map_err(|_| ())?;
+            let mut size = [0; 4];
+            pipe.read_exact(&mut size).await.map_err(|_| ())?;
+            let size = u32::from_be_bytes(size) as usize;
+            if size == 0 || size > 4096 {
+                return Err(());
+            }
+            let mut response = vec![0; size];
+            pipe.read_exact(&mut response).await.map_err(|_| ())?;
+            let parsed: Response = serde_json::from_slice(&response).map_err(|_| ())?;
+            if !parsed.authenticated || parsed.principal.as_deref().is_none_or(str::is_empty) {
+                return Err(());
+            }
+            let sid = parsed.subject_id.ok_or(())?;
+            kvp_policy::ad_subject_hash(organization, &sid).map_err(|_| ())?;
+            Ok(sid)
+        })
+        .await
+        .map_err(|_| ())?;
+        drop(guard);
+        result
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::{
+        ffi::c_void,
+        fs::{File, OpenOptions},
+        io::Read,
+        os::windows::{
+            fs::{MetadataExt, OpenOptionsExt},
+            io::RawHandle,
+        },
+        path::{Component, Path, Prefix},
+        process::{Command, Stdio},
+    };
+    type Handle = *mut c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetNamedPipeServerProcessId(pipe: Handle, pid: *mut u32) -> i32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+        fn QueryFullProcessImageNameW(
+            process: Handle,
+            flags: u32,
+            name: *mut u16,
+            size: *mut u32,
+        ) -> i32;
+        fn CloseHandle(handle: Handle) -> i32;
+        fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+        fn LocalFree(memory: Handle) -> Handle;
+    }
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
+        fn GetTokenInformation(
+            token: Handle,
+            class: u32,
+            data: Handle,
+            length: u32,
+            needed: *mut u32,
+        ) -> i32;
+        fn IsWellKnownSid(sid: Handle, kind: u32) -> i32;
+        fn OpenSCManagerW(machine: *const u16, database: *const u16, access: u32) -> Handle;
+        fn OpenServiceW(manager: Handle, name: *const u16, access: u32) -> Handle;
+        fn QueryServiceStatusEx(
+            service: Handle,
+            level: u32,
+            buffer: *mut u8,
+            size: u32,
+            needed: *mut u32,
+        ) -> i32;
+        fn CloseServiceHandle(handle: Handle) -> i32;
+        fn QueryServiceConfigW(
+            service: Handle,
+            config: *mut u8,
+            size: u32,
+            needed: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn CommandLineToArgvW(command: *const u16, count: *mut i32) -> *mut *mut u16;
+    }
+    struct OwnedHandle(Handle);
+    // Windows kernel handles are process-wide and may be closed from any thread.
+    unsafe impl Send for OwnedHandle {}
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+    struct ServiceHandle(Handle);
+    impl Drop for ServiceHandle {
+        fn drop(&mut self) {
+            unsafe {
+                CloseServiceHandle(self.0);
+            }
+        }
+    }
+    #[repr(C)]
+    struct ServiceStatusProcess {
+        service_type: u32,
+        current_state: u32,
+        controls_accepted: u32,
+        win32_exit_code: u32,
+        service_specific_exit_code: u32,
+        checkpoint: u32,
+        wait_hint: u32,
+        process_id: u32,
+        service_flags: u32,
+    }
+    #[repr(C)]
+    struct ServiceConfig {
+        service_type: u32,
+        start_type: u32,
+        error_control: u32,
+        binary_path: *const u16,
+        load_order_group: *const u16,
+        tag_id: u32,
+        dependencies: *const u16,
+        service_start_name: *const u16,
+        display_name: *const u16,
+    }
+    pub struct Guard {
+        _process: OwnedHandle,
+        _image: File,
+        _parents: Vec<File>,
+    }
+    pub struct TokenGuard {
+        _file: File,
+        _parents: Vec<File>,
+    }
+
+    pub fn read_token(path: &Path) -> Result<(super::Secret, TokenGuard), ()> {
+        use std::os::windows::ffi::OsStringExt;
+        let mut parts = path.components();
+        if !matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
+            || parts.next() != Some(Component::RootDir)
+            || parts.any(|p| !matches!(p, Component::Normal(_)))
+        {
+            return Err(());
+        }
+        let text = path.to_str().ok_or(())?;
+        if text.len() > 4096
+            || text[3..]
+                .split(['\\', '/'])
+                .any(|s| s.is_empty() || s.ends_with(['.', ' ']) || s.contains(':'))
+        {
+            return Err(());
+        }
+        let ancestors: Vec<_> = path.parent().ok_or(())?.ancestors().collect();
+        if ancestors.len() > 64 {
+            return Err(());
+        }
+        let mut parents = Vec::new();
+        for p in ancestors.into_iter().rev() {
+            let f = OpenOptions::new()
+                .access_mode(0x81)
+                .share_mode(3)
+                .custom_flags(0x0220_0000)
+                .open(p)
+                .map_err(|_| ())?;
+            let m = f.metadata().map_err(|_| ())?;
+            if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+                return Err(());
+            }
+            parents.push(f);
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .custom_flags(0x0020_0000)
+            .open(path)
+            .map_err(|_| ())?;
+        let m = file.metadata().map_err(|_| ())?;
+        if !m.is_file() || m.file_attributes() & 0x400 != 0 || m.len() != 64 {
+            return Err(());
+        }
+        let mut system = [0u16; 32768];
+        let n = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) } as usize;
+        if n == 0 || n >= system.len() {
+            return Err(());
+        }
+        let system = std::path::PathBuf::from(std::ffi::OsString::from_wide(&system[..n]));
+        let root = system.parent().ok_or(())?;
+        let script = r#"$ErrorActionPreference='Stop'; $f=Get-Item -LiteralPath $env:KVP_BROKER_TOKEN
+$trusted=@('S-1-5-18','S-1-5-32-544'); $installer='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+$items=@($f);$d=$f.Directory;while($d){$items+=@($d);$d=$d.Parent}
+for($i=0;$i -lt $items.Count;$i++){ $x=$items[$i];if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'reparse'}
+$a=Get-Acl -LiteralPath $x.FullName;$o=([Security.Principal.NTAccount]$a.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
+if($o -notin $trusted -and -not ($i -gt 1 -and $o -eq $installer)){throw 'owner'}
+$raw=[Security.AccessControl.RawSecurityDescriptor]::new($a.GetSecurityDescriptorBinaryForm(),0);if($null -eq $raw.DiscretionaryAcl){throw 'dacl'}
+$mask=if($i -gt 1){[Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}else{[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}
+if($i -eq 0){$mask=$mask -bor [Security.AccessControl.FileSystemRights]::ReadData -bor [Security.AccessControl.FileSystemRights]::ReadExtendedAttributes}
+foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq 'Allow' -and ($r.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and ($r.FileSystemRights -band $mask) -ne 0 -and $r.IdentityReference.Value -notin $trusted -and -not ($i -gt 1 -and $r.IdentityReference.Value -eq $installer)){throw 'acl'}}}"#;
+        let status = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+            .env_clear()
+            .env("SystemRoot", root)
+            .env("WINDIR", root)
+            .env("KVP_BROKER_TOKEN", path)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| ())?;
+        if !status.success() {
+            return Err(());
+        }
+        let mut bytes = super::Secret(vec![0; 64]);
+        file.read_exact(&mut bytes.0).map_err(|_| ())?;
+        Ok((
+            bytes,
+            TokenGuard {
+                _file: file,
+                _parents: parents,
+            },
+        ))
+    }
+
+    pub fn verify_server(pipe: RawHandle, executable: &Path, expected: &str) -> Result<Guard, ()> {
+        use std::os::windows::ffi::OsStringExt;
+        let mut parts = executable.components();
+        if !matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
+            || parts.next() != Some(Component::RootDir)
+            || parts.any(|p| !matches!(p, Component::Normal(_)))
+        {
+            return Err(());
+        }
+        let text = executable.to_str().ok_or(())?;
+        if text.len() > 4096
+            || text[3..]
+                .split(['\\', '/'])
+                .any(|s| s.is_empty() || s.ends_with(['.', ' ']) || s.contains(':'))
+        {
+            return Err(());
+        }
+        let mut pid = 0;
+        if unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) } == 0 || pid == 0 {
+            return Err(());
+        }
+        let manager = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), 1) };
+        if manager.is_null() {
+            return Err(());
+        }
+        let manager = ServiceHandle(manager);
+        let service_name: Vec<u16> = "KermariaVpnServerManagement\0".encode_utf16().collect();
+        let service = unsafe { OpenServiceW(manager.0, service_name.as_ptr(), 5) };
+        if service.is_null() {
+            return Err(());
+        }
+        let service = ServiceHandle(service);
+        let mut status: ServiceStatusProcess = unsafe { std::mem::zeroed() };
+        let mut needed = 0;
+        if unsafe {
+            QueryServiceStatusEx(
+                service.0,
+                0,
+                (&mut status as *mut ServiceStatusProcess).cast(),
+                std::mem::size_of::<ServiceStatusProcess>() as u32,
+                &mut needed,
+            )
+        } == 0
+            || status.service_type != 0x10
+            || status.current_state != 4
+            || status.process_id != pid
+        {
+            return Err(());
+        }
+        let mut config_len = 0;
+        unsafe {
+            QueryServiceConfigW(service.0, std::ptr::null_mut(), 0, &mut config_len);
+        }
+        if config_len == 0 || config_len > 65536 {
+            return Err(());
+        }
+        let mut config_buf =
+            vec![0usize; (config_len as usize).div_ceil(std::mem::size_of::<usize>())];
+        if unsafe {
+            QueryServiceConfigW(
+                service.0,
+                config_buf.as_mut_ptr().cast(),
+                config_len,
+                &mut config_len,
+            )
+        } == 0
+        {
+            return Err(());
+        }
+        let config = unsafe { &*(config_buf.as_ptr().cast::<ServiceConfig>()) };
+        if config.service_type != 0x10 || config.binary_path.is_null() {
+            return Err(());
+        }
+        let mut argc = 0;
+        let argv = unsafe { CommandLineToArgvW(config.binary_path, &mut argc) };
+        if argv.is_null() {
+            return Err(());
+        }
+        let service_path_ok = if argc > 0 {
+            let first = unsafe { *argv };
+            if first.is_null() {
+                false
+            } else {
+                let mut count = 0usize;
+                while count < 32768 && unsafe { *first.add(count) } != 0 {
+                    count += 1;
+                }
+                count < 32768
+                    && std::ffi::OsString::from_wide(unsafe {
+                        std::slice::from_raw_parts(first, count)
+                    })
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(text)
+            }
+        } else {
+            false
+        };
+        unsafe {
+            LocalFree(argv.cast());
+        }
+        if !service_path_ok {
+            return Err(());
+        }
+        let process = unsafe { OpenProcess(0x1000, 0, pid) };
+        if process.is_null() {
+            return Err(());
+        }
+        let process = OwnedHandle(process);
+        let mut token = std::ptr::null_mut();
+        if unsafe { OpenProcessToken(process.0, 8, &mut token) } == 0 {
+            return Err(());
+        }
+        let token = OwnedHandle(token);
+        let mut needed = 0u32;
+        unsafe {
+            GetTokenInformation(token.0, 1, std::ptr::null_mut(), 0, &mut needed);
+        }
+        if needed == 0 || needed > 65536 {
+            return Err(());
+        }
+        let mut info = vec![0usize; (needed as usize).div_ceil(std::mem::size_of::<usize>())];
+        if unsafe { GetTokenInformation(token.0, 1, info.as_mut_ptr().cast(), needed, &mut needed) }
+            == 0
+        {
+            return Err(());
+        }
+        let sid = info[0] as Handle;
+        if sid.is_null() || unsafe { IsWellKnownSid(sid, 22) } == 0 {
+            return Err(());
+        }
+        let mut name = vec![0u16; 32768];
+        let mut size = name.len() as u32;
+        if unsafe { QueryFullProcessImageNameW(process.0, 0, name.as_mut_ptr(), &mut size) } == 0 {
+            return Err(());
+        }
+        let image = std::ffi::OsString::from_wide(&name[..size as usize]);
+        if !image.to_string_lossy().eq_ignore_ascii_case(text) {
+            return Err(());
+        }
+        let ancestors: Vec<_> = executable.parent().ok_or(())?.ancestors().collect();
+        if ancestors.len() > 64 {
+            return Err(());
+        }
+        let mut parents = Vec::new();
+        for path in ancestors.into_iter().rev() {
+            let f = OpenOptions::new()
+                .access_mode(0x81)
+                .share_mode(3)
+                .custom_flags(0x0220_0000)
+                .open(path)
+                .map_err(|_| ())?;
+            let m = f.metadata().map_err(|_| ())?;
+            if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+                return Err(());
+            }
+            parents.push(f);
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .custom_flags(0x0020_0000)
+            .open(executable)
+            .map_err(|_| ())?;
+        let meta = file.metadata().map_err(|_| ())?;
+        if !meta.is_file()
+            || meta.file_attributes() & 0x400 != 0
+            || meta.len() == 0
+            || meta.len() > 268435456
+        {
+            return Err(());
+        }
+        let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut buf = [0u8; 32768];
+        loop {
+            let n = file.read(&mut buf).map_err(|_| ())?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+        }
+        let digest: String = hash
+            .finish()
+            .as_ref()
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect();
+        if !digest.eq_ignore_ascii_case(expected) {
+            return Err(());
+        }
+        // System PowerShell is selected without PATH lookup. No policy bypass is used.
+        let mut system = [0u16; 32768];
+        let n = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) } as usize;
+        if n == 0 || n >= system.len() {
+            return Err(());
+        }
+        let system = std::path::PathBuf::from(std::ffi::OsString::from_wide(&system[..n]));
+        let root = system.parent().ok_or(())?;
+        let script = r#"$ErrorActionPreference='Stop'; $p=$env:KVP_BROKER_IMAGE
+if((Get-AuthenticodeSignature -LiteralPath $p).Status -ne 'Valid'){throw 'signature'}
+$trusted=@('S-1-5-18','S-1-5-32-544'); $installer='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+$f=Get-Item -LiteralPath $p; $items=@($f); $d=$f.Directory; while($d){$items+=@($d);$d=$d.Parent}
+for($i=0;$i -lt $items.Count;$i++){ $x=$items[$i]; if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'reparse'}
+$a=Get-Acl -LiteralPath $x.FullName; $owner=([Security.Principal.NTAccount]$a.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
+if($owner -notin $trusted -and -not ($i -gt 1 -and $owner -eq $installer)){throw 'owner'}
+$raw=[Security.AccessControl.RawSecurityDescriptor]::new($a.GetSecurityDescriptorBinaryForm(),0); if($null -eq $raw.DiscretionaryAcl){throw 'dacl'}
+$mask=if($i -gt 1){[Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}else{[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}
+foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq 'Allow' -and ($r.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and ($r.FileSystemRights -band $mask) -ne 0 -and $r.IdentityReference.Value -notin $trusted -and -not ($i -gt 1 -and $r.IdentityReference.Value -eq $installer)){throw 'acl'}}}"#;
+        let status = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+            .env_clear()
+            .env("SystemRoot", root)
+            .env("WINDIR", root)
+            .env("KVP_BROKER_IMAGE", executable)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|_| ())?;
+        if !status.success() {
+            return Err(());
+        }
+        Ok(Guard {
+            _process: process,
+            _image: file,
+            _parents: parents,
+        })
+    }
+}

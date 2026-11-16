@@ -74,13 +74,14 @@ internal static class ActiveTlsSelection
 internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocationTransport
 {
     private readonly QuicFrameLifetimeLab lifetime;
-    private readonly X509Certificate2 server, root, client;
+    private readonly X509Certificate2 server, root;
+    private readonly X509Certificate2? client;
     private readonly CandidateVpnRevocation? fresh;
     public string Kind => "tls_tcp";
     public QuicAdmissionV3Lab Admission { get; }
 
     private TlsTransportActive(Socket socket, SslStream stream, X509Certificate2 server,
-        X509Certificate2 root, X509Certificate2 client, QuicAdmissionV3Lab admission, CandidateVpnRevocation? fresh)
+        X509Certificate2 root, X509Certificate2? client, QuicAdmissionV3Lab admission, CandidateVpnRevocation? fresh)
     {
         lifetime = new(stream, () => { socket.Dispose(); return ValueTask.CompletedTask; }, stream.DisposeAsync);
         this.server = server; this.root = root; this.client = client; Admission = admission; this.fresh = fresh;
@@ -93,12 +94,14 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
     }
 
     internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
-        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null)
+        X509Certificate2 root, X509Certificate2? client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
+        VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null,
+        DirectoryCredential? directoryCredential = null, byte layer = 3)
     {
         ValidateEndpoint(local, remote, name, labAuthorization);
         if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
-        QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        if (client is null && directoryCredential is null) throw new AuthenticationException("Identité client absente");
+        if (client is not null) QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         SslStream? tls = null;
         X509Certificate2? server = null;
@@ -121,9 +124,9 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
                 RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag,
                 DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
             chain.CustomTrustStore.Add(root); chain.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
-            var alpn = new SslApplicationProtocol("kermaria/3");
+            var alpn = new SslApplicationProtocol(directoryCredential is null ? "kermaria/3" : "kermaria/4");
             var options = new SslClientAuthenticationOptions { TargetHost = name, EnabledSslProtocols = SslProtocols.Tls13,
-                ApplicationProtocols = [alpn], ClientCertificates = new X509CertificateCollection { client },
+                ApplicationProtocols = [alpn], ClientCertificates = client is null ? new X509CertificateCollection() : new X509CertificateCollection { client },
                 CertificateChainPolicy = chain, AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) => {
                     if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256)) return false;
@@ -137,8 +140,10 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
                 throw new AuthenticationException("TLS ou ALPN invalide");
             if (fresh is not null) await fresh.CheckAsync(client, server, root, stop).ConfigureAwait(false);
             QuicAdmissionV3Lab admission;
-            try { admission = await QuicAdmissionV3Lab.AdmitAsync(tls, org, hub, client.RawData, deadline.Token).ConfigureAwait(false); }
-            catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Admission KVP3 refusée ou indéterminée", e); }
+            try { admission = directoryCredential is null
+                    ? await QuicAdmissionV3Lab.AdmitAsync(tls, org, hub, client!.RawData, deadline.Token).ConfigureAwait(false)
+                    : await DirectoryAdmissionV4.AdmitAsync(tls, org, hub, layer, directoryCredential, deadline.Token).ConfigureAwait(false); }
+            catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Admission refusée ou indéterminée", e); }
             return new(socket, tls, server, root, client, admission, fresh);
         }
         catch (Exception original)
@@ -160,11 +165,21 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
 
     public void CheckRevocation()
     {
-        QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        if (client is not null) QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh?.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }
-    public Task RevalidateAsync(CancellationToken stop) => SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
+    public Task RevalidateAsync(CancellationToken stop) => client is not null
+        ? SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop)
+        : CheckServerAsync(stop);
+    private async Task CheckServerAsync(CancellationToken stop)
+    {
+        using var serverCopy = X509CertificateLoader.LoadCertificate(server.RawData);
+        using var rootCopy = X509CertificateLoader.LoadCertificate(root.RawData);
+        // Await the actual worker: certificate handles must outlive its native validation.
+        await Task.Run(() => QuicTransportActive.ValidateCertificate(serverCopy, rootCopy, "1.3.6.1.5.5.7.3.1"), stop).ConfigureAwait(false);
+        if (fresh is not null) await fresh.CheckAsync(null, serverCopy, rootCopy, stop).ConfigureAwait(false);
+    }
     public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);

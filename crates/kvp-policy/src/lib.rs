@@ -22,6 +22,43 @@ pub mod openvpn;
 pub mod production;
 use openvpn::OpenVpnTunnelGrant;
 
+/// Stable, domain-separated identity for an authenticated AD SID. This does
+/// not grant access: the caller must also verify an explicit signed grant.
+pub fn ad_subject_hash(organization: &str, sid: &str) -> Result<[u8; 32], Error> {
+    if !valid_id(organization) || sid.len() > 184 {
+        return Err(Error::Invalid);
+    }
+    let mut parts = sid.split('-');
+    if parts.next() != Some("S") || parts.next() != Some("1") {
+        return Err(Error::Invalid);
+    }
+    let canonical_number = |value: &str, maximum: u64| {
+        !value.is_empty()
+            && (value == "0" || !value.starts_with('0'))
+            && value.bytes().all(|c| c.is_ascii_digit())
+            && value.parse::<u64>().is_ok_and(|number| number <= maximum)
+    };
+    if !parts.next().is_some_and(|v| canonical_number(v, 0xffff_ffff_ffff)) {
+        return Err(Error::Invalid);
+    }
+    let subauthorities: Vec<_> = parts.collect();
+    if subauthorities.is_empty()
+        || subauthorities.len() > 15
+        || subauthorities.iter().any(|v| !canonical_number(v, u32::MAX.into()))
+    {
+        return Err(Error::Invalid);
+    }
+    let mut context = digest::Context::new(&digest::SHA256);
+    context.update(b"KERMARIA-AD-SUBJECT-V1\0");
+    context.update(&(organization.len() as u16).to_be_bytes());
+    context.update(organization.as_bytes());
+    context.update(&(sid.len() as u16).to_be_bytes());
+    context.update(sid.as_bytes());
+    let mut result = [0; 32];
+    result.copy_from_slice(context.finish().as_ref());
+    Ok(result)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -40,6 +77,23 @@ pub struct Policy {
     #[serde(default)]
     pub router: Option<RouterConfig>,
 }
+
+/// An AD identity bound by the signed policy, never by a claimed certificate.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SubjectBinding {
+    pub organization_id: String,
+    pub subject_sid: String,
+    pub hub_id: String,
+    pub port_id: u32,
+    pub vlan_id: u16,
+    pub source_mac: [u8; 6],
+    pub allowed_modes: Vec<SubjectMode>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum SubjectMode { L2, L3 }
 
 /// Explicit signed provider selection. Routes and DNS are exact subsets of the
 /// existing, fully validated client-network grant for the same identity.
@@ -76,6 +130,7 @@ fn deserialize_present_key<'de, D: serde::Deserializer<'de>>(
 #[serde(rename_all = "snake_case")]
 pub enum ProviderProtocol {
     Quic,
+    TlsTcp,
     Wireguard,
     Openvpn,
     Ikev2,
@@ -110,9 +165,11 @@ struct SignedPolicyDocument {
     provider_grants: Vec<ProviderGrant>,
     #[serde(default)]
     openvpn_tunnels: Vec<OpenVpnTunnelGrant>,
+    #[serde(default)]
+    subject_bindings: Vec<SubjectBinding>,
 }
 impl SignedPolicyDocument {
-    fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>) {
+    fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>) {
         (
             Policy {
                 version: self.version,
@@ -130,6 +187,7 @@ impl SignedPolicyDocument {
             },
             self.provider_grants,
             self.openvpn_tunnels,
+            self.subject_bindings,
         )
     }
 }
@@ -265,7 +323,7 @@ pub fn propose_port_change(
     }
     // Policy alone cannot represent these signed extensions. Refuse instead of
     // silently discarding unrelated grants during serialization.
-    if !effective.3.is_empty() || !effective.4.is_empty() {
+    if !effective.3.is_empty() || !effective.4.is_empty() || !effective.5.is_empty() {
         return Err(Error::Invalid);
     }
     if !valid_id(hub_id) || port_id == 0 || !is_hex_digest(certificate_sha256) {
@@ -380,6 +438,7 @@ pub fn propose_enrollment(
     expires_at: u64,
 ) -> Result<Policy, Error> {
     let old = effective.policy();
+    if !effective.5.is_empty() { return Err(Error::Invalid); }
     if input.organization != old.organization_id {
         return Err(Error::Denied);
     }
@@ -770,6 +829,7 @@ mod enrollment_proposal_tests {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
         )
     }
 
@@ -1100,7 +1160,8 @@ fn validate_provider_grants(p: &Policy, grants: &[ProviderGrant]) -> Result<(), 
             || !is_hex_digest(&g.certificate_sha256)
             || g.policy_revision != p.revision
             || g.policy_expires_at != p.expires_at
-            || (g.layer == ProviderLayer::L2 && g.protocol != ProviderProtocol::Quic)
+            || (g.layer == ProviderLayer::L2
+                && !matches!(g.protocol, ProviderProtocol::Quic | ProviderProtocol::TlsTcp))
             || !selectors.insert((&g.hub_id, g.port_id, &g.certificate_sha256, &g.provider_id))
             || g.routes.is_empty()
             || g.routes.len() > 32
@@ -1375,13 +1436,13 @@ fn validate_document(
     expected_org: &str,
     now: u64,
     expected_lab: bool,
-) -> Result<(Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>), Error> {
+) -> Result<(Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>), Error> {
     if document.len() > 1_048_576 {
         return Err(Error::Invalid);
     }
     let signed: SignedPolicyDocument =
         serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
-    let (p, provider_grants, openvpn_tunnels) = signed.split();
+    let (p, provider_grants, openvpn_tunnels, subject_bindings) = signed.split();
     if p.version != 2
         || p.lab_only != expected_lab
         || !valid_id(&p.organization_id)
@@ -1392,7 +1453,7 @@ fn validate_document(
         || p.max_sessions > 256
         || p.queue_capacity == 0
         || p.queue_capacity > 128
-        || p.bindings.len() > 256
+        || p.bindings.len() + subject_bindings.len() > 256
         || p.rules.len() > 4096
         || p.revoked_subjects.len() > 256
     {
@@ -1422,6 +1483,22 @@ fn validate_document(
         }
         port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
     }
+    let mut subject_identities = BTreeSet::new();
+    for b in &subject_bindings {
+        let mut modes = BTreeSet::new();
+        if b.organization_id != p.organization_id
+            || ad_subject_hash(&b.organization_id, &b.subject_sid).is_err()
+            || !valid_id(&b.hub_id) || b.port_id == 0
+            || !(1..=4094).contains(&b.vlan_id)
+            || b.source_mac == [0; 6] || b.source_mac[0] & 1 != 0
+            || b.allowed_modes.is_empty() || b.allowed_modes.len() > 2
+            || b.allowed_modes.iter().any(|m| !modes.insert(*m))
+            || !subject_identities.insert((&b.subject_sid, &b.hub_id))
+            || !ports.insert((&b.hub_id, b.port_id))
+            || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))
+        { return Err(Error::Invalid); }
+        port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
+    }
     if let Some(router) = &p.router {
         if router.interfaces.is_empty()
             || router.interfaces.len() > 32
@@ -1445,6 +1522,7 @@ fn validate_document(
                     .bindings
                     .iter()
                     .any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id)
+                    && !subject_bindings.iter().any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id)
             {
                 return Err(Error::Invalid);
             }
@@ -1484,9 +1562,18 @@ fn validate_document(
     if let Some(router) = &p.router {
         validate_client_networks(&p, router)?;
     }
+    for binding in subject_bindings.iter().filter(|b| b.allowed_modes.contains(&SubjectMode::L3)) {
+        let router = p.router.as_ref().ok_or(Error::Invalid)?;
+        let ingress = router.interfaces.iter().find(|i| i.hub_id == binding.hub_id && i.vlan_id == binding.vlan_id).ok_or(Error::Invalid)?;
+        let (net, bits) = private_prefix(&format!("{}/{}", ingress.network, ingress.prefix)).ok_or(Error::Invalid)?;
+        if !contains(net, bits, ingress.address)
+            || !ingress.neighbors.iter().any(|n| n.mac == binding.source_mac && contains(net, bits, n.address))
+            || ![(binding.port_id, ingress.port_id), (ingress.port_id, binding.port_id)].iter().all(|(from, to)| p.rules.iter().any(|r| r.hub_id == binding.hub_id && r.from_port == *from && r.to_port == *to))
+        { return Err(Error::Invalid); }
+    }
     validate_provider_grants(&p, &provider_grants)?;
     openvpn::validate(&p, &openvpn_tunnels)?;
-    Ok((p, provider_grants, openvpn_tunnels))
+    Ok((p, provider_grants, openvpn_tunnels, subject_bindings))
 }
 
 #[derive(Clone)]
@@ -1496,6 +1583,7 @@ pub struct VerifiedPolicy(
     Vec<u8>,
     Vec<ProviderGrant>,
     Vec<OpenVpnTunnelGrant>,
+    Vec<SubjectBinding>,
 );
 impl VerifiedPolicy {
     pub fn verify_and_commit(
@@ -1529,7 +1617,7 @@ impl VerifiedPolicy {
             now,
             Some(store),
             true,
-            prepare,
+            |policy, _| prepare(policy),
         )
     }
 
@@ -1552,7 +1640,7 @@ impl VerifiedPolicy {
             now,
             Some(store),
             false,
-            prepare,
+            |policy, _| prepare(policy),
         )
     }
 
@@ -1574,7 +1662,7 @@ impl VerifiedPolicy {
             now,
             None,
             false,
-            prepare,
+            |policy, _| prepare(policy),
         )
     }
 
@@ -1586,7 +1674,7 @@ impl VerifiedPolicy {
         now: u64,
         store: Option<&mut RevisionStore>,
         expected_lab: bool,
-        prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+        prepare: impl FnOnce(&Policy, &[SubjectBinding]) -> Result<(), Error>,
     ) -> Result<Self, Error> {
         if store.as_ref().is_some_and(|s| s.poisoned) {
             return Err(Error::Store);
@@ -1607,12 +1695,12 @@ impl VerifiedPolicy {
                     .is_ok()
             })
             .ok_or(Error::Signature)?;
-        let (p, provider_grants, openvpn_tunnels) =
+        let (p, provider_grants, openvpn_tunnels, subject_bindings) =
             validate_document(document, expected_org, now, expected_lab)?;
         if store.as_ref().is_some_and(|s| s.scope != p.organization_id) {
             return Err(Error::Invalid);
         }
-        prepare(&p)?;
+        prepare(&p, &subject_bindings)?;
         if let Some(store) = store {
             store.commit(p.revision, document, signer)?;
         }
@@ -1622,7 +1710,31 @@ impl VerifiedPolicy {
             signature.to_vec(),
             provider_grants,
             openvpn_tunnels,
+            subject_bindings,
         ))
+    }
+    /// Verifies an active candidate and prepares its full fabric before
+    /// committing the revision journal. Preparation must not activate traffic.
+    /// Like the existing active-candidate verifier, this journal is not an
+    /// independent rollback anchor; production requires the authority chain.
+    pub fn verify_active_candidate_and_commit_checked_with_subjects(
+        document: &[u8], signature: &[u8], key: &[u8], expected_org: &str,
+        now: u64, store: &mut RevisionStore,
+        prepare: impl FnOnce(&Policy, &[SubjectBinding]) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        Self::verify_and_commit_for_mode(document, signature, key, expected_org, now, Some(store), false, prepare)
+    }
+
+    /// Subject bindings authenticated by the policy signature.
+    pub fn subject_bindings(&self) -> &[SubjectBinding] { &self.5 }
+
+    /// The SID must come from a trusted AD authentication result.
+    pub fn authorize_subject(&self, organization: &str, hub: &str, sid: &str, mode: SubjectMode, now: u64) -> Result<&SubjectBinding, Error> {
+        if now < self.0.issued_at || now >= self.0.expires_at { return Err(Error::Time); }
+        let hash = ad_subject_hash(organization, sid).map_err(|_| Error::Denied)?;
+        let hash_hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        if organization != self.0.organization_id || self.0.revoked_subjects.contains(&hash_hex) { return Err(Error::Denied); }
+        self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub && b.subject_sid == sid && b.allowed_modes.contains(&mode)).ok_or(Error::Denied)
     }
     pub fn authorize(
         &self,
@@ -1760,6 +1872,8 @@ impl VerifiedPolicy {
     pub fn signature(&self) -> &[u8] {
         &self.2
     }
+    /// Returns the legacy policy only; signed extensions, including subject
+    /// bindings, are not represented. Do not use this alone for AD admission.
     pub fn into_policy(self) -> Policy {
         self.0
     }

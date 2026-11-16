@@ -11,7 +11,8 @@ internal static class ClientInformation
         string? subject=null,issuer=null;DateTimeOffset? expires=null;
         try{
             if(File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath,"profiles.json")))profiles=L3ActiveProfiles.Load().ToArray();
-            if(profiles.Length>0){
+            if(profiles.Length>0 && profiles[0].Authentication == "DirectoryPassword" && string.IsNullOrEmpty(profiles[0].ClientSha256)) enrollment="configured";
+            else if(profiles.Length>0){
                 using var cert=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(profiles[0].ClientSha256),false);
                 subject=cert.GetNameInfo(X509NameType.SimpleName,false);issuer=cert.Issuer;expires=new DateTimeOffset(cert.NotAfter.ToUniversalTime());
                 enrollment=cert.HasPrivateKey?"configured":"unavailable";
@@ -31,9 +32,9 @@ internal static class ClientInformation
             Profiles=authorizedProfiles ?? ClientConnectionProfiles.Load(),
             Protocols=Kermaria.ServiceProtocol.VpnProtocols.Catalog(),
             AuthenticationMethods=new[]{
-                new{Method="Certificate",Available=enrollment=="configured",Detail=enrollment=="configured"?"Identité du poste installée ; autorisation vérifiée par le serveur à la connexion.":"Aucune identité VPN active pour ce poste."},
+                new{Method="Certificate",Available=subject is not null && enrollment=="configured",Detail=subject is not null && enrollment=="configured"?"Identité du poste installée ; autorisation vérifiée par le serveur à la connexion.":"Aucune identité VPN active pour ce poste."},
                 new{Method="Windows",Available=profiles.Any(p=>p.WindowsAuthenticationEndpoint is not null),Detail=profiles.Any(p=>p.WindowsAuthenticationEndpoint is not null)?"Session Windows de l’utilisateur ; Kerberos requis à la connexion et au renouvellement des droits.":"Authentification Windows non configurée."},
-                new{Method="Account",Available=false,Detail="Authentification par compte utilisateur non disponible dans cette version."},
+                new{Method="Account",Available=profiles.Any(p=>p.Authentication=="DirectoryPassword"),Detail=profiles.Any(p=>p.Authentication=="DirectoryPassword")?"Compte VPN requis ; l’admission et les droits restent vérifiés par le serveur.":"Authentification par compte non configurée."},
                 new{Method="Sso",Available=false,Detail="Authentification SSO par navigateur non disponible dans cette version."}
             }
         };

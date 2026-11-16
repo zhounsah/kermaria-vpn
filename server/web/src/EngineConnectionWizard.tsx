@@ -2,6 +2,7 @@ import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import "./EngineConnectionWizard.css";
+import EngineConfigurationWizard from "./EngineConfigurationWizard";
 
 type Props = { organizationId: string; token?: string; disabled: boolean; onClose: (refreshSessions: boolean) => void };
 type Inspection = { available: true; organizationId: string; serviceState: string; engineConfigSha256: string; linked: boolean; port?: number };
@@ -53,6 +54,7 @@ async function post(path: string, body: object, token: string, reason?: string):
 
 export default function EngineConnectionWizard({ organizationId, token = "", disabled, onClose }: Props) {
   const { t } = useLanguage();
+  const [configure,setConfigure]=useState(false);
   const [step, setStep] = useState<"inspect" | "confirm" | "result">("inspect");
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
@@ -70,6 +72,7 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
       if (!object(data) || data.available !== true || data.organizationId !== organizationId || typeof data.serviceState !== "string" || typeof data.engineConfigSha256 !== "string" || !/^[a-fA-F0-9]{64}$/.test(data.engineConfigSha256) || typeof data.linked !== "boolean") {
         setError(translate("Réponse de vérification invalide ou contrat incompatible : état du moteur inconnu.", "Invalid inspection response or incompatible contract: engine state unknown.")); return;
       }
+      if(data.commercial===true){setConfigure(true);return;}
       setInspection(data as Inspection);
     } catch { setError(translate("Impossible de joindre le service de gestion. État du moteur inconnu.", "Unable to reach the management service. Engine state unknown.")); }
     finally { setBusy(false); }
@@ -94,8 +97,10 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
       setResult({ applied: null, engineVerified: null, restartRequested: restart, message: translate("La réponse du serveur n’a pas été reçue.", "No response was received from the server.") }); setStep("result");
     } finally { setBusy(false); }
   }
+  if(configure)return <EngineConfigurationWizard organizationId={organizationId} token={token} disabled={disabled} onClose={refresh=>onClose(refresh)}/>;
   return <div className="ecw-overlay"><div className="ecw-dialog" role="dialog" aria-modal="true" aria-labelledby="ecw-title">
     <header><div><p className="ecw-eyebrow">{t("Configuration du moteur", "Engine configuration")}</p><h3 id="ecw-title">{t("Relier l’annuaire au moteur", "Link the directory to the engine")}</h3></div><button type="button" disabled={busy} onClick={() => onClose(result?.applied === true)}>{t("Fermer", "Close")}</button></header>
+    <button type="button" className="primary" disabled={busy||disabled} onClick={()=>setConfigure(true)}>{t("Configurer ou installer le moteur VPN","Configure or install the VPN engine")}</button>
     <ol className="ecw-steps" aria-label={t("Étapes", "Steps")}><li aria-current={step === "inspect" ? "step" : undefined}>{t("1. Vérifier le moteur", "1. Check engine")}</li><li aria-current={step === "confirm" ? "step" : undefined}>{t("2. Confirmer", "2. Confirm")}</li><li aria-current={step === "result" ? "step" : undefined}>{t("3. Résultat", "3. Result")}</li></ol>
     {step === "inspect" && <section><h4>{t("Vérifier le moteur installé", "Check installed engine")}</h4><p>{t("Recherchez le moteur Kermaria de cette organisation.", "Find this organization’s Kermaria engine.")}</p>{busy && <p role="status">{t("Vérification en cours…", "Checking…")}</p>}{error && <p className="ecw-error" role="alert">{error}</p>}{inspection && <div className="ecw-summary"><p><strong>{t("Organisation :", "Organization:")}</strong> {inspection.organizationId}</p><p><strong>{t("État du service :", "Service state:")}</strong> {inspection.serviceState}</p>{typeof inspection.port === "number" && <p><strong>{t("Port détecté :", "Detected port:")}</strong> {inspection.port}</p>}<p><strong>{t("Annuaire :", "Directory:")}</strong> {inspection.linked ? translate("lié", "linked") : translate("non lié", "not linked")}</p></div>}<div className="ecw-actions"><button type="button" disabled={busy} onClick={() => void inspect()}>{t("Vérifier à nouveau", "Check again")}</button><button type="button" disabled={busy || disabled || !inspection} onClick={() => setStep("confirm")}>{t("Continuer", "Continue")}</button></div></section>}
     {step === "confirm" && inspection && <section><h4>{t("Confirmer le raccordement", "Confirm link")}</h4><p>{t("Le moteur sera raccordé à l’annuaire de cette installation. Si le moteur fonctionne, autorisez son redémarrage pour appliquer le raccordement.", "The engine will be linked to this installation’s directory. If it is running, authorize its restart to apply the link.")}</p><form onSubmit={apply}><fieldset disabled={busy}><label className="ecw-check"><input type="checkbox" checked={restart} onChange={e => setRestart(e.target.checked)} /> {t("Autoriser le redémarrage du moteur", "Authorize engine restart")}</label><p>{t("Le redémarrage peut interrompre les sessions actives.", "Restarting may interrupt active sessions.")}</p>{error && <p className="ecw-error" role="alert">{error}</p>}<div className="ecw-actions"><button type="button" onClick={() => setStep("inspect")}>{t("Retour", "Back")}</button><button type="submit" disabled={disabled}>{busy ? translate("Application en cours…", "Applying…") : translate("Appliquer", "Apply")}</button></div></fieldset></form></section>}

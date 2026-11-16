@@ -1,0 +1,100 @@
+using System.Collections.Concurrent;
+using System.DirectoryServices.Protocols;
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kermaria.Configuration;
+
+public static class CommercialDirectoryAuthenticationApi
+{
+    static readonly SemaphoreSlim Permits=new(8,8);
+    static readonly ConcurrentDictionary<string,DateTimeOffset> LastAttempts=new();
+    static readonly Queue<DateTimeOffset> GlobalAttempts=new();
+    static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
+
+    public static void Map(WebApplication app,ConfigurationStore product,string dataRoot,Func<string> actor)
+    {
+        var store=new DirectoryAuthenticationStore(dataRoot);
+        app.MapGet("/api/v1/directory-authentication/{org}",(string org)=>
+            product.Read().Organizations.Any(o=>o.Id==org)?Results.Json(store.Read(org)):Results.NotFound());
+        app.MapPut("/api/v1/directory-authentication/{org}",async(string org,HttpContext context)=>{
+            if(!product.Read().Organizations.Any(o=>o.Id==org))return Results.NotFound();
+            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
+            byte[] bytes=await ReadBody(context,8192);
+            using var doc=JsonDocument.Parse(bytes);ConfigurationStore.Unique(doc.RootElement);
+            var next=doc.Deserialize<DirectoryAuthentication>(Json)??throw new InvalidDataException();
+            if(next.OrganizationId!=org)return Results.BadRequest(new{error="organization_mismatch"});
+            return Results.Json(store.Commit(next,revision,actor(),CommercialAuditReason.Read(context)));
+        });
+        // No HTTP password endpoint: the authenticated named pipe is the only broker transport.
+    }
+    public static async Task<byte[]> VerifyPipeRequest(byte[] body,ConfigurationStore product,string dataRoot)
+    {
+        static byte[] Denied()=>JsonSerializer.SerializeToUtf8Bytes(new{authenticated=false});
+        try {
+            if(body.Length is <1 or >8192)return Denied();
+            using var doc=JsonDocument.Parse(body);ConfigurationStore.Unique(doc.RootElement);
+            var login=doc.Deserialize<PipeLogin>(Json)??throw new InvalidDataException();
+            if(!VerifyToken(dataRoot,login.Token)||!ProductConfiguration.Id(login.OrganizationId)||string.IsNullOrWhiteSpace(login.Username)||login.Username.Length>256||login.Username.Any(char.IsControl)||string.IsNullOrEmpty(login.Password)||login.Password.Length>1024||login.Password.Contains('\0'))return Denied();
+            if(!product.Read().Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
+            var config=new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);if(!config.Enabled||!OperatingSystem.IsWindows())return Denied();
+            var now=DateTimeOffset.UtcNow;
+            string username=login.Username.Contains('@')?login.Username:login.Username+"@"+config.Domain;
+            string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(login.OrganizationId+"\0"+username.ToUpperInvariant())));
+            lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
+            lock(LastAttempts){
+                if(LastAttempts.TryGetValue(key,out var previous)&&previous>now.AddSeconds(-3))return Denied();
+                if(LastAttempts.Count>=4096){foreach(var entry in LastAttempts.Where(e=>e.Value<now.AddMinutes(-10)))LastAttempts.TryRemove(entry.Key,out _);if(LastAttempts.Count>=4096)return Denied();}
+                LastAttempts[key]=now;
+            }
+            if(!await Permits.WaitAsync(0))return Denied();
+            try{
+                var identity=await Task.Run(()=>Authenticate(config,login.Username,login.Password));
+                return identity is null?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
+            }finally{Permits.Release();}
+        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException){return Denied();}
+    }
+    sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password);
+    static bool VerifyToken(string root,string token)
+    {
+        if(token.Length!=64||token.Any(c=>c>127))return false;
+        string path=Path.Combine(root,"engine-authentication.token");StorageSecurity.Verify(path,true);
+        using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);if(file.Length!=64)return false;
+        byte[] secret=new byte[64],supplied=Encoding.ASCII.GetBytes(token);
+        try{file.ReadExactly(secret);return CryptographicOperations.FixedTimeEquals(secret,supplied);}
+        finally{CryptographicOperations.ZeroMemory(secret);CryptographicOperations.ZeroMemory(supplied);}
+    }
+    static (string Principal,string Sid)? Authenticate(DirectoryAuthentication config,string username,string password)
+    {
+        if(!OperatingSystem.IsWindows())return null;
+        string principal;
+        if(username.Contains('\\'))return null; // UPN or unqualified name; never select another domain implicitly.
+        if(username.Contains('@')){if(!username.EndsWith("@"+config.Domain,StringComparison.OrdinalIgnoreCase)||username.Count(c=>c=='@')!=1)return null;principal=username;}
+        else principal=username+"@"+config.Domain;
+        using var ldap=new LdapConnection(new LdapDirectoryIdentifier(config.Host,config.Port,true,false)){AuthType=AuthType.Basic,Timeout=TimeSpan.FromSeconds(5),AutoBind=false};
+        ldap.SessionOptions.ProtocolVersion=3;
+        ldap.SessionOptions.SecureSocketLayer=true;
+        ldap.SessionOptions.ReferralChasing=ReferralChasingOptions.None;
+        // OS certificate/hostname validation remains enabled. No permissive callback.
+        ldap.Bind(new NetworkCredential(principal,password));
+        static string Filter(string input){var b=new StringBuilder();foreach(char c in input)b.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return b.ToString();}
+        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(userPrincipalName="+Filter(principal)+"))",SearchScope.Subtree,"objectSid","userPrincipalName","userAccountControl"){SizeLimit=2,TimeLimit=TimeSpan.FromSeconds(5)};
+        var response=(SearchResponse)ldap.SendRequest(request);
+        if(response.Entries.Count!=1)return null;
+        var entry=response.Entries[0];
+        if(entry.Attributes["objectSid"]?[0] is not byte[] sidBytes||entry.Attributes["userPrincipalName"]?[0] is not string actual||!actual.Equals(principal,StringComparison.OrdinalIgnoreCase)||entry.Attributes["userAccountControl"]?[0] is not string flags||!int.TryParse(flags,out var control)||(control&2)!=0)return null;
+        var sid=new SecurityIdentifier(sidBytes,0);
+        return (actual,sid.Value);
+    }
+    static async Task<byte[]> ReadBody(HttpContext context,int maximum)
+    {
+        if(!context.Request.HasJsonContentType()||context.Request.ContentLength is null or <1||context.Request.ContentLength>maximum)throw new InvalidDataException("Bounded JSON required");
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        using var memory=new MemoryStream();byte[] buffer=new byte[1024];
+        try{int count;while((count=await context.Request.Body.ReadAsync(buffer,deadline.Token))!=0){if(memory.Length+count>maximum)throw new InvalidDataException();memory.Write(buffer,0,count);}return memory.ToArray();}
+        finally{CryptographicOperations.ZeroMemory(buffer);if(memory.TryGetBuffer(out var segment))CryptographicOperations.ZeroMemory(segment.AsSpan());}
+    }
+}

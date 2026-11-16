@@ -17,8 +17,12 @@ internal static class InstalledPolicy
             if(!VpnProtocols.ImplementedInActiveClient(p.Protocol))return new(false,null,"unsupported_protocol",now);
             if(p.LabAuthorization is not null) _=SignedLabL3Authorization.Validate(p);
             using var issuer=LabServiceCertificates.Find(StoreName.Root,Convert.FromHexString(p.RootSha256),false);
-            using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);
-            QuicTransportActive.ValidateCertificate(client,issuer,"1.3.6.1.5.5.7.3.2");
+            if (p.Authentication is not (null or "Certificate" or "DirectoryPassword")) return new(false,null,"unsupported_authentication",now);
+            if (p.Authentication != "DirectoryPassword" || !string.IsNullOrEmpty(p.ClientSha256))
+            {
+                using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);
+                QuicTransportActive.ValidateCertificate(client,issuer,"1.3.6.1.5.5.7.3.2");
+            }
             var fresh = CandidateVpnRevocation.Load(p);
             WssDataTransport.RequireFresh(WssDataTransport.ProfileEndpoint(p), fresh);
             return new(true,Hash(p),"validated_installed_identity",now);

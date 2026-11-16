@@ -119,11 +119,17 @@ impl StatusService {
         engine: Arc<Mutex<State>>,
         active: bool,
     ) -> Result<Self, ServerError> {
+        Self::new_mode(config, policy, engine, active, false)
+    }
+    pub(crate) fn new_mode(
+        config: StatusConfig, policy: Policy, engine: Arc<Mutex<State>>, active: bool, commercial: bool,
+    ) -> Result<Self, ServerError> {
         if !super::valid_id(&config.organization_id)
-            || !policy
+            || (commercial && policy.organization_id != config.organization_id)
+            || (!commercial && !policy
                 .bindings
                 .iter()
-                .any(|binding| binding.organization_id == config.organization_id)
+                .any(|binding| binding.organization_id == config.organization_id))
             || !(32..=256).contains(&config.token.len())
             || !config.token.bytes().all(|byte| byte.is_ascii_graphic())
         {
@@ -139,7 +145,9 @@ impl StatusService {
         }
         Ok(Self {
             state: Arc::new(StatusState {
-                mode: if active {
+                mode: if commercial {
+                    "COMMERCIAL"
+                } else if active {
                     "ACTIVE_CANDIDATE"
                 } else {
                     "LAB_ONLY"
@@ -184,7 +192,10 @@ impl StatusService {
             .route("/internal/v1/session-targets", get(session_targets))
             .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session));
-        let app = if self.state.active {
+        let app = if self.state.mode == "COMMERCIAL" {
+            app.route("/internal/v1/hubs", post(create_hub))
+                .route("/internal/v1/hubs/delete", post(delete_hub))
+        } else if self.state.active {
             app
         } else {
             app.route(
@@ -465,6 +476,7 @@ async fn provider_plan_inner(
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let protocol = match input.protocol {
         P::Quic => AccessProtocol::Quic,
+        P::TlsTcp => AccessProtocol::TlsTcp,
         P::Wireguard => AccessProtocol::Wireguard,
         P::Openvpn => AccessProtocol::OpenVpn,
         P::Ikev2 => AccessProtocol::Ikev2,
@@ -1347,7 +1359,7 @@ async fn status(
         .map(|((_, hub_id, port_id), session)| SessionStatus {
             hub_id: hub_id.clone(),
             port_id: *port_id,
-            state: "connected",
+            state: if matches!(&session.identity, crate::SessionIdentity::Directory { .. }) { "admitted" } else { "connected" },
             transport: session.transport,
             listener_id: session.listener_id.clone(),
         })
@@ -1545,18 +1557,40 @@ async fn effective_sessions(
         .filter(|(key, session)| {
             key.0 == query.organization
                 && session.admitted
-                && session.certificate_sha256.is_some_and(|hash| {
-                    let certificate = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                    !engine.policy.revoked_subjects.contains(&certificate)
-                })
+                && (source.mode == "COMMERCIAL" || matches!(&session.identity, crate::SessionIdentity::Certificate))
+                && match &session.identity {
+                    crate::SessionIdentity::Certificate => session.certificate_sha256.is_some_and(|hash| {
+                        let hash = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                        !engine.policy.revoked_subjects.contains(&hash)
+                    }),
+                    crate::SessionIdentity::Directory { subject_hash, .. } => {
+                        let hash = subject_hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                        !engine.policy.revoked_subjects.contains(&hash)
+                    },
+                    crate::SessionIdentity::Local => false,
+                }
         })
-        .map(|(key, session)| serde_json::json!({
+        .map(|(key, session)| {
+            if source.mode != "COMMERCIAL" {
+                return serde_json::json!({
+                    "hubId": key.1,
+                    "portId": key.2,
+                    "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+                    "certificateThumbprint": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
+                    "state": "connected"
+                });
+            }
+            serde_json::json!({
             "hubId": key.1,
             "portId": key.2,
             "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
             "certificateThumbprint": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
-            "state": "connected"
-        })).collect();
+            "identity_type": match &session.identity { crate::SessionIdentity::Directory { .. } => "directory", _ => "certificate" },
+            "directory_subject_id": match &session.identity { crate::SessionIdentity::Directory { sid, .. } => Some(sid.as_str()), _ => None },
+            "certificate_sha256": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
+            "layer": match &session.identity { crate::SessionIdentity::Directory { layer: 2, .. } => Some("L2"), crate::SessionIdentity::Directory { layer: 3, .. } => Some("L3"), _ => None },
+            "state": match &session.identity { crate::SessionIdentity::Directory { .. } => "admitted", _ => "connected" }
+        })}).collect();
     Ok(Json(
         serde_json::json!({"mode":source.mode, "organization":query.organization,
         "revision":engine.policy.revision.to_string(), "sessions":sessions}),
@@ -1942,6 +1976,7 @@ mod tests {
                 sender,
                 generation: [1; 16],
                 certificate_sha256: None,
+                identity: crate::SessionIdentity::Local,
                 admitted: true,
                 closer: None,
                 transport: "quic_udp",
@@ -2039,6 +2074,7 @@ mod tests {
                     sender,
                     generation: [3; 16],
                     certificate_sha256: None,
+                    identity: crate::SessionIdentity::Local,
                     admitted: true,
                     closer: None,
                     transport: "local_wintun",
@@ -2142,6 +2178,7 @@ mod tests {
                 sender,
                 generation: [1; 16],
                 certificate_sha256: None,
+                identity: crate::SessionIdentity::Local,
                 admitted: true,
                 closer: None,
                 transport: "quic_udp",

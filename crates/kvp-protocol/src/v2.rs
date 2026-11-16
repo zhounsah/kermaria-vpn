@@ -155,6 +155,7 @@ impl Validate for Gateway {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AccessProtocol {
     Quic,
+    TlsTcp,
     Ikev2,
     #[serde(rename = "OPENVPN")]
     OpenVpn,
@@ -162,13 +163,13 @@ pub enum AccessProtocol {
     Wireguard,
 }
 impl AccessProtocol {
-    /// Only QUIC may bind directly to a Kermaria Ethernet hub port.
+    /// Kermaria's native transports can carry Ethernet frames.
     pub fn supports_ethernet_port(self) -> bool {
-        matches!(self, Self::Quic)
+        matches!(self, Self::Quic | Self::TlsTcp)
     }
 }
 
-/// Seul QUIC peut être lié à un port Ethernet ; les autres protocoles sont L3.
+/// Les transports natifs peuvent être liés à un port Ethernet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AccessBinding {
@@ -192,7 +193,7 @@ impl Validate for SessionAccess {
             AccessBinding::Port(id) => {
                 validate_identifier(id, "port_id")?;
                 let route_required = match self.protocol {
-                    AccessProtocol::Quic => None,
+                    AccessProtocol::Quic | AccessProtocol::TlsTcp => None,
                     AccessProtocol::Ikev2 => Some("ikev2_requires_route"),
                     AccessProtocol::OpenVpn => Some("openvpn_requires_route"),
                     AccessProtocol::Sstp => Some("sstp_requires_route"),

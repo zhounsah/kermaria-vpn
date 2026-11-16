@@ -6,11 +6,17 @@
   <ItemGroup>
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialDirectoryPipeService.cs" Link="CommercialDirectoryPipeService.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs" Link="CommercialDirectoryAuthenticationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIdentityApi.cs" Link="CommercialIdentityApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSessionsApi.cs" Link="CommercialSessionsApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/EnginePreparationApi.cs" Link="EnginePreparationApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialEngineSetupApi.cs" Link="CommercialEngineSetupApi.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
+    <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
   </ItemGroup>
+<ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" /></ItemGroup>
 </Project>

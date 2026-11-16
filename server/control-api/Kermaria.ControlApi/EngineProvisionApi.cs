@@ -1,0 +1,294 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+using System.ServiceProcess;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kermaria.Configuration;
+
+// The commercial service is owned only when its protected operation record,
+// configuration hashes and exact SCM identity all still agree.
+public static class EngineProvisionApi
+{
+    private const string ServiceName="KermariaVpnServerEngine";
+    private static readonly SemaphoreSlim Gate=new(1,1);
+    private sealed record Input(string? EngineConfigPath,string? Reason);
+    private sealed record Owned(string OperationId,string Command,string HostConfigSha256,string EngineConfigSha256,string TokenSha256,string PipeConfigSha256);
+    private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash);
+    private sealed class Refusal(string code):Exception(code);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern IntPtr OpenSCManager(string? machine,string? database,uint access);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern IntPtr CreateService(IntPtr manager,string name,string display,uint access,uint type,uint start,uint error,string binary,string? group,IntPtr tag,string? dependencies,string? account,string? password);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern IntPtr OpenService(IntPtr manager,string name,uint access);
+    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool DeleteService(IntPtr service);
+    [DllImport("advapi32.dll",SetLastError=true)]private static extern bool CloseServiceHandle(IntPtr handle);
+    [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern bool QueryServiceConfig(IntPtr service,IntPtr buffer,uint size,out uint needed);
+    [StructLayout(LayoutKind.Sequential)]private struct ServiceConfig{public uint Type,Start,Error;public IntPtr Binary,Group;public uint Tag;public IntPtr Dependencies,Account,Display;}
+    private static string Hash(byte[] b)=>Convert.ToHexString(SHA256.HashData(b));
+    private static bool Equal(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+    private static bool Local(string? p)=>p is {Length:>3}&&Path.IsPathFullyQualified(p)&&!p.StartsWith(@"\\")&&p.AsSpan(2).IndexOf(':')<0&&Equal(Path.GetFullPath(p),p);
+    private static string Dir(string root)=>Path.Combine(root,"engine-provision");
+    private static string EngineConfig(string root)=>Path.Combine(Dir(root),"engine.json");
+    private static string HostConfig(string root)=>Path.Combine(Dir(root),"host.json");
+    private static string Marker(string root)=>Path.Combine(Dir(root),"ownership.json");
+    private static string Token(string root)=>Path.Combine(root,"engine-authentication.token");
+    private static string PipeConfig(string root)=>Path.Combine(root,"engine-authentication-pipe.json");
+    private static string PipeSuffix(string fullName)
+    {
+        const string prefix=@"\\.\pipe\";
+        if(!fullName.StartsWith(prefix,StringComparison.Ordinal))throw new Refusal("invalid_broker_pipe");
+        string suffix=fullName[prefix.Length..];
+        if(suffix.Length is <1 or >120||suffix.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not ('-' or '_' or '.')))throw new Refusal("invalid_broker_pipe");
+        return suffix;
+    }
+    private static byte[] Read(string path,int max,bool secret)
+    {
+        if(!Local(path))throw new Refusal("invalid_path");
+        StorageSecurity.Verify(path,secret);
+        using var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(f.Length is <1 || f.Length>max)throw new Refusal("invalid_file_size");
+        var bytes=new byte[(int)f.Length];f.ReadExactly(bytes);return bytes;
+    }
+    private static void Write(string path,byte[] bytes)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+        StorageSecurity.Verify(Path.GetDirectoryName(path)!,false);
+        bool created=false;
+        try{
+            using var f=new FileInfo(path).Create(FileMode.CreateNew,System.Security.AccessControl.FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());
+            created=true;f.Write(bytes);f.Flush(true);
+        }catch{if(created){try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}throw;}
+    }
+    private static string Command(string host,string config)=>"\""+host+"\" --service --config \""+config+"\"";
+    private static void Audit(string root,string op,string phase,string actor,string reason)
+    {
+        if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||actor.Any(char.IsControl))throw new Refusal("invalid_actor");
+        Write(Path.Combine(root,"engine-provision-"+op+"-"+phase+".json"),JsonSerializer.SerializeToUtf8Bytes(new{operationId=op,phase,actor,reason,at=DateTimeOffset.UtcNow}));
+    }
+    private static string Reason(Input input)
+    {
+        if(string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl))throw new Refusal("reason_required");
+        return input.Reason;
+    }
+    private static async Task<Input> InputFrom(HttpContext c)
+    {
+        if(!c.Request.HasJsonContentType()||c.Request.ContentLength is null or <1 or >8192)throw new Refusal("invalid_request");
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        using var ms=new MemoryStream();byte[] buffer=new byte[1024];int n;
+        while((n=await c.Request.Body.ReadAsync(buffer,deadline.Token))!=0){if(ms.Length+n>8192)throw new Refusal("invalid_request");ms.Write(buffer,0,n);}
+        using var doc=JsonDocument.Parse(ms.ToArray());ConfigurationStore.Unique(doc.RootElement);
+        return doc.Deserialize<Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow})??throw new Refusal("invalid_request");
+    }
+    private static byte[] EngineSource(string path,string root)
+    {
+        byte[] bytes=Read(path,65536,true);using var doc=JsonDocument.Parse(bytes);ConfigurationStore.Unique(doc.RootElement);
+        var r=doc.RootElement;
+        string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
+        if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
+           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name!="client_pki")||
+           r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
+        if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out _)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
+           r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
+           r.GetProperty("allowed_peers").EnumerateArray().Any(x=>x.ValueKind!=JsonValueKind.String||!IPAddress.TryParse(x.GetString(),out _)))throw new Refusal("invalid_listener");
+        string org=r.GetProperty("policy_organization").GetString()??"";
+        if(org.Length is <1 or >128||org.Any(x=>!char.IsAsciiLetterOrDigit(x)&&x is not ('-' or '_' or '.')))throw new Refusal("invalid_policy_organization");
+        string FileField(JsonElement element,string name,bool secret)
+        {
+            string p=element.GetProperty(name).GetString()??"";
+            if(!Local(p))throw new Refusal("invalid_material_path");
+            StorageSecurity.Verify(p,secret);
+            if(!File.Exists(p))throw new Refusal("material_unavailable");
+            return p;
+        }
+        string cert=FileField(r,"server_certificate_der",false);
+        string certHash=r.GetProperty("server_certificate_sha256").GetString()??"";
+        if(certHash.Length!=64||!certHash.All(Uri.IsHexDigit)||!Equal(Hash(Read(cert,1048576,false)),certHash))throw new Refusal("server_certificate_mismatch");
+        if(r.TryGetProperty("client_pki",out var clientPki)&&clientPki.ValueKind!=JsonValueKind.Null){
+            if(clientPki.ValueKind!=JsonValueKind.Object||clientPki.EnumerateObject().Count()!=2||
+               !clientPki.TryGetProperty("ca_der",out _)||!clientPki.TryGetProperty("base_crl_der",out _))throw new Refusal("invalid_client_pki");
+            string ca=FileField(clientPki,"ca_der",false),crl=FileField(clientPki,"base_crl_der",false);
+            using var authorityCertificate=X509CertificateLoader.LoadCertificate(Read(ca,1048576,false));
+            _=CertificateRevocationListBuilder.Load(Read(crl,1048576,false),out _);
+        }
+        foreach(string name in new[]{"policy_document","policy_signature","policy_public_key","listeners_file"})_=FileField(r,name,false);
+        foreach(string name in new[]{"policy_state","policy_journal_key"})_=FileField(r,name,true);
+        if(r.GetProperty("identity_directory").ValueKind!=JsonValueKind.Null)_=FileField(r,"identity_directory",true);
+        var authority=r.GetProperty("production_authority");
+        if(authority.ValueKind!=JsonValueKind.Object||authority.EnumerateObject().Count()!=5)throw new Refusal("invalid_authority");
+        foreach(string name in new[]{"history","trust_anchor","checkpoint"})_=FileField(authority,name,false);
+        foreach(string name in new[]{"trust_anchor_sha256","profile_sha256"}){string hash=authority.GetProperty(name).GetString()??"";if(hash.Length!=64||!hash.All(Uri.IsHexDigit))throw new Refusal("invalid_authority");}
+        if(!Equal(Hash(Read(authority.GetProperty("trust_anchor").GetString()??"",65536,false)),authority.GetProperty("trust_anchor_sha256").GetString()??""))throw new Refusal("authority_anchor_mismatch");
+        var admin=r.GetProperty("administration");
+        if(admin.ValueKind!=JsonValueKind.Object||admin.EnumerateObject().Count()!=4||!admin.GetProperty("port").TryGetInt32(out int adminPort)||adminPort is <1 or >65535||adminPort==port)throw new Refusal("invalid_administration");
+        foreach(string name in new[]{"read_token_file","control_token_file","journal_file"})_=FileField(admin,name,true);
+        var a=r.GetProperty("authentication");if(a.ValueKind!=JsonValueKind.Object||a.EnumerateObject().Count()!=5||a.GetProperty("type").GetString()!="directory_broker"||!Equal(a.GetProperty("token_file").GetString()??"",Token(root)))throw new Refusal("invalid_broker");
+        string pipe=a.GetProperty("pipe_name").GetString()??"";
+        string executable=a.GetProperty("broker_executable").GetString()??"";
+        string digest=a.GetProperty("broker_executable_sha256").GetString()??"";
+        _=PipeSuffix(pipe);
+        if(!Equal(executable,Environment.ProcessPath??"")||digest.Length!=64||!digest.All(Uri.IsHexDigit) ||
+           !Equal(Hash(Read(executable,268435456,false)),digest))throw new Refusal("invalid_broker");
+        return bytes;
+    }
+    private static Payload VerifyPayload()
+    {
+        string process=Environment.ProcessPath??throw new Refusal("management_executable_unavailable");
+        string release=Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))??throw new Refusal("release_unavailable");
+        string host=Path.Combine(release,"host","Kermaria.ServerProduction.Host.exe"),engine=Path.Combine(release,"engine","kvp-server-production.exe"),manifest=Path.Combine(release,"manifest.json");
+        byte[] m=Read(manifest,67108864,false),s=Read(Path.Combine(release,"manifest.p7s"),1048576,false);
+#pragma warning disable SYSLIB0057
+        using var signerCert=X509Certificate.CreateFromSignedFile(process);
+#pragma warning restore SYSLIB0057
+        string signer=signerCert.GetCertHashString(HashAlgorithmName.SHA256);
+        var cms=new SignedCms(new ContentInfo(m),true);cms.Decode(s);cms.CheckSignature(true);
+        if(cms.SignerInfos.Count!=1||cms.SignerInfos[0].Certificate is not X509Certificate2 cert||!Equal(cert.GetCertHashString(HashAlgorithmName.SHA256),signer))throw new Refusal("manifest_signer_invalid");
+        using(var chain=new X509Chain()){chain.ChainPolicy.RevocationMode=X509RevocationMode.Online;chain.ChainPolicy.RevocationFlag=X509RevocationFlag.ExcludeRoot;chain.ChainPolicy.UrlRetrievalTimeout=TimeSpan.FromSeconds(5);chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.3"));if(!chain.Build(cert))throw new Refusal("manifest_chain_invalid");}
+        using var document=JsonDocument.Parse(m);var doc=document.RootElement;ConfigurationStore.Unique(doc);
+        if(doc.GetProperty("schema").GetString()!="kermaria-server-production-candidate-v1"||doc.GetProperty("scope").GetString()!="PRODUCTION_TARGET_CANDIDATE")throw new Refusal("manifest_invalid");
+        string Verify(string path,string relative)
+        {
+            StorageSecurity.Verify(path,false);
+            using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+            UpdatePackageAuthenticode.Verify(path,file,signer);file.Position=0;string hash=Convert.ToHexString(SHA256.HashData(file));
+            var entries=doc.GetProperty("files").EnumerateArray().Where(x=>x.GetProperty("path").GetString()==relative).ToArray();
+            if(entries.Length!=1||!Equal(entries[0].GetProperty("sha256").GetString()??"",hash))throw new Refusal("manifest_binding_invalid");
+            return hash;
+        }
+        _=Verify(process,"api/Kermaria.ControlApi.exe");
+        string hh=Verify(host,"host/Kermaria.ServerProduction.Host.exe"),eh=Verify(engine,"engine/kvp-server-production.exe");
+        return new(host,engine,manifest,signer,hh,eh,Hash(m));
+    }
+    private static IntPtr Manager(){var m=OpenSCManager(null,null,0x0001|0x0002);if(m==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());return m;}
+    private static bool Exists()
+    {
+        IntPtr m=Manager();try{var s=OpenService(m,ServiceName,0x0001);if(s!=IntPtr.Zero){CloseServiceHandle(s);return true;}int e=Marshal.GetLastWin32Error();if(e==1060)return false;throw new Win32Exception(e);}finally{CloseServiceHandle(m);}
+    }
+    private static void Create(string command)
+    {
+        IntPtr m=Manager();try{var s=CreateService(m,ServiceName,"Kermaria VPN Server Engine",0x0001|0x0004|0x0010|0x0020|0x10000,0x10,3,1,command,null,IntPtr.Zero,null,"LocalSystem",null);if(s==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());CloseServiceHandle(s);}finally{CloseServiceHandle(m);}
+    }
+    private static void AssertService(string expected)
+    {
+        IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,ServiceName,0x0001);if(s==IntPtr.Zero)throw new Refusal("owned_service_missing");
+            QueryServiceConfig(s,IntPtr.Zero,0,out uint size);if(size<Marshal.SizeOf<ServiceConfig>()||size>65536)throw new Refusal("service_identity_changed");
+            IntPtr p=Marshal.AllocHGlobal((int)size);try{if(!QueryServiceConfig(s,p,size,out _))throw new Win32Exception(Marshal.GetLastWin32Error());var c=Marshal.PtrToStructure<ServiceConfig>(p);
+                if(c.Type!=0x10||c.Start!=3||!Equal(Marshal.PtrToStringUni(c.Account)??"","LocalSystem")||!Equal(Marshal.PtrToStringUni(c.Binary)??"",expected))throw new Refusal("service_identity_changed");
+            }finally{Marshal.FreeHGlobal(p);}
+        }finally{if(s!=IntPtr.Zero)CloseServiceHandle(s);CloseServiceHandle(m);}
+    }
+    private static void Delete(string expected)
+    {
+        AssertService(expected);IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,ServiceName,0x10000);if(s==IntPtr.Zero||!DeleteService(s))throw new Win32Exception(Marshal.GetLastWin32Error());}finally{if(s!=IntPtr.Zero)CloseServiceHandle(s);CloseServiceHandle(m);}
+    }
+    private static Owned Owner(string root)
+    {
+        var o=JsonSerializer.Deserialize<Owned>(Read(Marker(root),8192,true))??throw new Refusal("ownership_missing");
+        if(o.OperationId.Length!=32||!o.OperationId.All(Uri.IsHexDigit)||!Equal(Hash(Read(HostConfig(root),16384,true)),o.HostConfigSha256)||!Equal(Hash(Read(EngineConfig(root),65536,true)),o.EngineConfigSha256)||!Equal(Hash(Read(Token(root),256,true)),o.TokenSha256)||!Equal(Hash(Read(PipeConfig(root),8192,true)),o.PipeConfigSha256))throw new Refusal("owned_files_changed");
+        AssertService(o.Command);return o;
+    }
+    internal static void VerifyOwnedInstallation(string root)
+    {
+        try{
+            var owner=Owner(root);var payload=VerifyPayload();
+            if(!Equal(owner.Command,Command(payload.Host,HostConfig(root))))throw new Refusal("service_identity_changed");
+        }catch(Refusal e){throw new InvalidDataException("Commercial installation unavailable",e);}
+    }
+    private static async Task Check(Payload payload,string config)
+    {
+        var p=new ProcessStartInfo(payload.Engine){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(config)!};
+        foreach(string key in p.Environment.Keys.Where(k=>k.StartsWith("KVPN_",StringComparison.OrdinalIgnoreCase)).ToArray())p.Environment.Remove(key);
+        p.ArgumentList.Add("--check-config");p.ArgumentList.Add(config);using var child=Process.Start(p)??throw new Refusal("engine_check_unavailable");
+        static async Task Drain(Stream stream){byte[] buffer=new byte[4096];while(await stream.ReadAsync(buffer)!=0){}}
+        var stdout=Drain(child.StandardOutput.BaseStream);var stderr=Drain(child.StandardError.BaseStream);
+        try{await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));await Task.WhenAll(stdout,stderr).WaitAsync(TimeSpan.FromSeconds(2));}
+        catch{try{child.Kill(true);}catch{}throw new Refusal("engine_check_timeout");}
+        if(child.ExitCode!=0)throw new Refusal("engine_config_rejected");
+    }
+    private static async Task Wait(ServiceController service,ServiceControllerStatus status)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+        var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
+    }
+    private static bool Known(Exception e)=>e is Refusal or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or Win32Exception or JsonException or ArgumentException or System.Security.SecurityException or KeyNotFoundException or CryptographicException or OperationCanceledException;
+    public static void Map(WebApplication app,string root,Func<string> actor)
+    {
+        app.MapGet("/api/v1/engine-setup/provision/info",()=>{
+            bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;
+            if(OperatingSystem.IsWindows()){
+                try{
+                    installed=Exists();
+                    if(installed==false)state="Absent";
+                    else{
+                        try{using var service=new ServiceController(ServiceName);service.Refresh();state=service.Status.ToString();}
+                        catch(Exception e)when(Known(e)){state="Unverifiable";}
+                        try{_=Owner(root);owned=true;configPath=EngineConfig(root);}
+                        catch(Exception e)when(Known(e)){owned=false;}
+                    }
+                }catch(Exception e)when(Known(e)){installed=null;state="Unverifiable";}
+            }
+            return Results.Json(new{ok=true,serviceName=ServiceName,serviceInstalled=installed,owned,serviceState=state,engineConfigPath=configPath,engineConfigPathRequired=true,installationStartsService=false,brokerTokenPath=Token(root),pipeNamePrefix=@"\\.\pipe\",pipeNameSuffixMaxLength=120});
+        });
+        app.MapPost("/api/v1/engine-setup/provision/validate",async(HttpContext c)=>{
+            try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);_=Reason(input);_=EngineSource(input.EngineConfigPath??"",root);_=VerifyPayload();
+                return Results.Json(new{ok=true,syntaxChecked=false,reason="static_preflight_only"});}
+            catch(Exception e)when(Known(e)){return Results.Json(new{ok=false,reason=e is Refusal?e.Message:"validation_failed"},statusCode:409);}
+        });
+        app.MapPost("/api/v1/engine-setup/provision/install",async(HttpContext c)=>{
+            if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
+            var created=new List<string>();string? command=null;bool serviceCreated=false;string op=Guid.NewGuid().ToString("N");
+            try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();byte[] source=EngineSource(input.EngineConfigPath??"",root);var payload=VerifyPayload();
+                if(Exists()||File.Exists(HostConfig(root))||File.Exists(EngineConfig(root))||File.Exists(Marker(root))||File.Exists(Token(root))||File.Exists(PipeConfig(root)))throw new Refusal("existing_service_or_runtime_files");
+                Audit(root,op,"prepared",who,reason);StorageSecurity.EnsurePrivateDirectory(Dir(root),machineOwned:true);
+                byte[] token=Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+                Write(Token(root),token);created.Add(Token(root));Write(EngineConfig(root),source);created.Add(EngineConfig(root));
+                await Check(payload,EngineConfig(root));
+                using var engineDoc=JsonDocument.Parse(source);
+                string pipeName=PipeSuffix(engineDoc.RootElement.GetProperty("authentication").GetProperty("pipe_name").GetString()!);
+                byte[] pipeBytes=JsonSerializer.SerializeToUtf8Bytes(new{pipeName,enginePath=payload.Engine,engineSha256=payload.EngineHash});
+                Write(PipeConfig(root),pipeBytes);created.Add(PipeConfig(root));
+                var host=new{schema="kermaria-commercial-engine-host-v1",enginePath=payload.Engine,engineSha256=payload.EngineHash,engineConfig=EngineConfig(root),engineConfigSha256=Hash(source),signerSha256=payload.Signer,manifestPath=payload.Manifest,manifestSha256=payload.ManifestHash,logDirectory=Dir(root)};
+                byte[] hostBytes=JsonSerializer.SerializeToUtf8Bytes(host);Write(HostConfig(root),hostBytes);created.Add(HostConfig(root));
+                command=Command(payload.Host,HostConfig(root));var owned=new Owned(op,command,Hash(hostBytes),Hash(source),Hash(token),Hash(pipeBytes));
+                Write(Marker(root),JsonSerializer.SerializeToUtf8Bytes(owned));created.Add(Marker(root));
+                // Reverify immediately before SCM creation; never replace an existing service.
+                var current=VerifyPayload();if(current!=payload)throw new Refusal("payload_changed");
+                Create(command);serviceCreated=true;AssertService(command);Audit(root,op,"installed",who,reason);
+                return Results.Json(new{ok=true,operationId=op,serviceState="Stopped",vpnConnected=false});
+            }catch(Exception e)when(Known(e)){
+                if(serviceCreated&&command is not null){try{Delete(command);serviceCreated=false;}catch(Exception failure)when(Known(failure)){}}
+                if(!serviceCreated){foreach(string path in created.AsEnumerable().Reverse())try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}
+                return Results.Json(new{ok=false,operationId=op,reason=e is Refusal?e.Message:"installation_failed",cleanupIncomplete=serviceCreated},statusCode:409);
+            }finally{Gate.Release();}
+        });
+        foreach(string action in new[]{"start","stop","rollback"}){string operation=action;
+            app.MapPost("/api/v1/engine-setup/provision/"+operation,async(HttpContext c)=>{
+                if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
+                try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();var owner=Owner(root);
+                    string id=Guid.NewGuid().ToString("N");Audit(root,id,"prepared",who,reason);using var service=new ServiceController(ServiceName);service.Refresh();
+                    bool engineVerified=false;
+                    if(operation=="start"){
+                        if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");_=VerifyPayload();service.Start();await Wait(service,ServiceControllerStatus.Running);
+                        // SCM Running alone is not evidence of engine readiness. The
+                        // existing authenticated session probe binds the UI only if
+                        // it observes the configured organization on the engine.
+                        try{
+                            _=Owner(root);using var engine=JsonDocument.Parse(Read(EngineConfig(root),65536,true));
+                            string organization=engine.RootElement.GetProperty("policy_organization").GetString()??"";
+                            var admin=engine.RootElement.GetProperty("administration");
+                            int port=admin.GetProperty("port").GetInt32();string token=admin.GetProperty("control_token_file").GetString()??"";
+                            engineVerified=await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,who,reason,CancellationToken.None);
+                        }catch(Exception failure)when(Known(failure)){engineVerified=false;}
+                    }
+                    else if(operation=="stop"){if(service.Status!=ServiceControllerStatus.Running)throw new Refusal("service_not_running");service.Stop();await Wait(service,ServiceControllerStatus.Stopped);}
+                    else {if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");Delete(owner.Command);service.Dispose();foreach(string f in new[]{Marker(root),HostConfig(root),EngineConfig(root),PipeConfig(root),Token(root)})File.Delete(f);}
+                    Audit(root,id,"completed",who,reason);return Results.Json(new{ok=true,operationId=id,serviceState=operation=="rollback"?"Removed":operation=="start"?"Running":"Stopped",engineVerified,reason=operation=="start"&&!engineVerified?"engine_probe_unavailable":null,vpnConnected=false});
+                }catch(Exception e)when(Known(e)){return Results.Json(new{ok=false,reason=e is Refusal?e.Message:"service_operation_failed"},statusCode:409);}
+                finally{Gate.Release();}
+            });
+        }
+    }
+}

@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$ExpectedBundleSha256,
  [Parameter(Mandatory)][string]$ExpectedPayloadCommit,[Parameter(Mandatory)][string]$CertificatePath,
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
- [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.2',[switch]$Publish)
+ [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.10',[switch]$Publish)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
@@ -19,8 +19,8 @@ Set-KermariaNeutralBuildEnvironment -RepositoryRoot $root
 $env:DOTNET_CLI_HOME=Join-Path $work 'dotnet-home';$env:TEMP=Join-Path $work 'tmp';$env:TMP=$env:TEMP
 New-Item -ItemType Directory -Force $env:TEMP,$env:DOTNET_CLI_HOME|Out-Null
 $payload=Join-Path $work 'payload';New-Item -ItemType Directory $payload|Out-Null
-# The immutable ZIP supplies unchanged CRL/host assets. Rebuild engine, API, Web and
-# setup from main; do not ship its old manifest over modified payload files.
+# The immutable ZIP supplies unchanged CRL/guard assets. Rebuild engine, API, Web and
+# setup and the service host from main; do not ship its old manifest over modified payload files.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::OpenRead($Bundle)
 try{foreach($entry in $archive.Entries){
@@ -44,7 +44,7 @@ try{
 $engine=Join-Path $payload 'engine/kvp-server-production.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination $engine -Force
 & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine)|Out-Null
-foreach($item in @(@('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),@('server/production-edition/Setup/Setup.csproj','setup'))){
+foreach($item in @(@('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),@('server/production-edition/Setup/Setup.csproj','setup'),@('server/production-edition/Host/ProductionHost.csproj','host'))){
  & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work ('build-'+$item[1])) -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
  if($LASTEXITCODE){throw 'Server wizard publication failed'}
 }
@@ -52,14 +52,14 @@ $web=Join-Path $work 'wwwroot'
 Push-Location (Join-Path $root 'server/web')
 try{& npm run build -- --outDir $web;if($LASTEXITCODE){throw 'Server Web publication failed'}}finally{Pop-Location}
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
-$owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup') -Recurse -File|Where-Object{$_.Name -match '^Kermaria\..*\.(dll|exe)$'})
+$owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'host') -Recurse -File|Where-Object{$_.Name -match '^Kermaria\..*\.(dll|exe)$'})
 & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName)|Out-Null
 # Bind the actual rebuilt payload, including the engine, to a fresh signed
 # runtime manifest. The v1 host protocol version is independent of MSI version.
 $files=@(Get-ChildItem $payload -Recurse -File|Sort-Object FullName|ForEach-Object{
  [ordered]@{path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/');bytes=$_.Length;sha256=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()}
 })
-$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=(& git -C $root rev-parse HEAD).Trim();baseHostAndCrlPayloadCommit=$ExpectedPayloadCommit;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
+$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=(& git -C $root rev-parse HEAD).Trim();baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
 $manifestPath=Join-Path $payload 'manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
@@ -79,7 +79,7 @@ $out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signature=Set-AuthenticodeSignature -LiteralPath $out -Certificate $cert -HashAlgorithm SHA256
 if($signature.Status -ne 'Valid'){throw 'Server MSI signing failed'}
-[ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseHostAndCrlPayloadCommit=$ExpectedPayloadCommit;engineApiWebAndSetupCommit=(& git -C $root rev-parse HEAD).Trim();engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeTestsPerformed=$false}|ConvertTo-Json|Set-Content (Join-Path $work 'provenance.json')
+[ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=(& git -C $root rev-parse HEAD).Trim();engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeTestsPerformed=$false}|ConvertTo-Json|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
  $release=Join-Path $root 'Releases';New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))

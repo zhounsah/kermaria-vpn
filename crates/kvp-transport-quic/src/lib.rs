@@ -3,6 +3,7 @@
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
 pub mod datagram;
+pub mod directory_tls;
 pub mod server_identity;
 pub mod tls_tcp;
 pub mod transport;

@@ -20,6 +20,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+pub mod directory_broker;
 mod identity_directory;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
@@ -60,11 +61,18 @@ fn unix_now() -> Option<u64> {
 }
 
 type Key = (String, String, u32);
+#[derive(Clone)]
+enum SessionIdentity {
+    Certificate,
+    Directory { subject_hash: [u8; 32], sid: String, layer: u8 },
+    Local,
+}
 struct ActiveSession {
     sender: mpsc::Sender<Vec<u8>>,
     // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
     generation: [u8; 16],
     certificate_sha256: Option<[u8; 32]>,
+    identity: SessionIdentity,
     admitted: bool,
     closer: Option<kvp_transport_quic::transport::CloseHandle>,
     transport: &'static str,
@@ -128,6 +136,7 @@ pub struct Server {
 enum AuditMode {
     Lab,
     ActiveCandidate,
+    Commercial,
 }
 impl AuditMode {
     fn from_verified(policy: &VerifiedPolicy) -> Self {
@@ -141,6 +150,7 @@ impl AuditMode {
         match self {
             Self::Lab => "LAB_ONLY",
             Self::ActiveCandidate => "ACTIVE_CANDIDATE",
+            Self::Commercial => "COMMERCIAL",
         }
     }
 }
@@ -216,6 +226,9 @@ fn trace_frame(
 }
 
 fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
+    build_fabric_with_subjects(policy, &[])
+}
+fn build_fabric_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding]) -> Result<(Fabric, Vec<Grant>), ServerError> {
     let mut fabric = Fabric::new(256);
     let mut hubs = BTreeSet::new();
     for b in &policy.bindings {
@@ -237,6 +250,17 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
         port.allowed_sources = Some([b.source_mac].into_iter().collect());
         hub.attach_port(b.port_id, port)
             .map_err(|_| ServerError::InvalidPolicy)?;
+    }
+    for b in subjects {
+        if hubs.insert((b.organization_id.clone(), b.hub_id.clone())) {
+            fabric.create_hub(&b.organization_id, &b.organization_id, &b.hub_id, Limits::default())
+                .map_err(|_| ServerError::InvalidPolicy)?;
+        }
+        let hub = fabric.hub_mut(&b.organization_id, &b.organization_id, &b.hub_id)
+            .map_err(|_| ServerError::InvalidPolicy)?;
+        let mut port = Port::access(PortKind::Client, b.vlan_id);
+        port.allowed_sources = Some([b.source_mac].into_iter().collect());
+        hub.attach_port(b.port_id, port).map_err(|_| ServerError::InvalidPolicy)?;
     }
     if let Some(router) = &policy.router {
         for interface in &router.interfaces {
@@ -282,8 +306,11 @@ fn prepare_policy_with_control_hubs(
     policy: &Policy,
     control_hubs: Option<&BTreeSet<String>>,
 ) -> Result<(), kvp_policy::Error> {
-    let (mut fabric, _) = build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
-    router::RouterEngine::new(policy).map_err(|_| kvp_policy::Error::Invalid)?;
+    prepare_policy_with_subjects(policy, &[], control_hubs)
+}
+fn prepare_policy_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding], control_hubs: Option<&BTreeSet<String>>) -> Result<(), kvp_policy::Error> {
+    let (mut fabric, _) = build_fabric_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
+    router::RouterEngine::new_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
     if let Some(control_hubs) = control_hubs {
         merge_control_hubs(&mut fabric, &policy.organization_id, control_hubs)
             .map_err(|_| kvp_policy::Error::Invalid)?;
@@ -334,9 +361,9 @@ impl PolicySource {
             .map_err(|_| kvp_policy::Error::Invalid)?;
         let mut store = kvp_policy::RevisionStore::open(&state_path, &trust.organization_id,
             &trust.issuer_public_key, journal_secret)?;
-        let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked(policy.document(), policy.signature(),
+        let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(policy.document(), policy.signature(),
             &trust.issuer_public_key, &trust.organization_id, unix_now().ok_or(kvp_policy::Error::Time)?,
-            &mut store, prepare_policy)?;
+            &mut store, |policy, subjects| prepare_policy_with_subjects(policy, subjects, None))?;
         let seen = format!("{}:{}", kvp_policy::fingerprint(verified.document()), kvp_policy::fingerprint(verified.signature()));
         Ok((Self { document: PathBuf::new(), signature: PathBuf::new(), public_key: trust.issuer_public_key,
             organization: trust.organization_id, store: Arc::new(Mutex::new(store)), verified_fingerprint: seen.clone(), seen,
@@ -445,10 +472,10 @@ impl PolicySource {
             }
             let seen = format!("{}:{}", kvp_policy::fingerprint(p.document()), kvp_policy::fingerprint(p.signature()));
             if seen == self.verified_fingerprint { self.seen = seen; return Ok(None); }
-            let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked(p.document(), p.signature(),
+            let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(p.document(), p.signature(),
                 &self.public_key, &self.organization, unix_now().ok_or(kvp_policy::Error::Time)?,
                 &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
-                |policy| prepare_policy_with_control_hubs(policy, control_hubs))?;
+                |policy, subjects| prepare_policy_with_subjects(policy, subjects, control_hubs))?;
             self.verified_fingerprint = seen.clone();
             self.seen = seen;
             return Ok(Some(verified));
@@ -563,6 +590,26 @@ fn valid_listener_addresses(addresses: &[std::net::SocketAddr], isolated: bool) 
 }
 
 impl Server {
+    /// Separate commercial entry: endpoints are bound by the commercial TLS
+    /// transport, never by the historical ACTIVE_CANDIDATE listener path.
+    pub fn new_commercial(verified: VerifiedPolicy) -> Result<Self, ServerError> {
+        if verified.policy().lab_only {
+            return Err(ServerError::InvalidPolicy);
+        }
+        let (fabric, grants) = build_fabric_with_subjects(verified.policy(), verified.subject_bindings())?;
+        let router = router::RouterEngine::new_with_subjects(verified.policy(), verified.subject_bindings()).map_err(|_| ServerError::InvalidPolicy)?;
+        Ok(Self {
+            endpoints: vec![], policy: verified.clone(), grants,
+            state: Arc::new(Mutex::new(State {
+                fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
+                policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
+                policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
+                revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None,
+            })),
+            allowed_lab_peers: None, active_candidate: true, source: None, listeners: None,
+            host_port: None, windows_trust: false, identity_directory: None,
+        })
+    }
     /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
     /// modification OS. Aucune nouvelle route HTTP n'est exposée.
     pub fn wireguard_binding_monitor(
@@ -586,6 +633,9 @@ impl Server {
             self.state.clone(),
             self.active_candidate,
         )
+    }
+    pub fn status_service_commercial(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
+        StatusService::new_mode(config, self.policy.policy().clone(), self.state.clone(), true, true)
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
         Self::new_inner(vec![endpoint], verified, None, false, None)
@@ -754,7 +804,8 @@ impl Server {
         if store.organization != state.policy.organization_id || state.control.is_some() {
             return Err(std::io::Error::other("organisation contrôle invalide"));
         }
-        prepare_policy_with_control_hubs(&state.policy, Some(&store.hubs))
+        let subjects = state.verified_policy.as_ref().map(|p| p.subject_bindings()).unwrap_or(&[]);
+        prepare_policy_with_subjects(&state.policy, subjects, Some(&store.hubs))
             .map_err(|_| std::io::Error::other("hubs du contrôle incompatibles"))?;
         merge_control_hubs(&mut state.fabric, &store.organization, &store.hubs)
             .map_err(|_| std::io::Error::other("limite hubs"))?;
@@ -815,6 +866,143 @@ impl Server {
 
     pub fn require_windows_trust(&mut self) {
         self.windows_trust = true;
+    }
+
+    /// Commercial KVP4. The broker authenticates only; an exact signed subject
+    /// binding and selected layer are still required before any fabric access.
+    pub async fn run_commercial(mut self, endpoint: kvp_transport_quic::directory_tls::Endpoint,
+        broker: directory_broker::Broker, peers: Vec<IpAddr>, shutdown: impl Future<Output = ()>) {
+        use kvp_transport_quic::directory_tls::Admission;
+        use ring::rand::SecureRandom;
+        let Some(mut source) = self.source.take() else { return; };
+        let mut pending = tokio::task::JoinSet::new();
+        for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone());
+        }
+        // Bounded process-local replay cache. A restart clears it: replay across
+        // connections is still constrained by fresh TLS 1.3 keys, disabled
+        // early data/resumption and a fresh session ID; this is not a durable journal.
+        // Saturation refuses new admissions until an administrator performs a
+        // controlled restart; entries are never purged during this process.
+        let mut nonces = BTreeSet::<[u8; 16]>::new();
+        let mut timer = tokio::time::interval(Duration::from_secs(1));
+        tokio::pin!(shutdown);
+        loop {
+            let result = tokio::select! {
+                _ = &mut shutdown => break,
+                _ = timer.tick() => {
+                    let now = match unix_now() { Some(now) => now, None => break };
+                    let next = {
+                        let state = self.state.lock().expect("state lock");
+                        source.reload(state.control.as_ref().map(|c| &c.hubs))
+                    };
+                    match next {
+                        Ok(Some(next)) => {
+                            let prepared = build_fabric_with_subjects(next.policy(), next.subject_bindings())
+                                .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
+                                    .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
+                            let Ok((mut fabric, grants, router)) = prepared else { break };
+                            let mut state = self.state.lock().expect("state lock");
+                            if let Some(control) = &state.control {
+                                if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() { break; }
+                            }
+                            state.epoch = state.epoch.wrapping_add(1);
+                            state.sessions.clear();
+                            state.fabric = fabric; state.router = router;
+                            state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
+                            state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
+                            self.policy = next; self.grants = grants;
+                        }
+                        Ok(None) => (),
+                        Err(_) => break,
+                    }
+                    if now < self.policy.policy().issued_at || now >= self.policy.policy().expires_at {
+                        let mut state = self.state.lock().expect("state lock");
+                        state.epoch = state.epoch.wrapping_add(1); state.sessions.clear();
+                    } else {
+                        let mut state = self.state.lock().expect("state lock");
+                        let revoked: Vec<_> = state.sessions.iter().filter_map(|(key, session)| {
+                            if let SessionIdentity::Directory { subject_hash, .. } = &session.identity {
+                                let hash: String = subject_hash.iter().map(|v| format!("{v:02x}")).collect();
+                                state.policy.revoked_subjects.contains(&hash).then(|| (key.clone(), session.generation))
+                            } else { None }
+                        }).collect();
+                        for (key, generation) in revoked {
+                            if remove_session_generation(&mut state.sessions, &key, generation) {
+                                if let Ok(hub) = state.fabric.hub_mut(&key.0, &key.0, &key.1) { let _ = hub.forget_port(key.2); }
+                            }
+                        }
+                    }
+                    continue;
+                },
+                result = pending.join_next() => result,
+            };
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone());
+            let Some(Ok(Some((request, sid)))) = result else { continue };
+            let Some(now) = unix_now() else { break };
+            let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
+            let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
+            let binding = binding.clone();
+            let Ok(subject_hash) = kvp_policy::ad_subject_hash(&binding.organization_id, &sid) else { continue };
+            if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
+            let mut generation = [0; 16];
+            if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
+            let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
+            let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
+            let close = request.close_handle();
+            let epoch = {
+                let mut state = self.state.lock().expect("state lock");
+                if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
+                state.sessions.insert(key.clone(), ActiveSession {
+                    sender, generation, certificate_sha256: None,
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer },
+                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                });
+                state.epoch
+            };
+            nonces.insert(request.nonce);
+            let state = self.state.clone();
+            let revision = self.policy.policy().revision;
+            let expires_at = self.policy.policy().expires_at;
+            tokio::spawn(async move {
+                let admission = Admission { session_id: generation, policy_revision: revision,
+                    expires_at, port: binding.port_id, vlan: binding.vlan_id,
+                    source_mac: binding.source_mac, subject_hash, organization_id: &binding.organization_id,
+                    hub_id: &binding.hub_id, layer: if mode == kvp_policy::SubjectMode::L2 { 2 } else { 3 } };
+                let operation = request.admit(&admission);
+                tokio::pin!(operation);
+                // Serialize each write poll with policy replacement and revocation.
+                let result = std::future::poll_fn(|cx| {
+                    let shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
+                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
+                        return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
+                    }
+                    operation.as_mut().poll(cx)
+                }).await;
+                let session = match result {
+                    Ok(session) => session,
+                    Err(_) => { let mut shared = state.lock().expect("state lock"); remove_session_generation(&mut shared.sessions, &key, generation); return; }
+                };
+                let current = {
+                    let mut shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
+                    else if let Some(active) = shared.sessions.get_mut(&key) {
+                        if active.generation == generation { active.admitted = true; true } else { false }
+                    } else { false }
+                };
+                if !current {
+                    session.close();
+                    let mut shared = state.lock().expect("state lock");
+                    remove_session_generation(&mut shared.sessions, &key, generation);
+                    return;
+                }
+                event(AuditMode::Commercial, "session_open", &key.0, &key.1, key.2);
+                serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
+            });
+        }
+        pending.abort_all();
+        self.state.lock().expect("state lock").sessions.clear();
     }
 
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
@@ -1010,6 +1198,7 @@ impl Server {
                                 sender: tx,
                                 generation,
                                 certificate_sha256: Some(certificate_sha256),
+                                identity: SessionIdentity::Certificate,
                                 admitted: false,
                                 closer: Some(authenticated.session.close_handle()),
                                 transport: authenticated.session.kind().as_str(),
@@ -1110,6 +1299,15 @@ impl Server {
     }
 }
 
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String)>>,
+    endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>) {
+    pending.spawn(async move {
+        let request = endpoint.accept(&peers).await.ok()?;
+        let sid = broker.verify(&request.organization_id, &request.username, request.password.as_bytes()).await.ok()?;
+        Some((request, sid))
+    });
+}
+
 fn start_host_port(
     spec: windows_host_port::Spec,
     certificate: CertificateDer<'static>,
@@ -1156,6 +1354,7 @@ fn start_host_port(
                     sender: to_host,
                     generation,
                     certificate_sha256: None,
+                    identity: SessionIdentity::Local,
                     admitted: false,
                     closer: None,
                     transport: "local_wintun",
@@ -1168,6 +1367,7 @@ fn start_host_port(
             while let Some(frame) = frames.recv().await {
                 let mut shared = state.lock().expect("state lock");
                 if shared.epoch != epoch
+                    || unix_now().is_none_or(|now| now < shared.policy.issued_at || now >= shared.policy.expires_at)
                     || shared
                         .sessions
                         .get(&key)
@@ -1254,6 +1454,9 @@ fn dispatch_frame(
             break;
         }
         budget -= 1;
+        let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
+            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+        let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
         let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
             h.forward(port, &frame, now)
                 .map_err(|_| kvp_switch::FabricError::UnknownHub)
@@ -1266,11 +1469,16 @@ fn dispatch_frame(
             }
         };
         for delivery in deliveries {
-            if shared
+            let to_router = shared
                 .router
                 .as_ref()
-                .is_some_and(|r| r.is_port(&hub, delivery.port))
-            {
+                .is_some_and(|r| r.is_port(&hub, delivery.port));
+            let to_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), delivery.port))
+                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+            // L3 directory sessions may communicate only through an explicitly
+            // configured router port, not as Ethernet peers on the fabric.
+            if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }
+            if to_router {
                 if let Some(router) = &mut shared.router {
                     for injected in router.process(&hub, delivery.port, &delivery.frame, now) {
                         queue.push_back((injected.hub, injected.port, injected.frame));
@@ -1324,10 +1532,11 @@ async fn serve_session(
                 };
                 let mut shared = state.lock().expect("state lock");
                 if shared.epoch != epoch
+                    || unix_now().is_none_or(|now| now < shared.policy.issued_at || now >= shared.policy.expires_at)
                     || shared
                         .sessions
                         .get(&key)
-                        .is_none_or(|entry| entry.generation != generation)
+                        .is_none_or(|entry| entry.generation != generation || !entry.admitted)
                 {
                     break;
                 }
@@ -1356,6 +1565,7 @@ async fn serve_session(
                 let sent = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
                     if shared.epoch != epoch
+                        || unix_now().is_none_or(|now| now < shared.policy.issued_at || now >= shared.policy.expires_at)
                         || shared
                             .sessions
                             .get(&key)
@@ -1604,6 +1814,7 @@ mod generation_tests {
                 sender: old_sender,
                 generation: [1; 16],
                 certificate_sha256: Some([1; 32]),
+                identity: SessionIdentity::Certificate,
                 admitted: true,
                 closer: None,
                 transport: "quic_udp",
@@ -1622,6 +1833,7 @@ mod generation_tests {
                 sender: new_sender,
                 generation: [2; 16],
                 certificate_sha256: Some([2; 32]),
+                identity: SessionIdentity::Certificate,
                 admitted: true,
                 closer: None,
                 transport: "quic_udp",
