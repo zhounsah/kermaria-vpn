@@ -35,7 +35,7 @@ if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-test
 $sourcePaths += 'shared/packaging/product-identity.json'
 $sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuildEnvironment.ps1','shared/packaging/audit_commercial_payload.py')
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
-function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
+function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $sourcePaths += 'shared/packaging/SourceState.ps1'
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
 $initialCommit = (& git -C $root rev-parse HEAD).Trim()
