@@ -1,0 +1,53 @@
+{
+  "utc": "2026-11-16T08:47:59.6413043Z",
+  "archive": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Archives\\1.0.0-before-os-detection-fix-ee1439f2",
+  "allNineFilesPreserved": true,
+  "deleted": 0,
+  "files": [
+    {
+      "name": "INSTALLATION.md",
+      "sha256": "F22923C1E94C7554AF491FE3CB0FF4A98D485DA41253AEEB35C43E244E908321",
+      "bytes": 4087
+    },
+    {
+      "name": "Kermaria-VPN-Client-1.0.0-x64.msi",
+      "sha256": "EA70C376524FAD4B88BA4AA0A95D9727FB9FD1417BDF0F291B118423532B0747",
+      "bytes": 178221056
+    },
+    {
+      "name": "Kermaria-VPN-Server-1.0.0-x64.zip",
+      "sha256": "A697A7E4492856AD7DA15A125A048ECE71870ABA7F257B897004C2E4CBB4431D",
+      "bytes": 179955826
+    },
+    {
+      "name": "QUALIFICATION.md",
+      "sha256": "E1C705DCBF1B84F0547E44E6FAA9C915B8900C30779D3B0821AB5C467F66B286",
+      "bytes": 4519
+    },
+    {
+      "name": "release-manifest.json",
+      "sha256": "E6599DBF612EBAB1BAAD76CC273F83DE99DD461B1E42D3668D1D412EAB4BC577",
+      "bytes": 75599
+    },
+    {
+      "name": "release-manifest.p7s",
+      "sha256": "C5C91F8528160A486016F71E13239E8899C23D484A63ACF21D3A9CFB35D069CB",
+      "bytes": 2079
+    },
+    {
+      "name": "ReleaseCommon.ps1",
+      "sha256": "FB1A6E47FAFAC26170AADB4125E3C54800BDE03E704A6B223E472780734F6354",
+      "bytes": 7373
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "sha256": "E986AEC2DFEE1605C064B6E8D6D0E909DEA228A151584CB9FF17646312C37812",
+      "bytes": 200
+    },
+    {
+      "name": "Verify-Release.ps1",
+      "sha256": "C73475D0A0271E99C0B8026F2A4C5E25BA2E1394228D1B8A15FE22C16AF7B3B4",
+      "bytes": 3405
+    }
+  ]
+}
