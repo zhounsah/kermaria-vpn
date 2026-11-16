@@ -14,7 +14,14 @@ internal sealed record L3ActiveProfile(string Id, string DisplayName, string Loc
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
-    internal static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnL3Active");
+    internal static bool CanonicalService { get; set; }
+    internal static string RootFor(string commonData, bool canonical) => canonical
+        ? Path.Combine(commonData, "KermariaVPN", "Client")
+        : Path.Combine(commonData, "KermariaVpnL3Active");
+    internal static string DirectoryPath => RootFor(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), CanonicalService);
+    internal static string UpdateTrustPath => CanonicalService
+        ? Path.Combine(DirectoryPath, "update-config.json")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "ActiveUpdate", "update-config.json");
     internal static IReadOnlyList<L3ActiveProfile> Load()
     {
         var file = new FileInfo(Path.Combine(DirectoryPath, "profiles.json"));

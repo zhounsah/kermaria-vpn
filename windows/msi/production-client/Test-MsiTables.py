@@ -52,13 +52,15 @@ def rows(query, count):
 
 try:
     launches = rows('SELECT `Condition`, `Description` FROM `LaunchCondition`', 2)
-    assert any(condition == 'VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD >= 22000' for condition, _ in launches)
+    assert any(condition == 'VersionNT64 AND KERMARIA_WINDOWS_BUILD >= 22000' for condition, _ in launches)
     assert ['KERMARIA_WINDOWS_BUILD', 'KermariaWindowsBuildRegistry'] in rows('SELECT `Property`, `Signature_` FROM `AppSearch`', 2)
     assert ['2', r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '18'] in rows('SELECT `Root`, `Key`, `Name`, `Type` FROM `RegLocator`', 4)
     assert any(condition == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in message.casefold() for condition, message in launches)
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
     assert 'KERMARIA_WINDOWS_BUILD' in props.get('SecureCustomProperties', '').split(';')
-    assert {'KVPRECEIPT', 'KVPRECEIPTSHA256'} <= set(props.get('SecureCustomProperties', '').split(';'))
+    assert props['InstallationMode'] == 'EMPTY'
+    assert props['VpnAdmissionDefault'] == 'DENY'
+    assert not {'KVPRECEIPT','KVPRECEIPTSHA256'} & set(props.get('SecureCustomProperties','').split(';'))
     assert props['ProductVersion'] == '1.0.0'
     assert props['ProductName'] == 'Kermaria VPN'
     assert props['CandidateShippingState'] == 'NO_GO'
@@ -67,38 +69,26 @@ try:
     assert any(code.upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}' for code, _ in upgrades)
     assert all(int(attributes) & 2 for _, attributes in upgrades)
     services = rows('SELECT `Name`, `StartType` FROM `ServiceInstall`', 2)
-    assert dict(services).get('KermariaVpnUpdater') == '4'
+    assert dict(services).get('KermariaVpnClientUpdater') == '4'
     assert len(services) == 5
+    assert all(int(start) in (3,4) for _,start in services)
     assert all(not any(word in value.casefold() for word in ('lab', 'prod', 'candidate', 'test', 'qualification')) for row in rows('SELECT `Name`, `DisplayName` FROM `ServiceInstall`', 2) for value in row)
     directories = {key:(parent, name.split('|')[-1]) for key,parent,name in rows('SELECT `Directory`, `Directory_Parent`, `DefaultDir` FROM `Directory`', 3)}
     assert directories['PRODUCTFOLDER'] == ('ProgramFiles64Folder', 'Kermaria VPN')
     assert directories['INSTALLFOLDER'] == ('PRODUCTFOLDER', 'Client')
     assert not any(any(word in name.casefold() for word in ('lab_only', 'production candidate', 'qualification')) for _, name in directories.values())
     controls = rows('SELECT `Name`, `Event` FROM `ServiceControl`', 2)
-    assert not int(dict(controls)['KermariaVpnUpdater']) & 1
+    assert all(not int(event) & 1 for _,event in controls)
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}
     assert actions['AppSearch'][1] < actions['LaunchConditions'][1] < actions['InstallInitialize'][1]
     ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
-    assert ui['AppSearch'] < ui['LaunchConditions']
-    assert actions['LaunchConditions'][1] < actions['MissingProductionReceipt'][1] < actions['InstallInitialize'][1]
-    assert ui['LaunchConditions'] < ui['MissingProductionReceipt']
-    assert actions['MissingProductionReceipt'][0] == 'NOT KVPRECEIPT OR NOT KVPRECEIPTSHA256'
+    assert ui['InitializeClientInstallFolder'] < ui['AppSearch'] < ui['LaunchConditions']
+    assert ['KERMARIA_CLIENTROOT_OCCUPIED','ExistingClientInstallDirectory'] in rows('SELECT `Property`, `Signature_` FROM `AppSearch`',2)
     assert 'RemoveExistingProducts' not in actions
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
-    missing_type, _, missing_message = custom['MissingProductionReceipt']
-    assert missing_type & 63 == 19 and 'autorisation' in missing_message
-    for action, phase, condition in (
-        ('ProductionGuardCheck', 'install', 'NOT Installed'),
-        ('ProductionGuardRepair', 'repair', 'Installed AND NOT (REMOVE~="ALL")'),
-        ('ProductionGuardUninstall', 'uninstall', 'Installed AND REMOVE~="ALL"'),
-    ):
-        assert actions[action][0] == condition
-        assert actions[action][1] < actions['InstallInitialize'][1]
-        assert actions['MissingProductionReceipt'][1] < actions[action][1]
-        kind, source, target = custom[action]
-        assert kind & 63 == 2 and not kind & 64
-        assert source == 'ProductionGuardBinary' and all(token in target for token in ('--check', '--receipt ', '[KVPRECEIPT]', '--receipt-sha256 ', '[KVPRECEIPTSHA256]', '--target ', '[ComputerName]', '--package ', '[OriginalDatabase]', '--edition client', '--version ', '--phase ' + phase))
-        assert all(x in target for x in ('--product-code', '[ProductCode]', '--reinstall', '[REINSTALL]', '--remove', '[REMOVE]')) if phase != 'install' else ('--product-code' not in target)
+    assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
+    assert 'ConfigureKermariaRecovery' not in custom
+    assert ['KERMARIA_PREVIOUS_CLIENT_FAMILY'] in rows('SELECT `Property` FROM `Upgrade`',1)
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
     assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)

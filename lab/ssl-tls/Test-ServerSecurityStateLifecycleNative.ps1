@@ -73,11 +73,8 @@ function SameSnapshot($before,$after){
     foreach($name in $before.Keys){if($before[$name].hash -cne $after[$name].hash -or $before[$name].sddl -cne $after[$name].sddl){return $false}}
     return $true
 }
-function WriteApproval($release,$suffix){
-    $approval=Join-Path $root "approval-$suffix.json"
-    $record=[ordered]@{schema='kermaria-empty-install-approval-v1';scope='EMPTY_INSTALL_ONLY';target='KVP-MCTRL-LAB';owner='HOME\zhounsah';authorizationReference='Owner supervision 2026-11-16 04:34 Paris: reversible lifecycle on already-authorized isolated bench';packageSha256=$bundleHash;releaseDirectory=$release;dataDirectory=$data;managementUrl=$url;dataAdmissionAuthorized=$false;expiresAtUtc=[DateTimeOffset]::UtcNow.AddHours(2).ToString('o')}
-    [IO.File]::WriteAllText($approval,($record|ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
-    return @{Operation='Install';Bundle=$bundle;ExpectedCommit=$source;ExpectedSignerCertificateSha256=$signer;OwnerApproval=$approval;OwnerApprovalSha256=(Get-FileHash $approval).Hash;ReleaseDirectory=$release;DataDirectory=$data;ManagementUrl=$url}
+function InstallArguments($release,[bool]$preserve=$false){
+    return @{Operation='Install';Bundle=$bundle;ExpectedCommit=$source;ExpectedSignerCertificateSha256=$signer;ReleaseDirectory=$release;DataDirectory=$data;ManagementUrl=$url;PreserveExistingData=$preserve}
 }
 if((Get-FileHash -LiteralPath $bundle).Hash -ine $bundleHash){throw 'Held native bundle hash mismatch'}
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
@@ -117,7 +114,7 @@ New-Item -ItemType Directory -Path $root|Out-Null
 if($LASTEXITCODE -ne 0){throw 'Lifecycle root ACL failed'}
 $token=$null;$baseline=$null
 try {
-    $a=WriteApproval $releaseA 'a';$b=WriteApproval $releaseB 'b'
+    $a=InstallArguments $releaseA;$b=InstallArguments $releaseB $true
     & $installer @a|Out-Null
     $svc=OwnedService
     if($svc.State -ne 'Stopped' -or (Test-Path $data)){throw 'Initial install started or provisioned data unexpectedly'}

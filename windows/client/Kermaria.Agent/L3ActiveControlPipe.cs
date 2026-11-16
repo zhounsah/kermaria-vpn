@@ -21,6 +21,7 @@ internal sealed record L3ActiveControlResponse(int Version, string Mode, string 
 internal static class L3ActiveControlPipe
 {
     internal const string Name = "KermariaVpnL3ActiveControlV1";
+    internal static string PipeName => L3ActiveProfiles.CanonicalService ? Kermaria.ServiceProtocol.ServiceNames.TunnelPipe : Name;
     private const PipeAccessRights ClientRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData |
         PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -32,7 +33,7 @@ internal static class L3ActiveControlPipe
         acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), ClientRights, AccessControlType.Allow));
         foreach(var sid in allowedUsers)acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(sid),ClientRights,AccessControlType.Allow));
-        return NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, acl);
+        return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, acl);
     }
     internal static L3ActiveControlRequest Parse(string line, string challenge)
     {

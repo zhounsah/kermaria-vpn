@@ -26,3 +26,7 @@
 
 # Signed release bundles are distributed separately from source Git.
 /Releases/
+
+# Preserved test caches: removal was rejected; no retry.
+/.codex-canonical-test-artifacts/
+/.codex-canonical-host-artifacts/

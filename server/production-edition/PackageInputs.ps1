@@ -9,3 +9,7 @@ function Assert-ProductionPackageInput([string]$RelativePath,[string]$FullPath) 
  }
  throw "Forbidden packaged file: $RelativePath"
 }
+
+function Get-ServerBuildSourcePaths {
+ @('Directory.Build.props','Cargo.toml','Cargo.lock','crates/kvp-core','crates/kvp-protocol','crates/kvp-switch','crates/kvp-router','crates/kvp-transport-quic','crates/kvp-server/src','crates/kvp-server/Cargo.toml','crates/kvp-policy','shared/Kermaria.Configuration','shared/packaging','shared/production-migration/Guard','server/production-edition','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs','server/pki/CrlService','server/pki/Kermaria.Crl','server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi/CommercialControl.cs','server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs','server/web/src','server/web/index.html','server/web/package.json','server/web/package-lock.json','server/web/tsconfig.json','server/web/vite.config.ts')
+}

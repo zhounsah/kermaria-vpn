@@ -84,5 +84,13 @@
       "KermariaVpnTunnel",
       "KermariaVpnUpdater"
     ]
+  },
+  "softwareInstallation": {
+    "mode": "EMPTY",
+    "receiptRequired": false,
+    "domainJoinRequired": false,
+    "services": "MANUAL_STOPPED",
+    "legacyDataImport": false,
+    "vpnActivation": "SEPARATE_AUTHORIZATION_REQUIRED"
   }
 }

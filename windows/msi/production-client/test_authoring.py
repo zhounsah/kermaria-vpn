@@ -27,9 +27,7 @@ class AuthoringTests(unittest.TestCase):
   root=ET.parse(BASE/'Package.wxs').getroot(); pkg=root.find('w:Package',NS)
   self.assertNotEqual(pkg.get('UpgradeCode').upper(),'765DFBBE-AB8C-4849-BB07-126909B0BE96')
   self.assertNotIn('0',[x.get('Condition') for x in pkg.findall('w:Launch',NS)])
-  guard=pkg.find("w:CustomAction[@Id='ProductionGuardCheck']",NS); self.assertEqual(guard.get('Return'),'check'); self.assertEqual(guard.get('BinaryRef'),'ProductionGuardBinary')
-  self.assertIn('[OriginalDatabase]',guard.get('ExeCommand')); self.assertIn('--check',guard.get('ExeCommand'))
-  step=pkg.find("w:InstallExecuteSequence/w:Custom[@Action='ProductionGuardCheck']",NS); self.assertEqual(step.get('Before'),'InstallInitialize'); self.assertEqual(step.get('Condition'),'NOT Installed')
+  self.assertFalse(any('ProductionGuard' in (a.get('Id','')) for a in pkg.findall('w:CustomAction',NS)))
   self.assertEqual(pkg.find("w:Property[@Id='CandidateShippingState']",NS).get('Value'),'NO_GO')
   upgrades=pkg.findall('w:Upgrade',NS)
   self.assertIn('765DFBBE-AB8C-4849-BB07-126909B0BE96',[u.get('Id').upper() for u in upgrades])
@@ -42,7 +40,7 @@ class AuthoringTests(unittest.TestCase):
   self.assertTrue(any(x.get('Condition') == 'NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS' and 'non pris en charge' in x.get('Message','').lower() for x in launches))
  def test_windows11_gate_uses_real_64bit_registry_build(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
-  self.assertTrue(any(x.get('Condition') == 'VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD >= 22000' for x in pkg.findall('w:Launch',NS)))
+  self.assertTrue(any(x.get('Condition') == 'VersionNT64 AND KERMARIA_WINDOWS_BUILD >= 22000' for x in pkg.findall('w:Launch',NS)))
   prop=pkg.find("w:Property[@Id='KERMARIA_WINDOWS_BUILD']",NS)
   self.assertIsNotNone(prop)
   self.assertEqual(prop.get('Secure'),'yes')
@@ -53,48 +51,38 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(search.get('Name'),'CurrentBuildNumber')
   self.assertEqual(search.get('Type'),'raw')
   self.assertEqual(search.get('Bitness'),'always64')
- def test_missing_receipt_has_explicit_preflight_error(self):
+ def test_empty_install_has_no_business_authorization_or_autostart(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
-  for name in ('KVPRECEIPT','KVPRECEIPTSHA256'):
-   self.assertEqual(pkg.find(f"w:Property[@Id='{name}']",NS).get('Secure'),'yes')
-  error=pkg.find("w:CustomAction[@Id='MissingProductionReceipt']",NS)
-  self.assertIsNotNone(error)
-  self.assertIn('autorisation',error.get('Error',''))
-  condition='NOT KVPRECEIPT OR NOT KVPRECEIPTSHA256'
-  for sequence in ('InstallUISequence','InstallExecuteSequence'):
-   action=pkg.find(f"w:{sequence}/w:Custom[@Action='MissingProductionReceipt']",NS)
-   self.assertEqual(action.get('After'),'LaunchConditions')
-   self.assertEqual(action.get('Condition'),condition)
- def test_all_msi_transaction_phases_are_guarded(self):
-  pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
-  expected={'ProductionGuardCheck':('install','NOT Installed'), 'ProductionGuardRepair':('repair','Installed AND NOT (REMOVE~="ALL")'), 'ProductionGuardUninstall':('uninstall','Installed AND REMOVE~="ALL"')}
-  for action,(phase,condition) in expected.items():
-   guard=pkg.find(f"w:CustomAction[@Id='{action}']",NS)
-   self.assertIsNotNone(guard,action)
-   self.assertEqual(guard.get('BinaryRef'),'ProductionGuardBinary'); self.assertEqual(guard.get('Return'),'check')
-   command=guard.get('ExeCommand'); self.assertIn('--phase '+phase,command)
-   for argument in ('--check','--receipt ', '--receipt-sha256 ', '--target ', '--package ', '--edition client', '--version '): self.assertIn(argument,command)
-   self.assertIn('[OriginalDatabase]',command); self.assertIn('[KVPRECEIPT]',command); self.assertIn('[KVPRECEIPTSHA256]',command)
-   if phase != 'install': self.assertIn('--product-code &quot;',ET.tostring(guard,encoding='unicode')); self.assertIn('[ProductCode]',command); self.assertIn('--reinstall',command); self.assertIn('[REINSTALL]',command); self.assertIn('--remove',command); self.assertIn('[REMOVE]',command)
-   else: self.assertNotIn('--product-code',command)
-   step=pkg.find(f"w:InstallExecuteSequence/w:Custom[@Action='{action}']",NS)
-   self.assertEqual(step.get('Before'),'InstallInitialize'); self.assertEqual(step.get('Condition'),condition)
- def test_guard_cli_agrees_with_authoring(self):
-  root=ET.parse(BASE/'Package.wxs').getroot()
-  command=root.find(".//w:CustomAction[@Id='ProductionGuardCheck']",NS).get('ExeCommand')
-  cli=(BASE.parents[2]/'shared/production-migration/Guard/Program.cs').read_text(encoding='utf-8')
-  for flag in ('--check','--receipt','--receipt-sha256','--target','--edition','--version','--package'):
-   self.assertIn(flag,command); self.assertIn(flag,cli)
-  self.assertIn('SHA256.HashData(package)',cli)
+  text=ET.tostring(pkg,encoding='unicode')
+  for forbidden in ('KVPRECEIPT','MissingProductionReceipt','ProductionGuardBinary','ProductionGuardCheck','--configure-recovery'):
+   self.assertNotIn(forbidden,text)
+  self.assertEqual(pkg.find("w:Property[@Id='InstallationMode']",NS).get('Value'),'EMPTY')
+  self.assertEqual(pkg.find("w:Property[@Id='VpnAdmissionDefault']",NS).get('Value'),'DENY')
+  self.assertIsNotNone(pkg.find("w:Property[@Id='KERMARIA_CLIENTROOT_OCCUPIED']/w:DirectorySearch",NS))
+  self.assertEqual(pkg.find("w:SetProperty[@Id='INSTALLFOLDER']",NS).get('Before'),'AppSearch')
+  self.assertFalse(pkg.findall('.//w:ServiceControl[@Start]',NS))
+  self.assertFalse(pkg.findall('.//w:RegistryValue[@Key="Software\\Microsoft\\Windows\\CurrentVersion\\Run"]',NS))
+  self.assertTrue(all(s.get('Start') in ('demand','disabled') for s in pkg.findall('.//w:ServiceInstall',NS)))
+  names={s.get('Name') for s in pkg.findall('.//w:ServiceInstall',NS)}
+  self.assertEqual(names,{'KermariaVpnClientService','KermariaVpnClientPolicy','KermariaVpnClientTrayManager','KermariaVpnClientTunnel','KermariaVpnClientUpdater'})
+  self.assertTrue(any('KERMARIA_EXISTING_SUPERVISOR' in p.get('Condition','') for p in pkg.findall('w:Launch',NS)))
+ def test_vpn_authorization_remains_in_runtime(self):
+  runtime=(BASE.parents[2]/'windows/client/Kermaria.Agent/L3ActiveSession.cs').read_text(encoding='utf-8')
+  policy=(BASE.parents[2]/'windows/client/Kermaria.Agent/InstalledPolicy.cs').read_text(encoding='utf-8')
+  self.assertIn('InstalledPolicy.Require',runtime)
+  self.assertIn('RequireDecision',policy)
+  self.assertIn('Validated',policy.title())
+  self.assertIn('ValidateCertificate',policy)
+  self.assertIn('CandidateVpnRevocation.Load',runtime)
  def test_component_isolation_and_data(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot(); old=ET.parse(BASE.parent/'active-l3/Package.wxs').getroot()
   guids={c.get('Guid') for c in pkg.findall('.//w:Component',NS)}; legacy={c.get('Guid') for c in old.findall('.//w:Component',NS)}
-  self.assertEqual(len(guids),5); self.assertFalse(guids & legacy)
+  self.assertEqual(len(guids),4); self.assertFalse(guids & legacy)
   for g in guids: uuid.UUID(g)
   self.assertNotIn('ProgramData',ET.tostring(pkg,encoding='unicode'))
   updater=pkg.find(".//w:ServiceInstall[@Id='InstallUpdater']",NS); self.assertEqual(updater.get('Start'),'disabled')
-  control=pkg.find(".//w:ServiceControl[@Name='KermariaVpnUpdater']",NS); self.assertIsNone(control.get('Start'))
-  self.assertEqual({x.get('Name') for x in pkg.findall('.//w:ServiceInstall',NS)},{'KermariaVpnService','KermariaVpnPolicy','KermariaVpnTrayManager','KermariaVpnTunnel','KermariaVpnUpdater'})
+  control=pkg.find(".//w:ServiceControl[@Name='KermariaVpnClientUpdater']",NS); self.assertIsNone(control.get('Start'))
+  self.assertEqual({x.get('Name') for x in pkg.findall('.//w:ServiceInstall',NS)},{'KermariaVpnClientService','KermariaVpnClientPolicy','KermariaVpnClientTrayManager','KermariaVpnClientTunnel','KermariaVpnClientUpdater'})
  def test_payload_deterministic_and_refuses_secrets(self):
   with tempfile.TemporaryDirectory(dir=BASE.parents[2]/'.codex') as tmp:
    d=Path(tmp); src=d/'payload';src.mkdir();(src/'Kermaria.L3Active.Client.exe').write_bytes(b'x');(src/'a.dll').write_bytes(b'x')
@@ -111,7 +99,7 @@ class AuthoringTests(unittest.TestCase):
   b=(BASE/'Build-ProductionCandidate.ps1').read_text(encoding='utf-8')
   self.assertNotIn("dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/",b)
   self.assertIn("NativeLab|LAB_ONLY|ApplyLab|",b)
-  for token in ['ProductionGuard missing mandatory native clone legacy_msi_retirement gate','SourceCommit mismatch','Clean worktree required','Worktree changed during build','PROD_CANDIDATE','NO_GO','--self-contained true','$null -ne $identity.tlsDataTcpPort','E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE','B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3'] : self.assertIn(token,b)
+  for token in ['Get-KermariaSourceState','Unrelated user WIP changed during release build','PROD_CANDIDATE','NO_GO','--self-contained true','$null -ne $identity.tlsDataTcpPort','E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE','B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3'] : self.assertIn(token,b)
   self.assertNotIn('77931DA59EA5084AA8538C084B816C2CBFEEA034',b)
   self.assertNotIn('Invoke-CandidateSigning.ps1',b)
   self.assertIn("& $sign -CertificatePath $CertificatePath -ArtifactPath $owned",b)

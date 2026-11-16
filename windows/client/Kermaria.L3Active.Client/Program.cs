@@ -22,7 +22,7 @@ internal static class ActivePipe
     static void VerifyServer(NamedPipeClientStream pipe)
     {
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0) throw new IOException("Identité du service inconnue");
-        using var query = new ManagementObjectSearcher("SELECT ProcessId, StartName, State FROM Win32_Service WHERE Name = 'KermariaVpnService'");
+        using var query = new ManagementObjectSearcher($"SELECT ProcessId, StartName, State FROM Win32_Service WHERE Name = '{ServiceNames.Supervisor}'");
         using var services = query.Get();
         int count = 0;
         foreach (ManagementObject service in services)
@@ -348,8 +348,8 @@ internal sealed class ActiveWindow : Window
 internal static class Program {
     [STAThread] static void Main() {
         string sid=WindowsIdentity.GetCurrent().User?.Value??throw new UnauthorizedAccessException();
-        using var mutex=new Mutex(true,"Local\\KermariaVPN-UI-"+sid,out bool first);
-        string eventName="Local\\KermariaVPN-UI-open-"+sid;
+        using var mutex=new Mutex(true,"Local\\KermariaVPN-Client-UI-"+sid,out bool first);
+        string eventName="Local\\KermariaVPN-Client-UI-open-"+sid;
         if(!first){try{using var open=EventWaitHandle.OpenExisting(eventName);open.Set();}catch(WaitHandleCannotBeOpenedException){}return;}
         using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,eventName);
         RegisteredWaitHandle? wait=null;

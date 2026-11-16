@@ -17,6 +17,7 @@ internal static class L3ActiveMaintenance
     }
     internal static bool IsBlocked()
     {
+        if (L3ActiveProfiles.CanonicalService && !Directory.Exists(L3ActiveProfiles.DirectoryPath) && !File.Exists(L3ActiveProfiles.DirectoryPath)) return false;
         DirectoryCheck();
         var file = new FileInfo(PathName);
         if (!file.Exists) return false;

@@ -34,6 +34,7 @@ if (args.SequenceEqual(new[] { "--initialize-inventory" }) || args.SequenceEqual
     return;
 }
 bool newService = args.SequenceEqual(new[] { "--service-updater" });
+if (newService) throw new NotSupportedException("Updater désactivé dans cette installation vide ; un module compatible doit être configuré explicitement.");
 bool activeService = newService || args.SequenceEqual(new[] { "--service-l3-active" });
 if (!activeService && !args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation de service invalide");
 Scm.Run(activeService, newService);

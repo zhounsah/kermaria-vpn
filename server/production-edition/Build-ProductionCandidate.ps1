@@ -12,7 +12,7 @@ if ($identity.schema -cne 'kermaria-product-identity-v1' -or $identity.displayNa
 $work = [IO.Path]::GetFullPath($WorkDirectory)
 $workParent = [IO.Path]::GetFullPath((Join-Path $root '.codex'))
 if (-not $work.StartsWith($workParent + '\', [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $work)) { throw 'A fresh project-local .codex build directory is required.' }
-& (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
+$initialContext=& (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit -PassThru
 New-Item -ItemType Directory -Path $work | Out-Null
 $env:CARGO_TARGET_DIR = Join-Path $work 'cargo'
 if($CargoCacheDirectory){
@@ -72,13 +72,19 @@ try {
         Assert-ProductionPackageInput -RelativePath $p -FullPath $_.FullName
         [ordered]@{path=$p;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
-    $tracked=@(& git -C $root ls-files -- crates/kvp-core/src crates/kvp-core/Cargo.toml crates/kvp-protocol/src crates/kvp-protocol/Cargo.toml crates/kvp-switch/src crates/kvp-switch/Cargo.toml crates/kvp-router/src crates/kvp-router/Cargo.toml crates/kvp-transport-quic/src crates/kvp-transport-quic/Cargo.toml crates/kvp-server/src crates/kvp-server/Cargo.toml crates/kvp-policy/src crates/kvp-policy/Cargo.toml shared/Kermaria.Configuration shared/packaging shared/production-migration/Guard server/production-edition server/ssl-tls-service-host/Protection.cs server/ssl-tls-service-host/Job.cs server/pki/CrlService server/pki/Kermaria.Crl server/control-api/Kermaria.CommercialHost server/control-api/Kermaria.ControlApi/CommercialControl.cs server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs server/web/src server/web/index.html server/web/package.json server/web/package-lock.json server/web/tsconfig.json server/web/vite.config.ts Cargo.toml Cargo.lock); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
+    $tracked=@(& git -C $root ls-files -- Directory.Build.props crates/kvp-core/src crates/kvp-core/Cargo.toml crates/kvp-protocol/src crates/kvp-protocol/Cargo.toml crates/kvp-switch/src crates/kvp-switch/Cargo.toml crates/kvp-router/src crates/kvp-router/Cargo.toml crates/kvp-transport-quic/src crates/kvp-transport-quic/Cargo.toml crates/kvp-server/src crates/kvp-server/Cargo.toml crates/kvp-policy/src crates/kvp-policy/Cargo.toml shared/Kermaria.Configuration shared/packaging shared/production-migration/Guard server/production-edition server/ssl-tls-service-host/Protection.cs server/ssl-tls-service-host/Job.cs server/pki/CrlService server/pki/Kermaria.Crl server/control-api/Kermaria.CommercialHost server/control-api/Kermaria.ControlApi/CommercialControl.cs server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs server/web/src server/web/index.html server/web/package.json server/web/package-lock.json server/web/tsconfig.json server/web/vite.config.ts Cargo.toml Cargo.lock); if($LASTEXITCODE -ne 0){throw 'Source inventory failed'}
     $tracked=@($tracked|Where-Object {$_ -notmatch '/(tests|evidence|fixtures)/|/Test-|/install/(ServerInstallation|Invoke-ServerInstallation)\.ps1$'})
     & (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
     $fingerprints=@($tracked | ForEach-Object { [ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant()} })
-    $manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';productName=$identity.displayName;installRoot=$identity.editions.server.installRoot;newDataRoot=$identity.editions.server.newDataRoot;existingDataRoots=$identity.existingDataRoots;scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';sourceCommit=$ExpectedCommit;automaticPortFallback=$false;installer='install/Install-EmptyServer.ps1';requiredReceipt='OWNER_APPROVED_EMPTY_INSTALL';legacyMsiHandling='DETECT_ONLY_NO_REMOVE_REPAIR_OR_REGISTRY_PURGE';nativeRuntimeReady=$false;deployment='NO_GO';dotnet='win-x64 self-contained';zipAuthenticode=$false;manifestDetachedCms=$true;sourceFingerprints=$fingerprints;files=$files}
-    $manifest.Remove('tunnelTcpPort');$manifest['configurationState']='EMPTY';$manifest['dataAdmissionDefault']='DENY';$manifest['defaultNetworkObjectsCreated']=$false;$manifest['installer']='install/Install-EmptyServer.ps1';$manifest['requiredReceipt']='OWNER_APPROVED_EMPTY_INSTALL';$manifest['signerCertificateSha256']=(Get-Item -LiteralPath $certPath).GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+    $manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';productName=$identity.displayName;installRoot=$identity.editions.server.installRoot;newDataRoot=$identity.editions.server.newDataRoot;existingDataRoots=$identity.existingDataRoots;scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';sourceCommit=$ExpectedCommit;automaticPortFallback=$false;installer='install/Install-EmptyServer.ps1';requiredReceipt='NONE_FOR_SOFTWARE_INSTALL';legacyMsiHandling='DETECT_ONLY_NO_REMOVE_REPAIR_OR_REGISTRY_PURGE';nativeRuntimeReady=$false;deployment='NO_GO';dotnet='win-x64 self-contained';zipAuthenticode=$false;manifestDetachedCms=$true;sourceFingerprints=$fingerprints;files=$files}
+    $manifest.Remove('tunnelTcpPort');$manifest['configurationState']='EMPTY';$manifest['dataAdmissionDefault']='DENY';$manifest['defaultNetworkObjectsCreated']=$false;$manifest['installer']='install/Install-EmptyServer.ps1';$manifest['requiredReceipt']='NONE_FOR_SOFTWARE_INSTALL';$manifest['signerCertificateSha256']=(Get-Item -LiteralPath $certPath).GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
     $manifest['installerPowerShellMinimum']='7.2'
+    $manifest['installationMode']='EMPTY'
+    $manifest['installationAuthorization']='LOCAL_ADMIN_ONLY'
+    $manifest['productSourceClean']=$true
+    $manifest['buildBranch']=$initialContext.branch
+    $manifest['unrelatedWipPreserved']=$true
+    $manifest['unrelatedWipSha256']=$initialContext.unrelatedWipSha256
     $manifest['nativeInstallerLifecycleQualified']=$false
     $manifestPath=Join-Path $stage 'manifest.json'; $json=$manifest | ConvertTo-Json -Depth 8
     [IO.File]::WriteAllText($manifestPath,$json,[Text.UTF8Encoding]::new($false))
@@ -98,6 +104,7 @@ try {
     $zip=Join-Path $work 'Kermaria-VPN-Server-1.0.0-win-x64-PRODUCTION_TARGET_CANDIDATE.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
     & (Join-Path $PSScriptRoot 'Verify-ProductionBundle.ps1') -Bundle $zip -ExpectedCommit $ExpectedCommit -ExpectedSignerCertificateSha256 $manifest.signerCertificateSha256
-    & (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit
+    $finalContext=& (Join-Path $PSScriptRoot 'Test-SourceGate.ps1') -ExpectedCommit $ExpectedCommit -PassThru
+    if($initialContext.unrelatedWipSha256 -cne $finalContext.unrelatedWipSha256){throw 'Unrelated user WIP changed during server build.'}
     [pscustomobject]@{bundle=$zip;sha256=(Get-FileHash $zip -Algorithm SHA256).Hash;scope='PRODUCTION_TARGET_CANDIDATE';nativeRuntimeReady=$false;deployment='NO_GO'}
 } finally { Pop-Location }

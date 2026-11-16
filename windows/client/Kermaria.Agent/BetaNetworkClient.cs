@@ -36,7 +36,7 @@ internal sealed class BetaNetworkClient : IDisposable
     internal static async Task<BetaNetworkClient> OpenAsync(L3ActiveProfile profile,X509Certificate2 certificate,X509Certificate2 root,CandidateVpnRevocation? revocation,CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null,string[]? managedPrefixes=null, bool internetEgress=false)
     {
         if(!CandidateVpnRevocation.ValidScope(profile.DeploymentScope)||revocation is null)throw new InvalidDataException("Confiance de bêta requise");
-        string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","ActiveUpdate","update-config.json");
+        string file=L3ActiveProfiles.UpdateTrustPath;
         CheckFile(file); using var document=JsonDocument.Parse(File.ReadAllBytes(file));PilotProfilesLab.ValidateUnique(document.RootElement);
         string Value(string name)=>document.RootElement.GetProperty(name).GetString()??throw new InvalidDataException("Paramètre absent");
         if(Value("deploymentScope")!=profile.DeploymentScope||!Value("clientCertificateSha256").Equals(profile.ClientSha256,StringComparison.OrdinalIgnoreCase))

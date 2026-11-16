@@ -13,7 +13,7 @@
         <Control Id="Title" Type="Text" X="15" Y="6" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Kermaria VPN — première installation" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="Client Windows" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
-        <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="110" NoPrefix="yes" Text="Cet assistant installe Kermaria VPN, son service au repos et Wintun.&#13;&#10;&#13;&#10;La connexion nécessite un profil fourni par votre administrateur. Aucun tunnel ne démarre automatiquement.&#13;&#10;&#13;&#10;Vous pourrez désinstaller le client depuis les paramètres Windows." />
+        <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="110" NoPrefix="yes" Text="Cet assistant installe les logiciels Kermaria VPN et les composants disponibles. Les services restent arrêtés.&#13;&#10;&#13;&#10;Aucun domaine, profil ni reçu de bascule ne sont requis pour cette installation vide. Activation VPN : configuration et autorisations valides requises. Aucun tunnel ne démarre automatiquement.&#13;&#10;&#13;&#10;Vous pourrez désinstaller le client depuis les paramètres Windows." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant" />

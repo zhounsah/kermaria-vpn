@@ -3,64 +3,70 @@
   <Package Name="$(var.PackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="D708401E-830A-47A6-B8F0-C0B74B3935B4" Scope="perMachine" Language="1036">
     <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
     <Upgrade Id="765DFBBE-AB8C-4849-BB07-126909B0BE96"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYACTIVEPRODUCTS" /></Upgrade>
+    <Upgrade Id="D708401E-830A-47A6-B8F0-C0B74B3935B4"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="KERMARIA_PREVIOUS_CLIENT_FAMILY" /></Upgrade>
+    <Launch Condition="Installed OR NOT KERMARIA_PREVIOUS_CLIENT_FAMILY" Message="Une autre version du client est déjà enregistrée. Préservez sa configuration et utilisez une migration explicite ; cette installation vide ne remplace aucune instance existante." />
     <!-- VersionNT64 is compatibility-manifest dependent; it can be 602/603 on Windows 11. -->
     <Property Id="KERMARIA_WINDOWS_BUILD" Secure="yes">
       <RegistrySearch Id="KermariaWindowsBuildRegistry" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
     </Property>
-    <Launch Condition="VersionNT64 AND MsiNTProductType = 1 AND KERMARIA_WINDOWS_BUILD &gt;= 22000" Message="Windows 11 x64 (build 22000 ou supérieur), édition cliente, est requis." />
+    <Launch Condition="VersionNT64 AND KERMARIA_WINDOWS_BUILD &gt;= 22000" Message="Windows x64 compatible (build 22000 ou supérieur) est requis." />
     <Launch Condition="NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS" Message="Correctifs MSI et transformations non pris en charge." />
     <Property Id="CandidateShippingState" Value="NO_GO" />
-    <Property Id="KVPRECEIPT" Secure="yes" />
-    <Property Id="KVPRECEIPTSHA256" Secure="yes" />
-    <CustomAction Id="MissingProductionReceipt" Error="Installation arrêtée : ce paquet exige un reçu de déploiement approuvé et son empreinte SHA-256 (KVPRECEIPT et KVPRECEIPTSHA256). Aucun reçu n'est fourni avec cette livraison de qualification. Le contrôle d'autorisation reste obligatoire." />
-    <Binary Id="ProductionGuardBinary" SourceFile="$(var.GuardExe)" />
-    <CustomAction Id="ProductionGuardCheck" BinaryRef="ProductionGuardBinary" ExeCommand="--check --receipt &quot;[KVPRECEIPT]&quot; --receipt-sha256 &quot;[KVPRECEIPTSHA256]&quot; --target &quot;[ComputerName]&quot; --package &quot;[OriginalDatabase]&quot; --edition client --version $(var.MsiVersion) --phase install" Execute="immediate" Return="check" />
-    <CustomAction Id="ProductionGuardRepair" BinaryRef="ProductionGuardBinary" ExeCommand="--check --receipt &quot;[KVPRECEIPT]&quot; --receipt-sha256 &quot;[KVPRECEIPTSHA256]&quot; --target &quot;[ComputerName]&quot; --package &quot;[OriginalDatabase]&quot; --edition client --version $(var.MsiVersion) --phase repair --product-code &quot;[ProductCode]&quot; --reinstall &quot;[REINSTALL]&quot; --remove &quot;[REMOVE]&quot;" Execute="immediate" Return="check" />
-    <CustomAction Id="ProductionGuardUninstall" BinaryRef="ProductionGuardBinary" ExeCommand="--check --receipt &quot;[KVPRECEIPT]&quot; --receipt-sha256 &quot;[KVPRECEIPTSHA256]&quot; --target &quot;[ComputerName]&quot; --package &quot;[OriginalDatabase]&quot; --edition client --version $(var.MsiVersion) --phase uninstall --product-code &quot;[ProductCode]&quot; --reinstall &quot;[REINSTALL]&quot; --remove &quot;[REMOVE]&quot;" Execute="immediate" Return="check" />
-    <CustomAction Id="ConfigureKermariaRecovery" FileRef="HostExe" ExeCommand="--configure-recovery" Execute="deferred" Impersonate="no" Return="check" />
-    <InstallUISequence><Custom Action="MissingProductionReceipt" After="LaunchConditions" Condition="NOT KVPRECEIPT OR NOT KVPRECEIPTSHA256" /></InstallUISequence>
-    <InstallExecuteSequence><Custom Action="MissingProductionReceipt" After="LaunchConditions" Condition="NOT KVPRECEIPT OR NOT KVPRECEIPTSHA256" /><Custom Action="ProductionGuardCheck" Before="InstallInitialize" Condition="NOT Installed" /><Custom Action="ProductionGuardRepair" Before="InstallInitialize" Condition="Installed AND NOT (REMOVE~=&quot;ALL&quot;)" /><Custom Action="ProductionGuardUninstall" Before="InstallInitialize" Condition="Installed AND REMOVE~=&quot;ALL&quot;" /><Custom Action="ConfigureKermariaRecovery" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" /></InstallExecuteSequence>
+    <Property Id="InstallationMode" Value="EMPTY" />
+    <Property Id="VpnAdmissionDefault" Value="DENY" />
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="KERMARIA_REUSE_DATA" Secure="yes" />
+    <Property Id="KERMARIA_EXISTING_CLIENT_DATA" Secure="yes"><DirectorySearch Id="ExistingClientDataDirectory" Path="[CommonAppDataFolder]KermariaVPN\Client\" Depth="0" AssignToProperty="yes" /></Property>
+    <Launch Condition="Installed OR NOT KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_REUSE_DATA = 1" Message="Des données client sont déjà présentes et sont préservées. Pour les reprendre explicitement, utilisez KERMARIA_REUSE_DATA=1 ; aucune reprise de configuration n'est implicite." />
+    <SetProperty Id="InstallationMode" Value="PRESERVE_EXISTING_DATA" After="AppSearch" Sequence="both" Condition="Installed OR KERMARIA_REUSE_DATA = 1" />
+    <SetProperty Id="INSTALLFOLDER" Action="InitializeClientInstallFolder" Value="[ProgramFiles64Folder]Kermaria VPN\Client\" Before="AppSearch" Sequence="both" Condition="NOT INSTALLFOLDER" />
+    <Property Id="KERMARIA_CLIENTROOT_OCCUPIED" Secure="yes"><DirectorySearch Id="ExistingClientInstallDirectory" Path="[INSTALLFOLDER]" Depth="0" AssignToProperty="yes" /></Property>
+    <Launch Condition="Installed OR NOT KERMARIA_CLIENTROOT_OCCUPIED" Message="Le répertoire cible existe déjà. Choisissez un répertoire neuf ou une maintenance explicitement attribuée ; les fichiers existants sont préservés." />
+    <Property Id="KERMARIA_EXISTING_SUPERVISOR" Secure="yes"><RegistrySearch Id="ExistingSupervisorService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientService" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Property Id="KERMARIA_EXISTING_POLICY" Secure="yes"><RegistrySearch Id="ExistingPolicyService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientPolicy" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Property Id="KERMARIA_EXISTING_TRAYMANAGER" Secure="yes"><RegistrySearch Id="ExistingTrayManagerService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTrayManager" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Property Id="KERMARIA_EXISTING_TUNNEL" Secure="yes"><RegistrySearch Id="ExistingTunnelService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTunnel" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Property Id="KERMARIA_EXISTING_UPDATER" Secure="yes"><RegistrySearch Id="ExistingUpdaterService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientUpdater" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
+    <Launch Condition="Installed OR NOT (KERMARIA_EXISTING_SUPERVISOR OR KERMARIA_EXISTING_POLICY OR KERMARIA_EXISTING_TRAYMANAGER OR KERMARIA_EXISTING_TUNNEL OR KERMARIA_EXISTING_UPDATER)" Message="Un service du client Kermaria est déjà présent sans être attribué à cette installation. Une migration ou réparation explicite est nécessaire ; aucun service existant ne sera écrasé." />
     <MediaTemplate EmbedCab="yes" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />
     <UIRef Id="KermariaActiveUI" />
     <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="PRODUCTFOLDER" Name="Kermaria VPN"><Directory Id="INSTALLFOLDER" Name="Client"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="HOSTDIR" Name="host" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></Directory></StandardDirectory>
-    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN" /></StandardDirectory>
-    <Feature Id="Main" Title="Kermaria VPN"><ComponentGroupRef Id="Payload" /><ComponentRef Id="HostServices" /><ComponentRef Id="TunnelService" /><ComponentRef Id="UpdaterService" /><ComponentRef Id="Shortcut" /><ComponentRef Id="TrayLogon" /></Feature>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PRODUCTMENUFOLDER" Name="Kermaria VPN"><Directory Id="PROGRAMMENUFOLDER" Name="Client" /></Directory></StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN"><ComponentGroupRef Id="Payload" /><ComponentRef Id="HostServices" /><ComponentRef Id="TunnelService" /><ComponentRef Id="UpdaterService" /><ComponentRef Id="Shortcut" /></Feature>
     <Component Id="HostServices" Directory="HOSTDIR" Guid="806AF8EE-C3FA-504F-B2B4-8F995174BD49">
       <File Id="HostExe" Source="$(var.PayloadDir)\host\Kermaria.ServiceHost.exe" KeyPath="yes" />
-      <ServiceInstall Id="InstallSupervisor" Name="KermariaVpnService" DisplayName="Kermaria VPN — superviseur" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role supervisor">
-        <ServiceDependency Id="KermariaVpnPolicy" />
-        <ServiceDependency Id="KermariaVpnTrayManager" />
+      <ServiceInstall Id="InstallSupervisor" Name="KermariaVpnClientService" DisplayName="Kermaria VPN — superviseur" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--role supervisor">
+        <ServiceDependency Id="KermariaVpnClientPolicy" />
+        <ServiceDependency Id="KermariaVpnClientTrayManager" />
       </ServiceInstall>
-      <ServiceControl Id="RemoveSupervisor" Name="KermariaVpnService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
-      <ServiceInstall Id="InstallPolicy" Name="KermariaVpnPolicy" DisplayName="Kermaria VPN — politique" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role policy">
+      <ServiceControl Id="RemoveSupervisor" Name="KermariaVpnClientService" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceInstall Id="InstallPolicy" Name="KermariaVpnClientPolicy" DisplayName="Kermaria VPN — politique" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--role policy">
       </ServiceInstall>
-      <ServiceControl Id="RemovePolicy" Name="KermariaVpnPolicy" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
-      <ServiceInstall Id="InstallTrayManager" Name="KermariaVpnTrayManager" DisplayName="Kermaria VPN — gestion de notification" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--role tray">
+      <ServiceControl Id="RemovePolicy" Name="KermariaVpnClientPolicy" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceInstall Id="InstallTrayManager" Name="KermariaVpnClientTrayManager" DisplayName="Kermaria VPN — gestion de notification" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--role tray">
       </ServiceInstall>
-      <ServiceControl Id="RemoveTrayManager" Name="KermariaVpnTrayManager" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="RemoveTrayManager" Name="KermariaVpnClientTrayManager" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
     <Component Id="TunnelService" Directory="SERVICEDIR" Guid="C3E3C7CB-B52B-5F27-B04B-08B6A852ED24">
       <File Id="ServiceExe" Source="$(var.PayloadDir)\service\Kermaria.Agent.exe" KeyPath="yes" />
-      <ServiceInstall Id="InstallTunnel" Name="KermariaVpnTunnel" DisplayName="Kermaria VPN — tunnel" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-tunnel">
-        <ServiceDependency Id="KermariaVpnPolicy" />
+      <ServiceInstall Id="InstallTunnel" Name="KermariaVpnClientTunnel" DisplayName="Kermaria VPN — tunnel" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--service-tunnel">
+        <ServiceDependency Id="KermariaVpnClientPolicy" />
       </ServiceInstall>
-      <ServiceControl Id="RemoveTunnel" Name="KermariaVpnTunnel" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="RemoveTunnel" Name="KermariaVpnClientTunnel" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
     <Component Id="UpdaterService" Directory="UPDATERDIR" Guid="C9D193FA-577D-5DAB-BD94-DA2D90647432">
       <File Id="UpdateExe" Source="$(var.PayloadDir)\updater\Kermaria.Update.Service.exe" KeyPath="yes" />
-      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnUpdater" DisplayName="Kermaria VPN — mises à jour" Type="ownProcess" Start="disabled" ErrorControl="normal" Account="LocalSystem" Arguments="--service-updater">
+      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnClientUpdater" DisplayName="Kermaria VPN — mises à jour" Type="ownProcess" Start="disabled" ErrorControl="normal" Account="LocalSystem" Arguments="--service-updater">
       </ServiceInstall>
-      <ServiceControl Id="RemoveUpdater" Name="KermariaVpnUpdater" Stop="both" Remove="uninstall" Wait="yes" />
-    </Component>
-    <Component Id="TrayLogon" Directory="INSTALLFOLDER" Guid="3277BE60-98C2-54EB-BAC0-E8258DF47208">
-      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Kermaria VPN" Type="string" Value="&quot;[INSTALLFOLDER]Kermaria.L3Active.Client.exe&quot; --tray" KeyPath="yes" />
+      <ServiceControl Id="RemoveUpdater" Name="KermariaVpnClientUpdater" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
     <Component Id="Shortcut" Directory="PROGRAMMENUFOLDER" Guid="48219558-7F97-56F5-B0B7-3B62D347B726">
       <Shortcut Id="ClientShortcut" Name="Kermaria VPN" Target="[INSTALLFOLDER]Kermaria.L3Active.Client.exe" WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveProgramMenu" On="uninstall" />
-      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClient" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="RemoveEmptyClientDirectory" Directory="INSTALLFOLDER" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClientV1" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
   </Package>
 </Wix>

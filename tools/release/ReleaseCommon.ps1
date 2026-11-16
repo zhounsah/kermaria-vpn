@@ -76,6 +76,6 @@ function Assert-KvpMsi([string]$Package,[string]$Version,[string]$SignerSha256) 
     if($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate){throw 'Client Authenticode invalid'}
     Assert-KvpCodeCertificate $signature.SignerCertificate $SignerSha256
     $properties=Get-KvpMsiProperties $Package
-    if($properties['ProductName'] -cne 'Kermaria VPN' -or $properties['ProductVersion'] -cne $Version -or $properties['CandidateShippingState'] -cne 'NO_GO'){throw 'MSI product/version/shipping contract mismatch'}
+    if($properties['ProductName'] -cne 'Kermaria VPN' -or $properties['ProductVersion'] -cne $Version -or $properties['CandidateShippingState'] -cne 'NO_GO' -or $properties['InstallationMode'] -cne 'EMPTY' -or $properties['VpnAdmissionDefault'] -cne 'DENY'){throw 'MSI product/version/shipping contract mismatch'}
 }
 function Write-KvpUtf8([string]$Path,[string]$Text){[IO.File]::WriteAllText($Path,$Text.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))}

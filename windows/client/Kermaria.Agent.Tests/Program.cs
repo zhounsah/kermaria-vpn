@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--canonical-root"))
+{
+    CanonicalRootTests.Run();
+    return;
+}
 if (args.Contains("--managed-shutdown"))
 {
     await ManagedShutdownTests.Run();

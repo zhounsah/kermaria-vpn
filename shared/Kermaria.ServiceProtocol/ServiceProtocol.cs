@@ -11,8 +11,8 @@ namespace Kermaria.ServiceProtocol;
 
 public static class ServiceNames
 {
-    public const string Supervisor="KermariaVpnService",Tunnel="KermariaVpnTunnel",Policy="KermariaVpnPolicy",Tray="KermariaVpnTrayManager",Updater="KermariaVpnUpdater";
-    public const string ControlPipe="KermariaVpnControlV2",TunnelPipe="KermariaVpnL3ActiveControlV1",PolicyPipe="KermariaVpnPolicyV1",TrayPipe="KermariaVpnTrayV1";
+    public const string Supervisor="KermariaVpnClientService",Tunnel="KermariaVpnClientTunnel",Policy="KermariaVpnClientPolicy",Tray="KermariaVpnClientTrayManager",Updater="KermariaVpnClientUpdater";
+    public const string ControlPipe="KermariaVpnClientControlV1",TunnelPipe="KermariaVpnClientTunnelV1",PolicyPipe="KermariaVpnClientPolicyV1",TrayPipe="KermariaVpnClientTrayV1";
     public static readonly string[] All=[Supervisor,Tunnel,Policy,Tray,Updater];
     public static bool Valid(string name)=>All.Contains(name,StringComparer.Ordinal);
 }

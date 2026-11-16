@@ -128,7 +128,7 @@ static class Scm
                 try
                 {
                     if (!QueryServiceConfig(service, buffer, needed, out _)) throw new System.ComponentModel.Win32Exception();
-                    if (!L3ActiveScmPolicy.ValidStartType(l3ActiveMode, Marshal.ReadInt32(buffer, 4))) throw new InvalidDataException("Type de démarrage SCM inattendu");
+                    if (!L3ActiveScmPolicy.ValidStartType(l3ActiveMode, Marshal.ReadInt32(buffer, 4), L3ActiveProfiles.CanonicalService)) throw new InvalidDataException("Type de démarrage SCM inattendu");
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
             }
@@ -177,6 +177,7 @@ static class Scm
     {
         serviceName = canonical?Kermaria.ServiceProtocol.ServiceNames.Tunnel:"KermariaVpnL3ActiveClient"; l3Mode = true; l3ActiveMode = true;
         L3ActiveSession.RequirePolicyService=canonical;
+        L3ActiveProfiles.CanonicalService=canonical;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
