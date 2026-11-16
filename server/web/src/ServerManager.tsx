@@ -52,7 +52,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, onE
   const [committing,setCommitting]=useState(false);
   const [editorEditing, setEditorEditing] = useState(false);
   const reportEditorEditing = useCallback((editing: boolean) => setEditorEditing(editing), []);
-  useEffect(() => { onEditingChange(creating || editorEditing || committing); return () => onEditingChange(false); }, [creating, editorEditing, committing, onEditingChange]);
+  useEffect(() => { onEditingChange(creating || target!==null || committing); return () => onEditingChange(false); }, [creating, target!==null, committing, onEditingChange]);
 
   const draft = parseDraft(value);
   if (!draft) return <div className="server-manager"><p role="alert">Le brouillon est invalide. Corrigez le document avancé ; rien ne sera enregistré automatiquement.</p><textarea aria-label="Réparer la configuration avancée" rows={20} style={{width:"100%"}} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}/></div>;
