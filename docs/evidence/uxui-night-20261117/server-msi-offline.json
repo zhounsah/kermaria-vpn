@@ -1,0 +1,19 @@
+{
+  "schema": "kermaria-server-msi-offline-check-v1",
+  "productVersion": "1.0.11",
+  "files": 1508,
+  "services": [
+    [
+      "KermariaVpnServerManagement",
+      "3",
+      "LocalSystem"
+    ]
+  ],
+  "emptyInstallation": true,
+  "defaultDeny": true,
+  "authorityHelperIncluded": true,
+  "commercialUpdaterSubsetIncluded": true,
+  "serviceAutoStartDuringInstall": false,
+  "nativeInstallation": false,
+  "result": "PASS"
+}

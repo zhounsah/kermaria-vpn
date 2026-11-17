@@ -28,3 +28,7 @@ Le critÃ¨re de rÃ©ussite exige encore les preuves sÃ©parÃ©es TLS/mTLS, i
 ## Vérifications locales exécutées
 
 Compilation Web réussie ; 69 tests Web historiques et 32 contrôles de composants réussis, un contrôle HTTP externe non exécuté. API commerciale : 28 requêtes HTTP réelles locales et 7 fixtures strictes de DTO réussies. Construction pure de transition : 12 contrôles réussis. Bibliothèque serveur : 28 tests ; bibliothèque de politique : 12 ; transport : 10 réussis et une fixture PKI absente ; surveillance PKI : 2 fixtures. Compatibilité des acteurs de mise à jour et relecture de son journal testées localement. Les journaux et le reçu `local-validation.json` donnent leurs limites respectives. Aucun de ces résultats ne constitue la recette native demandée sur SRV-25.
+
+## Installateurs candidats
+
+Serveur 1.0.11 et client 1.0.2 générés depuis `70c04070`, copiés dans `Releases/`, empreintes et signatures vérifiées localement. Voir `docs/evidence/uxui-night-20261117/INSTALLERS.md`. Aucune installation de ces versions sur SRV-25 ; aucune nouvelle qualification VPN native.

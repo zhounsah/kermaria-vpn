@@ -38,5 +38,14 @@
   "nativeL3Traffic": false,
   "haQualified": false,
   "updateDeliveryQualified": false,
-  "newUiOperationalScreenshots": false
+  "newUiOperationalScreenshots": false,
+  "sourceCommit": "70c04070f784bf718e216f5686cf7f34ce6bd629",
+  "installers": {
+    "server": "1.0.11",
+    "client": "1.0.2",
+    "authenticodeLocallyValid": true,
+    "nativeInstalled": false,
+    "neutralCommercialSigning": false
+  },
+  "serverSignedPayloadKnownValueGate": "FAIL: internal signing certificate/CMS metadata"
 }

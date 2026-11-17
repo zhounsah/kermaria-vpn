@@ -41,4 +41,3 @@ test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_w
 test enrollment_proposal_tests::client_grants_require_private_canonical_routes_binding_acl_and_permits ... ok
 
 test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-

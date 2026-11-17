@@ -1,0 +1,238 @@
+{
+  "schema": "kermaria-server-signature-metadata-audit-v1",
+  "rawKnownValueGate": "FAIL",
+  "rawFindings": 38,
+  "outsideSignatureFindings": 0,
+  "findings": [
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.Configuration.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.UpdateLegacy.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "api/Kermaria.ControlApi.UpdateLegacy.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/CrlService.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/CrlService.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "crl/Kermaria.Crl.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "engine/kvp-commercial-authority.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "engine/kvp-commercial-authority.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "engine/kvp-server-production.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "guard/Kermaria.ProductionGuard.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ProductionGuard.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "host/Kermaria.ServerProduction.Host.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "manifest.p7s",
+      "rule": "personal_domain",
+      "scope": "detached_signature_container",
+      "outsideSignature": false
+    },
+    {
+      "path": "manifest.p7s",
+      "rule": "personal_host",
+      "scope": "detached_signature_container",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Configuration.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Configuration.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.dll",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.dll",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.exe",
+      "rule": "personal_domain",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    },
+    {
+      "path": "setup/Kermaria.Server.Setup.exe",
+      "rule": "personal_host",
+      "scope": "authenticode_certificate_table_only",
+      "outsideSignature": false
+    }
+  ],
+  "neutralCommercialSigning": false,
+  "note": "Internal PKI signing metadata remains distributable metadata. No universal commercial neutrality claim; unsigned code and full semantic review are separate."
+}
