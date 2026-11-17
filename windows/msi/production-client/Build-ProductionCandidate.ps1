@@ -8,7 +8,7 @@ param(
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
- [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "1.0.1",
+ [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "1.0.2",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
@@ -121,7 +121,7 @@ $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
 if (-not $SkipTests) {
- & python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi
+ & python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi $ProductVersion
  if ($LASTEXITCODE -ne 0) { throw 'Contrôle des tables MSI échoué.' }
  if ($LabOnly -and -not $QualificationRebootLabOnly) {
   & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi

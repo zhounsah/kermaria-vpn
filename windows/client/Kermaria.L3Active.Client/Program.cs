@@ -230,7 +230,7 @@ internal sealed class ActiveWindow : Window
                     summary.Children.Add(adapterChoices);
                 }
                 else if (ethernetAdapters is not null) summary.Children.Add(Text("Aucun adaptateur Kermaria détecté.", 13, Muted));
-                if (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication != "DirectoryPassword") summary.Children.Add(Text("L2 nécessite un profil de compte VPN KVP4.", 13, Muted));
+                if (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication is not ("DirectoryPassword" or "CommercialCertificate")) summary.Children.Add(Text("L2 nécessite un profil VPN compatible.", 13, Muted));
             }
         }
         if (!string.IsNullOrEmpty(selectedHub) && !string.IsNullOrEmpty(selectedProtocol) && available.Length == 0)
@@ -239,7 +239,7 @@ internal sealed class ActiveWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         summary.Children.Add(buttons);
         var connect = Button("Connecter", true);
-        connect.IsEnabled = !busy && (selectedProtocol != VpnProtocols.Kermaria || selectedLayer == 3 || selectedEthernetAdapter is not null && available.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "DirectoryPassword") && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
+        connect.IsEnabled = !busy && (selectedProtocol != VpnProtocols.Kermaria || selectedLayer == 3 || selectedEthernetAdapter is not null && (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication is "DirectoryPassword" or "CommercialCertificate")) && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
             currentState is "Idle" or "Faulted";
         connect.Click += async (_, _) => await Command("Connect");
         buttons.Children.Add(connect);
@@ -266,6 +266,7 @@ internal sealed class ActiveWindow : Window
             "Kerberos" => "Windows / Kerberos - session Windows actuelle",
             "Certificate" or "MachineCertificate" => "Certificat du poste",
             "DirectoryPassword" => "Compte VPN et mot de passe",
+            "CommercialCertificate" => "Certificat client",
             "ProtectedCredentials" => "Compte de laboratoire protégé",
             "WireGuardKey" => "Clé WireGuard autorisée",
             _ => "Non disponible"
@@ -346,7 +347,7 @@ internal sealed class ActiveWindow : Window
             username = prompt.Username; protectedPassword = prompt.ProtectedPassword;
         }
         busy = true; message = ""; Render();
-        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null, layer: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && username is not null ? selectedLayer : null, username: username, protectedPassword: protectedPassword, ethernetAdapter: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && selectedLayer == 2 ? selectedEthernetAdapter : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
+        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null, layer: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && (username is not null || info?.Profiles.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "CommercialCertificate") ? selectedLayer : null, username: username, protectedPassword: protectedPassword, ethernetAdapter: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && selectedLayer == 2 ? selectedEthernetAdapter : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); busy = false; Render(); }
         await Refresh();

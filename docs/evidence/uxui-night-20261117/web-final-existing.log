@@ -1,0 +1,127 @@
+
+> kermaria-vpn-admin-lab@0.1.0 test
+> node --experimental-transform-types --test tests/api.test.mjs tests/listeners.test.mjs tests/provider-runtime.test.mjs tests/update-api.test.mjs tests/updater-enrollment.test.mjs tests/network-access.test.mjs tests/managed-observation.test.mjs tests/adapter-request.test.mjs tests/mock.test.mjs tests/mock-sections.test.mjs
+
+(node:28900) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ import WPF is an untrusted proposal and never creates OS resource (3.1983ms)
+✔ reject other organization/machine or unenrolled central scope (0.3629ms)
+✔ reject malformed, expired, revised or untrusted documents (1.2054ms)
+✔ reject duplicate name, stale revision and over-capacity (0.3192ms)
+✔ a draft cannot bypass request authentication, scope or expiry (0.3881ms)
+✔ reject ambiguous timestamps without UTC offset while accepting WPF 7-digit UTC offset (0.2333ms)
+✔ import refuses to discard an existing edited draft (0.434ms)
+✔ delayed import rejects changed enrollment, revision, permission, pending state or draft (0.4974ms)
+✔ refuse une révision suivante hors de la plage entière exacte JavaScript (0.3266ms)
+(node:23768) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ base réelle, empreintes, ACL et refus de réponses altérées (39.0725ms)
+✔ ACL directionnelles liées au port et sans doublons (1.0294ms)
+✔ intention et confirmation gardent clé, motif, CSRF et corps identiques (2.4713ms)
+✔ relecture exige organisation, clé et motif d’origine (3.2125ms)
+✔ mode avant connexion : branding neutre, laboratoire et indisponibilité distincts (1.4866ms)
+✔ liste isolée, observation du port et moteur indisponible (2.4495ms)
+✔ contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge (2.2401ms)
+✔ contrôle connexion : 503 honnête, idempotence et interaction concurrente (1.797ms)
+✔ planification : refus réel lié à l'organisation, sans faux candidat (0.9607ms)
+✔ connexion : aucun état connecté ni repli accepté (1.4439ms)
+✔ inventaire moteur lié à l'organisation, sans repli ni état connecté (3.7127ms)
+✔ ACL vide explicitement réservée à la proposition du premier port (1.1508ms)
+✔ session admin : le secret est limité à l'ouverture et les mutations portent le CSRF (1.0054ms)
+✔ lit uniquement un état moteur indisponible et des hubs simulés (1.1451ms)
+✔ signale un jeton refusé (0.5866ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (0.7032ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.9584ms)
+✔ instantané : métadonnées optionnelles des clients et de la passerelle conservées (1.3494ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.7273ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.709ms)
+✔ déconnexion : cible et clé restent liées à la génération (0.933ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (0.4626ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (5.5123ms)
+✔ enrôlement : reprise et réponse liée au client et à son organisation (1.4156ms)
+✔ confirmation et manifeste public gardent les données liées à la demande (1.7332ms)
+✔ lecture Web des sessions et droits L3 effectifs liés au moteur (7.3199ms)
+✔ planification : cible relue, idempotence et refus fermés (10.4206ms)
+✔ Speed8 : port Wintun local et session TLS distante sont distincts et cohérents (10.7293ms)
+(node:27116) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ WSS données distinct, collision TCP refusée et numéro UDP conservé (3.0424ms)
+✔ nouveau listener TLS 443 incomplet, configurations explicites conservées à l'envoi (38.4269ms)
+(node:31656) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ une connexion exige un canal actif et deux horodatages récents de la même révision (2.8761ms)
+✔ la révision confirmée exige l'accord du journal et d'une observation actuelle appliquée (0.3942ms)
+(!) Failed to run dependency scan. Skipping dependency pre-bundling. Error:   Failed to scan for dependencies from entries:
+  C:/Users/zhounsah/Documents/Dev/Kermaria VPN/server/web/index.html
+C:/Users/zhounsah/Documents/Dev/Kermaria VPN/server/web/ui-fixture.html
+
+  [31mX [41;31m[[41;97mERROR[41;31m][0m [1mThe server is being restarted or closed. Request is outdated[0m [1m[35m[plugin vite:dep-scan][0m
+
+    <stdin>:1:7:
+[37m      1 │ import [32m"C:/Users/zhounsah/Documents/Dev/Kermaria VPN/server/web/ind[37m...
+        ╵        [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+[31mX [41;31m[[41;97mERROR[41;31m][0m [1mThe server is being restarted or closed. Request is outdated[0m [1m[35m[plugin vite:dep-scan][0m
+
+    <stdin>:2:7:
+[37m      2 │ import [32m"C:/Users/zhounsah/Documents/Dev/Kermaria VPN/server/web/ui-[37m...
+        ╵        [32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+    at failureErrorWithLog (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1752:15)
+    at C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1211:25
+    at runOnEndCallbacks (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1592:45)
+    at buildResponseToResult (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1209:7)
+    at C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1221:9
+    at new Promise (<anonymous>)
+    at requestCallbacks.on-end (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:1220:54)
+    at handleRequest (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:911:17)
+    at handleIncomingPacket (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:936:7)
+    at Socket.readFromStdout (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\web\node_modules\esbuild\lib\main.js:864:7)
+✔ UI-MOCK : les quatre rubriques manquantes ont un contenu (307.6877ms)
+(node:15904) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ UI-MOCK: r├┤les et actions sont simul├®s sans aucune requ├¬te HTTP (6.0674ms)
+(node:31476) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ lecture vide réelle et indisponibilité HTTP (41.4445ms)
+✔ PUT exact, CSRF, rejeu stable après erreur réseau et nouvelle clé après modification (4.5839ms)
+✔ changement puis retour au formulaire invalide la clé après échec (0.9971ms)
+✔ champs invalides refusés avant fetch (1.5635ms)
+✔ réponse inattendue et conflit explicites (1.2035ms)
+(node:18584) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime : capture fraîche et observation historique, limites temporelles exactes (2.3177ms)
+✔ runtime : refuse cross-org, Connected, repli, ambiguïtés et précision perdue (3.4289ms)
+✔ runtime : conserve Quarantine et ses motifs exacts, sans prétendre un arrêt réussi (0.8545ms)
+✔ runtime : GET sans effets, 401/403/503 exacts, no-store et réponse bornée (34.0514ms)
+(node:5144) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ vue globale : observations disponibles et scope candidat explicites (1.3663ms)
+✔ clôture de groupe : CSRF, reprise et refus serveur (30.3465ms)
+✔ groupes : portée, CSRF et reprise idempotente (3.0745ms)
+✔ publication : CSRF, quarantaine et reprise idempotente (1.9097ms)
+✔ plan : ciblage explicite et refus d'une réponse qui prétend vérifier les cibles (0.897ms)
+✔ version MSI canonique (0.3024ms)
+✔ politique signée : CSRF, rôle serveur et rejeu identique (0.9447ms)
+✔ approbation Authenticode : réponse historique, quarantaine et idempotence (0.7833ms)
+✔ publication explicite : idempotence sans preuve de remise (0.7938ms)
+✔ politique automatique : état absent, indisponible et validation stricte (0.3171ms)
+✔ politique automatique : refus, reprise idempotente et nouvelle décision (2.6699ms)
+(node:36244) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ enrôlement candidat : scope explicite sans accepter une autre organisation (29.9045ms)
+✔ liste : seuls les états du contrat sont affichables (2.5627ms)
+✔ mutations : contrat, CSRF, refus et reprise idempotente (3.2406ms)
+✔ approbation et révocation : les refus serveur restent des erreurs (1.6491ms)
+✔ cibles updater : seuls les clients approuvés sans ambiguïté sont proposés (0.3362ms)
+✔ liste : refuse une autre organisation (0.644ms)
+ℹ tests 69
+ℹ suites 0
+ℹ pass 69
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 890.4036

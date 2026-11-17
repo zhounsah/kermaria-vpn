@@ -1,27 +1,13 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
+import { parseHubSnapshot, type HubSnapshot } from "./commercialSessionSnapshot";
 
 type Hub = { id: string; name?: string; organizationId: string };
 type Props = { hubs: Hub[]; organizations: { id: string; name: string }[]; token?: string };
-type Session = { hubId: string; portId: number; generation: string; state: string; certificateThumbprint: string | null; identity_type?: "directory" | "certificate"; directory_subject_id?: string | null; layer?: "L2" | "L3" | null };
-type Snapshot = { revision: string; sessions: Session[] };
-type Result = { key: string; status: "loading" } | { key: string; status: "error"; reason: string } | { key: string; status: "ready"; snapshot: Snapshot };
+type Result = { key: string; status: "loading" } | { key: string; status: "error"; reason: string } | { key: string; status: "ready"; snapshot: HubSnapshot };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function validIdentity(item: Record<string,unknown>): boolean {
-  if(item.identity_type==="directory")return item.state==="admitted"&&item.certificateThumbprint===null&&item.certificate_sha256===null&&(item.layer==="L2"||item.layer==="L3")&&typeof item.directory_subject_id==="string"&&item.directory_subject_id.length<=184&&/^S-1-(?:[0-9]+-){1,14}[0-9]+$/.test(item.directory_subject_id);
-  return (item.identity_type===undefined||item.identity_type===null||item.identity_type==="certificate")&&item.state==="connected"&&typeof item.certificateThumbprint==="string"&&/^[0-9a-fA-F]{64}$/.test(item.certificateThumbprint);
-}
-function parseSnapshot(value: unknown, hubId: string): Snapshot | null {
-  if (!isObject(value) || value.available !== true || value.source !== "engine" || typeof value.revision !== "string" || !/^[1-9][0-9]*$/.test(value.revision) || !Array.isArray(value.sessions) || value.sessions.length > 256) return null;
-  const seen = new Set<number>();
-  for (const item of value.sessions) {
-    if (!isObject(item) || item.hubId !== hubId || !Number.isSafeInteger(item.portId) || (item.portId as number) < 1 || (item.portId as number) > 4294967295 || typeof item.generation !== "string" || !/^[0-9a-f]{32}$/.test(item.generation) || !validIdentity(item) || seen.has(item.portId as number)) return null;
-    seen.add(item.portId as number);
-  }
-  return { revision: value.revision, sessions: value.sessions as Session[] };
 }
 
 export default function ObservedConnections({ hubs, organizations, token = "" }: Props) {
@@ -53,7 +39,7 @@ export default function ObservedConnections({ hubs, organizations, token = "" }:
           setResult({ key, status: "error", reason });
           return;
         }
-        const snapshot = parseSnapshot(data, selected.id);
+        const snapshot = parseHubSnapshot(data, selected.id);
         setResult(snapshot ? { key, status: "ready", snapshot } : { key, status: "error", reason: "invalid" });
       } catch {
         if (current && !controller.signal.aborted) setResult({ key, status: "error", reason: "unavailable" });

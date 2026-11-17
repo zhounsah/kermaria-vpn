@@ -1,0 +1,57 @@
+✔ server capability must require a separate engine transition (277.1248ms)
+✔ renewal prepares exact prior multiuser grants without confirming or applying (2.7336ms)
+✔ explicit certificate revocation retains other grants and removes only matching network grant (0.3ms)
+✔ mismatched checkpoint, expired margin, unverified trust and implicit renewal target fail before calls (0.3905ms)
+(node:34796) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ renewal preserves every existing binding, rule, router and grant (2.8875ms)
+✔ explicit certificate revocation only adds the revocation and removes its dependent network grants (0.5088ms)
+✔ reject changed scope, invalid lifetime and duplicate revocation (0.3521ms)
+(node:40040) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ partial observations are not global totals and unknown is not zero (2.382ms)
+✔ a complete set of observed organizations supports only a point-in-time count (0.3825ms)
+✔ KVP5 certificate admission and legacy certificate connected remain distinct (1.4351ms)
+✔ reject missing organizations, invented unknown data and duplicate sessions (0.3251ms)
+✔ port admission observations keep unconfigured and unavailable separate (0.6487ms)
+✔ HTTP errors remain unavailable and authenticated requests retain the token (30.8462ms)
+(node:22928) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ new protocol contract preserves unavailable organization storage (2.3374ms)
+✔ new protocol contract preserves observed listener counters exactly (0.5675ms)
+✔ stopped listeners retain only bounded known unavailable metrics (1.0413ms)
+﹣ commercial protocols API contract (0.2261ms) # SKIP
+(node:3964) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ authenticated password and legacy sessions return the server actor (1.7005ms)
+✔ unverified, malformed or mismatched session cannot provide an actor (0.4076ms)
+(node:22876) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ KVP5 admitted certificate L2 and L3 and legacy certificate connected are accepted (1.6144ms)
+✔ certificate claims with invalid state, layer, SID or hash fail closed (0.4698ms)
+✔ directory admission still requires SID and no certificate (0.3083ms)
+(node:40768) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ multiple AD and certificate grants compile together with no implicit rules (2.6741ms)
+✔ rules select exact draft ports, preserving direction and stable ports (1.0609ms)
+✔ multiple L3 grants require explicit reciprocal rules and include both neighbors (1.1839ms)
+✔ reject unsupported multi-hub L3, absent neighbor, duplicate ports and MAC (0.3732ms)
+(node:8296) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ accepts only the reviewed exact revision and interruption contract (1.4335ms)
+✔ result never asserts qualified traffic or restored replay journals (0.2753ms)
+✔ confirm is explicit and preserves same-origin authentication and refusal detail (25.0912ms)
+✔ recovery distinguishes clear state and unresolved transition without inferring start (1.2021ms)
+✔ recovery HTTP refusal stays unavailable and preserves authentication (0.6545ms)
+(node:15376) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ verified profile bytes are exact and filename is a safe basename (4.3043ms)
+✔ wrong digest, unexpected secrets or root choice are refused (2.2932ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 780.3328

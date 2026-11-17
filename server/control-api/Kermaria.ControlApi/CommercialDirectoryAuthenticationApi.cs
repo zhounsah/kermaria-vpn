@@ -20,6 +20,18 @@ public static class CommercialDirectoryAuthenticationApi
         var store=new DirectoryAuthenticationStore(dataRoot);
         app.MapGet("/api/v1/directory-authentication/{org}",(string org)=>
             product.Read().Organizations.Any(o=>o.Id==org)?Results.Json(store.Read(org)):Results.NotFound());
+        app.MapGet("/api/v1/directory-authentication/{org}/users",async(string org,string? query,HttpContext context)=>{
+            if(!product.Read().Organizations.Any(o=>o.Id==org))return Results.NotFound();
+            if(string.IsNullOrWhiteSpace(query)||query.Length is <2 or >128||query.Any(char.IsControl))return Results.BadRequest(new{error="bounded_directory_query_required"});
+            var configured=store.Read(org);
+            if(!configured.Enabled||!OperatingSystem.IsWindows())return Results.Json(new{available=false,reason="directory_unconfigured"},statusCode:503);
+            if(!await Permits.WaitAsync(0,context.RequestAborted))return Results.StatusCode(429);
+            try{
+                var users=await Task.Run(()=>LookupUsers(configured,query.Trim()),CancellationToken.None);
+                return Results.Json(new{available=true,source="active_directory",organizationId=org,users,authorizationCreated=false});
+            }catch(Exception e)when(e is LdapException or DirectoryOperationException or InvalidDataException or System.Security.SecurityException or ArgumentException){return Results.Json(new{available=false,reason="directory_lookup_unavailable"},statusCode:503);}
+            finally{Permits.Release();}
+        });
         app.MapPut("/api/v1/directory-authentication/{org}",async(string org,HttpContext context)=>{
             if(!product.Read().Organizations.Any(o=>o.Id==org))return Results.NotFound();
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
@@ -66,6 +78,25 @@ public static class CommercialDirectoryAuthenticationApi
         byte[] secret=new byte[64],supplied=Encoding.ASCII.GetBytes(token);
         try{file.ReadExactly(secret);return CryptographicOperations.FixedTimeEquals(secret,supplied);}
         finally{CryptographicOperations.ZeroMemory(secret);CryptographicOperations.ZeroMemory(supplied);}
+    }
+    static object[] LookupUsers(DirectoryAuthentication config,string query)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+        using var ldap=new LdapConnection(new LdapDirectoryIdentifier(config.Host,config.Port,true,false)){AuthType=AuthType.Negotiate,Timeout=TimeSpan.FromSeconds(5),AutoBind=false};
+        ldap.SessionOptions.ProtocolVersion=3;ldap.SessionOptions.SecureSocketLayer=true;ldap.SessionOptions.ReferralChasing=ReferralChasingOptions.None;
+        // The configured service's Windows identity performs a read-only search.
+        // No service-account password is collected or stored.
+        ldap.Bind();
+        static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
+        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(|(sAMAccountName="+Escape(query)+"*)(userPrincipalName="+Escape(query)+"*)))",SearchScope.Subtree,"objectSid","userPrincipalName","displayName","userAccountControl"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+        var response=(SearchResponse)ldap.SendRequest(request);var users=new List<object>();
+        foreach(SearchResultEntry entry in response.Entries){
+            if(entry.Attributes["objectSid"]?[0] is not byte[] bytes||entry.Attributes["userPrincipalName"]?[0] is not string principal||!principal.EndsWith("@"+config.Domain,StringComparison.OrdinalIgnoreCase))continue;
+            var sid=new SecurityIdentifier(bytes,0).Value;
+            bool enabled=entry.Attributes["userAccountControl"]?[0] is string flags&&int.TryParse(flags,out var control)&&(control&2)==0;
+            users.Add(new{subjectId=sid,principal,displayName=entry.Attributes["displayName"]?[0] as string??principal,enabled});
+        }
+        return users.ToArray();
     }
     static (string Principal,string Sid)? Authenticate(DirectoryAuthentication config,string username,string password)
     {

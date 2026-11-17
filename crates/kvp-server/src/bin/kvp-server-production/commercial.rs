@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
     mode: String,
@@ -35,13 +35,13 @@ struct Config {
     #[serde(default)]
     client_pki: Option<ClientPki>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ClientPki {
     ca_der: PathBuf,
     base_crl_der: PathBuf,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Administration {
     port: u16,
@@ -49,15 +49,15 @@ struct Administration {
     control_token_file: PathBuf,
     journal_file: PathBuf,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Authentication {
     #[serde(rename = "type")]
     kind: String,
-    pipe_name: String,
-    token_file: PathBuf,
-    broker_executable: PathBuf,
-    broker_executable_sha256: String,
+    pipe_name: Option<String>,
+    token_file: Option<PathBuf>,
+    broker_executable: Option<PathBuf>,
+    broker_executable_sha256: Option<String>,
 }
 type Failure = Box<dyn std::error::Error>;
 impl Config {
@@ -83,7 +83,8 @@ impl Config {
                 .all(|v| v.is_ascii_alphanumeric() || b"-_".contains(&v))
             || kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256)
                 .is_err()
-            || c.authentication.kind != "directory_broker"
+            || !matches!(c.authentication.kind.as_str(), "directory_broker" | "certificate")
+            || (c.authentication.kind == "certificate" && (c.client_pki.is_none() || c.authentication.pipe_name.is_some() || c.authentication.token_file.is_some() || c.authentication.broker_executable.is_some() || c.authentication.broker_executable_sha256.is_some()))
             || c.identity_directory.is_some()
         {
             return Err("commercial configuration invalid".into());
@@ -103,19 +104,18 @@ impl Config {
             &c.administration.read_token_file,
             &c.administration.control_token_file,
             &c.administration.journal_file,
-            &c.authentication.token_file,
-            &c.authentication.broker_executable,
         ];
         if paths.iter().any(|p| !p.is_absolute()) {
             return Err("absolute commercial paths required".into());
         }
-        Broker::new(
-            c.authentication.pipe_name.clone(),
-            c.authentication.token_file.clone(),
-            c.authentication.broker_executable.clone(),
-            c.authentication.broker_executable_sha256.clone(),
-        )
-        .map_err(|_| "invalid broker configuration")?;
+        if c.authentication.kind == "directory_broker" {
+            let a = &c.authentication;
+            let token = a.token_file.as_ref().ok_or("broker token missing")?;
+            let image = a.broker_executable.as_ref().ok_or("broker image missing")?;
+            if !token.is_absolute() || !image.is_absolute() { return Err("absolute broker paths required".into()); }
+            Broker::new(a.pipe_name.clone().ok_or("broker pipe missing")?, token.clone(), image.clone(), a.broker_executable_sha256.clone().ok_or("broker pin missing")?)
+                .map_err(|_| "invalid broker configuration")?;
+        }
         Ok(c)
     }
     fn address(&self) -> SocketAddr {
@@ -182,6 +182,9 @@ fn sha256_file(path: &Path) -> Result<[u8; 32], Failure> {
 /// Verify protected local paths and secrets before trusting config or journals.
 /// This is static/read-only and invokes the system PowerShell without policy bypass.
 fn protected_paths(config_path: &Path, c: &Config) -> Result<(), Failure> {
+    protected_paths_with_deadline(config_path, c, None)
+}
+fn protected_paths_with_deadline(config_path: &Path, c: &Config, deadline: Option<std::time::Duration>) -> Result<(), Failure> {
     use std::{
         os::windows::ffi::OsStringExt,
         process::{Command, Stdio},
@@ -206,7 +209,7 @@ for($i=0;$i -lt $items.Count;$i++){$x=$items[$i];if(($x.Attributes -band [IO.Fil
 if($o -notin $trusted -and -not ($i -gt 1 -and $o -eq $installer)){throw 'owner'};$raw=[Security.AccessControl.RawSecurityDescriptor]::new($a.GetSecurityDescriptorBinaryForm(),0);if($null -eq $raw.DiscretionaryAcl){throw 'dacl'}
 $mask=if($i -gt 1){[Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership}else{[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership};if($i -eq 0 -and $p -in $secrets){$mask=$mask -bor [Security.AccessControl.FileSystemRights]::ReadData -bor [Security.AccessControl.FileSystemRights]::ReadExtendedAttributes}
 foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq 'Allow' -and ($r.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and ($r.FileSystemRights -band $mask) -ne 0 -and $r.IdentityReference.Value -notin $trusted -and -not ($i -gt 1 -and $r.IdentityReference.Value -eq $installer)){throw 'acl'}}}}"#;
-    let status = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+    let mut child = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
         .env_clear()
         .env("SystemRoot", root)
         .env("WINDIR", root)
@@ -224,8 +227,8 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
         .env("KVP_READ", &c.administration.read_token_file)
         .env("KVP_CONTROL", &c.administration.control_token_file)
         .env("KVP_ADMIN_JOURNAL", &c.administration.journal_file)
-        .env("KVP_BROKER_TOKEN", &c.authentication.token_file)
-        .env("KVP_BROKER_IMAGE", &c.authentication.broker_executable)
+        .env("KVP_BROKER_TOKEN", c.authentication.token_file.as_deref().unwrap_or(Path::new("")))
+        .env("KVP_BROKER_IMAGE", c.authentication.broker_executable.as_deref().unwrap_or(Path::new("")))
         .env("KVP_CLIENT_CA", c.client_pki.as_ref().map(|p| p.ca_der.as_os_str()).unwrap_or(std::ffi::OsStr::new("")))
         .env("KVP_CLIENT_CRL", c.client_pki.as_ref().map(|p| p.base_crl_der.as_os_str()).unwrap_or(std::ffi::OsStr::new("")))
         .args([
@@ -238,11 +241,76 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()?;
+        .spawn()?;
+    let status = if let Some(limit) = deadline {
+        let started = std::time::Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if started.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(25)),
+                result => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(match result { Err(error) => error.into(), _ => "protected path verification timed out".into() });
+                }
+            }
+        }
+    } else { child.wait()? };
     if !status.success() {
         return Err("commercial protected-path verification failed".into());
     }
     Ok(())
+}
+
+/// No changed PKI is ever loaded into an existing process. A failed check
+/// terminates the listener and all sessions; restart revalidates provisioning.
+struct ClientPkiWatch {
+    config_path: PathBuf,
+    config: Config,
+    ca_hash: [u8; 32],
+    crl_hash: [u8; 32],
+}
+fn sha256(bytes: &[u8]) -> [u8; 32] {
+    ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().try_into().expect("SHA-256 length")
+}
+fn pinned_pki_valid(ca: &[u8], crl: &[u8], ca_hash: &[u8; 32], crl_hash: &[u8; 32]) -> bool {
+    use subtle::ConstantTimeEq;
+    !ca.is_empty() && ca.len() <= 65536 && !crl.is_empty() && crl.len() <= 16 * 1024 * 1024
+        && sha256(ca).ct_eq(ca_hash).unwrap_u8() == 1
+        && sha256(crl).ct_eq(crl_hash).unwrap_u8() == 1
+        && kvp_transport_quic::windows_chain::crl_time_valid(crl)
+        && kvp_transport_quic::windows_chain::crl_signed_by(ca, crl)
+}
+impl ClientPkiWatch {
+    fn check(&self) -> Result<(), Failure> {
+        protected_paths_with_deadline(&self.config_path, &self.config, Some(std::time::Duration::from_millis(1500)))?;
+        let pki = self.config.client_pki.as_ref().ok_or("client PKI missing")?;
+        let ca = read_file(&pki.ca_der, 1, 65536)?;
+        let crl = read_file(&pki.base_crl_der, 1, 16 * 1024 * 1024)?;
+        if !pinned_pki_valid(&ca, &crl, &self.ca_hash, &self.crl_hash) {
+            return Err("client PKI changed or CRL outside validity".into());
+        }
+        Ok(())
+    }
+    async fn watch(self: std::sync::Arc<Self>) {
+        watch_checks(move || {
+            let check = self.clone();
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            // A timed-out filesystem check must not keep Tokio runtime shutdown
+            // waiting indefinitely. The detached worker cannot keep the process alive.
+            let _ = std::thread::Builder::new().name("client-pki-check".into()).spawn(move || { let _ = sender.send(check.check().is_ok()); });
+            async move { receiver.await.unwrap_or(false) }
+        }, std::time::Duration::from_secs(1), std::time::Duration::from_secs(2)).await
+    }
+}
+async fn watch_checks<F, Fut>(mut check: F, cadence: std::time::Duration, deadline: std::time::Duration)
+where F: FnMut() -> Fut, Fut: Future<Output = bool> {
+    let mut interval = tokio::time::interval(cadence);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        if !matches!(tokio::time::timeout(deadline, check()).await, Ok(true)) { return; }
+    }
 }
 
 pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
@@ -254,8 +322,17 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         // Structural CA/CRL validation without a connection. Chain, signature,
         // revocation and expiration are enforced by the TLS client verifier.
         kvp_transport_quic::validate_client_crl_lab(ca.clone(), crl.clone())?;
+        if !kvp_transport_quic::windows_chain::crl_time_valid(crl.as_ref()) {
+            return Err("client CRL outside validity".into());
+        }
+        if !kvp_transport_quic::windows_chain::crl_signed_by(ca.as_ref(), crl.as_ref()) {
+            return Err("client CRL issuer or signature invalid".into());
+        }
         Some((ca, crl))
     } else { None };
+    let pki_watch = client_pki.as_ref().map(|(ca, crl)| std::sync::Arc::new(ClientPkiWatch {
+        config_path: path.to_owned(), config: c.clone(), ca_hash: sha256(ca.as_ref()), crl_hash: sha256(crl.as_ref()),
+    }));
     let policy = read_file(&c.policy_document, 1, 1_048_576)?;
     let signature = read_file(&c.policy_signature, 1, 4096)?;
     let key = read_file(&c.policy_public_key, 32, 256)?;
@@ -264,19 +341,22 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let _ = read_file(&c.administration.journal_file, 0, 16 * 1024 * 1024)?;
     let read = token(&c.administration.read_token_file, 32, 256)?;
     let control = token(&c.administration.control_token_file, 32, 256)?;
-    let broker_token = token(&c.authentication.token_file, 64, 64)?;
-    if read == control || !broker_token.bytes().all(|x| x.is_ascii_hexdigit()) {
+    if read == control {
         return Err("operational tokens invalid".into());
+    }
+    if let Some(path) = &c.authentication.token_file {
+        if !token(path, 64, 64)?.bytes().all(|x| x.is_ascii_hexdigit()) { return Err("operational tokens invalid".into()); }
     }
     let cert = read_file(&c.server_certificate_der, 1, 65536)?;
     if ring::digest::digest(&ring::digest::SHA256, &cert).as_ref()
         != kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256)?
-        || sha256_file(&c.authentication.broker_executable)?
-            != kvp_transport_quic::server_identity::parse_sha256(
-                &c.authentication.broker_executable_sha256,
-            )?
     {
         return Err("commercial certificate or broker image pin mismatch".into());
+    }
+    if let Some(image) = &c.authentication.broker_executable {
+        if sha256_file(image)? != kvp_transport_quic::server_identity::parse_sha256(c.authentication.broker_executable_sha256.as_deref().ok_or("broker pin missing")?)? {
+            return Err("commercial broker image pin mismatch".into());
+        }
     }
     let listener_bytes = read_file(&c.listeners_file, 1, 16384)?;
     let listeners: ListenerConfig = serde_json::from_slice(&listener_bytes)?;
@@ -308,16 +388,24 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         vec![CertificateDer::from(cert)],
         &c.server_certificate_sha256,
     )?;
-    let endpoint =
-        kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, client_pki).await?;
-    let broker = Broker::new(
-        c.authentication.pipe_name,
-        c.authentication.token_file,
-        c.authentication.broker_executable,
-        c.authentication.broker_executable_sha256,
-    )
-    .map_err(|_| "invalid broker")?;
+    let certificate_mode = c.authentication.kind == "certificate";
+    let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
+        let (ca, crl) = client_pki.ok_or("client PKI required")?;
+        (None, Some(kvp_transport_quic::certificate_tls::Endpoint::bind(c.address(), identity, ca, crl).await?), None)
+    } else {
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, client_pki).await?;
+        let a = &c.authentication;
+        let broker = Broker::new(a.pipe_name.clone().ok_or("broker pipe missing")?, a.token_file.clone().ok_or("broker token missing")?,
+            a.broker_executable.clone().ok_or("broker image missing")?, a.broker_executable_sha256.clone().ok_or("broker pin missing")?).map_err(|_| "invalid broker")?;
+        (Some(endpoint), None, Some(broker))
+    };
     let mut server = Server::new_commercial(verified)?;
+    let bound_address = match (&directory_endpoint, &certificate_endpoint) {
+        (Some(endpoint), None) => endpoint.local_addr()?,
+        (None, Some(endpoint)) => endpoint.local_addr()?,
+        _ => return Err("commercial listener unavailable".into()),
+    };
+    server.register_commercial_listener(listeners, bound_address)?;
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
         organization_id: c.policy_organization.clone(),
@@ -362,10 +450,20 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let shutdown = async move {
         tokio::select! {
             result = stopped => { clean_flag.store(result.unwrap_or(false), std::sync::atomic::Ordering::Release); },
-            _ = failure => { failure_flag.store(true, std::sync::atomic::Ordering::Release); }
+            _ = failure => { failure_flag.store(true, std::sync::atomic::Ordering::Release); },
+            _ = async { match pki_watch { Some(watch) => watch.watch().await, None => std::future::pending::<()>().await } } => {
+                eprintln!("{{\"event\":\"client_pki_watch_failed\",\"mode\":\"COMMERCIAL\"}}");
+                failure_flag.store(true, std::sync::atomic::Ordering::Release);
+            }
         }
     };
-    let run = server.run_commercial(endpoint, broker, c.allowed_peers, shutdown);
+    let run = async move {
+        if let Some(endpoint) = certificate_endpoint {
+            server.run_commercial_certificate(endpoint, c.allowed_peers, shutdown).await
+        } else {
+            server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, shutdown).await
+        }
+    };
     tokio::pin!(run);
     let first = std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx))).await;
     if first.is_ready() {
@@ -381,4 +479,54 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         return Err("commercial engine stopped unexpectedly".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod client_pki_watch_tests {
+    use super::*;
+    use rcgen::{date_time_ymd, BasicConstraints, CertificateParams, CertificateRevocationListParams, IsCa, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber};
+
+    fn fixture(next_year: i32) -> (Vec<u8>, Vec<u8>) {
+        fixture_dates(2020, next_year)
+    }
+    fn fixture_dates(this_year: i32, next_year: i32) -> (Vec<u8>, Vec<u8>) {
+        let key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = params.self_signed(&key).unwrap();
+        let crl = CertificateRevocationListParams { this_update: date_time_ymd(this_year, 1, 1), next_update: date_time_ymd(next_year, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &key).unwrap();
+        (ca.der().to_vec(), crl.der().to_vec())
+    }
+    #[test]
+    fn pinned_material_rejects_change_missing_bad_and_expired_crl() {
+        let (ca, crl) = fixture(2040);
+        let (ca_hash, crl_hash) = (sha256(&ca), sha256(&crl));
+        assert!(pinned_pki_valid(&ca, &crl, &ca_hash, &crl_hash));
+        let mut modified_ca = ca.clone(); modified_ca[0] ^= 1;
+        let mut modified_crl = crl.clone(); modified_crl[0] ^= 1;
+        assert!(!pinned_pki_valid(&modified_ca, &crl, &ca_hash, &crl_hash));
+        assert!(!pinned_pki_valid(&ca, &modified_crl, &ca_hash, &crl_hash));
+        assert!(!pinned_pki_valid(&[], &crl, &ca_hash, &crl_hash));
+        assert!(!pinned_pki_valid(&ca, &[], &ca_hash, &crl_hash));
+        assert!(!pinned_pki_valid(&ca, &modified_crl, &ca_hash, &sha256(&modified_crl)));
+        let (other_ca, _) = fixture(2040);
+        assert!(!pinned_pki_valid(&other_ca, &crl, &sha256(&other_ca), &crl_hash));
+        let mut bad_signature = crl.clone(); let end = bad_signature.len() - 1; bad_signature[end] ^= 1;
+        assert!(!pinned_pki_valid(&ca, &bad_signature, &ca_hash, &sha256(&bad_signature)));
+        let (old_ca, old_crl) = fixture(2021);
+        assert!(!pinned_pki_valid(&old_ca, &old_crl, &sha256(&old_ca), &sha256(&old_crl)));
+        let (future_ca, future_crl) = fixture_dates(2090, 2091);
+        assert!(!pinned_pki_valid(&future_ca, &future_crl, &sha256(&future_ca), &sha256(&future_crl)));
+    }
+    #[tokio::test]
+    async fn watcher_stops_on_failed_or_timed_out_protection_check() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = AtomicUsize::new(0);
+        watch_checks(|| async { calls.fetch_add(1, Ordering::SeqCst) == 0 }, std::time::Duration::from_millis(1), std::time::Duration::from_millis(50)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        tokio::time::timeout(std::time::Duration::from_secs(1), watch_checks(|| std::future::pending(),
+            std::time::Duration::from_millis(1), std::time::Duration::from_millis(10))).await.unwrap();
+    }
 }

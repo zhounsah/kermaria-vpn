@@ -1,0 +1,7 @@
+export type CommercialSession={authenticated:true;administratorId:string;role:"admin";authenticationMode:"password"|"legacy_token"};
+export function parseCommercialSession(value:unknown,expectedMode:"password"|"legacy_token"):CommercialSession {
+ if(!value||typeof value!=="object")throw new Error("invalid_session");
+ const s=value as Record<string,unknown>;
+ if(s.authenticated!==true||s.role!=="admin"||s.authenticationMode!==expectedMode||typeof s.administratorId!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(s.administratorId))throw new Error("invalid_session");
+ return {authenticated:true,administratorId:s.administratorId,role:"admin",authenticationMode:expectedMode};
+}

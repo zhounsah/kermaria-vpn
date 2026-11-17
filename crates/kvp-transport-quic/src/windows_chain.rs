@@ -3,6 +3,44 @@
 use crate::Error;
 use rustls::pki_types::CertificateDer;
 
+/// Check the Windows system clock against both CRL update bounds. CryptoAPI
+/// parses the standard CRL; signature and issuer remain the TLS verifier's job.
+pub fn crl_time_valid(der: &[u8]) -> bool {
+    use windows_sys::Win32::Security::Cryptography::{CertCreateCRLContext, CertFreeCRLContext, CertVerifyCRLTimeValidity, X509_ASN_ENCODING};
+    if der.is_empty() || der.len() > 16 * 1024 * 1024 { return false; }
+    unsafe {
+        let context = CertCreateCRLContext(X509_ASN_ENCODING, der.as_ptr(), der.len() as u32);
+        if context.is_null() { return false; }
+        let info = (*context).pCrlInfo;
+        let valid = !info.is_null() && CertVerifyCRLTimeValidity(std::ptr::null(), info) == 0;
+        CertFreeCRLContext(context);
+        valid
+    }
+}
+
+/// Verify the CRL issuer name and signature using the explicitly selected CA.
+/// WebPKI still performs its complete client-chain and revocation checks.
+pub fn crl_signed_by(ca: &[u8], der: &[u8]) -> bool {
+    use windows_sys::Win32::Security::Cryptography::*;
+    if ca.is_empty() || ca.len() > 65536 || der.is_empty() || der.len() > 16 * 1024 * 1024 { return false; }
+    unsafe {
+        let issuer = CertCreateCertificateContext(X509_ASN_ENCODING, ca.as_ptr(), ca.len() as u32);
+        let crl = CertCreateCRLContext(X509_ASN_ENCODING, der.as_ptr(), der.len() as u32);
+        let valid = if issuer.is_null() || crl.is_null() || (*issuer).pCertInfo.is_null() || (*crl).pCrlInfo.is_null() {
+            false
+        } else {
+            let issuer_info = (*issuer).pCertInfo;
+            let crl_info = (*crl).pCrlInfo;
+            CertCompareCertificateName(X509_ASN_ENCODING, &(*issuer_info).Subject, &(*crl_info).Issuer) != 0
+                && CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING, CRYPT_VERIFY_CERT_SIGN_SUBJECT_CRL,
+                    crl.cast(), CRYPT_VERIFY_CERT_SIGN_ISSUER_CERT, issuer.cast(), 0, std::ptr::null_mut()) != 0
+        };
+        if !crl.is_null() { CertFreeCRLContext(crl); }
+        if !issuer.is_null() { CertFreeCertificateContext(issuer); }
+        valid
+    }
+}
+
 pub fn verify(certificate: &CertificateDer<'_>) -> Result<(), Error> {
     use std::{mem::size_of, ptr};
     use windows_sys::Win32::Security::Cryptography::*;

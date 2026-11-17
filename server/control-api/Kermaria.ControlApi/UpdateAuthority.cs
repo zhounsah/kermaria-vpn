@@ -58,7 +58,7 @@ public static class UpdateAuthority
         return value;
     }
     private static void Validate(UpdateCatalog? c, DateTimeOffset now) {
-        if (c is null || !LabSettings.ValidId(c.Organization ?? "") || c.Revision <= 0 || c.ExpiresAt <= now || c.ExpiresAt > now.AddDays(30) || c.Packages is null || c.Packages.Length is < 1 or > 256 || c.Packages.Any(p => !ValidPackage(p)) || c.Packages.Select(p => p.Version).Distinct(StringComparer.Ordinal).Count() != c.Packages.Length || c.Packages.Select(p => p.Sequence).Distinct().Count() != c.Packages.Length) throw new InvalidDataException("Catalogue invalide ou expiré.");
+        if (c is null || !UpdateIdentity.ValidId(c.Organization ?? "") || c.Revision <= 0 || c.ExpiresAt <= now || c.ExpiresAt > now.AddDays(30) || c.Packages is null || c.Packages.Length is < 1 or > 256 || c.Packages.Any(p => !ValidPackage(p)) || c.Packages.Select(p => p.Version).Distinct(StringComparer.Ordinal).Count() != c.Packages.Length || c.Packages.Select(p => p.Sequence).Distinct().Count() != c.Packages.Length) throw new InvalidDataException("Catalogue invalide ou expiré.");
     }
     public static void VerifyPackage(Stream source, UpdatePackage package, ECDsa packageKey) {
         RequireKey(packageKey);
@@ -92,7 +92,7 @@ public static class UpdateAuthority
     }
     // Ordre stable explicite ; ce calcul ne constitue pas une preuve de livraison ou d'installation.
     public static bool IsEligible(UpdateRollout rollout, UpdateCatalog catalog, string client, long installedSequence, DateTimeOffset now) {
-        if (rollout is null || catalog is null || rollout.Organization != catalog.Organization || !LabSettings.ValidId(rollout.Organization ?? "") || !ValidVersion(rollout.Version) || rollout.Clients is null || rollout.Clients.Length is < 1 or > 10000 || rollout.Clients.Any(x => !LabSettings.ValidId(x ?? "")) || rollout.Clients.Distinct(StringComparer.Ordinal).Count() != rollout.Clients.Length || rollout.BatchSize is < 1 or > 10000 || rollout.IntervalMinutes is < 1 or > 10080 || installedSequence < 0 || catalog.ExpiresAt <= now) return false;
+        if (rollout is null || catalog is null || rollout.Organization != catalog.Organization || !UpdateIdentity.ValidId(rollout.Organization ?? "") || !ValidVersion(rollout.Version) || rollout.Clients is null || rollout.Clients.Length is < 1 or > 10000 || rollout.Clients.Any(x => !UpdateIdentity.ValidId(x ?? "")) || rollout.Clients.Distinct(StringComparer.Ordinal).Count() != rollout.Clients.Length || rollout.BatchSize is < 1 or > 10000 || rollout.IntervalMinutes is < 1 or > 10080 || installedSequence < 0 || catalog.ExpiresAt <= now) return false;
         try { Validate(catalog, now); } catch (InvalidDataException) { return false; }
         var package = catalog.Packages.SingleOrDefault(p => p.Version == rollout.Version);
         var index = Array.IndexOf(rollout.Clients, client);

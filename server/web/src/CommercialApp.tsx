@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, Users } from "lucide-react";
+import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, Users, RefreshCw, Server, Stethoscope, Radio, Laptop, Cable, Route, GitMerge, KeyRound, FileCheck } from "lucide-react";
 import { auditHeaders } from "./auditReason";
 import ServerManager, { type ManagerPage } from "./ServerManager";
 import SecurityCenter from "./SecurityCenter";
@@ -7,17 +7,33 @@ import ObservedConnections from "./ObservedConnections";
 import ModuleManifestPicker from "./ModuleManifestPicker";
 import { editableConfiguration } from "./ConfigurationEditor";
 import { useLanguage } from "./i18n";
+import CommercialOperations from "./CommercialOperations";
+import CommercialUpdates from "./CommercialUpdates";
+import PolicyAuthoringPanel from "./PolicyAuthoringPanel";
+import { parseCommercialSession } from "./commercialSession";
+import CommercialOverview from "./CommercialOverview";
+import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: unknown[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean };
 type Module = {id:string;version:string;configured:boolean;state:string};
-type Page = "overview" | ManagerPage | "connections" | "security" | "logs";
+type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | CommercialFeatureId;
 const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
   {id:"networks",fr:"Réseaux VPN",en:"VPN networks",icon:Network},
   {id:"access",fr:"Utilisateurs et accès",en:"Users and access",icon:Users},
-  {id:"connections",fr:"Connexions",en:"Connections",icon:Activity},
+  {id:"policies",fr:"Politiques signées",en:"Signed policies",icon:FileCheck},
+  {id:"connections",fr:"Sessions et connexions",en:"Sessions and connections",icon:Activity},
   {id:"incoming",fr:"Connexions entrantes",en:"Incoming connections",icon:ArrowDownToLine},
+  {id:"protocols",fr:"Protocoles",en:"Protocols",icon:Radio},
+  {id:"clients",fr:"Clients",en:"Clients",icon:Laptop},
+  {id:"ports",fr:"Ports",en:"Ports",icon:Cable},
+  {id:"network",fr:"Routage",en:"Routing",icon:Route},
+  {id:"bridges",fr:"Ponts réseau",en:"Network bridges",icon:GitMerge},
+  {id:"radius",fr:"RADIUS",en:"RADIUS",icon:KeyRound},
+  {id:"ha",fr:"Haute disponibilité",en:"High availability",icon:Server},
+  {id:"diagnostics",fr:"Diagnostics",en:"Diagnostics",icon:Stethoscope},
+  {id:"updates",fr:"Mises à jour",en:"Updates",icon:RefreshCw},
   {id:"security",fr:"Certificats et sécurité",en:"Certificates and security",icon:ShieldCheck},
   {id:"logs",fr:"Journaux",en:"Logs",icon:ClipboardList},
   {id:"settings",fr:"Paramètres",en:"Settings",icon:Settings},
@@ -28,6 +44,7 @@ export default function CommercialApp() {
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
   const [legacyInput,setLegacyInput] = useState(""), [legacyToken,setLegacyToken] = useState("");
+  const [administrator,setAdministrator] = useState("");
   const [config,setConfig] = useState<Configuration|null>(null), [editor,setEditor] = useState("");
   const [notice,setNotice] = useState(""), [busy,setBusy] = useState(false), [formOpen,setFormOpen] = useState(false);
   const [modulesAvailable,setModulesAvailable] = useState(false), [modules,setModules] = useState<Module[]>([]);
@@ -54,8 +71,12 @@ export default function CommercialApp() {
     window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
   },[dirty]);
   async function loadConfiguration(token=legacyToken) {
+    setAdministrator("");
+    let session;
+    try {session=parseCommercialSession(await request("/api/v1/admin/session","GET",undefined,token),token?"legacy_token":"password");}
+    catch {throw new Error(t("Impossible de vérifier la session administrateur.","Unable to verify the administrator session."));}
     const current=await request("/api/v1/configuration","GET",undefined,token) as Configuration;
-    setConfig(current);setEditor(JSON.stringify(editableConfiguration(current),null,2));
+    setAdministrator(session.administratorId);setConfig(current);setEditor(JSON.stringify(editableConfiguration(current),null,2));
     try { setModules(await request("/api/v1/modules","GET",undefined,token));setModulesAvailable(true); }
     catch { setModules([]);setModulesAvailable(false); }
     try { setCatalog(await request("/api/v1/modules/catalog","GET",undefined,token));setCatalogAvailable(true); } catch { setCatalog([]);setCatalogAvailable(false); }
@@ -77,7 +98,7 @@ export default function CommercialApp() {
   async function logout() {
     if((dirty||formOpen)&&!window.confirm(t("Fermer la session et abandonner les modifications non enregistrées ?","Sign out and discard unsaved changes?")))return;
     setBusy(true);
-    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");setLegacyToken("");setLegacyInput("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage("overview");setNotice(t("Session fermée.","Signed out.")); }
+    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage("overview");setNotice(t("Session fermée.","Signed out.")); }
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
@@ -104,12 +125,15 @@ export default function CommercialApp() {
       {notice&&<p className="message" role="status">{notice}</p>}
       {!config&&<section className="panel"><div className="panel-heading"><h2>{t("Administration","Administration")}</h2></div>{!product?<p className="panel-note" role="status">{t("État du service indisponible. Rechargez la page pour réessayer.","Service state unavailable. Reload the page to retry.")}</p>:product.authenticationMode==="password"?<form className="login-bar" onSubmit={e=>void load(e)}><label>{t("Nom d’utilisateur","Username")}<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required maxLength={128}/></label><label>{t("Mot de passe","Password")}<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={128}/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form>:product.authenticationMode==="legacy_token"?<><p className="panel-note">{t("L’accès existant utilise un jeton. L’assistant d’installation permet de choisir explicitement un accès par mot de passe.","Existing access uses a token. The installation wizard allows explicitly selecting password access.")}</p><details className="commercial-details"><summary>{t("Connexion avancée avec le jeton existant","Advanced sign-in with existing token")}</summary><form className="login-bar" onSubmit={e=>void loadLegacy(e)}><label>{t("Jeton administrateur","Administrator token")}<input type="password" autoComplete="off" value={legacyInput} onChange={e=>setLegacyInput(e.target.value)} required/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form></details></>:<p className="panel-note">{t("Configurez le premier administrateur avec l’assistant d’installation local.","Configure the first administrator using the local installation wizard.")}</p>}</section>}
       {page==="overview"&&<><section className="panel"><div className="panel-heading"><h2>{t("Configuration enregistrée","Saved configuration")}</h2></div><p className="panel-note">{!product?t("Non vérifiable : service indisponible.","Unverifiable: service unavailable."):product.configured?t("Une configuration administrateur est enregistrée.","An administrator configuration is saved."):t("Installation vierge : aucun objet métier créé automatiquement.","Empty installation: no business object created automatically.")}</p>{config&&<dl className="commercial-facts"><div><dt>{t("Révision enregistrée","Saved revision")}</dt><dd>{config.revision}</dd></div><div><dt>{t("Organisations","Organizations")}</dt><dd>{config.organizations.length}</dd></div><div><dt>{t("Réseaux VPN","VPN networks")}</dt><dd>{config.hubs.length}</dd></div><div><dt>{t("Connexions entrantes configurées","Configured incoming connections")}</dt><dd>{config.transports.length}</dd></div></dl>}<p className="panel-note">{t("Le trafic VPN est refusé en l’absence de configuration et de politique autorisée. Une configuration enregistrée ne prouve pas l’admission du trafic.","VPN traffic is denied without configuration and an authorized policy. Saved configuration does not prove traffic admission.")}</p></section>
-        <section className="panel"><div className="panel-heading"><h2>{t("État observé du moteur","Observed engine state")}</h2></div><p className="panel-note">{t("Non vérifiable dans cette vue : aucune télémétrie globale du moteur ou des sessions n’est exposée par cette API.","Unverifiable in this view: this API exposes no global engine or session telemetry.")}</p><p className="panel-note">{t("Le profil, les fichiers de certificats et l’état du service peuvent être consultés dans Certificats et sécurité. Un service démarré ne prouve pas une connexion VPN.","The profile, certificate files and service state can be reviewed under Certificates and security. A running service does not prove a VPN connection.")}</p></section>
+        {config?<CommercialOverview organizations={config.organizations} token={legacyToken}/>:<section className="panel"><h2>{t("Observations par organisation","Observations by organization")}</h2><p>{t("Connectez-vous pour lire les observations du moteur.","Sign in to read engine observations.")}</p></section>}
         <section className="panel"><div className="panel-heading"><h2>{t("Prochaines étapes","Next steps")}</h2></div><ol className="commercial-steps"><li>{t("Créer une organisation et un réseau VPN dans Réseaux VPN.","Create an organization and a VPN network under VPN networks.")}</li><li>{t("Consulter les certificats et vérifier le raccordement du moteur.","Review certificates and verify the engine connection setup.")}</li><li>{t("Configurer les accès et les connexions entrantes selon vos besoins.","Configure access and incoming connections for your needs.")}</li><li>{t("Enregistrer le brouillon, puis qualifier séparément le trafic réel.","Save the draft, then separately qualify real traffic.")}</li></ol></section></>}
       {!config&&page!=="overview"&&<p className="panel-note">{t("Connectez-vous pour administrer cette section.","Sign in to administer this section.")}</p>}
       {config&&managerPage&&<ServerManager key={`${config.revision}:${managerPage}`} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
+      {config&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={setPage}/>}
+      {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
+      {config&&page==="policies"&&(administrator?<PolicyAuthoringPanel key={administrator} organizations={config.organizations} hubs={config.hubs} token={legacyToken} disabled={busy||dirty||formOpen} administrator={administrator}/>:<p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.","Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
       {config&&page==="logs"&&<section className="panel"><div className="panel-heading"><h2>{t("Journal d’administration","Administration log")}</h2></div><p className="panel-note">{t("Les modifications sont journalisées par le serveur. La lecture des journaux n’est pas exposée par cette API ; aucun événement n’est inventé dans la console.","Changes are audited by the server. This API does not expose log reading; no event is invented in the console.")}</p></section>}
       {config&&page==="settings"&&<section className="panel"><div className="panel-heading"><h2>{t("État des modules","Module states")}</h2></div>{!modulesAvailable?<p className="empty">{t("État des modules indisponible.","Module states unavailable.")}</p>:modules.length===0?<p className="empty">{t("Aucun module configuré. Choisissez les capacités et leurs dépendances explicitement.","No module configured. Explicitly choose capabilities and dependencies.")}</p>:modules.map(module=><div className="commercial-module" key={module.id}><span>{module.id} · {module.version} · {module.state}</span><button className="secondary" disabled={navigationLocked||dirty||!module.configured} onClick={()=>void moduleOperation(module.id,"activate")}>{t("Activer","Activate")}</button><button className="secondary" disabled={navigationLocked||dirty} onClick={()=>void moduleOperation(module.id,"deactivate")}>{t("Désactiver","Deactivate")}</button></div>)}</section>}

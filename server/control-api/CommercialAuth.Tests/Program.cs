@@ -1,0 +1,100 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Configuration;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+
+var repository=new DirectoryInfo(Environment.CurrentDirectory);while(repository is not null&&!File.Exists(Path.Combine(repository.FullName,"AGENTS.md")))repository=repository.Parent;
+if(repository is null)throw new InvalidOperationException("Repository root unavailable");Directory.SetCurrentDirectory(repository.FullName);
+string root=Path.Combine(Path.GetFullPath(".codex/softether-equivalence-20261117"),"auth-fixture-"+Guid.NewGuid().ToString("N"));
+StorageSecurity.EnsurePrivateDirectory(root);
+string tokenPath=Path.Combine(root,"administrator.token");
+byte[] secret=Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+using(var file=DirectoryAuthenticationStore.PrivateFile(tokenPath)){file.Write(secret);file.Flush(true);}
+var app=CommercialControl.Build(["--data-dir",root,"--admin-token-file",tokenPath,"--administrator-id","qa-admin","--management-url","http://127.0.0.1:0"]);
+bool machineOwnedFiles=false;
+if(OperatingSystem.IsWindows()&&new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)){
+ try{using var probe=new FileInfo(Path.Combine(root,"machine-ownership.probe")).Create(FileMode.CreateNew,System.Security.AccessControl.FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());machineOwnedFiles=true;}
+ catch(UnauthorizedAccessException){}catch(IOException error)when((error.HResult&0xffff)==1307){}
+}
+var results=new List<object>();int httpChecks=0;
+async Task<JsonDocument> Check(string name,HttpClient client,string path,HttpStatusCode expected,HttpMethod? method=null,string? json=null,bool audit=false,string? match=null){
+ using var request=new HttpRequestMessage(method??HttpMethod.Get,path);
+ if(json is not null)request.Content=new StringContent(json,Encoding.UTF8,"application/json");
+ if(audit){request.Headers.Add("X-Change-Reason",Uri.EscapeDataString("Qualification locale indÃ©pendante"));request.Headers.Add("X-Change-Reason-Encoding","uri-component");}
+ if(match is not null)request.Headers.TryAddWithoutValidation("If-Match",match);
+ using var response=await client.SendAsync(request);
+ if(response.StatusCode!=expected)throw new InvalidOperationException(name+": HTTP "+(int)response.StatusCode+" expected "+(int)expected);
+ var bytes=await response.Content.ReadAsByteArrayAsync();
+ httpChecks++;results.Add(new{name,kind="http_component",status=(int)response.StatusCode});
+ return bytes.Length>0?JsonDocument.Parse(bytes):JsonDocument.Parse("null");
+}
+try{
+ // Pure regression fixtures taken from the native status wire contract. These
+ // validate parsing only and must never be described as live observations.
+ var parseRuntime=typeof(CommercialSessionsApi).GetMethod("ParseRuntime",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)??throw new InvalidOperationException();
+ object listener=new{id="one",instance_id="commercial-tls",type="tls_tcp",bind="192.0.2.1",port=443,state="stopped",last_error=(string?)null,active_sessions=0UL,frames_sent=ulong.MaxValue,frames_received=2UL,bytes_sent=3UL,bytes_received=4UL,metrics_unavailable=new[]{"connections_accepted","admissions_rejected","connections_dropped"}};
+ object spec=new{id="one",enabled=true,type="tls_tcp",bind="192.0.2.1",port=443,certificate_ref="configured"};
+ byte[] wire=JsonSerializer.SerializeToUtf8Bytes(new{version=1,mode="COMMERCIAL",organization_id="qa-org",revision=1,configuration=new{schema_version=1,revision=1,listeners=new[]{spec}},last_attempts=Array.Empty<object>(),audit_error=(string?)null,listeners=new[]{listener}});
+ var parsed=parseRuntime.Invoke(null,[wire,"qa-org",true])??throw new InvalidOperationException("Commercial stopped listener rejected");
+ using(var normalized=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(parsed,new JsonSerializerOptions(JsonSerializerDefaults.Web))))if(normalized.RootElement.GetProperty("listeners")[0].GetProperty("framesSent").GetString()!=ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture))throw new InvalidOperationException("Counter precision lost");
+ results.Add(new{name="wire commercial stopped listener and unavailable metrics",kind="wire_fixture",accepted=true});
+ if(parseRuntime.Invoke(null,[wire,"other-org",true]) is not null)throw new InvalidOperationException("Cross-organization status accepted");
+ results.Add(new{name="wire cross-organization listener refused",kind="wire_fixture",accepted=false});
+ var sessionType=typeof(CommercialSessionsApi).GetNestedType("EngineSession",System.Reflection.BindingFlags.NonPublic)??throw new InvalidOperationException();
+ var validate=typeof(CommercialSessionsApi).GetMethod("ValidSessionIdentity",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)??throw new InvalidOperationException();
+ string hash=new('a',64);
+ foreach(var sample in new[]{new{type="certificate",state="admitted",layer=(string?)"L2",sid=(string?)null,cert=(string?)hash,allowed=true},new{type="certificate",state="admitted",layer=(string?)"L3",sid=(string?)null,cert=(string?)hash,allowed=true},new{type="certificate",state="connected",layer=(string?)null,sid=(string?)null,cert=(string?)hash,allowed=true},new{type="directory",state="admitted",layer=(string?)"L3",sid=(string?)"S-1-5-21-1-2-3-1000",cert=(string?)null,allowed=true},new{type="certificate",state="admitted",layer=(string?)"L3",sid=(string?)"S-1-5-21-1-2-3-1000",cert=(string?)hash,allowed=false}}){
+  byte[] json=JsonSerializer.SerializeToUtf8Bytes(new{hubId="qa-hub",portId=1,generation=new string('b',32),state=sample.state,certificateThumbprint=sample.cert,identity_type=sample.type,directory_subject_id=sample.sid,certificate_sha256=sample.cert,layer=sample.layer});
+  var item=JsonSerializer.Deserialize(json,sessionType,new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+  if((bool)validate.Invoke(null,[item])! !=sample.allowed)throw new InvalidOperationException("Session identity contract mismatch");
+  results.Add(new{name="wire session "+sample.type+" "+sample.state+" "+sample.layer+" expected "+sample.allowed,kind="wire_fixture",accepted=sample.allowed});
+ }
+ await app.StartAsync();
+ string url=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+ using var anonymous=new HttpClient{BaseAddress=new Uri(url)};
+ using var authenticated=new HttpClient{BaseAddress=new Uri(url)};
+ authenticated.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Encoding.ASCII.GetString(secret));
+ authenticated.DefaultRequestHeaders.Add("Origin",url);
+ foreach(string path in new[]{"/api/v1/administration/capabilities","/api/v1/administration/diagnostics","/api/v1/administration/clients","/api/v1/administration/protocols","/api/v1/admin/session","/api/v1/engine-setup/server-certificates","/api/v1/engine-setup/policy/recovery","/api/v1/policy-authoring/state","/api/v1/directory-authentication/qa-org/users?query=qa"})
+  using(await Check("anonymous denied "+path,anonymous,path,HttpStatusCode.Unauthorized)){}
+ using(await Check("anonymous authority denied",anonymous,"/api/v1/policy-authoring/prepare",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
+ foreach(string action in new[]{"prepare","confirm"})using(await Check("anonymous policy transition denied "+action,anonymous,"/api/v1/engine-setup/policy/"+action,HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
+ using(await Check("invalid policy transition review refused",authenticated,"/api/v1/engine-setup/policy/confirm",HttpStatusCode.Conflict,HttpMethod.Post,"{\"reviewId\":\"missing\",\"confirmationSha256\":\"invalid\",\"acceptInterruption\":true}")){}
+ using(await Check("anonymous update mutation denied",anonymous,"/api/v1/administration/updates/qa-org/configure",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
+ using(var configuration=await Check("fresh authenticated configuration",authenticated,"/api/v1/configuration",HttpStatusCode.OK)){
+  if(configuration.RootElement.GetProperty("organizations").GetArrayLength()!=0||configuration.RootElement.GetProperty("hubs").GetArrayLength()!=0)throw new InvalidOperationException("Business defaults were created");
+ }
+ using(var caps=await Check("authenticated capabilities",authenticated,"/api/v1/administration/capabilities",HttpStatusCode.OK)){
+  if(caps.RootElement.GetProperty("schema").GetInt32()!=1||caps.RootElement.GetProperty("features").GetArrayLength()<9)throw new InvalidOperationException("Missing operations");
+  foreach(var feature in caps.RootElement.GetProperty("features").EnumerateArray())if(feature.GetProperty("qualification").GetString()!="unverified")throw new InvalidOperationException("Invented qualification");
+ }
+ using(var session=await Check("actual administrator identity",authenticated,"/api/v1/admin/session",HttpStatusCode.OK)){
+  if(session.RootElement.GetProperty("administratorId").GetString()!="qa-admin"||!session.RootElement.GetProperty("authenticated").GetBoolean())throw new InvalidOperationException("Incorrect actor");
+ }
+ using(var authority=await Check("fresh authority state is empty",authenticated,"/api/v1/policy-authoring/state",HttpStatusCode.OK))if(authority.RootElement.GetProperty("authorities").GetArrayLength()!=0||Directory.Exists(Path.Combine(root,"policy-authority")))throw new InvalidOperationException("Read created an authority");
+ using(await Check("invalid certificate selection refused before store access",authenticated,"/api/v1/engine-setup/server-certificates/select",HttpStatusCode.BadRequest,HttpMethod.Post,"{\"sha256\":\"invalid\"}",true)){}
+ if(Directory.Exists(Path.Combine(root,"selected-server-certificates")))throw new InvalidOperationException("Invalid input created certificate state");
+ string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});
+ using(await Check("configuration requires audit",authenticated,"/api/v1/configuration",HttpStatusCode.BadRequest,HttpMethod.Put,next,match:"0")){}
+ using(var stored=await Check("explicit fixture organization saved",authenticated,"/api/v1/configuration",HttpStatusCode.OK,HttpMethod.Put,next,true,"0"))if(stored.RootElement.GetProperty("revision").GetInt32()!=1)throw new InvalidOperationException("Revision not advanced");
+ using(await Check("stale revision refused",authenticated,"/api/v1/configuration",HttpStatusCode.Conflict,HttpMethod.Put,next,true,"0")){}
+ using(await Check("configured diagnostics read",authenticated,"/api/v1/administration/diagnostics",HttpStatusCode.OK)){}
+ using(var protocols=await Check("compiled protocols remain visible with unknown runtime",authenticated,"/api/v1/administration/protocols",HttpStatusCode.OK)){
+  if(protocols.RootElement.GetProperty("runtimeAvailable").GetBoolean())throw new InvalidOperationException("Unobserved listeners invented");
+  if(!machineOwnedFiles&&protocols.RootElement.GetProperty("organizations").ValueKind!=JsonValueKind.Null)throw new InvalidOperationException("Failed runtime observation replaced with data");
+ }
+ using(var clients=await Check("session observation respects machine storage privileges",authenticated,"/api/v1/administration/clients",machineOwnedFiles?HttpStatusCode.OK:HttpStatusCode.ServiceUnavailable)){
+  string text=clients.RootElement.GetRawText();if(text.Contains("\"connected\""))throw new InvalidOperationException("Unobserved connection invented");
+ }
+ using(await Check("HA unqualified explicit refusal",authenticated,"/api/v1/administration/ha",HttpStatusCode.ServiceUnavailable)){}
+ using(await Check("AD users unconfigured",authenticated,"/api/v1/directory-authentication/qa-org/users?query=qa",HttpStatusCode.ServiceUnavailable)){}
+ using var wrongOrigin=new HttpClient{BaseAddress=new Uri(url)};wrongOrigin.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Encoding.ASCII.GetString(secret));wrongOrigin.DefaultRequestHeaders.Add("Origin","http://untrusted.invalid");
+ using(await Check("foreign origin denied",wrongOrigin,"/api/v1/administration/capabilities",HttpStatusCode.Forbidden)){}
+ var summary=new{schema="kermaria-commercial-auth-loopback-test-v1",passed=results.Count,httpChecks,wireFixtures=results.Count-httpChecks,tests=results,scope="Local Windows authenticated HTTP component tests and strict wire DTO fixtures",nativeSrv25=false,machineOwnedFixtureSupported=machineOwnedFiles,vpnTrafficQualified=false};
+ File.WriteAllText(".codex/softether-equivalence-20261117/auth-tests-result.json",JsonSerializer.Serialize(summary,new JsonSerializerOptions{WriteIndented=true}));
+ Console.WriteLine("PASS "+results.Count+" local component checks (HTTP and strict wire fixtures); no native VPN claim");
+}finally{CryptographicOperations.ZeroMemory(secret);await app.StopAsync();await app.DisposeAsync();}

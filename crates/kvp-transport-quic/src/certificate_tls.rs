@@ -1,0 +1,188 @@
+//! Certificate-only commercial TLS transport. TLS authenticates the peer; the
+//! caller must still authorize its exact certificate and requested mode against
+//! a current signed policy before calling `admit`.
+use crate::{tls_tcp::TlsSession, transport, Error};
+use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
+use std::{net::{IpAddr, SocketAddr}, sync::Arc};
+use tokio::net::TcpListener;
+
+pub const ALPN: &[u8] = b"kermaria/5";
+
+pub struct Request {
+    pub organization_id: String,
+    pub hub_id: String,
+    pub layer: u8,
+    pub nonce: [u8; 16],
+    pub client_certificate: CertificateDer<'static>,
+    session: TlsSession,
+}
+
+pub struct Admission<'a> {
+    pub session_id: [u8; 16],
+    pub policy_revision: u64,
+    pub expires_at: u64,
+    pub port: u32,
+    pub vlan: u16,
+    pub source_mac: [u8; 6],
+    pub certificate_sha256: [u8; 32],
+    pub organization_id: &'a str,
+    pub hub_id: &'a str,
+    pub layer: u8,
+}
+
+impl Request {
+    pub fn close_handle(&self) -> transport::CloseHandle {
+        transport::CloseHandle::Tls(self.session.closed.clone())
+    }
+    pub async fn admit(mut self, binding: &Admission<'_>) -> Result<transport::Session, Error> {
+        use ring::digest::{digest, SHA256};
+        if self.organization_id != binding.organization_id || self.hub_id != binding.hub_id
+            || self.layer != binding.layer || binding.session_id == [0; 16]
+            || binding.policy_revision == 0 || binding.expires_at == 0 || binding.port == 0
+            || !(1..=4094).contains(&binding.vlan) || binding.source_mac == [0; 6]
+            || binding.source_mac[0] & 1 != 0
+            || digest(&SHA256, self.client_certificate.as_ref()).as_ref() != binding.certificate_sha256
+        { return Err(Error::Unauthorized); }
+        let mut bytes = Vec::with_capacity(101 + self.organization_id.len() + self.hub_id.len());
+        bytes.extend_from_slice(b"KVA5");
+        bytes.extend_from_slice(&5u16.to_be_bytes());
+        bytes.push(self.layer);
+        bytes.push(self.organization_id.len() as u8);
+        bytes.push(self.hub_id.len() as u8);
+        bytes.extend_from_slice(&self.nonce);
+        bytes.extend_from_slice(&binding.session_id);
+        bytes.extend_from_slice(&binding.policy_revision.to_be_bytes());
+        bytes.extend_from_slice(&binding.expires_at.to_be_bytes());
+        bytes.extend_from_slice(&binding.port.to_be_bytes());
+        bytes.extend_from_slice(&binding.vlan.to_be_bytes());
+        bytes.extend_from_slice(&binding.source_mac);
+        bytes.extend_from_slice(&binding.certificate_sha256);
+        bytes.extend_from_slice(self.organization_id.as_bytes());
+        bytes.extend_from_slice(self.hub_id.as_bytes());
+        self.session.write_all(&bytes).await?;
+        Ok(transport::Session::tls(self.session))
+    }
+}
+
+#[derive(Clone)]
+pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor }
+impl Endpoint {
+    /// Client CA and a time-valid CRL are mandatory; no anonymous or password fallback.
+    pub async fn bind(address: SocketAddr, certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>, crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
+        if address.port() == 0 { return Err(Error::TlsConfiguration); }
+        let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?))
+            .with_crls([crl]).enforce_revocation_expiration().build().map_err(|_| Error::TlsConfiguration)?;
+        let mut config = rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+            .with_client_cert_verifier(verifier)
+            .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
+        config.alpn_protocols = vec![ALPN.to_vec()];
+        config.max_early_data_size = 0;
+        config.send_tls13_tickets = 0;
+        config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+        let listener = TcpListener::bind(address).await.map_err(|e| Error::Bind(format!("tls_tcp {address}: {e}")))?;
+        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)) })
+    }
+    pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr().map_err(|_| Error::Transport) }
+    pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
+        let (tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
+        if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) { return Err(Error::Unauthorized); }
+        tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
+        let tls = tokio::time::timeout(crate::DEADLINE, self.acceptor.accept(tcp)).await
+            .map_err(|_| Error::Timeout)?.map_err(|_| Error::Transport)?;
+        let connection = tls.get_ref().1;
+        if connection.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3)
+            || connection.alpn_protocol() != Some(ALPN) { return Err(Error::Protocol); }
+        let client_certificate = connection.peer_certificates().and_then(|v| v.first()).cloned().ok_or(Error::Unauthorized)?;
+        let mut session = TlsSession::new(tokio_rustls::TlsStream::Server(tls));
+        let mut header = [0; 9];
+        session.read_exact(&mut header).await?;
+        let org_len = header[7] as usize; let hub_len = header[8] as usize; let layer = header[6];
+        if &header[..4] != b"KVP5" || u16::from_be_bytes([header[4], header[5]]) != 5
+            || !matches!(layer, 2 | 3) || !(1..=64).contains(&org_len) || !(1..=64).contains(&hub_len)
+        { return Err(Error::Protocol); }
+        let mut nonce = [0; 16]; session.read_exact(&mut nonce).await?;
+        if nonce == [0; 16] { return Err(Error::Protocol); }
+        let mut org = vec![0; org_len]; let mut hub = vec![0; hub_len];
+        session.read_exact(&mut org).await?; session.read_exact(&mut hub).await?;
+        let organization_id = String::from_utf8(org).map_err(|_| Error::Protocol)?;
+        let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
+        crate::validate_id(&organization_id)?; crate::validate_id(&hub_id)?;
+        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, session })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcgen::{date_time_ymd, BasicConstraints, CertificateParams, CertificateRevocationListParams,
+        ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber};
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn certificate_tls_loopback_binds_request_nonce_mode_and_certificate() {
+        let ca_key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];
+        let ca = params.self_signed(&ca_key).unwrap();
+        let issue = |name: &str, usage| {
+            let key = KeyPair::generate().unwrap();
+            let mut p = CertificateParams::new(vec![name.to_string()]).unwrap();
+            p.extended_key_usages = vec![usage];
+            (p.signed_by(&key, &ca, &ca_key).unwrap().der().clone(), key.serialize_der())
+        };
+        let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
+        let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
+        let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }
+            .signed_by(&ca, &ca_key).unwrap();
+        let key = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server_key))).unwrap();
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], key));
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reservation.local_addr().unwrap(); drop(reservation);
+        let endpoint = Endpoint::bind(address, identity, ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+        let mut roots = rustls::RootCertStore::empty(); roots.add(ca.der().clone()).unwrap();
+        let mut anonymous = rustls::ClientConfig::builder().with_root_certificates(roots.clone()).with_no_client_auth();
+        anonymous.alpn_protocols = vec![ALPN.to_vec()];
+        let mut client = rustls::ClientConfig::builder().with_root_certificates(roots)
+            .with_client_auth_cert(vec![client_cert.clone()], PrivatePkcs8KeyDer::from(client_key).into()).unwrap();
+        client.alpn_protocols = vec![ALPN.to_vec()];
+        let client = tokio_rustls::TlsConnector::from(Arc::new(client));
+        let hash: [u8; 32] = ring::digest::digest(&ring::digest::SHA256, client_cert.as_ref()).as_ref().try_into().unwrap();
+        let server_endpoint = endpoint.clone();
+        let metrics = Arc::new(transport::Metrics::default());
+        let server_metrics = metrics.clone();
+        let server = tokio::spawn(async move {
+            let request = server_endpoint.accept(&[]).await.unwrap();
+            assert_eq!(request.layer, 2); assert_eq!(request.nonce, [7; 16]);
+            assert_eq!(request.client_certificate, client_cert);
+            let binding = Admission { session_id: [8; 16], policy_revision: 3, expires_at: 100, port: 4, vlan: 5,
+                source_mac: [2, 0, 0, 0, 0, 1], certificate_sha256: hash, organization_id: "org", hub_id: "hub", layer: 2 };
+            let mut session = request.admit(&binding).await.unwrap();
+            session.set_metrics(server_metrics);
+            let (mut sender, mut receiver) = session.split();
+            assert_eq!(receiver.receive_frame().await.unwrap(), vec![3; 14]);
+            sender.send_frame(&[4; 14]).await.unwrap();
+        });
+        let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+        let mut stream = client.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
+        let mut request = b"KVP5\0\x05\x02\x03\x03".to_vec(); request.extend_from_slice(&[7; 16]); request.extend_from_slice(b"orghub");
+        stream.write_all(&request).await.unwrap();
+        let mut reply = [0; 107]; stream.read_exact(&mut reply).await.unwrap();
+        assert_eq!(&reply[..4], b"KVA5"); assert_eq!(reply[6], 2); assert_eq!(&reply[9..25], &[7; 16]);
+        assert_eq!(&reply[69..101], &hash); assert_eq!(&reply[101..], b"orghub");
+        stream.write_all(&[0, 14]).await.unwrap(); stream.write_all(&[3; 14]).await.unwrap();
+        let mut framed = [0; 16]; stream.read_exact(&mut framed).await.unwrap();
+        assert_eq!(&framed[..2], &[0, 14]); assert_eq!(&framed[2..], &[4; 14]);
+        server.await.unwrap();
+        assert_eq!(metrics.snapshot(), [1, 1, 14, 14]);
+        let server = tokio::spawn(async move { endpoint.accept(&[]).await.is_err() });
+        let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+        let result = tokio_rustls::TlsConnector::from(Arc::new(anonymous))
+            .connect(ServerName::try_from("localhost").unwrap(), tcp).await;
+        drop(result);
+        assert!(tokio::time::timeout(std::time::Duration::from_secs(5), server).await.unwrap().unwrap());
+    }
+}

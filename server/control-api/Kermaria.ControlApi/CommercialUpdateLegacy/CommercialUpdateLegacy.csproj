@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Kermaria.ControlApi.UpdateLegacy</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);COMMERCIAL_UPDATE_MINIMAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../UpdateIdentity.cs" />
+    <Compile Include="../UpdateAuthority.cs" />
+    <Compile Include="../UpdateStore.cs" />
+    <Compile Include="../UpdatePackageAuthenticode.cs" />
+    <Compile Include="CommercialUpdateStoreBridge.cs" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+  </ItemGroup>
+</Project>

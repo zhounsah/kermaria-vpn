@@ -1,0 +1,44 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.154
+   Compiling libc v0.2.191
+   Compiling serde v1.0.229
+   Compiling thiserror v2.0.21
+   Compiling cfg-if v1.0.5
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling untrusted v0.9.0
+   Compiling base64 v0.22.1
+   Compiling getrandom v0.2.17
+   Compiling cc v1.10.0
+   Compiling syn v3.0.9
+   Compiling ring v0.17.14
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-policy)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.10s
+     Running unittests src\lib.rs (.codex\softether-equivalence-20261117\policy-test-cache\debug\deps\kvp_policy-096296cead12da8f.exe)
+
+running 12 tests
+test production::custody::platform::ancestor_mask_allows_sibling_creation_but_blocks_path_mutation ... ok
+test enrollment_proposal_tests::first_port_proposal_has_explicit_vlan_and_no_acl ... ok
+test enrollment_proposal_tests::proposal_enforces_scope_certificate_acl_vlan_and_time ... ok
+test production::custody::tests::with_key_rejects_create_before_storage_or_callback ... ok
+test production::custody::tests::create_rejects_genesis_before_storage_or_key_operations ... ok
+test production::custody::tests::publication_store_rejects_create_before_storage_or_callback ... ok
+test revision_store_tests::missing_file_is_not_recreated ... ok
+test enrollment_proposal_tests::commercial_certificate_requires_exact_signed_mode_and_fresh_policy ... ok
+test revision_store_tests::oversized_file_is_rejected_before_replay ... ok
+test revision_store_tests::partial_write_poison_is_terminal_and_partial_record_fails_reopen ... ok
+test revision_store_tests::sync_failure_poison_is_terminal_even_if_full_record_was_written ... ok
+test enrollment_proposal_tests::client_grants_require_private_canonical_routes_binding_acl_and_permits ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

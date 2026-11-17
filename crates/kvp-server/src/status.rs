@@ -1201,6 +1201,18 @@ async fn listener_status(
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    if let Some(entry) = &engine.commercial_listener {
+        let spec = &entry.config.listeners[0];
+        let counts = entry.metrics.snapshot();
+        let active = engine.sessions.values().filter(|x| x.admitted && x.listener_id == "commercial-tls" && x.transport == "tls_tcp").count();
+        let listening = entry.live.load(std::sync::atomic::Ordering::Acquire);
+        return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
+            "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,
+            "listeners":[{"id":spec.id,"instance_id":"commercial-tls","type":spec.transport,"bind":spec.bind,"port":spec.port,
+                "state":if listening {"listening"} else {"stopped"},"last_error":null,"active_sessions":active,
+                "metrics_unavailable":["connections_accepted","admissions_rejected","connections_dropped"],
+                "frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]}]})));
+    }
     let controller = engine
         .listeners
         .as_ref()
@@ -1359,7 +1371,7 @@ async fn status(
         .map(|((_, hub_id, port_id), session)| SessionStatus {
             hub_id: hub_id.clone(),
             port_id: *port_id,
-            state: if matches!(&session.identity, crate::SessionIdentity::Directory { .. }) { "admitted" } else { "connected" },
+            state: if matches!(&session.identity, crate::SessionIdentity::Directory { .. } | crate::SessionIdentity::CommercialCertificate { .. }) { "admitted" } else { "connected" },
             transport: session.transport,
             listener_id: session.listener_id.clone(),
         })
@@ -1559,7 +1571,7 @@ async fn effective_sessions(
                 && session.admitted
                 && (source.mode == "COMMERCIAL" || matches!(&session.identity, crate::SessionIdentity::Certificate))
                 && match &session.identity {
-                    crate::SessionIdentity::Certificate => session.certificate_sha256.is_some_and(|hash| {
+                    crate::SessionIdentity::Certificate | crate::SessionIdentity::CommercialCertificate { .. } => session.certificate_sha256.is_some_and(|hash| {
                         let hash = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
                         !engine.policy.revoked_subjects.contains(&hash)
                     }),
@@ -1588,8 +1600,8 @@ async fn effective_sessions(
             "identity_type": match &session.identity { crate::SessionIdentity::Directory { .. } => "directory", _ => "certificate" },
             "directory_subject_id": match &session.identity { crate::SessionIdentity::Directory { sid, .. } => Some(sid.as_str()), _ => None },
             "certificate_sha256": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
-            "layer": match &session.identity { crate::SessionIdentity::Directory { layer: 2, .. } => Some("L2"), crate::SessionIdentity::Directory { layer: 3, .. } => Some("L3"), _ => None },
-            "state": match &session.identity { crate::SessionIdentity::Directory { .. } => "admitted", _ => "connected" }
+            "layer": match &session.identity { crate::SessionIdentity::Directory { layer: 2, .. } | crate::SessionIdentity::CommercialCertificate { layer: 2 } => Some("L2"), crate::SessionIdentity::Directory { layer: 3, .. } | crate::SessionIdentity::CommercialCertificate { layer: 3 } => Some("L3"), _ => None },
+            "state": match &session.identity { crate::SessionIdentity::Directory { .. } | crate::SessionIdentity::CommercialCertificate { .. } => "admitted", _ => "connected" }
         })}).collect();
     Ok(Json(
         serde_json::json!({"mode":source.mode, "organization":query.organization,
@@ -1887,6 +1899,66 @@ mod tests {
         sync::mpsc,
     };
 
+    #[tokio::test]
+    async fn commercial_listener_status_tracks_real_bound_socket_and_shutdown() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        let now = super::super::unix_now().unwrap();
+        let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,"bindings":[],"rules":[],"revoked_subjects":[]})).unwrap();
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let signature = signer.sign(&document);
+        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
+        let ca_key = RcKey::generate().unwrap();
+        let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = ca_params.self_signed(&ca_key).unwrap();
+        let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
+        let key = RcKey::generate().unwrap();
+        let cert = CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
+        let signing_key = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()))).unwrap();
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![cert.der().clone()], signing_key));
+        let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reserved.local_addr().unwrap(); drop(reserved);
+        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(address, identity.clone(), ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+        let mut server = crate::Server::new_commercial(verified.clone()).unwrap();
+        server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[endpoint.local_addr().unwrap()]), endpoint.local_addr().unwrap()).unwrap();
+        let service = server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
+        let listener = service.bind().await.unwrap();
+        let status_address = listener.local_addr().unwrap();
+        let status_task = tokio::spawn(service.serve(listener));
+        let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["listeners"][0]["state"], "listening");
+        assert_eq!(value["listeners"][0]["port"], address.port());
+        assert_eq!(value["listeners"][0]["active_sessions"], 0);
+        assert_eq!(value["listeners"][0]["frames_received"], 0);
+        drop(tokio::net::TcpStream::connect(address).await.unwrap());
+        // No PolicySource is installed in this fixture, so the engine exits and
+        // drops the actual socket; no VPN admission or traffic is asserted.
+        server.run_commercial_certificate(endpoint, vec![], std::future::pending()).await;
+        let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["listeners"][0]["state"], "stopped");
+        assert!(tokio::net::TcpStream::connect(address).await.is_err());
+        status_task.abort();
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(address, identity, None).await.unwrap();
+        let mut directory_server = crate::Server::new_commercial(verified).unwrap();
+        directory_server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[endpoint.local_addr().unwrap()]), endpoint.local_addr().unwrap()).unwrap();
+        let service = directory_server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
+        let listener = service.bind().await.unwrap(); let status_address = listener.local_addr().unwrap();
+        let status_task = tokio::spawn(service.serve(listener));
+        let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["listeners"][0]["state"], "listening");
+        assert_eq!(value["listeners"][0]["port"], address.port());
+        drop(tokio::net::TcpStream::connect(address).await.unwrap());
+        drop(endpoint); status_task.abort();
+    }
+
     async fn request(address: std::net::SocketAddr, token: &str, organization: &str) -> String {
         get_request(
             address,
@@ -2007,6 +2079,7 @@ mod tests {
             router: None,
             provider_runs: BTreeMap::new(),
             listeners: None,
+            commercial_listener: None,
         }));
         let dir = tempfile::tempdir().unwrap();
         #[cfg(windows)]
@@ -2444,13 +2517,12 @@ mod tests {
         assert!(snapshot["sessions"].as_array().unwrap().is_empty());
         assert!(!effective.contains("org-b"));
         let session_key = ("org-a".to_owned(), "hub".to_owned(), 1);
-        engine
-            .lock()
-            .unwrap()
-            .sessions
-            .get_mut(&session_key)
-            .unwrap()
-            .certificate_sha256 = Some([7; 32]);
+        {
+            let mut state = engine.lock().unwrap();
+            let session = state.sessions.get_mut(&session_key).unwrap();
+            session.certificate_sha256 = Some([7; 32]);
+            session.identity = crate::SessionIdentity::Certificate;
+        }
         let authenticated = get_request(address, &"b".repeat(32), effective_path).await;
         let authenticated: serde_json::Value =
             serde_json::from_str(authenticated.split("\r\n\r\n").nth(1).unwrap()).unwrap();

@@ -1,0 +1,37 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.74s
+     Running unittests src\lib.rs (target\debug\deps\kvp_server-fe10c45ad6a0cb84.exe)
+
+running 28 tests
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test windows_host_port::tests::encode_and_decode_real_ipv4_and_padding ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test windows_host_port::tests::rejects_invalid_headers_fragments_macs_lengths_and_checksum ... ok
+test windows_host_port::tests::spec_denies_wrong_lab_guid_and_mac ... ok
+test commercial_empty_tests::owner_empty_policy_constructs_no_hubs_or_grants ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test windows_host_port::windows::diagnostic_tests::stderr_is_bounded_and_drained ... ok
+test generation_tests::verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test control::windows_control_tests::port_change_is_durable_scoped_and_idempotent ... ok
+test generation_tests::audit_mode_comes_from_verified_policy_for_all_event_types ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test policy_authority_lab::tests::client_rejects_replayed_nonce_altered_reply_and_expired_signed_statement ... ok
+test control::windows_control_tests::crlf_record_cannot_be_silently_normalized ... ok
+test router::tests::signed_policy_controls_routes_acl_and_tenant_before_commit ... ok
+test policy_authority_lab::tests::durable_revision_equivocation_idempotence_and_external_checkpoint ... ok
+test policy_authority_lab::tests::invalid_signature_scope_chain_time_and_revocation_are_closed ... ok
+test production_source_tests::production_reload_fails_closed_on_unavailable_or_replaced_external_trust ... ok
+test policy_authority_lab::tests::exclusive_store_malformed_missing_and_write_uncertainty ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_matches_guid_stored_as_braced_string ... ok
+test windows_host_port::windows::diagnostic_tests::powershell_error_is_returned_with_bounded_stderr ... ok
+test status::tests::commercial_listener_status_tracks_real_bound_socket_and_shutdown ... ok
+test status::plan_tests::signed_grant_live_session_and_lab_owner_are_required_for_plan ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.37s
+
+exit_code=0

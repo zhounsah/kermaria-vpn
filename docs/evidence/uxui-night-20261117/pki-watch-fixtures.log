@@ -1,0 +1,11 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.40s
+     Running unittests src\bin\kvp-server-production.rs (target\debug\deps\kvp_server_production-b418cbf54870c5ae.exe)
+
+running 2 tests
+test commercial::client_pki_watch_tests::pinned_material_rejects_change_missing_bad_and_expired_crl ... ok
+test commercial::client_pki_watch_tests::watcher_stops_on_failed_or_timed_out_protection_check ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.02s
+
+exit_code=0

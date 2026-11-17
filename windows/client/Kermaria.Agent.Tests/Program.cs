@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--profile-trust-root"))
+{
+    ProfileTrustRootTests.Run();
+    return;
+}
 if (args.Contains("--canonical-root"))
 {
     CanonicalRootTests.Run();

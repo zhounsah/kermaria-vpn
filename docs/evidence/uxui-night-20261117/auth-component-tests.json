@@ -1,0 +1,5 @@
+{
+  "superseded": true,
+  "currentReceipt": "auth-tests-result.json",
+  "note": "Earlier intermediate campaign receipt retained as an explicit pointer; current receipt distinguishes actual HTTP and strict DTO fixtures."
+}

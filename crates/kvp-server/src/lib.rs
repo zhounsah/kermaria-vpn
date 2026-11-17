@@ -64,6 +64,7 @@ type Key = (String, String, u32);
 #[derive(Clone)]
 enum SessionIdentity {
     Certificate,
+    CommercialCertificate { layer: u8 },
     Directory { subject_hash: [u8; 32], sid: String, layer: u8 },
     Local,
 }
@@ -99,6 +100,18 @@ pub(crate) struct State {
     pub(crate) router: Option<router::RouterEngine>,
     pub(crate) provider_runs: BTreeMap<String, provider_runtime::RuntimeObservation>,
     pub(crate) listeners: Option<listeners::ListenerController>,
+    pub(crate) commercial_listener: Option<CommercialListener>,
+}
+
+#[derive(Clone)]
+pub(crate) struct CommercialListener {
+    config: listeners::ListenerConfig,
+    metrics: Arc<kvp_transport_quic::transport::Metrics>,
+    live: Arc<std::sync::atomic::AtomicBool>,
+}
+struct CommercialListenerGuard(Arc<std::sync::atomic::AtomicBool>);
+impl Drop for CommercialListenerGuard {
+    fn drop(&mut self) { self.0.store(false, std::sync::atomic::Ordering::Release); }
 }
 
 // Doit être appelé sous le verrou moteur ; un ordre ancien ne retire jamais une nouvelle admission.
@@ -604,11 +617,22 @@ impl Server {
                 fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
-                revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None,
+                revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None, commercial_listener: None,
             })),
             allowed_lab_peers: None, active_candidate: true, source: None, listeners: None,
             host_port: None, windows_trust: false, identity_directory: None,
         })
+    }
+    /// Record only an already-bound commercial socket and its exact persisted
+    /// configuration. This path does not create or reconfigure a listener.
+    pub fn register_commercial_listener(&mut self, config: listeners::ListenerConfig, address: std::net::SocketAddr) -> Result<(), ServerError> {
+        let mut expected = listeners::ListenerConfig::ssl_tls(&[address]);
+        expected.revision = config.revision;
+        if config.revision == 0 || config != expected { return Err(ServerError::InvalidPolicy); }
+        let mut state = self.state.lock().map_err(|_| ServerError::InvalidPolicy)?;
+        if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
+        state.commercial_listener = Some(CommercialListener { config, metrics: Arc::new(Default::default()), live: Arc::new(std::sync::atomic::AtomicBool::new(true)) });
+        Ok(())
     }
     /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
     /// modification OS. Aucune nouvelle route HTTP n'est exposée.
@@ -783,6 +807,7 @@ impl Server {
                 router,
                 provider_runs: BTreeMap::new(),
                 listeners: listeners.clone(),
+                commercial_listener: None,
             })),
             allowed_lab_peers,
             active_candidate,
@@ -874,6 +899,8 @@ impl Server {
         broker: directory_broker::Broker, peers: Vec<IpAddr>, shutdown: impl Future<Output = ()>) {
         use kvp_transport_quic::directory_tls::Admission;
         use ring::rand::SecureRandom;
+        let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
+        let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -962,6 +989,7 @@ impl Server {
             };
             nonces.insert(request.nonce);
             let state = self.state.clone();
+            let metrics = observed.metrics.clone();
             let revision = self.policy.policy().revision;
             let expires_at = self.policy.policy().expires_at;
             tokio::spawn(async move {
@@ -980,10 +1008,153 @@ impl Server {
                     }
                     operation.as_mut().poll(cx)
                 }).await;
-                let session = match result {
+                let mut session = match result {
                     Ok(session) => session,
                     Err(_) => { let mut shared = state.lock().expect("state lock"); remove_session_generation(&mut shared.sessions, &key, generation); return; }
                 };
+                session.set_metrics(metrics);
+                let current = {
+                    let mut shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
+                    else if let Some(active) = shared.sessions.get_mut(&key) {
+                        if active.generation == generation { active.admitted = true; true } else { false }
+                    } else { false }
+                };
+                if !current {
+                    session.close();
+                    let mut shared = state.lock().expect("state lock");
+                    remove_session_generation(&mut shared.sessions, &key, generation);
+                    return;
+                }
+                event(AuditMode::Commercial, "session_open", &key.0, &key.1, key.2);
+                serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
+            });
+        }
+        pending.abort_all();
+        self.state.lock().expect("state lock").sessions.clear();
+    }
+
+    /// Certificate-only commercial KVP5. A verified TLS certificate and an explicit
+    /// signed certificate/mode binding are both required.
+    pub async fn run_commercial_certificate(mut self, endpoint: kvp_transport_quic::certificate_tls::Endpoint,
+        peers: Vec<IpAddr>, shutdown: impl Future<Output = ()>) {
+        use kvp_transport_quic::certificate_tls::Admission;
+        use ring::rand::SecureRandom;
+        let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
+        let _listener_guard = CommercialListenerGuard(observed.live.clone());
+        let Some(mut source) = self.source.take() else { return; };
+        let mut pending = tokio::task::JoinSet::new();
+        for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
+            spawn_certificate_accept(&mut pending, endpoint.clone(), peers.clone());
+        }
+        // Bounded process-local replay cache. A restart clears it: replay across
+        // connections is still constrained by fresh TLS 1.3 keys, disabled
+        // early data/resumption and a fresh session ID; this is not a durable journal.
+        // Saturation refuses new admissions until an administrator performs a
+        // controlled restart; entries are never purged during this process.
+        let mut nonces = BTreeSet::<[u8; 16]>::new();
+        let mut timer = tokio::time::interval(Duration::from_secs(1));
+        tokio::pin!(shutdown);
+        loop {
+            let result = tokio::select! {
+                _ = &mut shutdown => break,
+                _ = timer.tick() => {
+                    let now = match unix_now() { Some(now) => now, None => break };
+                    let next = {
+                        let state = self.state.lock().expect("state lock");
+                        source.reload(state.control.as_ref().map(|c| &c.hubs))
+                    };
+                    match next {
+                        Ok(Some(next)) => {
+                            let prepared = build_fabric_with_subjects(next.policy(), next.subject_bindings())
+                                .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
+                                    .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
+                            let Ok((mut fabric, grants, router)) = prepared else { break };
+                            let mut state = self.state.lock().expect("state lock");
+                            if let Some(control) = &state.control {
+                                if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() { break; }
+                            }
+                            state.epoch = state.epoch.wrapping_add(1);
+                            state.sessions.clear();
+                            state.fabric = fabric; state.router = router;
+                            state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
+                            state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
+                            self.policy = next; self.grants = grants;
+                        }
+                        Ok(None) => (),
+                        Err(_) => break,
+                    }
+                    if now < self.policy.policy().issued_at || now >= self.policy.policy().expires_at {
+                        let mut state = self.state.lock().expect("state lock");
+                        state.epoch = state.epoch.wrapping_add(1); state.sessions.clear();
+                    } else {
+                        let mut state = self.state.lock().expect("state lock");
+                        let revoked: Vec<_> = state.sessions.iter().filter_map(|(key, session)| {
+                            if let Some(subject_hash) = session.certificate_sha256 {
+                                let hash: String = subject_hash.iter().map(|v| format!("{v:02x}")).collect();
+                                state.policy.revoked_subjects.contains(&hash).then(|| (key.clone(), session.generation))
+                            } else { None }
+                        }).collect();
+                        for (key, generation) in revoked {
+                            if remove_session_generation(&mut state.sessions, &key, generation) {
+                                if let Ok(hub) = state.fabric.hub_mut(&key.0, &key.0, &key.1) { let _ = hub.forget_port(key.2); }
+                            }
+                        }
+                    }
+                    continue;
+                },
+                result = pending.join_next() => result,
+            };
+            spawn_certificate_accept(&mut pending, endpoint.clone(), peers.clone());
+            let Some(Ok(Some(request))) = result else { continue };
+            let Some(now) = unix_now() else { break };
+            let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
+            let Ok(binding) = self.policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, request.client_certificate.as_ref(), mode, now) else { continue };
+            let binding = binding.clone();
+            let mut subject_hash = [0; 32];
+            subject_hash.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, request.client_certificate.as_ref()).as_ref());
+            if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
+            let mut generation = [0; 16];
+            if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
+            let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
+            let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
+            let close = request.close_handle();
+            let epoch = {
+                let mut state = self.state.lock().expect("state lock");
+                if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
+                state.sessions.insert(key.clone(), ActiveSession {
+                    sender, generation, certificate_sha256: Some(subject_hash),
+                    identity: SessionIdentity::CommercialCertificate { layer: request.layer },
+                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                });
+                state.epoch
+            };
+            nonces.insert(request.nonce);
+            let state = self.state.clone();
+            let metrics = observed.metrics.clone();
+            let revision = self.policy.policy().revision;
+            let expires_at = self.policy.policy().expires_at;
+            tokio::spawn(async move {
+                let admission = Admission { session_id: generation, policy_revision: revision,
+                    expires_at, port: binding.port_id, vlan: binding.vlan_id,
+                    source_mac: binding.source_mac, certificate_sha256: subject_hash, organization_id: &binding.organization_id,
+                    hub_id: &binding.hub_id, layer: if mode == kvp_policy::SubjectMode::L2 { 2 } else { 3 } };
+                let operation = request.admit(&admission);
+                tokio::pin!(operation);
+                // Serialize each write poll with policy replacement and revocation.
+                let result = std::future::poll_fn(|cx| {
+                    let shared = state.lock().expect("state lock");
+                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
+                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
+                        return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
+                    }
+                    operation.as_mut().poll(cx)
+                }).await;
+                let mut session = match result {
+                    Ok(session) => session,
+                    Err(_) => { let mut shared = state.lock().expect("state lock"); remove_session_generation(&mut shared.sessions, &key, generation); return; }
+                };
+                session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
                     if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
@@ -1299,6 +1470,11 @@ impl Server {
     }
 }
 
+fn spawn_certificate_accept(pending: &mut tokio::task::JoinSet<Option<kvp_transport_quic::certificate_tls::Request>>,
+    endpoint: kvp_transport_quic::certificate_tls::Endpoint, peers: Vec<IpAddr>) {
+    pending.spawn(async move { endpoint.accept(&peers).await.ok() });
+}
+
 fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>) {
     pending.spawn(async move {
@@ -1455,7 +1631,7 @@ fn dispatch_frame(
         }
         budget -= 1;
         let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
-            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
         let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
             h.forward(port, &frame, now)
@@ -1474,7 +1650,7 @@ fn dispatch_frame(
                 .as_ref()
                 .is_some_and(|r| r.is_port(&hub, delivery.port));
             let to_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), delivery.port))
-                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
             // L3 directory sessions may communicate only through an explicitly
             // configured router port, not as Ethernet peers on the fabric.
             if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }

@@ -239,7 +239,6 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
 
-public sealed record Principal(string Name, string Role, string Organization);
 
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization

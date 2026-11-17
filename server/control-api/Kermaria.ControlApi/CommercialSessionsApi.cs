@@ -19,7 +19,18 @@ public static class CommercialSessionsApi
     private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint, [property:JsonPropertyName("identity_type")] string? IdentityType=null, [property:JsonPropertyName("directory_subject_id")] string? DirectorySubjectId=null, [property:JsonPropertyName("certificate_sha256")] string? CertificateSha256=null, string? Layer=null);
     private sealed record EngineSessions(string Mode, string Organization, string Revision, EngineSession[] Sessions);
     private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
+    private sealed record StatusPort(uint Id, string State);
+    private sealed record StatusCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
+    private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
+    private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
+    private sealed record StatusLocalPort(string HubId, uint PortId, [property:JsonPropertyName("type")] string Type);
+    private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts);
+    private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
+    private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
+    private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong FramesSent, [property:JsonPropertyName("frames_received")] ulong FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong BytesSent, [property:JsonPropertyName("bytes_received")] ulong BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
+    private sealed record ListenerSnapshot(int Version, string Mode, [property:JsonPropertyName("organization_id")] string OrganizationId, ulong Revision, ListenerItem[] Listeners, ListenerConfig Configuration, [property:JsonPropertyName("last_attempts")] JsonElement LastAttempts, [property:JsonPropertyName("audit_error")] JsonElement AuditError);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 12 };
+    private static readonly JsonSerializerOptions RuntimeJson = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 16 };
     private static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
     // The host must authenticate both GET routes and apply its normal mutation/origin checks.
@@ -109,7 +120,9 @@ public static class CommercialSessionsApi
     {
         static bool Hash(string? hash)=>hash is {Length:64}&&hash.All(Uri.IsHexDigit);
         if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&System.Text.RegularExpressions.Regex.IsMatch(value.DirectorySubjectId,@"^S-1-(?:[0-9]+-){1,14}[0-9]+$");
-        return value.IdentityType is null or "certificate" && value.State=="connected"&&Hash(value.CertificateThumbprint)&&value.DirectorySubjectId is null&&value.Layer is null&&(value.CertificateSha256 is null||string.Equals(value.CertificateSha256,value.CertificateThumbprint,StringComparison.OrdinalIgnoreCase));
+        bool legacy=value.State=="connected"&&value.Layer is null;
+        bool commercial=value.IdentityType=="certificate"&&value.State=="admitted"&&value.Layer is ("L2" or "L3");
+        return (value.IdentityType is null or "certificate")&&(legacy||commercial)&&Hash(value.CertificateThumbprint)&&value.DirectorySubjectId is null&&(value.CertificateSha256 is null||string.Equals(value.CertificateSha256,value.CertificateThumbprint,StringComparison.OrdinalIgnoreCase));
     }
     private static async Task<EngineSessions?> FetchSessions(Connection connection, string org, CancellationToken cancellation)
     {
@@ -134,6 +147,76 @@ public static class CommercialSessionsApi
         return true;
     }
     internal static void ValidateWizardToken(string path) { using var token = ReadToken(path); }
+    internal sealed record AdministrationSession(string HubId, uint PortId, string Generation, string State, string? IdentityType, string? Layer);
+    internal sealed record AdministrationOrganization(string OrganizationId, string State, string? Revision, AdministrationSession[]? Sessions);
+    internal sealed record RuntimeOrganization(string OrganizationId, string State, object? Data);
+    private static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    private static bool ValidListenerId(string? id) => id is { Length: > 0 and <= 160 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    private static bool DecimalCounter(string? x) => ulong.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n.ToString(CultureInfo.InvariantCulture) == x;
+    private static async Task<object?> FetchRuntime(Connection connection, string org, bool listeners, CancellationToken cancellation)
+    {
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(connection.ControlTokenFile);
+            using var request = Request(HttpMethod.Get, connection, "/internal/v1/" + (listeners ? "listeners" : "status") + "?organization=" + Uri.EscapeDataString(org), token.Value);
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 262144) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            byte[] bytes = await ReadBounded(stream, 262144, deadline.Token);
+            return ParseRuntime(bytes, org, listeners);
+        } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
+    }
+    private static object? ParseRuntime(byte[] bytes, string org, bool listeners)
+    {
+            using var json = JsonDocument.Parse(bytes); ConfigurationStore.Unique(json.RootElement);
+            if (listeners) {
+                var v = json.Deserialize<ListenerSnapshot>(RuntimeJson);
+                if (v is null || v.Version != 1 || !ValidMode(v.Mode) || v.OrganizationId != org || v.Revision == 0 || v.Listeners is null || v.Listeners.Length > 96 || v.Configuration is null || v.Configuration.SchemaVersion != 1 || v.Configuration.Revision != v.Revision || v.Configuration.Listeners is null || v.Configuration.Listeners.Length > 32 || v.LastAttempts.ValueKind != JsonValueKind.Array || v.LastAttempts.GetArrayLength() > 256 || v.AuditError.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)) return null;
+                if (v.Configuration.Listeners.Any(x => x is null || !ValidId(x.Id) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || x.CertificateRef != "configured") || v.Configuration.Listeners.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=v.Configuration.Listeners.Length) return null;
+                if (v.Listeners.Any(x => x is null || !ValidId(x.Id) || !ValidListenerId(x.InstanceId) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || (x.State is not ("listening" or "draining" or "disabled")&&!(v.Mode=="COMMERCIAL"&&x.State=="stopped")) || x.LastError is { Length: > 1024 } || x.MetricsUnavailable is not null&&(x.MetricsUnavailable.Length>3||x.MetricsUnavailable.Distinct(StringComparer.Ordinal).Count()!=x.MetricsUnavailable.Length||x.MetricsUnavailable.Any(metric=>metric is not("connections_accepted" or "admissions_rejected" or "connections_dropped")))) || v.Listeners.Select(x=>x.InstanceId).Distinct(StringComparer.Ordinal).Count()!=v.Listeners.Length) return null;
+                return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived.ToString(CultureInfo.InvariantCulture) }).ToArray() };
+            }
+            var s = json.Deserialize<StatusSnapshot>(RuntimeJson);
+            if (s is null || s.Version != 2 || !ValidMode(s.Mode) || s.Organization != org || s.EngineState != "available" || s.Hubs is null || s.Hubs.Length > 256 || s.Sessions is null || s.Sessions.Length > 256 || s.LocalPorts is null || s.LocalPorts.Length > 256) return null;
+            if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected")) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
+            if (s.Sessions.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.State is not ("connected" or "admitted") || x.Transport is not ("tls_tcp" or "quic_udp" or "wss_data") || !ValidListenerId(x.ListenerId)) || s.LocalPorts.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.Type != "local_wintun")) return null;
+            return new { hubs = s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(), semantics = "engine_policy_admission_not_connectivity" };
+    }
+    internal static async Task<RuntimeOrganization[]> ReadAdministrationRuntime(ConfigurationStore store, string directory, bool listeners, CancellationToken cancellation)
+    {
+        var ids = store.Read().Organizations.Select(x=>x.Id).OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+        if (ids.Length == 0) return [];
+        var connections = new ConnectionStore(directory).Read();
+        using var gate = new SemaphoreSlim(8); using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        return await Task.WhenAll(ids.Select(async org => {
+            if (!connections.Organizations.TryGetValue(org, out var connection)) return new RuntimeOrganization(org,"unconfigured",null);
+            try { await gate.WaitAsync(deadline.Token); } catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return new RuntimeOrganization(org,"unavailable",null); }
+            try { var data = await FetchRuntime(connection,org,listeners,deadline.Token); cancellation.ThrowIfCancellationRequested(); return new RuntimeOrganization(org,data is null?"unavailable":"observed",data); } finally { gate.Release(); }
+        }));
+    }
+    // Reuse the same protected connection store, bearer token and strict engine response validation as the hub API.
+    internal static async Task<AdministrationOrganization[]> ReadAdministrationSessions(ConfigurationStore store, string directory, CancellationToken cancellation)
+    {
+        var organizations = store.Read().Organizations.Select(x => x.Id).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        if (organizations.Length == 0) return [];
+        var connections = new ConnectionStore(directory).Read();
+        using var gate = new SemaphoreSlim(8);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        // A large installation or unresponsive engine must not hold a management request
+        // for one timeout per batch. Unprobed organizations remain unavailable.
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        return await Task.WhenAll(organizations.Select(async org => {
+            if (!connections.Organizations.TryGetValue(org, out var connection)) return new AdministrationOrganization(org, "unconfigured", null, null);
+            try { await gate.WaitAsync(deadline.Token); }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return new AdministrationOrganization(org, "unavailable", null, null); }
+            try {
+                var value = await FetchSessions(connection, org, deadline.Token);
+                cancellation.ThrowIfCancellationRequested();
+                return value is null ? new AdministrationOrganization(org, "unavailable", null, null) :
+                    new AdministrationOrganization(org, "observed", value.Revision, value.Sessions.Select(s => new AdministrationSession(s.HubId, s.PortId, s.Generation, s.State, s.IdentityType, s.Layer)).ToArray());
+            } finally { gate.Release(); }
+        }));
+    }
     private static async Task<(int, EngineAck?)> SendDisconnect(Connection connection, string org, string hub, uint port, string generation, string hash, Guid key, CancellationToken cancellation)
     {
         try {

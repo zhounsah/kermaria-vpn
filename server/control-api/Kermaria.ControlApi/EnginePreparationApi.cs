@@ -10,7 +10,7 @@ using Kermaria.Configuration;
 // or started and no hub, user, policy, certificate or route is invented.
 public static class EnginePreparationApi
 {
-    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,int ControlPort,string[] AllowedPeers,string ServerCertificatePath,string PipeName,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null);
+    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,int ControlPort,string[] AllowedPeers,string ServerCertificatePath,string PipeName,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null);
     sealed record ClientPki(string CaPath,string BaseCrlPath);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static readonly SemaphoreSlim Gate=new(1,1);
@@ -38,10 +38,17 @@ public static class EnginePreparationApi
                 if(!Guid.TryParseExact(input.OperationId,"D",out var operation)||operation==Guid.Empty||!product.Read().Organizations.Any(o=>o.Id==input.OrganizationId))throw new InvalidDataException("Organization and operation required");
                 if(input.OrganizationId.Length>64||input.OrganizationId.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_')))return Results.BadRequest(new{error="organization_identifier_requires_explicit_migration"});
                 if(!IPAddress.TryParse(input.BindAddress,out var bind)||input.Port is <1 or >65535||input.ControlPort is <1 or >65535||input.ControlPort==input.Port||input.AllowedPeers is null||input.AllowedPeers.Length>32||input.AllowedPeers.Any(p=>!IPAddress.TryParse(p,out _)))throw new InvalidDataException("Explicit endpoint required");
-                if(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.')))throw new InvalidDataException("Explicit local pipe name required");
+                if(input.AuthenticationType is not("directory_broker" or "certificate"))throw new InvalidDataException("Unsupported authentication method");
+                if(input.AuthenticationType=="certificate"&&input.ClientPki is null)throw new InvalidDataException("Client CA and CRL required for certificate authentication");
+                if(input.AuthenticationType=="directory_broker"&&(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Explicit local pipe name required");
                 string reason=CommercialAuditReason.Read(context),who=actor();
                 if(string.IsNullOrWhiteSpace(reason)||reason!=input.Reason||string.IsNullOrWhiteSpace(who))throw new InvalidDataException("Explicit audit reason required");
-                if(!new DirectoryAuthenticationStore(root).Read(input.OrganizationId).Enabled)throw new InvalidDataException("Configure AD explicitly first");
+                if(input.AuthenticationType=="directory_broker"&&!new DirectoryAuthenticationStore(root).Read(input.OrganizationId).Enabled)throw new InvalidDataException("Configure AD explicitly first");
+                if(input.AuthorityId is not null){
+                    var selected=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,EngineProvisionApi.RunPolicyAuthority,deadline.Token);
+                    if(input.Policy is null||selected.Count!=input.Policy.Count||selected.Any(pair=>!input.Policy.TryGetValue(pair.Key,out var expected)||expected!=pair.Value))throw new InvalidOperationException("Selected publication changed; reload and review it again");
+                    input=input with{Policy=selected};
+                }
                 string[] fields={"document","signature","publicKey","history","trustAnchor","checkpoint","trustAnchorSha256","profileSha256"};
                 if(input.Policy is null||input.Policy.Count!=fields.Length||fields.Any(k=>!input.Policy.ContainsKey(k)||string.IsNullOrWhiteSpace(input.Policy[k])))throw new InvalidDataException("Explicit signed policy material required");
                 foreach(string key in fields.Take(6))_=Material(input.Policy[key]);
@@ -84,7 +91,8 @@ public static class EnginePreparationApi
                     administration=new{port=input.ControlPort,read_token_file=Path.Combine(directory,"read.token"),control_token_file=Path.Combine(directory,"control.token"),journal_file=Path.Combine(directory,"administration.journal")},
                     authentication=new{type="directory_broker",pipe_name=@"\\.\pipe\"+input.PipeName,token_file=Path.Combine(root,"engine-authentication.token"),broker_executable=executable,broker_executable_sha256=Convert.ToHexString(SHA256.HashData(executableFile))}};
                 var configNode=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(config,Json))!.AsObject();
-                configNode["authentication"]!["broker_executable_sha256"]=configNode["authentication"]!["broker_executable_sha256"]!.GetValue<string>().ToLowerInvariant();
+                if(input.AuthenticationType=="certificate")configNode["authentication"]=new System.Text.Json.Nodes.JsonObject{["type"]="certificate"};
+                else configNode["authentication"]!["broker_executable_sha256"]=configNode["authentication"]!["broker_executable_sha256"]!.GetValue<string>().ToLowerInvariant();
                 if(input.ClientPki is not null)configNode["client_pki"]=new System.Text.Json.Nodes.JsonObject{["ca_der"]=input.ClientPki.CaPath,["base_crl_der"]=input.ClientPki.BaseCrlPath};
                 byte[] configBytes=JsonSerializer.SerializeToUtf8Bytes(configNode,Json);Write(source,configBytes);
                 JsonFile(ready,new{actor=who,reason,revision,requestSha256=requestHash,engineConfigSha256=Hash(configBytes),at=DateTimeOffset.UtcNow,serviceInstalled=false});

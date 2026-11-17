@@ -1,0 +1,17 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {parseHubSnapshot} from "./commercialSessionSnapshot.ts";
+
+const hash="a".repeat(64);const base={hubId:"hub",portId:1,generation:"b".repeat(32),certificateThumbprint:hash,certificate_sha256:hash,directory_subject_id:null};
+const parse=(session)=>parseHubSnapshot({available:true,source:"engine",revision:"1",sessions:[session]},"hub");
+test("KVP5 admitted certificate L2 and L3 and legacy certificate connected are accepted",()=>{
+ for(const layer of ["L2","L3"])assert.ok(parse({...base,identity_type:"certificate",state:"admitted",layer}));
+ assert.ok(parse({...base,identity_type:"certificate",state:"connected",layer:null}));
+ assert.ok(parse({...base,identity_type:null,state:"connected",layer:null,certificate_sha256:null}));
+});
+test("certificate claims with invalid state, layer, SID or hash fail closed",()=>{
+ for(const patch of [{identity_type:"certificate",state:"admitted",layer:null},{identity_type:null,state:"admitted",layer:"L2"},{identity_type:"certificate",state:"connected",layer:"L2"},{identity_type:"certificate",state:"admitted",layer:"L2",directory_subject_id:"S-1-5-21-1"},{identity_type:"certificate",state:"admitted",layer:"L2",certificate_sha256:"c".repeat(64)},{identity_type:"certificate",state:"admitted",layer:"L3",certificateThumbprint:null}])assert.equal(parse({...base,...patch}),null);
+});
+test("directory admission still requires SID and no certificate",()=>{
+ const directory={...base,identity_type:"directory",state:"admitted",layer:"L3",certificateThumbprint:null,certificate_sha256:null,directory_subject_id:"S-1-5-21-1"};assert.ok(parse(directory));assert.equal(parse({...directory,certificateThumbprint:hash}),null);assert.equal(parse({...directory,state:"connected"}),null);
+});

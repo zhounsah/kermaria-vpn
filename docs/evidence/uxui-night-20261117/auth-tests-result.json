@@ -1,0 +1,187 @@
+{
+  "schema": "kermaria-commercial-auth-loopback-test-v1",
+  "passed": 35,
+  "httpChecks": 28,
+  "wireFixtures": 7,
+  "tests": [
+    {
+      "name": "wire commercial stopped listener and unavailable metrics",
+      "kind": "wire_fixture",
+      "accepted": true
+    },
+    {
+      "name": "wire cross-organization listener refused",
+      "kind": "wire_fixture",
+      "accepted": false
+    },
+    {
+      "name": "wire session certificate admitted L2 expected True",
+      "kind": "wire_fixture",
+      "accepted": true
+    },
+    {
+      "name": "wire session certificate admitted L3 expected True",
+      "kind": "wire_fixture",
+      "accepted": true
+    },
+    {
+      "name": "wire session certificate connected  expected True",
+      "kind": "wire_fixture",
+      "accepted": true
+    },
+    {
+      "name": "wire session directory admitted L3 expected True",
+      "kind": "wire_fixture",
+      "accepted": true
+    },
+    {
+      "name": "wire session certificate admitted L3 expected False",
+      "kind": "wire_fixture",
+      "accepted": false
+    },
+    {
+      "name": "anonymous denied /api/v1/administration/capabilities",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/administration/diagnostics",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/administration/clients",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/administration/protocols",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/admin/session",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/engine-setup/server-certificates",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/engine-setup/policy/recovery",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/policy-authoring/state",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous denied /api/v1/directory-authentication/qa-org/users?query=qa",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous authority denied",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous policy transition denied prepare",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "anonymous policy transition denied confirm",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "invalid policy transition review refused",
+      "kind": "http_component",
+      "status": 409
+    },
+    {
+      "name": "anonymous update mutation denied",
+      "kind": "http_component",
+      "status": 401
+    },
+    {
+      "name": "fresh authenticated configuration",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "authenticated capabilities",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "actual administrator identity",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "fresh authority state is empty",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "invalid certificate selection refused before store access",
+      "kind": "http_component",
+      "status": 400
+    },
+    {
+      "name": "configuration requires audit",
+      "kind": "http_component",
+      "status": 400
+    },
+    {
+      "name": "explicit fixture organization saved",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "stale revision refused",
+      "kind": "http_component",
+      "status": 409
+    },
+    {
+      "name": "configured diagnostics read",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "compiled protocols remain visible with unknown runtime",
+      "kind": "http_component",
+      "status": 200
+    },
+    {
+      "name": "session observation respects machine storage privileges",
+      "kind": "http_component",
+      "status": 503
+    },
+    {
+      "name": "HA unqualified explicit refusal",
+      "kind": "http_component",
+      "status": 503
+    },
+    {
+      "name": "AD users unconfigured",
+      "kind": "http_component",
+      "status": 503
+    },
+    {
+      "name": "foreign origin denied",
+      "kind": "http_component",
+      "status": 403
+    }
+  ],
+  "scope": "Local Windows authenticated HTTP component tests and strict wire DTO fixtures",
+  "nativeSrv25": false,
+  "machineOwnedFixtureSupported": false,
+  "vpnTrafficQualified": false
+}

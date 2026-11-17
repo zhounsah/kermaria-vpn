@@ -20,7 +20,7 @@ internal static class ActiveEthernetSession
         internal string Kind => transport.Kind;
     }
 
-    internal static async Task RunAsync(L3ActiveProfile p, Guid interfaceId, DirectoryCredential credentials,
+    internal static async Task RunAsync(L3ActiveProfile p, Guid interfaceId, DirectoryCredential? credentials,
         X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation? fresh,
         IPAddress local, HttpConnectProxy? proxy, VerifiedLabL3Authorization? labAuthorization,
         Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop)
@@ -52,7 +52,7 @@ internal static class ActiveEthernetSession
                         var source = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port) : local;
                         var connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
                             root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
-                            p.TlsServerCertificateSha256, credentials, 2);
+                            p.TlsServerCertificateSha256, credentials, 2, p.Authentication == "CommercialCertificate");
                         physicalBinding = source;
                         return connected;
                     }, cancellation);

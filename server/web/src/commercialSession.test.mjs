@@ -1,0 +1,12 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {parseCommercialSession} from "./commercialSession.ts";
+
+test("authenticated password and legacy sessions return the server actor",()=>{
+ for(const authenticationMode of ["password","legacy_token"]){const session={authenticated:true,administratorId:"server.owner-1",role:"admin",authenticationMode};assert.deepEqual(parseCommercialSession(session,authenticationMode),session);}
+});
+test("unverified, malformed or mismatched session cannot provide an actor",()=>{
+ const good={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"legacy_token"};
+ for(const value of [{...good,authenticated:false},{...good,administratorId:""},{...good,administratorId:"owner\nother"},{...good,role:"auditor"},null])assert.throws(()=>parseCommercialSession(value,"legacy_token"));
+ assert.throws(()=>parseCommercialSession(good,"password"));
+});

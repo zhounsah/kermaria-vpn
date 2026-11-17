@@ -10,7 +10,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveHttpProxy? HttpProxy=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Authentication = null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveHttpProxy? HttpProxy=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Authentication = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64 = null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -113,9 +113,9 @@ internal static class L3ActiveSession
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
         if (layer is not (2 or 3) || (layer == 2) != (ethernetAdapter is not null) ||
-            (layer == 2 && (directoryCredential is null || managedAdapter is not null)))
+            (layer == 2 && ((directoryCredential is null && p.Authentication != "CommercialCertificate") || managedAdapter is not null)))
             throw new InvalidDataException("Choix de couche ou d’adaptateur invalide");
-        if (p.Authentication is not (null or "Certificate" or "DirectoryPassword") ||
+        if (p.Authentication is not (null or "Certificate" or "CommercialCertificate" or "DirectoryPassword") ||
             (p.Authentication == "DirectoryPassword") != (directoryCredential is not null))
             throw new AuthenticationException("Méthode d’authentification incompatible avec le profil");
         if (selectedProtocol is not null) ActiveProtocolSelection.RequireSelected(p.Protocol, selectedProtocol);
@@ -137,11 +137,11 @@ internal static class L3ActiveSession
             var physical = ActiveHttpProxy.Parse(p.HttpProxy);
             var target = physical?.Endpoint ?? new IPEndPoint(Ip(endpoints[0].Address), endpoints[0].Port);
             var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, target.Address, target.Port) : Ip(p.TransportLocalIp);
-            using var issuer = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
+            using var issuer = ProfileTrustRoot.Load(p);
             using var certificate = string.IsNullOrEmpty(p.ClientSha256) ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
             if (certificate is not null && !certificate.HasPrivateKey) throw new AuthenticationException("Clé client absente");
             var revocation = CandidateVpnRevocation.Load(p);
-            await ActiveEthernetSession.RunAsync(p, ethernetAdapter!.Value, directoryCredential!, issuer, certificate,
+            await ActiveEthernetSession.RunAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
                 revocation, binding, physical, labAuthorization, ready, transportStatus, stop);
             return;
         }
@@ -155,7 +155,7 @@ internal static class L3ActiveSession
         var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port):Ip(p.TransportLocalIp);
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
         byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
-        using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
+        using X509Certificate2 root = ProfileTrustRoot.Load(p);
         using X509Certificate2? client = string.IsNullOrEmpty(p.ClientSha256) && directoryCredential is not null ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (client is not null && !client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
@@ -181,13 +181,13 @@ internal static class L3ActiveSession
             var physical = path.Physical;
             var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
             IActiveTransport result = wss is null
-                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, p.TlsServerCertificateSha256, directoryCredential, layer)
+                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, p.TlsServerCertificateSha256, directoryCredential, layer, p.Authentication == "CommercialCertificate")
                 : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
                     p.ServerName, root, p.RootSha256, client ?? throw new AuthenticationException("WSS exige un certificat client"), p.ClientSha256, p.Organization, p.Hub, freshRevocation!, cancellation, labAuthorization);
             lip = binding; rip = path.RouteExclusion;
             return result;
         }
-        if (directoryCredential is not null && wssEndpoint is not null) throw new InvalidDataException("KVP4 exige TLS/TCP direct ou proxy CONNECT");
+        if ((directoryCredential is not null || p.Authentication == "CommercialCertificate") && wssEndpoint is not null) throw new InvalidDataException("KVP4/KVP5 exige TLS/TCP direct ou proxy CONNECT");
         IActiveTransport connected = await WssDataTransport.SelectAsync(p, freshRevocation, proxy,
             (path, cancellation) => ConnectPath(path, null, cancellation),
             (uri, path, cancellation) => ConnectPath(path, uri, cancellation), stop);

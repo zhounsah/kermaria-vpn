@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$ExpectedBundleSha256,
  [Parameter(Mandatory)][string]$ExpectedPayloadCommit,[Parameter(Mandatory)][string]$CertificatePath,
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
- [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.10',[switch]$Publish)
+ [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
@@ -38,12 +38,14 @@ if($CargoCacheDirectory){
 }
 Push-Location $root
 try{
- & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-server --bin kvp-server-production --release --locked --offline
+ & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-server --bin kvp-server-production --bin kvp-commercial-authority --release --locked --offline
  if($LASTEXITCODE){throw 'Server engine compilation failed'}
 }finally{Pop-Location}
 $engine=Join-Path $payload 'engine/kvp-server-production.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination $engine -Force
-& (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine)|Out-Null
+$authority=Join-Path $payload 'engine/kvp-commercial-authority.exe'
+Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-commercial-authority.exe') -Destination $authority -Force
+& (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine,$authority)|Out-Null
 foreach($item in @(@('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),@('server/production-edition/Setup/Setup.csproj','setup'),@('server/production-edition/Host/ProductionHost.csproj','host'))){
  & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work ('build-'+$item[1])) -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
  if($LASTEXITCODE){throw 'Server wizard publication failed'}

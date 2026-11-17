@@ -1,0 +1,42 @@
+{
+  "schema": "kermaria-unified-console-local-validation-v1",
+  "branch": "main",
+  "scope": "local code/components only",
+  "nativeSrv25": false,
+  "installedServerObserved": "1.0.9",
+  "httpChecks": 28,
+  "strictDtoFixtures": 7,
+  "pureTransitionChecks": 12,
+  "webExisting": {
+    "passed": 69
+  },
+  "webComponents": {
+    "passed": 32,
+    "skipped": 1,
+    "skipReason": "requires separately supplied live HTTP contract fixture"
+  },
+  "serverLibrary": {
+    "passed": 28
+  },
+  "transport": {
+    "passed": 10,
+    "ignored": 1,
+    "ignoreReason": "KVPN_ACTIVE_TEST_PKI fixture unavailable"
+  },
+  "policyLibrary": {
+    "passed": 12
+  },
+  "pkiWatchFixtures": {
+    "passed": 2
+  },
+  "updaterActorIsolatedFixture": "passed",
+  "buildWeb": "passed",
+  "buildCommercialHost": "passed",
+  "nativeTls": false,
+  "nativeAuthenticatedSession": false,
+  "nativeL2Traffic": false,
+  "nativeL3Traffic": false,
+  "haQualified": false,
+  "updateDeliveryQualified": false,
+  "newUiOperationalScreenshots": false
+}

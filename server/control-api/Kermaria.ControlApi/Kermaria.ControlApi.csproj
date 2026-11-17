@@ -11,6 +11,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="CommercialUpdateLegacy/obj/**/*.cs;CommercialUpdateLegacy/bin/**/*.cs" />
+    <Content Remove="CommercialUpdateLegacy/obj/**;CommercialUpdateLegacy/bin/**" />
+    <None Remove="CommercialUpdateLegacy/obj/**;CommercialUpdateLegacy/bin/**" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />

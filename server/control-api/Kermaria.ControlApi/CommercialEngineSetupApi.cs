@@ -31,13 +31,19 @@ public static class CommercialEngineSetupApi
                 using var document=JsonDocument.Parse(target.Config);var config=document.RootElement;
                 object Certificate(string field){
                     try{
-                        byte[] bytes=ReadProtected(config.GetProperty(field).GetString()??"",1048576,false);
+                        string? path=config.TryGetProperty(field,out var direct)?direct.GetString():field=="client_ca_der"&&config.TryGetProperty("client_pki",out var pki)&&pki.ValueKind==JsonValueKind.Object?pki.GetProperty("ca_der").GetString():null;
+                        byte[] bytes=ReadProtected(path??"",1048576,false);
                         using var certificate=X509CertificateLoader.LoadCertificate(bytes);
                         return new{available=true,subject=certificate.Subject,issuer=certificate.Issuer,sha256=certificate.GetCertHashString(HashAlgorithmName.SHA256),serialNumber=certificate.SerialNumber,notBefore=certificate.NotBefore.ToUniversalTime(),notAfter=certificate.NotAfter.ToUniversalTime(),dateValid=certificate.NotBefore.ToUniversalTime()<=DateTime.UtcNow&&certificate.NotAfter.ToUniversalTime()>DateTime.UtcNow};
                     }catch(Exception e)when(Known(e)){return new{available=false};}
                 }
                 object Crl(string field){
-                    if(!config.TryGetProperty(field,out var path)||path.ValueKind==JsonValueKind.Null)return new{configured=false,available=false};
+                    JsonElement path;
+                    if(!config.TryGetProperty(field,out path)){
+                        if(field=="client_base_crl_der"&&config.TryGetProperty("client_pki",out var pki)&&pki.ValueKind==JsonValueKind.Object)path=pki.GetProperty("base_crl_der");
+                        else return new{configured=false,available=false};
+                    }
+                    if(path.ValueKind==JsonValueKind.Null)return new{configured=false,available=false};
                     try{
                         byte[] bytes=ReadProtected(path.GetString()??"",1048576,false);
                         _=CertificateRevocationListBuilder.Load(bytes,out _);

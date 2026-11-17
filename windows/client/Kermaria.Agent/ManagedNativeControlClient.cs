@@ -33,7 +33,7 @@ internal sealed class ManagedNativeControlClient : IDisposable
         this.template = template; this.identity = identity; sid = identity.User.Value;
         settings = ManagedNativeTrust.Load(template.Base); machine = NativeClientProfiles.MachineId();
         kerberosOrigin = ManagedNativeTrust.KerberosOrigin(template.Base, settings.ClientId);
-        root = LabServiceCertificates.Find(StoreName.Root, Convert.FromHexString(template.Base.RootSha256), false);
+        root = ProfileTrustRoot.Load(template.Base);
         certificate = LabServiceCertificates.Find(StoreName.My, Convert.FromHexString(template.Base.ClientSha256), true);
         try
         {

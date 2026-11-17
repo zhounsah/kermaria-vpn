@@ -4,6 +4,7 @@
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
 pub mod datagram;
 pub mod directory_tls;
+pub mod certificate_tls;
 pub mod server_identity;
 pub mod tls_tcp;
 pub mod transport;
@@ -1108,6 +1109,7 @@ fn active_crl_fixture_signature_and_revocation() {
         validate_active_crl_with_client(ca, CertificateRevocationListDer::from(bad), b).is_err()
     );
 }
+#[cfg(test)]
 #[tokio::test]
 async fn active_tls_loopback_handshake_uses_exclusive_alpn() {
     use quinn::crypto::rustls::QuicClientConfig;

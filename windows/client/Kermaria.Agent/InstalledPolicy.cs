@@ -16,8 +16,8 @@ internal static class InstalledPolicy
             if(p is null)return new(false,null,"unconfigured",now);
             if(!VpnProtocols.ImplementedInActiveClient(p.Protocol))return new(false,null,"unsupported_protocol",now);
             if(p.LabAuthorization is not null) _=SignedLabL3Authorization.Validate(p);
-            using var issuer=LabServiceCertificates.Find(StoreName.Root,Convert.FromHexString(p.RootSha256),false);
-            if (p.Authentication is not (null or "Certificate" or "DirectoryPassword")) return new(false,null,"unsupported_authentication",now);
+            using var issuer=ProfileTrustRoot.Load(p);
+            if (p.Authentication is not (null or "Certificate" or "CommercialCertificate" or "DirectoryPassword")) return new(false,null,"unsupported_authentication",now);
             if (p.Authentication != "DirectoryPassword" || !string.IsNullOrEmpty(p.ClientSha256))
             {
                 using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);

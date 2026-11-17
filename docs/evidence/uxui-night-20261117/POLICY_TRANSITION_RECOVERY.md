@@ -1,0 +1,16 @@
+# Reprise d’une transition interrompue — procédure de maintenance
+
+Cette procédure est une limite explicite du candidat. La détection est implémentée ; la reprise automatique après panne et l’exercice natif d’une coupure ne sont pas qualifiés.
+
+Avant toute interruption, le contrôleur écrit et force sur disque les copies précédentes et une intention `pending.json` dans son répertoire privé `engine-provision/transition-<id>`. Avant toute tentative de démarrage, il écrit `start-attempted.json`. Une issue entièrement vérifiée écrit `resolved.json`. Une interruption entre les trois remplacements reste donc détectable au prochain démarrage du contrôleur. L’API authentifiée `GET /api/v1/engine-setup/policy/recovery` signale les intentions sans résolution ; les nouvelles préparations et les commandes normales start/rollback sont refusées dans ce cas. Aucun journal d’admission ou de révocation n’est restauré.
+
+## Intervention conservatrice
+
+1. Réserver une maintenance exclusive ; vérifier la machine, le service, sa ligne de commande et les signatures du contrôleur, de l’hôte et du moteur. Arrêter le service moteur s’il existe, sans toucher aux autres services VPN. L’état Running seul ne permet aucune conclusion sur le trafic.
+2. Sauvegarder dans un emplacement privé l’état courant complet, les journaux anti-rejeu, le dossier de transition, les trois fichiers actifs et les journaux Windows. Conserver les deux versions ; ne rien écraser avant analyse des empreintes de l’intention et du manifeste signé.
+3. L’absence de `start-attempted.json` ne prouve pas qu’un administrateur ou une action SCM externe n’a jamais démarré un moteur. En présence de doute, considérer les journaux comme potentiellement avancés. Ne jamais restaurer un ancien checkpoint ni tronquer ou remplacer un journal par sa copie antérieure.
+4. Faire vérifier la chaîne signée de la nouvelle publication, les empreintes de tous les matériaux, son organisation, son ancre, son profil et sa validité temporelle. Si la politique est expirée, faire préparer une nouvelle révision par le parcours d’autorité ; conserver les preuves de la transition interrompue. Ne pas forcer le démarrage ni désactiver la vérification du journal.
+5. La réparation des pointeurs de configuration et du marqueur de propriété relève alors d’une intervention de maintenance contrôlée avec comparaison exacte des trois empreintes et du service arrêté, en privilégiant une révision valide compatible avec le journal actuel. Ne pas inventer un marqueur de propriété pour une installation non reconnue. Cette édition experte est une procédure de récupération exceptionnelle, pas le parcours normal d’installation ni une fonction de reprise automatique disponible.
+6. N’archiver l’intention comme résolue qu’après vérification indépendante de la cohérence des trois fichiers et des journaux conservés, avec acteur, motif et empreintes de la réparation. Redémarrer explicitement, vérifier le status authentifié, puis refaire admission et trafic séparément. Un échec laisse la maintenance ouverte.
+
+Une issue ambiguë après tentative de démarrage impose une revue manuelle. Le candidat ne revendique pas une transaction de trois fichiers insensible aux pannes ; il fournit un détecteur durable et refuse la poursuite ordinaire lorsqu’une intention est non résolue.

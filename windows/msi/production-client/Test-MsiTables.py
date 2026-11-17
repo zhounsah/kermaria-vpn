@@ -61,7 +61,8 @@ try:
     assert props['InstallationMode'] == 'EMPTY'
     assert props['VpnAdmissionDefault'] == 'DENY'
     assert not {'KVPRECEIPT','KVPRECEIPTSHA256'} & set(props.get('SecureCustomProperties','').split(';'))
-    assert props['ProductVersion'] == '1.0.0'
+    expected_version = sys.argv[2] if len(sys.argv) > 2 else '1.0.0'
+    assert props['ProductVersion'] == expected_version
     assert props['ProductName'] == 'Kermaria VPN'
     assert props['CandidateShippingState'] == 'NO_GO'
     assert props['UpgradeCode'].upper() == '{D708401E-830A-47A6-B8F0-C0B74B3935B4}'

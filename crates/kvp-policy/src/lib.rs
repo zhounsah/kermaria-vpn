@@ -95,6 +95,16 @@ pub struct SubjectBinding {
 #[serde(rename_all = "snake_case")]
 pub enum SubjectMode { L2, L3 }
 
+/// Explicit commercial certificate-mode authorization, signed with the policy.
+/// The fingerprint must resolve to an existing certificate binding in the same hub.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CertificateModeGrant {
+    pub hub_id: String,
+    pub certificate_sha256: String,
+    pub allowed_modes: Vec<SubjectMode>,
+}
+
 /// Explicit signed provider selection. Routes and DNS are exact subsets of the
 /// existing, fully validated client-network grant for the same identity.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -167,6 +177,8 @@ struct SignedPolicyDocument {
     openvpn_tunnels: Vec<OpenVpnTunnelGrant>,
     #[serde(default)]
     subject_bindings: Vec<SubjectBinding>,
+    #[serde(default)]
+    certificate_mode_grants: Vec<CertificateModeGrant>,
 }
 impl SignedPolicyDocument {
     fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>) {
@@ -542,6 +554,40 @@ pub fn propose_enrollment(
 #[cfg(test)]
 mod enrollment_proposal_tests {
     use super::*;
+
+    #[test]
+    fn commercial_certificate_requires_exact_signed_mode_and_fresh_policy() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let mut policy = policy().0;
+        policy.lab_only = false;
+        let mut document = serde_json::to_value(&policy).unwrap();
+        let verify = |doc: &serde_json::Value| {
+            let bytes = serde_json::to_vec(doc).unwrap();
+            let sig = signer.sign(&bytes);
+            VerifiedPolicy::verify_active_candidate_readonly(&bytes, sig.as_ref(), signer.public_key().as_ref(), "org-a", 20, |_| Ok(()))
+        };
+        let legacy = verify(&document).unwrap();
+        assert!(legacy.authorize_commercial_certificate("org-a", "hub", &[1], SubjectMode::L2, 20).is_err());
+        document["certificate_mode_grants"] = serde_json::json!([{"hub_id":"hub","certificate_sha256":fingerprint(&[1]),"allowed_modes":["l2"]}]);
+        let verified = verify(&document).unwrap();
+        assert!(verified.authorize_commercial_certificate("org-a", "hub", &[1], SubjectMode::L2, 20).is_ok());
+        assert!(verified.authorize_commercial_certificate("org-a", "hub", &[1], SubjectMode::L3, 20).is_err());
+        assert!(verified.authorize_commercial_certificate("org-a", "hub", &[2], SubjectMode::L2, 20).is_err());
+        assert!(verified.authorize_commercial_certificate("org-a", "other", &[1], SubjectMode::L2, 20).is_err());
+        assert!(verified.authorize_commercial_certificate("org-a", "hub", &[1], SubjectMode::L2, 100).is_err());
+        let signed_bytes = serde_json::to_vec(&document).unwrap();
+        let signature = signer.sign(&signed_bytes);
+        let mut tampered = document.clone();
+        tampered["certificate_mode_grants"][0]["allowed_modes"] = serde_json::json!(["l2", "l3"]);
+        let changed_bytes = serde_json::to_vec(&tampered).unwrap();
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&changed_bytes, signature.as_ref(), signer.public_key().as_ref(), "org-a", 20, |_| Ok(())).is_err());
+        document["certificate_mode_grants"][0]["certificate_sha256"] = serde_json::json!(fingerprint(&[2]));
+        assert!(verify(&document).is_err());
+        document["certificate_mode_grants"][0]["certificate_sha256"] = serde_json::json!(fingerprint(&[1]));
+        document["certificate_mode_grants"][0]["allowed_modes"] = serde_json::json!(["l3"]);
+        assert!(verify(&document).is_err()); // No signed router/ACL/neighbor.
+    }
 
     #[test]
     fn client_grants_require_private_canonical_routes_binding_acl_and_permits() {
@@ -1442,6 +1488,7 @@ fn validate_document(
     }
     let signed: SignedPolicyDocument =
         serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+    let certificate_modes = signed.certificate_mode_grants.clone();
     let (p, provider_grants, openvpn_tunnels, subject_bindings) = signed.split();
     if p.version != 2
         || p.lab_only != expected_lab
@@ -1454,6 +1501,7 @@ fn validate_document(
         || p.queue_capacity == 0
         || p.queue_capacity > 128
         || p.bindings.len() + subject_bindings.len() > 256
+        || certificate_modes.len() > 256
         || p.rules.len() > 4096
         || p.revoked_subjects.len() > 256
     {
@@ -1570,6 +1618,22 @@ fn validate_document(
             || !ingress.neighbors.iter().any(|n| n.mac == binding.source_mac && contains(net, bits, n.address))
             || ![(binding.port_id, ingress.port_id), (ingress.port_id, binding.port_id)].iter().all(|(from, to)| p.rules.iter().any(|r| r.hub_id == binding.hub_id && r.from_port == *from && r.to_port == *to))
         { return Err(Error::Invalid); }
+    }
+    let mut certificate_selectors = BTreeSet::new();
+    for grant in &certificate_modes {
+        let mut modes = BTreeSet::new();
+        let binding = p.bindings.iter().find(|b| b.hub_id == grant.hub_id && fingerprint(&b.certificate_der) == grant.certificate_sha256).ok_or(Error::Invalid)?;
+        if !is_hex_digest(&grant.certificate_sha256) || grant.allowed_modes.is_empty() || grant.allowed_modes.len() > 2
+            || grant.allowed_modes.iter().any(|mode| !modes.insert(*mode))
+            || !certificate_selectors.insert((&grant.hub_id, &grant.certificate_sha256)) { return Err(Error::Invalid); }
+        if grant.allowed_modes.contains(&SubjectMode::L3) {
+            let ingress = p.router.as_ref().ok_or(Error::Invalid)?.interfaces.iter()
+                .find(|i| i.hub_id == binding.hub_id && i.vlan_id == binding.vlan_id).ok_or(Error::Invalid)?;
+            let (net, bits) = private_prefix(&format!("{}/{}", ingress.network, ingress.prefix)).ok_or(Error::Invalid)?;
+            if !contains(net, bits, ingress.address)
+                || !ingress.neighbors.iter().any(|n| n.mac == binding.source_mac && contains(net, bits, n.address))
+                || ![(binding.port_id, ingress.port_id), (ingress.port_id, binding.port_id)].iter().all(|(from, to)| p.rules.iter().any(|r| r.hub_id == binding.hub_id && r.from_port == *from && r.to_port == *to)) { return Err(Error::Invalid); }
+        }
     }
     validate_provider_grants(&p, &provider_grants)?;
     openvpn::validate(&p, &openvpn_tunnels)?;
@@ -1727,6 +1791,17 @@ impl VerifiedPolicy {
 
     /// Subject bindings authenticated by the policy signature.
     pub fn subject_bindings(&self) -> &[SubjectBinding] { &self.5 }
+
+    /// Legacy certificate bindings do not implicitly grant a commercial mode.
+    pub fn authorize_commercial_certificate(&self, organization: &str, hub: &str, certificate: &[u8], mode: SubjectMode, now: u64) -> Result<&Binding, Error> {
+        let binding = self.authorize(organization, hub, certificate, now)?;
+        let document: SignedPolicyDocument = serde_json::from_slice(&self.1).map_err(|_| Error::Denied)?;
+        let hash = fingerprint(certificate);
+        if !document.certificate_mode_grants.iter().any(|g| g.hub_id == hub && g.certificate_sha256 == hash && g.allowed_modes.contains(&mode)) {
+            return Err(Error::Denied);
+        }
+        Ok(binding)
+    }
 
     /// The SID must come from a trusted AD authentication result.
     pub fn authorize_subject(&self, organization: &str, hub: &str, sid: &str, mode: SubjectMode, now: u64) -> Result<&SubjectBinding, Error> {

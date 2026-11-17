@@ -1,0 +1,9 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {prepareNextPolicy} from "./authorityPolicy.ts";
+
+const revoked="a".repeat(64),other="b".repeat(64);
+const fixture=()=>({organizationId:"fixture",revision:7,issuedAt:1,expiresAt:2,bindings:[{portId:1},{portId:2}],subjectBindings:[{portId:3},{portId:4}],rules:[{fromPort:1,toPort:2},{fromPort:3,toPort:4}],revokedSubjects:[],certificateModeGrants:[{certificateSha256:revoked},{certificateSha256:other}],router:{interfaces:[{id:"router"}],permits:[{from:"a",to:"b"}],clientNetworks:[{certificateSha256:revoked},{certificateSha256:other}]}});
+test("renewal preserves every existing binding, rule, router and grant",()=>{const before=fixture(),snapshot=structuredClone(before);const {policy,removedNetworkGrants}=prepareNextPolicy(before,"fixture",7,100,200);assert.deepEqual(before,snapshot);assert.deepEqual({...policy,revision:7,issuedAt:1,expiresAt:2},snapshot);assert.equal(removedNetworkGrants,0);});
+test("explicit certificate revocation only adds the revocation and removes its dependent network grants",()=>{const before=fixture();const {policy,removedNetworkGrants}=prepareNextPolicy(before,"fixture",7,100,200,{sha256:revoked,kind:"certificate"});assert.deepEqual(policy.revokedSubjects,[revoked]);assert.deepEqual(policy.bindings,before.bindings);assert.deepEqual(policy.subjectBindings,before.subjectBindings);assert.deepEqual(policy.rules,before.rules);assert.deepEqual(policy.certificateModeGrants,before.certificateModeGrants);assert.deepEqual(policy.router.clientNetworks,[{certificateSha256:other}]);assert.equal(removedNetworkGrants,1);});
+test("reject changed scope, invalid lifetime and duplicate revocation",()=>{const p=fixture();assert.throws(()=>prepareNextPolicy(p,"other",7,100,200));assert.throws(()=>prepareNextPolicy(p,"fixture",7,100,14501));p.revokedSubjects=[revoked];assert.throws(()=>prepareNextPolicy(p,"fixture",7,100,200,{sha256:revoked,kind:"directory"}));});

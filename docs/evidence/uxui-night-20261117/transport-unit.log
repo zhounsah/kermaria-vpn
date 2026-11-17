@@ -1,0 +1,20 @@
+   Compiling kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-transport-quic)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.54s
+     Running unittests src\lib.rs (target\debug\deps\kvp_transport_quic-04e146f87b490593.exe)
+
+running 11 tests
+test active_crl_fixture_signature_and_revocation ... ignored, requires KVPN_ACTIVE_TEST_PKI fixture
+test active_candidate_tests::active_addresses_allow_owner_selected_unicast_and_refuse_unusable_endpoints ... ok
+test lab_address_tests::only_explicit_benchmark_network_can_use_isolated_mode ... ok
+test lab_path_mtu_tests::validates_declared_path_and_ipv6_overhead ... ok
+test datagram::tests::changing_datagram_ceiling_preserves_offsets_and_reassembles ... ok
+test datagram::tests::reversed_duplicate_missing_and_expiry ... ok
+test server_identity::tests::pin_requires_exact_sha256_without_store_or_subject_fallback ... ok
+test datagram::tests::rejects_quota_collision_and_bad_headers ... ok
+test active_tls_loopback_handshake_uses_exclusive_alpn ... ok
+test certificate_tls::tests::certificate_tls_loopback_binds_request_nonce_mode_and_certificate ... ok
+test wss_data::tests::in_memory_backpressure_and_outgoing_message_limit ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+exit_code=0

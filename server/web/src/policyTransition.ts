@@ -1,0 +1,34 @@
+import { auditHeaders } from "./auditReason.ts";
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+export type TransitionResult={policyRevision:number;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
+export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
+export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
+export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
+const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
+export function parseTransitionReview(value:unknown,expectedRevision:number):TransitionReview{
+ if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
+ if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false)throw new Error("invalid_review");
+ return v as TransitionReview;
+}
+export function parseTransitionResult(value:unknown,expectedRevision:number):TransitionResult{
+ if(!value||typeof value!=="object")throw new Error("invalid_result");const v=value as Record<string,unknown>;
+ if(v.ok!==true||v.applied!==true||v.policyRevision!==expectedRevision||!(v.serviceState==="Running"||v.serviceState==="Stopped")||typeof v.engineVerified!=="boolean"||v.serviceState==="Stopped"&&v.engineVerified!==false||v.vpnTrafficQualified!==false||v.replayJournalsRestored!==false)throw new Error("invalid_result");
+ return v as TransitionResult;
+}
+export function parseTransitionRecovery(value:unknown):TransitionRecovery{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("invalid_recovery");const v=value as Record<string,unknown>;
+ if(typeof v.manualReviewRequired!=="boolean"||!Array.isArray(v.operations)||v.operations.length>128||v.manualReviewRequired!==(v.operations.length>0))throw new Error("invalid_recovery");
+ const seen=new Set<string>();for(const entry of v.operations){if(!entry||typeof entry!=="object"||Array.isArray(entry))throw new Error("invalid_recovery");const item=entry as Record<string,unknown>;
+  if(typeof item.operationId!=="string"||!/^transition-[a-f0-9]{32}$/.test(item.operationId)||seen.has(item.operationId)||typeof item.startMayHaveBeenAttempted!=="boolean"||item.manualReviewRequired!==true||item.replayJournalsMustNotBeRestored!==true)throw new Error("invalid_recovery");seen.add(item.operationId);
+ }
+ return {manualReviewRequired:v.manualReviewRequired,operations:v.operations as RecoveryOperation[]};
+}
+export async function readTransitionRecovery(token:string,signal?:AbortSignal):Promise<TransitionRecovery>{
+ const response=await fetch("/api/v1/engine-setup/policy/recovery",{method:"GET",credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{},signal});
+ if(!response.ok)throw new Error(`HTTP ${response.status}`);return parseTransitionRecovery(await response.json());
+}
+export async function transitionPost(path:"prepare"|"confirm",token:string,reason:string,body:unknown):Promise<unknown>{
+ const response=await fetch(`/api/v1/engine-setup/policy/${path}`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...auditHeaders(reason)},body:JSON.stringify(body)});
+ let value:unknown;try{value=await response.json();}catch{throw new Error("invalid_response");}
+ if(!response.ok)throw new TransitionRefused(response.status,value);return value;
+}

@@ -1,0 +1,710 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kermaria.Configuration;
+
+// The host MUST put these POST routes behind its administrator authentication,
+// same-origin/CSRF checks and HTTPS (or its existing loopback boundary).
+// Review is session-bound, short-lived, single-use, and covers the complete request.
+public static class CommercialPolicyAuthoringApi
+{
+    public sealed record Binding(int[] CertificateDer,string OrganizationId,string HubId,uint PortId,ushort VlanId,int[] SourceMac,uint? MaxUnicastFramesPerSecond=null);
+    public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes);
+    public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
+    public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
+    public sealed record Neighbor(string Address,int[] Mac);
+    public sealed record RouterInterface(string Id,string HubId,uint PortId,ushort VlanId,string Address,string Network,byte Prefix,int[] Mac,ushort Mtu,Neighbor[] Neighbors);
+    public sealed record Permit(string From,string To);
+    public sealed record Route(string Prefix,string NextHop);
+    public sealed record Dns(string Suffix,string[] Servers);
+    public sealed record ClientNetwork(string HubId,uint PortId,string CertificateSha256,Route[] Routes,Dns[] Dns);
+    public sealed record Router(RouterInterface[] Interfaces,Permit[] Permits,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ClientNetwork[]? ClientNetworks=null);
+    public sealed record Policy(ushort Version,bool LabOnly,string OrganizationId,ulong Revision,ulong IssuedAt,ulong ExpiresAt,
+        int MaxSessions,int QueueCapacity,Binding[] Bindings,Rule[] Rules,string[] RevokedSubjects,Router? Router,SubjectBinding[] SubjectBindings,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] CertificateModeGrant[]? CertificateModeGrants=null);
+    public sealed record Checkpoint(ulong Revision,string PublicationSha256);
+    public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
+        ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,
+        string RevocationReviewSha256,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects);
+    public sealed record IssuerRequest(Policy Policy,Approval Approval,string IssuerPath,string PublicKeyPath);
+    public sealed record PublicationRequest(Policy Policy,Approval Approval,string IssuerPath,string PublicKeyPath,
+        string? PreviousHistory,string? TrustAnchor,string? TrustAnchorSha256);
+    public sealed record AuthoringRequest(string Operation,IssuerRequest? Issuer,PublicationRequest? Publication);
+    public sealed record Confirmation(AuthoringRequest Request,string ConfirmationSha256);
+    // A profile is a proposal, not signed network rights or a VPN admission.
+    public sealed record ProfileInput(string DisplayName,string Organization,string Hub,string DeploymentScope,
+        string LocalMac,string PeerMac,string LocalIp,string PeerIp,uint Port,ushort Vlan,ulong Revision,
+        string AdapterName,string TransportLocalIp,string TransportRemoteIp,ushort TransportRemotePort,string ServerName,
+        string? RootCertificatePath,string? ServerCertificatePath,string? ClientCertificatePath,bool AutomaticTransportBinding,string Authentication,
+        string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false);
+    public sealed record ProfileConfirmation(string ConfirmationSha256);
+    public sealed record CertificateSelection(string CertificatePath);
+    public sealed record CertificateUpload(string CertificateDerBase64);
+    public sealed record AuthoritySelection(string OrganizationId,string AuthorityId);
+    public sealed record TrustSelection(string OrganizationId,string AuthorityId,string TrustPath,string TrustSha256,string CheckpointPath,string CheckpointSha256,bool IndependentProvisioningConfirmed);
+    public sealed record TrustConfirmation(TrustSelection Selection,string ConfirmationSha256);
+    public sealed record TrustFileSelection(string Kind,string Path);
+    public sealed record PlaceTrustRequest(string OrganizationId,string AuthorityId,ulong Revision,bool AcceptSameMachineCustody);
+    public sealed record PlaceTrustConfirmation(PlaceTrustRequest Request,string ConfirmationSha256);
+    public sealed record RevocationReview(string Scope,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects);
+    public sealed record ProfileEndpoint(string Address,ushort Port);
+    // Property order and null handling match Kermaria.Agent.L3ActiveProfile and
+    // InstalledPolicy.Hash. This is a wire DTO; the client remains authoritative.
+    public sealed record ActiveProfile(string Id,string DisplayName,string LocalMac,string PeerMac,string LocalIp,string PeerIp,
+        uint Port,ushort Vlan,ulong Revision,string AdapterName,string TransportLocalIp,string TransportRemoteIp,
+        ushort TransportRemotePort,string ServerName,string Organization,string Hub,string RootSha256,string ClientSha256,
+        string? DeploymentScope=null,string? NetworkAccessEndpoint=null,string[]? DnsServers=null,string? WindowsAuthenticationEndpoint=null,
+        bool AutomaticTransportBinding=false,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ProfileEndpoint[]? TlsEndpoints=null,
+        string Protocol="kermaria",string? LabAuthorization=null,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] object? HttpProxy=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? Authentication=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null);
+    sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
+    sealed record PendingProfile(string Actor,string Digest,string ProfileSha256,byte[] Document,ProfileInput Input,string RootSha256,string ServerSha256,string ClientSha256,DateTimeOffset Expires);
+    sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);
+    sealed record TrustRegistration(string Version,TrustSelection Selection,string Actor,DateTimeOffset RegisteredAt);
+    sealed record AuthorityState(string AuthorityId,string OrganizationId,string IssuerPath,string PublicKeyPath,string? PublicKeySha256,
+        object? LatestPublication,object? IndependentTrust,string TrustState,bool EnginePreparationReady);
+    sealed record PlacementPlan(string HistoryPath,string TrustReviewPath,string CheckpointReviewPath,string TrustPath,string CheckpointPath,
+        string TrustSha256,string CheckpointSha256,string ProfileSha256,byte[] TrustBytes,byte[] CheckpointBytes);
+    static readonly ConcurrentDictionary<string,Pending> PendingReviews=new();
+    static readonly ConcurrentDictionary<string,PendingProfile> ProfileReviews=new();
+    static readonly ConcurrentDictionary<string,Pending> TrustReviews=new();
+    static readonly ConcurrentDictionary<string,Pending> PlacementReviews=new();
+    static readonly JsonSerializerOptions InputJson=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
+    static readonly JsonSerializerOptions CliJson=new(){PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
+    static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    static string FreshReview(string domain,string digest)=>Hash(Encoding.UTF8.GetBytes(domain+"\0"+digest+"\0"+Convert.ToHexString(RandomNumberGenerator.GetBytes(32))));
+    sealed record PublicCertificate(string Sha256,string Subject,DateTime NotAfter,bool CertificateAuthority);
+    static (PublicCertificate Metadata,byte[] Der) ReadCertificate(string path)
+    {
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\"))throw new InvalidDataException("local public certificate required");
+        StorageSecurity.Verify(path,false);
+        using var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(f.Length is <1 or >65536)throw new InvalidDataException("invalid certificate length");
+        byte[] raw=new byte[(int)f.Length];f.ReadExactly(raw);
+        return ParseCertificate(raw);
+    }
+    static (PublicCertificate Metadata,byte[] Der) ParseCertificate(byte[] raw)
+    {
+        if(raw.Length is <1 or >65536)throw new InvalidDataException("invalid certificate length");
+        X509Certificate2 loaded;
+        try{loaded=X509CertificateLoader.LoadCertificate(raw);}catch(CryptographicException){throw new InvalidDataException("public DER certificate required");}
+        using var cert=loaded;
+        if(!cert.RawData.AsSpan().SequenceEqual(raw)||cert.NotBefore.ToUniversalTime()>DateTime.UtcNow||cert.NotAfter.ToUniversalTime()<=DateTime.UtcNow)throw new InvalidDataException("current DER certificate required");
+        return (new(Convert.ToHexString(SHA256.HashData(raw)),cert.Subject,cert.NotAfter.ToUniversalTime(),cert.Extensions.OfType<X509BasicConstraintsExtension>().Any(e=>e.CertificateAuthority)),raw);
+    }
+    static (PublicCertificate? Metadata,byte[] Der) ChooseCertificate(string? path,string? encoded,bool required)
+    {
+        if((path is null)==(encoded is null)) {
+            if(!required&&path is null)return (null,Array.Empty<byte>());
+            throw new InvalidDataException("select exactly one certificate source");
+        }
+        if(path is not null)return ReadCertificate(path);
+        if(encoded!.Length is <4 or >87384)throw new InvalidDataException("invalid public certificate size");
+        try{return ParseCertificate(Convert.FromBase64String(encoded));}catch(FormatException){throw new InvalidDataException("invalid certificate encoding");}
+    }
+    static bool Id(string? value)=>value is {Length:>0 and <=64}&&value.All(c=>char.IsAsciiLetterOrDigit(c)||c is '-' or '_');
+    static bool Text(string? value,int max)=>!string.IsNullOrWhiteSpace(value)&&value==value.Trim()&&value.Length<=max&&!value.Any(char.IsControl);
+    static IPAddress Ip(string value)
+    {
+        if(!IPAddress.TryParse(value,out var ip)||ip.AddressFamily!=AddressFamily.InterNetwork||ip.ToString()!=value||IPAddress.IsLoopback(ip)||ip.Equals(IPAddress.Any)||ip.GetAddressBytes()[0]>=224)throw new InvalidDataException("canonical unicast IPv4 required");
+        return ip;
+    }
+    static void Pair(string local,string peer)
+    {
+        byte[] a=Ip(local).GetAddressBytes(),b=Ip(peer).GetAddressBytes();
+        static bool Private(byte[] x)=>x[0]==10||(x[0]==172&&x[1] is >=16 and <=31)||(x[0]==192&&x[1]==168);
+        if(!Private(a)||!Private(b)||!a.AsSpan(0,3).SequenceEqual(b.AsSpan(0,3))||(a[3]&0xfc)!=(b[3]&0xfc)||(a[3]&3) is 0 or 3||(b[3]&3) is 0 or 3||a.AsSpan().SequenceEqual(b))throw new InvalidDataException("explicit private /30 pair required");
+    }
+    static bool Mac(string? value)=>value is {Length:12}&&value.All(Uri.IsHexDigit)&&value!="000000000000"&&(Convert.FromHexString(value)[0]&1)==0;
+    static (ActiveProfile Profile,PublicCertificate Root,PublicCertificate Server,PublicCertificate? Client) BuildProfile(ProfileInput input)
+    {
+        if(!Text(input.DisplayName,100)||!Id(input.Organization)||!Id(input.Hub)||!Id(input.DeploymentScope)||input.DeploymentScope=="LAB_ONLY"||!Text(input.AdapterName,127)||
+            !Text(input.ServerName,253)||Uri.CheckHostName(input.ServerName)!=UriHostNameType.Dns||input.Port==0||input.Vlan is <1 or >4094||input.Revision==0||input.TransportRemotePort==0||
+            input.Authentication is not ("DirectoryPassword" or "CommercialCertificate")||
+            (input.Authentication=="CommercialCertificate"&&input.ClientCertificatePath is null&&input.ClientCertificateDerBase64 is null)||
+            !Mac(input.LocalMac)||!Mac(input.PeerMac)||string.Equals(input.LocalMac,input.PeerMac,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("invalid profile fields");
+        Pair(input.LocalIp,input.PeerIp);_=Ip(input.TransportLocalIp);_=Ip(input.TransportRemoteIp);
+        var rootSelection=ChooseCertificate(input.RootCertificatePath,input.RootCertificateDerBase64,true);
+        var root=rootSelection.Metadata??throw new InvalidDataException();
+        string? embeddedRoot=input.EmbedRoot?Convert.ToBase64String(rootSelection.Der):null;
+        if(embeddedRoot is {Length:>16384})throw new InvalidDataException("embedded root exceeds the client certificate limit");
+        var server=ChooseCertificate(input.ServerCertificatePath,input.ServerCertificateDerBase64,true).Metadata??throw new InvalidDataException();
+        var clientSelection=ChooseCertificate(input.ClientCertificatePath,input.ClientCertificateDerBase64,false);
+        var client=clientSelection.Metadata;
+        if(!root.CertificateAuthority||server.CertificateAuthority||(client is not null&&(client.CertificateAuthority||clientSelection.Der.Length>8192))||root.Sha256==server.Sha256)throw new InvalidDataException("distinct root and bounded leaf certificates required");
+        string clientSha=client?.Sha256??"";
+        var profile=new ActiveProfile(Guid.NewGuid().ToString("N"),input.DisplayName,input.LocalMac,input.PeerMac,input.LocalIp,input.PeerIp,
+            input.Port,input.Vlan,input.Revision,input.AdapterName,input.TransportLocalIp,input.TransportRemoteIp,input.TransportRemotePort,
+            input.ServerName,input.Organization,input.Hub,root.Sha256,clientSha,DeploymentScope:input.DeploymentScope,
+            AutomaticTransportBinding:input.AutomaticTransportBinding,TlsEndpoints:[new(input.TransportRemoteIp,input.TransportRemotePort)],
+            TlsServerCertificateSha256:server.Sha256,Authentication:input.Authentication,
+            TrustedRootDerBase64:embeddedRoot);
+        return (profile,root,server,client);
+    }
+    static string Session(HttpContext ctx,string actor)
+    {
+        string secret=ctx.Request.Cookies["kermaria_admin"]??ctx.Request.Headers.Authorization.ToString();
+        if(string.IsNullOrWhiteSpace(actor)||string.IsNullOrWhiteSpace(secret))throw new InvalidDataException("authenticated session required");
+        return Hash(Encoding.UTF8.GetBytes(actor+"\0"+secret));
+    }
+    static async Task<T> Read<T>(HttpContext ctx)
+    {
+        if(!ctx.Request.HasJsonContentType()||ctx.Request.ContentLength is null or <1 or >1048576)throw new InvalidDataException("bounded request required");
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using var buffer=new MemoryStream();byte[] chunk=new byte[8192];int n;
+        while((n=await ctx.Request.Body.ReadAsync(chunk,timeout.Token))!=0){if(buffer.Length+n>1048576)throw new InvalidDataException("request too large");buffer.Write(chunk,0,n);}
+        using var doc=JsonDocument.Parse(buffer.ToArray());ConfigurationStore.Unique(doc.RootElement);
+        return doc.Deserialize<T>(InputJson)??throw new InvalidDataException("request required");
+    }
+    static void Within(string root,string? path)
+    {
+        if(string.IsNullOrWhiteSpace(path)||!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\"))throw new InvalidDataException("local authority path required");
+        string full=Path.GetFullPath(path),prefix=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        if(!full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority path outside configured root");
+        string parent=Path.GetDirectoryName(full)??throw new InvalidDataException("authority parent required");
+        StorageSecurity.Verify(parent,false);
+        if(File.Exists(full))StorageSecurity.Verify(full,false);
+    }
+    static byte[] PublicFile(string path,int maximum)
+    {
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\"))throw new InvalidDataException("local public file required");
+        StorageSecurity.Verify(path,false);
+        using var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(f.Length is <1||f.Length>maximum)throw new InvalidDataException("bounded public file required");
+        byte[] bytes=new byte[(int)f.Length];f.ReadExactly(bytes);return bytes;
+    }
+    static string AuthorityDirectory(string root,string authorityId)
+    {
+        if(!Id(authorityId))throw new InvalidDataException("authority identifier required");
+        return Path.Combine(root,"authorities",authorityId);
+    }
+    static AuthorityCatalog Catalog(string root,string authorityId)
+    {
+        string path=Path.Combine(AuthorityDirectory(root,authorityId),"authority.json");
+        byte[] bytes=PublicFile(path,8192);using var doc=JsonDocument.Parse(bytes);ConfigurationStore.Unique(doc.RootElement);
+        var data=doc.Deserialize<AuthorityCatalog>(InputJson)??throw new InvalidDataException();
+        if(data.Version!="kermaria-authority-catalog-v1"||data.AuthorityId!=authorityId||!Id(data.OrganizationId)||!Id(data.AuthorityId))throw new InvalidDataException("invalid authority catalog");
+        return data;
+    }
+    static string EnsureAuthorityBinding(string root,Approval a,string issuer,string publicKey,bool allowLegacy)
+    {
+        string rootFull=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+        string dir=Path.GetDirectoryName(Path.GetFullPath(issuer))??throw new InvalidDataException();
+        if(!string.Equals(Path.GetDirectoryName(Path.GetFullPath(publicKey)),dir,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("issuer path mismatch");
+        if(string.Equals(dir,rootFull,StringComparison.OrdinalIgnoreCase)){
+            if(allowLegacy)return dir;
+            throw new InvalidDataException("new issuer requires an isolated authority catalog");
+        }
+        string expected=Path.GetFullPath(AuthorityDirectory(root,a.AuthorityId));
+        if(!string.Equals(dir,expected,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority path mismatch");
+        var catalog=Catalog(root,a.AuthorityId);
+        if(catalog.OrganizationId!=a.OrganizationId||!string.Equals(Path.GetFileName(issuer),"issuer.dpapi",StringComparison.OrdinalIgnoreCase)||!string.Equals(Path.GetFileName(publicKey),"issuer.pub",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority organization mismatch");
+        return dir;
+    }
+    static JsonElement ReadUniqueJson(byte[] bytes)
+    {
+        using var doc=JsonDocument.Parse(bytes);ConfigurationStore.Unique(doc.RootElement);return doc.RootElement.Clone();
+    }
+    static byte[] JsonOctets(JsonElement value,int max)
+    {
+        if(value.ValueKind!=JsonValueKind.Array||value.GetArrayLength() is 0||value.GetArrayLength()>max)throw new InvalidDataException("invalid public octets");
+        return value.EnumerateArray().Select(x=>x.GetByte()).ToArray();
+    }
+    static string[] DigestList(JsonElement value)
+    {
+        if(value.ValueKind!=JsonValueKind.Array||value.GetArrayLength()>256)throw new InvalidDataException("invalid owner constraint list");
+        string[] hashes=value.EnumerateArray().Select(x=>x.GetString()??throw new InvalidDataException()).ToArray();
+        if(hashes.Any(s=>s.Length!=64||!s.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f'))||hashes.Distinct(StringComparer.Ordinal).Count()!=hashes.Length)throw new InvalidDataException("invalid owner constraint");
+        return hashes;
+    }
+    static void CheckPublicationArtifacts(byte[] document,byte[] signature,byte[] signedDocument,byte[] signedSignature)
+    {
+        if(!CryptographicOperations.FixedTimeEquals(document,signedDocument)||!CryptographicOperations.FixedTimeEquals(signature,signedSignature))throw new InvalidDataException("publication files do not match signed statement");
+    }
+    static (JsonElement Checkpoint,string PublicSha256) CheckTrust(string root,TrustSelection selection)
+    {
+        var catalog=Catalog(root,selection.AuthorityId);
+        if(!selection.IndependentProvisioningConfirmed||catalog.OrganizationId!=selection.OrganizationId)throw new InvalidDataException("explicit independent trust review required");
+        if(!Path.IsPathFullyQualified(selection.TrustPath)||!Path.IsPathFullyQualified(selection.CheckpointPath)||selection.TrustPath.StartsWith(@"\\")||selection.CheckpointPath.StartsWith(@"\\"))throw new InvalidDataException("local absolute trust paths required");
+        string trust=Path.GetFullPath(selection.TrustPath),checkpoint=Path.GetFullPath(selection.CheckpointPath);
+        string publications=Path.GetFullPath(Path.Combine(AuthorityDirectory(root,selection.AuthorityId),"publications")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        if(trust.StartsWith(publications,StringComparison.OrdinalIgnoreCase)||checkpoint.StartsWith(publications,StringComparison.OrdinalIgnoreCase)||
+            string.Equals(Path.GetDirectoryName(trust),Path.GetDirectoryName(checkpoint),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("independent trust and checkpoint locations required");
+        byte[] trustBytes=PublicFile(trust,65536),floorBytes=PublicFile(checkpoint,65536);
+        if(Hash(trustBytes)!=selection.TrustSha256||Hash(floorBytes)!=selection.CheckpointSha256)throw new InvalidDataException("independent trust pin mismatch");
+        var anchor=ReadUniqueJson(trustBytes);var floor=ReadUniqueJson(floorBytes);
+        if(anchor.GetProperty("authority_id").GetString()!=selection.AuthorityId||anchor.GetProperty("organization_id").GetString()!=selection.OrganizationId||anchor.GetProperty("version").GetInt32()!=2||
+            anchor.GetProperty("mode").GetString()!="PRODUCTION_NEW_INSTALLATION"||floor.GetProperty("revision").GetUInt64()==0)throw new InvalidDataException("trust identity mismatch");
+        _=DigestList(anchor.GetProperty("excluded_authority_sha256"));_=DigestList(anchor.GetProperty("required_revoked_subjects"));
+        string publicationHash=floor.GetProperty("publication_sha256").GetString()??"";
+        if(publicationHash.Length!=64||!publicationHash.All(c=>char.IsAsciiDigit(c)||c is >= 'a' and <= 'f'))throw new InvalidDataException("invalid checkpoint");
+        byte[] key=PublicFile(Path.Combine(AuthorityDirectory(root,selection.AuthorityId),"issuer.pub"),32);
+        if(key.Length!=32||!CryptographicOperations.FixedTimeEquals(key,JsonOctets(anchor.GetProperty("issuer_public_key"),32)))throw new InvalidDataException("issuer key mismatch");
+        return (floor,Hash(key));
+    }
+    static object? LatestPublication(string dir,string organization,string authority)
+    {
+        string publications=Path.Combine(dir,"publications");
+        if(!Directory.Exists(publications))return null;
+        StorageSecurity.Verify(publications,false);
+        var files=Directory.EnumerateFiles(publications,"*.json").Take(1025).ToArray();
+        if(files.Length>1024)throw new InvalidDataException("publication inventory too large");
+        var revisions=files.Select(p=>(Path:p,Name:Path.GetFileName(p)))
+            .Where(x=>(x.Name.Length==authority.Length+35&&x.Name.StartsWith(authority+"-revision-",StringComparison.Ordinal)&&x.Name.EndsWith(".json",StringComparison.Ordinal)&&x.Name.AsSpan(authority.Length+10,20).ToString().All(char.IsAsciiDigit))||
+                (x.Name.Length==34&&x.Name.StartsWith("revision-",StringComparison.Ordinal)&&x.Name.EndsWith(".json",StringComparison.Ordinal)&&x.Name.AsSpan(9,20).ToString().All(char.IsAsciiDigit)))
+            .OrderByDescending(x=>x.Name[^25..^5],StringComparer.Ordinal).ToArray();
+        if(revisions.Length==0)return null;
+        if(revisions.Length>1&&revisions[0].Name[^25..^5]==revisions[1].Name[^25..^5])throw new InvalidDataException("ambiguous publication revision");
+        string historyPath=revisions[0].Path,stem=Path.Combine(publications,revisions[0].Name[..^5]);
+        byte[] history=PublicFile(historyPath,16*1024*1024);var h=ReadUniqueJson(history);
+        if(h.ValueKind!=JsonValueKind.Array||h.GetArrayLength() is <1 or >256)throw new InvalidDataException("invalid public history");
+        var last=h[h.GetArrayLength()-1];byte[] statementBytes=JsonOctets(last.GetProperty("document"),8*1024*1024);
+        var statement=ReadUniqueJson(statementBytes);
+        if(statement.GetProperty("organization_id").GetString()!=organization||statement.GetProperty("authority_id").GetString()!=authority)throw new InvalidDataException("publication identity mismatch");
+        ulong revision=statement.GetProperty("revision").GetUInt64();
+        if(revisions[0].Name!=$"{authority}-revision-{revision:00000000000000000000}.json"&&revisions[0].Name!=$"revision-{revision:00000000000000000000}.json")throw new InvalidDataException("publication revision mismatch");
+        var policyBytes=JsonOctets(statement.GetProperty("policy_document"),1048576);var raw=ReadUniqueJson(policyBytes);
+        byte[] signatureBytes=JsonOctets(statement.GetProperty("policy_signature"),4096);
+        string documentPath=stem+".policy",signaturePath=stem+".signature";
+        byte[] documentFile=PublicFile(documentPath,1048576),signatureFile=PublicFile(signaturePath,4096);
+        CheckPublicationArtifacts(documentFile,signatureFile,policyBytes,signatureBytes);
+        Policy? policy=null;bool supported=false;
+        try {var options=new JsonSerializerOptions(CliJson){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};policy=raw.Deserialize<Policy>(options);supported=policy is not null;}
+        catch(JsonException){} // Never drop unknown grants or fields silently.
+        string trustPath=stem+".trust-review.json",checkpointPath=stem+".checkpoint-review.json";
+        byte[] trust=PublicFile(trustPath,65536),checkpoint=PublicFile(checkpointPath,65536);
+        return new{historyPath,historySha256=Hash(history),documentPath,signaturePath,signatureSha256=Hash(signatureFile),artifactIntegrityVerified=true,revision,policy,policyAvailable=supported,policySha256=Hash(policyBytes),
+            profileSha256=statement.GetProperty("profile_sha256").GetString(),profileSha256Meaning="authority_deployment_binding",expiresAt=statement.GetProperty("expires_at").GetUInt64(),
+            trustReviewPath=trustPath,trustReviewSha256=Hash(trust),checkpointReviewPath=checkpointPath,checkpointReviewSha256=Hash(checkpoint),chainVerified=false};
+    }
+    static async Task VerifyIndependent(string root,TrustSelection selection,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    {
+        var (floor,_)=CheckTrust(root,selection);ulong revision=floor.GetProperty("revision").GetUInt64();
+        string dir=Path.Combine(AuthorityDirectory(root,selection.AuthorityId),"publications");
+        string history=Path.Combine(dir,$"{selection.AuthorityId}-revision-{revision:00000000000000000000}.json");
+        string legacy=Path.Combine(dir,$"revision-{revision:00000000000000000000}.json");
+        if(File.Exists(history)&&File.Exists(legacy))throw new InvalidDataException("ambiguous publication revision");
+        if(!File.Exists(history))history=legacy;
+        var entries=ReadUniqueJson(PublicFile(history,16*1024*1024));
+        if(entries.ValueKind!=JsonValueKind.Array||entries.GetArrayLength() is <1 or >256)throw new InvalidDataException("invalid history");
+        var statement=ReadUniqueJson(JsonOctets(entries[entries.GetArrayLength()-1].GetProperty("document"),8*1024*1024));
+        string profile=statement.GetProperty("profile_sha256").GetString()??throw new InvalidDataException();
+        var files=new{history,trust_anchor=selection.TrustPath,trust_anchor_sha256=selection.TrustSha256,checkpoint=selection.CheckpointPath,profile_sha256=profile};
+        byte[] response=await runner(JsonSerializer.SerializeToUtf8Bytes(new{action="verify_publication",files},CliJson),stop);
+        var result=ReadUniqueJson(response);
+        if(!result.GetProperty("verified").GetBoolean()||result.GetProperty("revision").GetUInt64()!=revision||result.GetProperty("organizationId").GetString()!=selection.OrganizationId||result.GetProperty("authorityId").GetString()!=selection.AuthorityId)throw new InvalidDataException("independent verification failed");
+    }
+    static async Task<PlacementPlan> PlanPlacement(string root,PlaceTrustRequest request,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    {
+        if(!request.AcceptSameMachineCustody||request.Revision==0)throw new InvalidDataException("explicit same-machine custody review required");
+        var catalog=Catalog(root,request.AuthorityId);if(catalog.OrganizationId!=request.OrganizationId)throw new InvalidDataException("authority organization mismatch");
+        string dir=AuthorityDirectory(root,request.AuthorityId);string publicationLock=Path.Combine(dir,"publications","issuer.lock");StorageSecurity.Verify(publicationLock,false);
+        using var heldLock=new FileStream(publicationLock,FileMode.Open,FileAccess.Read,FileShare.None);
+        object latest=LatestPublication(dir,request.OrganizationId,request.AuthorityId)??throw new InvalidDataException("publication unavailable");
+        var state=JsonSerializer.SerializeToElement(latest);
+        if(state.GetProperty("revision").GetUInt64()!=request.Revision||!state.GetProperty("artifactIntegrityVerified").GetBoolean())throw new InvalidDataException("latest publication changed");
+        string history=state.GetProperty("historyPath").GetString()??throw new InvalidDataException();
+        string trustReview=state.GetProperty("trustReviewPath").GetString()??throw new InvalidDataException();
+        string checkpointReview=state.GetProperty("checkpointReviewPath").GetString()??throw new InvalidDataException();
+        string profile=state.GetProperty("profileSha256").GetString()??throw new InvalidDataException();
+        byte[] trust=PublicFile(trustReview,65536),checkpoint=PublicFile(checkpointReview,65536);
+        string trustSha=Hash(trust),checkpointSha=Hash(checkpoint);
+        var files=new{history,trust_anchor=trustReview,trust_anchor_sha256=trustSha,checkpoint=checkpointReview,profile_sha256=profile};
+        var verified=ReadUniqueJson(await runner(JsonSerializer.SerializeToUtf8Bytes(new{action="verify_publication",files},CliJson),stop));
+        if(!verified.GetProperty("verified").GetBoolean()||verified.GetProperty("revision").GetUInt64()!=request.Revision||
+            verified.GetProperty("organizationId").GetString()!=request.OrganizationId||verified.GetProperty("authorityId").GetString()!=request.AuthorityId)throw new InvalidDataException("publication signature validation failed");
+        string targetTrust=Path.Combine(root,"independent-anchors",request.AuthorityId,trustSha+".json");
+        string targetCheckpoint=Path.Combine(root,"independent-checkpoints",request.AuthorityId,$"{request.Revision:00000000000000000000}-{checkpointSha}.json");
+        return new(history,trustReview,checkpointReview,targetTrust,targetCheckpoint,trustSha,checkpointSha,profile,trust,checkpoint);
+    }
+    static string PlacementDigest(PlaceTrustRequest request,PlacementPlan plan)=>Hash(JsonSerializer.SerializeToUtf8Bytes(new{request,plan.HistoryPath,plan.TrustReviewPath,plan.CheckpointReviewPath,plan.TrustPath,plan.CheckpointPath,plan.TrustSha256,plan.CheckpointSha256,plan.ProfileSha256},CliJson));
+    static void ImmutablePublicFile(string path,byte[] data)
+    {
+        if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
+        if(File.Exists(path)){if(!CryptographicOperations.FixedTimeEquals(PublicFile(path,65536),data))throw new InvalidDataException("existing public output differs");return;}
+        using(var f=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){f.Write(data);f.Flush(true);}
+        StorageSecurity.Verify(path,false);
+    }
+    static async Task<AuthorityState> InspectAuthority(string root,string authorityId,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    {
+        var catalog=Catalog(root,authorityId);string dir=AuthorityDirectory(root,authorityId),keyPath=Path.Combine(dir,"issuer.pub");
+        string publicationLock=Path.Combine(dir,"publications","issuer.lock");StorageSecurity.Verify(publicationLock,false);
+        using var heldLock=new FileStream(publicationLock,FileMode.Open,FileAccess.Read,FileShare.None);
+        string? keyHash=null;if(File.Exists(keyPath)){byte[] key=PublicFile(keyPath,32);if(key.Length!=32)throw new InvalidDataException("invalid issuer public key");keyHash=Hash(key);}
+        object? latest=LatestPublication(dir,catalog.OrganizationId,authorityId);object? trust=null;string status="not_registered";bool enginePreparationReady=false;
+        try{
+            var record=LatestRegistration(dir);
+            if(record is not null){
+            if(record.Version!="kermaria-independent-trust-registration-v1"||record.Selection.AuthorityId!=authorityId||record.Selection.OrganizationId!=catalog.OrganizationId)throw new InvalidDataException();
+            var (floor,publicSha)=CheckTrust(root,record.Selection);
+            await VerifyIndependent(root,record.Selection,runner,stop);
+            byte[] anchorBytes=PublicFile(record.Selection.TrustPath,65536);if(Hash(anchorBytes)!=record.Selection.TrustSha256)throw new InvalidDataException("trust changed");
+            var anchor=ReadUniqueJson(anchorBytes);
+            bool matchesLatest=latest is not null&&JsonSerializer.SerializeToElement(latest).GetProperty("revision").GetUInt64()==floor.GetProperty("revision").GetUInt64();
+            enginePreparationReady=matchesLatest;
+            trust=new{trustPath=record.Selection.TrustPath,trustSha256=record.Selection.TrustSha256,checkpointPath=record.Selection.CheckpointPath,
+                checkpointSha256=record.Selection.CheckpointSha256,checkpoint=new{revision=floor.GetProperty("revision").GetUInt64(),publicationSha256=floor.GetProperty("publication_sha256").GetString()},
+                excludedAuthoritySha256=DigestList(anchor.GetProperty("excluded_authority_sha256")),requiredRevokedSubjects=DigestList(anchor.GetProperty("required_revoked_subjects")),
+                publicKeySha256=publicSha,registeredBy=record.Actor,record.RegisteredAt,pinsVerified=true,chainVerified=true,matchesLatestPublication=matchesLatest,independentCustodyVerified=false};status="registered";
+            }
+        }catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){status="unavailable_or_changed";}
+        return new(authorityId,catalog.OrganizationId,Path.Combine(dir,"issuer.dpapi"),keyPath,keyHash,latest,trust,status,enginePreparationReady);
+    }
+    static TrustRegistration? LatestRegistration(string dir)
+    {
+        var paths=Directory.EnumerateFiles(dir,"trust-registration-*.json").Take(257).OrderByDescending(x=>x,StringComparer.Ordinal).ToArray();
+        if(paths.Length>256)throw new InvalidDataException("trust catalog too large");
+        return paths.Length==0?null:ReadUniqueJson(PublicFile(paths[0],65536)).Deserialize<TrustRegistration>(InputJson)??throw new InvalidDataException();
+    }
+    /// Resolve the normal engine-wizard selection from a fresh, locked public
+    /// authority snapshot. The host must authenticate and authorize this call.
+    /// It does not establish independent external custody or activate a service.
+    public static async Task<Dictionary<string,string>> ResolveEnginePolicy(
+        string authorityRoot,string organizationId,string authorityId,
+        Func<byte[],CancellationToken,Task<byte[]>> runAuthority,CancellationToken cancellationToken)
+    {
+        if(!Path.IsPathFullyQualified(authorityRoot)||authorityRoot.StartsWith(@"\\")||!Id(organizationId)||!Id(authorityId))throw new InvalidDataException("explicit authority selection required");
+        cancellationToken.ThrowIfCancellationRequested();
+        var state=await InspectAuthority(authorityRoot,authorityId,runAuthority,cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ResolveEnginePolicySnapshot(state,organizationId,authorityId);
+    }
+    static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId)
+    {
+        if(state.OrganizationId!=organizationId||state.AuthorityId!=authorityId||!state.EnginePreparationReady||state.TrustState!="registered"||state.LatestPublication is null||state.IndependentTrust is null||state.PublicKeySha256 is null)throw new InvalidDataException("selected authority is not ready for engine preparation");
+        var latest=JsonSerializer.SerializeToElement(state.LatestPublication);var trust=JsonSerializer.SerializeToElement(state.IndependentTrust);
+        if(!latest.GetProperty("artifactIntegrityVerified").GetBoolean()||!trust.GetProperty("pinsVerified").GetBoolean()||!trust.GetProperty("chainVerified").GetBoolean()||!trust.GetProperty("matchesLatestPublication").GetBoolean()||
+            latest.GetProperty("revision").GetUInt64()!=trust.GetProperty("checkpoint").GetProperty("revision").GetUInt64()||trust.GetProperty("publicKeySha256").GetString()!=state.PublicKeySha256)throw new InvalidDataException("authority verification changed");
+        string Field(JsonElement value,string name)=>value.GetProperty(name).GetString() is {Length:>0} s?s:throw new InvalidDataException("verified public field missing");
+        string trustHash=Field(trust,"trustSha256"),profileHash=Field(latest,"profileSha256");
+        static bool Digest(string s)=>s.Length==64&&s.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f');
+        if(!Digest(trustHash)||!Digest(profileHash))throw new InvalidDataException("verified digest invalid");
+        return new Dictionary<string,string>(StringComparer.Ordinal){
+            ["document"]=Field(latest,"documentPath"),["signature"]=Field(latest,"signaturePath"),["publicKey"]=state.PublicKeyPath,
+            ["history"]=Field(latest,"historyPath"),["trustAnchor"]=Field(trust,"trustPath"),["checkpoint"]=Field(trust,"checkpointPath"),
+            ["trustAnchorSha256"]=trustHash,["profileSha256"]=profileHash};
+    }
+    /// Pure transition candidate builder. The caller MUST obtain policy from a
+    /// fresh ResolveEnginePolicy result and perform the host's authorization,
+    /// configuration pinning, service and replay-state protocol separately.
+    /// No runtime state or file is changed here.
+    public static byte[] BuildPolicyTransitionCandidate(byte[] currentEngineConfig,string organizationId,IReadOnlyDictionary<string,string> policy)
+    {
+        if(currentEngineConfig is null||currentEngineConfig.Length is <1 or >65536||!Id(organizationId)||policy is null)throw new InvalidDataException("invalid transition input");
+        string[] keys=["document","signature","publicKey","history","trustAnchor","checkpoint","trustAnchorSha256","profileSha256"];
+        if(policy.Count!=keys.Length||keys.Any(k=>!policy.TryGetValue(k,out string? v)||string.IsNullOrWhiteSpace(v)))throw new InvalidDataException("verified policy selection required");
+        foreach(string k in keys.Take(6))if(!Path.IsPathFullyQualified(policy[k])||policy[k].StartsWith(@"\\"))throw new InvalidDataException("local policy paths required");
+        static bool Digest(string s)=>s.Length==64&&s.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f');
+        if(!Digest(policy["trustAnchorSha256"])||!Digest(policy["profileSha256"]))throw new InvalidDataException("invalid policy digest");
+        using(var parsed=JsonDocument.Parse(currentEngineConfig))ConfigurationStore.Unique(parsed.RootElement);
+        var node=System.Text.Json.Nodes.JsonNode.Parse(currentEngineConfig)?.AsObject()??throw new InvalidDataException("engine configuration required");
+        if(node["mode"]?.GetValue<string>()!="COMMERCIAL"||node["policy_organization"]?.GetValue<string>()!=organizationId)throw new InvalidDataException("engine scope mismatch");
+        var authority=node["production_authority"]?.AsObject()??throw new InvalidDataException("engine authority missing");
+        if(!string.Equals(authority["trust_anchor_sha256"]?.GetValue<string>(),policy["trustAnchorSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("trust rotation requires explicit reconfiguration");
+        if(!string.Equals(authority["profile_sha256"]?.GetValue<string>(),policy["profileSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("deployment profile rebind requires explicit reconfiguration");
+        node["policy_document"]=policy["document"];node["policy_signature"]=policy["signature"];node["policy_public_key"]=policy["publicKey"];
+        authority["history"]=policy["history"];authority["trust_anchor"]=policy["trustAnchor"];authority["checkpoint"]=policy["checkpoint"];
+        byte[] result=JsonSerializer.SerializeToUtf8Bytes(node);if(result.Length>65536)throw new InvalidDataException("engine configuration too large");return result;
+    }
+    static object Payload(AuthoringRequest r,string root,string actor,bool confirm,string? hash)
+    {
+        if(r.Operation=="create_issuer"&&r.Issuer is not null&&r.Publication is null)
+        {
+            var q=r.Issuer;Within(root,q.IssuerPath);Within(root,q.PublicKeyPath);
+            _=EnsureAuthorityBinding(root,q.Approval,q.IssuerPath,q.PublicKeyPath,false);
+            if(q.Approval.Owner!=actor||q.Approval.Operation!="CREATE_ISSUER")throw new InvalidDataException("owner review mismatch");
+            return confirm?new{action="create_issuer",request=q,confirmation_sha256=hash}:new{action="prepare_create_issuer",request=q};
+        }
+        if(r.Operation=="publish"&&r.Publication is not null&&r.Issuer is null)
+        {
+            var q=r.Publication;Within(root,q.IssuerPath);Within(root,q.PublicKeyPath);
+            string dir=EnsureAuthorityBinding(root,q.Approval,q.IssuerPath,q.PublicKeyPath,true);
+            if(q.PreviousHistory is not null)Within(root,q.PreviousHistory);
+            if(q.TrustAnchor is not null)_=PublicFile(q.TrustAnchor,65536);
+            if(q.Approval.Operation=="ADVANCE"){
+                if(q.PreviousHistory is null)throw new InvalidDataException("verified previous history required");
+                var history=ReadUniqueJson(PublicFile(q.PreviousHistory,16*1024*1024));
+                if(history.ValueKind!=JsonValueKind.Array||history.GetArrayLength() is <1 or >256)throw new InvalidDataException("invalid history");
+                var previous=ReadUniqueJson(JsonOctets(history[history.GetArrayLength()-1].GetProperty("document"),8*1024*1024));
+                if(previous.GetProperty("profile_sha256").GetString()!=q.Approval.ProfileSha256)throw new InvalidDataException("deployment profile rebind requires explicit engine reconfiguration");
+            }
+            if(q.Approval.Operation=="ADVANCE"&&!string.Equals(dir,Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase)){
+                var registration=LatestRegistration(dir)??throw new InvalidDataException("independent trust registration required");
+                if(registration.Version!="kermaria-independent-trust-registration-v1"||registration.Selection.AuthorityId!=q.Approval.AuthorityId||registration.Selection.OrganizationId!=q.Approval.OrganizationId)throw new InvalidDataException("trust registration mismatch");
+                var (floor,_)=CheckTrust(root,registration.Selection);
+                if(q.TrustAnchor!=registration.Selection.TrustPath||q.TrustAnchorSha256!=registration.Selection.TrustSha256||q.Approval.BaseCheckpoint is null||
+                    q.Approval.BaseCheckpoint.Revision!=floor.GetProperty("revision").GetUInt64()||q.Approval.BaseCheckpoint.PublicationSha256!=floor.GetProperty("publication_sha256").GetString())throw new InvalidDataException("independent checkpoint mismatch");
+            }
+            if(q.Approval.Operation=="ADVANCE"&&string.Equals(dir,Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("advance requires a cataloged authority and independent trust");
+            if(q.Approval.Owner!=actor||q.Approval.Operation is not("GENESIS" or "ADVANCE"))throw new InvalidDataException("owner review mismatch");
+            return confirm?new{action="publish",request=q,confirmation_sha256=hash}:new{action="prepare_publication",request=q};
+        }
+        throw new InvalidDataException("explicit authoring operation required");
+    }
+    static async Task<byte[]> ReadBoundedStdout(Stream stream,CancellationToken stop)
+    {
+        const int maximum=32768;
+        using var output=new MemoryStream(maximum);byte[] buffer=new byte[8192];
+        while(true){
+            int allowed=Math.Min(buffer.Length,maximum+1-(int)output.Length);
+            int n=await stream.ReadAsync(buffer.AsMemory(0,allowed),stop);
+            if(n==0)return output.ToArray();
+            if(output.Length+n>maximum)throw new InvalidDataException("authority output too large");
+            output.Write(buffer,0,n);
+        }
+    }
+    static async Task DrainStderr(Stream stream,CancellationToken stop)
+    {
+        byte[] buffer=new byte[4096];
+        while(await stream.ReadAsync(buffer.AsMemory(),stop)!=0){}
+    }
+    static void StopHelper(Process process){try{if(!process.HasExited)process.Kill(true);}catch{}}
+    static async Task<byte[]> CaptureHelper(Process process,CancellationToken stop)
+    {
+        var stdout=ReadBoundedStdout(process.StandardOutput.BaseStream,stop);
+        var stderr=DrainStderr(process.StandardError.BaseStream,stop);
+        var exited=process.WaitForExitAsync(stop);
+        var pending=new List<Task>{stdout,stderr,exited};
+        try{
+            // Observe stream faults immediately, even when the child remains alive.
+            while(pending.Count>0){var completed=await Task.WhenAny(pending);await completed;pending.Remove(completed);}
+            if(process.ExitCode!=0)throw new InvalidDataException("authority refused");
+            return await stdout;
+        }catch{StopHelper(process);throw;}
+    }
+    // pin values are supplied by the host from independently verified release
+    // metadata, not by the HTTP request. The held handle prevents replacement.
+    public static async Task<byte[]> RunVerified(string executable,string executableSha256,string signerSha256,byte[] input,CancellationToken stop)
+    {
+        if(!OperatingSystem.IsWindows()||!Path.IsPathFullyQualified(executable)||input.Length>1048576)throw new InvalidDataException();
+        StorageSecurity.Verify(executable,false);
+        using var file=new FileStream(executable,FileMode.Open,FileAccess.Read,FileShare.Read);
+        UpdatePackageAuthenticode.Verify(executable,file,signerSha256);file.Position=0;
+        if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(file),Convert.FromHexString(executableSha256)))throw new InvalidDataException("authority executable mismatch");
+        using var process=new Process{StartInfo=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true}};
+        if(!process.Start())throw new InvalidDataException("authority unavailable");
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var capture=CaptureHelper(process,timeout.Token);
+        try{
+            await process.StandardInput.BaseStream.WriteAsync(input,timeout.Token);process.StandardInput.Close();
+            byte[] bytes=await capture;using var parsed=JsonDocument.Parse(bytes);ConfigurationStore.Unique(parsed.RootElement);return bytes;
+        }catch{StopHelper(process);try{await capture;}catch{}throw;}
+    }
+    public static void Map(WebApplication app,string authorityRoot,Func<string> actor,Func<byte[],CancellationToken,Task<byte[]>> runAuthority)
+    {
+        async Task<IResult> Run(object payload,HttpContext context)=>Results.Bytes(await runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload,CliJson),context.RequestAborted),"application/json");
+        app.MapPost("/api/v1/policy-authoring/authorities/prepare",async(HttpContext c)=>{
+            string who=actor();_=Session(c,who);var input=await Read<AuthoritySelection>(c);
+            if(!OperatingSystem.IsWindows()||!Id(input.AuthorityId)||!Id(input.OrganizationId))throw new InvalidDataException("explicit organization and authority required");
+            StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
+            string catalogDir=Path.Combine(authorityRoot,"authorities");StorageSecurity.EnsurePrivateDirectory(catalogDir,machineOwned:true);
+            string dir=AuthorityDirectory(authorityRoot,input.AuthorityId);StorageSecurity.EnsurePrivateDirectory(dir,machineOwned:true);
+            string catalog=Path.Combine(dir,"authority.json");
+            if(File.Exists(catalog)){var existing=Catalog(authorityRoot,input.AuthorityId);if(existing.OrganizationId!=input.OrganizationId)throw new InvalidDataException("authority belongs to another organization");}
+            else {byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(new AuthorityCatalog("kermaria-authority-catalog-v1",input.OrganizationId,input.AuthorityId,who),InputJson);
+                using var f=new FileInfo(catalog).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());f.Write(bytes);f.Flush(true);}
+            string publications=Path.Combine(dir,"publications");StorageSecurity.EnsurePrivateDirectory(publications,machineOwned:true);
+            string lockPath=Path.Combine(publications,"issuer.lock");if(!File.Exists(lockPath)){using var f=new FileInfo(lockPath).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());f.Flush(true);}
+            StorageSecurity.Verify(lockPath,false);
+            return Results.Ok(new{input.OrganizationId,input.AuthorityId,issuerPath=Path.Combine(dir,"issuer.dpapi"),publicKeyPath=Path.Combine(dir,"issuer.pub"),publications,issuerCreated=false,trustInstalled=false});
+        });
+        app.MapGet("/api/v1/policy-authoring/state",async(HttpContext c)=>{
+            _=Session(c,actor());string catalogDir=Path.Combine(authorityRoot,"authorities");
+            if(!Directory.Exists(catalogDir))return Results.Ok(new{authorities=Array.Empty<AuthorityState>(),unavailable=Array.Empty<string>(),advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true});
+            StorageSecurity.Verify(catalogDir,false);var dirs=Directory.EnumerateDirectories(catalogDir).Take(257).ToArray();
+            if(dirs.Length>256)throw new InvalidDataException("authority inventory too large");
+            var states=new List<AuthorityState>();var unavailable=new List<string>();
+            foreach(string dir in dirs.OrderBy(x=>x,StringComparer.Ordinal)){
+                string id=Path.GetFileName(dir);try{states.Add(await InspectAuthority(authorityRoot,id,runAuthority,c.RequestAborted));}
+                catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){unavailable.Add(id);}
+            }
+            return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true});
+        });
+        app.MapPost("/api/v1/policy-authoring/trust/place/prepare",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var request=await Read<PlaceTrustRequest>(c);
+            var plan=await PlanPlacement(authorityRoot,request,runAuthority,c.RequestAborted);string requestHash=PlacementDigest(request,plan);
+            string digest=FreshReview("KERMARIA-TRUST-PLACEMENT-REVIEW-V1",Hash(Encoding.UTF8.GetBytes(who+"\0"+requestHash)));
+            foreach(var pair in PlacementReviews)if(pair.Value.Expires<=DateTimeOffset.UtcNow)PlacementReviews.TryRemove(pair.Key,out _);
+            if(PlacementReviews.Count>=128&&!PlacementReviews.ContainsKey(session))return Results.StatusCode(429);
+            PlacementReviews[session]=new(who,requestHash,digest,DateTimeOffset.UtcNow.AddMinutes(2));
+            return Results.Ok(new{request,confirmationSha256=digest,plan.HistoryPath,plan.TrustReviewPath,plan.CheckpointReviewPath,
+                plan.TrustPath,plan.CheckpointPath,plan.TrustSha256,plan.CheckpointSha256,plan.ProfileSha256,
+                signatureConsistent=true,trustInstalled=false,engineModified=false,independentCustodyVerified=false,externalCustodyVerified=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/trust/place/confirm",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var input=await Read<PlaceTrustConfirmation>(c);
+            if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
+            if(!PlacementReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256)return Results.Conflict(new{error="review_expired_or_changed"});
+            var plan=await PlanPlacement(authorityRoot,input.Request,runAuthority,c.RequestAborted);
+            if(pending.RequestSha256!=PlacementDigest(input.Request,plan))return Results.Conflict(new{error="review_expired_or_changed"});
+            string trustParent=Path.GetDirectoryName(plan.TrustPath)??throw new InvalidDataException();
+            string floorParent=Path.GetDirectoryName(plan.CheckpointPath)??throw new InvalidDataException();
+            StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(trustParent)!,machineOwned:true);StorageSecurity.EnsurePrivateDirectory(trustParent,machineOwned:true);
+            StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(floorParent)!,machineOwned:true);StorageSecurity.EnsurePrivateDirectory(floorParent,machineOwned:true);
+            // Immutable outputs may remain after a partial failure; a subsequent
+            // explicitly reviewed retry only accepts existing identical bytes.
+            ImmutablePublicFile(plan.TrustPath,plan.TrustBytes);ImmutablePublicFile(plan.CheckpointPath,plan.CheckpointBytes);
+            var selection=new TrustSelection(input.Request.OrganizationId,input.Request.AuthorityId,plan.TrustPath,plan.TrustSha256,plan.CheckpointPath,plan.CheckpointSha256,true);
+            _=CheckTrust(authorityRoot,selection);await VerifyIndependent(authorityRoot,selection,runAuthority,c.RequestAborted);
+            string dir=AuthorityDirectory(authorityRoot,input.Request.AuthorityId);
+            string name="trust-registration-"+DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfffffff",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N")+".json";
+            string receipt=Path.Combine(dir,name);byte[] record=JsonSerializer.SerializeToUtf8Bytes(new TrustRegistration("kermaria-independent-trust-registration-v1",selection,who,DateTimeOffset.UtcNow),InputJson);
+            ImmutablePublicFile(receipt,record);
+            return Results.Ok(new{registered=true,selection,plan.ProfileSha256,engineModified=false,pinsVerified=true,chainVerified=true,
+                independentCustodyVerified=false,externalCustodyVerified=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/trust/inspect",async(HttpContext c)=>{
+            _=Session(c,actor());var input=await Read<TrustFileSelection>(c);byte[] bytes=PublicFile(input.Path,65536);var doc=ReadUniqueJson(bytes);
+            if(input.Kind=="anchor"){
+                string authority=doc.GetProperty("authority_id").GetString()??"",organization=doc.GetProperty("organization_id").GetString()??"";
+                byte[] key=JsonOctets(doc.GetProperty("issuer_public_key"),32);
+                if(!Id(authority)||!Id(organization)||key.Length!=32)throw new InvalidDataException();
+                return Results.Ok(new{input.Path,sha256=Hash(bytes),authorityId=authority,organizationId=organization,publicKeySha256=Hash(key),chainVerified=false});
+            }
+            if(input.Kind=="checkpoint"){
+                ulong revision=doc.GetProperty("revision").GetUInt64();string hash=doc.GetProperty("publication_sha256").GetString()??"";
+                if(revision==0||hash.Length!=64||!hash.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f'))throw new InvalidDataException();
+                return Results.Ok(new{input.Path,sha256=Hash(bytes),revision,publicationSha256=hash,chainVerified=false});
+            }
+            throw new InvalidDataException("explicit file kind required");
+        });
+        app.MapPost("/api/v1/policy-authoring/trust/prepare",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var selection=await Read<TrustSelection>(c);var (floor,key)=CheckTrust(authorityRoot,selection);
+            await VerifyIndependent(authorityRoot,selection,runAuthority,c.RequestAborted);
+            byte[] data=JsonSerializer.SerializeToUtf8Bytes(selection,CliJson);string digest=FreshReview("KERMARIA-INDEPENDENT-TRUST-REVIEW-V1",Hash(Encoding.UTF8.GetBytes(who+"\0"+Hash(data))));
+            foreach(var pair in TrustReviews)if(pair.Value.Expires<=DateTimeOffset.UtcNow)TrustReviews.TryRemove(pair.Key,out _);
+            if(TrustReviews.Count>=128&&!TrustReviews.ContainsKey(session))return Results.StatusCode(429);
+            TrustReviews[session]=new(who,Hash(data),digest,DateTimeOffset.UtcNow.AddMinutes(2));
+            return Results.Ok(new{confirmationSha256=digest,selection,checkpoint=new{revision=floor.GetProperty("revision").GetUInt64(),publicationSha256=floor.GetProperty("publication_sha256").GetString()},publicKeySha256=key,pinsVerified=true,chainVerified=true,independentCustodyVerified=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/trust/confirm",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var input=await Read<TrustConfirmation>(c);
+            if(!TrustReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Selection,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
+            _=CheckTrust(authorityRoot,input.Selection);
+            await VerifyIndependent(authorityRoot,input.Selection,runAuthority,c.RequestAborted);
+            if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
+            string dir=AuthorityDirectory(authorityRoot,input.Selection.AuthorityId);
+            string name="trust-registration-"+DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfffffff",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N")+".json";
+            string path=Path.Combine(dir,name);var record=new TrustRegistration("kermaria-independent-trust-registration-v1",input.Selection,who,DateTimeOffset.UtcNow);
+            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(record,InputJson);
+            using(var f=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){f.Write(bytes);f.Flush(true);}
+            StorageSecurity.Verify(path,false);return Results.Ok(new{registered=true,chainVerified=true});
+        });
+        app.MapPost("/api/v1/policy-authoring/storage/prepare",(HttpContext c)=>{
+            _=Session(c,actor());
+            if(!OperatingSystem.IsWindows()||!Path.IsPathFullyQualified(authorityRoot)||authorityRoot.StartsWith(@"\\"))throw new InvalidDataException("local Windows authority root required");
+            StorageSecurity.Verify(Path.GetDirectoryName(Path.GetFullPath(authorityRoot))??throw new InvalidDataException(),false);
+            StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
+            string publications=Path.Combine(authorityRoot,"publications");StorageSecurity.EnsurePrivateDirectory(publications,machineOwned:true);
+            string lockPath=Path.Combine(publications,"issuer.lock");
+            if(!File.Exists(lockPath)){
+                using var f=new FileInfo(lockPath).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());
+                f.Flush(true);
+            }
+            StorageSecurity.Verify(lockPath,false);
+            return Results.Ok(new{authorityRoot,publications,storagePrepared=true,issuerCreated=false,trustInstalled=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/context",(HttpContext c)=>{
+            string who=actor();_=Session(c,who);
+            if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
+            using var identity=WindowsIdentity.GetCurrent();
+            return Results.Ok(new{owner=who,custodianSid=identity.User?.Value??throw new InvalidDataException(),maximumApprovalSeconds=14400,
+                authorityRoot,trustInstalled=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/certificate/select",async(HttpContext c)=>{
+            _=Session(c,actor());var input=await Read<CertificateSelection>(c);
+            var (metadata,der)=ReadCertificate(input.CertificatePath);
+            if(metadata.CertificateAuthority||der.Length>8192)throw new InvalidDataException("bounded leaf certificate required");
+            return Results.Ok(new{certificateDer=der.Select(b=>(int)b).ToArray(),certificateSha256=metadata.Sha256.ToLowerInvariant(),
+                metadata.Subject,metadata.NotAfter,chainValidated=false,certificateModeGranted=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/certificate/import",async(HttpContext c)=>{
+            _=Session(c,actor());var input=await Read<CertificateUpload>(c);
+            var (metadata,der)=ChooseCertificate(null,input.CertificateDerBase64,true);
+            if(metadata is null||metadata.CertificateAuthority||der.Length>8192)throw new InvalidDataException("bounded leaf certificate required");
+            return Results.Ok(new{certificateDer=der.Select(b=>(int)b).ToArray(),certificateSha256=metadata.Sha256.ToLowerInvariant(),
+                metadata.Subject,metadata.NotAfter,chainValidated=false,certificateModeGranted=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/revocation-review/hash",async(HttpContext c)=>{
+            _=Session(c,actor());var review=await Read<RevocationReview>(c);
+            static bool Digest(string s)=>s is {Length:64}&&s.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f');
+            if(!Text(review.Scope,512)||review.ExcludedAuthoritySha256 is null||review.RequiredRevokedSubjects is null||
+                review.ExcludedAuthoritySha256.Length>256||review.RequiredRevokedSubjects.Length>256||
+                review.ExcludedAuthoritySha256.Any(s=>!Digest(s))||review.RequiredRevokedSubjects.Any(s=>!Digest(s))||
+                review.ExcludedAuthoritySha256.Distinct(StringComparer.Ordinal).Count()!=review.ExcludedAuthoritySha256.Length||
+                review.RequiredRevokedSubjects.Distinct(StringComparer.Ordinal).Count()!=review.RequiredRevokedSubjects.Length)throw new InvalidDataException("invalid revocation review");
+            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(review,CliJson);
+            byte[] domain=Encoding.ASCII.GetBytes("KERMARIA-REVOCATION-REVIEW-V1\0");
+            return Results.Ok(new{reviewSha256=Hash(domain.Concat(bytes).ToArray()),review.Scope,
+                excludedAuthorityCount=review.ExcludedAuthoritySha256.Length,requiredRevokedSubjectCount=review.RequiredRevokedSubjects.Length,
+                completenessVerified=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/profile/prepare",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var input=await Read<ProfileInput>(c);
+            var (profile,root,server,client)=BuildProfile(input);
+            byte[] exactProfile=JsonSerializer.SerializeToUtf8Bytes(profile);
+            byte[] document=JsonSerializer.SerializeToUtf8Bytes(new{Mode="ACTIVE_CANDIDATE",Profiles=new[]{profile}});
+            if(document.Length>65536)throw new InvalidDataException("client profile exceeds the client size limit");
+            string profileSha=Hash(exactProfile);
+            string digest=FreshReview("KERMARIA-CLIENT-PROFILE-REVIEW-V1",Hash(Encoding.UTF8.GetBytes(who+"\0"+Path.GetFullPath(authorityRoot)+"\0"+JsonSerializer.Serialize(input)+"\0"+Convert.ToBase64String(document))));
+            foreach(var pair in ProfileReviews)if(pair.Value.Expires<=DateTimeOffset.UtcNow)ProfileReviews.TryRemove(pair.Key,out _);
+            if(ProfileReviews.Count>=128&&!ProfileReviews.ContainsKey(session))return Results.StatusCode(429);
+            ProfileReviews[session]=new(who,digest,profileSha,document,input,root.Sha256,server.Sha256,client?.Sha256??"",DateTimeOffset.UtcNow.AddMinutes(2));
+            return Results.Ok(new{profileId=profile.Id,profileSha256=profileSha,confirmationSha256=digest,
+                rootCertificate=root,serverCertificate=server,clientCertificate=client,
+                certificateChainValidated=false,serverNameValidated=false,clientInstalled=false,policySigned=false,
+                clientCompatibilityVerified=false,commercialCertificateRequiresKvp5=input.Authentication=="CommercialCertificate",
+                sharedRootRequiredForServerAndClient=input.Authentication=="CommercialCertificate",rootEmbedded=input.EmbedRoot,
+                rootImportedToSystem=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/profile/confirm",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var input=await Read<ProfileConfirmation>(c);
+            if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
+            if(!ProfileReviews.TryRemove(session,out var p)||p.Actor!=who||p.Expires<=DateTimeOffset.UtcNow||p.Digest!=input.ConfirmationSha256)return Results.Conflict(new{error="review_expired_or_changed"});
+            if(ChooseCertificate(p.Input.RootCertificatePath,p.Input.RootCertificateDerBase64,true).Metadata?.Sha256!=p.RootSha256||
+                ChooseCertificate(p.Input.ServerCertificatePath,p.Input.ServerCertificateDerBase64,true).Metadata?.Sha256!=p.ServerSha256||
+                (ChooseCertificate(p.Input.ClientCertificatePath,p.Input.ClientCertificateDerBase64,false).Metadata?.Sha256??"")!=p.ClientSha256)throw new InvalidDataException("selected certificate changed");
+            StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
+            string directory=Path.Combine(authorityRoot,"client-profiles");StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
+            string path=Path.Combine(directory,"profile-"+Guid.NewGuid().ToString("N")+".json");
+            using(var f=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){f.Write(p.Document);f.Flush(true);}
+            StorageSecurity.Verify(path,false);
+            return Results.Ok(new{profilePath=path,profileSha256=p.ProfileSha256,documentSha256=Hash(p.Document),
+                profileDocumentBase64=Convert.ToBase64String(p.Document),downloadFileName="kermaria-profile.json",
+                clientInstalled=false,policySigned=false,rootImportedToSystem=false});
+        });
+        app.MapPost("/api/v1/policy-authoring/hash",async(HttpContext c)=>{
+            _=Session(c,actor());var policy=await Read<Policy>(c);return await Run(new{action="hash_policy",policy},c);
+        });
+        app.MapPost("/api/v1/policy-authoring/prepare",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var request=await Read<AuthoringRequest>(c);
+            byte[] requestBytes=JsonSerializer.SerializeToUtf8Bytes(request,CliJson);
+            byte[] output=await runAuthority(JsonSerializer.SerializeToUtf8Bytes(Payload(request,authorityRoot,who,false,null),CliJson),c.RequestAborted);
+            using var response=JsonDocument.Parse(output);string digest=response.RootElement.GetProperty("confirmationSha256").GetString()??throw new InvalidDataException();
+            if(digest.Length!=64||!digest.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f'))throw new InvalidDataException();
+            foreach(var pair in PendingReviews)if(pair.Value.Expires<=DateTimeOffset.UtcNow)PendingReviews.TryRemove(pair.Key,out _);
+            if(PendingReviews.Count>=128&&!PendingReviews.ContainsKey(session))return Results.StatusCode(429);
+            string reviewDigest=FreshReview("KERMARIA-POLICY-REVIEW-V1",Hash(Encoding.UTF8.GetBytes(who+"\0"+Hash(requestBytes)+"\0"+digest)));
+            PendingReviews[session]=new(who,Hash(requestBytes),reviewDigest,DateTimeOffset.UtcNow.AddMinutes(2),digest);
+            var outputNode=System.Text.Json.Nodes.JsonNode.Parse(output)?.AsObject()??throw new InvalidDataException();outputNode["confirmationSha256"]=reviewDigest;
+            return Results.Json(outputNode);
+        });
+        app.MapPost("/api/v1/policy-authoring/confirm",async(HttpContext c)=>{
+            string who=actor(),session=Session(c,who);var input=await Read<Confirmation>(c);
+            if(!PendingReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||
+                pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Request,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
+            return await Run(Payload(input.Request,authorityRoot,who,true,pending.CliSha256??throw new InvalidDataException()),c);
+        });
+    }
+}
