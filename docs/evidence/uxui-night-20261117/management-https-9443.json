@@ -1,0 +1,22 @@
+{
+  "observedDate": "2026-11-17",
+  "target": "KERMARIA-SRV-25.home.bzh",
+  "sourceCommit": "e121f1686f64182dd7357ff09e6c56aef860305b",
+  "installedVersion": "1.0.12",
+  "msiSha256": "D4D9418D697A20ACFBC2E1B6B57806DEAB93BF565A2DC6D3621F9AF55F1F9C8E",
+  "msiExitCode": 0,
+  "managementUrl": "https://kermaria-srv-25.home.bzh:9443",
+  "allowedRemoteNetworks": ["172.16.90.0/24"],
+  "clientAddressObserved": "172.16.90.2",
+  "firewallRule": "Kermaria-Commercial-Admin-HTTPS-9443-MGMT90",
+  "productHttpStatus": 200,
+  "unauthenticatedConfigurationHttpStatus": 401,
+  "invalidOriginPostHttpStatus": 403,
+  "certificateValidationBypass": false,
+  "onlineRevocationCheckEnabledInClientTest": true,
+  "credentialsPreserved": true,
+  "configurationSha256BeforeAndAfter": "12FB4F37E393FD976CBAE8F0B629958274F5D77481E9BA63F098ACECDD9CD372",
+  "backupOnTarget": "C:/ProgramData/KermariaVPN/Backups/https9443-before-1012",
+  "otherVlanConnectionTestPerformed": false,
+  "vpnTrafficQualifiedByThisTest": false
+}
