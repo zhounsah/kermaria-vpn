@@ -1,5 +1,5 @@
-/* LAB_ONLY: reference-monitor check on a single, explicit service SID.
- * This module is not yet connected to the device's CREATE routine. */
+/* Reference-monitor check on one service SID selected by the build identity.
+ * Used by device CREATE and the per-IOCTL issuing-subject checks. */
 #include "kvp_service_auth_lab.h"
 
 #if defined(KVP_LAB_MANAGED_TUNNEL_SERVICE) && !defined(KVP_LAB_REALDATA_TRIAL)
@@ -22,8 +22,15 @@ BOOLEAN KvpServiceSubjectAllowedLab(PSECURITY_SUBJECT_CONTEXT subject)
     if (subject == NULL || KeGetCurrentIrql() != PASSIVE_LEVEL) return FALSE;
     if (!NT_SUCCESS(RtlInitializeSid(service_sid, &authority, 6))) return FALSE;
     *RtlSubAuthoritySid(service_sid, 0) = 80;
-#if defined(KVP_LAB_MANAGED_TUNNEL_SERVICE)
-    /* NT SERVICE\KermariaVpnTunnel, fixed at build time. */
+#if defined(KVP_PRODUCTION_ADAPTER) && KVP_PRODUCTION_ADAPTER
+    /* NT SERVICE\KermariaVpnClientTunnel, from Windows sc.exe showsid. */
+    *RtlSubAuthoritySid(service_sid, 1) = 1222207176UL;
+    *RtlSubAuthoritySid(service_sid, 2) = 3865268690UL;
+    *RtlSubAuthoritySid(service_sid, 3) = 1155039347UL;
+    *RtlSubAuthoritySid(service_sid, 4) = 3106317355UL;
+    *RtlSubAuthoritySid(service_sid, 5) = 186590243UL;
+#elif defined(KVP_LAB_MANAGED_TUNNEL_SERVICE)
+    /* Legacy managed LAB only: NT SERVICE\KermariaVpnTunnel. */
     *RtlSubAuthoritySid(service_sid, 1) = 1107441238UL;
     *RtlSubAuthoritySid(service_sid, 2) = 1123046810UL;
     *RtlSubAuthoritySid(service_sid, 3) = 916690085UL;
