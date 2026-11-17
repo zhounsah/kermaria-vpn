@@ -7,6 +7,25 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
+// Independent endpoint and address fixtures; no machine certificate or live network required.
+string fixturePin=new('A',64);
+void Endpoint(bool expected,string url,string? pin,string[]? networks)
+{
+ if(AdministratorAccess.ValidEndpoint(url,pin,networks)!=expected)throw new InvalidOperationException("Management endpoint validation: "+url);
+}
+Endpoint(true,"http://127.0.0.1:5090",null,null);
+Endpoint(true,"https://vpn.example.test:9443",fixturePin,["192.0.2.0/24"]);
+foreach(string invalid in new[]{"http://vpn.example.test:9443","https://vpn.example.test:9443/","https://user@vpn.example.test:9443","https://vpn.example.test:9443/path","https://vpn.example.test:9443?x=1","https://vpn.example.test:9443#x","https://192.0.2.1:9443","https://VPN.EXAMPLE.TEST:9443"})Endpoint(false,invalid,fixturePin,["192.0.2.0/24"]);
+Endpoint(false,"https://vpn.example.test:9443",null,["192.0.2.0/24"]);
+Endpoint(false,"https://vpn.example.test:9443","1234",["192.0.2.0/24"]);
+Endpoint(false,"https://vpn.example.test:9443",fixturePin,null);
+Endpoint(false,"https://vpn.example.test:9443",fixturePin,["invalid"]);
+if(!AdministratorAccess.RemoteAllowed(IPAddress.Parse("::ffff:192.0.2.42"),["192.0.2.0/24"])||AdministratorAccess.RemoteAllowed(IPAddress.Parse("192.0.3.1"),["192.0.2.0/24"])||!AdministratorAccess.RemoteAllowed(IPAddress.IPv6Loopback,null)||AdministratorAccess.RemoteAllowed(null,["0.0.0.0/0"]))throw new InvalidOperationException("Management remote address filtering");
+var oldAccess=new AdministratorAccess("fixture-admin","http://127.0.0.1:5090",Convert.ToBase64String(new byte[32]),Convert.ToBase64String(new byte[32]),600000);
+byte[] oldJson=JsonSerializer.SerializeToUtf8Bytes(oldAccess);var oldRoundtrip=JsonSerializer.Deserialize<AdministratorAccess>(oldJson)!;
+if(oldRoundtrip!=oldAccess||Encoding.UTF8.GetString(oldJson).Contains("ServerCertificateSha256")||Encoding.UTF8.GetString(oldJson).Contains("AllowedRemoteNetworks"))throw new InvalidOperationException("Legacy access serialization changed");
+try{using var badCertificate=CommercialControl.ManagementCertificate("invalid");throw new InvalidOperationException("Invalid certificate accepted");}catch(InvalidDataException){}
+Console.WriteLine("PASS management endpoint validation, legacy JSON, remote CIDRs, invalid certificate pin");
 var repository=new DirectoryInfo(Environment.CurrentDirectory);while(repository is not null&&!File.Exists(Path.Combine(repository.FullName,"AGENTS.md")))repository=repository.Parent;
 if(repository is null)throw new InvalidOperationException("Repository root unavailable");Directory.SetCurrentDirectory(repository.FullName);
 string root=Path.Combine(Path.GetFullPath(".codex/softether-equivalence-20261117"),"auth-fixture-"+Guid.NewGuid().ToString("N"));

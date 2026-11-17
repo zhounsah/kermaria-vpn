@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -7,6 +9,39 @@ using Kermaria.Configuration;
 
 public static class CommercialControl
 {
+    public static X509Certificate2 ManagementCertificate(string pin)
+    {
+        if(!OperatingSystem.IsWindows()||pin is not {Length:64}||!pin.All(Uri.IsHexDigit))throw new InvalidDataException("Windows machine certificate SHA-256 required");
+        using var store=new X509Store(StoreName.My,StoreLocation.LocalMachine);store.Open(OpenFlags.ReadOnly|OpenFlags.OpenExistingOnly);
+        var matches=store.Certificates.Cast<X509Certificate2>().Where(c=>string.Equals(c.GetCertHashString(HashAlgorithmName.SHA256),pin,StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(matches.Length!=1)throw new InvalidDataException("Management certificate not found uniquely in LocalMachine/My");
+        var cert=matches[0];var now=DateTime.UtcNow;
+        if(!cert.HasPrivateKey||now<cert.NotBefore.ToUniversalTime()||now>cert.NotAfter.ToUniversalTime()||
+            !cert.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(x=>x.EnhancedKeyUsages.Cast<Oid>().Any(oid=>oid.Value=="1.3.6.1.5.5.7.3.1")))
+        {cert.Dispose();throw new InvalidDataException("Management certificate requires private key, valid dates and Server Authentication EKU");}
+        return cert;
+    }
+    public static void ConfigureManagementFromStandardInput()
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows administrator required");
+        using var identity=WindowsIdentity.GetCurrent();
+        if(identity.User is null||!identity.User.IsWellKnown(WellKnownSidType.LocalSystemSid)&&!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))throw new UnauthorizedAccessException("Elevated local administrator or SYSTEM required");
+        using var input=Console.OpenStandardInput();using var data=new MemoryStream();byte[] buffer=new byte[4097];int read;
+        while((read=input.Read(buffer,0,buffer.Length))>0){data.Write(buffer,0,read);if(data.Length>16384)throw new InvalidDataException("Management request too large");}
+        using var doc=JsonDocument.Parse(data.ToArray());var root=doc.RootElement;
+        if(root.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("JSON object required");
+        var allowed=new HashSet<string>(StringComparer.Ordinal){"dataDirectory","url","serverCertificateSha256","expectedCurrentUrl","reason","allowedRemoteNetworks"};var seen=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var item in root.EnumerateObject())if(!allowed.Contains(item.Name)||!seen.Add(item.Name))throw new InvalidDataException("Unknown or duplicate management property");
+        string Required(string name)=>root.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String&&!string.IsNullOrWhiteSpace(v.GetString())?v.GetString()!:throw new InvalidDataException("Missing "+name);
+        string dir=Required("dataDirectory"),url=Required("url"),pin=Required("serverCertificateSha256"),expected=Required("expectedCurrentUrl"),reason=Required("reason");
+        string[]? networks=null;
+        if(root.TryGetProperty("allowedRemoteNetworks",out var n)&&n.ValueKind!=JsonValueKind.Null)
+        {if(n.ValueKind!=JsonValueKind.Array||n.GetArrayLength()>128||n.EnumerateArray().Any(x=>x.ValueKind!=JsonValueKind.String))throw new InvalidDataException("Invalid allowed networks");networks=n.EnumerateArray().Select(x=>x.GetString()!).ToArray();}
+        if(!AdministratorAccess.ValidEndpoint(url,pin,networks))throw new InvalidDataException("Invalid HTTPS management endpoint or allowed networks");
+        using var cert=ManagementCertificate(pin);
+        AdministratorAccess.ConfigureManagement(dir,url,pin,expected,reason,networks,identity.User.Value);
+        Console.WriteLine("Management configuration updated; restart required. Existing credentials preserved.");
+    }
     public static void InitializeAdministrator(string directory,string administratorId)
     {
         if(!ProductConfiguration.Id(administratorId)||!Path.IsPathFullyQualified(directory))throw new InvalidDataException("Explicit administrator identity and absolute data directory required");
@@ -57,6 +92,13 @@ public static class CommercialControl
         if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not("http" or "https")||
             uri.Scheme=="http"&&!uri.IsLoopback)throw new InvalidDataException("Management requires HTTPS or loopback HTTP");
         string managementAuthority=uri.GetLeftPart(UriPartial.Authority);
+        if(uri.Scheme=="https")
+        {
+            if(access is null||!AdministratorAccess.ValidEndpoint(access.ManagementUrl,access.ServerCertificateSha256,access.AllowedRemoteNetworks))throw new InvalidDataException("HTTPS requires persisted pinned management configuration");
+            var certificate=ManagementCertificate(access.ServerCertificateSha256!);
+            builder.WebHost.ConfigureKestrel(options=>options.ConfigureHttpsDefaults(https=>{https.ServerCertificate=certificate;https.SslProtocols=SslProtocols.Tls12|SslProtocols.Tls13;}));
+            builder.Services.AddSingleton(certificate);
+        }
         builder.WebHost.UseUrls(url);
         string? consoleOrigin=builder.Configuration["console-origin"];
         if(consoleOrigin is not null&&(!Uri.TryCreate(consoleOrigin,UriKind.Absolute,out var originUri)||originUri.Scheme is not("http" or "https")||originUri.GetLeftPart(UriPartial.Authority)!=consoleOrigin))throw new InvalidDataException("Explicit console origin must be an HTTP(S) authority");
@@ -71,6 +113,7 @@ public static class CommercialControl
         var loginGate=new SemaphoreSlim(1,1);
         app.Use(async(context,next)=>{
             context.Response.Headers.CacheControl="no-store";
+            if(access is not null&&uri.Scheme=="https"&&!AdministratorAccess.RemoteAllowed(context.Connection.RemoteIpAddress,access.AllowedRemoteNetworks)){context.Response.StatusCode=403;return;}
             bool login=context.Request.Method=="POST"&&string.Equals(context.Request.Path.Value,"/api/v1/admin/login",StringComparison.Ordinal);
             bool mutation=context.Request.Method is not("GET" or "HEAD");
             if(access is not null&&!string.Equals(context.Request.Scheme+"://"+context.Request.Host.Value,managementAuthority,StringComparison.OrdinalIgnoreCase)){context.Response.StatusCode=403;return;}

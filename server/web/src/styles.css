@@ -96,3 +96,19 @@
 .commercial-main>.module-manifest-picker h3{margin:0 0 12px;color:#17395b;font-size:17px}
 .commercial-main>.module-manifest-picker label{display:grid;gap:8px;margin-bottom:12px}
 .sc-dialog table{display:block;overflow:auto;min-width:0}.sc-method button,.sc-toolbar button,.sc-certificate button{font:inherit;padding:8px 12px;border:1px solid #b9cbdc;border-radius:5px;background:#f4f7fb;color:#193653}
+
+/* Initial signed-policy form: scoped to its always-present validity field. */
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form { padding: 0 22px 22px; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; min-width:0; margin:0; padding:20px; border:1px solid #cbddeb; border-radius:8px; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset > :is(h3,p,div,ul,details) { grid-column:1 / -1; min-width:0; overflow-wrap:anywhere; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset :is(h3,p,ul) { margin:0; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset h3 { margin-top:8px; color:#17395b; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset label { display:grid; gap:6px; min-width:0; color:#405670; font-size:13px; font-weight:600; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset label:has(> input[type="checkbox"]) { display:flex; align-items:center; gap:8px; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset :is(input:not([type="checkbox"]),select,textarea) { width:100%; min-width:0; padding:9px; border:1px solid #bfd3e4; border-radius:5px; background:#fff; color:#152c50; font:inherit; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset details label { margin-top:12px; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset summary { cursor:pointer; color:#345b83; font-weight:600; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset button { justify-self:start; align-self:end; font:inherit; font-size:13px; white-space:normal; }
+.commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset > button.primary { grid-column:1 / -1; }
+.commercial-observed-at { font-size:18px !important; line-height:1.4; overflow-wrap:anywhere; }
+@media(max-width:700px) { .commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset { grid-template-columns:minmax(0,1fr); padding:14px; } }
