@@ -1,0 +1,10 @@
+{
+    "observedAt":  "2026-11-17T23:40:13.4817754Z",
+    "driverState":  "Running",
+    "driverSha256":  "6F0138A1D353B4CB161E8F2CAC1E6C5B8517BD7E6544EE91C12387CCE0AF9D3C",
+    "driverVersion":  "0.8.1.2",
+    "interfaceGuid":  "{8A4DA761-7FC5-4035-B1DF-C0AC77ED1C32}",
+    "mac":  "22-3E-DC-AB-DD-34",
+    "canonicalServiceSidType":  1,
+    "scope":  "LAB_NATIVE_CANDIDATE_NOT_MICROSOFT_SIGNED"
+}

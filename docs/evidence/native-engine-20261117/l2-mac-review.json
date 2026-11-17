@@ -1,0 +1,12 @@
+﻿{
+    "policySha256":  "8a7600d7e4ebedc147dceaf2f8e1e8df342a7ecad6fecd365b6d88665b2b27e8",
+    "published":  false,
+    "requestPath":  "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\l2-mac-review-request.json",
+    "oldMac":  "02:17:11:00:00:02",
+    "newMac":  "22:3E:DC:AB:DD:34",
+    "expiresAt":  1795554034,
+    "ok":  true,
+    "revision":  3,
+    "confirmationSha256":  "46acfe31162c3098969ef8bbce6ea3717976aea42a363bb6cee53e1297a0579f",
+    "requestSha256":  "2E21C2C9AD6A21ECAE998CCEB788FCEA9B5DFF926C4C2A913BA732A0C24B3E1C"
+}
