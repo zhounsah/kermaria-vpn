@@ -1,0 +1,12 @@
+{
+  "capture": "docs/evidence/native-engine-20261117/native-l3-data-20261117.pcapng",
+  "link_types": [
+    1
+  ],
+  "decoded_ipv4_records": 16,
+  "unsupported_link_records": 0,
+  "icmp_records": 0,
+  "unique_icmp": [],
+  "tcp_18443_records": 16,
+  "note": "Packet monitor may report the same packet at several stack components."
+}

@@ -1,0 +1,9 @@
+﻿
+Envoi d'une requête 'Ping'  10.254.217.1 de 10.254.217.2 avec 32 octets de données :
+Délai d'attente de la demande dépassé.
+Délai d'attente de la demande dépassé.
+Délai d'attente de la demande dépassé.
+Délai d'attente de la demande dépassé.
+
+Statistiques Ping pour 10.254.217.1:
+    Paquets : envoyés = 4, reçus = 0, perdus = 4 (perte 100%),
