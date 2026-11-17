@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "target": "KERMARIA-SRV-25",
+  "identity": "S-1-5-18",
+  "backup": "C:\\ProgramData\\KermariaVPN\\Backups\\native-engine-before-1015",
+  "dataFiles": 39,
+  "credentialsIdentical": true,
+  "historyIdentical": true,
+  "protectedCustodyBlobIdentical": true,
+  "custodyOwnerPreserved": true,
+  "plaintextKeyExported": false,
+  "backupStayedOnSameMachine": true,
+  "management": "Running",
+  "sstp": "Running"
+}

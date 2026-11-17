@@ -1,0 +1,26 @@
+{
+  "target": "KERMARIA-SRV-25",
+  "installedVersion": "1.0.13",
+  "payloadCommit": "ca29531c1171db8613c1e9c650f43a183411d009",
+  "msiLogExitCode": 0,
+  "initialWaitExceeded45Seconds": true,
+  "historyPreserved": true,
+  "credentialsPreserved": true,
+  "apiManifestHashMatches": true,
+  "managementState": "Running",
+  "managementProcessId": 10404,
+  "engineServicePresent": false,
+  "sstpState": "Running",
+  "listeners": [
+    {
+      "LocalAddress": "::",
+      "LocalPort": 9443,
+      "OwningProcess": 10404
+    },
+    {
+      "LocalAddress": "::",
+      "LocalPort": 443,
+      "OwningProcess": 4
+    }
+  ]
+}

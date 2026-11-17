@@ -1,0 +1,10 @@
+{
+  "target": "KERMARIA-SRV-25",
+  "backup": "C:\\ProgramData\\KermariaVPN\\Backups\\native-engine-before-1013",
+  "dataFiles": 14,
+  "historySha256": "6ECDF3BD0EDB295A196E6FD17C6E3F66CFFE1E650FF5FF2CE4F676CCD4D95048",
+  "credentialsIdentical": true,
+  "engineInstalled": false,
+  "sstpState": "Running",
+  "managementState": "Running"
+}

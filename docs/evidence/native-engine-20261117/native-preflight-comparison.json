@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "target": "KERMARIA-SRV-25",
+  "identity": "S-1-5-18",
+  "powerShell": "5.1.26100.33158",
+  "fullyQualifiedMethodAvailable": false,
+  "checks": [
+    {
+      "stdout": "",
+      "exitCode": 1,
+      "stderr": "Kermaria VPN startup refused: commercial protected-path verification failed",
+      "name": "installed-1014",
+      "sha256": "3996B7BE56E5D0840BCBDB2ED024B059BE4F198C889E9F3F4DE4A874EF54E204"
+    },
+    {
+      "stdout": "commercial configuration and signed policy verified; no listener started",
+      "exitCode": 0,
+      "stderr": "",
+      "name": "qualification-candidate-1015",
+      "sha256": "55CB6FB2C93CC4306133615A52AE2D9768BA4898C1F0ECC51B663AB36F21FEB3"
+    }
+  ],
+  "policyStateUnchanged": true,
+  "administrationJournalUnchanged": true,
+  "issuerOwner": "S-1-5-18",
+  "issuerAccess": [
+    {
+      "sid": "S-1-5-18",
+      "type": "Allow",
+      "rights": "FullControl"
+    }
+  ],
+  "privateKeyExported": false,
+  "engineServiceBefore": false,
+  "engineServiceAfter": false,
+  "listenerCountBefore": 0,
+  "listenerCountAfter": 0
+}

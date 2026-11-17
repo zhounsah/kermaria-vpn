@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "target": "KERMARIA-SRV-25",
+  "identity": "S-1-5-18",
+  "authorityId": "authority-ff550940-a6aa-4bf8-a3b2-7f7cb92b5e9a",
+  "organizationId": "org-7dff84e7-3ebc-4fa1-8423-b77a0920af26",
+  "revision": 1,
+  "trustPath": "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\independent-anchor\\anchor.json",
+  "trustSha256": "8dd7d5e992281b8b89b48814bfaa32119cdec2df61efbd249e757ce71b1a69b1",
+  "checkpointPath": "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\independent-checkpoint\\checkpoint.json",
+  "checkpointSha256": "7fc4f6169c0beda8ee638265cceb50f37515c140af42a2c1971358b794e70733",
+  "publicationSha256": "26576512793fd4aa18ce5db11afd6238b278de7f33872a97b65e5e6a92e7e3a5",
+  "placementOnly": true,
+  "chainValidationPerformed": false,
+  "externalCustodyVerified": false,
+  "privateKeyOpened": false,
+  "engineModified": false
+}

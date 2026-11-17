@@ -1,0 +1,46 @@
+{
+  "scope": "Windows PowerShell 5.1 absolute local drive predicate only; no file access",
+  "cases": [
+    {
+      "expected": true,
+      "path": "C:\\fixture\\engine.json",
+      "accepted": true
+    },
+    {
+      "expected": true,
+      "path": "c:\\fixture\\engine.json",
+      "accepted": true
+    },
+    {
+      "expected": false,
+      "path": "C:relative",
+      "accepted": false
+    },
+    {
+      "expected": false,
+      "path": "\\root-relative",
+      "accepted": false
+    },
+    {
+      "expected": false,
+      "path": "\\\\server\\share\\file",
+      "accepted": false
+    },
+    {
+      "expected": false,
+      "path": "\\\\?\\C:\\fixture",
+      "accepted": false
+    },
+    {
+      "expected": false,
+      "path": "C:\\fixture:stream",
+      "accepted": false
+    },
+    {
+      "expected": false,
+      "path": "relative-file",
+      "accepted": false
+    }
+  ],
+  "passed": 8
+}

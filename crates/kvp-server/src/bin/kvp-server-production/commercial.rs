@@ -203,7 +203,7 @@ fn protected_paths_with_deadline(config_path: &Path, c: &Config, deadline: Optio
     let script = r#"$ErrorActionPreference='Stop';$trusted=@('S-1-5-18','S-1-5-32-544');$installer='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 $paths=@($env:KVP_CONFIG,$env:KVP_CERT,$env:KVP_POLICY,$env:KVP_SIGNATURE,$env:KVP_PUBLIC,$env:KVP_HISTORY,$env:KVP_TRUST,$env:KVP_CHECKPOINT,$env:KVP_STATE,$env:KVP_JOURNAL_KEY,$env:KVP_LISTENERS,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_ADMIN_JOURNAL,$env:KVP_BROKER_TOKEN,$env:KVP_BROKER_IMAGE,$env:KVP_CLIENT_CA,$env:KVP_CLIENT_CRL) | Where-Object {$_}
 $secrets=@($env:KVP_JOURNAL_KEY,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_BROKER_TOKEN)
-foreach($p in $paths){if(-not [IO.Path]::IsPathFullyQualified($p) -or $p.StartsWith('\\') -or $p.Substring(2).Contains(':')){throw 'path'};if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($p))).DriveType -ne 'Fixed'){throw 'drive'}
+foreach($p in $paths){if($p -notmatch '^[A-Za-z]:\\' -or $p.Substring(2).Contains(':')){throw 'path'};if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($p))).DriveType -ne 'Fixed'){throw 'drive'}
 $f=Get-Item -LiteralPath $p;if($f.PSIsContainer){throw 'file'};$items=@($f);$d=$f.Directory;while($d){$items+=@($d);$d=$d.Parent}
 for($i=0;$i -lt $items.Count;$i++){$x=$items[$i];if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'reparse'};$a=Get-Acl -LiteralPath $x.FullName;$o=([Security.Principal.NTAccount]$a.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
 if($o -notin $trusted -and -not ($i -gt 1 -and $o -eq $installer)){throw 'owner'};$raw=[Security.AccessControl.RawSecurityDescriptor]::new($a.GetSecurityDescriptorBinaryForm(),0);if($null -eq $raw.DiscretionaryAcl){throw 'dacl'}

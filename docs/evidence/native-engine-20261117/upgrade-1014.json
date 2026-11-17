@@ -1,0 +1,11 @@
+{
+  "target": "KERMARIA-SRV-25",
+  "installerExitCode": 0,
+  "installedVersion": "1.0.14",
+  "sourceCommit": "0abb82eee8722011913e5f9902b686beb72fef2d",
+  "credentialsPreserved": true,
+  "historyPreserved": true,
+  "management": "Running",
+  "enginePresent": false,
+  "sstp": "Running"
+}

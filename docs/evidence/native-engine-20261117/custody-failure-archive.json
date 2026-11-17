@@ -1,0 +1,13 @@
+{
+  "target": "KERMARIA-SRV-25",
+  "authorityId": "authority-ff550940-a6aa-4bf8-a3b2-7f7cb92b5e9a",
+  "failedAction": "create_issuer",
+  "httpStatus": 400,
+  "archive": "C:\\ProgramData\\KermariaVPN\\Server\\policy-authority\\authorities\\authority-ff550940-a6aa-4bf8-a3b2-7f7cb92b5e9a\\failed-create-before-custody-fix-1014",
+  "publicKeyBytes": 0,
+  "archivedLockBytes": 0,
+  "privateIssuerPresent": false,
+  "publicationHistoryPresent": false,
+  "filesDeleted": 0,
+  "productionObjectsChanged": false
+}
