@@ -33,7 +33,8 @@ public static class CommercialPolicyAuthoringApi
     public sealed record Checkpoint(ulong Revision,string PublicationSha256);
     public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
         ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,
-        string RevocationReviewSha256,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects);
+        string RevocationReviewSha256,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ulong? PolicyExpiresAt=null);
     public sealed record IssuerRequest(Policy Policy,Approval Approval,string IssuerPath,string PublicKeyPath);
     public sealed record PublicationRequest(Policy Policy,Approval Approval,string IssuerPath,string PublicKeyPath,
         string? PreviousHistory,string? TrustAnchor,string? TrustAnchorSha256);
@@ -619,7 +620,7 @@ public static class CommercialPolicyAuthoringApi
             string who=actor();_=Session(c,who);
             if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
             using var identity=WindowsIdentity.GetCurrent();
-            return Results.Ok(new{owner=who,custodianSid=identity.User?.Value??throw new InvalidDataException(),maximumApprovalSeconds=14400,
+            return Results.Ok(new{owner=who,custodianSid=identity.User?.Value??throw new InvalidDataException(),maximumApprovalSeconds=4*60*60,maximumPolicySeconds=7*24*60*60,
                 authorityRoot,trustInstalled=false});
         });
         app.MapPost("/api/v1/policy-authoring/certificate/select",async(HttpContext c)=>{

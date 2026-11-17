@@ -324,6 +324,7 @@ mod publication_namespace_tests {
                 revocation_review_sha256: "b".repeat(64),
                 excluded_authority_sha256: vec![],
                 required_revoked_subjects: vec![],
+                policy_expires_at: None,
             };
             let bytes = serde_json::to_vec(&approval).unwrap();
             let approved =

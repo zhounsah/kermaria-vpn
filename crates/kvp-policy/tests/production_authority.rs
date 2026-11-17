@@ -37,8 +37,19 @@ impl Fixture {
         base: Option<Checkpoint>,
         now: u64,
     ) -> ApprovedAction {
+        self.approval_until(op, document, base, now, now + 100)
+    }
+    fn approval_until(
+        &self,
+        op: Operation,
+        document: &[u8],
+        base: Option<Checkpoint>,
+        now: u64,
+        expires_at: u64,
+    ) -> ApprovedAction {
+        let separate_policy_horizon = expires_at - now > 14_400;
         let a = OwnerApproval {
-            version: 2,
+            version: if separate_policy_horizon { 3 } else { 2 },
             mode: "PRODUCTION_NEW_INSTALLATION".into(),
             operation: op,
             authority_id: "fixture-new-authority".into(),
@@ -46,7 +57,7 @@ impl Fixture {
             owner: "fixture-owner".into(),
             custodian: "fixture-custodian".into(),
             approved_at: now,
-            expires_at: now + 100,
+            expires_at: expires_at.min(now + 14_400),
             policy_sha256: fingerprint(document),
             profile_sha256: "a".repeat(64),
             public_key_sha256: if op == Operation::CreateIssuer {
@@ -58,6 +69,7 @@ impl Fixture {
             revocation_review_sha256: "b".repeat(64),
             excluded_authority_sha256: vec![HISTORICAL_LAB_KEY_SHA256.into()],
             required_revoked_subjects: vec![HISTORICAL_REVOKED_SUBJECT.into()],
+            policy_expires_at: separate_policy_horizon.then_some(expires_at),
         };
         let bytes = serde_json::to_vec(&a).unwrap();
         ApprovedAction::parse(&bytes, &fingerprint(&bytes), op, now).unwrap()
@@ -90,6 +102,89 @@ impl Fixture {
         (vec![p], t, cp)
     }
 }
+#[test]
+fn explicitly_approved_seven_day_policy_verifies_until_exact_expiry() {
+    let f = Fixture::new();
+    let now = 100;
+    let expires = now + 604_800;
+    let document = f.policy(1, now, expires, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = f.approval_until(Operation::Genesis, &document, None, now, expires);
+    let publication = f.issue(&approval, &document, &[], None, now).unwrap();
+    let checkpoint = publication.checkpoint().unwrap();
+    let anchor = TrustAnchor {
+        version: 2,
+        mode: "PRODUCTION_NEW_INSTALLATION".into(),
+        authority_id: "fixture-new-authority".into(),
+        organization_id: "fixture-org".into(),
+        issuer_public_key: f.key.public_key().as_ref().to_vec(),
+        genesis_sha256: publication.sha256(),
+        excluded_authority_sha256: Some(vec![HISTORICAL_LAB_KEY_SHA256.into()]),
+        required_revoked_subjects: vec![HISTORICAL_REVOKED_SUBJECT.into()],
+    };
+    let history = [publication];
+    assert!(verify_chain(&history, &anchor, &checkpoint, &"a".repeat(64), expires - 1).is_ok());
+    assert!(matches!(verify_chain(&history, &anchor, &checkpoint, &"a".repeat(64), expires), Err(Error::Time)));
+    let beyond_approval = f.policy(1, now, expires + 1, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let bounded = f.approval_until(Operation::Genesis, &beyond_approval, None, now, expires);
+    assert!(matches!(f.issue(&bounded, &beyond_approval, &[], None, now), Err(Error::Approval)));
+}
+
+#[test]
+fn approval_rejects_more_than_seven_days_future_and_expired_records() {
+    let f = Fixture::new();
+    let document = f.policy(1, 100, 200, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = json!({
+        "version":2,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"CREATE_ISSUER",
+        "authority_id":"fixture-new-authority","organization_id":"fixture-org",
+        "owner":"fixture-owner","custodian":"fixture-custodian","approved_at":100,
+        "expires_at":604_901,"policy_sha256":fingerprint(&document),"profile_sha256":"a".repeat(64),
+        "public_key_sha256":null,"base_checkpoint":null,"revocation_review_sha256":"b".repeat(64),
+        "excluded_authority_sha256":[],"required_revoked_subjects":[]
+    });
+    for (approved, expires, now) in [(100, 604_901, 100), (101, 201, 100), (100, 200, 200)] {
+        let mut value = approval.clone();
+        value["approved_at"] = json!(approved);
+        value["expires_at"] = json!(expires);
+        let bytes = serde_json::to_vec(&value).unwrap();
+        assert!(matches!(ApprovedAction::parse(&bytes, &fingerprint(&bytes), Operation::CreateIssuer, now), Err(Error::Approval)));
+    }
+}
+
+#[test]
+fn separate_policy_horizon_preserves_four_hour_action_deadline_and_v2_bytes() {
+    let f = Fixture::new();
+    let document = f.policy(1, 100, 604_900, vec![]);
+    let mut value = json!({
+        "version":3,"mode":"PRODUCTION_NEW_INSTALLATION","operation":"CREATE_ISSUER",
+        "authority_id":"fixture-new-authority","organization_id":"fixture-org",
+        "owner":"fixture-owner","custodian":"fixture-custodian","approved_at":100,
+        "expires_at":14_500,"policy_expires_at":604_900,
+        "policy_sha256":fingerprint(&document),"profile_sha256":"a".repeat(64),
+        "public_key_sha256":null,"base_checkpoint":null,"revocation_review_sha256":"b".repeat(64),
+        "excluded_authority_sha256":[],"required_revoked_subjects":[]
+    });
+    for (version, action_expiry, policy_expiry, now, accepted) in [
+        (3, 14_500, Some(604_900), 100, true),
+        (3, 14_501, Some(604_900), 100, false),
+        (3, 14_500, Some(604_901), 100, false),
+        (3, 14_500, None, 100, false),
+        (3, 14_500, Some(604_900), 14_500, false),
+        (2, 14_500, Some(604_900), 100, false),
+        (2, 604_900, None, 100, false),
+        (2, 14_500, None, 100, true),
+    ] {
+        value["version"] = json!(version);
+        value["expires_at"] = json!(action_expiry);
+        value["policy_expires_at"] = json!(policy_expiry);
+        let bytes = serde_json::to_vec(&value).unwrap();
+        assert_eq!(ApprovedAction::parse(&bytes, &fingerprint(&bytes), Operation::CreateIssuer, now).is_ok(), accepted);
+    }
+    value.as_object_mut().unwrap().remove("policy_expires_at");
+    let bytes = serde_json::to_vec(&value).unwrap();
+    let historical: OwnerApproval = serde_json::from_slice(&bytes).unwrap();
+    assert!(!serde_json::to_value(historical).unwrap().as_object().unwrap().contains_key("policy_expires_at"));
+}
+
 #[test]
 fn exact_approval_required_before_custody_and_no_lab_promotion() {
     let f = Fixture::new();

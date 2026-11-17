@@ -95,6 +95,8 @@ try{
   if(session.RootElement.GetProperty("administratorId").GetString()!="qa-admin"||!session.RootElement.GetProperty("authenticated").GetBoolean())throw new InvalidOperationException("Incorrect actor");
  }
  using(var authority=await Check("fresh authority state is empty",authenticated,"/api/v1/policy-authoring/state",HttpStatusCode.OK))if(authority.RootElement.GetProperty("authorities").GetArrayLength()!=0||Directory.Exists(Path.Combine(root,"policy-authority")))throw new InvalidOperationException("Read created an authority");
+ using(var context=await Check("policy context advertises seven day maximum",authenticated,"/api/v1/policy-authoring/context",HttpStatusCode.OK,HttpMethod.Post,"{}"))
+  if(context.RootElement.GetProperty("maximumApprovalSeconds").GetInt32()!=14400||context.RootElement.GetProperty("maximumPolicySeconds").GetInt32()!=604800||context.RootElement.GetProperty("trustInstalled").GetBoolean())throw new InvalidOperationException("Policy validity context mismatch");
  using(await Check("invalid certificate selection refused before store access",authenticated,"/api/v1/engine-setup/server-certificates/select",HttpStatusCode.BadRequest,HttpMethod.Post,"{\"sha256\":\"invalid\"}",true)){}
  if(Directory.Exists(Path.Combine(root,"selected-server-certificates")))throw new InvalidOperationException("Invalid input created certificate state");
  string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});

@@ -13,8 +13,13 @@ pub mod custody;
 pub const DOMAIN: &[u8] = b"KERMARIA-PRODUCTION-NEW-INSTALLATION-1\n";
 const MODE: &str = "PRODUCTION_NEW_INSTALLATION";
 const MAX_HISTORY: usize = 256;
-const OWNER_APPROVAL_VERSION: u16 = 2;
+const OWNER_APPROVAL_VERSION: u16 = 3;
+const LEGACY_OWNER_APPROVAL_VERSION: u16 = 2;
 const TRUST_ANCHOR_VERSION: u16 = 2;
+/// Approval authorizes an action for at most four hours. Version 3 separately
+/// pins the policy horizon; it does not extend access to the signing key.
+pub const MAX_OWNER_APPROVAL_SECONDS: u64 = 4 * 60 * 60;
+pub const MAX_POLICY_LIFETIME_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -70,6 +75,10 @@ pub struct OwnerApproval {
     pub revocation_review_sha256: String,
     pub excluded_authority_sha256: Vec<String>,
     pub required_revoked_subjects: Vec<String>,
+    /// Version 3 explicitly separates policy expiry from the action deadline.
+    /// Omit for v2 to preserve historical approval bytes and their four-hour cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_expires_at: Option<u64>,
 }
 
 /// Unforgeable by an ordinary caller without validating an exact owner record.
@@ -92,7 +101,15 @@ impl ApprovedAction {
             return Err(Error::Approval);
         }
         let a: OwnerApproval = serde_json::from_slice(bytes).map_err(|_| Error::Approval)?;
-        if a.version != OWNER_APPROVAL_VERSION
+        let policy_window_valid = match a.version {
+            LEGACY_OWNER_APPROVAL_VERSION => a.policy_expires_at.is_none(),
+            OWNER_APPROVAL_VERSION => a.policy_expires_at.is_some_and(|expires| {
+                expires >= a.expires_at && expires > a.approved_at
+                    && expires - a.approved_at <= MAX_POLICY_LIFETIME_SECONDS
+            }),
+            _ => false,
+        };
+        if !policy_window_valid
             || a.mode != MODE
             || a.operation != operation
             || !crate::valid_id(&a.authority_id)
@@ -105,7 +122,7 @@ impl ApprovedAction {
             || a.approved_at > now
             || a.expires_at <= now
             || a.expires_at <= a.approved_at
-            || a.expires_at - a.approved_at > 14400
+            || a.expires_at - a.approved_at > MAX_OWNER_APPROVAL_SECONDS
             || !revocations(&a.excluded_authority_sha256)
             || !revocations(&a.required_revoked_subjects)
         {
@@ -178,7 +195,7 @@ pub fn check_proposal(approval: &ApprovedAction, document: &[u8], now: u64) -> R
     }
     let (p, _, _, _) =
         validate_document(document, &a.organization_id, now, false).map_err(policy_error)?;
-    if p.issued_at < a.approved_at || p.expires_at > a.expires_at {
+    if p.issued_at < a.approved_at || p.expires_at > a.policy_expires_at.unwrap_or(a.expires_at) {
         return Err(Error::Approval);
     }
     if !includes(&p.revoked_subjects, &a.required_revoked_subjects) {
@@ -435,7 +452,7 @@ pub fn issue(
     }
     let (policy, _, _, _) =
         validate_document(policy_document, &a.organization_id, now, false).map_err(policy_error)?;
-    if policy.issued_at < a.approved_at || policy.expires_at > a.expires_at {
+    if policy.issued_at < a.approved_at || policy.expires_at > a.policy_expires_at.unwrap_or(a.expires_at) {
         return Err(Error::Approval);
     }
     if !includes(&policy.revoked_subjects, &a.required_revoked_subjects) {
