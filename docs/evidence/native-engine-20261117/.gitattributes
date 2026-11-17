@@ -1,0 +1,2 @@
+# Preserve the exact bytes of signed qualification scripts.
+*.ps1 -text
