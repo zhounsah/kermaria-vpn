@@ -292,24 +292,64 @@ impl ClientPkiWatch {
         }
         Ok(())
     }
-    async fn watch(self: std::sync::Arc<Self>) {
-        watch_checks(move || {
+    async fn watch(self: std::sync::Arc<Self>, diagnostics: std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>)->&'static str {
+        let mut sequence=0u64;
+        let accepting=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let worker_accepting=accepting.clone();
+        let snapshot=diagnostics.clone();
+        let end=watch_checks(move || {
+            sequence=sequence.saturating_add(1);
+            let sample=sequence;
             let check = self.clone();
+            let worker_diagnostics=diagnostics.clone();
+            let active=worker_accepting.clone();
+            if let Ok(mut report)=diagnostics.lock() {
+                *report=Some(serde_json::json!({"sample":sample,"phase":"scheduled","ok":null}));
+            }
             let (sender, receiver) = tokio::sync::oneshot::channel();
             // A timed-out filesystem check must not keep Tokio runtime shutdown
             // waiting indefinitely. The detached worker cannot keep the process alive.
-            let _ = std::thread::Builder::new().name("client-pki-check".into()).spawn(move || { let _ = sender.send(check.check().is_ok()); });
+            let spawned=std::thread::Builder::new().name("client-pki-check".into()).spawn(move || {
+                let started=std::time::Instant::now();
+                let result=check.check();
+                if active.load(std::sync::atomic::Ordering::Acquire) {
+                    // Diagnostics stay in memory: stderr must never delay or
+                    // change the check result or the fail-closed shutdown.
+                    if let Ok(mut report)=worker_diagnostics.lock() {
+                        if active.load(std::sync::atomic::Ordering::Acquire) {
+                            *report=Some(serde_json::json!({"sample":sample,"phase":"completed","ok":result.is_ok(),"reason":result.as_ref().err().map(|error|error.to_string()),"elapsed_ms":started.elapsed().as_millis()}));
+                        }
+                    }
+                }
+                let _ = sender.send(result.is_ok());
+            });
+            if let Err(error)=spawned {
+                if let Ok(mut report)=diagnostics.lock() {
+                    *report=Some(serde_json::json!({"sample":sample,"ok":false,"phase":"thread_creation","reason":error.to_string()}));
+                }
+            }
             async move { receiver.await.unwrap_or(false) }
-        }, std::time::Duration::from_secs(1), std::time::Duration::from_secs(2)).await
+        }, std::time::Duration::from_secs(1), std::time::Duration::from_secs(2)).await;
+        if let Ok(mut report)=snapshot.lock() {
+            accepting.store(false,std::sync::atomic::Ordering::Release);
+            if end=="check_deadline_exceeded" {
+                if let Some(value)=report.as_mut() {value["resultAcceptedBeforeWatchDeadline"]=serde_json::Value::Bool(false);}
+            }
+        } else { accepting.store(false,std::sync::atomic::Ordering::Release); }
+        end
     }
 }
-async fn watch_checks<F, Fut>(mut check: F, cadence: std::time::Duration, deadline: std::time::Duration)
+async fn watch_checks<F, Fut>(mut check: F, cadence: std::time::Duration, deadline: std::time::Duration)->&'static str
 where F: FnMut() -> Fut, Fut: Future<Output = bool> {
     let mut interval = tokio::time::interval(cadence);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         interval.tick().await;
-        if !matches!(tokio::time::timeout(deadline, check()).await, Ok(true)) { return; }
+        match tokio::time::timeout(deadline, check()).await {
+            Ok(true)=>{},
+            Ok(false)=>return "check_refused_or_worker_unavailable",
+            Err(_)=>return "check_deadline_exceeded",
+        }
     }
 }
 
@@ -444,6 +484,10 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         });
     }
     let failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let pki_failure=std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let pki_diagnostics=std::sync::Arc::new(std::sync::Mutex::new(None));
+    let pki_failure_flag=pki_failure.clone();
+    let pki_watch_diagnostics=pki_diagnostics.clone();
     let clean = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let failure_flag = failed.clone();
     let clean_flag = clean.clone();
@@ -451,8 +495,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         tokio::select! {
             result = stopped => { clean_flag.store(result.unwrap_or(false), std::sync::atomic::Ordering::Release); },
             _ = failure => { failure_flag.store(true, std::sync::atomic::Ordering::Release); },
-            _ = async { match pki_watch { Some(watch) => watch.watch().await, None => std::future::pending::<()>().await } } => {
-                eprintln!("{{\"event\":\"client_pki_watch_failed\",\"mode\":\"COMMERCIAL\"}}");
+            reason = async { match pki_watch { Some(watch) => watch.watch(pki_watch_diagnostics).await, None => std::future::pending::<&'static str>().await } } => {
+                pki_failure_flag.store(if reason=="check_deadline_exceeded" {2}else{1},std::sync::atomic::Ordering::Release);
                 failure_flag.store(true, std::sync::atomic::Ordering::Release);
             }
         }
@@ -473,6 +517,13 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     run.await;
     let _ = stop_management.send(());
     management_task.await.map_err(std::io::Error::other)??;
+    let pki_end=pki_failure.load(std::sync::atomic::Ordering::Acquire);
+    if pki_end!=0 {
+        // The data listener and control server are already closed. A broken
+        // diagnostic sink cannot keep traffic admitted after a PKI refusal.
+        let report=pki_diagnostics.lock().ok().and_then(|value|value.clone());
+        eprintln!("{}",serde_json::json!({"event":"client_pki_watch_failed","mode":"COMMERCIAL","reason":if pki_end==2{"check_deadline_exceeded"}else{"check_refused_or_worker_unavailable"},"check":report}));
+    }
     if failed.load(std::sync::atomic::Ordering::Acquire)
         || !clean.load(std::sync::atomic::Ordering::Acquire)
     {
@@ -483,6 +534,37 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
 
 #[cfg(test)]
 mod client_pki_watch_tests {
+    #[test]
+    #[ignore = "Explicit native read-only configuration required; never creates policy or keys"]
+    fn native_readonly_watch_check() {
+        use super::*;
+        use std::os::windows::fs::OpenOptionsExt;
+        let path=std::path::PathBuf::from(std::env::var_os("KVP_READONLY_NATIVE_CONFIG").expect("Explicit native configuration required"));
+        let bytes=std::fs::read(&path).unwrap();
+        let config=Config::parse(&bytes).unwrap();
+        protected_paths(&path,&config).unwrap();
+        let pki=config.client_pki.as_ref().expect("Explicit client PKI required");
+        let ca=read_file(&pki.ca_der,1,65536).unwrap();
+        let crl=read_file(&pki.base_crl_der,1,16*1024*1024).unwrap();
+        let original_state=std::fs::read(&config.policy_state).unwrap();
+        let original_journal=std::fs::read(&config.administration.journal_file).unwrap();
+        let watch=ClientPkiWatch{config_path:path.clone(),config:config.clone(),ca_hash:sha256(&ca),crl_hash:sha256(&crl)};
+        let held=std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+        for sample in 1..=3 {
+            let started=std::time::Instant::now();
+            let result=std::thread::scope(|scope|scope.spawn(||watch.check().map_err(|e|e.to_string())).join().unwrap());
+            eprintln!("{}",serde_json::json!({"event":"native_readonly_pki_sample","sample":sample,"elapsed_ms":started.elapsed().as_millis(),"result":result}));
+            assert!(result.is_ok(),"Native bounded PKI check refused");
+        }
+        let runtime=tokio::runtime::Runtime::new().unwrap();
+        let observed=runtime.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(6),std::sync::Arc::new(watch).watch(std::sync::Arc::new(std::sync::Mutex::new(None)))).await
+        });
+        assert!(observed.is_err(),"Native asynchronous PKI watch exited before observation interval");
+        drop(held);
+        assert_eq!(std::fs::read(&config.policy_state).unwrap(),original_state);
+        assert_eq!(std::fs::read(&config.administration.journal_file).unwrap(),original_journal);
+    }
     use super::*;
     use rcgen::{date_time_ymd, BasicConstraints, CertificateParams, CertificateRevocationListParams, IsCa, KeyIdMethod, KeyPair, KeyUsagePurpose, SerialNumber};
 
@@ -524,9 +606,11 @@ mod client_pki_watch_tests {
     async fn watcher_stops_on_failed_or_timed_out_protection_check() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let calls = AtomicUsize::new(0);
-        watch_checks(|| async { calls.fetch_add(1, Ordering::SeqCst) == 0 }, std::time::Duration::from_millis(1), std::time::Duration::from_millis(50)).await;
+        let refused=watch_checks(|| async { calls.fetch_add(1, Ordering::SeqCst) == 0 }, std::time::Duration::from_millis(1), std::time::Duration::from_millis(50)).await;
+        assert_eq!(refused,"check_refused_or_worker_unavailable");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
-        tokio::time::timeout(std::time::Duration::from_secs(1), watch_checks(|| std::future::pending(),
+        let timed_out=tokio::time::timeout(std::time::Duration::from_secs(1), watch_checks(|| std::future::pending(),
             std::time::Duration::from_millis(1), std::time::Duration::from_millis(10))).await.unwrap();
+        assert_eq!(timed_out,"check_deadline_exceeded");
     }
 }

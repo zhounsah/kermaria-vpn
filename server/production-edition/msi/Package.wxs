@@ -22,7 +22,12 @@
     <CustomAction Id="LaunchServerSetup" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="check" />
     <UI><Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchServerSetup" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" /></UI>
     <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="SERVERPRODUCTFOLDER" Name="Kermaria VPN"><Directory Id="SERVERFOLDER" Name="Server"><Directory Id="SERVERAPIFOLDER" Name="api" /><Directory Id="SERVERSETUPFOLDER" Name="setup" /></Directory></Directory></StandardDirectory>
-    <Feature Id="Main" Title="Kermaria VPN Server"><ComponentGroupRef Id="ServerPayload" /><ComponentRef Id="ServerConsoleService" /><ComponentRef Id="ServerSetup" /></Feature>
+    <Feature Id="Main" Title="Kermaria VPN Server"><ComponentGroupRef Id="ServerPayload" /><ComponentRef Id="ServerRootSecurity" /><ComponentRef Id="ServerConsoleService" /><ComponentRef Id="ServerSetup" /></Feature>
+    <Component Id="ServerRootSecurity" Directory="SERVERFOLDER" Guid="A8980BB0-614A-4CBC-8C06-B8710F6025F2">
+      <CreateFolder>
+        <PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)" />
+      </CreateFolder>
+    </Component>
     <Component Id="ServerSetup" Directory="SERVERSETUPFOLDER" Guid="87239DCA-7CEF-449A-BA4C-4AF9477F902A"><File Id="ServerSetupExe" Source="$(var.PayloadDir)\setup\Kermaria.Server.Setup.exe" KeyPath="yes" /></Component>
     <Component Id="ServerConsoleService" Directory="SERVERAPIFOLDER" Guid="C74BDE28-D824-4A3F-90B2-D00E1BBF22D3">
       <File Id="ServerConsoleExe" Source="$(var.PayloadDir)\api\Kermaria.ControlApi.exe" KeyPath="yes" />

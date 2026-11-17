@@ -1,0 +1,9 @@
+{
+  "scope": "actual bounded Rust PKI check; no listeners or services requested",
+  "testExitCode": 0,
+  "identity": "S-1-5-18",
+  "ok": true,
+  "stderr": "{\"elapsed_ms\":1112,\"event\":\"native_readonly_pki_sample\",\"result\":{\"Ok\":null},\"sample\":1}\n{\"elapsed_ms\":995,\"event\":\"native_readonly_pki_sample\",\"result\":{\"Ok\":null},\"sample\":2}\n{\"elapsed_ms\":1047,\"event\":\"native_readonly_pki_sample\",\"result\":{\"Ok\":null},\"sample\":3}\n",
+  "target": "KERMARIA-SRV-25",
+  "stdout": "\nrunning 1 test\ntest commercial::client_pki_watch_tests::native_readonly_watch_check ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 4.14s\n\n"
+}

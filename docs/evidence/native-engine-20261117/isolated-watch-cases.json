@@ -1,0 +1,28 @@
+{
+  "target": "KERMARIA-SRV-25",
+  "realPolicyStateUnchanged": true,
+  "realAdministrationJournalUnchanged": true,
+  "identity": "S-1-5-18",
+  "attributedService": "Stopped",
+  "scope": "isolated journal copies, loopback 18444/19444; no attributed service changed",
+  "ok": true,
+  "privateKeyExported": false,
+  "cases": [
+    {
+      "exitCode": 0,
+      "case": "without-job",
+      "forcedStop": false,
+      "aliveAfterEightSeconds": true,
+      "stderr": "{\"event\":\"ready\",\"mode\":\"TLS_CNG_COMMERCIAL\"}\n",
+      "stdout": ""
+    },
+    {
+      "exitCode": 0,
+      "case": "with-job",
+      "forcedStop": false,
+      "aliveAfterEightSeconds": true,
+      "stderr": "{\"event\":\"ready\",\"mode\":\"TLS_CNG_COMMERCIAL\"}\n",
+      "stdout": ""
+    }
+  ]
+}

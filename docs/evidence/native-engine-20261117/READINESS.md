@@ -29,6 +29,18 @@ Le détail est dans `native-preflight-comparison.json`. Les deux journaux compar
 
 Prochaine étape : déployer le paquet signé contenant ce correctif, installer le service arrêté avec l'API du produit, démarrer et vérifier sa sonde réelle. Ensuite seulement : TLS/mTLS propre au moteur, sessions KVP, trafic Windows L2/L3, révocation/reconnexion, puis HA et mises à jour séparément. Les prérequis client et pilote restent à vérifier ; ils étaient absents sur SRV-25 lors de l'inventaire initial.
 
+## Service 1.0.15 et surveillance PKI — résultat non qualifié
+
+Le MSI 1.0.15 a été installé avec code 0, identifiants et historique conservés. L'API a ensuite créé le service moteur arrêté, manuel, LocalSystem. Le premier démarrage a été refusé avant raccordement SCM : les ACL héritées de TrustedInstaller sur les dossiers publics du paquet étaient incompatibles avec `CommercialHostConfig.ReleaseDirectory`. Les ACL des seuls dossiers `Server`, `engine` et `host` ont été sauvegardées, puis protégées et débarrassées de ces ACE ; le répertoire global Program Files et les données privées n'ont pas été modifiés. Le contrôle du host a alors réussi. L'authoring MSI suivant applique explicitement une DACL protégée et héritable à la seule racine du produit pour éviter cette dépendance à l'héritage d'une installation neuve.
+
+Le service a atteint Running et l'événement `ready / TLS_CNG_COMMERCIAL` ; des écouteurs réels ont été observés sur 192.168.100.225:18443 et 127.0.0.1:19443, tandis que SSTP restait sur 443. Mais la surveillance a ensuite fermé le moteur avec `client_pki_watch_failed`. **État après cet essai : service Stopped, pas de qualification de fonctionnement stable, TLS/KVP ou trafic.** Les lectures de sessions n'ont pas abouti à un instantané moteur exploitable.
+
+Les diagnostics suivants ne reproduisent pas ce refus : contrôle des chemins sous SYSTEM avec verrou de lecture du fichier de configuration (environ 1 seconde, code 0), trois appels du vrai contrôle Rust borné, surveillance asynchrone pendant six secondes, puis deux cycles serveur isolés sur loopback 18444/19444 avec copies de journaux. Ces deux derniers sont restés actifs huit secondes, avec et sans Job Object, puis ont terminé proprement avec code 0. Les journaux réels sont inchangés. Cela **ne démontre ni la cause du refus SCM ni une correction de la surveillance**.
+
+Le paquet de diagnostic suivant ajoute le numéro du contrôle, sa phase, son résultat, sa durée et la distinction entre refus/worker indisponible et délai externe. Les diagnostics restent en mémoire pendant le contrôle et sont écrits après fermeture des écouteurs ; stderr ne doit pas conditionner la décision PKI. Le rapport est remplacé à chaque contrôle et gelé à la fin du watch pour éviter l'attribution d'un ancien résultat au contrôle expiré. Les budgets 1 500 ms / 2 000 ms et la cadence de 1 000 ms ne sont pas modifiés.
+
+Les journaux réels ont maintenant une valeur anti-rejeu à conserver : le fichier `policy.state` de préparation mesure 306 octets, SHA-256 `165E05C5D3BA35C9516BCAAEEBD422F6045E4FB466CEA1B8635727927D95372B`. Toute nouvelle installation du service doit réutiliser cette préparation et ses secrets ; aucune restauration de la sauvegarde antérieure vide n'est admise pour rejouer la politique.
+
 ## Conservation et captures
 
 Les huit cas du prédicat de chemin Windows PowerShell 5.1 sont dans `path-guard-negative-cases.json` : chemins locaux absolus acceptés, formes relatives/UNC/device/ADS refusées. Ce test ne lit aucun fichier ; la comparaison native complète ci-dessus reste la preuve de validation des matériaux réels.
