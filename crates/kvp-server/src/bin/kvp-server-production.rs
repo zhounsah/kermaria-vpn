@@ -4,6 +4,9 @@
 #[path = "kvp-server-production/commercial.rs"]
 mod commercial;
 #[cfg(windows)]
+#[path = "kvp-server-production/storage_guard.rs"]
+mod storage_guard;
+#[cfg(windows)]
 mod windows {
     use kvp_server::{listeners::{Identity, ListenerConfig}, PolicySource, Server, StatusConfig, ControlConfig};
     use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};

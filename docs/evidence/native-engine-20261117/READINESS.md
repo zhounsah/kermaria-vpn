@@ -43,6 +43,18 @@ Les journaux réels ont maintenant une valeur anti-rejeu à conserver : le fichi
 
 ## Conservation et captures
 
+### Diagnostic 1.0.16 et garde natif candidat
+
+Le MSI 1.0.16 a été installé avec code 0 et sa DACL protégée à la racine du produit a été constatée. Le service a atteint `ready`, puis le contrôle authentifié des sessions a répondu HTTP 200 avec une liste vide. Au contrôle PKI 287, le diagnostic a établi `protected path verification timed out`, 1 549 ms : la vérification PowerShell répétée a dépassé son budget interne. Le service s'est arrêté comme prévu. Ce résultat ne valide aucune session VPN.
+
+Le candidat remplace uniquement la vérification périodique des chemins par des appels Win32 en lecture seule. Il vérifie propriétaires, DACL, droits des fichiers et parents, lecteur fixe et absence de points de réanalyse. Le preflight PowerShell initial, les empreintes CA/CRL, la validation de signature et de dates, la cadence d'une seconde et les budgets 1 500/2 000 ms restent conservés.
+
+`native-guard-matrix-result.json` contient les essais SYSTEM sur SRV-25 : 11 cas isolés, dont lecture publique/confidentielle, écriture interdite, parent immédiat modifiable, suppression d'enfant sur ancêtre, jonction, ADS et fichier absent. Tous donnent le résultat attendu. Le premier essai avait une erreur de fixture : SDDL `DC` vaut 0x2, et non `FILE_DELETE_CHILD` 0x40 ; l'essai corrigé emploie le masque numérique. Les résultats initiaux restent sur le serveur.
+
+Sur la configuration réelle, moteur arrêté et verrou de lecture maintenu, 1 000 contrôles complets consécutifs passent : médiane 11 170 microsecondes, p99 20 057, maximum 27 959 ; surveillance asynchrone six secondes réussie. Les journaux réels sont inchangés. Les sept tests locaux passent, les deux essais natifs restent ignorés par défaut. Ces mesures ne remplacent pas l'observation du service installé.
+
+Limites de la revue : contrôle et consommation des fichiers restent distincts ; des écritures préalablement autorisées ne sont pas figées. Le délai interne ne peut pas interrompre un appel Win32 synchrone ; le délai externe provoque le refus du moteur. La surveillance continue reste conditionnée à la présence d'une PKI client, comme avant ce changement. Aucune garantie atomique supplémentaire ni qualification du mode annuaire n'est revendiquée.
+
 Les huit cas du prédicat de chemin Windows PowerShell 5.1 sont dans `path-guard-negative-cases.json` : chemins locaux absolus acceptés, formes relatives/UNC/device/ADS refusées. Ce test ne lit aucun fichier ; la comparaison native complète ci-dessus reste la preuve de validation des matériaux réels.
 
 La sauvegarde avant 1.0.15 a été exécutée sous SYSTEM sur SRV-25, avec copie locale des 39 fichiers et conservation des descripteurs. Les identifiants, l'historique et le blob DPAPI de custody sont identiques à la source ; le propriétaire SYSTEM est conservé. Aucun contenu de clé en clair ni fichier privé n'a quitté SRV-25. Voir `backup-before-1015.json`. Aucun retour à un ancien journal n'est prévu.

@@ -283,7 +283,31 @@ fn pinned_pki_valid(ca: &[u8], crl: &[u8], ca_hash: &[u8; 32], crl_hash: &[u8; 3
 }
 impl ClientPkiWatch {
     fn check(&self) -> Result<(), Failure> {
-        protected_paths_with_deadline(&self.config_path, &self.config, Some(std::time::Duration::from_millis(1500)))?;
+        use super::storage_guard::RequiredFile;
+        let c=&self.config;
+        let mut files=vec![
+            RequiredFile{path:&self.config_path,confidential:false},
+            RequiredFile{path:&c.server_certificate_der,confidential:false},
+            RequiredFile{path:&c.policy_document,confidential:false},
+            RequiredFile{path:&c.policy_signature,confidential:false},
+            RequiredFile{path:&c.policy_public_key,confidential:false},
+            RequiredFile{path:&c.production_authority.history,confidential:false},
+            RequiredFile{path:&c.production_authority.trust_anchor,confidential:false},
+            RequiredFile{path:&c.production_authority.checkpoint,confidential:false},
+            RequiredFile{path:&c.policy_state,confidential:false},
+            RequiredFile{path:&c.policy_journal_key,confidential:true},
+            RequiredFile{path:&c.listeners_file,confidential:false},
+            RequiredFile{path:&c.administration.read_token_file,confidential:true},
+            RequiredFile{path:&c.administration.control_token_file,confidential:true},
+            RequiredFile{path:&c.administration.journal_file,confidential:false},
+        ];
+        if let Some(path)=c.authentication.token_file.as_deref(){files.push(RequiredFile{path,confidential:true});}
+        if let Some(path)=c.authentication.broker_executable.as_deref(){files.push(RequiredFile{path,confidential:false});}
+        if let Some(pki)=c.client_pki.as_ref(){
+            files.push(RequiredFile{path:&pki.ca_der,confidential:false});
+            files.push(RequiredFile{path:&pki.base_crl_der,confidential:false});
+        }
+        super::storage_guard::verify(&files,std::time::Duration::from_millis(1500))?;
         let pki = self.config.client_pki.as_ref().ok_or("client PKI missing")?;
         let ca = read_file(&pki.ca_der, 1, 65536)?;
         let crl = read_file(&pki.base_crl_der, 1, 16 * 1024 * 1024)?;
@@ -550,12 +574,16 @@ mod client_pki_watch_tests {
         let original_journal=std::fs::read(&config.administration.journal_file).unwrap();
         let watch=ClientPkiWatch{config_path:path.clone(),config:config.clone(),ca_hash:sha256(&ca),crl_hash:sha256(&crl)};
         let held=std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
-        for sample in 1..=3 {
+        let mut timings=Vec::with_capacity(1000);
+        for sample in 1..=1000 {
             let started=std::time::Instant::now();
             let result=std::thread::scope(|scope|scope.spawn(||watch.check().map_err(|e|e.to_string())).join().unwrap());
-            eprintln!("{}",serde_json::json!({"event":"native_readonly_pki_sample","sample":sample,"elapsed_ms":started.elapsed().as_millis(),"result":result}));
+            timings.push(started.elapsed().as_micros());
+            if result.is_err() {eprintln!("{}",serde_json::json!({"event":"native_readonly_pki_sample","sample":sample,"result":result}));}
             assert!(result.is_ok(),"Native bounded PKI check refused");
         }
+        timings.sort_unstable();
+        eprintln!("{}",serde_json::json!({"event":"native_readonly_pki_summary","samples":timings.len(),"median_us":timings[500],"p99_us":timings[990],"max_us":timings[999]}));
         let runtime=tokio::runtime::Runtime::new().unwrap();
         let observed=runtime.block_on(async {
             tokio::time::timeout(std::time::Duration::from_secs(6),std::sync::Arc::new(watch).watch(std::sync::Arc::new(std::sync::Mutex::new(None)))).await

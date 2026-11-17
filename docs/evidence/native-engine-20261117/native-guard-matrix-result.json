@@ -1,0 +1,20 @@
+﻿{
+    "scope":  "isolated public fixtures and read-only actual configuration; no listeners or policy writes",
+    "ok":  true,
+    "runs":  [
+                 {
+                     "stdout":  "\nrunning 1 test\ntest storage_guard::platform::tests::native_fixture_matrix ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.01s\n\n",
+                     "exitCode":  0,
+                     "stderr":  "{\"accepted\":true,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\safe\\\\public.der\"}\n{\"accepted\":true,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\safe\\\\public.der\"}\n{\"accepted\":true,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\readable\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\readable\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\writable\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\parent-write\\\\public.der\"}\n{\"accepted\":true,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\ancestor-write\\\\child\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\ancestor-delete\\\\child\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\reparse\\\\public.der\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\safe\\\\public.der:stream\"}\n{\"accepted\":false,\"path\":\"C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\native-guard-matrix-v2\\\\absent.der\"}\n",
+                     "test":  "storage_guard::platform::tests::native_fixture_matrix"
+                 },
+                 {
+                     "stdout":  "\nrunning 1 test\ntest commercial::client_pki_watch_tests::native_readonly_watch_check ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 18.56s\n\n",
+                     "exitCode":  0,
+                     "stderr":  "{\"event\":\"native_readonly_pki_summary\",\"max_us\":27959,\"median_us\":11170,\"p99_us\":20057,\"samples\":1000}\n",
+                     "test":  "commercial::client_pki_watch_tests::native_readonly_watch_check"
+                 }
+             ],
+    "target":  "KERMARIA-SRV-25",
+    "identity":  "S-1-5-18"
+}
