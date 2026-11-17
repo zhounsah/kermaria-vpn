@@ -7,6 +7,47 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
+// Isolated ACL regression: no authority, key or service is created.
+if(args.Contains("--custody-acl-only")){
+ if(!OperatingSystem.IsWindows())throw new InvalidOperationException("Windows required");
+ var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+ var guard=typeof(CommercialPolicyAuthoringApi).GetMethod("CustodianStorage",flags)??throw new InvalidOperationException();
+ var issuer=typeof(CommercialPolicyAuthoringApi).GetMethod("AuthorityIssuerPath",flags)??throw new InvalidOperationException();
+ var publications=typeof(CommercialPolicyAuthoringApi).GetMethod("PublicationDirectory",flags)??throw new InvalidOperationException();
+ string temp=Path.Combine(Path.GetFullPath(".codex/softether-equivalence-20261117"),"kvp-custody-test-"+Guid.NewGuid().ToString("N"));
+ StorageSecurity.EnsurePrivateDirectory(temp);
+ void Guard(string path,bool directory,bool create)=>guard.Invoke(null,[path,directory,create]);
+ try{
+  string custody=Path.Combine(temp,"custody"),dir=Path.Combine(custody,"publications"),lockPath=Path.Combine(dir,"issuer.lock");
+  Guard(custody,true,true);Guard(dir,true,true);Guard(lockPath,false,true);
+  Guard(custody,true,true);Guard(dir,true,true);Guard(lockPath,false,true);
+  using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
+  var current=identity.User!;var system=new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid,null);
+  foreach(string path in new[]{custody,dir,lockPath}){
+   System.Security.AccessControl.FileSystemSecurity acl=Directory.Exists(path)?new DirectoryInfo(path).GetAccessControl():new FileInfo(path).GetAccessControl();
+   var raw=new System.Security.AccessControl.RawSecurityDescriptor(acl.GetSecurityDescriptorBinaryForm(),0);
+   if(raw.Owner!=current||raw.DiscretionaryAcl is null||Directory.Exists(path)&&(raw.ControlFlags&System.Security.AccessControl.ControlFlags.DiscretionaryAclProtected)==0)throw new InvalidOperationException("Custody owner or inheritance mismatch");
+   foreach(System.Security.AccessControl.GenericAce ace in raw.DiscretionaryAcl)if(ace is not System.Security.AccessControl.CommonAce allowed||allowed.AceType!=System.Security.AccessControl.AceType.AccessAllowed||allowed.SecurityIdentifier!=current&&allowed.SecurityIdentifier!=system)throw new InvalidOperationException("Unexpected custody ACE");
+  }
+  if((string)issuer.Invoke(null,[temp])! !=Path.Combine(custody,"issuer.dpapi")||(string)publications.Invoke(null,[temp])! !=dir)throw new InvalidOperationException("Fresh paths mismatch");
+  string legacy=Path.Combine(temp,"issuer.dpapi");File.WriteAllText(legacy,"fixture");
+  if((string)issuer.Invoke(null,[temp])! !=legacy||(string)publications.Invoke(null,[temp])! !=Path.Combine(temp,"publications"))throw new InvalidOperationException("Legacy paths changed");
+  File.WriteAllText(Path.Combine(custody,"issuer.dpapi"),"fixture");
+  try{issuer.Invoke(null,[temp]);throw new InvalidOperationException("Ambiguous issuer accepted");}catch(System.Reflection.TargetInvocationException e)when(e.InnerException is InvalidDataException){}
+  var unsafeAcl=new DirectoryInfo(custody).GetAccessControl();
+  unsafeAcl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid,null),System.Security.AccessControl.FileSystemRights.FullControl,System.Security.AccessControl.AccessControlType.Allow));
+  new DirectoryInfo(custody).SetAccessControl(unsafeAcl);byte[] before=new DirectoryInfo(custody).GetAccessControl().GetSecurityDescriptorBinaryForm();
+  try{Guard(custody,true,true);throw new InvalidOperationException("Unsafe ACL accepted");}catch(System.Reflection.TargetInvocationException e)when(e.InnerException is InvalidDataException invalid&&invalid.Message.Contains("no automatic migration")){}
+  if(!before.AsSpan().SequenceEqual(new DirectoryInfo(custody).GetAccessControl().GetSecurityDescriptorBinaryForm()))throw new InvalidOperationException("Unsafe ACL silently changed");
+  Console.WriteLine("PASS custody owner, ACL, path selection, ambiguity and refusal without repair");
+ }finally{
+  // Remove only the exact disposable fixture files; unexpected content is kept.
+  foreach(string path in new[]{Path.Combine(temp,"issuer.dpapi"),Path.Combine(temp,"custody","issuer.dpapi"),Path.Combine(temp,"custody","publications","issuer.lock")})File.Delete(path);
+  foreach(string path in new[]{Path.Combine(temp,"custody","publications"),Path.Combine(temp,"custody"),temp})if(Directory.Exists(path))Directory.Delete(path,false);
+ }
+ return;
+}
+
 // Independent endpoint and address fixtures; no machine certificate or live network required.
 string fixturePin=new('A',64);
 void Endpoint(bool expected,string url,string? pin,string[]? networks)

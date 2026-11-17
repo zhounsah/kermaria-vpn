@@ -1,0 +1,11 @@
+# Refus natif de création de l’émetteur — 17 novembre 2026
+
+Périmètre : fixture indépendante `Qualification Kermaria 20261117` sur SRV-25 ; autorité `authority-ff550940-a6aa-4bf8-a3b2-7f7cb92b5e9a`. Aucun droit ajouté au réseau MGMT existant.
+
+Après installation du MSI 1.0.13 et reconnexion de l’administrateur, la préparation native d’une approbation v3 pour une politique de sept jours a réussi. La revue affichait l’expiration du 24 novembre 2026, avec le certificat, les deux modes L2/L3 et les règles explicitement sélectionnés. La confirmation a retourné HTTP 400. L’inventaire immédiat a constaté `issuer.pub` de zéro octet et l’absence d’`issuer.dpapi`. Aucune publication, aucun ancrage ni service moteur n’a été créé par cette confirmation.
+
+La garde Rust de custody n’accepte que le dépositaire effectif et SYSTEM pour le propriétaire et les ACE du répertoire immédiat et du fichier privé. Le préparateur .NET utilisait la sécurité commune des données machine, propriétaire Administrateurs et accès Administrateurs/SYSTEM. Ce descripteur ne satisfait pas la garde stricte sous SYSTEM. La création du fichier privé doit aussi fournir un descripteur explicite : le propriétaire par défaut du jeton SYSTEM peut être Administrateurs.
+
+Les sorties partielles ont été conservées sans suppression : le fichier public vide et le dossier de publications contenant uniquement un verrou vide sont dans `failed-create-before-custody-fix-1014`, sous cette même autorité. Les tailles et l’absence de clé privée et d’historique ont été revérifiées avant le déplacement. Aucun journal anti-rejeu, checkpoint ou historique publié n’a été réinitialisé. Le déplacement est réversible.
+
+Le correctif de source prépare un sous-répertoire de custody à ACL restreinte, aligne ses chemins avec le CLI, et fournit le propriétaire et la DACL dès `CreateFileW(CREATE_NEW)`, avant génération de clé. La garde existante reste appliquée au handle exclusif. Un précontrôle de stockage en lecture seule précède la création de la sortie publique ; une panne ultérieure peut encore laisser un fichier partiel à inspecter. Le correctif n’est pas une preuve d’émission native réussie : celle-ci reste à obtenir sur le produit déployé.

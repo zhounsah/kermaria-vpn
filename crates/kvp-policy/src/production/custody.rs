@@ -25,6 +25,14 @@ pub fn create(path: &Path, approval: &super::ApprovedAction) -> Result<Vec<u8>, 
     platform::create(path, approval)
 }
 
+/// Read-only preflight before the caller creates a public-key output. Creation
+/// repeats these checks while holding the protected directory handles.
+pub fn validate_new_issuer_storage(path: &Path, approval: &super::ApprovedAction) -> Result<(), super::Error> {
+    if !matches!(approval.operation(), super::Operation::CreateIssuer) { return Err(super::Error::Approval); }
+    approval.ensure_current()?;
+    platform::validate_new_issuer_storage(path, approval)
+}
+
 pub fn with_key<T>(
     path: &Path,
     approval: &super::ApprovedAction,
@@ -59,6 +67,9 @@ pub fn with_publication_store<T>(
 #[cfg(not(windows))]
 mod platform {
     use std::path::Path;
+    pub fn validate_new_issuer_storage(_: &Path, _: &super::super::ApprovedAction) -> Result<(), super::super::Error> {
+        Err(super::super::Error::Storage)
+    }
     pub fn create(
         _: &Path,
         _: &super::super::ApprovedAction,
@@ -95,7 +106,7 @@ mod platform {
         fs::{File, OpenOptions},
         io::{Read, Write},
         mem::{size_of, zeroed},
-        os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
+        os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::{AsRawHandle, FromRawHandle}},
         path::{Component, Path, PathBuf},
         ptr,
     };
@@ -119,6 +130,12 @@ mod platform {
     struct Blob {
         len: u32,
         data: *mut u8,
+    }
+    #[repr(C)]
+    struct SecurityAttributes {
+        length: u32,
+        descriptor: *mut c_void,
+        inherit_handle: i32,
     }
     #[repr(C)]
     struct Acl {
@@ -209,6 +226,7 @@ mod platform {
         fn GetLengthSid(sid: *const c_void) -> u32;
         fn ConvertStringSidToSidW(string: *const u16, sid: *mut *mut c_void) -> i32;
         fn ConvertSidToStringSidW(sid: *const c_void, string: *mut *mut u16) -> i32;
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(string: *const u16, revision: u32, descriptor: *mut *mut c_void, size: *mut u32) -> i32;
     }
     #[link(name = "crypt32")]
     extern "system" {
@@ -354,7 +372,7 @@ mod platform {
         fn user(&self) -> *const c_void {
             unsafe { *(self.token_user.as_ptr() as *const *const c_void) }
         }
-        fn require_custodian(&self, approved: &str) -> Result<(), Error> {
+        fn user_sid_string(&self) -> Result<String, Error> {
             unsafe {
                 let mut string: *mut u16 = ptr::null_mut();
                 if ConvertSidToStringSidW(self.user(), &mut string) == 0 || string.is_null() {
@@ -369,13 +387,21 @@ mod platform {
                 if len == 256 {
                     return Err(Error::Storage);
                 }
-                let sid = String::from_utf16(std::slice::from_raw_parts(string, len))
-                    .map_err(|_| Error::Storage)?;
-                if sid != approved {
-                    return Err(Error::Approval);
-                }
-                Ok(())
+                String::from_utf16(std::slice::from_raw_parts(string, len)).map_err(|_| Error::Storage)
             }
+        }
+        fn require_custodian(&self, approved: &str) -> Result<(), Error> {
+            if self.user_sid_string()? != approved { return Err(Error::Approval); }
+            Ok(())
+        }
+        fn private_descriptor(&self) -> Result<Local, Error> {
+            let sid = self.user_sid_string()?;
+            let sddl: Vec<u16> = format!("O:{sid}D:P(A;;FA;;;{sid})(A;;FA;;;SY)").encode_utf16().chain(Some(0)).collect();
+            let mut descriptor = ptr::null_mut();
+            if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut descriptor, ptr::null_mut()) } == 0 || descriptor.is_null() {
+                return Err(Error::Storage);
+            }
+            Ok(Local(descriptor))
         }
         fn trusted(&self, sid: *const c_void) -> bool {
             unsafe {
@@ -579,20 +605,62 @@ mod platform {
     }
 
     fn file(path: &Path, id: &Identity, create: bool) -> Result<File, Error> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(create)
-            .create_new(create)
-            .share_mode(0)
-            .custom_flags(OPEN_REPARSE)
-            .open(path)
-            .map_err(|_| Error::Storage)?;
-        // The parent was checked protected before create_new. Windows may also
-        // apply a token default DACL, so inspect the newly created file itself
-        // before generating a key or writing any ciphertext. The open handle
-        // excludes all sharing while it is checked and used.
+        let file = if create {
+            // LocalSystem can have Administrators as its default token owner.
+            // Supply an explicit owner and protected DACL at creation, before
+            // any key exists, rather than accepting or repairing a broad file.
+            let descriptor = id.private_descriptor()?;
+            let attributes = SecurityAttributes { length: size_of::<SecurityAttributes>() as u32, descriptor: descriptor.0, inherit_handle: 0 };
+            let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            let raw = unsafe { CreateFileW(name.as_ptr(), 0xC000_0000, 0, (&attributes as *const SecurityAttributes).cast(), 1, OPEN_REPARSE, ptr::null_mut()) };
+            if raw == INVALID { return Err(Error::Storage); }
+            unsafe { File::from_raw_handle(raw) }
+        } else {
+            OpenOptions::new().read(true).share_mode(0).custom_flags(OPEN_REPARSE).open(path).map_err(|_| Error::Storage)?
+        };
+        // Keep validation on the exclusive handle before generating or loading
+        // any key. Existing files and directory ACLs are never changed here.
         validate(file.as_raw_handle().cast(), id, false, true)?;
         Ok(file)
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn newly_created_file_has_exact_custodian_owner_and_private_dacl() {
+        let id = Identity::current().unwrap();
+        let name = format!("kvp-custody-acl-fixture-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let directory = std::env::temp_dir().join(name);
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("empty-private-file");
+        let held = file(&path, &id, true).unwrap();
+        assert!(file(&path, &id, true).is_err());
+        validate(held.as_raw_handle().cast(), &id, false, true).unwrap();
+        unsafe {
+            let mut owner = ptr::null_mut();
+            let mut dacl = ptr::null_mut();
+            let mut descriptor = ptr::null_mut();
+            assert_eq!(GetSecurityInfo(held.as_raw_handle().cast(), 1, 5, &mut owner, ptr::null_mut(), &mut dacl, ptr::null_mut(), &mut descriptor), 0);
+            let _descriptor = Local(descriptor);
+            assert_ne!(EqualSid(owner, id.user()), 0);
+            let mut control = 0;
+            let mut revision = 0;
+            assert_ne!(GetSecurityDescriptorControl(descriptor, &mut control, &mut revision), 0);
+            assert_ne!(control & 0x1000, 0);
+        }
+        assert_eq!(held.metadata().unwrap().len(), 0);
+        drop(held);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
+
+    pub fn validate_new_issuer_storage(path: &Path, approval: &super::super::ApprovedAction) -> Result<(), Error> {
+        let id = Identity::current()?;
+        id.require_custodian(approval.custodian())?;
+        let _held = directories(path, &id)?;
+        match std::fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            _ => Err(Error::Storage),
+        }
     }
     fn crypt(input: &[u8], decrypt: bool) -> Result<DpapiOutput, Error> {
         let len = u32::try_from(input.len()).map_err(|_| Error::Storage)?;

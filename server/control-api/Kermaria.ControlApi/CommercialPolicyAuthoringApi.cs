@@ -198,19 +198,61 @@ public static class CommercialPolicyAuthoringApi
         if(data.Version!="kermaria-authority-catalog-v1"||data.AuthorityId!=authorityId||!Id(data.OrganizationId)||!Id(data.AuthorityId))throw new InvalidDataException("invalid authority catalog");
         return data;
     }
+    // Custody storage is deliberately narrower than the machine-owned catalog.
+    static void CustodianStorage(string path,bool directory,bool create)
+    {
+        if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows custodian storage required");
+        using var identity=WindowsIdentity.GetCurrent();
+        var current=identity.User??throw new InvalidDataException("Custodian identity unavailable");
+        var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);
+        bool exists=directory?Directory.Exists(path):File.Exists(path);
+        if(!exists&&create){
+            if(directory){
+                var security=new DirectorySecurity();security.SetOwner(current);security.SetAccessRuleProtection(true,false);
+                foreach(var sid in new[]{current,system}.Distinct())security.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+                new DirectoryInfo(path).Create(security);
+            }else{
+                var security=new FileSecurity();security.SetOwner(current);security.SetAccessRuleProtection(true,false);
+                foreach(var sid in new[]{current,system}.Distinct())security.AddAccessRule(new FileSystemAccessRule(sid,FileSystemRights.FullControl,AccessControlType.Allow));
+                using var file=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,security);file.Flush(true);
+            }
+        }
+        try{
+            StorageSecurity.Verify(path,false);
+            var attributes=File.GetAttributes(path);
+            if((attributes&FileAttributes.ReparsePoint)!=0||((attributes&FileAttributes.Directory)!=0)!=directory)throw new InvalidDataException();
+            FileSystemSecurity security=directory?new DirectoryInfo(path).GetAccessControl():new FileInfo(path).GetAccessControl();
+            var descriptor=new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(),0);
+            if(descriptor.Owner!=current||descriptor.DiscretionaryAcl is null||directory&&(descriptor.ControlFlags&ControlFlags.DiscretionaryAclProtected)==0)throw new InvalidDataException();
+            foreach(GenericAce ace in descriptor.DiscretionaryAcl){
+                if(ace is not CommonAce entry||entry.AceType!=AceType.AccessAllowed||entry.IsCallback||entry.SecurityIdentifier!=current&&entry.SecurityIdentifier!=system)throw new InvalidDataException();
+            }
+        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException){throw new InvalidDataException("Unsafe custodian storage; existing ownership or ACL requires explicit administrative review, no automatic migration: "+path,e);}
+    }
+    static string AuthorityIssuerPath(string dir)
+    {
+        string legacy=Path.Combine(dir,"issuer.dpapi"),fresh=Path.Combine(dir,"custody","issuer.dpapi");
+        if(File.Exists(legacy)&&File.Exists(fresh))throw new InvalidDataException("Ambiguous legacy and custody issuers; no automatic migration");
+        return File.Exists(legacy)?legacy:fresh;
+    }
+    static string PublicationDirectory(string dir)=>Path.Combine(Path.GetDirectoryName(AuthorityIssuerPath(dir))!,"publications");
     static string EnsureAuthorityBinding(string root,Approval a,string issuer,string publicKey,bool allowLegacy)
     {
         string rootFull=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
-        string dir=Path.GetDirectoryName(Path.GetFullPath(issuer))??throw new InvalidDataException();
-        if(!string.Equals(Path.GetDirectoryName(Path.GetFullPath(publicKey)),dir,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("issuer path mismatch");
-        if(string.Equals(dir,rootFull,StringComparison.OrdinalIgnoreCase)){
-            if(allowLegacy)return dir;
-            throw new InvalidDataException("new issuer requires an isolated authority catalog");
+        string keyDir=Path.GetDirectoryName(Path.GetFullPath(publicKey))??throw new InvalidDataException();
+        string dir=string.Equals(keyDir,rootFull,StringComparison.OrdinalIgnoreCase)?rootFull:Path.GetFullPath(AuthorityDirectory(root,a.AuthorityId));
+        if(!string.Equals(keyDir,dir,StringComparison.OrdinalIgnoreCase)||!string.Equals(Path.GetFileName(publicKey),"issuer.pub",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority public key path mismatch");
+        if(dir==rootFull){
+            if(!allowLegacy)throw new InvalidDataException("new issuer requires an isolated authority catalog");
+            if(!string.Equals(Path.GetFullPath(issuer),Path.Combine(dir,"issuer.dpapi"),StringComparison.OrdinalIgnoreCase)||!File.Exists(issuer))throw new InvalidDataException("legacy issuer required");
+        }else{
+            var catalog=Catalog(root,a.AuthorityId);
+            if(catalog.OrganizationId!=a.OrganizationId||!string.Equals(Path.GetFullPath(issuer),AuthorityIssuerPath(dir),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority organization or issuer path mismatch");
         }
-        string expected=Path.GetFullPath(AuthorityDirectory(root,a.AuthorityId));
-        if(!string.Equals(dir,expected,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority path mismatch");
-        var catalog=Catalog(root,a.AuthorityId);
-        if(catalog.OrganizationId!=a.OrganizationId||!string.Equals(Path.GetFileName(issuer),"issuer.dpapi",StringComparison.OrdinalIgnoreCase)||!string.Equals(Path.GetFileName(publicKey),"issuer.pub",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("authority organization mismatch");
+        CustodianStorage(Path.GetDirectoryName(Path.GetFullPath(issuer))!,true,false);
+        if(File.Exists(issuer))CustodianStorage(issuer,false,false);
+        string publications=PublicationDirectory(dir);CustodianStorage(publications,true,false);
+        CustodianStorage(Path.Combine(publications,"issuer.lock"),false,false);
         return dir;
     }
     static JsonElement ReadUniqueJson(byte[] bytes)
@@ -239,7 +281,7 @@ public static class CommercialPolicyAuthoringApi
         if(!selection.IndependentProvisioningConfirmed||catalog.OrganizationId!=selection.OrganizationId)throw new InvalidDataException("explicit independent trust review required");
         if(!Path.IsPathFullyQualified(selection.TrustPath)||!Path.IsPathFullyQualified(selection.CheckpointPath)||selection.TrustPath.StartsWith(@"\\")||selection.CheckpointPath.StartsWith(@"\\"))throw new InvalidDataException("local absolute trust paths required");
         string trust=Path.GetFullPath(selection.TrustPath),checkpoint=Path.GetFullPath(selection.CheckpointPath);
-        string publications=Path.GetFullPath(Path.Combine(AuthorityDirectory(root,selection.AuthorityId),"publications")).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        string publications=Path.GetFullPath(PublicationDirectory(AuthorityDirectory(root,selection.AuthorityId))).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
         if(trust.StartsWith(publications,StringComparison.OrdinalIgnoreCase)||checkpoint.StartsWith(publications,StringComparison.OrdinalIgnoreCase)||
             string.Equals(Path.GetDirectoryName(trust),Path.GetDirectoryName(checkpoint),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("independent trust and checkpoint locations required");
         byte[] trustBytes=PublicFile(trust,65536),floorBytes=PublicFile(checkpoint,65536);
@@ -256,7 +298,7 @@ public static class CommercialPolicyAuthoringApi
     }
     static object? LatestPublication(string dir,string organization,string authority)
     {
-        string publications=Path.Combine(dir,"publications");
+        string publications=PublicationDirectory(dir);
         if(!Directory.Exists(publications))return null;
         StorageSecurity.Verify(publications,false);
         var files=Directory.EnumerateFiles(publications,"*.json").Take(1025).ToArray();
@@ -292,7 +334,7 @@ public static class CommercialPolicyAuthoringApi
     static async Task VerifyIndependent(string root,TrustSelection selection,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var (floor,_)=CheckTrust(root,selection);ulong revision=floor.GetProperty("revision").GetUInt64();
-        string dir=Path.Combine(AuthorityDirectory(root,selection.AuthorityId),"publications");
+        string dir=PublicationDirectory(AuthorityDirectory(root,selection.AuthorityId));
         string history=Path.Combine(dir,$"{selection.AuthorityId}-revision-{revision:00000000000000000000}.json");
         string legacy=Path.Combine(dir,$"revision-{revision:00000000000000000000}.json");
         if(File.Exists(history)&&File.Exists(legacy))throw new InvalidDataException("ambiguous publication revision");
@@ -310,7 +352,7 @@ public static class CommercialPolicyAuthoringApi
     {
         if(!request.AcceptSameMachineCustody||request.Revision==0)throw new InvalidDataException("explicit same-machine custody review required");
         var catalog=Catalog(root,request.AuthorityId);if(catalog.OrganizationId!=request.OrganizationId)throw new InvalidDataException("authority organization mismatch");
-        string dir=AuthorityDirectory(root,request.AuthorityId);string publicationLock=Path.Combine(dir,"publications","issuer.lock");StorageSecurity.Verify(publicationLock,false);
+        string dir=AuthorityDirectory(root,request.AuthorityId);string publicationLock=Path.Combine(PublicationDirectory(dir),"issuer.lock");StorageSecurity.Verify(publicationLock,false);
         using var heldLock=new FileStream(publicationLock,FileMode.Open,FileAccess.Read,FileShare.None);
         object latest=LatestPublication(dir,request.OrganizationId,request.AuthorityId)??throw new InvalidDataException("publication unavailable");
         var state=JsonSerializer.SerializeToElement(latest);
@@ -340,7 +382,7 @@ public static class CommercialPolicyAuthoringApi
     static async Task<AuthorityState> InspectAuthority(string root,string authorityId,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var catalog=Catalog(root,authorityId);string dir=AuthorityDirectory(root,authorityId),keyPath=Path.Combine(dir,"issuer.pub");
-        string publicationLock=Path.Combine(dir,"publications","issuer.lock");StorageSecurity.Verify(publicationLock,false);
+        string publicationLock=Path.Combine(PublicationDirectory(dir),"issuer.lock");StorageSecurity.Verify(publicationLock,false);
         using var heldLock=new FileStream(publicationLock,FileMode.Open,FileAccess.Read,FileShare.None);
         string? keyHash=null;if(File.Exists(keyPath)){byte[] key=PublicFile(keyPath,32);if(key.Length!=32)throw new InvalidDataException("invalid issuer public key");keyHash=Hash(key);}
         object? latest=LatestPublication(dir,catalog.OrganizationId,authorityId);object? trust=null;string status="not_registered";bool enginePreparationReady=false;
@@ -360,7 +402,7 @@ public static class CommercialPolicyAuthoringApi
                 publicKeySha256=publicSha,registeredBy=record.Actor,record.RegisteredAt,pinsVerified=true,chainVerified=true,matchesLatestPublication=matchesLatest,independentCustodyVerified=false};status="registered";
             }
         }catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){status="unavailable_or_changed";}
-        return new(authorityId,catalog.OrganizationId,Path.Combine(dir,"issuer.dpapi"),keyPath,keyHash,latest,trust,status,enginePreparationReady);
+        return new(authorityId,catalog.OrganizationId,AuthorityIssuerPath(dir),keyPath,keyHash,latest,trust,status,enginePreparationReady);
     }
     static TrustRegistration? LatestRegistration(string dir)
     {
@@ -507,6 +549,7 @@ public static class CommercialPolicyAuthoringApi
         async Task<IResult> Run(object payload,HttpContext context)=>Results.Bytes(await runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload,CliJson),context.RequestAborted),"application/json");
         app.MapPost("/api/v1/policy-authoring/authorities/prepare",async(HttpContext c)=>{
             string who=actor();_=Session(c,who);var input=await Read<AuthoritySelection>(c);
+            try{
             if(!OperatingSystem.IsWindows()||!Id(input.AuthorityId)||!Id(input.OrganizationId))throw new InvalidDataException("explicit organization and authority required");
             StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
             string catalogDir=Path.Combine(authorityRoot,"authorities");StorageSecurity.EnsurePrivateDirectory(catalogDir,machineOwned:true);
@@ -515,10 +558,16 @@ public static class CommercialPolicyAuthoringApi
             if(File.Exists(catalog)){var existing=Catalog(authorityRoot,input.AuthorityId);if(existing.OrganizationId!=input.OrganizationId)throw new InvalidDataException("authority belongs to another organization");}
             else {byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(new AuthorityCatalog("kermaria-authority-catalog-v1",input.OrganizationId,input.AuthorityId,who),InputJson);
                 using var f=new FileInfo(catalog).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());f.Write(bytes);f.Flush(true);}
-            string publications=Path.Combine(dir,"publications");StorageSecurity.EnsurePrivateDirectory(publications,machineOwned:true);
-            string lockPath=Path.Combine(publications,"issuer.lock");if(!File.Exists(lockPath)){using var f=new FileInfo(lockPath).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());f.Flush(true);}
-            StorageSecurity.Verify(lockPath,false);
-            return Results.Ok(new{input.OrganizationId,input.AuthorityId,issuerPath=Path.Combine(dir,"issuer.dpapi"),publicKeyPath=Path.Combine(dir,"issuer.pub"),publications,issuerCreated=false,trustInstalled=false});
+            string issuerPath=AuthorityIssuerPath(dir),custody=Path.GetDirectoryName(issuerPath)!;
+            if(!File.Exists(Path.Combine(dir,"issuer.dpapi"))&&Directory.Exists(Path.Combine(dir,"publications")))throw new InvalidDataException("Legacy publication storage requires explicit administrative review; no automatic migration");
+            CustodianStorage(custody,true,!File.Exists(issuerPath));
+            if(File.Exists(issuerPath))CustodianStorage(issuerPath,false,false);
+            string publications=PublicationDirectory(dir);CustodianStorage(publications,true,true);
+            string lockPath=Path.Combine(publications,"issuer.lock");CustodianStorage(lockPath,false,true);
+            return Results.Ok(new{input.OrganizationId,input.AuthorityId,issuerPath,publicKeyPath=Path.Combine(dir,"issuer.pub"),publications,issuerCreated=false,trustInstalled=false});
+            }catch(InvalidDataException e)when(e.Message.StartsWith("Unsafe custodian storage",StringComparison.Ordinal)||e.Message.StartsWith("Legacy publication storage",StringComparison.Ordinal)||e.Message.StartsWith("Ambiguous legacy",StringComparison.Ordinal)){
+                return Results.BadRequest(new{error="custodian_storage_requires_review",detail=e.Message});
+            }
         });
         app.MapGet("/api/v1/policy-authoring/state",async(HttpContext c)=>{
             _=Session(c,actor());string catalogDir=Path.Combine(authorityRoot,"authorities");
@@ -607,13 +656,8 @@ public static class CommercialPolicyAuthoringApi
             if(!OperatingSystem.IsWindows()||!Path.IsPathFullyQualified(authorityRoot)||authorityRoot.StartsWith(@"\\"))throw new InvalidDataException("local Windows authority root required");
             StorageSecurity.Verify(Path.GetDirectoryName(Path.GetFullPath(authorityRoot))??throw new InvalidDataException(),false);
             StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
-            string publications=Path.Combine(authorityRoot,"publications");StorageSecurity.EnsurePrivateDirectory(publications,machineOwned:true);
-            string lockPath=Path.Combine(publications,"issuer.lock");
-            if(!File.Exists(lockPath)){
-                using var f=new FileInfo(lockPath).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());
-                f.Flush(true);
-            }
-            StorageSecurity.Verify(lockPath,false);
+            string publications=Path.Combine(authorityRoot,"publications");CustodianStorage(publications,true,true);
+            string lockPath=Path.Combine(publications,"issuer.lock");CustodianStorage(lockPath,false,true);
             return Results.Ok(new{authorityRoot,publications,storagePrepared=true,issuerCreated=false,trustInstalled=false});
         });
         app.MapPost("/api/v1/policy-authoring/context",(HttpContext c)=>{

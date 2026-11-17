@@ -243,6 +243,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if confirmation_sha256 != p.confirmation_sha256 {
                 return Err(Error::Approval.into());
             }
+            custody::validate_new_issuer_storage(&request.issuer_path, &p.approved)?;
             let mut output = OpenOptions::new()
                 .write(true)
                 .create_new(true)
