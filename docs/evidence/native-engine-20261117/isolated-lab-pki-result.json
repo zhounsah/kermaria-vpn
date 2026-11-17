@@ -1,0 +1,27 @@
+{
+  "computer": "KVP-CLIENT-B",
+  "identity": "S-1-5-18",
+  "utc": "2026-11-17T18:08:52.1255758+00:00",
+  "ok": true,
+  "error": null,
+  "runs": [
+    {
+      "operation": "crl",
+      "exitCode": 0,
+      "stdout": "{\r\n  \u0022status\u0022: \u0022empty_base_crl_written\u0022,\r\n  \u0022computer\u0022: \u0022KVP-CLIENT-B\u0022,\r\n  \u0022outputPath\u0022: \u0022C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\isolated-pki\\\\client-base.crl\u0022,\r\n  \u0022bytes\u0022: 553,\r\n  \u0022sha256\u0022: \u002285FF20E0689F7749D8D782D00D78AFFB2AE6A402405D7F51EC4E5A11E0078E3D\u0022,\r\n  \u0022crlNumber\u0022: \u00221\u0022,\r\n  \u0022revokedEntryCount\u0022: 0,\r\n  \u0022thisUpdateUtc\u0022: \u00222026-11-17T18:07:49\u002B00:00\u0022,\r\n  \u0022nextUpdateUtc\u0022: \u00222026-11-25T06:08:49\u002B00:00\u0022,\r\n  \u0022rootExpiryUtc\u0022: \u00222026-11-25T16:07:48\u002B00:00\u0022,\r\n  \u0022rootThumbprint\u0022: \u0022A0F352F985B77AC18D1CE1709E4239C05CA40689\u0022,\r\n  \u0022rootSha256\u0022: \u0022A1A8480129486BBAC7D5130F7E511A1ABC3CF2C74585F3DB8A421E60ED689BFE\u0022,\r\n  \u0022algorithm\u0022: \u0022SHA256_RSA_PKCS1\u0022,\r\n  \u0022bclDecodeChecked\u0022: true,\r\n  \u0022signatureIndependentlyVerified\u0022: false,\r\n  \u0022limitations\u0022: [\r\n    \u0022Initial LAB base CRL only; caller must ensure CRL number 1 is appropriate for this CA\u0022,\r\n    \u0022Load verifies decoding and CRL number, not issuer signature; engine Rust must verify signature and validity\u0022,\r\n    \u0022This empty CRL does not establish actual revocation inventory or production PKI readiness\u0022\r\n  ]\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "operation": "servercsr-sign",
+      "exitCode": 0,
+      "stdout": "{\r\n  \u0022status\u0022: \u0022lab_leaf_issued\u0022,\r\n  \u0022mode\u0022: \u0022servercsr-sign\u0022,\r\n  \u0022outputPath\u0022: \u0022C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\isolated-pki\\\\server-lab-cdp.der\u0022,\r\n  \u0022bytes\u0022: 1213,\r\n  \u0022sha256\u0022: \u00222CC79B35E47B7004A3EAF4D57A0DBC47E3B8029C98E17DB866DC86D659A60747\u0022,\r\n  \u0022thumbprint\u0022: \u0022EE16E7D76F30D6972A7315C4025106278D89242C\u0022,\r\n  \u0022issuerThumbprint\u0022: \u0022A0F352F985B77AC18D1CE1709E4239C05CA40689\u0022,\r\n  \u0022cdp\u0022: \u0022http://192.168.100.151:18080/client-base.crl\u0022,\r\n  \u0022notBeforeUtc\u0022: \u00222026-11-17T18:07:50\u002B00:00\u0022,\r\n  \u0022notAfterUtc\u0022: \u00222026-11-25T06:08:50\u002B00:00\u0022,\r\n  \u0022publishNoLaterThanUtc\u0022: \u00222026-11-18T06:08:50\u002B00:00\u0022,\r\n  \u0022rootExpiryUtc\u0022: \u00222026-11-25T16:07:48\u002B00:00\u0022,\r\n  \u0022clientKeyCreated\u0022: false,\r\n  \u0022clientCertificateAddedMachineMy\u0022: false,\r\n  \u0022serverPrivateKeyAccessed\u0022: false,\r\n  \u0022signatureIndependentlyVerified\u0022: false,\r\n  \u0022limitations\u0022: [\r\n    \u0022Public CSR signature verified by BCL, not server key provenance or export policy\u0022,\r\n    \u0022Leaf signature, chain and CRL must be validated by engine/native runtime\u0022,\r\n    \u0022Seven-day policy must be published before publishNoLaterThanUtc and not outlive CRL\u0022,\r\n    \u0022No SRV25 trust, server identity or policy replacement performed\u0022\r\n  ]\r\n}\r\n",
+      "stderr": ""
+    },
+    {
+      "operation": "client-new",
+      "exitCode": 0,
+      "stdout": "{\r\n  \u0022status\u0022: \u0022lab_leaf_issued\u0022,\r\n  \u0022mode\u0022: \u0022client-new\u0022,\r\n  \u0022outputPath\u0022: \u0022C:\\\\ProgramData\\\\KermariaVPN\\\\Qualification\\\\native-engine-20261117\\\\isolated-pki\\\\client-lab-cdp.der\u0022,\r\n  \u0022bytes\u0022: 1189,\r\n  \u0022sha256\u0022: \u002259B398C091A0A08DF7D09A0D0FE9EC852C640D5EE5BAA4BC6B3B699AEC618298\u0022,\r\n  \u0022thumbprint\u0022: \u0022B92699911622ED0FBF6DB93A6B2C97BAC480F580\u0022,\r\n  \u0022issuerThumbprint\u0022: \u0022A0F352F985B77AC18D1CE1709E4239C05CA40689\u0022,\r\n  \u0022cdp\u0022: \u0022http://192.168.100.151:18080/client-base.crl\u0022,\r\n  \u0022notBeforeUtc\u0022: \u00222026-11-17T18:07:51\u002B00:00\u0022,\r\n  \u0022notAfterUtc\u0022: \u00222026-11-25T06:08:51\u002B00:00\u0022,\r\n  \u0022publishNoLaterThanUtc\u0022: \u00222026-11-18T06:08:51\u002B00:00\u0022,\r\n  \u0022rootExpiryUtc\u0022: \u00222026-11-25T16:07:48\u002B00:00\u0022,\r\n  \u0022clientKeyCreated\u0022: true,\r\n  \u0022clientCertificateAddedMachineMy\u0022: true,\r\n  \u0022serverPrivateKeyAccessed\u0022: false,\r\n  \u0022signatureIndependentlyVerified\u0022: false,\r\n  \u0022limitations\u0022: [\r\n    \u0022Public CSR signature verified by BCL, not server key provenance or export policy\u0022,\r\n    \u0022Leaf signature, chain and CRL must be validated by engine/native runtime\u0022,\r\n    \u0022Seven-day policy must be published before publishNoLaterThanUtc and not outlive CRL\u0022,\r\n    \u0022No SRV25 trust, server identity or policy replacement performed\u0022\r\n  ]\r\n}\r\n",
+      "stderr": ""
+    }
+  ]
+}

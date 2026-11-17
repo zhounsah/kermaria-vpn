@@ -43,6 +43,24 @@ Les journaux réels ont maintenant une valeur anti-rejeu à conserver : le fichi
 
 ## Conservation et captures
 
+### Reprise après la pause du 17 novembre
+
+À 17:57:43 UTC, les services de gestion, moteur 1.0.17 et SSTP sont toujours Running. Le dernier événement moteur est `ready`, sans nouvelle ligne après celui-ci. La sonde conservée dans `tls-engine-1017-result.json` a négocié TLS 1.3, ALPN `kermaria/5`, le pin serveur attendu et une authentification mutuelle rapportée par Schannel. Les cas TLS 1.2 et sans certificat client ont échoué mais leur attribution complète côté serveur n'est pas établie. Aucune admission KVP ni circulation L2/L3 ne découle de cette sonde.
+
+La VM cliente LAB_B a reçu le client MSI 1.0.2, après vérification du paquet et de la confiance de son signataire. Installation code 0 ; cinq services clients arrêtés ; aucun profil créé. L'ancien service de laboratoire et son pilote sont préservés. Une interface dédiée a obtenu 192.168.100.151 sur le VLAN de transport 100 et a atteint le port 18443 de SRV-25.
+
+Le Planificateur de cette VM met également une tâche d'identité en attente, sans processus ni instance COM. Les indicateurs Windows relevés sont `OOBEInProgress=1` et `IMAGE_STATE_SPECIALIZE_RESEAL_TO_AUDIT` ; leur lien causal exact avec l'attente reste à confirmer. Aucun refus de politique d'exécution n'a été constaté. La tâche de diagnostic a été retirée. Un service SCM ponctuel signé, limité à trois outils/arguments et empreintes, a exécuté les opérations PKI sous SYSTEM ; reçu `isolated-lab-pki-result.json`. Il s'est arrêté et a été retiré ; aucun helper ne reste actif.
+
+Les nouveaux matériaux appartiennent exclusivement à la fixture LAB, sans changement de la CA HOME.BZH ni export privé. Racine publique SHA-256 `A1A8480129486BBAC7D5130F7E511A1ABC3CF2C74585F3DB8A421E60ED689BFE`, CRL numéro 1 SHA-256 `85FF20E0689F7749D8D782D00D78AFFB2AE6A402405D7F51EC4E5A11E0078E3D`, serveur `2CC79B35E47B7004A3EAF4D57A0DBC47E3B8029C98E17DB866DC86D659A60747`, client `59B398C091A0A08DF7D09A0D0FE9EC852C640D5EE5BAA4BC6B3B699AEC618298`. Les feuilles couvrent sept jours et douze heures ; la CRL expire le 25 novembre à 06:08:49 UTC. La politique demandée reste limitée à sept jours.
+
+Vérification indépendante OpenSSL : signature propre de racine avec `-check_ss_sig`, signature CRL, chaîne stricte avec `-crl_check` et usages `sslserver`/`sslclient`, nom DNS serveur exact. Tous passent. Cela valide les matériaux publics et leurs usages ; le client et le moteur réels restent à qualifier avec cette fixture. `certreq -accept` a refusé l'installation inactive de la feuille serveur, car la racine LAB ne figure pas dans la confiance Windows globale de SRV-25. Aucune racine globale n'a été ajoutée ; l'association inactive de la clé doit employer une validation de chaîne à confiance propre à la fixture, avec révocation Online, avant toute activation.
+
+### Remplacement explicite d'un certificat dans ADVANCE
+
+Le parcours de cycle de politique ajoute une sélection explicite de liaison et de nouveau DER public. La revue montre ancien et nouveau SHA ; l'ancien certificat perd seulement l'accès de la liaison sélectionnée. Le port, MAC, VLAN, modes, règles, voisins, autres liaisons, révocations et continuité d'autorité sont conservés. Aucun droit ni révocation globale n'est ajouté automatiquement.
+
+La politique candidate ne peut pas dépasser l'expiration du nouveau certificat. Le fichier natif sélectionné est effacé lorsque l'autorité, l'action, la liaison ou le chemin serveur changent. Vérification du parent : TypeScript PASS, 21/21 tests PASS sans test ignoré, dont interactions FileList et limites d'expiration FR/EN avec API entièrement simulée. Revue croisée : deux P2 trouvés puis corrigés, aucun P1/P2 restant dans les deux corrections. La console déployée n'a pas encore reçu ces modifications à ce stade.
+
 ### Diagnostic 1.0.16 et garde natif candidat
 
 Le MSI 1.0.16 a été installé avec code 0 et sa DACL protégée à la racine du produit a été constatée. Le service a atteint `ready`, puis le contrôle authentifié des sessions a répondu HTTP 200 avec une liste vide. Au contrôle PKI 287, le diagnostic a établi `protected path verification timed out`, 1 549 ms : la vérification PowerShell répétée a dépassé son budget interne. Le service s'est arrêté comme prévu. Ce résultat ne valide aucune session VPN.
