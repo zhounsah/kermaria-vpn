@@ -46,3 +46,7 @@
 - D02 multi-adaptateurs + bridge privé LAB_ONLY ; aucun bridge physique sans phase dédiée.
 - Always On/reconnexion/HA, puis IKEv2, packaging/distribution.
 - La qualification complète 10E reste obligatoire avant production, même si elle est suspendue durant les nouveaux développements.
+
+## Après la recette L2 — Migration du client Windows
+
+**Priorité basse.** Le MSI client 1.0.3 détecte une version déjà enregistrée et demande une migration explicite. Prévoir un parcours de mise à niveau qui conserve les profils et la configuration locale. En laboratoire, vérifier l'installation vierge, la mise à niveau depuis une version installée, la reconnexion et le retour arrière.
