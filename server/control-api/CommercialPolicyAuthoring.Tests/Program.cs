@@ -12,7 +12,7 @@ var policy=new Dictionary<string,string>(StringComparer.Ordinal){
 byte[] old=JsonSerializer.SerializeToUtf8Bytes(new{
     mode="COMMERCIAL",policy_organization=Organization,policy_document="old-document",policy_signature="old-signature",
     policy_public_key="old-public",policy_state="fixture-preserve-state",listeners_file="fixture-preserve-listeners",
-    authentication=new{type="certificate",fixture="unchanged"},
+    authentication=new{type="certificate"},client_pki=new{ca_der="fixture-ca",base_crl_der="fixture-crl"},
     production_authority=new{history="old-history",trust_anchor="old-anchor",checkpoint="old-checkpoint",trust_anchor_sha256=trust,profile_sha256=profile}});
 byte[] original=old.ToArray();
 int checks=0;
@@ -29,8 +29,23 @@ using(var parsed=JsonDocument.Parse(candidate)){
     Check(root.GetProperty("policy_document").GetString()==policy["document"]&&root.GetProperty("policy_signature").GetString()==policy["signature"]&&root.GetProperty("policy_public_key").GetString()==policy["publicKey"],"policy paths not updated");
     Check(authority.GetProperty("history").GetString()==policy["history"]&&authority.GetProperty("trust_anchor").GetString()==policy["trustAnchor"]&&authority.GetProperty("checkpoint").GetString()==policy["checkpoint"],"authority paths not updated");
     Check(authority.GetProperty("trust_anchor_sha256").GetString()==trust&&authority.GetProperty("profile_sha256").GetString()==profile,"deployment pins changed");
-    Check(root.GetProperty("policy_state").GetString()=="fixture-preserve-state"&&root.GetProperty("listeners_file").GetString()=="fixture-preserve-listeners"&&root.GetProperty("authentication").GetProperty("fixture").GetString()=="unchanged","unrelated configuration changed");
+    Check(root.GetProperty("policy_state").GetString()=="fixture-preserve-state"&&root.GetProperty("listeners_file").GetString()=="fixture-preserve-listeners"&&root.GetProperty("authentication").GetProperty("type").GetString()=="certificate","unrelated configuration changed");
 }
+byte[] directory=CommercialPolicyAuthoringApi.BuildDirectoryAuthenticationCandidate(candidate,
+    @"\\.\pipe\fixture-broker",PathFor("broker.token"),PathFor("management.exe"),new string('e',64));
+using(var fixture=JsonDocument.Parse(directory))
+using(var before=JsonDocument.Parse(candidate)){
+    var next=fixture.RootElement;
+    var auth=next.GetProperty("authentication");
+    Check(auth.GetProperty("type").GetString()=="directory_broker"&&auth.GetProperty("token_file").GetString()==PathFor("broker.token"),"broker binding missing");
+    Check(!next.TryGetProperty("client_pki",out _),"AD migration still requires a client certificate");
+    foreach(var field in before.RootElement.EnumerateObject().Where(p=>p.Name is not ("authentication" or "client_pki")))
+        Check(next.GetProperty(field.Name).GetRawText()==field.Value.GetRawText(),"migration changed signed-policy or runtime field "+field.Name);
+}
+try{
+    _=CommercialPolicyAuthoringApi.BuildDirectoryAuthenticationCandidate(directory,@"\\.\pipe\fixture",PathFor("token"),PathFor("exe"),new string('e',64));
+    throw new Exception("repeated directory migration accepted");
+}catch(InvalidDataException){checks++;}
 Check(old.AsSpan().SequenceEqual(original),"input buffer mutated");
 Deny(old,"other-org",policy,"wrong organization accepted");
 Deny(old,Organization,new Dictionary<string,string>(policy){["profileSha256"]=new string('c',64)},"implicit profile rebind accepted");

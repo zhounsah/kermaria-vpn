@@ -8,6 +8,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
@@ -462,6 +463,24 @@ public static class CommercialPolicyAuthoringApi
         node["policy_document"]=policy["document"];node["policy_signature"]=policy["signature"];node["policy_public_key"]=policy["publicKey"];
         authority["history"]=policy["history"];authority["trust_anchor"]=policy["trustAnchor"];authority["checkpoint"]=policy["checkpoint"];
         byte[] result=JsonSerializer.SerializeToUtf8Bytes(node);if(result.Length>65536)throw new InvalidDataException("engine configuration too large");return result;
+    }
+
+    public static byte[] BuildDirectoryAuthenticationCandidate(byte[] candidate,string pipeName,string tokenPath,
+        string brokerExecutable,string brokerSha256)
+    {
+        using(var parsed=JsonDocument.Parse(candidate))ConfigurationStore.Unique(parsed.RootElement);
+        var node=JsonNode.Parse(candidate)?.AsObject()??throw new InvalidDataException("engine configuration required");
+        if(node["mode"]?.GetValue<string>()!="COMMERCIAL"||
+           node["authentication"] is not JsonObject authentication||authentication.Count!=1||
+           authentication["type"]?.GetValue<string>()!="certificate"||node["client_pki"] is not JsonObject)
+            throw new InvalidDataException("migration requires a certificate-only commercial engine");
+        node["authentication"]=JsonSerializer.SerializeToNode(new{
+            type="directory_broker",pipe_name=pipeName,token_file=tokenPath,
+            broker_executable=brokerExecutable,broker_executable_sha256=brokerSha256
+        });
+        // In directory mode client_pki makes the TLS endpoint require mTLS.
+        node.Remove("client_pki");
+        return JsonSerializer.SerializeToUtf8Bytes(node);
     }
     static object Payload(AuthoringRequest r,string root,string actor,bool confirm,string? hash)
     {

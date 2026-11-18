@@ -8,10 +8,11 @@ using System.ServiceProcess;
 
 public static partial class EngineProvisionApi
 {
-    sealed record TransitionRequest(string OrganizationId,string AuthorityId,string Reason);
+    sealed record TransitionRequest(string OrganizationId,string AuthorityId,string Reason,bool EnableDirectoryAuthentication=false);
     sealed record TransitionConfirmation(string ReviewId,string ConfirmationSha256,bool AcceptInterruption);
+    sealed record DirectoryTransition(string TokenCandidate,string TokenSha256,byte[] PipeConfig,ulong ConfigurationRevision);
     sealed record Transition(string Actor,string Session,DateTimeOffset Expires,string Root,string Directory,string Digest,
-        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string OrganizationId,string AuthorityId,string Reason);
+        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string OrganizationId,string AuthorityId,string Reason,DirectoryTransition? DirectoryAuth);
     static readonly ConcurrentDictionary<string,Transition> Transitions=new();
     static string SessionBinding(HttpContext context,string who){string value=context.Request.Cookies["kermaria_admin"]??context.Request.Headers.Authorization.ToString();if(string.IsNullOrWhiteSpace(who)||string.IsNullOrWhiteSpace(value))throw new InvalidDataException();return Hash(Encoding.UTF8.GetBytes(who+"\0"+value));}
     static async Task<T> TransitionBody<T>(HttpContext context){
@@ -41,6 +42,70 @@ public static partial class EngineProvisionApi
         if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Read(path,65536,true)),SHA256.HashData(expected)))throw new Refusal("live_configuration_changed");
         string temporary=path+"."+Guid.NewGuid().ToString("N")+".pending";Write(temporary,replacement);File.Move(temporary,path,true);
     }
+    static DirectoryAuthentication RequireDirectoryConfiguration(string root,string org)
+    {
+        var configured=new DirectoryAuthenticationStore(root).Read(org);
+        if(!configured.Enabled)throw new Refusal("directory_authentication_not_configured");
+        return configured;
+    }
+    static void RequireUnusedBrokerFiles(string root)
+    {
+        if(File.Exists(Token(root))||File.Exists(PipeConfig(root)))throw new Refusal("directory_broker_files_exist");
+    }
+    static byte[] DirectoryCandidate(byte[] candidate,string root,string id)
+    {
+        string executable=Environment.ProcessPath??throw new Refusal("management_executable_unavailable");
+        return CommercialPolicyAuthoringApi.BuildDirectoryAuthenticationCandidate(candidate,
+            @"\\.\pipe\KermariaDirectory-"+id,Token(root),executable,Hash(Read(executable,268435456,false)));
+    }
+    static DirectoryTransition PrepareDirectoryTransition(string root,string org,string directory,byte[] next,Payload payload)
+    {
+        var configuration=RequireDirectoryConfiguration(root,org);
+        RequireUnusedBrokerFiles(root);
+        using var config=JsonDocument.Parse(next);
+        var document=config.RootElement.GetProperty("policy_document").GetString()!;
+        using var policy=JsonDocument.Parse(Read(document,1048576,false));
+        ConfigurationStore.Unique(policy.RootElement);
+        if(!policy.RootElement.TryGetProperty("subject_bindings",out var subjects)||subjects.ValueKind!=JsonValueKind.Array||
+           !subjects.EnumerateArray().Any(subject=>subject.GetProperty("organization_id").GetString()==org &&
+               subject.GetProperty("allowed_modes").GetArrayLength()>0))
+            throw new Refusal("signed_directory_grant_required");
+        string candidateToken=Path.Combine(directory,"broker.candidate.token");
+        byte[] random=RandomNumberGenerator.GetBytes(32),token=Encoding.ASCII.GetBytes(Convert.ToHexString(random));
+        try{
+            Write(candidateToken,token);
+            string pipe=PipeSuffix(config.RootElement.GetProperty("authentication").GetProperty("pipe_name").GetString()!);
+            byte[] pipeConfig=JsonSerializer.SerializeToUtf8Bytes(new{pipeName=pipe,enginePath=payload.Engine,engineSha256=payload.EngineHash});
+            return new(candidateToken,Hash(token),pipeConfig,configuration.Revision);
+        }finally{CryptographicOperations.ZeroMemory(random);CryptographicOperations.ZeroMemory(token);}
+    }
+    static byte[] ReadTransitionToken(DirectoryTransition auth)
+    {
+        byte[] token=Read(auth.TokenCandidate,64,true);
+        if(token.Length==64&&Hash(token)==auth.TokenSha256)return token;
+        CryptographicOperations.ZeroMemory(token);
+        throw new Refusal("directory_broker_candidate_changed");
+    }
+    static async Task CheckTransitionCandidate(Payload payload,string candidate,string root,DirectoryTransition? auth)
+    {
+        byte[] bytes=EngineSource(candidate,root);
+        if(auth is null){await Check(payload,candidate);return;}
+        byte[] token=ReadTransitionToken(auth);
+        CryptographicOperations.ZeroMemory(token);
+        var check=JsonNode.Parse(bytes)!.AsObject();
+        check["authentication"]!["token_file"]=auth.TokenCandidate;
+        string checkPath=Path.Combine(Path.GetDirectoryName(candidate)!,"broker-check-"+Guid.NewGuid().ToString("N")+".json");
+        Write(checkPath,JsonSerializer.SerializeToUtf8Bytes(check));
+        try{await Check(payload,checkPath);}
+        finally{File.Delete(checkPath);}
+    }
+    static void RemoveExactIfPresent(string path,string expected)
+    {
+        if(!File.Exists(path))return;
+        byte[] bytes=Read(path,8192,true);
+        try{if(Hash(bytes)!=expected)throw new Refusal("directory_broker_material_changed");File.Delete(path);}
+        finally{CryptographicOperations.ZeroMemory(bytes);}
+    }
     public static void MapPolicyTransitions(WebApplication app,ConfigurationStore store,string root,Func<string> actor)
     {
         app.MapGet("/api/v1/engine-setup/policy/recovery",()=>{
@@ -68,16 +133,25 @@ public static partial class EngineProvisionApi
                 var entries=history.RootElement;byte[] statement=entries[entries.GetArrayLength()-1].GetProperty("document").EnumerateArray().Select(x=>x.GetByte()).ToArray();
                 using var decoded=JsonDocument.Parse(statement);ulong revision=decoded.RootElement.GetProperty("revision").GetUInt64();
                 string id=Guid.NewGuid().ToString("N"),directory=Path.Combine(Dir(root),"transition-"+id);StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
+                DirectoryTransition? directoryAuth=null;
+                if(input.EnableDirectoryAuthentication){
+                    next=DirectoryCandidate(next,root,id);
+                    directoryAuth=PrepareDirectoryTransition(root,input.OrganizationId,directory,next,payload);
+                }
                 string candidate=Path.Combine(directory,"engine.candidate.json");Write(candidate,next);
-                _=EngineSource(candidate,root);await Check(payload,candidate);CheckPolicyLifetime(next);
+                await CheckTransitionCandidate(payload,candidate,root,directoryAuth);CheckPolicyLifetime(next);
                 var host=JsonNode.Parse(oldHost)!.AsObject();host["engineConfigSha256"]=Hash(next);byte[] nextHost=JsonSerializer.SerializeToUtf8Bytes(host);
-                byte[] nextMarker=JsonSerializer.SerializeToUtf8Bytes(owner with{OperationId=id,EngineConfigSha256=Hash(next),HostConfigSha256=Hash(nextHost)});
+                byte[] nextMarker=JsonSerializer.SerializeToUtf8Bytes(owner with{
+                    OperationId=id,EngineConfigSha256=Hash(next),HostConfigSha256=Hash(nextHost),
+                    TokenSha256=directoryAuth?.TokenSha256??owner.TokenSha256,
+                    PipeConfigSha256=directoryAuth is null?owner.PipeConfigSha256:Hash(directoryAuth.PipeConfig)
+                });
                 string digest=Hash(Encoding.UTF8.GetBytes("KERMARIA-ENGINE-POLICY-TRANSITION-V1\0"+session+"\0"+Hash(oldEngine)+Hash(oldHost)+Hash(oldMarker)+Hash(next)+Hash(nextHost)+Hash(nextMarker)+input.Reason));
                 foreach(var entry in Transitions.Where(x=>x.Value.Expires<DateTimeOffset.UtcNow))Transitions.TryRemove(entry.Key,out _);
                 if(Transitions.Count>=128)return Results.StatusCode(429);
                 Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
-                Transitions[id]=new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,input.OrganizationId,input.AuthorityId,input.Reason);
-                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=digest,policyRevision=revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
+                Transitions[id]=new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth);
+                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=digest,policyRevision=revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),directoryMigration=directoryAuth is not null,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
             }catch(Exception e)when(Known(e)){return Results.Conflict(new{ok=false,reason=e is Refusal?e.Message:"policy_transition_preflight_failed"});}
             finally{Gate.Release();}
         });
@@ -92,17 +166,32 @@ public static partial class EngineProvisionApi
                 if(Hash(Read(EngineConfig(root),65536,true))!=Hash(plan.OldEngine)||Hash(Read(HostConfig(root),16384,true))!=Hash(plan.OldHost)||Hash(Read(Marker(root),8192,true))!=Hash(plan.OldMarker))throw new Refusal("live_configuration_changed");
                 Write(Path.Combine(plan.Directory,"engine.previous.json"),plan.OldEngine);Write(Path.Combine(plan.Directory,"host.previous.json"),plan.OldHost);Write(Path.Combine(plan.Directory,"ownership.previous.json"),plan.OldMarker);
                 var latest=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),plan.OrganizationId,plan.AuthorityId,RunPolicyAuthority,context.RequestAborted);
-                if(Hash(CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(plan.OldEngine,plan.OrganizationId,latest))!=Hash(plan.NewEngine))throw new Refusal("reviewed_publication_changed");
+                byte[] rebuilt=CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(plan.OldEngine,plan.OrganizationId,latest);
+                if(plan.DirectoryAuth is { } auth){
+                    RequireUnusedBrokerFiles(root);
+                    if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=auth.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
+                    rebuilt=DirectoryCandidate(rebuilt,root,input.ReviewId);
+                }
+                if(Hash(rebuilt)!=Hash(plan.NewEngine))throw new Refusal("reviewed_publication_changed");
                 // Revalidate signed policy and all material immediately before disruption.
                 string candidate=Path.Combine(plan.Directory,"engine.candidate.json");
                 if(Hash(Read(candidate,65536,true))!=Hash(plan.NewEngine))throw new Refusal("candidate_configuration_changed");
-                _=EngineSource(candidate,root);await Check(VerifyPayload(),candidate);CheckPolicyLifetime(plan.NewEngine);
+                await CheckTransitionCandidate(VerifyPayload(),candidate,root,plan.DirectoryAuth);CheckPolicyLifetime(plan.NewEngine);
                 Audit(root,input.ReviewId,"transition-prepared",who,plan.Reason);
                 using var service=new ServiceController(ServiceName);service.Refresh();if(service.Status is not(ServiceControllerStatus.Running or ServiceControllerStatus.Stopped))throw new Refusal("service_transition_in_progress");
                 wasRunning=service.Status==ServiceControllerStatus.Running;
                 Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=input.ReviewId,actor=who,wasRunning,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),replayJournalsMustNotBeRestored=true}));
                 intentWritten=true;
                 if(wasRunning){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
+                if(plan.DirectoryAuth is { } broker){
+                    RequireUnusedBrokerFiles(root);
+                    if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=broker.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
+                    byte[] token=ReadTransitionToken(broker);
+                    try{Write(Token(root),token);activeChanged=true;}
+                    finally{CryptographicOperations.ZeroMemory(token);}
+                    Write(PipeConfig(root),broker.PipeConfig);
+                    RemoveExactIfPresent(broker.TokenCandidate,broker.TokenSha256);
+                }
                 ReplaceExact(EngineConfig(root),plan.OldEngine,plan.NewEngine);activeChanged=true;
                 ReplaceExact(HostConfig(root),plan.OldHost,plan.NewHost);ReplaceExact(Marker(root),plan.OldMarker,plan.NewMarker);_=Owner(root);
                 bool verified=false;
@@ -119,6 +208,10 @@ public static partial class EngineProvisionApi
                     try{
                         foreach(var file in new[]{(Path:Marker(root),Old:plan.OldMarker,New:plan.NewMarker),(Path:HostConfig(root),Old:plan.OldHost,New:plan.NewHost),(Path:EngineConfig(root),Old:plan.OldEngine,New:plan.NewEngine)}){
                             string current=Hash(Read(file.Path,65536,true));if(current==Hash(file.New))ReplaceExact(file.Path,file.New,file.Old);else if(current!=Hash(file.Old))throw new InvalidOperationException("Concurrent modification during rollback");
+                        }
+                        if(plan.DirectoryAuth is { } broker&&activeChanged){
+                            RemoveExactIfPresent(PipeConfig(root),Hash(broker.PipeConfig));
+                            RemoveExactIfPresent(Token(root),broker.TokenSha256);
                         }
                         restored=true;
                         if(wasRunning){await Check(VerifyPayload(),EngineConfig(root));using var previous=new ServiceController(ServiceName);previous.Refresh();if(previous.Status==ServiceControllerStatus.StopPending)await Wait(previous,ServiceControllerStatus.Stopped);previous.Refresh();if(previous.Status==ServiceControllerStatus.Stopped){previous.Start();await Wait(previous,ServiceControllerStatus.Running);}else if(previous.Status!=ServiceControllerStatus.Running)throw new Refusal("previous_service_state_unverifiable");}
