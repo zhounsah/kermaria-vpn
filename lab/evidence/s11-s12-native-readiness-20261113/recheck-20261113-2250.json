@@ -1,0 +1,130 @@
+{
+    "collectedAt":  "2026-11-13T22:48:17.9078155+01:00",
+    "host":  "KERMARIA-SRV-01",
+    "scope":  "LAB_ONLY",
+    "gitHeadReported":  "a01b299e3309 (user-provided, not verified against local repo)",
+    "vmSwitch":  {
+                     "Name":  "KVP-SPEED8",
+                     "Type":  "Private"
+                 },
+    "vms":  [
+                {
+                    "Name":  "KVP-MANAGED-CTRL-LAB",
+                    "State":  "Running",
+                    "Heartbeat":  "OK",
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "SwitchName":  "KVP-SPEED8",
+                                         "IPAddresses":  [
+                                                             "198.18.10.1",
+                                                             "fe80::8a6b:37aa:5e28:ae3d"
+                                                         ]
+                                     }
+                                 ],
+                    "CheckpointCount":  1,
+                    "CheckpointId":  "c299af8d-151b-47e5-bf93-c7195ba99f00",
+                    "Disks":  [
+                                  {
+                                      "CurrentPath":  "F:\\KermariaVPN\\LAB-ManagedAdapters-20261111\\CTRL\\Virtual Hard Disks\\KVP-MANAGED-CTRL-LAB_FADD8808-F70F-4D56-9A04-74C200808E6C.avhdx",
+                                      "Differencing":  true,
+                                      "ParentExists":  true
+                                  }
+                              ]
+                },
+                {
+                    "Name":  "KVP-NATIVE-WIN-GW-20261110",
+                    "State":  "Running",
+                    "Heartbeat":  "OK",
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "SwitchName":  "KVP-SPEED8",
+                                         "IPAddresses":  [
+                                                             "198.18.90.1",
+                                                             "fe80::4e63:65ac:7d09:bb26"
+                                                         ]
+                                     }
+                                 ],
+                    "CheckpointCount":  1,
+                    "CheckpointId":  "79d41efe-8ac2-4d73-b867-675722e8cbc9",
+                    "Disks":  [
+                                  {
+                                      "CurrentPath":  "F:\\KermariaVPN\\LAB-NativeWinGateway-20261110\\gateway_A39716FC-F5EF-4F34-8AB7-233618CD271C.avhdx",
+                                      "Differencing":  true,
+                                      "ParentExists":  true
+                                  }
+                              ]
+                },
+                {
+                    "Name":  "KVP-SPEED8-CLIENT-20261110",
+                    "State":  "Running",
+                    "Heartbeat":  "OK",
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "SwitchName":  "KVP-SPEED8",
+                                         "IPAddresses":  [
+                                                             "198.18.90.2",
+                                                             "198.18.10.2",
+                                                             "fe80::3325:f74d:544c:f67b"
+                                                         ]
+                                     }
+                                 ],
+                    "CheckpointCount":  1,
+                    "CheckpointId":  "87b76c72-f77e-4195-99c8-db4bc865452b",
+                    "Disks":  [
+                                  {
+                                      "CurrentPath":  "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_A682C16C-6AB6-4737-B0DB-BB83C2E50668.avhdx",
+                                      "Differencing":  true,
+                                      "ParentExists":  true
+                                  }
+                              ]
+                },
+                {
+                    "Name":  "KVP-SPEED8-SERVER-20261110",
+                    "State":  "Running",
+                    "Heartbeat":  "OK",
+                    "Adapters":  [
+                                     {
+                                         "Name":  "Network Adapter",
+                                         "SwitchName":  "KVP-SPEED8",
+                                         "IPAddresses":  [
+
+                                                         ]
+                                     }
+                                 ],
+                    "CheckpointCount":  1,
+                    "CheckpointId":  "4b441221-65a1-414d-bb3c-03f13225f306",
+                    "Disks":  [
+                                  {
+                                      "CurrentPath":  "F:\\KermariaVPN\\LAB-Speed8-20261110\\SERVER\\server_0D67F962-5EF6-455A-B1E9-641B892757F5.avhdx",
+                                      "Differencing":  true,
+                                      "ParentExists":  true
+                                  }
+                              ]
+                }
+            ],
+    "volumeFRemainingBytes":  4419627159552,
+    "crlHost":  {
+                    "Task":  "KVP-LAB-SignedCRL-Sync-20261111",
+                    "TaskState":  "Ready",
+                    "LastTaskResult":  0,
+                    "LastRunTime":  "2026-11-13T22:45:06.0000000+01:00",
+                    "SyncState":  "ok",
+                    "SyncTimeUtc":  "2026-11-13T21:45:06.4968993Z",
+                    "Source":  "Two public LDAP CRL replicas matched and were copied"
+                },
+    "guestAdminAccess":  "DENIED_BY_CONNECTOR_TARGET_ALLOWLIST",
+    "rustSigner":  "PRIOR_REFUSAL_NOT_OVERRIDDEN",
+    "phase10":  "PAUSED_NO_CHANGES",
+    "nativeE2E":  "NO_GO",
+    "pending":  [
+                    "authorized guest access via existing RDC-07 DPAPI helper",
+                    "valid signed Rust network policy",
+                    "signed policy test + signed certs renewal as needed",
+                    "Web-\u003eWindows-\u003eL3 test",
+                    "Always On recovery",
+                    "standard protocols, HA, and IKEv2/IPsec with measured traffic"
+                ]
+}

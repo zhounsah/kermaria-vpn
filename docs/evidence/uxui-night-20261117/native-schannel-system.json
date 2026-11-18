@@ -1,0 +1,10 @@
+{
+  "scope": "NATIVE_SCHANNEL_FIXTURE_NOT_VPN_ENGINE",
+  "serverMutual": true,
+  "client": {
+    "protocol": "Tls13",
+    "mutual": true,
+    "pong": true
+  },
+  "vpnQualified": false
+}

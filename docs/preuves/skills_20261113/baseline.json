@@ -1,0 +1,33 @@
+{
+  "head": "47346a82057d21c2c5a0ef1f64c5f802ef5a10fa",
+  "status": [
+    " M AGENTS.md",
+    " M backlog/LOTS_CODEX.md",
+    " M docs/ETAT_IMPLEMENTATION.md",
+    "?? .wix/",
+    "?? crates/kvp-server/target/",
+    "?? docs/Kermaria_VPN_Integration_Modele_SoftEther_2026-11-09.md",
+    "?? docs/NETTOYAGE_APPDATA_20261111.md",
+    "?? docs/PLAN_ADAPTATEURS_GERES.md",
+    "?? docs/PREUVE_WDK_ADAPTATEURS_GERES_20261111.md",
+    "?? docs/RAPPORT_ADAPTATEURS_GERES_20261111.md",
+    "?? lab/srv01-speed8/",
+    "?? windows/driver/tests/ownership_full_rx_pipeline_test.c",
+    "?? windows/driver/tests/ownership_full_rx_pipeline_test.sh",
+    "?? windows/driver/tests/ownership_full_rx_stubs/"
+  ],
+  "files": [
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\AGENTS.md",
+      "Hash": "B76DBBE9B729018BCF480728B3ACF4242CDC4BAAFAC117011647B45669721824"
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\backlog\\LOTS_CODEX.md",
+      "Hash": "4750142FB70672689019F7690D5946227197693E9921154B4D98E7DCE6DE3067"
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\docs\\ETAT_IMPLEMENTATION.md",
+      "Hash": "B3EF3F5838A72515A58F5DC7447AA312C4FEC33BAF2F8E64F44BED634AC20F42"
+    }
+  ]
+}

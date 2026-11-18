@@ -1,0 +1,15 @@
+﻿{
+    "journalPreserved":  true,
+    "checkpointSha256":  "E7716EAC684CF5A2EF8982CF71C82D1ABFC291CA94440B8197B425B77CD376C1",
+    "checkExitCode":  0,
+    "candidate":  "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\isolated-pki\\engine-candidate-rev2.json",
+    "revision":  2,
+    "ok":  true,
+    "trustSha256":  "8DD7D5E992281B8B89B48814BFAA32119CDEC2DF61EFBD249E757CE71B1A69B1",
+    "trustPath":  "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\independent-anchor\\anchor.json",
+    "publicationSha256":  "1b98399244a886cf7548412af90618af399507de0e2ecd6585a1d899d571c405",
+    "target":  "KERMARIA-SRV-25",
+    "checkOutput":  "commercial configuration and signed policy verified; no listener started\r\n",
+    "candidateSha256":  "7583EBD7205961F48FABACDE2624093C6F4B7C444A09FF05B404FE5D14F85105",
+    "checkpointPath":  "C:\\ProgramData\\KermariaVPN\\Qualification\\native-engine-20261117\\independent-checkpoint\\checkpoint-rev2.json"
+}

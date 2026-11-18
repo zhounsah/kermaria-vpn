@@ -1,0 +1,11 @@
+{
+  "installerExitCode": 0,
+  "productVersion": "1.0.18",
+  "sourceCommit": "c3085e3dbc2aea8f94b399597ab621732141a68c",
+  "credentialsPreserved": true,
+  "historyPreserved": true,
+  "policyStateSha256": "165E05C5D3BA35C9516BCAAEEBD422F6045E4FB466CEA1B8635727927D95372B",
+  "management": "Running",
+  "enginePresent": false,
+  "sstp": "Running"
+}
