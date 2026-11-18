@@ -40,3 +40,9 @@ Les tests locaux du client couvrent 15 contrôles de trames TAP, 17 contrôles d
 ## Recette décisive
 
 Utiliser un banc privé avec un serveur Kermaria TLS et un DHCP indépendant, un client Windows 11 avec Secure Boot et HVCI actifs, puis une VM Windows Server 2025. Vérifier l’admission AD et certificat, les échanges ARP/DHCP/IPv4/IPv6, les captures de part et d’autre du pont, et la réinitialisation du lien après reconnexion et redémarrage SCM. Pour le trunk, tester d’abord le trajet brut TAP/NDIS et les tags entrants/sortants sur deux VLAN. Ce résultat décidera si l’architecture trunk peut rester sur TAP. Wintun est un composant IP et ne fournit aucune interface Ethernet taggée. [API Wintun](https://www.wintun.net/)
+
+## Setup client avec TAP
+
+Le Setup WiX enchaîne le MSI client signé et, si TAP est absent, le MSI officiel OpenVPN téléchargé depuis l’éditeur. Une transformation embarquée limite le MSI fournisseur à la fonctionnalité TAP et à son parent. Le code de construction vérifie le MSI fournisseur signé et son empreinte avant de générer la transformation. Une installation OpenVPN détectée sans TAP est laissée à sa procédure de maintenance.
+
+Sur la VM Windows 11 isolée, Secure Boot actif, le Setup signé n’a pas été lancé car la chaîne de la PKI interne ne remontait à aucune racine approuvée dans l’invité. L’essai séparé du MSI fournisseur vérifié avec la transformation exacte a créé une interface TAP avec pilote de signature valide, sans ajouter de service OpenVPN ni d’interface DCO. La désinstallation a rendu le code 0 et retiré la carte. La chaîne Setup complète et l’installation sur un client déjà configuré restent à qualifier.

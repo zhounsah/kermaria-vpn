@@ -1,0 +1,31 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Bundle Name="Kermaria VPN — client et Ethernet"
+          Manufacturer="Kermaria" Version="$(var.ProductVersion)"
+          UpgradeCode="C99CEF88-7300-44FE-B5B7-241577FE4749">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense"
+          LicenseUrl="https://github.com/OpenVPN/tap-windows6/blob/9.27.0/COPYING"
+          SuppressOptionsUI="yes" />
+    </BootstrapperApplication>
+    <util:FileSearch Id="FindTapDriver" Variable="TapDriverPresent"
+        Path="[System64Folder]drivers\tap0901.sys" Result="exists"
+        DisableFileRedirection="yes" />
+    <util:ProductSearch Id="FindExistingOpenVpn" Variable="OpenVpnProductState"
+        UpgradeCode="461BDF86-D389-4471-BF36-99806B64C127" Result="state" />
+    <bal:Condition Condition="WixBundleInstalled OR TapDriverPresent OR OpenVpnProductState = 2"
+        Message="Une installation OpenVPN est déjà présente. Activez sa fonctionnalité TAP-Windows6 depuis son installateur d’origine." />
+    <Chain>
+      <MsiPackage Id="KermariaClient" SourceFile="$(var.ClientMsi)" Visible="yes"
+          DisplayName="Kermaria VPN Client" />
+      <MsiPackage Id="TapPrerequisite" SourceFile="$(var.TapMsi)" Compressed="no"
+          DownloadUrl="https://swupdate.openvpn.net/community/releases/OpenVPN-2.7.8-I002-amd64.msi"
+          DisplayName="TAP-Windows6" Permanent="yes" Visible="yes"
+          InstallCondition="NOT TapDriverPresent AND OpenVpnProductState = 2">
+        <Payload SourceFile="$(var.TapTransform)" Name="tap-only.mst" Compressed="yes" />
+        <MsiProperty Name="TRANSFORMS" Value="[WixBundleExecutePackageCacheFolder]\tap-only.mst" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>
