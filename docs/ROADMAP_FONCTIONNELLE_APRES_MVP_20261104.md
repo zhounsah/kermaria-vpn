@@ -49,4 +49,6 @@
 
 ## Après la recette L2 — Migration du client Windows
 
-**Priorité basse.** Le MSI client 1.0.3 détecte une version déjà enregistrée et demande une migration explicite. Prévoir un parcours de mise à niveau qui conserve les profils et la configuration locale. En laboratoire, vérifier l'installation vierge, la mise à niveau depuis une version installée, la reconnexion et le retour arrière.
+**Priorité basse.** Le MSI client refuse l’installation par-dessus une version déjà enregistrée et demande une migration explicite. Le blocage a été signalé de nouveau après le build 1.0.4.
+
+Prévoir une mise à niveau sur place depuis le MSI, avec conservation des profils et de la configuration locale. Vérifier en laboratoire l’installation vierge, la mise à niveau 1.0.3 → 1.0.4, la reconnexion et le retour à la version précédente si la mise à niveau échoue.
