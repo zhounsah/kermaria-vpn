@@ -180,7 +180,11 @@ internal sealed class QuicAdmissionV3Lab
     }
 
     internal bool Matches(AuthorizedSessionProfileLab profile, DriverIdentityLab identity) =>
-        profile.Matches(identity) && identity.Mac.Span.SequenceEqual(mac) &&
-        profile.Organization == organization && profile.Hub == hub &&
-        profile.Port != 0 && profile.Port == Port && profile.Vlan == Vlan;
+        profile.Matches(identity) &&
+        MatchesAccess(profile.Organization, profile.Hub, profile.Port, profile.Vlan, identity.Mac.Span);
+
+    internal bool MatchesAccess(string expectedOrganization, string expectedHub, uint expectedPort,
+        ushort expectedVlan, ReadOnlySpan<byte> expectedMac) =>
+        expectedOrganization == organization && expectedHub == hub &&
+        expectedPort != 0 && expectedPort == Port && expectedVlan == Vlan && expectedMac.SequenceEqual(mac);
 }

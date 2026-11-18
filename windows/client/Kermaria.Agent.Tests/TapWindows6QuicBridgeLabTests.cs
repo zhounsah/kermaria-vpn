@@ -78,6 +78,14 @@ internal static class TapWindows6QuicBridgeLabTests
         await quic.Input.Writer.WriteAsync(rx, timeout.Token);
         Check((await quic.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(tx), "TAP to admitted QUIC failed");
         Check((await tap.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(rx), "QUIC to TAP failed");
+        await tap.Input.Writer.WriteAsync(tx[..42], timeout.Token);
+        Check((await quic.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(tx),
+            "TAP did not add the Ethernet minimum padding to ARP");
+        byte[] multicast = [0x33, 0x33, 0, 0, 0, 1];
+        var ipv6 = Ethernet(remote, multicast, 0x86dd);
+        await quic.Input.Writer.WriteAsync(ipv6, timeout.Token);
+        Check((await tap.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(ipv6),
+            "IPv6 multicast should reach the TAP unchanged");
         stop.Cancel();
         await Deny<OperationCanceledException>(run);
         Check(tap.CanRead, "Borrowed TAP device was closed");

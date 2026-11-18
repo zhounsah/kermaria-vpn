@@ -4,9 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Kermaria.Agent;
 
-// Connects an explicitly selected existing miniport to the KVP4 TLS session.
-// Kernel ownership, readiness, draining and lease revocation stay in the
-// existing KVD2 orchestrator; no adapter is installed or created here.
+// Binds a selected Ethernet access adapter to a commercial TLS admission.
 internal static class ActiveEthernetSession
 {
     private sealed class BoundTransport(IActiveTransport transport, FrameBridgeBinding binding) : IBoundTlsAdmission
@@ -28,15 +26,50 @@ internal static class ActiveEthernetSession
         if (interfaceId == Guid.Empty || p.WssEndpoint is not null || p.NetworkAccessEndpoint is not null ||
             p.DnsServers is { Length: > 0 })
             throw new InvalidDataException("Configuration Ethernet incompatible avec cette session");
+        var endpoints = ActiveTlsSelection.ProfileEndpoints(p);
+        IPAddress physicalBinding = local;
+        async Task<IActiveTransport> Connect(CancellationToken cancellation) =>
+            await ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, async (path, token) =>
+            {
+                var source = p.AutomaticTransportBinding
+                    ? ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port)
+                    : local;
+                var selected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
+                    root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
+                    p.TlsServerCertificateSha256, credentials, 2, p.Authentication == "CommercialCertificate");
+                physicalBinding = source;
+                return selected;
+            }, cancellation);
+
+        async Task Watch(BoundTransport transport, CancellationToken cancellation)
+        {
+            while (true)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+                if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName))
+                    throw new IOException("Réseau physique modifié");
+                _ = transport.Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+                await transport.Revalidate(fresh, cancellation);
+                if (L3ActiveSession.RequirePolicyService) await InstalledPolicy.Require(p, cancellation);
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellation);
+            }
+        }
+
+        var tap = TapWindows6NativeDevice.Discover().SingleOrDefault(a => a.InterfaceGuid == interfaceId);
+        if (tap is not null)
+        {
+            await RunTapAsync(p, tap.Binding, Connect, Watch, ready, transportStatus, stop);
+            return;
+        }
+
         var miniport = PilotMiniports.Discover().SingleOrDefault(a => a.InterfaceGuid == interfaceId)
             ?? throw new InvalidDataException("Adaptateur Ethernet Kermaria installé introuvable");
         if (!string.Equals(miniport.MacHex, p.LocalMac, StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("MAC de l’adaptateur différente du profil autorisé");
         var profile = new AuthorizedSessionProfileLab(miniport.Luid, Convert.FromHexString(miniport.InstanceHex),
             Convert.FromHexString(miniport.MacHex), p.Organization, p.Hub, p.Port, p.Vlan);
-        var endpoints = ActiveTlsSelection.ProfileEndpoints(p);
         var first = new IPEndPoint(IPAddress.Parse(endpoints[0].Address), endpoints[0].Port);
-        IPAddress physicalBinding = local;
         // The options object supplies only the requested scope/binding to the
         // common lease lifecycle. The connector below uses the actual optional
         // client certificate and never calls the legacy QUIC connector.
@@ -47,17 +80,7 @@ internal static class ActiveEthernetSession
         {
             await SessionOrchestratorLab.RunCoreAsync(profile, options,
                 () => new SessionControlLab(DriverControlLab.Open(DriverControlIdentityLab.Production)),
-                async (requested, cancellation) => {
-                    var selected = await ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, async (path, token) => {
-                        var source = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port) : local;
-                        var connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
-                            root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
-                            p.TlsServerCertificateSha256, credentials, 2, p.Authentication == "CommercialCertificate");
-                        physicalBinding = source;
-                        return connected;
-                    }, cancellation);
-                    return new BoundTransport(selected, requested.Binding);
-                }, stop,
+                async (requested, cancellation) => new BoundTransport(await Connect(cancellation), requested.Binding), stop,
                 verifyAdmission: (transport, expected, identity, requested) => {
                     if (transport is not BoundTransport bound || !bound.Admission.Matches(expected, identity) ||
                         bound.Admission.Revision != p.Revision || bound.Binding.Instance != requested.Instance ||
@@ -71,19 +94,7 @@ internal static class ActiveEthernetSession
                     var bound = (BoundTransport)transport;
                     if (control is not IReadinessSessionControlLab readiness) throw new InvalidDataException("Contrôle KVD2 indisponible");
                     using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-                    async Task Watch() {
-                        while (true) {
-                            linked.Token.ThrowIfCancellationRequested();
-                            labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
-                            if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName))
-                                throw new IOException("Réseau physique modifié");
-                            _ = bound.Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
-                            await bound.Revalidate(fresh, linked.Token);
-                            if (L3ActiveSession.RequirePolicyService) await InstalledPolicy.Require(p, linked.Token);
-                            await Task.Delay(TimeSpan.FromSeconds(5), linked.Token);
-                        }
-                    }
-                    Task watch = Watch();
+                    Task watch = Watch(bound, linked.Token);
                     Task frames = SessionOrchestratorLab.RunReadinessFramesAsync(control, readiness, identity, binding, lease, bound,
                         linked.Token, () => bound.Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl),
                         accepted: _ => { transportStatus?.Invoke(bound.Kind); ready(true); });
@@ -100,6 +111,59 @@ internal static class ActiveEthernetSession
             // Retain TLS certificates until all synchronous IOCTLs have drained.
             try { await pending.Completion; } catch { }
             throw;
+        }
+    }
+
+    private static async Task RunTapAsync(L3ActiveProfile profile, TapWindows6Binding tap,
+        Func<CancellationToken, Task<IActiveTransport>> connect, Func<BoundTransport, CancellationToken, Task> watchTransport,
+        Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop)
+    {
+        if (!string.Equals(tap.MacHex, profile.LocalMac, StringComparison.OrdinalIgnoreCase))
+            throw new AuthenticationException("MAC de l’adaptateur TAP différente du profil autorisé");
+        byte[] mac = Convert.FromHexString(tap.MacHex);
+        // Reserve the selected TAP handle before dialing. Keep media down
+        // until the TLS peer confirms the signed access binding.
+        await using var device = TapWindows6NativeDevice.OpenApproved(tap);
+        var binding = new FrameBridgeBinding(tap.InterfaceId.ToString("N"),
+            profile.Organization, profile.Hub, "pending", 1);
+        await using var transport = new BoundTransport(await connect(stop), binding);
+        var admission = transport.Admission;
+        if (admission.Revision != profile.Revision ||
+            !admission.MatchesAccess(profile.Organization, profile.Hub, profile.Port, profile.Vlan, mac))
+            throw new AuthenticationException("Admission TAP incohérente");
+
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        bool Authorized()
+        {
+            lifetime.Token.ThrowIfCancellationRequested();
+            _ = admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+            return true;
+        }
+        Task watch = watchTransport(transport, lifetime.Token);
+        Task? frames = null;
+        try
+        {
+            _ = Authorized();
+            if (watch.IsCompleted) await watch;
+            device.SetMediaConnected(true);
+            frames = TapWindows6QuicBridgeLab.RunBoundAsync(transport.Binding, device.Frames, mac, transport,
+                Authorized, lifetime.Token);
+            if (frames.IsCompleted) await frames;
+            transportStatus?.Invoke(transport.Kind);
+            ready(true);
+            await await Task.WhenAny(frames, watch);
+        }
+        finally
+        {
+            lifetime.Cancel();
+            try { device.SetMediaConnected(false); }
+            finally
+            {
+                try { ready(false); } finally { transportStatus?.Invoke(null); }
+                if (frames is not null)
+                    try { await frames; } catch { }
+                try { await watch; } catch { }
+            }
         }
     }
 }

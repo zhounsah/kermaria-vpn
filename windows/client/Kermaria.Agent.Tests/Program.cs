@@ -41,6 +41,16 @@ if (args.Contains("--tap-frames"))
     await TapWindows6FrameTransportTests.RunAsync();
     return;
 }
+if (args.Length == 4 && args[0] == "--tap-native")
+{
+    await TapNativeAccessChecks.RunAsync(Guid.Parse(args[1]), IPAddress.Parse(args[2]), IPAddress.Parse(args[3]));
+    return;
+}
+if (args.Length == 4 && args[0] == "--wintun-native")
+{
+    await WintunNativeChecks.RunAsync(args[1], IPAddress.Parse(args[2]), IPAddress.Parse(args[3]));
+    return;
+}
 if (args.Contains("--native-socket-binding"))
 {
     NativeSocketBindingTests.Run();

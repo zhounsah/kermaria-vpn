@@ -31,6 +31,11 @@ internal sealed record TapWindows6Binding(Guid InterfaceId, string PnpInstanceId
 /// </summary>
 internal sealed class TapWindows6NativeDevice : IAsyncDisposable
 {
+    internal sealed record Adapter(TapWindows6Binding Binding, int InterfaceIndex)
+    {
+        internal Guid InterfaceGuid => Binding.InterfaceId;
+        internal string PnpId => Binding.PnpInstanceId;
+    }
     internal const string ApprovedDriverSha256 =
         "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1";
     private const uint GenericReadWrite = 0xC0000000;
@@ -53,8 +58,44 @@ internal sealed class TapWindows6NativeDevice : IAsyncDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeviceIoControl(SafeFileHandle handle, uint code,
-        byte[]? input, int inputLength, byte[]? output, int outputLength,
-        out int returned, IntPtr overlapped);
+        IntPtr input, int inputLength, IntPtr output, int outputLength,
+        out int returned, ref NativeOverlapped request);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetOverlappedResult(SafeFileHandle handle,
+        ref NativeOverlapped request, out int returned, [MarshalAs(UnmanagedType.Bool)] bool wait);
+
+    private static int Control(SafeFileHandle handle, uint code, byte[]? input, byte[] output)
+    {
+        using var completed = new EventWaitHandle(false, EventResetMode.ManualReset);
+        // Suppress IOCP notification for this event-based request. FileStream
+        // uses IOCP for frame I/O on the same device handle.
+        var request = new NativeOverlapped {
+            EventHandle = new IntPtr(completed.SafeWaitHandle.DangerousGetHandle().ToInt64() | 1)
+        };
+        GCHandle inputPin = default, outputPin = default;
+        try
+        {
+            if (input is not null) inputPin = GCHandle.Alloc(input, GCHandleType.Pinned);
+            outputPin = GCHandle.Alloc(output, GCHandleType.Pinned);
+            if (!DeviceIoControl(handle, code,
+                inputPin.IsAllocated ? inputPin.AddrOfPinnedObject() : IntPtr.Zero, input?.Length ?? 0,
+                outputPin.AddrOfPinnedObject(), output.Length, out int returned, ref request))
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error != 997) throw new Win32Exception(error, "TAP control request failed.");
+                if (!GetOverlappedResult(handle, ref request, out returned, wait: true))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "TAP control request failed.");
+            }
+            return returned;
+        }
+        finally
+        {
+            if (outputPin.IsAllocated) outputPin.Free();
+            if (inputPin.IsAllocated) inputPin.Free();
+        }
+    }
 
     private TapWindows6NativeDevice(TapWindows6Binding binding, FileStream stream, FileStream driverPin)
     {
@@ -118,6 +159,35 @@ internal sealed class TapWindows6NativeDevice : IAsyncDisposable
             throw new InvalidDataException("TAP adapter identity absent or ambiguous.");
     }
 
+    internal static IReadOnlyList<Adapter> Discover()
+    {
+        if (!OperatingSystem.IsWindows()) return [];
+        var interfaces = NetworkInterface.GetAllNetworkInterfaces();
+        var found = new List<Adapter>();
+        using var query = new ManagementObjectSearcher(
+            "SELECT GUID,PNPDeviceID,InterfaceIndex FROM Win32_NetworkAdapter WHERE ServiceName = 'tap0901'");
+        using var adapters = query.Get();
+        foreach (ManagementObject item in adapters)
+        {
+            using (item)
+            {
+                if (!Guid.TryParse(item["GUID"] as string, out var id) || id == Guid.Empty ||
+                    item["PNPDeviceID"] is not string pnp || item["InterfaceIndex"] is not uint index ||
+                    index == 0 || index > int.MaxValue)
+                    continue;
+                var matches = interfaces.Where(nic => Guid.TryParse(nic.Id, out var guid) && guid == id).ToArray();
+                if (matches.Length != 1) continue;
+                var binding = new TapWindows6Binding(id, pnp,
+                    Convert.ToHexString(matches[0].GetPhysicalAddress().GetAddressBytes()));
+                try { binding.Validate(); }
+                catch (InvalidDataException) { continue; }
+                found.Add(new(binding, (int)index));
+            }
+        }
+        return found.GroupBy(adapter => adapter.InterfaceGuid)
+            .Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
+    }
+
     internal static TapWindows6NativeDevice OpenApproved(TapWindows6Binding approved)
     {
         VerifyInstalledBinding(approved);
@@ -138,13 +208,14 @@ internal sealed class TapWindows6NativeDevice : IAsyncDisposable
                 handle.Dispose();
                 throw new Win32Exception(code, "Approved TAP device is not available.");
             }
-            var stream = new FileStream(handle, FileAccess.ReadWrite, 4096, isAsync: true);
+            // A device read/write is one frame. Managed buffering can merge
+            // consecutive packets or defer a short packet indefinitely.
+            var stream = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 1, isAsync: true);
             try
             {
                 VerifyInstalledBinding(approved);
                 byte[] mac = new byte[6];
-                if (!DeviceIoControl(stream.SafeFileHandle, GetMacIoctl, null, 0,
-                    mac, mac.Length, out int received, IntPtr.Zero) || received != mac.Length ||
+                if (Control(stream.SafeFileHandle, GetMacIoctl, null, mac) != mac.Length ||
                     !CryptographicOperations.FixedTimeEquals(mac, Convert.FromHexString(approved.MacHex)))
                     throw new InvalidDataException("Opened TAP MAC differs from PnP approval.");
                 return new(approved, stream, driver);
@@ -158,24 +229,19 @@ internal sealed class TapWindows6NativeDevice : IAsyncDisposable
     {
         if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(TapWindows6NativeDevice));
         byte[] status = BitConverter.GetBytes(connected ? 1 : 0);
-        byte[] output = new byte[4];
-        if (!DeviceIoControl(stream.SafeFileHandle, MediaStatusIoctl, status, status.Length,
-            output, output.Length, out int returned, IntPtr.Zero) || returned != output.Length ||
-            BitConverter.ToInt32(output) == 0)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "TAP media state could not be confirmed.");
+        // TAP-Windows6 takes a four-byte ULONG and reports one output byte.
+        byte[] output = new byte[1];
+        if (Control(stream.SafeFileHandle, MediaStatusIoctl, status, output) != output.Length ||
+            output[0] != status[0])
+            throw new IOException("TAP media state could not be confirmed.");
     }
 
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref closed, 1) != 0) return;
-        try
-        {
-            byte[] status = new byte[4];
-            byte[] output = new byte[4];
-            if (!DeviceIoControl(stream.SafeFileHandle, MediaStatusIoctl, status, status.Length,
-                output, output.Length, out int returned, IntPtr.Zero) || returned != 4)
-                throw new IOException("TAP media disconnect not acknowledged.");
-        }
-        finally { await stream.DisposeAsync().ConfigureAwait(false); await driverPin.DisposeAsync().ConfigureAwait(false); }
+        // The official TAP cleanup path drops media when the handle closes.
+        // In particular, disposal after a failed admission must not hide it.
+        try { await stream.DisposeAsync().ConfigureAwait(false); }
+        finally { await driverPin.DisposeAsync().ConfigureAwait(false); }
     }
 }

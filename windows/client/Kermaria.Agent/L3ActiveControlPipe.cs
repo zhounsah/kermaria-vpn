@@ -296,7 +296,9 @@ internal static class L3ActiveControlPipe
                     }
                     if (operation == "EthernetAdapters")
                     {
-                        var adapters = PilotMiniports.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId }).ToArray();
+                        var adapters = TapWindows6NativeDevice.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId })
+                            .Concat(PilotMiniports.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId }))
+                            .GroupBy(p => p.InterfaceGuid).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
                         Audit(operation, "accepted", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", EthernetAdapters: adapters)), deadline.Token).ConfigureAwait(false);
                         continue;

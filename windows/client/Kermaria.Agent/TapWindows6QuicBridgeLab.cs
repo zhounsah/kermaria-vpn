@@ -29,6 +29,10 @@ internal static class TapWindows6QuicBridgeLab
             var frame = await device.ReceiveAsync(token).ConfigureAwait(false);
             if (!frame.AsSpan(6, 6).SequenceEqual(mac))
                 throw new InvalidDataException("TAP source MAC differs from admitted identity.");
+            // Windows can supply short Ethernet payloads such as ARP before
+            // hardware padding. The Kermaria access frame carries that padding.
+            if (frame.Length < DriverProtocolLab.MinimumFrame)
+                Array.Resize(ref frame, DriverProtocolLab.MinimumFrame);
             return frame;
         }
 
@@ -51,7 +55,7 @@ internal static class TapWindows6QuicBridgeLab
         private void Check()
         {
             if (inner.Binding != binding || !authorized())
-                throw new AuthenticationException("QUIC session no longer authorized.");
+                throw new AuthenticationException("Ethernet transport session no longer authorized.");
         }
 
         public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
@@ -70,7 +74,7 @@ internal static class TapWindows6QuicBridgeLab
         }
     }
 
-    // Tests inject a frame endpoint; deployed code must use the authenticated QUIC overload.
+    // Both transports supply an established admission bound to the same interface.
     internal static async Task RunBoundAsync(FrameBridgeBinding binding, Stream approvedTapStream,
         ReadOnlyMemory<byte> approvedMac, ILabFrameEndpoint admittedTransport,
         Func<bool> authorization, CancellationToken stop)
@@ -80,7 +84,7 @@ internal static class TapWindows6QuicBridgeLab
         ArgumentNullException.ThrowIfNull(authorization);
         if (!binding.Valid || admittedTransport.Binding != binding || approvedMac.Length != 6 ||
             (approvedMac.Span[0] & 1) != 0 || approvedMac.Span.ToArray().All(x => x == 0))
-            throw new AuthenticationException("Bound L2/QUIC session is invalid.");
+            throw new AuthenticationException("Bound Ethernet session is invalid.");
         if (!authorization()) throw new AuthenticationException("Missing session authorization.");
         await using var tap = new TapEndpoint(binding, approvedTapStream, approvedMac.ToArray(), authorization);
         var remote = new QuicGate(admittedTransport, binding, authorization);
@@ -92,7 +96,7 @@ internal static class TapWindows6QuicBridgeLab
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(100), lifetime.Token).ConfigureAwait(false);
                 if (!authorization())
-                    throw new AuthenticationException("TAP/QUIC admission revoked while idle.");
+                    throw new AuthenticationException("Ethernet admission revoked while idle.");
             }
         }
         Task bridge = FrameBridgeLab.RunAsync(binding, tap, remote, lifetime.Token);
