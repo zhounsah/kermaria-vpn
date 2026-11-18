@@ -104,6 +104,19 @@ try{
  results.Add(new{name="wire commercial stopped listener and unavailable metrics",kind="wire_fixture",accepted=true});
  if(parseRuntime.Invoke(null,[wire,"other-org",true]) is not null)throw new InvalidOperationException("Cross-organization status accepted");
  results.Add(new{name="wire cross-organization listener refused",kind="wire_fixture",accepted=false});
+ byte[] BridgeStatusWire(string state, string interfaceId) => JsonSerializer.SerializeToUtf8Bytes(new {
+     version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
+     hubs=Array.Empty<object>(), sessions=Array.Empty<object>(), localPorts=Array.Empty<object>(),
+     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state } }
+ });
+ const string bridgeInterface="b9612b15-de1c-47b3-9334-fdf681f7e2d0";
+ if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface),"qa-org",false]) is null)
+     throw new InvalidOperationException("Bridge handle observation rejected");
+ results.Add(new{name="wire physical bridge handle state",kind="wire_fixture",accepted=true});
+ if(parseRuntime.Invoke(null,[BridgeStatusWire("connected",bridgeInterface),"qa-org",false]) is not null ||
+    parseRuntime.Invoke(null,[BridgeStatusWire("open",Guid.Empty.ToString()),"qa-org",false]) is not null)
+     throw new InvalidOperationException("Invalid bridge observation accepted");
+ results.Add(new{name="wire bridge connectivity and empty interface refused",kind="wire_fixture",accepted=false});
  var sessionType=typeof(CommercialSessionsApi).GetNestedType("EngineSession",System.Reflection.BindingFlags.NonPublic)??throw new InvalidOperationException();
  var validate=typeof(CommercialSessionsApi).GetMethod("ValidSessionIdentity",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)??throw new InvalidOperationException();
  string hash=new('a',64);

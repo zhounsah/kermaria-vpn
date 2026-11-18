@@ -61,6 +61,7 @@ impl Fixture {
                 + 3600,
             revoked_subjects: vec![],
             router: None,
+            ethernet_segments: Vec::new(),
             max_sessions: 2,
             queue_capacity: 4,
             bindings: vec![

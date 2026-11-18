@@ -8,6 +8,7 @@ import ModuleManifestPicker from "./ModuleManifestPicker";
 import { editableConfiguration } from "./ConfigurationEditor";
 import { useLanguage } from "./i18n";
 import CommercialOperations from "./CommercialOperations";
+import BridgeStatus from "./BridgeStatus";
 import CommercialUpdates from "./CommercialUpdates";
 import PolicyAuthoringPanel from "./PolicyAuthoringPanel";
 import { parseCommercialSession } from "./commercialSession";
@@ -20,7 +21,7 @@ type Module = {id:string;version:string;configured:boolean;state:string};
 type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | CommercialFeatureId;
 const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
-  {id:"networks",fr:"Réseaux VPN",en:"VPN networks",icon:Network},
+  {id:"networks",fr:"Hubs — réseaux Ethernet virtuels",en:"Hubs — virtual Ethernet networks",icon:Network},
   {id:"access",fr:"Utilisateurs et accès",en:"Users and access",icon:Users},
   {id:"policies",fr:"Politiques signées",en:"Signed policies",icon:FileCheck},
   {id:"connections",fr:"Sessions et connexions",en:"Sessions and connections",icon:Activity},
@@ -131,7 +132,8 @@ export default function CommercialApp() {
       {config&&managerPage&&<ServerManager key={`${config.revision}:${managerPage}`} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
-      {config&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={setPage}/>}
+      {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
+      {config&&page!=="bridges"&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={setPage}/>}
       {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
       {config&&page==="policies"&&(administrator?<PolicyAuthoringPanel key={administrator} organizations={config.organizations} hubs={config.hubs} token={legacyToken} disabled={busy||dirty||formOpen} administrator={administrator}/>:<p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.","Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}

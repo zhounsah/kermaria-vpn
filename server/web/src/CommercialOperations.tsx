@@ -11,7 +11,7 @@ const descriptions: Record<CommercialFeatureId, [string, string]> = {
   clients: ["L’inventaire des clients nécessite une API commerciale d’inscription ou d’observation des clients.", "Client inventory requires a commercial client enrollment or observation API."],
   ports: ["L’état et la gestion des ports nécessitent une API commerciale reliée aux ports effectifs du moteur.", "Port state and management require a commercial API connected to actual engine ports."],
   network: ["L’application et l’observation du routage nécessitent une API commerciale reliée au réseau effectif du moteur.", "Applying and observing routing require a commercial API connected to the engine's actual network."],
-  bridges: ["La gestion des ponts nécessite une API commerciale reliée aux adaptateurs et au moteur.", "Bridge management requires a commercial API connected to adapters and the engine."],
+  bridges: ["L’état du pont provient du moteur et de l’interface ouverte.", "Bridge status comes from the engine and the opened interface."],
   radius: ["L’authentification RADIUS nécessite un fournisseur et une API commerciale de configuration raccordés.", "RADIUS authentication requires a connected provider and commercial configuration API."],
 };
 

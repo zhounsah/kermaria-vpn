@@ -15,7 +15,7 @@ public static class CommercialAdministrationApi
         group.MapGet("/capabilities", async (HttpContext context) => {
             string runtime = await SessionRuntime(store, root, context.RequestAborted);
             string listenersRuntime = await Runtime(store, root, true, context.RequestAborted);
-            string portsRuntime = await Runtime(store, root, false, context.RequestAborted);
+            var (portsRuntime, bridgesRuntime) = await PortAndBridgeRuntime(store, root, context.RequestAborted);
             return Results.Json(new { schema = 1, features = new[] {
                 FeatureState("updates", "available", CommercialUpdatesApi.Runtime(store, root), "signed_import_only_delivery_not_connected"),
                 FeatureState("ha", "unavailable", "unavailable", "no_commercial_cluster_observation"),
@@ -24,7 +24,7 @@ public static class CommercialAdministrationApi
                 FeatureState("clients", "available", runtime, "effective_sessions_only_no_client_inventory"),
                 FeatureState("ports", "available", portsRuntime, "engine_policy_admission_not_connectivity"),
                 FeatureState("network", "unavailable", "unavailable", "configured_objects_do_not_prove_runtime"),
-                FeatureState("bridges", "unavailable", "unavailable", "no_commercial_bridge_runtime_api"),
+                FeatureState("bridges", "available", bridgesRuntime, "bridge_handle_observation_not_connectivity"),
                 FeatureState("radius", "unavailable", "unavailable", "no_commercial_radius_provider")
             }});
         });
@@ -85,6 +85,20 @@ public static class CommercialAdministrationApi
     {
         try { var organizations = await CommercialSessionsApi.ReadAdministrationRuntime(store, root, listeners, cancellation); if (organizations.Any(x=>x.State == "observed")) return "configured"; return organizations.Any(x=>x.State == "unavailable") ? "unavailable" : "unconfigured"; }
         catch (Exception e) when (StorageFailure(e)) { return "unavailable"; }
+    }
+    private static async Task<(string Ports, string Bridges)> PortAndBridgeRuntime(ConfigurationStore store, string root, CancellationToken cancellation)
+    {
+        try {
+            var organizations = await CommercialSessionsApi.ReadAdministrationRuntime(store, root, false, cancellation);
+            var ports = organizations.Select(x => x.Data).OfType<CommercialSessionsApi.PortRuntime>().ToArray();
+            var bridges = ports.Select(x => x.Bridges).OfType<CommercialSessionsApi.StatusBridge[]>().ToArray();
+            bool unknown = organizations.Any(x => x.State == "unavailable");
+            return (
+                ports.Length > 0 ? "configured" : unknown ? "unavailable" : "unconfigured",
+                bridges.Any(x => x.Length > 0) ? "configured" :
+                    unknown || ports.Length != bridges.Length ? "unavailable" : "unconfigured"
+            );
+        } catch (Exception e) when (StorageFailure(e)) { return ("unavailable", "unavailable"); }
     }
     private static bool StorageFailure(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or System.Security.SecurityException or NotSupportedException or OverflowException;
     private static IResult Unavailable(string reason) => Results.Json(new { available = false, reason }, statusCode: 503);

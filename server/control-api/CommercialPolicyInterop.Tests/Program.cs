@@ -49,5 +49,24 @@ if(Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(legacy,json)).Con
 var old=await Run(new{action="prepare_create_issuer",request=request with{Policy=legacyPolicy,Approval=legacy}});
 using var legacyPrepared=old.Result??throw new InvalidOperationException("Legacy typed approval rejected");
 if(legacyPrepared.RootElement.GetProperty("approvalSha256").GetString()!=Hash(JsonSerializer.SerializeToUtf8Bytes(legacy,json)))throw new InvalidOperationException("Legacy approval bytes mismatch");
+var bridgedPolicy = policy with {
+    SubjectBindings = [new("fixture-org","S-1-5-21-1-2-3-1000","fixture-hub",1,7,[2,0,0,0,0,1],["l2"])],
+    EthernetSegments = [new("fixture-hub",7,new(9,"b9612b15-de1c-47b3-9334-fdf681f7e2d0"))],
+};
+async Task<int> PrepareBridge(Policy candidate)
+{
+    var hash = await Run(new { action="hash_policy", policy=candidate });
+    using var result = hash.Result ?? throw new InvalidOperationException("Bridge policy cannot be serialized");
+    string digest = result.RootElement.GetProperty("policySha256").GetString()!;
+    var bridge = await Run(new { action="prepare_create_issuer", request=request with {
+        Policy=candidate, Approval=approval with { PolicySha256=digest }
+    } });
+    bridge.Result?.Dispose();
+    return bridge.Exit;
+}
+if(await PrepareBridge(bridgedPolicy)!=0)throw new InvalidOperationException("Typed Ethernet bridge rejected");
+if(await PrepareBridge(bridgedPolicy with { EthernetSegments=[new("fixture-hub",7,new(1,Guid.Empty.ToString()))] })==0)
+    throw new InvalidOperationException("Invalid Ethernet bridge accepted");
 if(Directory.EnumerateFileSystemEntries(root).Any())throw new InvalidOperationException("Preparation created custody material");
+Console.WriteLine("PASS .NET to Rust bridge policy preparation and refusal of an invalid bridge");
 Console.WriteLine("PASS .NET to Rust typed v3 seven-day preparation, exact approval hash, stable review digest, four invalid approvals, legacy v2 byte hash; no key or trust created");

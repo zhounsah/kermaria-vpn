@@ -19,6 +19,8 @@ public static class CommercialPolicyAuthoringApi
     public sealed record Binding(int[] CertificateDer,string OrganizationId,string HubId,uint PortId,ushort VlanId,int[] SourceMac,uint? MaxUnicastFramesPerSecond=null);
     public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes);
     public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
+    public sealed record EthernetBridge(uint PortId,string InterfaceId);
+    public sealed record EthernetSegment(string HubId,ushort VlanId,EthernetBridge? Bridge);
     public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
     public sealed record Neighbor(string Address,int[] Mac);
     public sealed record RouterInterface(string Id,string HubId,uint PortId,ushort VlanId,string Address,string Network,byte Prefix,int[] Mac,ushort Mtu,Neighbor[] Neighbors);
@@ -29,7 +31,8 @@ public static class CommercialPolicyAuthoringApi
     public sealed record Router(RouterInterface[] Interfaces,Permit[] Permits,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ClientNetwork[]? ClientNetworks=null);
     public sealed record Policy(ushort Version,bool LabOnly,string OrganizationId,ulong Revision,ulong IssuedAt,ulong ExpiresAt,
         int MaxSessions,int QueueCapacity,Binding[] Bindings,Rule[] Rules,string[] RevokedSubjects,Router? Router,SubjectBinding[] SubjectBindings,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] CertificateModeGrant[]? CertificateModeGrants=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] CertificateModeGrant[]? CertificateModeGrants=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] EthernetSegment[]? EthernetSegments=null);
     public sealed record Checkpoint(ulong Revision,string PublicationSha256);
     public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
         ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,

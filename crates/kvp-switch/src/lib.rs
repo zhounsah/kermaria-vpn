@@ -175,6 +175,7 @@ pub struct Hub {
     ports: BTreeMap<PortId, Port>,
     acl: BTreeSet<(PortId, PortId)>,
     fdb: BTreeMap<(VlanId, Mac), FdbEntry>,
+    reserved: BTreeMap<(VlanId, Mac), PortId>,
     rate: BTreeMap<PortId, (u64, u32)>,
     unicast_rate: BTreeMap<PortId, (u64, u32)>,
     limits: Limits,
@@ -187,6 +188,7 @@ impl Hub {
             ports: BTreeMap::new(),
             acl: BTreeSet::new(),
             fdb: BTreeMap::new(),
+            reserved: BTreeMap::new(),
             rate: BTreeMap::new(),
             unicast_rate: BTreeMap::new(),
             limits,
@@ -208,6 +210,7 @@ impl Hub {
     pub fn detach_port(&mut self, id: PortId) -> Result<(), Error> {
         self.ports.remove(&id).ok_or(Error::UnknownPort)?;
         self.fdb.retain(|_, entry| entry.port != id);
+        self.reserved.retain(|_, port| *port != id);
         self.acl.retain(|&(from, to)| from != id && to != id);
         self.rate.remove(&id);
         self.unicast_rate.remove(&id);
@@ -248,15 +251,48 @@ impl Hub {
     pub fn port(&self, id: PortId) -> Option<&Port> {
         self.ports.get(&id)
     }
+    /// Reserve a signed source for its attached access port before forwarding.
+    pub fn reserve_mac(&mut self, vlan: VlanId, mac: Mac, id: PortId) -> Result<(), Error> {
+        let port = self.ports.get(&id).ok_or(Error::UnknownPort)?;
+        if port.vlan != VlanPolicy::Access(vlan) {
+            return Err(Error::VlanDenied);
+        }
+        let key = (vlan, mac);
+        if self.reserved.contains_key(&key) || mac == [0; 6] || mac[0] & 1 != 0 {
+            return Err(Error::InvalidSource);
+        }
+        self.fdb.remove(&key);
+        self.reserved.insert(key, id);
+        Ok(())
+    }
     pub fn forward(
         &mut self,
         ingress: PortId,
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
+        self.forward_accounted(ingress, frame, now_ms, false)
+    }
+    /// A routed session with a reserved MAC has a static destination and
+    /// does not need to publish a dynamic learned entry on the shared LAN.
+    pub fn forward_routed(
+        &mut self,
+        ingress: PortId,
+        frame: &[u8],
+        now_ms: u64,
+    ) -> Result<Vec<Delivery>, Error> {
+        self.forward_accounted(ingress, frame, now_ms, true)
+    }
+    fn forward_accounted(
+        &mut self,
+        ingress: PortId,
+        frame: &[u8],
+        now_ms: u64,
+        routed: bool,
+    ) -> Result<Vec<Delivery>, Error> {
         self.stats.received = self.stats.received.saturating_add(1);
         self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
-        let result = self.forward_inner(ingress, frame, now_ms);
+        let result = self.forward_inner(ingress, frame, now_ms, routed);
         match &result {
             Ok(deliveries) => {
                 self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
@@ -284,6 +320,7 @@ impl Hub {
         ingress: PortId,
         frame: &[u8],
         now_ms: u64,
+        routed: bool,
     ) -> Result<Vec<Delivery>, Error> {
         if now_ms < self.last_time_ms {
             return Err(Error::TimeWentBackwards);
@@ -302,6 +339,11 @@ impl Hub {
             return Err(Error::MacSpoof);
         }
         let vlan = ingress_vlan(&port.vlan, info.vlan)?;
+        let source_key = (vlan, info.source);
+        let reserved = self.reserved.get(&source_key);
+        if reserved.is_some_and(|owner| *owner != ingress) {
+            return Err(Error::MacSpoof);
+        }
         check_guards(
             frame,
             &info,
@@ -310,19 +352,27 @@ impl Hub {
         )?;
         let unicast_limit = port.max_unicast_frames_per_second;
         let ordinary_limit = port.frames_per_second;
+        let destination_key = (vlan, info.destination);
+        let target = if info.destination[0] & 1 == 0 {
+            self.reserved.get(&destination_key).copied().or_else(|| {
+                self.fdb
+                    .get(&destination_key)
+                    .filter(|entry| {
+                        now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms
+                    })
+                    .map(|entry| entry.port)
+            })
+        } else {
+            None
+        };
         let known_unicast = unicast_limit.is_some()
-            && info.destination[0] & 1 == 0
-            && self
-                .fdb
-                .get(&(vlan, info.destination))
-                .is_some_and(|entry| {
-                    now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms
-                        && entry.port != ingress
-                        && self.acl.contains(&(ingress, entry.port))
-                        && self.ports.get(&entry.port).is_some_and(|output| {
-                            output.enabled && egress_tagged(&output.vlan, vlan).is_some()
-                        })
-                });
+            && target.is_some_and(|target| {
+                target != ingress
+                    && self.acl.contains(&(ingress, target))
+                    && self.ports.get(&target).is_some_and(|output| {
+                        output.enabled && egress_tagged(&output.vlan, vlan).is_some()
+                    })
+            });
         let (rates, rate_limit) = if known_unicast {
             (&mut self.unicast_rate, unicast_limit.unwrap())
         } else {
@@ -338,33 +388,35 @@ impl Hub {
         rate.1 += 1;
         self.fdb
             .retain(|_, entry| now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms);
-        let key = (vlan, info.source);
-        if let Some(old) = self.fdb.get(&key) {
-            if old.port != ingress
-                && now_ms.saturating_sub(old.last_seen_ms) < self.limits.flap_guard_ms
-            {
-                // Fail closed for the incoming port, without changing the old owner.
-                if let Some(port) = self.ports.get_mut(&ingress) {
-                    port.enabled = false;
+        if !(routed && reserved.is_some()) {
+            if let Some(old) = self.fdb.get(&source_key) {
+                if old.port != ingress
+                    && now_ms.saturating_sub(old.last_seen_ms) < self.limits.flap_guard_ms
+                {
+                    // Fail closed for the incoming port, without changing the old owner.
+                    if let Some(port) = self.ports.get_mut(&ingress) {
+                        port.enabled = false;
+                    }
+                    return Err(Error::MacFlap);
                 }
-                return Err(Error::MacFlap);
+            } else if self.fdb.len() >= self.limits.max_fdb {
+                return Err(Error::FdbFull);
             }
-        } else if self.fdb.len() >= self.limits.max_fdb {
-            return Err(Error::FdbFull);
+            self.fdb.insert(
+                source_key,
+                FdbEntry {
+                    vlan,
+                    mac: info.source,
+                    port: ingress,
+                    last_seen_ms: now_ms,
+                },
+            );
         }
-        self.fdb.insert(
-            key,
-            FdbEntry {
-                vlan,
-                mac: info.source,
-                port: ingress,
-                last_seen_ms: now_ms,
-            },
-        );
-        let target = if info.destination[0] & 1 == 0 {
-            self.fdb.get(&(vlan, info.destination)).map(|e| e.port)
+        // A frame to its own source MAC never floods when the source is new.
+        let target = if info.destination == info.source {
+            Some(ingress)
         } else {
-            None
+            target
         };
         let mut deliveries = Vec::new();
         for (&id, output) in &self.ports {

@@ -24,7 +24,9 @@ public static class CommercialSessionsApi
     private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
     private sealed record StatusLocalPort(string HubId, uint PortId, [property:JsonPropertyName("type")] string Type);
-    private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts);
+    internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State);
+    internal sealed record PortRuntime(object[] Hubs, StatusBridge[]? Bridges, string Semantics);
+    private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts, StatusBridge[]? Bridges = null);
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
     private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
     private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong FramesSent, [property:JsonPropertyName("frames_received")] ulong FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong BytesSent, [property:JsonPropertyName("bytes_received")] ulong BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
@@ -180,7 +182,14 @@ public static class CommercialSessionsApi
             if (s is null || s.Version != 2 || !ValidMode(s.Mode) || s.Organization != org || s.EngineState != "available" || s.Hubs is null || s.Hubs.Length > 256 || s.Sessions is null || s.Sessions.Length > 256 || s.LocalPorts is null || s.LocalPorts.Length > 256) return null;
             if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected")) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
             if (s.Sessions.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.State is not ("connected" or "admitted") || x.Transport is not ("tls_tcp" or "quic_udp" or "wss_data") || !ValidListenerId(x.ListenerId)) || s.LocalPorts.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.Type != "local_wintun")) return null;
-            return new { hubs = s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(), semantics = "engine_policy_admission_not_connectivity" };
+            if (s.Bridges is { } bridges && (s.Mode != "COMMERCIAL" || bridges.Length > 16 ||
+                bridges.Any(b => b is null || !ValidId(b.HubId) || b.PortId == 0 ||
+                    !Guid.TryParseExact(b.InterfaceId, "D", out var id) || id == Guid.Empty || id.ToString("D") != b.InterfaceId ||
+                    b.State is not ("open" or "blocked" or "unavailable")) ||
+                bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
+            return new PortRuntime(
+                s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),
+                s.Bridges, "engine_policy_admission_not_connectivity");
     }
     internal static async Task<RuntimeOrganization[]> ReadAdministrationRuntime(ConfigurationStore store, string directory, bool listeners, CancellationToken cancellation)
     {

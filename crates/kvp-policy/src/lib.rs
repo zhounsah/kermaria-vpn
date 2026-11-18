@@ -76,8 +76,26 @@ pub struct Policy {
     pub revoked_subjects: Vec<String>,
     #[serde(default)]
     pub router: Option<RouterConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ethernet_segments: Vec<EthernetSegment>,
 }
 
+/// Opt-in Ethernet forwarding for admitted L2 sessions on one hub segment.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EthernetSegment {
+    pub hub_id: String,
+    pub vlan_id: u16,
+    pub bridge: Option<EthernetBridge>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EthernetBridge {
+    pub port_id: u32,
+    /// Canonical lowercase Windows interface GUID, without braces.
+    pub interface_id: String,
+}
 /// An AD identity bound by the signed policy, never by a claimed certificate.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -179,6 +197,8 @@ struct SignedPolicyDocument {
     subject_bindings: Vec<SubjectBinding>,
     #[serde(default)]
     certificate_mode_grants: Vec<CertificateModeGrant>,
+    #[serde(default)]
+    ethernet_segments: Vec<EthernetSegment>,
 }
 impl SignedPolicyDocument {
     fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>) {
@@ -196,6 +216,7 @@ impl SignedPolicyDocument {
                 rules: self.rules,
                 revoked_subjects: self.revoked_subjects,
                 router: self.router,
+                ethernet_segments: self.ethernet_segments,
             },
             self.provider_grants,
             self.openvpn_tunnels,
@@ -870,6 +891,7 @@ mod enrollment_proposal_tests {
                 rules: vec![],
                 revoked_subjects: vec![],
                 router: None,
+                ethernet_segments: Vec::new(),
             },
             Vec::new(),
             Vec::new(),
@@ -1585,12 +1607,51 @@ fn validate_document(
         }
     }
     let mut rules = BTreeSet::new();
+    let mut segments = BTreeSet::new();
+    let mut bridge_interfaces = BTreeSet::new();
+    let mut bridge_ports = BTreeSet::new();
+    if p.ethernet_segments.len() > 256 || expected_lab && !p.ethernet_segments.is_empty() {
+        return Err(Error::Invalid);
+    }
+    for segment in &p.ethernet_segments {
+        let hub = &segment.hub_id;
+        let vlan = segment.vlan_id;
+        if !segments.insert((hub, vlan))
+            || !p.bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
+                && !subject_bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
+        {
+            return Err(Error::Invalid);
+        }
+        if let Some(bridge) = &segment.bridge {
+            let id = bridge.interface_id.as_bytes();
+            if bridge.port_id == 0
+                || ports.contains(&(hub, bridge.port_id))
+                || !bridge_ports.insert((hub, bridge.port_id))
+                || id.len() != 36
+                || !id.iter().enumerate().all(|(index, byte)| match index {
+                    8 | 13 | 18 | 23 => *byte == b'-',
+                    _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+                })
+                || !id.iter().any(|b| *b != b'0' && *b != b'-')
+                || !bridge_interfaces.insert(id)
+                || bridge_interfaces.len() > 16
+            {
+                return Err(Error::Invalid);
+            }
+        }
+    }
     for r in &p.rules {
         if r.organization_id != p.organization_id
             || r.from_port == r.to_port
             || !ports.contains(&(&r.hub_id, r.from_port))
             || !ports.contains(&(&r.hub_id, r.to_port))
             || port_vlans.get(&(&r.hub_id, r.from_port)) != port_vlans.get(&(&r.hub_id, r.to_port))
+            || port_vlans.get(&(&r.hub_id, r.from_port)).is_some_and(|vlan| {
+                segments.contains(&(&r.hub_id, *vlan))
+                    && !p.router.as_ref().is_some_and(|router| router.interfaces.iter().any(|i| {
+                        i.hub_id == r.hub_id && (i.port_id == r.from_port || i.port_id == r.to_port)
+                    }))
+            })
             || !rules.insert((&r.hub_id, r.from_port, r.to_port))
         {
             return Err(Error::Invalid);

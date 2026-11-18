@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ConfigurationEditor, { editableConfiguration } from "./ConfigurationEditor";
 import HubAccessManager from "./HubAccessManager";
+import BridgeStatus from "./BridgeStatus";
 import ADDirectorySettings from "./ADDirectorySettings";
 import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
@@ -103,7 +104,8 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     </div>
     <ADDirectorySettings key={`ad:${accessHub.organizationId}`} organizationId={text(accessHub.organizationId)} token={token} disabled={disabled || committing || dirty || accessEditing} onEditingChange={setAdEditing} />
     <HubAccessManager key={`${accessHub.organizationId}:${accessHub.id}`} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} disabled={disabled || committing || dirty || adEditing} token={token} onEditingChange={setAccessEditing} />
-    <details className="sm-other-functions"><summary>{t("Détails avancés", "Advanced details")}</summary><p>{t("Identifiant technique stable", "Stable technical identifier")} : <code>{text(accessHub.id)}</code></p><p>{t("Le pont réseau, le NAT et les compatibilités OpenVPN, SSTP et IPsec ne sont pas disponibles dans cet éditeur.", "Network bridging, NAT, and OpenVPN, SSTP and IPsec compatibility are unavailable in this editor.")}</p></details>
+    <BridgeStatus token={token} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} />
+    <details className="sm-other-functions"><summary>{t("Détails avancés", "Advanced details")}</summary><p>{t("Identifiant technique stable", "Stable technical identifier")} : <code>{text(accessHub.id)}</code></p></details>
   </>;
   return <div className="server-manager">
     {page === "networks" && <>

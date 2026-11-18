@@ -1,0 +1,67 @@
+import { useEffect, useState } from "react";
+import { useLanguage } from "./i18n";
+
+type Bridge = { hubId: string; portId: number; interfaceId: string; state: "open" | "blocked" | "unavailable" };
+type Organization = { organizationId: string; state: string; data: { bridges: Bridge[] | null } | null };
+
+function validOrganization(row: Organization) {
+  if (!row || typeof row.organizationId !== "string" || typeof row.state !== "string") return false;
+  const bridges = row.data?.bridges;
+  return bridges == null || Array.isArray(bridges) && bridges.every(bridge =>
+    bridge && typeof bridge.hubId === "string" && typeof bridge.interfaceId === "string"
+    && Number.isSafeInteger(bridge.portId) && bridge.portId > 0
+    && ["open", "blocked", "unavailable"].includes(bridge.state));
+}
+
+export default function BridgeStatus({ token, organizationId, hubId }: { token?: string; organizationId?: string; hubId?: string }) {
+  const { t } = useLanguage();
+  const [attempt, setAttempt] = useState(0);
+  const [observed, setObserved] = useState<Organization[] | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setObserved(undefined);
+    async function observe() {
+      try {
+        const response = await fetch("/api/v1/administration/ports", {
+          cache: "no-store", credentials: "same-origin", signal: controller.signal,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!response.ok) throw new Error("unavailable");
+        const snapshot = await response.json();
+        if (snapshot.available !== true || snapshot.source !== "engine_status"
+          || !Array.isArray(snapshot.organizations) || !snapshot.organizations.every(validOrganization)) throw new Error("unavailable");
+        if (!controller.signal.aborted) setObserved(snapshot.organizations);
+      } catch {
+        if (!controller.signal.aborted) setObserved(null);
+      }
+    }
+    void observe();
+    return () => controller.abort();
+  }, [token, attempt]);
+  const organizations = observed?.filter(row => !organizationId || row.organizationId === organizationId);
+  return <section className="sm-other-functions">
+    <div className="sm-section-heading">
+      <h3>{t("Ponts physiques", "Physical bridges")}</h3>
+      <button type="button" className="secondary" disabled={observed === undefined} onClick={() => setAttempt(value => value + 1)}>{t("Actualiser", "Refresh")}</button>
+    </div>
+    <p>{t("Le pont prolonge le hub vers le réseau de l’interface choisie. Le réseau raccordé fournit le DHCP et le routage. Une liaison redondante peut former une boucle Ethernet.", "A bridge extends the hub to the selected interface's network. The attached network supplies DHCP and routing. A redundant path can form an Ethernet loop.")}</p>
+    <div aria-live="polite">
+      {observed === undefined ? <p>{t("Lecture du moteur…", "Reading engine state…")}</p>
+        : observed?.length === 0 ? <p>{t("Aucun moteur associé à la configuration.", "No engine is associated with the configuration.")}</p>
+        : !organizations?.length ? <p>{t("État des ponts indisponible.", "Bridge status unavailable.")}</p>
+        : organizations.map(row => {
+          const bridges = row.state === "observed" ? row.data?.bridges?.filter(bridge => !hubId || bridge.hubId === hubId) : undefined;
+          return <div key={row.organizationId}>
+            {!organizationId && <h4>{row.organizationId}</h4>}
+            {!bridges ? <p>{t("État des ponts indisponible.", "Bridge status unavailable.")}</p>
+              : bridges.length === 0 ? <p>{t("Aucun pont dans la politique effective.", "The effective policy contains no bridge.")}</p>
+              : <ul>{bridges.map(bridge => <li key={bridge.interfaceId}>
+                {!hubId && <strong>{bridge.hubId} · </strong>} <code>{bridge.interfaceId}</code> · {bridge.state === "open"
+                  ? t("Interface ouverte par le moteur", "Interface opened by the engine")
+                  : bridge.state === "blocked" ? t("Commutation bloquée", "Forwarding blocked") : t("Interface indisponible", "Interface unavailable")}
+              </li>)}</ul>}
+          </div>;
+        })}
+    </div>
+  </section>;
+}

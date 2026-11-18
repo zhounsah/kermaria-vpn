@@ -80,6 +80,7 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
         rules: vec![],
         revoked_subjects: vec![],
         router: None,
+        ethernet_segments: Vec::new(),
     };
     let bytes = serde_json::to_vec(&policy).unwrap();
     for (name, data) in [

@@ -82,6 +82,17 @@ struct Snapshot {
     hubs: Vec<HubStatus>,
     sessions: Vec<SessionStatus>,
     local_ports: Vec<LocalPortStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bridges: Option<Vec<BridgeStatus>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeStatus {
+    hub_id: String,
+    port_id: u32,
+    interface_id: String,
+    state: &'static str,
 }
 
 #[derive(Serialize)]
@@ -1390,6 +1401,21 @@ async fn status(
             kind: "local_wintun",
         })
         .collect();
+    let bridges = (source.mode == "COMMERCIAL").then(|| {
+        engine.policy.ethernet_segments.iter().filter_map(|segment| {
+            let bridge = segment.bridge.as_ref()?;
+            let key = (source.organization_id.clone(), segment.hub_id.clone(), bridge.port_id);
+            let opened = engine.commercial_listener.as_ref().is_some_and(|listener|
+                listener.live.load(std::sync::atomic::Ordering::Acquire))
+                && engine.bridge_senders.get(&key).is_some_and(|sender| !sender.is_closed());
+            let forwarding = engine.fabric.hub(&key.0, &key.0, &key.1).ok()
+                .and_then(|hub| hub.port(key.2)).is_some_and(|port| port.enabled);
+            Some(BridgeStatus {
+                hub_id: key.1, port_id: key.2, interface_id: bridge.interface_id.clone(),
+                state: if !opened { "unavailable" } else if !forwarding { "blocked" } else { "open" },
+            })
+        }).collect()
+    });
     Ok(Json(Snapshot {
         version: 2,
         mode: source.mode,
@@ -1398,6 +1424,7 @@ async fn status(
         hubs,
         sessions,
         local_ports,
+        bridges,
     }))
 }
 
@@ -2016,6 +2043,7 @@ mod tests {
             expires_at: u64::MAX,
             revoked_subjects: vec![],
             router: None,
+            ethernet_segments: Vec::new(),
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![
@@ -2077,6 +2105,7 @@ mod tests {
             revision_store: None,
             control: None,
             router: None,
+            bridge_senders: BTreeMap::new(),
             provider_runs: BTreeMap::new(),
             listeners: None,
             commercial_listener: None,

@@ -20,6 +20,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+mod ethernet_bridge;
 pub mod directory_broker;
 mod identity_directory;
 pub mod enrollment;
@@ -89,6 +90,7 @@ impl Drop for ActiveSession {
 pub(crate) struct State {
     pub(crate) fabric: Fabric,
     sessions: BTreeMap<Key, ActiveSession>,
+    bridge_senders: BTreeMap<Key, mpsc::Sender<ethernet_bridge::Frame>>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
@@ -241,6 +243,55 @@ fn trace_frame(
 fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
     build_fabric_with_subjects(policy, &[])
 }
+fn build_commercial_fabric(verified: &VerifiedPolicy) -> Result<(Fabric, Vec<Grant>), ServerError> {
+    let policy = verified.policy();
+    let subjects = verified.subject_bindings();
+    let (mut fabric, grants) = build_fabric_with_subjects(policy, subjects)?;
+    configure_ethernet_segments(&mut fabric, policy, subjects)?;
+    Ok((fabric, grants))
+}
+
+fn configure_ethernet_segments(
+    fabric: &mut Fabric,
+    policy: &Policy,
+    subjects: &[kvp_policy::SubjectBinding],
+) -> Result<(), ServerError> {
+    let org = &policy.organization_id;
+    for segment in &policy.ethernet_segments {
+        let hub = fabric.hub_mut(org, org, &segment.hub_id)
+            .map_err(|_| ServerError::InvalidPolicy)?;
+        let clients = policy.bindings.iter()
+            .filter(|b| b.hub_id == segment.hub_id && b.vlan_id == segment.vlan_id)
+            .map(|b| (b.port_id, b.source_mac))
+            .chain(subjects.iter()
+                .filter(|b| b.hub_id == segment.hub_id && b.vlan_id == segment.vlan_id)
+                .map(|b| (b.port_id, b.source_mac)));
+        let mut ports = Vec::new();
+        for (port, mac) in clients {
+            hub.reserve_mac(segment.vlan_id, mac, port).map_err(|_| ServerError::InvalidPolicy)?;
+            ports.push(port);
+        }
+        for interface in policy.router.iter().flat_map(|router| &router.interfaces)
+            .filter(|interface| interface.hub_id == segment.hub_id && interface.vlan_id == segment.vlan_id)
+        {
+            hub.reserve_mac(segment.vlan_id, interface.mac, interface.port_id)
+                .map_err(|_| ServerError::InvalidPolicy)?;
+        }
+        if let Some(bridge) = &segment.bridge {
+            hub.attach_port(bridge.port_id, Port::access(PortKind::Bridge, segment.vlan_id))
+                .map_err(|_| ServerError::InvalidPolicy)?;
+            ports.push(bridge.port_id);
+        }
+        for &from in &ports {
+            for &to in &ports {
+                if from != to {
+                    hub.allow(from, to).map_err(|_| ServerError::InvalidPolicy)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
 fn build_fabric_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding]) -> Result<(Fabric, Vec<Grant>), ServerError> {
     let mut fabric = Fabric::new(256);
     let mut hubs = BTreeSet::new();
@@ -323,6 +374,7 @@ fn prepare_policy_with_control_hubs(
 }
 fn prepare_policy_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding], control_hubs: Option<&BTreeSet<String>>) -> Result<(), kvp_policy::Error> {
     let (mut fabric, _) = build_fabric_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
+    configure_ethernet_segments(&mut fabric, policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
     router::RouterEngine::new_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
     if let Some(control_hubs) = control_hubs {
         merge_control_hubs(&mut fabric, &policy.organization_id, control_hubs)
@@ -609,12 +661,13 @@ impl Server {
         if verified.policy().lab_only {
             return Err(ServerError::InvalidPolicy);
         }
-        let (fabric, grants) = build_fabric_with_subjects(verified.policy(), verified.subject_bindings())?;
+        let (fabric, grants) = build_commercial_fabric(&verified)?;
         let router = router::RouterEngine::new_with_subjects(verified.policy(), verified.subject_bindings()).map_err(|_| ServerError::InvalidPolicy)?;
         Ok(Self {
             endpoints: vec![], policy: verified.clone(), grants,
             state: Arc::new(Mutex::new(State {
                 fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
+                bridge_senders: BTreeMap::new(),
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
                 revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None, commercial_listener: None,
@@ -797,6 +850,7 @@ impl Server {
                 fabric,
                 sessions: BTreeMap::new(),
                 start: Instant::now(),
+                bridge_senders: BTreeMap::new(),
                 epoch: 0,
                 policy: verified.policy().clone(),
                 policy_document: verified.document().to_vec(),
@@ -902,6 +956,7 @@ impl Server {
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
+        ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone());
@@ -925,7 +980,7 @@ impl Server {
                     };
                     match next {
                         Ok(Some(next)) => {
-                            let prepared = build_fabric_with_subjects(next.policy(), next.subject_bindings())
+                            let prepared = build_commercial_fabric(&next)
                                 .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
                                     .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
                             let Ok((mut fabric, grants, router)) = prepared else { break };
@@ -939,6 +994,9 @@ impl Server {
                             state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
                             state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
                             self.policy = next; self.grants = grants;
+                            state.bridge_senders.clear();
+                            drop(state);
+                            ethernet_bridge::start(&self.state, &observed.live);
                         }
                         Ok(None) => (),
                         Err(_) => break,
@@ -1043,6 +1101,7 @@ impl Server {
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
+        ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_certificate_accept(&mut pending, endpoint.clone(), peers.clone());
@@ -1066,7 +1125,7 @@ impl Server {
                     };
                     match next {
                         Ok(Some(next)) => {
-                            let prepared = build_fabric_with_subjects(next.policy(), next.subject_bindings())
+                            let prepared = build_commercial_fabric(&next)
                                 .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
                                     .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
                             let Ok((mut fabric, grants, router)) = prepared else { break };
@@ -1080,6 +1139,9 @@ impl Server {
                             state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
                             state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
                             self.policy = next; self.grants = grants;
+                            state.bridge_senders.clear();
+                            drop(state);
+                            ethernet_bridge::start(&self.state, &observed.live);
                         }
                         Ok(None) => (),
                         Err(_) => break,
@@ -1611,10 +1673,10 @@ fn dispatch_frame(
 ) {
     trace_frame(
         audit_mode,
-        if transport == "tls_tcp" {
-            "tls_read_local"
-        } else {
-            "quic_read_local"
+        match transport {
+            "tls_tcp" => "tls_read_local",
+            "physical_ethernet" => "bridge_read_local",
+            _ => "quic_read_local",
         },
         org,
         hub,
@@ -1634,7 +1696,8 @@ fn dispatch_frame(
             .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
         let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
-            h.forward(port, &frame, now)
+            let result = if from_l3 { h.forward_routed(port, &frame, now) } else { h.forward(port, &frame, now) };
+            result
                 .map_err(|_| kvp_switch::FabricError::UnknownHub)
         });
         let deliveries = match result {
@@ -1660,11 +1723,21 @@ fn dispatch_frame(
                         queue.push_back((injected.hub, injected.port, injected.frame));
                     }
                 }
+            } else if let Some(tx) = shared.bridge_senders.get(&(org.to_owned(), hub.clone(), delivery.port)) {
+                let queued = ethernet_bridge::Frame {
+                    source_port: port, source_generation: generation, bytes: delivery.frame,
+                };
+                if tx.try_send(queued).is_err() {
+                    event(audit_mode, "bridge_delivery_queue_full", org, &hub, delivery.port);
+                }
             } else if let Some(tx) =
                 shared
                     .sessions
                     .get(&(org.to_owned(), hub.clone(), delivery.port))
             {
+                if matches!(audit_mode, AuditMode::Commercial) && !tx.admitted {
+                    continue;
+                }
                 // The optional copy is only for the bounded diagnostic trace.
                 let trace = frame_trace_enabled().then(|| delivery.frame.clone());
                 match tx.sender.try_send(delivery.frame) {
@@ -1783,6 +1856,88 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn signed_ethernet_segment_forwards_to_bridge_and_only_admitted_l2_peers() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[39; 32]).unwrap();
+        let binding = |hub: &str, port: u32, vlan: u16| {
+            serde_json::json!({"certificate_der":[port],"organization_id":"org",
+                "hub_id":hub,"port_id":port,"vlan_id":vlan,"source_mac":[2,0,0,0,0,port]})
+        };
+        let bridge = serde_json::json!({"port_id":9,
+            "interface_id":"b9612b15-de1c-47b3-9334-fdf681f7e2d0"});
+        let mut policy = serde_json::json!({"version":2,"lab_only":false,"organization_id":"org",
+            "revision":1,"issued_at":10,"expires_at":100,"max_sessions":8,"queue_capacity":8,
+            "revoked_subjects":[],"bindings":[binding("hub",1,7), binding("hub",2,7),
+                binding("hub",3,7), binding("hub",4,8), binding("other",5,7), binding("hub",6,7)],
+            "rules":[], "ethernet_segments":[{"hub_id":"hub","vlan_id":7,"bridge":bridge}]});
+        let verify = |document: &serde_json::Value| {
+            let bytes = serde_json::to_vec(document).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(
+                &bytes, signer.sign(&bytes).as_ref(), signer.public_key().as_ref(), "org", 20, |_| Ok(()),
+            )
+        };
+        let server = Server::new_commercial(verify(&policy).unwrap()).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let mut receivers: BTreeMap<_, _> = (1..=6).map(|port| {
+            let (sender, receiver) = mpsc::channel(8);
+            state.sessions.insert(("org".into(), if port == 5 { "other" } else { "hub" }.into(), port), ActiveSession {
+                sender, generation: [port as u8; 16], certificate_sha256: None,
+                identity: SessionIdentity::CommercialCertificate { layer: if port == 3 { 3 } else { 2 } },
+                admitted: port != 6, closer: None, transport: "tls_tcp", listener_id: "listener".into(),
+            });
+            (port, receiver)
+        }).collect();
+        let (bridge_tx, mut bridge_rx) = mpsc::channel(8);
+        state.bridge_senders.insert(("org".into(), "hub".into(), 9), bridge_tx);
+        let mut frame = vec![0; 60];
+        frame[..6].fill(255);
+        frame[6..12].copy_from_slice(&[2,0,0,0,0,1]);
+        for (time, ether_type) in [[8, 6], [8, 0], [0x86, 0xdd]].into_iter().enumerate() {
+            frame[12..14].copy_from_slice(&ether_type);
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16],
+                frame.clone(), time as u64, "tls_tcp");
+            let queued = bridge_rx.try_recv().unwrap();
+            assert_eq!(queued.bytes, frame);
+            assert!(queued.source_is_admitted(&state, &("org".into(), "hub".into(), 9)));
+            assert_eq!(receivers.get_mut(&2).unwrap().try_recv().unwrap(), frame);
+            assert!(receivers.values_mut().all(|receiver| receiver.try_recv().is_err()));
+        }
+        frame[..6].copy_from_slice(&[2,0,0,0,0,1]);
+        frame[6..12].copy_from_slice(&[2,0,0,0,0,99]);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16],
+            frame.clone(), 3, "physical_ethernet");
+        assert_eq!(receivers.get_mut(&1).unwrap().try_recv().unwrap(), frame);
+        assert!(receivers.values_mut().all(|receiver| receiver.try_recv().is_err()));
+        assert!(bridge_rx.try_recv().is_err());
+        frame[6..12].copy_from_slice(&[2,0,0,0,0,2]);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16],
+            frame.clone(), 4, "physical_ethernet");
+        assert!(receivers.values_mut().all(|receiver| receiver.try_recv().is_err()));
+        frame[..6].fill(255);
+        frame[6..12].copy_from_slice(&[2,0,0,0,0,3]);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 3, [3;16],
+            frame.clone(), 5, "tls_tcp");
+        let hub = state.fabric.hub("org", "org", "hub").unwrap();
+        assert!(hub.fdb().iter().all(|entry| entry.port != 3));
+        assert!(bridge_rx.try_recv().is_err());
+        frame[6..12].copy_from_slice(&[2,0,0,0,0,1]);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16],
+            frame, 6, "tls_tcp");
+        let queued = bridge_rx.try_recv().unwrap();
+        state.sessions.remove(&("org".into(), "hub".into(), 1));
+        assert!(!queued.source_is_admitted(&state, &("org".into(), "hub".into(), 9)));
+
+        policy["ethernet_segments"][0]["bridge"]["port_id"] = 1.into();
+        assert!(verify(&policy).is_err(), "bridge cannot reuse a signed client port");
+        policy["ethernet_segments"][0]["bridge"]["port_id"] = 9.into();
+        policy["rules"] = serde_json::json!([{"organization_id":"org","hub_id":"hub","from_port":1,"to_port":2}]);
+        assert!(verify(&policy).is_err(), "explicit client filter must not be bypassed");
+        policy["rules"] = serde_json::json!([]);
+        policy["ethernet_segments"] = serde_json::json!([]);
+        let legacy = Server::new_commercial(verify(&policy).unwrap()).unwrap();
+        assert!(legacy.state.lock().unwrap().fabric.hub("org", "org", "hub").unwrap().port(9).is_none());
+    }
     #[test]
     fn verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered() {
         use ring::signature::{Ed25519KeyPair, KeyPair};

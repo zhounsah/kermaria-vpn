@@ -1,0 +1,368 @@
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use crate::{Key, State};
+
+pub(super) struct Frame {
+    pub(super) source_port: u32,
+    pub(super) source_generation: [u8; 16],
+    pub(super) bytes: Vec<u8>,
+}
+
+impl Frame {
+    pub(super) fn source_is_admitted(&self, state: &State, bridge: &Key) -> bool {
+        state
+            .sessions
+            .get(&(bridge.0.clone(), bridge.1.clone(), self.source_port))
+            .is_some_and(|source| source.admitted && source.generation == self.source_generation)
+    }
+}
+
+pub(super) fn start(state: &Arc<Mutex<State>>, live: &Arc<AtomicBool>) {
+    let state_guard = state.lock().expect("state lock");
+    let epoch = state_guard.epoch;
+    for segment in &state_guard.policy.ethernet_segments {
+        if let Some(bridge) = &segment.bridge {
+            let key = (
+                state_guard.policy.organization_id.clone(),
+                segment.hub_id.clone(),
+                bridge.port_id,
+            );
+            let state = state.clone();
+            let live = live.clone();
+            let interface_id = bridge.interface_id.clone();
+            tokio::task::spawn_blocking(move || {
+                let current = || is_current(&state.lock().expect("state lock"), &live, epoch);
+                let mut delay = Duration::from_secs(1);
+                while current() {
+                    let Err(error) = windows::run(&state, &live, epoch, &key, &interface_id) else {
+                        break;
+                    };
+                    let mut record = crate::event_record(
+                        crate::AuditMode::Commercial,
+                        "bridge_error",
+                        &key.0,
+                        &key.1,
+                        key.2,
+                    );
+                    record["reason"] = error.to_string().into();
+                    eprintln!("{record}");
+                    if error.kind() == io::ErrorKind::Unsupported {
+                        break;
+                    }
+                    let retry = Instant::now() + delay;
+                    while current() && Instant::now() < retry {
+                        thread::sleep(Duration::from_millis(250));
+                    }
+                    delay = (delay * 2).min(Duration::from_secs(30));
+                }
+            });
+        }
+    }
+}
+
+fn is_current(shared: &State, live: &AtomicBool, epoch: u64) -> bool {
+    live.load(Ordering::Acquire)
+        && shared.epoch == epoch
+        && crate::unix_now()
+            .is_some_and(|now| (shared.policy.issued_at..shared.policy.expires_at).contains(&now))
+}
+
+#[cfg(not(windows))]
+mod windows {
+    use super::*;
+
+    pub(super) fn run(
+        _: &Mutex<State>,
+        _: &AtomicBool,
+        _: u64,
+        _: &crate::Key,
+        _: &str,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Windows Ethernet bridge required",
+        ))
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use crate::{dispatch_frame, event, AuditMode};
+    use std::{
+        ffi::{c_char, c_int, c_void, CString},
+        io, mem, ptr, slice, thread,
+        time::Duration,
+    };
+    use tokio::sync::mpsc;
+
+    type Handle = *mut c_void;
+    const ERROR_BUFFER_SIZE: usize = 256;
+    const FRAME_LIMIT: usize = 1514;
+    const PCAP_OPENFLAG_PROMISCUOUS: c_int = 1;
+    const PCAP_OPENFLAG_NOCAPTURE_LOCAL: c_int = 8;
+    const DLT_EN10MB: c_int = 1;
+
+    #[repr(C)]
+    struct PacketHeader {
+        seconds: i32,
+        microseconds: i32,
+        captured_length: u32,
+        wire_length: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemDirectoryW(path: *mut u16, size: u32) -> u32;
+        fn LoadLibraryExW(path: *const u16, file: Handle, flags: u32) -> Handle;
+        fn GetProcAddress(library: Handle, name: *const c_char) -> *mut c_void;
+        fn FreeLibrary(library: Handle) -> c_int;
+    }
+
+    struct Library(Handle);
+    impl Library {
+        fn open() -> io::Result<Self> {
+            let mut system = [0u16; 260];
+            let length =
+                unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) } as usize;
+            if length == 0 || length >= system.len() {
+                return Err(io::Error::other("Windows system directory unavailable"));
+            }
+            let path: Vec<_> = system[..length]
+                .iter()
+                .copied()
+                .chain(r"\Npcap\wpcap.dll".encode_utf16())
+                .chain([0])
+                .collect();
+            // Search dependencies in Npcap's installed directory and System32.
+            let library = unsafe { LoadLibraryExW(path.as_ptr(), ptr::null_mut(), 0x100 | 0x800) };
+            if library.is_null() {
+                return Err(io::Error::other(format!(
+                    "Npcap unavailable: {}",
+                    io::Error::last_os_error()
+                )));
+            }
+            Ok(Self(library))
+        }
+
+        fn symbol(&self, name: &'static [u8]) -> io::Result<*mut c_void> {
+            let address = unsafe { GetProcAddress(self.0, name.as_ptr().cast()) };
+            if address.is_null() {
+                return Err(io::Error::other("Npcap API unavailable"));
+            }
+            Ok(address)
+        }
+    }
+    impl Drop for Library {
+        fn drop(&mut self) {
+            unsafe {
+                FreeLibrary(self.0);
+            }
+        }
+    }
+
+    type CaptureNext =
+        unsafe extern "C" fn(Handle, *mut *const PacketHeader, *mut *const u8) -> c_int;
+    struct Capture {
+        handle: Handle,
+        next: CaptureNext,
+        send: unsafe extern "C" fn(Handle, *const u8, c_int) -> c_int,
+        close: unsafe extern "C" fn(Handle),
+        _library: Library,
+    }
+    impl Capture {
+        fn open(interface_id: &str) -> io::Result<Self> {
+            let library = Library::open()?;
+            macro_rules! symbol {
+                ($name:literal, $ty:ty) => {{
+                    // The symbol and signature are from the Npcap C ABI.
+                    unsafe {
+                        mem::transmute::<*mut c_void, $ty>(
+                            library.symbol(concat!($name, "\0").as_bytes())?,
+                        )
+                    }
+                }};
+            }
+            let open = symbol!(
+                "pcap_open",
+                unsafe extern "C" fn(
+                    *const c_char,
+                    c_int,
+                    c_int,
+                    c_int,
+                    *mut c_void,
+                    *mut c_char,
+                ) -> Handle
+            );
+            let close = symbol!("pcap_close", unsafe extern "C" fn(Handle));
+            let datalink = symbol!("pcap_datalink", unsafe extern "C" fn(Handle) -> c_int);
+            let nonblock = symbol!(
+                "pcap_setnonblock",
+                unsafe extern "C" fn(Handle, c_int, *mut c_char) -> c_int
+            );
+            let next = symbol!("pcap_next_ex", CaptureNext);
+            let send = symbol!(
+                "pcap_sendpacket",
+                unsafe extern "C" fn(Handle, *const u8, c_int) -> c_int
+            );
+            let name = CString::new(format!(
+                r"\Device\NPF_{{{}}}",
+                interface_id.to_ascii_uppercase()
+            ))
+            .map_err(|_| io::Error::other("invalid bridge interface"))?;
+            let mut error = [0 as c_char; ERROR_BUFFER_SIZE];
+            // NPF suppresses loopback on the handle that injects frames. Use
+            // the same handle for capture and injection.
+            let handle = unsafe {
+                open(
+                    name.as_ptr(),
+                    65535,
+                    PCAP_OPENFLAG_PROMISCUOUS | PCAP_OPENFLAG_NOCAPTURE_LOCAL,
+                    1,
+                    ptr::null_mut(),
+                    error.as_mut_ptr(),
+                )
+            };
+            if handle.is_null() {
+                return Err(io::Error::other(format!(
+                    "cannot open Ethernet interface {interface_id}"
+                )));
+            }
+            let capture = Self {
+                handle,
+                next,
+                send,
+                close,
+                _library: library,
+            };
+            if unsafe { datalink(handle) } != DLT_EN10MB
+                || unsafe { nonblock(handle, 1, error.as_mut_ptr()) } != 0
+            {
+                return Err(io::Error::other(
+                    "bridge requires nonblocking Ethernet capture",
+                ));
+            }
+            Ok(capture)
+        }
+
+        fn read(&mut self) -> io::Result<Option<Vec<u8>>> {
+            let (mut header, mut data) = (ptr::null(), ptr::null());
+            match unsafe { (self.next)(self.handle, &mut header, &mut data) } {
+                0 => Ok(None),
+                1 if !header.is_null() && !data.is_null() => {
+                    let header = unsafe { &*header };
+                    let len = header.captured_length as usize;
+                    if len < 14 || len > FRAME_LIMIT || header.captured_length != header.wire_length
+                    {
+                        return Ok(None);
+                    }
+                    // Npcap owns the buffer until the next read on this handle.
+                    let mut frame = unsafe { slice::from_raw_parts(data, len) }.to_vec();
+                    frame.resize(len.max(60), 0);
+                    Ok(Some(frame))
+                }
+                _ => Err(io::Error::other("Ethernet capture stopped")),
+            }
+        }
+
+        fn write(&mut self, frame: &[u8]) -> io::Result<()> {
+            if unsafe { (self.send)(self.handle, frame.as_ptr(), frame.len() as c_int) } != 0 {
+                return Err(io::Error::other("Ethernet injection failed"));
+            }
+            Ok(())
+        }
+    }
+    impl Drop for Capture {
+        fn drop(&mut self) {
+            unsafe {
+                (self.close)(self.handle);
+            }
+        }
+    }
+
+    pub(super) fn run(
+        state: &Mutex<State>,
+        live: &AtomicBool,
+        epoch: u64,
+        key: &Key,
+        interface_id: &str,
+    ) -> io::Result<()> {
+        let current = |shared: &State| is_current(shared, live, epoch);
+        let mut capture = Capture::open(interface_id)?;
+        let mut incoming = {
+            let mut shared = state.lock().expect("state lock");
+            if !current(&shared) {
+                return Ok(());
+            }
+            let (tx, rx) = mpsc::channel::<Frame>(shared.policy.queue_capacity);
+            shared.bridge_senders.insert(key.clone(), tx);
+            rx
+        };
+        event(AuditMode::Commercial, "bridge_open", &key.0, &key.1, key.2);
+        let result = (|| loop {
+            let captured = capture.read()?;
+            let outgoing = incoming.try_recv().ok();
+            let idle = captured.is_none() && outgoing.is_none();
+            {
+                let mut shared = state.lock().expect("state lock");
+                if !current(&shared) {
+                    return Ok(());
+                }
+                let enabled = shared
+                    .fabric
+                    .hub(&key.0, &key.0, &key.1)
+                    .ok()
+                    .and_then(|hub| hub.port(key.2))
+                    .is_some_and(|port| port.enabled);
+                if enabled {
+                    if let Some(frame) =
+                        outgoing.filter(|frame| frame.source_is_admitted(&shared, key))
+                    {
+                        capture.write(&frame.bytes)?;
+                    }
+                    if let Some(frame) = captured {
+                        let now =
+                            shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+                        dispatch_frame(
+                            &mut shared,
+                            AuditMode::Commercial,
+                            &key.0,
+                            &key.1,
+                            key.2,
+                            [0; 16],
+                            frame,
+                            now,
+                            "physical_ethernet",
+                        );
+                    }
+                }
+            }
+            if idle {
+                thread::sleep(Duration::from_millis(1));
+            }
+        })();
+        let mut shared = state.lock().expect("state lock");
+        if shared.epoch == epoch {
+            shared.bridge_senders.remove(key);
+            if let Ok(hub) = shared.fabric.hub_mut(&key.0, &key.0, &key.1) {
+                let _ = hub.forget_port(key.2);
+            }
+        }
+        event(
+            AuditMode::Commercial,
+            "bridge_closed",
+            &key.0,
+            &key.1,
+            key.2,
+        );
+        result
+    }
+}

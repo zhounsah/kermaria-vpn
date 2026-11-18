@@ -430,6 +430,7 @@ mod tests {
                 rules: vec![],
                 revoked_subjects: vec![],
                 router: Some(config),
+                ethernet_segments: Vec::new(),
             },
             mac_a,
             mac_b,
