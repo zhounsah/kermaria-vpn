@@ -480,6 +480,54 @@ public static class CommercialPolicyAuthoringApi
         byte[] result=JsonSerializer.SerializeToUtf8Bytes(node);if(result.Length>65536)throw new InvalidDataException("engine configuration too large");return result;
     }
 
+    public static void ValidatePreparedDirectoryRebind(byte[] current,byte[] prepared,string organization,string preparedDirectory,
+        IReadOnlyDictionary<string,string> verifiedPolicy)
+    {
+        using var oldDocument=JsonDocument.Parse(current);
+        using var newDocument=JsonDocument.Parse(prepared);
+        var old=oldDocument.RootElement;
+        var next=newDocument.RootElement;
+        ConfigurationStore.Unique(old);
+        ConfigurationStore.Unique(next);
+        if(!Id(organization)||old.GetProperty("mode").GetString()!="COMMERCIAL"||next.GetProperty("mode").GetString()!="COMMERCIAL"||
+           string.Equals(old.GetProperty("policy_organization").GetString(),organization,StringComparison.OrdinalIgnoreCase)||
+           next.GetProperty("policy_organization").GetString()!=organization||
+           old.GetProperty("authentication").GetProperty("type").GetString()!="certificate"||
+           next.GetProperty("authentication").GetProperty("type").GetString()!="directory_broker"||next.TryGetProperty("client_pki",out _)||
+           next.GetProperty("identity_directory").ValueKind!=JsonValueKind.Null)
+            throw new InvalidDataException("explicit certificate-to-AD organization rebind required");
+        var oldAdmin=old.GetProperty("administration");
+        var nextAdmin=next.GetProperty("administration");
+        static string? TextField(JsonElement item,string field)=>item.GetProperty(field).GetString();
+        if(!IPAddress.Parse(TextField(old,"bind_ip")!).Equals(IPAddress.Parse(TextField(next,"bind_ip")!))||
+           old.GetProperty("port").GetInt32()!=next.GetProperty("port").GetInt32()||
+           oldAdmin.GetProperty("port").GetInt32()!=nextAdmin.GetProperty("port").GetInt32()||
+           !old.GetProperty("allowed_peers").EnumerateArray().Select(x=>IPAddress.Parse(x.GetString()!)).ToHashSet()
+                .SetEquals(next.GetProperty("allowed_peers").EnumerateArray().Select(x=>IPAddress.Parse(x.GetString()!))))
+            throw new InvalidDataException("rebind must preserve endpoint and peer restrictions");
+        (JsonElement Old,JsonElement Next,string Field,string Name)[] runtimeFiles=[(old,next,"policy_state","policy.state"),
+            (old,next,"policy_journal_key","policy-journal.key"),(old,next,"listeners_file","listeners.json"),
+            (oldAdmin,nextAdmin,"read_token_file","read.token"),(oldAdmin,nextAdmin,"control_token_file","control.token"),
+            (oldAdmin,nextAdmin,"journal_file","administration.journal")];
+        var oldPaths=runtimeFiles.Select(file=>Path.GetFullPath(TextField(file.Old,file.Field)!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var file in runtimeFiles)
+        {
+            string expectedPath=Path.Combine(preparedDirectory,file.Name);
+            if(!string.Equals(TextField(file.Next,file.Field),expectedPath,StringComparison.OrdinalIgnoreCase)||oldPaths.Contains(expectedPath))
+                throw new InvalidDataException("prepared rebind requires independent state and runtime files");
+        }
+        var oldAuthority=old.GetProperty("production_authority");
+        var authority=next.GetProperty("production_authority");
+        foreach(var field in new[]{(next,"policy_document","document"),(next,"policy_signature","signature"),(next,"policy_public_key","publicKey"),
+            (authority,"history","history"),(authority,"trust_anchor","trustAnchor"),(authority,"checkpoint","checkpoint"),
+            (authority,"trust_anchor_sha256","trustAnchorSha256"),(authority,"profile_sha256","profileSha256")})
+            if(!verifiedPolicy.TryGetValue(field.Item3,out var value)||TextField(field.Item1,field.Item2)!=value)
+                throw new InvalidDataException("prepared rebind policy differs from verified publication");
+        if(string.Equals(TextField(oldAuthority,"trust_anchor_sha256"),TextField(authority,"trust_anchor_sha256"),StringComparison.OrdinalIgnoreCase)||
+           string.Equals(TextField(oldAuthority,"profile_sha256"),TextField(authority,"profile_sha256"),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("prepared rebind requires independently pinned organization trust and profile");
+    }
+
     public static byte[] BuildDirectoryAuthenticationCandidate(byte[] candidate,string pipeName,string tokenPath,
         string brokerExecutable,string brokerSha256)
     {

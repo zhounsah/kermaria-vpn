@@ -1,14 +1,14 @@
 import { auditHeaders } from "./auditReason.ts";
-export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
 export type TransitionResult={policyRevision:number;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
 export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
 const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
-export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false):TransitionReview{
+export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false):TransitionReview{
  if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
  if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
-    v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration)throw new Error("invalid_review");
+    v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind)throw new Error("invalid_review");
  return v as TransitionReview;
 }
 export function parseTransitionResult(value:unknown,expectedRevision:number):TransitionResult{

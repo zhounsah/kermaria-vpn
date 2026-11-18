@@ -67,4 +67,37 @@ foreach(var invalid in new[]{tapProfile with {PeerIp="10.7.0.1"},tapProfile with
     try { CommercialPolicyAuthoringApi.ValidateProfileAddressing(invalid); throw new Exception("invalid address mode accepted"); }
     catch(InvalidDataException){ checks++; }
 }
+var newDir=PathFor("prepared");
+var oldDir=PathFor("active");
+string newOrg="production-fixture";
+string[] Runtime(string directory)=>new[]{"policy.state","policy-journal.key","listeners.json","read.token","control.token","administration.journal"}
+    .Select(name=>Path.Combine(directory,name)).ToArray();
+byte[] RebindFixture(string org,string authentication,string directory,int port,string anchor,string profileHash,string[]? peers=null,
+    string? statePath=null,string? policyPath=null)
+{
+    var files=Runtime(directory);
+    return JsonSerializer.SerializeToUtf8Bytes(new {
+        mode="COMMERCIAL",policy_organization=org,bind_ip="192.0.2.10",port,allowed_peers=peers??["192.0.2.20"],
+        policy_document=policyPath??policy["document"],policy_signature=policy["signature"],policy_public_key=policy["publicKey"],
+        production_authority=new { history=policy["history"],trust_anchor=policy["trustAnchor"],checkpoint=policy["checkpoint"],
+            trust_anchor_sha256=anchor,profile_sha256=profileHash },
+        policy_state=statePath??files[0],policy_journal_key=files[1],listeners_file=files[2],identity_directory=(string?)null,
+        administration=new {port=19443,read_token_file=files[3],control_token_file=files[4],journal_file=files[5]},
+        authentication=new {type=authentication}
+    });
+}
+var previous=RebindFixture(Organization,"certificate",oldDir,18443,new string('c',64),new string('d',64));
+var proposed=RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile);
+CommercialPolicyAuthoringApi.ValidatePreparedDirectoryRebind(previous,proposed,newOrg,newDir,policy);
+checks++;
+foreach(var invalid in new[]{
+    RebindFixture(newOrg,"directory_broker",newDir,18444,trust,profile),
+    RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,peers:[]),
+    RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,statePath:Runtime(oldDir)[0]),
+    RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,policyPath:PathFor("unverified-policy")),
+    RebindFixture(Organization,"directory_broker",newDir,18443,trust,profile)})
+{
+    try { CommercialPolicyAuthoringApi.ValidatePreparedDirectoryRebind(previous,invalid,newOrg,newDir,policy); throw new Exception("unsafe rebind accepted"); }
+    catch(InvalidDataException){ checks++; }
+}
 Console.WriteLine($"{checks} pure transition checks passed; no SCM or service operation.");
