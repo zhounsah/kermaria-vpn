@@ -366,3 +366,8 @@ Branche isolée `codex/v08-web-wpf-integration-20261113` depuis `beba93cf`. Racc
 ### Bilan du lot Web / WPF 0.8
 
 Candidat client privé 0.8.4 qualifié sur Speed8 pour rattachement WPF/mTLS avec prérequis provisionnés, réception/applique de profils, trafic réel, déconnexion, coupure/reprise, reboot et cycle MSI. P0 produit global reste ouvert sur autorité Rust/CNG, administration complète et révocation du plan de données ; le client vierge et les profils standards centraux nécessitent les contrats décrits dans `docs/CONTRAT_INTEGRATION_ADMINISTREE_08.md`. Sources, preuves et procédure : `docs/INTEGRATION_WEB_WPF_08_20261113.md`, `docs/DEMONSTRATION_WEB_WPF_08.md`.
+
+
+## Adaptateurs administrés L2/L3 — cadrage du 10 novembre 2026
+
+Plan confirmé : [AG00–AG08](../docs/PLAN_ADAPTATEURS_GERES.md). Commencer par AG00 (base réellement active), puis contrats AG01. Statut : planifié, aucune nouvelle fonctionnalité livrée. Conserver les barrières phase 10 et les travaux non suivis.

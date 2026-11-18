@@ -1089,3 +1089,8 @@ Restent ouverts : raccordement de l’autorité moteur Rust (clé serveur CNG no
 Procédure : `DEMONSTRATION_WEB_WPF_08.md`. Rapport et preuves : `INTEGRATION_WEB_WPF_08_20261113.md`, `lab/evidence/v08-web-wpf-20261113`. Contrats : `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.
 
 Nettoyage du lot : retrait récursif VM/local refusé avant exécution par le contrôle automatique, motif `blocked by policy`. Sorties antérieures conservées, gain de nettoyage 0 octet ; dossier de jeton temporaire toujours exclu de Git et à ACL restreinte. Rapport `NETTOYAGE_WEB_WPF_08_20261113.md`.
+
+
+## Cadrage adaptateurs administrés — 10 novembre 2026
+
+[Plan AG00–AG08](PLAN_ADAPTATEURS_GERES.md) confirmé après entretien : cartes L2/L3 persistantes, affectations, administration centralisée, Always On machine et dérogation locale expirante. Toute nouvelle configuration centrale valide reçue annule la dérogation. Statut : conception documentée, implémentation non développée dans ce chantier. Le client actif décrit par l'utilisateur doit être rapproché de ce checkout avant réutilisation. Aucun nouveau build, essai natif ou changement HOME.BZH.
