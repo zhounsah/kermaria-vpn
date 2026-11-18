@@ -32,7 +32,8 @@ internal static class ActiveTransportBinding
         using var socket=new Socket(AddressFamily.InterNetwork,SocketType.Dgram,ProtocolType.Udp);
         socket.Connect(new IPEndPoint(remote,port ?? profile.TransportRemotePort)); // Selects a route; sends no packet.
         var address=((IPEndPoint)socket.LocalEndPoint!).Address;
-        if(address.Equals(IPAddress.Parse(profile.LocalIp))||address.Equals(IPAddress.Parse(profile.PeerIp))||!IsAssigned(address,profile.AdapterName))throw new InvalidDataException("Liaison physique du transport non vérifiée");
+        if(!IsAssigned(address,profile.AdapterName)||(!profile.EthernetDhcp &&
+            (address.Equals(IPAddress.Parse(profile.LocalIp))||address.Equals(IPAddress.Parse(profile.PeerIp)))))throw new InvalidDataException("Liaison physique du transport non vérifiée");
         return address;
     }
     internal static bool IsAssigned(IPAddress address,string vpnAdapter)=>NetworkInterface.GetAllNetworkInterfaces().Any(n=>n.OperationalStatus==OperationalStatus.Up&&!string.Equals(n.Name,vpnAdapter,StringComparison.OrdinalIgnoreCase)&&n.GetIPProperties().UnicastAddresses.Any(a=>a.Address.Equals(address)));

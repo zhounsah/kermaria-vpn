@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 
@@ -57,6 +58,16 @@ internal static class ActiveEthernetSession
         }
 
         var tap = TapWindows6NativeDevice.Discover().SingleOrDefault(a => a.InterfaceGuid == interfaceId);
+        if (p.EthernetDhcp)
+        {
+            var adapter = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n =>
+                Guid.TryParse(n.Id, out var id) && id == interfaceId);
+            if (tap is null || adapter is null ||
+                !string.Equals(adapter.Name, p.AdapterName, StringComparison.OrdinalIgnoreCase) ||
+                adapter.GetIPProperties().GetIPv4Properties()?.IsDhcpEnabled != true ||
+                !ActiveTransportBinding.IsAssigned(local, adapter.Name))
+                throw new InvalidDataException("Le profil exige le TAP indiqué, DHCP et une interface physique distincte.");
+        }
         if (tap is not null)
         {
             await RunTapAsync(p, tap.Binding, Connect, Watch, ready, transportStatus, stop);

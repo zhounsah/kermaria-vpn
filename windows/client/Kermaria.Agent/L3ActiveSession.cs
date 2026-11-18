@@ -10,7 +10,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveHttpProxy? HttpProxy=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Authentication = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64 = null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActiveHttpProxy? HttpProxy=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Authentication = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64 = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp = false);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -87,6 +87,12 @@ internal static class L3ActiveSession
             if (!write(packet)) throw new IOException("Anneau Wintun plein");
         }
     }
+    internal static void ValidateAddressingLayer(L3ActiveProfile profile, byte layer)
+    {
+        if (profile.EthernetDhcp && (layer != 2 || profile.LocalIp != "" || profile.PeerIp != "" || profile.PeerMac != ""))
+            throw new InvalidDataException("Le profil Ethernet DHCP exige une connexion L2 sans adresses VPN statiques.");
+    }
+
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null,
@@ -115,6 +121,7 @@ internal static class L3ActiveSession
         if (layer is not (2 or 3) || (layer == 2) != (ethernetAdapter is not null) ||
             (layer == 2 && ((directoryCredential is null && p.Authentication != "CommercialCertificate") || managedAdapter is not null)))
             throw new InvalidDataException("Choix de couche ou d’adaptateur invalide");
+        ValidateAddressingLayer(p, layer);
         if (p.Authentication is not (null or "Certificate" or "CommercialCertificate" or "DirectoryPassword") ||
             (p.Authentication == "DirectoryPassword") != (directoryCredential is not null))
             throw new AuthenticationException("Méthode d’authentification incompatible avec le profil");

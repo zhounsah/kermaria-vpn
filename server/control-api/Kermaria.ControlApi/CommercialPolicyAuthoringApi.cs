@@ -49,7 +49,7 @@ public static class CommercialPolicyAuthoringApi
         string LocalMac,string PeerMac,string LocalIp,string PeerIp,uint Port,ushort Vlan,ulong Revision,
         string AdapterName,string TransportLocalIp,string TransportRemoteIp,ushort TransportRemotePort,string ServerName,
         string? RootCertificatePath,string? ServerCertificatePath,string? ClientCertificatePath,bool AutomaticTransportBinding,string Authentication,
-        string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false);
+        string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false,bool EthernetDhcp=false);
     public sealed record ProfileConfirmation(string ConfirmationSha256);
     public sealed record CertificateSelection(string CertificatePath);
     public sealed record CertificateUpload(string CertificateDerBase64);
@@ -72,7 +72,8 @@ public static class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? Authentication=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false);
     sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
     sealed record PendingProfile(string Actor,string Digest,string ProfileSha256,byte[] Document,ProfileInput Input,string RootSha256,string ServerSha256,string ClientSha256,DateTimeOffset Expires);
     sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);
@@ -132,14 +133,28 @@ public static class CommercialPolicyAuthoringApi
         if(!Private(a)||!Private(b)||!a.AsSpan(0,3).SequenceEqual(b.AsSpan(0,3))||(a[3]&0xfc)!=(b[3]&0xfc)||(a[3]&3) is 0 or 3||(b[3]&3) is 0 or 3||a.AsSpan().SequenceEqual(b))throw new InvalidDataException("explicit private /30 pair required");
     }
     static bool Mac(string? value)=>value is {Length:12}&&value.All(Uri.IsHexDigit)&&value!="000000000000"&&(Convert.FromHexString(value)[0]&1)==0;
+    public static void ValidateProfileAddressing(ProfileInput input)
+    {
+        if(input.EthernetDhcp)
+        {
+            if(input.PeerMac!=""||input.LocalIp!=""||input.PeerIp!="")
+                throw new InvalidDataException("Ethernet DHCP requires empty routed address fields");
+            return;
+        }
+        if(!Mac(input.PeerMac)||string.Equals(input.LocalMac,input.PeerMac,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("distinct unicast MAC addresses required");
+        Pair(input.LocalIp,input.PeerIp);
+    }
+
     static (ActiveProfile Profile,PublicCertificate Root,PublicCertificate Server,PublicCertificate? Client) BuildProfile(ProfileInput input)
     {
         if(!Text(input.DisplayName,100)||!Id(input.Organization)||!Id(input.Hub)||!Id(input.DeploymentScope)||input.DeploymentScope=="LAB_ONLY"||!Text(input.AdapterName,127)||
             !Text(input.ServerName,253)||Uri.CheckHostName(input.ServerName)!=UriHostNameType.Dns||input.Port==0||input.Vlan is <1 or >4094||input.Revision==0||input.TransportRemotePort==0||
             input.Authentication is not ("DirectoryPassword" or "CommercialCertificate")||
             (input.Authentication=="CommercialCertificate"&&input.ClientCertificatePath is null&&input.ClientCertificateDerBase64 is null)||
-            !Mac(input.LocalMac)||!Mac(input.PeerMac)||string.Equals(input.LocalMac,input.PeerMac,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("invalid profile fields");
-        Pair(input.LocalIp,input.PeerIp);_=Ip(input.TransportLocalIp);_=Ip(input.TransportRemoteIp);
+            !Mac(input.LocalMac))throw new InvalidDataException("invalid profile fields");
+        ValidateProfileAddressing(input);
+        _=Ip(input.TransportLocalIp);_=Ip(input.TransportRemoteIp);
         var rootSelection=ChooseCertificate(input.RootCertificatePath,input.RootCertificateDerBase64,true);
         var root=rootSelection.Metadata??throw new InvalidDataException();
         string? embeddedRoot=input.EmbedRoot?Convert.ToBase64String(rootSelection.Der):null;
@@ -154,7 +169,7 @@ public static class CommercialPolicyAuthoringApi
             input.ServerName,input.Organization,input.Hub,root.Sha256,clientSha,DeploymentScope:input.DeploymentScope,
             AutomaticTransportBinding:input.AutomaticTransportBinding,TlsEndpoints:[new(input.TransportRemoteIp,input.TransportRemotePort)],
             TlsServerCertificateSha256:server.Sha256,Authentication:input.Authentication,
-            TrustedRootDerBase64:embeddedRoot);
+            TrustedRootDerBase64:embeddedRoot,EthernetDhcp:input.EthernetDhcp);
         return (profile,root,server,client);
     }
     static string Session(HttpContext ctx,string actor)

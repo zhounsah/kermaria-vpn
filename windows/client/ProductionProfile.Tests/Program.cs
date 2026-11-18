@@ -73,4 +73,14 @@ var roundTrip = JsonSerializer.Deserialize<ProductionProfileDraft>(JsonSerialize
 Check(roundTrip.NetworkProposal is { RoutesProvenance: "fixture", DnsProvenance: "fixture", AclProvenance: "fixture", Routes.Length: 1, DnsServers.Length: 1, Acl.Length: 1 } && roundTrip.NetworkProposal.Routes[0].Prefix == "10.1.0.0/16" && roundTrip.NetworkProposal.DnsServers[0] == "10.1.0.53" && !roundTrip.Admission, "proposal survives serialization and is not a grant");
 Reject(valid with { ServerName="other.example.test" }, "ConfirmedServerSanDnsName");
 Reject(valid with { Authorizations=valid.Authorizations! with { AuthorityPublicKeyReference=null } }, "AuthorizationReferences");
+var tap = profile with { EthernetDhcp=true, LocalIp="", PeerIp="", PeerMac="", ClientSha256="", Authentication="DirectoryPassword" };
+var tapRoundTrip = JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(tap))!;
+L3ActiveSession.ValidateAddressingLayer(tapRoundTrip, 2);
+Check(tapRoundTrip.EthernetDhcp && InstalledPolicy.Hash(tapRoundTrip)==InstalledPolicy.Hash(tap), "signed TAP DHCP profile round trip");
+Check(!JsonSerializer.Serialize(profile).Contains("EthernetDhcp"), "legacy profile serialization stays unchanged");
+foreach(var (candidate,layer) in new[]{(tap,(byte)3),(tap with {LocalIp="10.7.0.2"},(byte)2)})
+{
+    try { L3ActiveSession.ValidateAddressingLayer(candidate,layer); throw new Exception("invalid TAP DHCP profile accepted"); }
+    catch(InvalidDataException){ count++; }
+}
 Console.WriteLine($"PASS {count} targeted assertions; no native validation");

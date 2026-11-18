@@ -55,4 +55,16 @@ Deny(old,Organization,new Dictionary<string,string>(policy){["unexpected"]="fixt
 var missing=new Dictionary<string,string>(policy);missing.Remove("checkpoint");Deny(old,Organization,missing,"missing checkpoint accepted");
 string duplicate="{\"mode\":\"COMMERCIAL\",\"mode\":\"COMMERCIAL\",\"policy_organization\":\"fixture-org\"}";
 Deny(Encoding.UTF8.GetBytes(duplicate),Organization,policy,"duplicate JSON member accepted");
+var routedProfile=new CommercialPolicyAuthoringApi.ProfileInput("fixture",Organization,"hub","fixture",
+    "021122334455","021122334466","10.7.0.2","10.7.0.1",1,61,1,"TAP","192.0.2.2","192.0.2.10",18443,
+    "vpn.example.test",null,null,null,true,"DirectoryPassword");
+CommercialPolicyAuthoringApi.ValidateProfileAddressing(routedProfile);
+var tapProfile=routedProfile with {EthernetDhcp=true,PeerMac="",LocalIp="",PeerIp=""};
+CommercialPolicyAuthoringApi.ValidateProfileAddressing(tapProfile);
+checks+=2;
+foreach(var invalid in new[]{tapProfile with {PeerIp="10.7.0.1"},tapProfile with {EthernetDhcp=false}})
+{
+    try { CommercialPolicyAuthoringApi.ValidateProfileAddressing(invalid); throw new Exception("invalid address mode accepted"); }
+    catch(InvalidDataException){ checks++; }
+}
 Console.WriteLine($"{checks} pure transition checks passed; no SCM or service operation.");
