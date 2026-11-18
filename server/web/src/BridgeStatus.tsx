@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 
-type Bridge = { hubId: string; portId: number; interfaceId: string; state: "open" | "blocked" | "unavailable" };
+type Counters = { policyRevision: string; capturedFrames: string; injectedFrames: string };
+type Bridge = { hubId: string; portId: number; interfaceId: string; state: "open" | "blocked" | "unavailable"; counters?: Counters | null };
 type Organization = { organizationId: string; state: string; data: { bridges: Bridge[] | null } | null };
 
 function validOrganization(row: Organization) {
@@ -10,11 +11,20 @@ function validOrganization(row: Organization) {
   return bridges == null || Array.isArray(bridges) && bridges.every(bridge =>
     bridge && typeof bridge.hubId === "string" && typeof bridge.interfaceId === "string"
     && Number.isSafeInteger(bridge.portId) && bridge.portId > 0
-    && ["open", "blocked", "unavailable"].includes(bridge.state));
+    && ["open", "blocked", "unavailable"].includes(bridge.state)
+    && validCounters(bridge.counters));
+}
+
+function validCounters(counters: Counters | null | undefined) {
+  return counters == null || counters.policyRevision !== "0"
+    && [counters.policyRevision, counters.capturedFrames, counters.injectedFrames]
+      .every(value => typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value)
+        && (value.length < 20 || value <= "18446744073709551615"));
 }
 
 export default function BridgeStatus({ token, organizationId, hubId }: { token?: string; organizationId?: string; hubId?: string }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const count = (value: string) => BigInt(value).toLocaleString(language === "fr" ? "fr-FR" : "en-GB");
   const [attempt, setAttempt] = useState(0);
   const [observed, setObserved] = useState<Organization[] | null>();
   useEffect(() => {
@@ -59,6 +69,9 @@ export default function BridgeStatus({ token, organizationId, hubId }: { token?:
                 {!hubId && <strong>{bridge.hubId} · </strong>} <code>{bridge.interfaceId}</code> · {bridge.state === "open"
                   ? t("Interface ouverte par le moteur", "Interface opened by the engine")
                   : bridge.state === "blocked" ? t("Commutation bloquée", "Forwarding blocked") : t("Interface indisponible", "Interface unavailable")}
+                {bridge.counters
+                  ? <p>{t("Révision", "Revision")} {count(bridge.counters.policyRevision)} · {t("Trames capturées vers le hub", "Frames captured for the hub")} {count(bridge.counters.capturedFrames)} · {t("Trames injectées vers le réseau", "Frames injected into the network")} {count(bridge.counters.injectedFrames)}</p>
+                  : <p>{t("Compteurs indisponibles.", "Frame counters unavailable.")}</p>}
               </li>)}</ul>}
           </div>;
         })}

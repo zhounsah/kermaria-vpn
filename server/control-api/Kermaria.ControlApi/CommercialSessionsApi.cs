@@ -24,7 +24,8 @@ public static class CommercialSessionsApi
     private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
     private sealed record StatusLocalPort(string HubId, uint PortId, [property:JsonPropertyName("type")] string Type);
-    internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State);
+    internal sealed record BridgeCounters(string PolicyRevision, string CapturedFrames, string InjectedFrames);
+    internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null);
     internal sealed record PortRuntime(object[] Hubs, StatusBridge[]? Bridges, string Semantics);
     private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts, StatusBridge[]? Bridges = null);
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
@@ -185,7 +186,9 @@ public static class CommercialSessionsApi
             if (s.Bridges is { } bridges && (s.Mode != "COMMERCIAL" || bridges.Length > 16 ||
                 bridges.Any(b => b is null || !ValidId(b.HubId) || b.PortId == 0 ||
                     !Guid.TryParseExact(b.InterfaceId, "D", out var id) || id == Guid.Empty || id.ToString("D") != b.InterfaceId ||
-                    b.State is not ("open" or "blocked" or "unavailable")) ||
+                    b.State is not ("open" or "blocked" or "unavailable") ||
+                    b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
+                        || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
             return new PortRuntime(
                 s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),

@@ -10,6 +10,12 @@ use std::{
 
 use crate::{Key, State};
 
+#[derive(Default)]
+pub(super) struct Counters {
+    pub(super) captured_frames: u64,
+    pub(super) injected_frames: u64,
+}
+
 pub(super) struct Frame {
     pub(super) source_port: u32,
     pub(super) source_generation: [u8; 16],
@@ -304,6 +310,7 @@ mod windows {
             }
             let (tx, rx) = mpsc::channel::<Frame>(shared.policy.queue_capacity);
             shared.bridge_senders.insert(key.clone(), tx);
+            shared.bridge_counters.entry(key.clone()).or_default();
             rx
         };
         event(AuditMode::Commercial, "bridge_open", &key.0, &key.1, key.2);
@@ -327,8 +334,14 @@ mod windows {
                         outgoing.filter(|frame| frame.source_is_admitted(&shared, key))
                     {
                         capture.write(&frame.bytes)?;
+                        if let Some(counters) = shared.bridge_counters.get_mut(key) {
+                            counters.injected_frames = counters.injected_frames.saturating_add(1);
+                        }
                     }
                     if let Some(frame) = captured {
+                        if let Some(counters) = shared.bridge_counters.get_mut(key) {
+                            counters.captured_frames = counters.captured_frames.saturating_add(1);
+                        }
                         let now =
                             shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
                         dispatch_frame(

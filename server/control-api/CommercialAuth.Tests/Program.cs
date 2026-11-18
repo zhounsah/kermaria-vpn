@@ -104,10 +104,10 @@ try{
  results.Add(new{name="wire commercial stopped listener and unavailable metrics",kind="wire_fixture",accepted=true});
  if(parseRuntime.Invoke(null,[wire,"other-org",true]) is not null)throw new InvalidOperationException("Cross-organization status accepted");
  results.Add(new{name="wire cross-organization listener refused",kind="wire_fixture",accepted=false});
- byte[] BridgeStatusWire(string state, string interfaceId) => JsonSerializer.SerializeToUtf8Bytes(new {
+ byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null) => JsonSerializer.SerializeToUtf8Bytes(new {
      version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
      hubs=Array.Empty<object>(), sessions=Array.Empty<object>(), localPorts=Array.Empty<object>(),
-     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state } }
+     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state, counters } }
  });
  const string bridgeInterface="b9612b15-de1c-47b3-9334-fdf681f7e2d0";
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface),"qa-org",false]) is null)
@@ -117,6 +117,16 @@ try{
     parseRuntime.Invoke(null,[BridgeStatusWire("open",Guid.Empty.ToString()),"qa-org",false]) is not null)
      throw new InvalidOperationException("Invalid bridge observation accepted");
  results.Add(new{name="wire bridge connectivity and empty interface refused",kind="wire_fixture",accepted=false});
+ var rawCount=ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
+ var bridgeCounters=new { policyRevision="5", capturedFrames=rawCount, injectedFrames="0" };
+ var bridgeWithCounters=parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,bridgeCounters),"qa-org",false])
+     ?? throw new InvalidOperationException("Valid bridge counters refused");
+ using(var normalized=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(bridgeWithCounters,new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+     if(normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters").GetProperty("capturedFrames").GetString()!=rawCount)
+         throw new InvalidOperationException("Bridge counter precision lost");
+ if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,new { bridgeCounters.policyRevision, capturedFrames="18446744073709551616", bridgeCounters.injectedFrames }),"qa-org",false]) is not null)
+     throw new InvalidOperationException("Overflowing bridge counter accepted");
+ results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
  var sessionType=typeof(CommercialSessionsApi).GetNestedType("EngineSession",System.Reflection.BindingFlags.NonPublic)??throw new InvalidOperationException();
  var validate=typeof(CommercialSessionsApi).GetMethod("ValidSessionIdentity",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)??throw new InvalidOperationException();
  string hash=new('a',64);

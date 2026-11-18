@@ -91,6 +91,7 @@ pub(crate) struct State {
     pub(crate) fabric: Fabric,
     sessions: BTreeMap<Key, ActiveSession>,
     bridge_senders: BTreeMap<Key, mpsc::Sender<ethernet_bridge::Frame>>,
+    bridge_counters: BTreeMap<Key, ethernet_bridge::Counters>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
@@ -668,6 +669,7 @@ impl Server {
             state: Arc::new(Mutex::new(State {
                 fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
                 bridge_senders: BTreeMap::new(),
+                bridge_counters: BTreeMap::new(),
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
                 revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None, commercial_listener: None,
@@ -851,6 +853,7 @@ impl Server {
                 sessions: BTreeMap::new(),
                 start: Instant::now(),
                 bridge_senders: BTreeMap::new(),
+                bridge_counters: BTreeMap::new(),
                 epoch: 0,
                 policy: verified.policy().clone(),
                 policy_document: verified.document().to_vec(),
@@ -995,6 +998,7 @@ impl Server {
                             state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
                             self.policy = next; self.grants = grants;
                             state.bridge_senders.clear();
+                            state.bridge_counters.clear();
                             drop(state);
                             ethernet_bridge::start(&self.state, &observed.live);
                         }
@@ -1140,6 +1144,7 @@ impl Server {
                             state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
                             self.policy = next; self.grants = grants;
                             state.bridge_senders.clear();
+                            state.bridge_counters.clear();
                             drop(state);
                             ethernet_bridge::start(&self.state, &observed.live);
                         }

@@ -93,6 +93,15 @@ struct BridgeStatus {
     port_id: u32,
     interface_id: String,
     state: &'static str,
+    counters: Option<BridgeCounters>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeCounters {
+    policy_revision: String,
+    captured_frames: String,
+    injected_frames: String,
 }
 
 #[derive(Serialize)]
@@ -1410,9 +1419,15 @@ async fn status(
                 && engine.bridge_senders.get(&key).is_some_and(|sender| !sender.is_closed());
             let forwarding = engine.fabric.hub(&key.0, &key.0, &key.1).ok()
                 .and_then(|hub| hub.port(key.2)).is_some_and(|port| port.enabled);
+            let counters = engine.bridge_counters.get(&key).map(|counters| BridgeCounters {
+                policy_revision: engine.policy.revision.to_string(),
+                captured_frames: counters.captured_frames.to_string(),
+                injected_frames: counters.injected_frames.to_string(),
+            });
             Some(BridgeStatus {
                 hub_id: key.1, port_id: key.2, interface_id: bridge.interface_id.clone(),
                 state: if !opened { "unavailable" } else if !forwarding { "blocked" } else { "open" },
+                counters,
             })
         }).collect()
     });
@@ -2106,6 +2121,7 @@ mod tests {
             control: None,
             router: None,
             bridge_senders: BTreeMap::new(),
+            bridge_counters: BTreeMap::new(),
             provider_runs: BTreeMap::new(),
             listeners: None,
             commercial_listener: None,
