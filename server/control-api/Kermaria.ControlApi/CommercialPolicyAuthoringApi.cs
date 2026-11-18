@@ -501,10 +501,12 @@ public static class CommercialPolicyAuthoringApi
         static string? TextField(JsonElement item,string field)=>item.GetProperty(field).GetString();
         if(!IPAddress.Parse(TextField(old,"bind_ip")!).Equals(IPAddress.Parse(TextField(next,"bind_ip")!))||
            old.GetProperty("port").GetInt32()!=next.GetProperty("port").GetInt32()||
-           oldAdmin.GetProperty("port").GetInt32()!=nextAdmin.GetProperty("port").GetInt32()||
-           !old.GetProperty("allowed_peers").EnumerateArray().Select(x=>IPAddress.Parse(x.GetString()!)).ToHashSet()
-                .SetEquals(next.GetProperty("allowed_peers").EnumerateArray().Select(x=>IPAddress.Parse(x.GetString()!))))
-            throw new InvalidDataException("rebind must preserve endpoint and peer restrictions");
+           oldAdmin.GetProperty("port").GetInt32()!=nextAdmin.GetProperty("port").GetInt32())
+            throw new InvalidDataException("rebind must preserve the existing listening endpoints");
+        var peers=next.GetProperty("allowed_peers").EnumerateArray().Select(x=>IPAddress.Parse(x.GetString()!)).ToArray();
+        if(peers.Length is <1 or >32||peers.Distinct().Count()!=peers.Length||
+           peers.Any(address=>address.Equals(IPAddress.Any)||address.Equals(IPAddress.IPv6Any)))
+            throw new InvalidDataException("rebind requires an explicit list of peer addresses");
         (JsonElement Old,JsonElement Next,string Field,string Name)[] runtimeFiles=[(old,next,"policy_state","policy.state"),
             (old,next,"policy_journal_key","policy-journal.key"),(old,next,"listeners_file","listeners.json"),
             (oldAdmin,nextAdmin,"read_token_file","read.token"),(oldAdmin,nextAdmin,"control_token_file","control.token"),

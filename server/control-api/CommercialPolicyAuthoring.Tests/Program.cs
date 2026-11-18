@@ -87,12 +87,13 @@ byte[] RebindFixture(string org,string authentication,string directory,int port,
     });
 }
 var previous=RebindFixture(Organization,"certificate",oldDir,18443,new string('c',64),new string('d',64));
-var proposed=RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile);
+var proposed=RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,peers:["192.0.2.25"]);
 CommercialPolicyAuthoringApi.ValidatePreparedDirectoryRebind(previous,proposed,newOrg,newDir,policy);
 checks++;
 foreach(var invalid in new[]{
     RebindFixture(newOrg,"directory_broker",newDir,18444,trust,profile),
     RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,peers:[]),
+    RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,peers:["0.0.0.0"]),
     RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,statePath:Runtime(oldDir)[0]),
     RebindFixture(newOrg,"directory_broker",newDir,18443,trust,profile,policyPath:PathFor("unverified-policy")),
     RebindFixture(Organization,"directory_broker",newDir,18443,trust,profile)})

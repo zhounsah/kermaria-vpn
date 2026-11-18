@@ -1,5 +1,6 @@
 import { auditHeaders } from "./auditReason.ts";
-export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
 export type TransitionResult={policyRevision:number;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
@@ -9,6 +10,15 @@ export function parseTransitionReview(value:unknown,expectedRevision:number,expe
  if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
  if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
     v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind)throw new Error("invalid_review");
+ if(expectedOrganizationRebind){
+  if(!v.rebindEndpoint||typeof v.rebindEndpoint!=="object")throw new Error("invalid_rebind_endpoint");
+  const endpoint=v.rebindEndpoint as Record<string,unknown>;
+  if(typeof endpoint.address!=="string"||!endpoint.address||typeof endpoint.port!=="number"||
+     !Number.isInteger(endpoint.port)||endpoint.port<1||endpoint.port>65535||
+     !Array.isArray(endpoint.allowedPeers)||endpoint.allowedPeers.length<1||endpoint.allowedPeers.length>32||
+     endpoint.allowedPeers.some(peer=>typeof peer!=="string"||!peer)||!hash(endpoint.serverCertificateSha256))
+   throw new Error("invalid_rebind_endpoint");
+ }else if(v.rebindEndpoint!==undefined&&v.rebindEndpoint!==null)throw new Error("unexpected_rebind_endpoint");
  return v as TransitionReview;
 }
 export function parseTransitionResult(value:unknown,expectedRevision:number):TransitionResult{

@@ -192,7 +192,16 @@ public static partial class EngineProvisionApi
                 if(Transitions.Count>=128)return Results.StatusCode(429);
                 Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
                 Transitions[id]=new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId);
-                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=digest,policyRevision=revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),directoryMigration=directoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
+                using var reviewed=JsonDocument.Parse(next);
+                var cfg=reviewed.RootElement;
+                var rebindEndpoint=input.PreparedRebindId is null?null:new
+                {
+                    address=cfg.GetProperty("bind_ip").GetString(),
+                    port=cfg.GetProperty("port").GetInt32(),
+                    allowedPeers=cfg.GetProperty("allowed_peers").EnumerateArray().Select(peer=>peer.GetString()).ToArray(),
+                    serverCertificateSha256=cfg.GetProperty("server_certificate_sha256").GetString()
+                };
+                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=digest,policyRevision=revision,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),directoryMigration=directoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,rebindEndpoint,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
             }catch(Exception e)when(Known(e)){return Results.Conflict(new{ok=false,reason=e is Refusal?e.Message:"policy_transition_preflight_failed"});}
             finally{Gate.Release();}
         });
