@@ -1,3 +1,7 @@
+## Priorité corrigée — fonctionnement SoftEther, 19 novembre 2026
+
+Le parcours à livrer est la création directe d'une connexion client avec serveur/port, hub, compte et carte virtuelle. L'import de profil livré ci-dessous est facultatif et ne constitue pas cette connexion directe. Le client actif exige encore un profil technique préparé ; `DirectoryAdmissionV4` exige notamment l'organisation et le hub, et les chemins TLS/trust attendent des paramètres déjà provisionnés. Leur prise en charge automatique côté client/serveur reste à implémenter et à éprouver avant toute annonce d'équivalence d'usage. [Instruction et cible prioritaires](PERIMETRE_L2_ET_REPRISE_20261118.md).
+
 ## Import de connexion commerciale — 19 novembre 2026
 
 **Import administrateur ajouté ; stockage protégé éprouvé sur fixture native, aucun nouveau MSI ou déploiement.** Le client affiche une revue du profil exporté par la console, du serveur et de sa racine, puis exige une approbation explicite. Les ajouts n’écrasent pas les anciens profils et conservent le journal CRL connu pour la même autorité. 59 contrôles d’import, 15 nouveaux contrôles WPF et 19 contrôles natifs élevés passent, avec régressions ciblées et builds Release. Aucun tunnel lancé. Les droits locaux du compte Windows ordinaire restent explicites ; le parcours UI/UAC/services installés puis L2 réel est la prochaine recette. [Résultat, portée et preuves](IMPORT_PROFIL_COMMERCIAL_20261119.md).

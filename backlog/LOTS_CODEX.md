@@ -1,3 +1,7 @@
+## Priorité utilisateur — connexion directe comme SoftEther, 19 novembre 2026
+
+Livrer la création d'une connexion depuis le client avec serveur/port, hub, authentification, compte et carte virtuelle, puis une connexion L2 réelle. L'administrateur configure hubs, utilisateurs et ponts côté serveur. L'import/export de profils est facultatif. Les paramètres de transport, de confiance, de politique et d'admission nécessaires doivent être pris en charge automatiquement par les moteurs, avec contrôles conservés. Les lots `362f8839` et `51e8396e` sont des briques ; ils ne valident pas ce parcours principal. Référence prioritaire : [périmètre et précision du 19 novembre](../docs/PERIMETRE_L2_ET_REPRISE_20261118.md).
+
 ## RC1 Rust / Speed8 — 13 novembre 2026
 
 Moteur Rust/CNG raccordé au Web et au service Windows 0.8.4 : trafic IP bidirectionnel et révocation signée persistante qualifiés sur le banc privé. Verdict global PARTIAL : WPF visible, édition native MAC/ACL et machine vierge restent non qualifiés. Baseline restauré. Voir `docs/RC1_RUST_SPEED8_RESULTATS_20261113.md` pour commits, preuves, incident de permissions de staging corrigé et nettoyages refusés par le contrôle automatique.

@@ -3,6 +3,20 @@
 Date : 18 novembre 2026 (Europe/Paris).
 Statut : périmètre expressément confirmé par l'utilisateur après entretien Q1–Q26. Document de référence pour la conversation suivante.
 
+## Précision prioritaire du 19 novembre : fonctionnement SoftEther
+
+Instruction utilisateur : « En fait, il faut le même fonctionnement que SoftEther VPN ».
+
+Le parcours principal est la création directe d'une connexion dans le client : nom de connexion, serveur DNS ou IP, port, hub, méthode d'authentification, compte et carte Ethernet virtuelle. Le client choisit L2/L3 selon les capacités configurées et autorisées. En L2, l'adressage vient du DHCP distant ou des réglages Windows normaux.
+
+L'administrateur crée le hub, les utilisateurs/groupes, leurs méthodes d'authentification et droits, puis le pont explicite vers l'interface choisie. L'utilisateur se connecte avec les renseignements usuels de connexion. Aucun fichier exporté, rattachement à une organisation, certificat machine ou passage administrateur récurrent n'est un prérequis universel au mode utilisateur/mot de passe. Les droits locaux d'utilisation du client sont délégués explicitement lors de sa configuration initiale.
+
+La vérification du serveur reste obligatoire avant la transmission des identifiants. Confiance système pour un certificat accepté, ou approbation explicite d'une autorité privée/d'un certificat avec information vérifiable. Aucun changement de certificat ou d'autorité n'est accepté silencieusement. Le serveur conserve authentification, droits, politiques signées, révocation, isolation et anti-rejeu ; ces mécanismes sont exploités automatiquement dans le parcours normal, sans manipulation de digests ou journaux par l'utilisateur.
+
+L'import/export de profils reste une facilité facultative de distribution. Les commits `362f8839` et `51e8396e` ne réalisent pas encore le parcours direct et ne doivent pas être présentés comme son équivalent. La priorité est de raccorder client et serveur pour cette connexion directe ; une couche graphique qui exige toujours un profil technique préparé ne satisfait pas ce périmètre.
+
+Cette précision réaffirme le modèle d'usage déjà décrit ci-dessous ; elle n'annonce pas une interopérabilité avec le protocole SoftEther. L'installation neutre et les frontières d'exécution restent applicables.
+
 ## Objectif prioritaire
 
 Livrer un L2 réellement utilisable : un poste distant rejoint un réseau Ethernet physique à travers un hub Kermaria et un pont explicitement configuré. Le routeur et le DHCP existants fournissent les services IP. Aucun NAT ni DHCP intégré pour la première livraison.
