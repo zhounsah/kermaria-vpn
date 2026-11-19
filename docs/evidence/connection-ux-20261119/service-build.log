@@ -1,0 +1,14 @@
+  Kermaria.Configuration -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.Configuration\bin\Release\net10.0\Kermaria.Configuration.dll
+  Kermaria.Crl -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ManagedAdapters -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.ManagedAdapters\bin\Release\net10.0\Kermaria.ManagedAdapters.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.NativeVpn -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.NativeVpn\bin\Release\net10.0-windows\Kermaria.NativeVpn.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\Kermaria.Agent.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.ServiceHost\bin\Release\net10.0-windows\Kermaria.ServiceHost.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.06

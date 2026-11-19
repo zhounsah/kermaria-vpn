@@ -1,0 +1,1 @@
+PASS : 20 native WPF checks; grouped connection, DHCP L2, destination in prompt, refresh frozen, cancel, empty installation. Fixtures only, zero VPN calls.

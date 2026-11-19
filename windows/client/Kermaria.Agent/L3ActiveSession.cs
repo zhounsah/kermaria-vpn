@@ -96,7 +96,7 @@ internal static class L3ActiveSession
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null,
-        DirectoryCredential? directoryCredential = null, byte layer = 3, Guid? ethernetAdapter = null)
+        DirectoryCredential? directoryCredential = null, byte layer = 3, Guid? ethernetAdapter = null, string? expectedProfileHash = null)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
         if ((managed is not null || NativeClientProfiles.Load().Any(p => p.Id == id)) && (directoryCredential is not null || layer != 3))
@@ -118,6 +118,7 @@ internal static class L3ActiveSession
             return;
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        InstalledPolicy.RequireSnapshot(p, expectedProfileHash);
         if (layer is not (2 or 3) || (layer == 2) != (ethernetAdapter is not null) ||
             (layer == 2 && ((directoryCredential is null && p.Authentication != "CommercialCertificate") || managedAdapter is not null)))
             throw new InvalidDataException("Choix de couche ou d’adaptateur invalide");

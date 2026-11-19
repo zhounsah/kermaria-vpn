@@ -47,7 +47,7 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
@@ -55,7 +55,7 @@ internal static class ActivePipe
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter, expectedProfileHash) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -71,9 +71,11 @@ internal sealed class ActiveWindow : Window
     ManagedAdapterInventory? managedInventory;
     string? actualTransport;
     string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","wss_data"=>"WSS données","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
-    string currentState = "Unavailable", page = "Connexion", selectedHub = "", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
+    string currentState = "Unavailable", page = "Connexion", message = "";
+    readonly ConnectionSelection connection = new();
     int selectedLayer = 3;
     EthernetAdapter[]? ethernetAdapters;
+    bool ethernetInventoryUnavailable;
     Guid? selectedEthernetAdapter;
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
@@ -146,100 +148,79 @@ internal sealed class ActiveWindow : Window
     }
     void Connection()
     {
-        Heading("Connexion", "Choisissez le hub et UN protocole pour cette connexion. Tous les hubs acceptent les mêmes protocoles.");
+        Heading("Connexion", "Choisissez votre connexion VPN, puis connectez-vous avec votre compte ou votre certificat.");
         var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState),
-            currentState == "Connected" ? "État communiqué par le service VPN." : "Les protocoles sont globaux. Une seule connexion utilise un seul protocole, sous réserve du profil client.");
+            currentState == "Connected" ? "État communiqué par le service VPN." : "Le serveur, le hub et le protocole sont fournis par le profil de connexion.");
 
-        summary.Children.Add(Text("Hub VPN", 13, Muted));
-        var hubs = HubSelection.Hubs(info);
-        var hubChoices = new ComboBox
-        {
-            DisplayMemberPath = nameof(HubChoice.Name), ItemsSource = hubs, MinHeight = 34,
-            Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted"
-        };
-        hubChoices.SelectedItem = hubs.FirstOrDefault(hub => hub.Key == selectedHub);
-        hubChoices.SelectionChanged += (_, _) =>
-        {
-            selectedHub = (hubChoices.SelectedItem as HubChoice)?.Key ?? "";
-            selectedId = "";
-            message = "";
-            Render();
-        };
-        summary.Children.Add(hubChoices);
-
-        var hubProfiles = HubSelection.Profiles(info, selectedHub);
-        var globalProtocols = HubSelection.Protocols(info);
-        if (hubs.Length == 0)
-            summary.Children.Add(Text("Aucun hub n'a été fourni par le service. Actualisez la configuration signée depuis la console Web.", 13, Muted));
-        else if (string.IsNullOrEmpty(selectedHub))
-            summary.Children.Add(Text("Sélectionnez le hub auquel vous souhaitez accéder.", 13, Muted));
-
-        summary.Children.Add(Text("Protocole de cette connexion (global)", 13, Muted));
-        var protocolChoices = new ComboBox
-        {
-            DisplayMemberPath = "Label", ItemsSource = globalProtocols, MinHeight = 34,
-            Margin = new Thickness(0, 5, 0, 12),
-            IsEnabled = !busy && currentState is "Idle" or "Faulted"
-        };
-        protocolChoices.SelectedItem = globalProtocols.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
-        protocolChoices.SelectionChanged += (_, _) =>
-        {
-            selectedProtocol = (protocolChoices.SelectedItem as VpnProtocolInfo)?.Id ?? "";
-            selectedId = "";
-            message = "";
-            Render();
-        };
-        summary.Children.Add(protocolChoices);
-        if (globalProtocols.Length == 0)
-            summary.Children.Add(Text("Aucun protocole disponible dans le client. Vérifiez les moteurs installés.", 13, Muted));
-
-        var advertised = info?.Protocols?.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
-        if (advertised is not null)
-            summary.Children.Add(Text(advertised.Detail, 13, Muted));
-
-        var available = hubProfiles.Where(profile => profile.Protocol == selectedProtocol).ToArray();
-        summary.Children.Add(Text("Profil d'accès autorisé", 13, Muted));
+        var available = ConnectionSelection.Choices(info);
+        var profile = connection.Selected;
+        summary.Children.Add(Text("Connexion VPN", 13, Muted));
         var choices = new ComboBox
         {
-            DisplayMemberPath = "Name", ItemsSource = available, MinHeight = 34,
+            DisplayMemberPath = nameof(ConnectionChoice.Label), ItemsSource = available, MinHeight = 34,
+            Margin = new Thickness(0, 5, 0, 12),
             IsEnabled = !busy && available.Length > 0 && currentState is "Idle" or "Faulted"
         };
-        choices.SelectedItem = available.FirstOrDefault(profile => profile.Id == selectedId);
-        choices.SelectionChanged += (_, _) =>
+        choices.SelectedItem = available.FirstOrDefault(choice => choice.Profile.Id == profile?.Id);
+        choices.SelectionChanged += async (_, _) =>
         {
-            selectedId = (choices.SelectedItem as ClientProfile)?.Id ?? "";
+            connection.Choose(info, (choices.SelectedItem as ConnectionChoice)?.Profile.Id);
+            selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
             message = "";
             Render();
+            if (ConnectionSelection.CanChooseLayer(connection.Selected) && selectedLayer == 2 && ethernetAdapters is null)
+                await DiscoverEthernet();
         };
         summary.Children.Add(choices);
-        if (selectedProtocol == VpnProtocols.Kermaria)
+        if (available.Length == 0)
+        {
+            summary.Children.Add(Text(currentState == "Unavailable"
+                ? "Le service local doit être disponible pour lire vos connexions VPN."
+                : "Aucune connexion VPN disponible. Demandez à votre administrateur de configurer et de distribuer votre profil depuis la console.", 13, Muted));
+            var refresh = Button("Actualiser les connexions"); refresh.IsEnabled = !busy;
+            refresh.Click += async (_, _) => await Refresh(); summary.Children.Add(refresh);
+        }
+        else if (profile is null)
+            summary.Children.Add(Text("Sélectionnez la connexion et vérifiez son serveur avant de continuer.", 13, Muted));
+        if (profile is not null)
+        {
+            Row(summary, "Serveur VPN", Value(profile.Server));
+            Row(summary, "Hub", Value(profile.Hub));
+            if (!ConnectionSelection.CanStart(profile))
+                summary.Children.Add(Text("Le service VPN doit être mis à jour pour vérifier cette connexion avant l’authentification.", 13, Muted));
+        }
+        if (ConnectionSelection.CanChooseLayer(profile))
         {
             summary.Children.Add(Text("Mode réseau de cette connexion", 13, Muted));
-            var layers = new ComboBox { ItemsSource = new[] { "L3 — IP", "L2 — Ethernet" }, SelectedIndex = selectedLayer == 3 ? 0 : 1, MinHeight = 34, Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted" };
-            layers.SelectionChanged += (_, _) => { selectedLayer = layers.SelectedIndex == 1 ? 2 : 3; Render(); };
+            bool dhcp = profile!.EthernetDhcp;
+            var layers = new ComboBox { ItemsSource = dhcp ? new[] { "L2 — Ethernet (DHCP du réseau distant)" } : new[] { "L3 — IP", "L2 — Ethernet" }, SelectedIndex = dhcp || selectedLayer == 3 ? 0 : 1, MinHeight = 34, Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted" };
+            layers.SelectionChanged += async (_, _) =>
+            {
+                selectedLayer = dhcp || layers.SelectedIndex == 1 ? 2 : 3;
+                Render();
+                if (selectedLayer == 2 && ethernetAdapters is null) await DiscoverEthernet();
+            };
             summary.Children.Add(layers);
             if (selectedLayer == 2)
             {
-                summary.Children.Add(Text("Sélectionnez un adaptateur Kermaria déjà installé et autorisé pour ce profil.", 13, Muted));
-                var discover = Button("Rechercher les adaptateurs Ethernet"); discover.IsEnabled = !busy && currentState is "Idle" or "Faulted";
+                summary.Children.Add(Text("Carte Ethernet VPN — TAP-Windows6 ou Kermaria. Le service vérifie son autorisation lors de la connexion.", 13, Muted));
+                var discover = Button("Actualiser les cartes Ethernet"); discover.IsEnabled = !busy && currentState is "Idle" or "Faulted";
                 discover.Click += async (_, _) => await DiscoverEthernet(); summary.Children.Add(discover);
                 if (ethernetAdapters is { Length: > 0 })
                 {
-                    var adapterChoices = new ComboBox { ItemsSource = ethernetAdapters, DisplayMemberPath = nameof(EthernetAdapter.InterfaceGuid), SelectedItem = ethernetAdapters.FirstOrDefault(a => a.InterfaceGuid == selectedEthernetAdapter), MinHeight = 34 };
+                    var adapterChoices = new ComboBox { ItemsSource = ethernetAdapters, DisplayMemberPath = nameof(EthernetAdapter.Label), SelectedItem = ethernetAdapters.FirstOrDefault(a => a.InterfaceGuid == selectedEthernetAdapter), MinHeight = 34, IsEnabled = !busy && currentState is "Idle" or "Faulted" };
                     adapterChoices.SelectionChanged += (_, _) => { selectedEthernetAdapter = (adapterChoices.SelectedItem as EthernetAdapter)?.InterfaceGuid; Render(); };
                     summary.Children.Add(adapterChoices);
                 }
-                else if (ethernetAdapters is not null) summary.Children.Add(Text("Aucun adaptateur Kermaria détecté.", 13, Muted));
-                if (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication is not ("DirectoryPassword" or "CommercialCertificate")) summary.Children.Add(Text("L2 nécessite un profil VPN compatible.", 13, Muted));
+                else if (ethernetAdapters is not null && !ethernetInventoryUnavailable) summary.Children.Add(Text("Aucune carte Ethernet VPN détectée. Installez le composant TAP depuis le Setup Kermaria, puis actualisez les cartes.", 13, Muted));
             }
         }
-        if (!string.IsNullOrEmpty(selectedHub) && !string.IsNullOrEmpty(selectedProtocol) && available.Length == 0)
-            summary.Children.Add(Text("Aucun profil installé pour ce protocole et ce hub sur ce poste. Cela ne signifie pas que le hub refuse le protocole : configurez un profil client.", 13, Muted));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         summary.Children.Add(buttons);
         var connect = Button("Connecter", true);
-        connect.IsEnabled = !busy && (selectedProtocol != VpnProtocols.Kermaria || selectedLayer == 3 || selectedEthernetAdapter is not null && (available.FirstOrDefault(p => p.Id == selectedId)?.Authentication is "DirectoryPassword" or "CommercialCertificate")) && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
+        connect.IsEnabled = !busy && ConnectionSelection.CanStart(profile) &&
+            (!ConnectionSelection.CanChooseLayer(profile) || selectedLayer == 3 || selectedEthernetAdapter is not null) &&
             currentState is "Idle" or "Faulted";
         connect.Click += async (_, _) => await Command("Connect");
         buttons.Children.Add(connect);
@@ -255,12 +236,12 @@ internal sealed class ActiveWindow : Window
             summary.Children.Add(note);
         }
 
-        var profile = available.FirstOrDefault(p => p.Id == selectedId);
-        var details = AddCard("Profil de connexion");
+        var advanced = new Expander { Header = "Détails de la connexion", Margin = new Thickness(0, 4, 0, 14) };
+        var details = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; advanced.Content = details; content.Children.Add(advanced);
         Row(details, "Hub", profile is null ? "Non sélectionné" : Value(profile.Hub));
         Row(details, "Protocole du profil", profile is null ? "Non disponible" : VpnProtocols.Label(profile.Protocol));
         Row(details, "Serveur", Value(profile?.Server));
-        Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
+        Row(details, "Adresse configurée", profile?.EthernetDhcp == true ? "Fournie par le DHCP du réseau distant" : Value(profile?.ConfiguredAddress));
         Row(details, "Authentification", profile?.Authentication switch
         {
             "Kerberos" => "Windows / Kerberos - session Windows actuelle",
@@ -272,6 +253,8 @@ internal sealed class ActiveWindow : Window
             _ => "Non disponible"
         });
         Row(details, "Transport utilisé", TransportLabel);
+        if (ConnectionSelection.CanChooseLayer(profile) && selectedLayer == 2)
+            Row(details, "Identifiant de la carte", selectedEthernetAdapter?.ToString() ?? "Non sélectionnée");
         var activeAddresses = managedInventory?.Adapters.Where(adapter => adapter.Session == "Connected")
             .SelectMany(adapter => adapter.Addresses).ToArray();
         Row(details, "Adresses VPN actives du poste",
@@ -339,15 +322,30 @@ internal sealed class ActiveWindow : Window
     async Task Command(string operation)
     {
         if (busy) return;
-        string? username = null; byte[]? protectedPassword = null;
-        if (operation == "Connect" && info?.Profiles.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "DirectoryPassword")
-        {
-            var prompt = new DirectoryCredentialWindow { Owner = this };
-            if (prompt.ShowDialog() != true) return;
-            username = prompt.Username; protectedPassword = prompt.ProtectedPassword;
-        }
+        var profile = connection.Selected;
+        if (operation == "Connect" && (!ConnectionSelection.CanStart(profile) || currentState is not ("Idle" or "Faulted"))) return;
+        int? layer = operation == "Connect" && ConnectionSelection.CanChooseLayer(profile) ? selectedLayer : null;
+        Guid? adapter = layer == 2 ? selectedEthernetAdapter : null;
+        if (layer == 2 && adapter is null) return;
+        // Freeze the destination and stop timer refreshes before opening the modal
+        // credential prompt. Its nested dispatcher must not retarget the login.
         busy = true; message = ""; Render();
-        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null, layer: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && (username is not null || info?.Profiles.FirstOrDefault(p => p.Id == selectedId)?.Authentication == "CommercialCertificate") ? selectedLayer : null, username: username, protectedPassword: protectedPassword, ethernetAdapter: operation == "Connect" && selectedProtocol == VpnProtocols.Kermaria && selectedLayer == 2 ? selectedEthernetAdapter : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
+        string? username = null; byte[]? protectedPassword = null;
+        try
+        {
+            if (operation == "Connect" && profile!.Authentication == "DirectoryPassword")
+            {
+                var prompt = new DirectoryCredentialWindow(profile) { Owner = this };
+                if (prompt.ShowDialog() != true) return;
+                username = prompt.Username; protectedPassword = prompt.ProtectedPassword;
+            }
+            var response = await ActivePipe.Send(operation, operation == "Connect" ? profile!.Id : null,
+                operation == "Connect" ? profile!.Protocol : null, layer: layer, username: username,
+                protectedPassword: protectedPassword, ethernetAdapter: adapter,
+                expectedProfileHash: operation == "Connect" ? profile!.ProfileHash : null);
+            currentState = response.State; actualTransport = response.Transport;
+            if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result);
+        }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); busy = false; Render(); }
         await Refresh();
@@ -355,12 +353,18 @@ internal sealed class ActiveWindow : Window
     async Task DiscoverEthernet()
     {
         if (busy) return; busy = true; Render();
-        try { ethernetAdapters = (await ActivePipe.Send("EthernetAdapters")).EthernetAdapters; if (!ethernetAdapters!.Any(a => a.InterfaceGuid == selectedEthernetAdapter)) selectedEthernetAdapter = null; }
-        catch (Exception e) when (IsServiceError(e)) { ethernetAdapters = null; message = "Inventaire Ethernet indisponible."; }
+        try
+        {
+            ethernetAdapters = (await ActivePipe.Send("EthernetAdapters")).EthernetAdapters;
+            ethernetInventoryUnavailable = false;
+            selectedEthernetAdapter = ConnectionSelection.SelectAdapter(ethernetAdapters, selectedEthernetAdapter);
+            if (message == "Inventaire Ethernet indisponible. Actualisez les cartes pour réessayer.") message = "";
+        }
+        catch (Exception e) when (IsServiceError(e)) { ethernetAdapters = []; ethernetInventoryUnavailable = true; selectedEthernetAdapter = null; message = "Inventaire Ethernet indisponible. Actualisez les cartes pour réessayer."; }
         finally { busy = false; Render(); }
     }
     static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
-    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
+    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; connection.Invalidate(); ethernetAdapters = null; ethernetInventoryUnavailable = false; selectedEthernetAdapter = null; message = "Impossible de lire les informations du service local."; }
     async Task Refresh()
     {
         if (busy) return; busy = true;
@@ -371,20 +375,14 @@ internal sealed class ActiveWindow : Window
                 async () => { using var heartbeat = new CancellationTokenSource(TimeSpan.FromSeconds(2)); await LocalServicePipe.Call(ServiceNames.Tray, ServiceNames.TrayPipe, "Heartbeat", null, heartbeat.Token); lastHeartbeat = DateTimeOffset.UtcNow; },
                 DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15), IsServiceError);
             info = response.Info!; currentState = response.State; actualTransport=response.Transport; managedInventory=response.ManagedAdapters;
-            var hubs = HubSelection.Hubs(info);
-            if (!hubs.Any(hub => hub.Key == selectedHub))
-                selectedHub = hubs.Length == 1 ? hubs[0].Key : "";
-            var protocols = HubSelection.Protocols(info);
-            if (!protocols.Any(protocol => protocol.Id == selectedProtocol))
-                selectedProtocol = protocols.Length == 1 ? protocols[0].Id : "";
-            var matching = HubSelection.Profiles(info, selectedHub)
-                .Where(profile => profile.Protocol == selectedProtocol).ToArray();
-            if (!matching.Any(profile => profile.Id == selectedId))
-                selectedId = matching.Length == 1 ? matching[0].Id : "";
+            connection.Refresh(info);
+            selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
             if (message == "Impossible de lire les informations du service local.") message = "";
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { busy = false; Render(); }
+        if (currentState is "Idle" or "Faulted" && ConnectionSelection.CanChooseLayer(connection.Selected) && selectedLayer == 2 && ethernetAdapters is null)
+            await DiscoverEthernet();
     }
 }
 internal static class Program {

@@ -1,0 +1,8 @@
+PASS : 58 connection choice checks, target changes require confirmation, L2 choice and adapter ambiguity (fixtures, no network).
+PASS : contrat JSON, profils, états et refus
+PASS : démarrage simulé vierge, lecture ClientInfo et heartbeat seuls, aucune connexion demandée.
+PASS : cinq services Running ne deviennent pas Connected ; santé distincte et cohérente avec le tunnel (fixtures).
+PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).
+PASS : fichier d’enrôlement public borné, opération dédiée, expiration et état déjà configuré distinct (contrats).
+PASS : protocoles globaux sur tous les hubs, un seul par connexion, droits de profil et isolation organisation.
+PASS : demande WPF declarative, format borne, identite locale, droits non implicites, invalidation et expiration.

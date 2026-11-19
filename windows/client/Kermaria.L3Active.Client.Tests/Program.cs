@@ -1,5 +1,6 @@
 using Kermaria.L3Active.Client;
 using System.Text.Json;
+ConnectionSelectionTests.Run();
 static void Check(bool ok) { if (!ok) throw new Exception("Test échoué"); }
 static void Reject(Action action) { try { action(); } catch (InvalidDataException) { return; } throw new Exception("Refus attendu"); }
 string nonce = new('A', 64);

@@ -92,7 +92,8 @@ internal sealed class ManagedWintunSessions(
         {
             if (running)
                 ready.TrySetResult();
-        }, source.Token, transportStatus: value => Volatile.Write(ref transport.Value, value), managedAdapter: binding);
+        }, source.Token, transportStatus: value => Volatile.Write(ref transport.Value, value), managedAdapter: binding,
+            expectedProfileHash: InstalledPolicy.Hash(access));
         var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run, transport);
         active.Add(target.AdapterId, session);
         try

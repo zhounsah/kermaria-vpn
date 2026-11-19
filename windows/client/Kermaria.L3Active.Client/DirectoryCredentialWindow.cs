@@ -15,15 +15,19 @@ internal sealed class DirectoryCredentialWindow : Window
     internal string Username { get; private set; } = "";
     internal byte[]? ProtectedPassword { get; private set; }
 
-    internal DirectoryCredentialWindow()
+    internal DirectoryCredentialWindow(ClientProfile profile)
     {
-        Title = "Authentification VPN"; Width = 410; Height = 270; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "Connexion VPN"; Width = 460; SizeToContent = SizeToContent.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         var panel = new StackPanel { Margin = new Thickness(20) }; Content = panel;
+        panel.Children.Add(new TextBlock { Text = $"Serveur : {profile.Server}\nHub : {profile.Hub}\nOrganisation : {profile.Organization}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
         panel.Children.Add(new TextBlock { Text = "Compte VPN" }); panel.Children.Add(username);
         panel.Children.Add(new TextBlock { Text = "Mot de passe" }); panel.Children.Add(password); panel.Children.Add(error);
-        var button = new Button { Content = "Continuer", IsDefault = true, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
-        button.Click += (_, _) => Submit(); panel.Children.Add(button);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "Annuler", IsCancel = true, Margin = new Thickness(0, 10, 10, 0), Padding = new Thickness(12, 6, 12, 6) };
+        var button = new Button { Content = "Se connecter", IsDefault = true, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
+        button.Click += (_, _) => Submit(); buttons.Children.Add(cancel); buttons.Children.Add(button); panel.Children.Add(buttons);
+        Loaded += (_, _) => username.Focus();
         Closed += (_, _) => password.Clear();
     }
 

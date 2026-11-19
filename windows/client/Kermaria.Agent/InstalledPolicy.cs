@@ -7,6 +7,20 @@ namespace Kermaria.Agent;
 internal static class InstalledPolicy
 {
     internal static string Hash(L3ActiveProfile profile)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(profile)));
+    internal static bool MatchesSnapshot(string? actual, string? expected) => expected is { Length: 64 } &&
+        expected.All(Uri.IsHexDigit) && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+    internal static bool ConnectionSnapshotMatches(ClientConnectionProfile? profile, string? expected) =>
+        profile is not null && (expected is null && profile.Authentication is not ("DirectoryPassword" or "CommercialCertificate") ||
+            MatchesSnapshot(profile.ProfileHash, expected));
+    internal static void RequireSnapshot(L3ActiveProfile profile, string? expected)
+    {
+        // Decide against the profile actually used, closing the race where a
+        // historical profile becomes commercial after the command preflight.
+        // Only historical authentication may retain an unbound legacy caller.
+        if ((expected is not null || profile.Authentication is "DirectoryPassword" or "CommercialCertificate") &&
+            !MatchesSnapshot(Hash(profile), expected))
+            throw new InvalidDataException("Le profil VPN a changé. Vérifiez à nouveau la connexion avant de vous authentifier.");
+    }
     internal static PolicyDecision Validate(string id)
     {
         var now=DateTimeOffset.UtcNow;

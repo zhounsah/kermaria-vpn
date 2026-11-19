@@ -1,0 +1,49 @@
+Window: "LAB_ONLY — Kermaria connection UI — NO VPN", App: Kermaria.L3Active.Client.UiTests.exe.
+	0 window (fenêtre) LAB_ONLY — Kermaria connection UI — NO VPN Secondary Actions: Raise
+		1 title bar (barre de titre) (settable, string) Value: LAB_ONLY — Kermaria connection UI — NO VPN
+			2 menu bar (barre de menus) Système ID: MenuBar
+				3 menu item (élément de menu) Système
+			4 button (Bouton) Réduire
+			5 button (Bouton) Agrandir
+			6 button (Bouton) Fermer
+		7 text (texte) KERMARIA
+		8 text (texte) VPN
+		9 button (bouton) Connexion
+			10 text (texte) Connexion
+		11 button (bouton) Adaptateurs réseau VPN
+			12 text (texte) Adaptateurs réseau VPN
+		13 button (bouton) Enrôlement / Identité
+			14 text (texte) Enrôlement / Identité
+		15 button (bouton) Mises à jour
+			16 text (texte) Mises à jour
+		17 button (bouton) Paramètres / Diagnostic
+			18 text (texte) Paramètres / Diagnostic
+		19 text (texte) Votre espace de connexion
+		20 text (texte) ● DÉCONNECTÉ
+		21 text (texte) LAB_ONLY — DONNÉES FICTIVES — AUCUN APPEL VPN
+		22 pane (volet)
+			23 text (texte) Connexion
+			24 text (texte) Choisissez votre connexion VPN, puis connectez-vous avec votre compte ou votre certificat.
+			25 text (texte) Déconnecté
+			26 text (texte) Le serveur, le hub et le protocole sont fournis par le profil de connexion.
+			27 text (texte) Connexion VPN
+			28 combo box (zone de liste déroulante)
+			29 text (texte) Serveur VPN
+			30 text (texte) vpn.example.test
+			31 text (texte) Hub
+			32 text (texte) Ethernet de test
+			33 text (texte) Mode réseau de cette connexion
+			34 combo box (zone de liste déroulante)
+			35 text (texte) Carte Ethernet VPN — TAP-Windows6 ou Kermaria. Le service vérifie son autorisation lors de la connexion.
+			36 button (bouton) Actualiser les cartes Ethernet
+				37 text (texte) Actualiser les cartes Ethernet
+			38 combo box (zone de liste déroulante)
+			39 button (bouton) Connecter
+				40 text (texte) Connecter
+			41 button (bouton) (disabled) Déconnecter
+				42 text (texte) (disabled) Déconnecter
+			43 group (groupe) Détails de la connexion
+				44 button (bouton) Détails de la connexion ID: HeaderSite
+					45 text (texte) Détails de la connexion
+
+The focused UI element is 0 window (fenêtre) LAB_ONLY — Kermaria connection UI — NO VPN Secondary Actions: Raise.

@@ -7,4 +7,5 @@
   <ItemGroup><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../shared/Kermaria.ServiceProtocol/Kermaria.ServiceProtocol.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Kermaria.L3Active.Client.UiTests" /></ItemGroup>
 </Project>

@@ -1,3 +1,9 @@
+## Connexion Windows simplifiée — 19 novembre 2026
+
+**Code et interface locale vérifiés ; aucun nouveau déploiement ni tunnel qualifié dans ce lot.** Un seul choix regroupe connexion, serveur, hub et protocole. Les profils Ethernet DHCP préparent L2 et l'inventaire des cartes ; l'utilisateur tranche les choix multiples. Le dialogue de compte montre la cible et bloque les actualisations. Une empreinte du profil complet relie la demande au profil effectivement chargé par le moteur, qui refuse sa modification ou une liaison absente pour l'authentification commerciale. Le chemin administré Wintun et le démarrage automatique transmettent également leur empreinte.
+
+58 contrôles client supplémentaires, 39 contrôles de liaison UI/superviseur/agent, 20 contrôles WPF natifs sur fixtures, régressions administrées et confiance passantes, builds Release réussis. Aucun nouveau MSI. L'import/distribution commerciale sur un client vierge reste à raccorder ; le bouton d'enrôlement LAB existant ne le remplace pas. [Résultat, limites et preuves](CONNEXION_CLIENT_SIMPLIFIEE_20261119.md).
+
 ## RC1 Rust / Speed8 — 13 novembre 2026
 
 **PARTIAL produit ; moteur intégré réellement qualifié avec le service Windows.** Le client 0.8.4 existant utilise maintenant Rust QUIC/mTLS sur le laboratoire privé, avec les mêmes identités CNG non exportables et CRL conservées. ICMP 3/3, TCP 32 Kio avec empreinte et UDP 8/8 dans les deux sens ; révocation demandée par la console, signée séparément, appliquée en révision 2 et confirmée par le moteur. Retrait IP, reconnexion refusée, WSS encore actif et persistance anti-rejeu observés. Port local Wintun distingué des sessions distantes. Retour au baseline API/client vérifié.

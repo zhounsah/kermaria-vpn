@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
     <Compile Include="../Kermaria.Client/PilotControlClient.cs" Link="PilotControlClient.cs" />
+    <Compile Include="../Kermaria.L3Active.Client/ActiveProtocol.cs" Link="ActiveProtocol.cs" />
   </ItemGroup>
 </Project>
