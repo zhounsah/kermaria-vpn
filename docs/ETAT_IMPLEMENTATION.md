@@ -1,3 +1,7 @@
+## Import de connexion commerciale — 19 novembre 2026
+
+**Import administrateur ajouté ; stockage protégé éprouvé sur fixture native, aucun nouveau MSI ou déploiement.** Le client affiche une revue du profil exporté par la console, du serveur et de sa racine, puis exige une approbation explicite. Les ajouts n’écrasent pas les anciens profils et conservent le journal CRL connu pour la même autorité. 59 contrôles d’import, 15 nouveaux contrôles WPF et 19 contrôles natifs élevés passent, avec régressions ciblées et builds Release. Aucun tunnel lancé. Les droits locaux du compte Windows ordinaire restent explicites ; le parcours UI/UAC/services installés puis L2 réel est la prochaine recette. [Résultat, portée et preuves](IMPORT_PROFIL_COMMERCIAL_20261119.md).
+
 ## Connexion Windows simplifiée — 19 novembre 2026
 
 **Code et interface locale vérifiés ; aucun nouveau déploiement ni tunnel qualifié dans ce lot.** Un seul choix regroupe connexion, serveur, hub et protocole. Les profils Ethernet DHCP préparent L2 et l'inventaire des cartes ; l'utilisateur tranche les choix multiples. Le dialogue de compte montre la cible et bloque les actualisations. Une empreinte du profil complet relie la demande au profil effectivement chargé par le moteur, qui refuse sa modification ou une liaison absente pour l'authentification commerciale. Le chemin administré Wintun et le démarrage automatique transmettent également leur empreinte.

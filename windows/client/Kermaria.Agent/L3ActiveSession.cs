@@ -22,9 +22,33 @@ internal static class L3ActiveProfiles
     internal static string UpdateTrustPath => CanonicalService
         ? Path.Combine(DirectoryPath, "update-config.json")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "ActiveUpdate", "update-config.json");
-    internal static IReadOnlyList<L3ActiveProfile> Load()
+    internal static bool HasProfilesAt(string root) => Path.Exists(Path.Combine(root, "profiles.json")) || Path.Exists(Path.Combine(root, "imported-profiles"));
+    internal static bool HasProfiles => HasProfilesAt(DirectoryPath);
+    internal static IReadOnlyList<L3ActiveProfile> Load() => LoadDirectory(DirectoryPath);
+    internal static IReadOnlyList<L3ActiveProfile> LoadDirectory(string root)
     {
-        var file = new FileInfo(Path.Combine(DirectoryPath, "profiles.json"));
+        if (!HasProfilesAt(root)) return [];
+        PilotProfilesLab.CheckDirectory(new(root));
+        var paths = new List<string>();
+        string legacy = Path.Combine(root, "profiles.json"), imported = Path.Combine(root, "imported-profiles");
+        if (Path.Exists(legacy)) paths.Add(legacy);
+        if (Path.Exists(imported))
+        {
+            PilotProfilesLab.CheckDirectory(new(imported));
+            var importedPaths = Directory.EnumerateFiles(imported, "*.json").Take(129).Order(StringComparer.Ordinal).ToArray();
+            if (importedPaths.Length > 128) throw new InvalidDataException("Trop de profils importés.");
+            paths.AddRange(importedPaths);
+        }
+        if (paths.Count > 129) throw new InvalidDataException("Trop de documents de profils.");
+        var profiles = paths.SelectMany(ReadDocument).ToArray();
+        if (profiles.Length > 128 || profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Length ||
+            JsonSerializer.SerializeToUtf8Bytes(new L3ActiveProfileDocument("ACTIVE_CANDIDATE", profiles)).Length > 65536)
+            throw new InvalidDataException("Profils ambigus ou trop volumineux.");
+        return profiles;
+    }
+    private static IReadOnlyList<L3ActiveProfile> ReadDocument(string path)
+    {
+        var file = new FileInfo(path);
         if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Profils absents ou redirigés");
         PilotProfilesLab.CheckDirectory(file.Directory!); PilotProfilesLab.CheckAcl(file.GetAccessControl());
         L3ServiceLab.RequireDacl(file.GetAccessControl());

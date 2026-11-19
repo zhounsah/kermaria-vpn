@@ -47,7 +47,7 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
@@ -55,7 +55,7 @@ internal static class ActivePipe
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter, expectedProfileHash) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter, expectedProfileHash, profileImport) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -172,6 +172,8 @@ internal sealed class ActiveWindow : Window
                 await DiscoverEthernet();
         };
         summary.Children.Add(choices);
+        var import = Button("Importer une connexion VPN"); import.IsEnabled = !busy && currentState is "Idle" or "Unavailable" or "Faulted";
+        import.Click += async (_, _) => await ImportProfile(); summary.Children.Add(import);
         if (available.Length == 0)
         {
             summary.Children.Add(Text(currentState == "Unavailable"
@@ -319,6 +321,28 @@ internal sealed class ActiveWindow : Window
         finally { busy = false; Render(); }
         await Refresh();
     }
+    async Task ImportProfile()
+    {
+        if (busy) return;
+        busy = true; Render();
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+                new CommercialProfileImportWindow { Owner = this }.ShowDialog();
+            else
+            {
+                string executable = Environment.ProcessPath ?? throw new IOException("Client introuvable.");
+                using var helper = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(executable, "--import-profile")
+                { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden });
+                if (helper is null) throw new IOException("Assistant indisponible.");
+                await helper.WaitForExitAsync();
+            }
+        }
+        catch (Exception error) when (IsServiceError(error)) { message = "Import non confirmé. L’approbation d’un administrateur local et les services VPN sont nécessaires."; }
+        finally { busy = false; Render(); }
+        await Refresh();
+    }
     async Task Command(string operation)
     {
         if (busy) return;
@@ -387,6 +411,12 @@ internal sealed class ActiveWindow : Window
 }
 internal static class Program {
     [STAThread] static void Main() {
+        if (Environment.GetCommandLineArgs().Skip(1).SequenceEqual(new[] { "--import-profile" }))
+        {
+            using var operatorIdentity = WindowsIdentity.GetCurrent();
+            if (!new WindowsPrincipal(operatorIdentity).IsInRole(WindowsBuiltInRole.Administrator)) return;
+            var importApp = new Application(); new CommercialProfileImportWindow().ShowDialog(); importApp.Shutdown(); return;
+        }
         string sid=WindowsIdentity.GetCurrent().User?.Value??throw new UnauthorizedAccessException();
         using var mutex=new Mutex(true,"Local\\KermariaVPN-Client-UI-"+sid,out bool first);
         string eventName="Local\\KermariaVPN-Client-UI-open-"+sid;

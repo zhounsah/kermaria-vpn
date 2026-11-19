@@ -1,0 +1,2 @@
+PASS native source read and rejection of user-owned destination. SKIP successful protected publication: current process is not elevated.
+PASS : 59 commercial import checks; public profile validation, explicit review, SID/expiry/replay, immutable source, configuration conflict, preservation and scoped trust (memory store, no VPN or machine configuration).

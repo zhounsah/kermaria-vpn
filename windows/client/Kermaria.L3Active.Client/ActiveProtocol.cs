@@ -10,13 +10,22 @@ internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, s
 {
     public string Label => $"Carte Ethernet {InterfaceIndex}";
 }
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
         if (operation != "Connect" && (layer is not null || username is not null || protectedPassword is not null || ethernetAdapter is not null || expectedProfileHash is not null)) throw new InvalidDataException("Paramètres de connexion inattendus");
+        if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
+        {
+            if (profileImport is null || profileId is not null || protocol is not null || localOverride is not null || assignment is not null || traffic is not null || enrollment is not null)
+                throw new InvalidDataException("Demande d’import invalide.");
+            profileImport.Validate(operation);
+            return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileImport = profileImport },
+                new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        }
+        if (profileImport is not null) throw new InvalidDataException("Import inattendu.");
         if (operation == "EnrollManagedMachine")
         {
             if (enrollment is null || profileId is not null || protocol is not null || localOverride is not null || assignment is not null || traffic is not null)
@@ -67,7 +76,25 @@ internal static class ActiveProtocol
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("import_reviewed" or "profile_imported" or "import_refused" or "already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
+        {
+            if (result.Result == "import_reviewed")
+            {
+                var review = result.ImportReview;
+                if (operation != "ReviewCommercialProfile" || result.ImportError is not null || review is null ||
+                    !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) ||
+                    !ValidId(review.ProfileId) || !ValidId(review.Organization) || !ValidId(review.Hub) || !ValidText(review.Name, 100) ||
+                    !ValidText(review.Server, 253) || !ValidText(review.RootSubject, 2048) || !CommercialProfileImportInput.ValidCrlUrl(review.CrlUrl) ||
+                    review.Authentication is not ("DirectoryPassword" or "CommercialCertificate") || review.ExpiresAt <= DateTimeOffset.UtcNow || review.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(3))
+                    throw new InvalidDataException("Revue d’import invalide.");
+            }
+            else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
+                result.Result == "import_refused" && result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists") ||
+                result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
+        }
+        else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")
+            throw new InvalidDataException("Import inattendu.");
         if (result.Result == "profile_changed" && operation != "Connect") throw new InvalidDataException("Changement de profil inattendu");
         if (result.Info?.Profiles?.Any(profile => profile?.ProfileHash is not null && !ValidHash(profile.ProfileHash)) == true) throw new InvalidDataException("Empreinte de profil invalide");
         if (result.Result == "already_configured" && operation != "EnrollManagedMachine") throw new InvalidDataException("Résultat d’enrôlement inattendu.");

@@ -92,6 +92,9 @@ internal static class UiContractTests
             Check(!Controls<Button>(window).Single(button => Equals(button.Content, "Connecter")).IsEnabled);
             Check(Controls<TextBlock>(window).Any(text => text.Text.StartsWith("Aucune connexion VPN disponible.")));
             Console.WriteLine($"PASS : {checks} native WPF checks; grouped connection, DHCP L2, destination in prompt, refresh frozen, cancel, empty installation. Fixtures only, zero VPN calls.");
+            Set(window, "busy", true);
+            CommercialImportUiTests.Run(window);
+            if (args.Contains("--import-preview", StringComparer.Ordinal)) CommercialImportUiTests.Preview(window);
 
             if (args.Contains("--preview", StringComparer.Ordinal))
             {

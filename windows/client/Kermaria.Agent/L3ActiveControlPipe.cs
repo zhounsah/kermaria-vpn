@@ -17,12 +17,15 @@ internal sealed record L3ActiveControlRequest(int Version, string Challenge, str
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Layer = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectoryCredentialInput? Credentials = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? EthernetAdapter = null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ExpectedProfileHash = null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ExpectedProfileHash = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportInput? ProfileImport = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideReply? Override=null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] object? EthernetAdapters=null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] object? EthernetAdapters=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportReview? ImportReview=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImportError=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -50,11 +53,20 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "SessionStatus" or "ProtocolStatus" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "SessionStatus" or "ProtocolStatus" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
         if (request.Operation != "Connect" && (request.Layer is not null || request.Credentials is not null || request.EthernetAdapter is not null || request.ExpectedProfileHash is not null))
             throw new InvalidDataException("Identifiants réservés à la connexion");
+        if (request.Operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
+        {
+            if (fields != 4 || request.ProfileImport is null || request.ProfileId is not null || request.Protocol is not null ||
+                request.Override is not null || request.Assignment is not null || request.Traffic is not null || request.Enrollment is not null)
+                throw new InvalidDataException("Demande d’import invalide.");
+            request.ProfileImport.Validate(request.Operation);
+            return request;
+        }
+        if (request.ProfileImport is not null) throw new InvalidDataException("Import inattendu.");
         if (request.Operation == "EnrollManagedMachine")
         {
             if (fields != 4 || request.Enrollment is null || request.ProfileId is not null || request.Protocol is not null ||
@@ -127,6 +139,7 @@ internal static class L3ActiveControlPipe
     internal static async Task RunAsync(Action<string> writeAudit, CancellationToken stop)
     {
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
+        var profileImporter = new CommercialProfileImport(new WindowsCommercialProfileImportStore(L3ActiveProfiles.DirectoryPath));
         void Audit(string operation, string decision, string? sid = null, string? protocol = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid, protocol }));
         string? selected = null;
         int selectedLayer = 3;
@@ -207,6 +220,32 @@ internal static class L3ActiveControlPipe
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
                     L3ControlState state;
+                    if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
+                    {
+                        if (!system && !administrator) throw new UnauthorizedAccessException("Administrateur local élevé requis pour l’import.");
+                        Kermaria.ServiceProtocol.CommercialProfileImportReview? review = null;
+                        string result, errorCode = "";
+                        try
+                        {
+                            lock (intentGate)
+                            {
+                            if (controller.Status != L3ControlState.Idle || ManagedAdapterService.IsConfigured || L3ActiveMaintenance.IsBlocked())
+                                throw new CommercialProfileImportException("import_unavailable");
+                            if (operation == "ReviewCommercialProfile")
+                            {
+                                review = profileImporter.Review(WindowsCommercialProfileImportStore.ReadSource(request.ProfileImport!.FilePath!), request.ProfileImport.CrlUrl, sid!);
+                                result = "import_reviewed";
+                            }
+                            else { profileImporter.Confirm(request.ProfileImport!.ReviewToken!, sid!); result = "profile_imported"; }
+                            }
+                        }
+                        catch (Exception error) when (error is IOException or InvalidDataException or JsonException or ArgumentException or CryptographicException or UnauthorizedAccessException)
+                        { result = "import_refused"; errorCode = error is CommercialProfileImportException controlled ? controlled.Code : "invalid_profile"; }
+                        if (result != "profile_imported") Audit(operation, result, sid); // Import approval is durably audited before publication.
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), result,
+                            ImportReview: review, ImportError: errorCode == "" ? null : errorCode)), deadline.Token);
+                        continue;
+                    }
                     if (operation is "SessionStatus" or "ProtocolStatus")
                     {
                         var snapshot=Volatile.Read(ref sessionStatus)?.Read(controller.Status.ToString());

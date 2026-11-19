@@ -1,5 +1,15 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--commercial-profile-import-native"))
+{
+    CommercialProfileImportTests.RunNative();
+    return;
+}
+if (args.Contains("--commercial-profile-import"))
+{
+    CommercialProfileImportTests.Run();
+    return;
+}
 if (args.Contains("--connection-snapshot"))
 {
     ConnectionSnapshotTests.Run();

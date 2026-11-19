@@ -1,0 +1,2 @@
+PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).
+PASS : lecture MTU initiale lente, absence de mutation, reprise autorisée, arrêt et valeur invalide distincts (doubles).

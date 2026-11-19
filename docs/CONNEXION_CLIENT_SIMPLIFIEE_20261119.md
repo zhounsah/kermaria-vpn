@@ -2,6 +2,8 @@
 
 19 novembre 2026. Base : `ad74b637`, dépôt officiel, branche `main`.
 
+Suite du même jour : le raccordement d’import mentionné comme prochaine étape a été implémenté ; voir [l’import commercial et ses preuves natives](IMPORT_PROFIL_COMMERCIAL_20261119.md). Les limites de déploiement et de recette VPN restent distinctes.
+
 ## Résultat local
 
 Le client actif remplace les trois sélections hub, protocole et profil par un choix de connexion qui affiche son serveur, son hub, son organisation et son protocole. Les connexions proviennent toujours des profils fournis par le service. Une connexion unique peut être présélectionnée, sans démarrer de tunnel. Plusieurs connexions exigent un choix ; un profil supprimé ou modifié ne sélectionne pas automatiquement une autre cible.

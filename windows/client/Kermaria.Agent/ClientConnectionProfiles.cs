@@ -8,7 +8,7 @@ internal static class ClientConnectionProfiles
     internal static ClientConnectionProfile[] Load()
     {
         var profiles = new List<ClientConnectionProfile>();
-        if (File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath, "profiles.json")))
+        if (L3ActiveProfiles.HasProfiles)
             profiles.AddRange(L3ActiveProfiles.Load().Select(p => new ClientConnectionProfile(p.Id, p.DisplayName, p.ServerName,
                 p.Organization, p.LocalIp, p.DnsServers ?? [], p.Authentication == "DirectoryPassword" ? "DirectoryPassword" : p.Authentication == "CommercialCertificate" ? "CommercialCertificate" : p.WindowsAuthenticationEndpoint is null ? "Certificate" : "Kerberos", p.Protocol, p.Hub, p.EthernetDhcp, InstalledPolicy.Hash(p))));
         profiles.AddRange(NativeClientProfiles.Load().Select(p => new ClientConnectionProfile(p.Id, p.DisplayName, p.ServerName,

@@ -1,0 +1,37 @@
+Window: "LAB_ONLY — Assistant d’import — aucun IPC ni VPN", App: Kermaria.L3Active.Client.UiTests.exe.
+	0 window (fenêtre) LAB_ONLY — Assistant d’import — aucun IPC ni VPN Secondary Actions: Raise
+		1 title bar (barre de titre) (settable, string) Value: LAB_ONLY — Assistant d’import — aucun IPC ni VPN
+			2 menu bar (barre de menus) Système ID: MenuBar
+				3 menu item (élément de menu) Système
+			4 button (Bouton) Réduire
+			5 button (Bouton) Agrandir
+			6 button (Bouton) Fermer
+		7 button (bouton) Annuler
+			8 text (texte) Annuler
+		9 button (bouton) Modifier
+			10 text (texte) Modifier
+		11 button (bouton) (disabled) Importer
+			12 text (texte) (disabled) Importer
+		13 pane (volet)
+			14 text (texte) Choisissez un fichier de profil fourni par votre administrateur. Vérifiez ses informations avant de l’importer.
+			15 text (texte) Fichier de profil JSON
+			16 button (bouton) (disabled) Parcourir…
+				17 text (texte) (disabled) Parcourir…
+			18 text field (modifier) (disabled) Value: C:\LAB_ONLY\profil-exemple.json
+			19 text (texte) URL de révocation CRL (HTTP, facultative)
+			20 text field (modifier) (disabled, settable, string) Value: http://crl.example.test/root.crl
+			21 text (texte) Pour un fichier brut sans configuration de révocation, fournissez l’URL CRL indiquée par votre administrateur.
+			22 text (texte) Vérifiez ces informations auprès de votre administrateur avant d’approuver.
+			23 text (texte) Informations à vérifier
+			24 text (texte) Profil : Connexion Ethernet LAB_ONLY Serveur : vpn.example.test Organisation : organisation-test Hub : reseau-test Authentification : Compte VPN et mot de passe Ethernet / DHCP : oui Autorité racine : CN=Autorité de démonstration LAB_ONLY URL CRL : http://crl.example.test/root.crl Revue valable jusqu’au : 19/11/2026 22:25
+			25 text (texte) L’origine de ce fichier n’est pas authentifiée par l’import. Vérifiez le serveur et l’autorité auprès de votre administrateur. La chaîne TLS et la révocation restent contrôlées lors de la connexion.
+			26 group (groupe) Empreintes SHA-256
+				27 button (bouton) Empreintes SHA-256 ID: HeaderSite
+					28 text (texte) Empreintes SHA-256
+			29 checkbox (case à cocher) J’approuve l’origine du fichier, le serveur et l’autorité indiqués ci-dessus.
+				30 text (texte) J’approuve l’origine du fichier, le serveur et l’autorité indiqués ci-dessus.
+			31 text (texte) L’import ne lance aucune connexion VPN.
+
+Document text: ```
+http://crl.example.test/root.crl
+```

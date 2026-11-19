@@ -1,0 +1,7 @@
+{
+  "exitCode": 0,
+  "timedOut": false,
+  "cwd": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN",
+  "stdout": "PASS : 13 native protected import checks on isolated ProgramData LAB fixture; production ACLs, append-only profile publication, real runtime reload, per-profile trust, preserved legacy bytes and CRL3 checkpoint, CRL1 refused. No service, machine store, NIC or VPN changed.\r\nPASS isolated native fixture removed.\r\n",
+  "stderr": ""
+}

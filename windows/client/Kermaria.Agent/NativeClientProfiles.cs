@@ -58,7 +58,7 @@ internal static class NativeClientProfiles
             doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length)
             throw new InvalidDataException("Profils natifs hors laboratoire ou machine");
         foreach (var profile in doc.Profiles) Validate(profile);
-        if (File.Exists(PathFor("profiles.json")) && L3ActiveProfiles.Load().Any(p => doc.Profiles.Any(n => n.Id == p.Id)))
+        if (L3ActiveProfiles.HasProfiles && L3ActiveProfiles.Load().Any(p => doc.Profiles.Any(n => n.Id == p.Id)))
             throw new InvalidDataException("Identifiant ambigu entre fournisseurs VPN");
         return doc.Profiles;
     }

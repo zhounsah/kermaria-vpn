@@ -10,7 +10,7 @@ internal static class ClientInformation
         L3ActiveProfile[] profiles=[];string enrollment="unconfigured";
         string? subject=null,issuer=null;DateTimeOffset? expires=null;
         try{
-            if(File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath,"profiles.json")))profiles=L3ActiveProfiles.Load().ToArray();
+            if(L3ActiveProfiles.HasProfiles)profiles=L3ActiveProfiles.Load().ToArray();
             if(profiles.Length>0 && profiles[0].Authentication == "DirectoryPassword" && string.IsNullOrEmpty(profiles[0].ClientSha256)) enrollment="configured";
             else if(profiles.Length>0){
                 using var cert=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(profiles[0].ClientSha256),false);

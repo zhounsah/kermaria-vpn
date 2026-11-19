@@ -1,0 +1,2 @@
+PASS : 20 native WPF checks; grouped connection, DHCP L2, destination in prompt, refresh frozen, cancel, empty installation. Fixtures only, zero VPN calls.
+PASS : 15 native import WPF checks; destination, consent, expiry, immutable review, conflict/review again, modal success; injected service only, no UAC/IPC/VPN.

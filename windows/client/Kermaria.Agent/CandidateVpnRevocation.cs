@@ -29,7 +29,8 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
         { throw new TimeoutException("Délai de revalidation de session dépassé", e); }
     }
     internal Uri FetchEndpoint => new(settings.CrlUrl, UriKind.Absolute);
-    internal static CandidateVpnRevocation? Load(L3ActiveProfile profile)
+    internal static CandidateVpnRevocation? Load(L3ActiveProfile profile) => LoadFrom(profile, L3ActiveProfiles.DirectoryPath);
+    internal static CandidateVpnRevocation? LoadFrom(L3ActiveProfile profile, string profileDirectory)
     {
         if (profile.DeploymentScope is null)
         {
@@ -40,7 +41,12 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
             return null;
         }
         if (!ValidScope(profile.DeploymentScope)) throw new InvalidDataException("Périmètre du profil invalide");
-        string path=Path.Combine(L3ActiveProfiles.DirectoryPath,"candidate-trust.json");
+        string scopedDirectory=WindowsCommercialProfileImportStore.TrustDirectory(profileDirectory,profile.Id);
+        // A scoped directory is an explicit trust boundary. Missing or invalid
+        // scoped data must not fall back to a different global trust/journal.
+        string path=Path.Exists(scopedDirectory)
+            ? WindowsCommercialProfileImportStore.TrustPath(profileDirectory,profile.Id)
+            : Path.Combine(profileDirectory,"candidate-trust.json");
         var info=new FileInfo(path);PilotProfilesLab.CheckDirectory(info.Directory!);PilotProfilesLab.CheckAcl(info.GetAccessControl());L3ServiceLab.RequireDacl(info.GetAccessControl());
         using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(input.Length is <= 0 or > 8192)throw new InvalidDataException("Confiance candidate invalide");

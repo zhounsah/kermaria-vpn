@@ -1,0 +1,150 @@
+using System;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Kermaria.ServiceProtocol;
+using Microsoft.Win32;
+
+namespace Kermaria.L3Active.Client;
+
+internal sealed class CommercialProfileImportWindow : Window
+{
+    private readonly Func<string, CommercialProfileImportInput, Task<Response>> send;
+    private readonly TextBox file = new() { IsReadOnly = true, MinWidth = 300 };
+    private readonly TextBox crl = new() { MaxLength = 2048, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly Button browse = new() { Content = "Parcourir…", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };
+    private readonly Button verify = new() { Content = "Vérifier", IsDefault = true, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button modify = new() { Content = "Modifier", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button import = new() { Content = "Importer", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button cancel = new() { Content = "Annuler", IsCancel = true, Padding = new Thickness(12, 6, 12, 6) };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly StackPanel reviewPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 16, 0, 0) };
+    private readonly TextBlock summary = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock fingerprints = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly CheckBox approve = new() { Content = "J’approuve l’origine du fichier, le serveur et l’autorité indiqués ci-dessus.", Margin = new Thickness(0, 12, 0, 0) };
+    private readonly DispatcherTimer expiryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private CommercialProfileImportReview? review;
+    private bool busy;
+
+    internal CommercialProfileImportWindow(Func<string, CommercialProfileImportInput, Task<Response>>? send = null)
+    {
+        this.send = send ?? ((operation, input) => ActivePipe.Send(operation, profileImport: input));
+        Title = "Importer un profil de connexion"; Width = 650; Height = 700; MinWidth = 520; MinHeight = 480;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var root = new DockPanel { Margin = new Thickness(20) }; Content = root;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
+        buttons.Children.Add(cancel); buttons.Children.Add(modify); buttons.Children.Add(verify); buttons.Children.Add(import);
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        root.Children.Add(scroll);
+        var panel = new StackPanel(); scroll.Content = panel;
+        panel.Children.Add(new TextBlock { Text = "Choisissez un fichier de profil fourni par votre administrateur. Vérifiez ses informations avant de l’importer.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
+        panel.Children.Add(new TextBlock { Text = "Fichier de profil JSON" });
+        var fileRow = new DockPanel { Margin = new Thickness(0, 4, 0, 12) }; DockPanel.SetDock(browse, Dock.Right); fileRow.Children.Add(browse); fileRow.Children.Add(file); panel.Children.Add(fileRow);
+        panel.Children.Add(new TextBlock { Text = "URL de révocation CRL (HTTP, facultative)" }); panel.Children.Add(crl);
+        panel.Children.Add(new TextBlock { Text = "Pour un fichier brut sans configuration de révocation, fournissez l’URL CRL indiquée par votre administrateur.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        panel.Children.Add(status); panel.Children.Add(reviewPanel);
+        reviewPanel.Children.Add(new TextBlock { Text = "Informations à vérifier", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0, 0, 0, 8) });
+        reviewPanel.Children.Add(summary);
+        reviewPanel.Children.Add(new TextBlock { Text = "L’origine de ce fichier n’est pas authentifiée par l’import. Vérifiez le serveur et l’autorité auprès de votre administrateur. La chaîne TLS et la révocation restent contrôlées lors de la connexion.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+        reviewPanel.Children.Add(new Expander { Header = "Empreintes SHA-256", Content = fingerprints, Margin = new Thickness(0, 10, 0, 0) });
+        reviewPanel.Children.Add(approve);
+        reviewPanel.Children.Add(new TextBlock { Text = "L’import ne lance aucune connexion VPN.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+
+        browse.Click += (_, _) => ChooseFile();
+        verify.Click += async (_, _) => await VerifyAsync();
+        modify.Click += (_, _) => ResetReview();
+        import.Click += async (_, _) => await ImportAsync();
+        approve.Checked += (_, _) => UpdateControls(); approve.Unchecked += (_, _) => UpdateControls();
+        expiryTimer.Tick += (_, _) => CheckExpiry();
+        Closing += OnClosing;
+        Closed += (_, _) => expiryTimer.Stop();
+        UpdateControls();
+    }
+
+    private void ChooseFile()
+    {
+        var dialog = new OpenFileDialog { Title = "Choisir un profil de connexion", Filter = "Profil JSON (*.json)|*.json", CheckFileExists = true, Multiselect = false };
+        if (dialog.ShowDialog(this) == true) file.Text = dialog.FileName;
+    }
+
+    private async Task VerifyAsync()
+    {
+        if (busy || review is not null) return;
+        var input = new CommercialProfileImportInput(FilePath: file.Text.Trim(), CrlUrl: string.IsNullOrWhiteSpace(crl.Text) ? null : crl.Text.Trim());
+        try { input.Validate("ReviewCommercialProfile"); }
+        catch (Exception e) when (e is System.IO.InvalidDataException or ArgumentException or NotSupportedException)
+        { status.Text = "Choisissez un fichier JSON local et, si nécessaire, une URL CRL HTTP valide."; return; }
+        busy = true; status.Text = "Vérification du profil…"; UpdateControls();
+        try
+        {
+            Response response = await send("ReviewCommercialProfile", input);
+            if (response.Result != "import_reviewed" || response.ImportReview is null)
+            { status.Text = ErrorMessage(response.ImportError); return; }
+            review = response.ImportReview;
+            summary.Text = $"Profil : {review.Name}\nServeur : {review.Server}\nOrganisation : {review.Organization}\nHub : {review.Hub}\nAuthentification : {(review.Authentication == "DirectoryPassword" ? "Compte VPN et mot de passe" : "Certificat client déjà provisionné")}\nEthernet / DHCP : {(review.EthernetDhcp ? "oui" : "non")}\nAutorité racine : {review.RootSubject}\nURL CRL : {review.CrlUrl}\nRevue valable jusqu’au : {review.ExpiresAt.ToLocalTime():g}";
+            fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\nCertificat du serveur : {review.ServerCertificateSha256}\n\nProfil : {review.ProfileHash}";
+            approve.IsChecked = false; status.Text = "Vérifiez ces informations auprès de votre administrateur avant d’approuver.";
+            expiryTimer.Start(); CheckExpiry();
+        }
+        catch (Exception) { status.Text = "Vérification indisponible. Réessayez ou contactez votre administrateur."; }
+        finally { busy = false; UpdateControls(); }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (busy || review is null || approve.IsChecked != true) return;
+        if (DateTimeOffset.UtcNow >= review.ExpiresAt) { CheckExpiry(); return; }
+        busy = true; status.Text = "Import du profil…"; UpdateControls();
+        try
+        {
+            Response response = await send("ImportCommercialProfile", new CommercialProfileImportInput(ReviewToken: review.Token));
+            if (response.Result == "profile_imported") { expiryTimer.Stop(); busy = false; DialogResult = true; return; }
+            status.Text = ErrorMessage(response.ImportError);
+            approve.IsChecked = false; expiryTimer.Stop(); review = null; reviewPanel.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception) { approve.IsChecked = false; expiryTimer.Stop(); review = null; status.Text = "Résultat de l’import indisponible. Vérifiez la liste des profils avant de réessayer."; }
+        finally { busy = false; UpdateControls(); }
+    }
+
+    private void ResetReview()
+    {
+        if (busy) return;
+        expiryTimer.Stop(); review = null; approve.IsChecked = false; status.Text = "Modifiez les informations puis vérifiez à nouveau le profil."; UpdateControls();
+    }
+
+    private void CheckExpiry()
+    {
+        if (review is null || DateTimeOffset.UtcNow < review.ExpiresAt) return;
+        expiryTimer.Stop(); approve.IsChecked = false;
+        status.Text = "La revue a expiré. Cliquez sur Modifier puis vérifiez à nouveau le profil.";
+        UpdateControls();
+    }
+
+    private void UpdateControls()
+    {
+        bool reviewed = review is not null;
+        bool valid = reviewed && DateTimeOffset.UtcNow < review!.ExpiresAt;
+        file.IsEnabled = !busy && !reviewed; browse.IsEnabled = !busy && !reviewed; crl.IsEnabled = !busy && !reviewed;
+        verify.Visibility = reviewed ? Visibility.Collapsed : Visibility.Visible; verify.IsEnabled = !busy; verify.IsDefault = !reviewed && !busy;
+        modify.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; modify.IsEnabled = !busy;
+        import.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; import.IsEnabled = !busy && valid && approve.IsChecked == true; import.IsDefault = import.IsEnabled;
+        approve.IsEnabled = !busy && valid; cancel.IsEnabled = !busy;
+        reviewPanel.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnClosing(object? sender, CancelEventArgs e) { if (busy) e.Cancel = true; }
+
+    private static string ErrorMessage(string? code) => code switch
+    {
+        "invalid_profile" => "Le fichier de profil est invalide ou ne peut pas être accepté.",
+        "revocation_required" => "Une URL CRL de révocation est nécessaire. Demandez-la à votre administrateur.",
+        "configuration_changed" => "La configuration a changé. Vérifiez à nouveau le profil avant de l’importer.",
+        "import_unavailable" => "L’import est indisponible. Réessayez ou contactez votre administrateur.",
+        "review_expired" => "La revue a expiré. Vérifiez à nouveau le profil avant de l’importer.",
+        "profile_exists" => "Ce profil existe déjà.",
+        _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."
+    };
+}
