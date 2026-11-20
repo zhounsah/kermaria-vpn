@@ -47,15 +47,15 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null, DirectEthernetConnection? direct = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
         await pipe.ConnectAsync(timeout.Token);
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter, expectedProfileHash, profileImport) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment, layer, username, protectedPassword, ethernetAdapter, expectedProfileHash, profileImport, direct) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -172,13 +172,24 @@ internal sealed class ActiveWindow : Window
                 await DiscoverEthernet();
         };
         summary.Children.Add(choices);
+        var create = Button("Nouvelle connexion", true);
+        create.IsEnabled = !busy && currentState is "Idle" or "Faulted";
+        create.Click += async (_, _) =>
+        {
+            if (busy) return;
+            busy = true;
+            try { new DirectEthernetWindow { Owner = this }.ShowDialog(); }
+            finally { busy = false; }
+            await Refresh();
+        };
+        summary.Children.Add(create);
         var import = Button("Importer une connexion VPN"); import.IsEnabled = !busy && currentState is "Idle" or "Unavailable" or "Faulted";
         import.Click += async (_, _) => await ImportProfile(); summary.Children.Add(import);
         if (available.Length == 0)
         {
             summary.Children.Add(Text(currentState == "Unavailable"
                 ? "Le service local doit être disponible pour lire vos connexions VPN."
-                : "Aucune connexion VPN disponible. Demandez à votre administrateur de configurer et de distribuer votre profil depuis la console.", 13, Muted));
+                : "Aucune connexion VPN disponible. Créez une connexion avec l’adresse et le hub fournis par votre administrateur.", 13, Muted));
             var refresh = Button("Actualiser les connexions"); refresh.IsEnabled = !busy;
             refresh.Click += async (_, _) => await Refresh(); summary.Children.Add(refresh);
         }

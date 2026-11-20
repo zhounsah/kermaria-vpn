@@ -1,3 +1,11 @@
+## Connexion directe Ethernet par compte AD — 20 novembre 2026
+
+Le client Windows propose « Nouvelle connexion ». L'utilisateur saisit le serveur, le port et le hub, puis choisit un TAP installé. Le service vérifie le certificat, son nom et sa révocation avec la confiance Windows avant la saisie du compte et du mot de passe. Chaque connexion vérifie de nouveau l'empreinte vue par l'utilisateur. Le profil local peut mémoriser les réglages et le nom du compte. Un changement de certificat impose une nouvelle confirmation.
+
+Pour ce parcours L2, l'écouteur KVP4 renseigne l'organisation uniquement si elle est liée à sa source de politique et à sa politique active. Il conserve l'autorisation signée du compte et du hub, le contrôle de rejeu, l'expiration et la révocation. Le TAP ne monte qu'après l'admission et le contrôle de la MAC du TAP contre celle autorisée. Windows continue à gérer l'adressage. L'administrateur doit encore préparer le droit signé, dont la MAC, et le pont côté serveur. Ce premier parcours repose sur le compte Active Directory et une chaîne approuvée par la machine.
+
+Les builds client, superviseur et serveur, les tests de transport TLS local en Rust, le contrat IPC, les contrôles WPF et les tests de trames TAP en mémoire passent. La recette du client et du serveur installés avec carte TAP, pont, bail DHCP distant, trafic et désactivation du compte reste à exécuter sur un banc autorisé. Le provisionnement des comptes locaux et des droits de groupe, l'admission du TAP sans MAC fixée à l'avance et les noms de hubs distincts pour plusieurs organisations sur une même écoute restent à livrer. [Périmètre SoftEther](PERIMETRE_L2_ET_REPRISE_20261118.md)
+
 ## Priorité corrigée — fonctionnement SoftEther, 19 novembre 2026
 
 Le parcours à livrer est la création directe d'une connexion client avec serveur/port, hub, compte et carte virtuelle. L'import de profil livré ci-dessous est facultatif et ne constitue pas cette connexion directe. Le client actif exige encore un profil technique préparé ; `DirectoryAdmissionV4` exige notamment l'organisation et le hub, et les chemins TLS/trust attendent des paramètres déjà provisionnés. Leur prise en charge automatique côté client/serveur reste à implémenter et à éprouver avant toute annonce d'équivalence d'usage. [Instruction et cible prioritaires](PERIMETRE_L2_ET_REPRISE_20261118.md).

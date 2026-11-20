@@ -15,19 +15,22 @@ internal sealed class DirectoryCredentialWindow : Window
     internal string Username { get; private set; } = "";
     internal byte[]? ProtectedPassword { get; private set; }
 
-    internal DirectoryCredentialWindow(ClientProfile profile)
+    internal DirectoryCredentialWindow(ClientProfile profile, string initialUsername = "")
     {
         Title = "Connexion VPN"; Width = 460; SizeToContent = SizeToContent.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         var panel = new StackPanel { Margin = new Thickness(20) }; Content = panel;
-        panel.Children.Add(new TextBlock { Text = $"Serveur : {profile.Server}\nHub : {profile.Hub}\nOrganisation : {profile.Organization}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
+        string target = $"Serveur : {profile.Server}\nHub : {profile.Hub}";
+        if (!string.IsNullOrEmpty(profile.Organization)) target += $"\nOrganisation : {profile.Organization}";
+        panel.Children.Add(new TextBlock { Text = target, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
+        username.Text = initialUsername;
         panel.Children.Add(new TextBlock { Text = "Compte VPN" }); panel.Children.Add(username);
         panel.Children.Add(new TextBlock { Text = "Mot de passe" }); panel.Children.Add(password); panel.Children.Add(error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = "Annuler", IsCancel = true, Margin = new Thickness(0, 10, 10, 0), Padding = new Thickness(12, 6, 12, 6) };
         var button = new Button { Content = "Se connecter", IsDefault = true, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
         button.Click += (_, _) => Submit(); buttons.Children.Add(cancel); buttons.Children.Add(button); panel.Children.Add(buttons);
-        Loaded += (_, _) => username.Focus();
+        Loaded += (_, _) => { if (username.Text.Length == 0) username.Focus(); else password.Focus(); };
         Closed += (_, _) => password.Clear();
     }
 
@@ -35,7 +38,7 @@ internal sealed class DirectoryCredentialWindow : Window
     {
         string user = username.Text.Trim();
         using var secret = password.SecurePassword;
-        if (string.IsNullOrWhiteSpace(user) || Encoding.UTF8.GetByteCount(user) > 512 || secret.Length == 0)
+        if (string.IsNullOrWhiteSpace(user) || user.Any(char.IsControl) || Encoding.UTF8.GetByteCount(user) > 512 || secret.Length == 0)
         { error.Text = "Saisissez un compte et un mot de passe valides."; return; }
         IntPtr pointer = IntPtr.Zero; char[] chars = new char[secret.Length]; byte[]? plain = null;
         try

@@ -1,0 +1,166 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Kermaria.ServiceProtocol;
+
+namespace Kermaria.Agent;
+
+internal static class DirectEthernetSession
+{
+    static readonly SslApplicationProtocol Protocol = new("kermaria/4");
+
+    internal static async Task<DirectServerIdentity> ReviewAsync(DirectEthernetConnection request, CancellationToken stop)
+    {
+        request.Validate(connecting: false);
+        using var tls = await OpenAsync(request, stop);
+        using var leaf = new X509Certificate2(tls.RemoteCertificate!);
+        return new(request.Server, request.Port, leaf.GetNameInfo(X509NameType.SimpleName, false),
+            leaf.GetCertHashString(HashAlgorithmName.SHA256));
+    }
+
+    internal static Task RunAsync(DirectEthernetConnection request, DirectoryCredential credentials, Action<bool> ready,
+        Action<string?> transportStatus, Action<QuicAdmissionV3Lab> admitted, CancellationToken stop)
+    {
+        request.Validate(connecting: true);
+        var adapter = TapWindows6NativeDevice.Discover().SingleOrDefault(item => item.InterfaceGuid == request.Adapter)
+            ?? throw new InvalidDataException("Carte TAP VPN introuvable.");
+        return ActiveEthernetSession.RunDirectTapAsync(request.Hub, adapter.Binding, async cancellation =>
+        {
+            var tls = await OpenAsync(request, cancellation);
+            try
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                deadline.CancelAfter(TimeSpan.FromSeconds(10));
+                var admission = await DirectoryAdmissionV4.AdmitAsync(tls, null, request.Hub, 2, credentials, deadline.Token);
+                admitted(admission);
+                return new DirectTransport(tls, admission);
+            }
+            catch { await tls.DisposeAsync(); throw; }
+        }, ready, transportStatus, stop);
+    }
+
+    private static bool ValidAddress(IPAddress address)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        return bytes.Length == 4 && bytes[0] is > 0 and < 224 && bytes[0] != 127 &&
+            !(bytes[0] == 169 && bytes[1] == 254) && !(bytes[0] == 198 && bytes[1] is 18 or 19);
+    }
+
+    private static X509ChainPolicy PublicServerPolicy()
+    {
+        var policy = new X509ChainPolicy
+        {
+            TrustMode = X509ChainTrustMode.System,
+            RevocationMode = X509RevocationMode.Online,
+            RevocationFlag = X509RevocationFlag.ExcludeRoot,
+            VerificationFlags = X509VerificationFlags.NoFlag,
+            UrlRetrievalTimeout = TimeSpan.FromSeconds(3),
+            DisableCertificateDownloads = true
+        };
+        policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        return policy;
+    }
+
+    internal static bool AcceptCertificate(X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors, string? pin)
+    {
+        // Reject leaf-only chains, including self-signed certificates. Private
+        // roots must already be provisioned by a trusted Windows administrator.
+        if (errors != SslPolicyErrors.None || certificate is null || chain is null || chain.ChainElements.Count < 2)
+            return false;
+        return pin is null || CryptographicOperations.FixedTimeEquals(
+            SHA256.HashData(certificate.GetRawCertData()), Convert.FromHexString(pin));
+    }
+
+    private static async Task<SslStream> OpenAsync(DirectEthernetConnection request, CancellationToken stop)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        var token = deadline.Token;
+        var tapIds = TapWindows6NativeDevice.Discover().Select(adapter => adapter.InterfaceGuid).ToHashSet();
+        if (!tapIds.Contains(request.Adapter))
+            throw new InvalidDataException("Carte TAP VPN introuvable.");
+        var addresses = await Dns.GetHostAddressesAsync(request.Server, AddressFamily.InterNetwork, token);
+        if (addresses.Length > 32) throw new InvalidDataException("Trop d’adresses pour le serveur.");
+        SocketException? last = null;
+        foreach (var remote in addresses.Where(ValidAddress).Distinct())
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            SslStream? tls = null;
+            bool transferred = false;
+            try
+            {
+                // Let Windows pick the physical route, then bind TCP to its IP
+                // before dialing. The UDP route lookup transmits no datagram.
+                using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                var endpoint = new IPEndPoint(remote, request.Port);
+                route.Connect(endpoint);
+                var source = ((IPEndPoint)route.LocalEndPoint!).Address;
+                if (!ValidAddress(source) || source.Equals(remote) || !NetworkInterface.GetAllNetworkInterfaces().Any(nic =>
+                    nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel &&
+                    Guid.TryParse(nic.Id, out var id) && !tapIds.Contains(id) &&
+                    nic.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(source))))
+                    throw new InvalidDataException("Aucune interface de transport distincte des cartes TAP.");
+                socket.Bind(new IPEndPoint(source, 0));
+                await socket.ConnectAsync(endpoint, token);
+                tls = new SslStream(new NetworkStream(socket, ownsSocket: true));
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = request.Server,
+                    EnabledSslProtocols = SslProtocols.Tls13,
+                    AllowTlsResume = false,
+                    ApplicationProtocols = [Protocol],
+                    CertificateChainPolicy = PublicServerPolicy(),
+                    RemoteCertificateValidationCallback = (_, cert, chain, errors) =>
+                        AcceptCertificate(cert, chain, errors, request.CertificateSha256)
+                }, token);
+                if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != Protocol || tls.RemoteCertificate is null)
+                    throw new AuthenticationException("Le serveur ne prend pas en charge l’accès Kermaria par compte.");
+                transferred = true;
+                return tls;
+            }
+            catch (SocketException e) when (tls is null && !token.IsCancellationRequested) { last = e; }
+            finally
+            {
+                if (!transferred)
+                {
+                    if (tls is not null) await tls.DisposeAsync();
+                    socket.Dispose();
+                }
+            }
+        }
+        throw new IOException("Serveur VPN inaccessible en IPv4.", last);
+    }
+
+    private sealed class DirectTransport : IActiveTransport, IPeriodicRevocationTransport
+    {
+        readonly QuicFrameLifetimeLab frames;
+        readonly X509Certificate2 server;
+        internal DirectTransport(SslStream stream, QuicAdmissionV3Lab admission)
+        {
+            frames = new(stream, () => ValueTask.CompletedTask, stream.DisposeAsync);
+            server = new X509Certificate2(stream.RemoteCertificate!);
+            Admission = admission;
+        }
+        public string Kind => "tls_tcp";
+        public QuicAdmissionV3Lab Admission { get; }
+        public void CheckRevocation()
+        {
+            using var chain = new X509Chain(useMachineContext: true) { ChainPolicy = PublicServerPolicy() };
+            if (!chain.Build(server) || chain.ChainElements.Count < 2)
+                throw new AuthenticationException("Le certificat du serveur ou sa révocation n’est plus vérifiable.");
+        }
+        public Task RevalidateAsync(CancellationToken stop) => Task.Run(CheckRevocation, stop);
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await frames.ReadAsync(stop);
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => frames.WriteAsync(frame, stop);
+        public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> batch, CancellationToken stop) => frames.WriteBatchAsync(batch, stop);
+        public async ValueTask DisposeAsync()
+        {
+            try { await frames.DisposeAsync(); }
+            finally { server.Dispose(); }
+        }
+    }
+}

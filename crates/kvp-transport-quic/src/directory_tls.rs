@@ -139,6 +139,11 @@ impl Endpoint {
     }
     /// `allowed_peers` empty means any address, never an authentication bypass.
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<DirectoryRequest, Error> {
+        self.accept_with_organization(allowed_peers, None).await
+    }
+    /// Allow an omitted organization only for L2 and only with an explicit,
+    /// validated server policy scope. Explicit legacy organizations are unchanged.
+    pub async fn accept_with_organization(&self, allowed_peers: &[IpAddr], organization: Option<&str>) -> Result<DirectoryRequest, Error> {
         let (tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) {
             return Err(Error::Unauthorized);
@@ -169,7 +174,8 @@ impl Endpoint {
         if &header[..4] != b"KVP4"
             || u16::from_be_bytes([header[4], header[5]]) != 4
             || !matches!(layer, 2 | 3)
-            || !(1..=64).contains(&org_len)
+            || org_len > 64
+            || (org_len == 0 && (layer != 2 || organization.is_none()))
             || !(1..=64).contains(&hub_len)
             || !(1..=512).contains(&username_len)
             || !(1..=1024).contains(&password_len)
@@ -189,7 +195,11 @@ impl Endpoint {
         session.read_exact(&mut hub).await?;
         session.read_exact(&mut username).await?;
         session.read_exact(&mut password.0).await?;
-        let organization_id = String::from_utf8(org).map_err(|_| Error::Protocol)?;
+        let organization_id = if org_len == 0 {
+            organization.ok_or(Error::Protocol)?.to_owned()
+        } else {
+            String::from_utf8(org).map_err(|_| Error::Protocol)?
+        };
         let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
         let username = String::from_utf8(username).map_err(|_| Error::Protocol)?;
         crate::validate_id(&organization_id)?;
@@ -210,5 +220,74 @@ impl Endpoint {
             client_certificate,
             session,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcgen::{CertificateParams, KeyPair};
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn directory_wire_scoped_organization_and_legacy() {
+        let key = KeyPair::generate().unwrap();
+        let cert = CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
+        let signing = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()))).unwrap();
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![cert.der().clone()], signing));
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = reservation.local_addr().unwrap();
+        drop(reservation);
+        let endpoint = Endpoint::bind(addr, identity, None).await.unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(cert.der().clone()).unwrap();
+        let mut config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        config.alpn_protocols = vec![ALPN.to_vec()];
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        for (org, layer, scope, nonce, accepted) in [
+            ("", 2, Some("org-a"), [7; 16], true),
+            ("", 2, None, [7; 16], false),
+            ("", 3, Some("org-a"), [7; 16], false),
+            ("", 2, Some("bad org"), [7; 16], false),
+            ("", 2, Some("org-a"), [0; 16], false),
+            ("org-b", 3, Some("org-a"), [7; 16], true),
+        ] {
+            let endpoint = endpoint.clone();
+            let scope = scope.map(str::to_owned);
+            let task = tokio::spawn(async move {
+                let request = endpoint.accept_with_organization(&[], scope.as_deref()).await;
+                if !accepted { assert!(request.is_err()); return; }
+                let request = request.unwrap();
+                let expected = if org.is_empty() { "org-a" } else { org };
+                assert_eq!(request.organization_id, expected);
+                assert_eq!(request.hub_id, "hub");
+                assert_eq!(request.username, "user");
+                assert_eq!(request.password.as_bytes(), b"password");
+                assert_eq!(request.nonce, nonce);
+                let admission = Admission { session_id: [8;16], policy_revision: 1, expires_at: 1, port: 1, vlan: 1,
+                    source_mac: [2,0,0,0,0,1], subject_hash: [9;32], organization_id: expected, hub_id: "hub", layer };
+                request.admit(&admission).await.unwrap();
+            });
+            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let mut stream = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
+            let mut wire = b"KVP4\0\x04".to_vec();
+            wire.extend_from_slice(&[layer, org.len() as u8, 3, 0, 4, 0, 8]);
+            wire.extend_from_slice(&nonce);
+            wire.extend_from_slice(org.as_bytes());
+            wire.extend_from_slice(b"hubuserpassword");
+            let _ = stream.write_all(&wire).await;
+            if accepted {
+                let mut header = [0u8; 101];
+                stream.read_exact(&mut header).await.unwrap();
+                assert_eq!(&header[..4], b"KVA4");
+                assert_eq!(header[6], layer);
+                assert_eq!(&header[9..25], &nonce);
+                let mut names = vec![0; header[7] as usize + header[8] as usize];
+                stream.read_exact(&mut names).await.unwrap();
+                assert_eq!(names, format!("{}hub", if org.is_empty() { "org-a" } else { org }).as_bytes());
+            }
+            task.await.unwrap();
+        }
     }
 }

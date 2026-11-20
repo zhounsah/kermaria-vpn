@@ -477,7 +477,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         journal_path: c.administration.journal_file,
     })?;
     let status = server.status_service_commercial(StatusConfig {
-        organization_id: c.policy_organization,
+        organization_id: c.policy_organization.clone(),
         token: read,
         port: c.administration.port,
     })?;
@@ -529,7 +529,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         if let Some(endpoint) = certificate_endpoint {
             server.run_commercial_certificate(endpoint, c.allowed_peers, shutdown).await
         } else {
-            server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, shutdown).await
+            server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, Some(c.policy_organization), shutdown).await
         }
     };
     tokio::pin!(run);

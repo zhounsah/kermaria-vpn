@@ -20,6 +20,7 @@ internal sealed class QuicAdmissionV3Lab
     private long lastWallMilliseconds, lastTimestamp;
     private bool clockFailed;
     internal ReadOnlyMemory<byte> Mac => mac;
+    internal string Organization => organization;
     internal ReadOnlyMemory<byte> SessionId => sessionId;
     internal ushort Vlan { get; }
     internal uint Port { get; }

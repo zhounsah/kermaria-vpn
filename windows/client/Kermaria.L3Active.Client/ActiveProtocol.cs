@@ -6,16 +6,31 @@ internal sealed record Profile(string Id, string DisplayName, string Protocol = 
 internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria, string? Hub=null, bool EthernetDhcp=false, string? ProfileHash=null);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
-internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, string PnpId)
+internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, string PnpId, string? Kind = null)
 {
     public string Label => $"Carte Ethernet {InterfaceIndex}";
 }
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null, DirectServerIdentity? DirectServer = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null, DirectEthernetConnection? direct = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet")
+        {
+            bool connecting = operation == "ConnectDirectEthernet";
+            if (direct is null || profileId is not null || protocol is not null || localOverride is not null ||
+                assignment is not null || traffic is not null || enrollment is not null || layer is not null ||
+                ethernetAdapter is not null || expectedProfileHash is not null || profileImport is not null ||
+                (connecting ? string.IsNullOrWhiteSpace(username) || protectedPassword is not { Length: > 0 and <= 2048 } :
+                    username is not null || protectedPassword is not null))
+                throw new InvalidDataException("Demande directe invalide.");
+            direct.Validate(connecting);
+            return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation,
+                Direct = direct, Credentials = connecting ? new { Username = username, ProtectedPassword = protectedPassword } : null },
+                new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        }
+        if (direct is not null) throw new InvalidDataException("Connexion directe inattendue.");
         if (operation != "Connect" && (layer is not null || username is not null || protectedPassword is not null || ethernetAdapter is not null || expectedProfileHash is not null)) throw new InvalidDataException("Paramètres de connexion inattendus");
         if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
         {
@@ -76,7 +91,13 @@ internal static class ActiveProtocol
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("import_reviewed" or "profile_imported" or "import_refused" or "already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("direct_server_untrusted" or "direct_server_unavailable" or "import_reviewed" or "profile_imported" or "import_refused" or "already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        bool directReview = operation == "ReviewDirectEthernetServer";
+        if ((result.DirectServer is not null) != (directReview && result.Result == "accepted") ||
+            (!directReview && result.Result is "direct_server_untrusted" or "direct_server_unavailable") ||
+            (result.DirectServer is { } identity && (!ValidText(identity.Server, 253) || identity.Port == 0 ||
+                !ValidText(identity.Subject, 2048) || !ValidHash(identity.CertificateSha256))))
+            throw new InvalidDataException("Identité du serveur inattendue ou invalide.");
         if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
         {
             if (result.Result == "import_reviewed")
@@ -196,6 +217,8 @@ internal static class ActiveProtocol
         VpnProtocols.ImplementedInActiveClient(protocol) && info?.Profiles.Any(p => p.Id == profileId && p.Protocol == protocol) == true;
     internal static string ResultLabel(string result) => result switch
     {
+        "direct_server_untrusted" => "Le certificat ou le protocole du serveur n’a pas pu être vérifié.",
+        "direct_server_unavailable" => "Le serveur VPN est inaccessible. Vérifiez l’adresse et le port.",
         "profile_changed" => "La connexion a été modifiée. Vérifiez à nouveau le serveur et le profil avant de vous connecter.",
         "protocol_mismatch" => "Le protocole demandé ne correspond pas au profil autorisé. Actualisez les profils.",
         "unsupported_protocol" => "Le moteur de ce protocole n’est pas disponible dans le client actif.",

@@ -94,6 +94,7 @@ internal static class UiContractTests
             Console.WriteLine($"PASS : {checks} native WPF checks; grouped connection, DHCP L2, destination in prompt, refresh frozen, cancel, empty installation. Fixtures only, zero VPN calls.");
             Set(window, "busy", true);
             CommercialImportUiTests.Run(window);
+            DirectEthernetUiTests.Run(window);
             if (args.Contains("--import-preview", StringComparer.Ordinal)) CommercialImportUiTests.Preview(window);
 
             if (args.Contains("--preview", StringComparer.Ordinal))

@@ -1,0 +1,21 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace Kermaria.ServiceProtocol;
+
+public sealed record DirectEthernetConnection(string Server, ushort Port, string Hub, Guid Adapter, string? CertificateSha256 = null)
+{
+    public void Validate(bool connecting)
+    {
+        if (Server is not { Length: > 0 and <= 253 } || Server != Server.Trim() || Server.Any(char.IsControl) ||
+            Uri.CheckHostName(Server) is not (UriHostNameType.Dns or UriHostNameType.IPv4) ||
+            (IPAddress.TryParse(Server, out var address) &&
+                (address.AddressFamily != AddressFamily.InterNetwork || address.ToString() != Server)) ||
+            Port == 0 || Hub is not { Length: > 0 and <= 64 } ||
+            !Hub.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') || Adapter == Guid.Empty ||
+            (connecting ? CertificateSha256 is not { Length: 64 } || !CertificateSha256.All(Uri.IsHexDigit) : CertificateSha256 is not null))
+            throw new InvalidDataException("Paramètres de connexion Ethernet invalide.");
+    }
+}
+
+public sealed record DirectServerIdentity(string Server, ushort Port, string Subject, string CertificateSha256);

@@ -70,7 +70,7 @@ internal static class ActiveEthernetSession
         }
         if (tap is not null)
         {
-            await RunTapAsync(p, tap.Binding, Connect, Watch, ready, transportStatus, stop);
+            await RunTapAsync(p.Hub, p, tap.Binding, Connect, Watch, ready, transportStatus, stop);
             return;
         }
 
@@ -125,22 +125,35 @@ internal static class ActiveEthernetSession
         }
     }
 
-    private static async Task RunTapAsync(L3ActiveProfile profile, TapWindows6Binding tap,
+    internal static Task RunDirectTapAsync(string hub, TapWindows6Binding tap,
+        Func<CancellationToken, Task<IActiveTransport>> connect, Action<bool> ready,
+        Action<string?> transportStatus, CancellationToken stop) =>
+        RunTapAsync(hub, null, tap, connect, async (bound, cancellation) =>
+        {
+            while (true)
+            {
+                await bound.Revalidate(null, cancellation);
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellation);
+            }
+        }, ready, transportStatus, stop);
+
+    private static async Task RunTapAsync(string hub, L3ActiveProfile? profile, TapWindows6Binding tap,
         Func<CancellationToken, Task<IActiveTransport>> connect, Func<BoundTransport, CancellationToken, Task> watchTransport,
         Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop)
     {
-        if (!string.Equals(tap.MacHex, profile.LocalMac, StringComparison.OrdinalIgnoreCase))
+        if (profile is not null && !string.Equals(tap.MacHex, profile.LocalMac, StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("MAC de l’adaptateur TAP différente du profil autorisé");
         byte[] mac = Convert.FromHexString(tap.MacHex);
         // Reserve the selected TAP handle before dialing. Keep media down
         // until the TLS peer confirms the signed access binding.
         await using var device = TapWindows6NativeDevice.OpenApproved(tap);
-        var binding = new FrameBridgeBinding(tap.InterfaceId.ToString("N"),
-            profile.Organization, profile.Hub, "pending", 1);
-        await using var transport = new BoundTransport(await connect(stop), binding);
+        var connected = await connect(stop);
+        string organization = profile?.Organization ?? connected.Admission.Organization;
+        var binding = new FrameBridgeBinding(tap.InterfaceId.ToString("N"), organization, hub, "pending", 1);
+        await using var transport = new BoundTransport(connected, binding);
         var admission = transport.Admission;
-        if (admission.Revision != profile.Revision ||
-            !admission.MatchesAccess(profile.Organization, profile.Hub, profile.Port, profile.Vlan, mac))
+        if ((profile is not null && admission.Revision != profile.Revision) ||
+            !admission.MatchesAccess(organization, hub, profile?.Port ?? admission.Port, profile?.Vlan ?? admission.Vlan, mac))
             throw new AuthenticationException("Admission TAP incohérente");
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);

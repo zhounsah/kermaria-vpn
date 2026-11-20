@@ -1,9 +1,12 @@
 using System.IO.Pipes;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
@@ -18,14 +21,16 @@ internal sealed record L3ActiveControlRequest(int Version, string Challenge, str
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectoryCredentialInput? Credentials = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? EthernetAdapter = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ExpectedProfileHash = null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportInput? ProfileImport = null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportInput? ProfileImport = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectEthernetConnection? Direct = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideReply? Override=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] object? EthernetAdapters=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportReview? ImportReview=null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImportError=null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImportError=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectServerIdentity? DirectServer=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -53,9 +58,19 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "SessionStatus" or "ProtocolStatus" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "SessionStatus" or "ProtocolStatus" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
+        if (request.Operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet")
+        {
+            bool connecting = request.Operation == "ConnectDirectEthernet";
+            if (request.Direct is null || fields != (connecting ? 5 : 4) ||
+                (connecting ? request.Credentials is not { } input || !ValidCredential(input) : request.Credentials is not null))
+                throw new InvalidDataException("Demande de connexion directe invalide.");
+            request.Direct.Validate(connecting);
+            return request;
+        }
+        if (request.Direct is not null) throw new InvalidDataException("Connexion directe inattendue.");
         if (request.Operation != "Connect" && (request.Layer is not null || request.Credentials is not null || request.EthernetAdapter is not null || request.ExpectedProfileHash is not null))
             throw new InvalidDataException("Identifiants réservés à la connexion");
         if (request.Operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
@@ -115,13 +130,16 @@ internal static class L3ActiveControlPipe
                 request.ExpectedProfileHash is not null && !InstalledPolicy.MatchesSnapshot(request.ExpectedProfileHash, request.ExpectedProfileHash) ||
                 (request.Protocol is not null && !Kermaria.ServiceProtocol.VpnProtocols.Known(request.Protocol)) ||
                 request.Layer is not (null or 2 or 3) || (request.Layer == 2) != (request.EthernetAdapter is not null) || request.EthernetAdapter == Guid.Empty || request.Credentials is { } auth &&
-                (string.IsNullOrWhiteSpace(auth.Username) || Encoding.UTF8.GetByteCount(auth.Username) > 512 || auth.Username.Any(char.IsControl) || auth.ProtectedPassword is not { Length: > 0 and <= 2048 }))
+                !ValidCredential(auth))
                 throw new InvalidDataException("Protocole ou profil de connexion invalide");
         }
         else if (request.ProfileId is not null || request.Protocol is not null || fields != 3)
             throw new InvalidDataException("Paramètre de connexion interdit pour cette opération");
         return request;
     }
+    private static bool ValidCredential(DirectoryCredentialInput input) => !string.IsNullOrWhiteSpace(input.Username) &&
+        Encoding.UTF8.GetByteCount(input.Username) <= 512 && !input.Username.Any(char.IsControl) &&
+        input.ProtectedPassword is { Length: > 0 and <= 2048 };
     private static bool ValidOverrideList(string[]? values, int maximum) =>
         values is null || values.Length <= maximum && values.All(value => value is { Length: > 0 and <= 64 });
 
@@ -146,6 +164,7 @@ internal static class L3ActiveControlPipe
         Guid? selectedEthernetAdapter = null;
         string? selectedExpectedProfileHash = null;
         DirectoryCredentialInput? selectedCredentials = null;
+        DirectEthernetConnection? selectedDirect = null;
         string selectedProtocol = Kermaria.ServiceProtocol.VpnProtocols.Kermaria;
         string? selectedSubject = null;
         string? actualTransport = null;
@@ -155,15 +174,42 @@ internal static class L3ActiveControlPipe
         var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
         var controller = new L3ControllerLab(async (ready, token) => {
             WindowsIdentity? caller;string profile, protocol; int layer; Guid? ethernetAdapter; DirectoryCredentialInput? input; string? expectedProfileHash;
-            lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");protocol=selectedProtocol;layer=selectedLayer;ethernetAdapter=selectedEthernetAdapter;input=selectedCredentials;selectedCredentials=null;expectedProfileHash=selectedExpectedProfileHash;}
+            DirectEthernetConnection? direct;
+            string? subject;
+            lock (intentGate)
+            {
+                direct = selectedDirect; subject = selectedSubject;
+                caller = direct is null && selectedIdentity is not null ? new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle()) : null;
+                profile = selected ?? ""; protocol = selectedProtocol; layer = selectedLayer;
+                ethernetAdapter = selectedEthernetAdapter; expectedProfileHash = selectedExpectedProfileHash;
+                input = selectedCredentials; selectedCredentials = null;
+            }
             using var identity=caller;
             DirectoryCredential? credentialValue = null;
             if (input is not null)
             {
-                try { credentialValue = new DirectoryCredential(Encoding.UTF8.GetBytes(input.Username), ProtectedData.Unprotect(input.ProtectedPassword, null, DataProtectionScope.LocalMachine)); }
+                try { token.ThrowIfCancellationRequested(); credentialValue = new DirectoryCredential(Encoding.UTF8.GetBytes(input.Username), ProtectedData.Unprotect(input.ProtectedPassword, null, DataProtectionScope.LocalMachine)); }
                 finally { CryptographicOperations.ZeroMemory(input.ProtectedPassword); }
             }
             using var credential = credentialValue;
+            token.ThrowIfCancellationRequested();
+            if (direct is not null)
+            {
+                ActiveSessionStatus? directStatus = null;
+                Exception? directFailure = null;
+                try
+                {
+                    await DirectEthernetSession.RunAsync(direct, credential ?? throw new InvalidDataException("Compte VPN requis."),
+                        ready, value => Volatile.Write(ref actualTransport, value), admission =>
+                        {
+                            directStatus = new("direct-ethernet", VpnProtocols.Kermaria, admission.Organization, direct.Hub, subject);
+                            Volatile.Write(ref sessionStatus, directStatus);
+                        }, token);
+                }
+                catch (Exception error) { directFailure = error; throw; }
+                finally { directStatus?.End(directFailure, token.IsCancellationRequested); Volatile.Write(ref actualTransport, null); }
+                return;
+            }
             var configured=ClientConnectionProfiles.Load().Single(p=>p.Id==profile);
             var status=new ActiveSessionStatus(configured.Id,protocol,configured.Organization,configured.Hub,selectedSubject);
             Volatile.Write(ref sessionStatus,status);
@@ -220,6 +266,60 @@ internal static class L3ActiveControlPipe
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
                     L3ControlState state;
+                    if (operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet")
+                    {
+                        string decision = "conflict";
+                        DirectServerIdentity? server = null;
+                        bool ownsCredential = false;
+                        try
+                        {
+                            bool permitted = L3ActiveProfiles.CanonicalService && !ManagedAdapterService.IsConfigured &&
+                                !L3ActiveMaintenance.IsBlocked();
+                            if (permitted && operation == "ReviewDirectEthernetServer" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted)
+                            {
+                                deadline.CancelAfter(TimeSpan.FromSeconds(15));
+                                try
+                                {
+                                    server = await DirectEthernetSession.ReviewAsync(request.Direct!, deadline.Token);
+                                    decision = "accepted";
+                                }
+                                catch (Exception error) when (!deadline.IsCancellationRequested &&
+                                    (error is IOException or InvalidDataException or SocketException or AuthenticationException or OperationCanceledException
+                                    or CryptographicException or System.Management.ManagementException or System.ComponentModel.Win32Exception))
+                                {
+                                    decision = error is AuthenticationException ? "direct_server_untrusted" : "direct_server_unavailable";
+                                }
+                            }
+                            else if (permitted && operation == "ConnectDirectEthernet")
+                            {
+                                lock (intentGate)
+                                {
+                                    if (controller.Status is L3ControlState.Idle or L3ControlState.Faulted)
+                                    {
+                                        // Queue the worker under the same lock it uses to capture its intent.
+                                        controller.Execute("Connect", true);
+                                        desired = false; retryable = false;
+                                        selectedDirect = request.Direct; selectedSubject = sid;
+                                        selectedIdentity?.Dispose(); selectedIdentity = null;
+                                        if (selectedCredentials is not null) CryptographicOperations.ZeroMemory(selectedCredentials.ProtectedPassword);
+                                        selectedCredentials = request.Credentials;
+                                        Volatile.Write(ref sessionStatus, null);
+                                        ownsCredential = true;
+                                        decision = "accepted";
+                                    }
+                                }
+                            }
+                        }
+                        catch (InvalidOperationException) when (!ownsCredential) { decision = "conflict"; }
+                        finally
+                        {
+                            if (!ownsCredential && request.Credentials is { } unused) CryptographicOperations.ZeroMemory(unused.ProtectedPassword);
+                        }
+                        Audit(operation, decision, sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
+                            controller.Status.ToString(), decision, DirectServer: server)), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
                     if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
                     {
                         if (!system && !administrator) throw new UnauthorizedAccessException("Administrateur local élevé requis pour l’import.");
@@ -338,8 +438,8 @@ internal static class L3ActiveControlPipe
                     }
                     if (operation == "EthernetAdapters")
                     {
-                        var adapters = TapWindows6NativeDevice.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId })
-                            .Concat(PilotMiniports.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId }))
+                        var adapters = TapWindows6NativeDevice.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId, Kind = "tap" })
+                            .Concat(PilotMiniports.Discover().Select(p => new { p.InterfaceGuid, p.InterfaceIndex, p.PnpId, Kind = "kermaria" }))
                             .GroupBy(p => p.InterfaceGuid).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
                         Audit(operation, "accepted", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", EthernetAdapters: adapters)), deadline.Token).ConfigureAwait(false);
@@ -389,6 +489,7 @@ internal static class L3ActiveControlPipe
                     if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
                         lock(intentGate) {
                             selected = request.ProfileId;
+                            selectedDirect = null;
                             selectedLayer = request.Layer ?? 3;
                             selectedEthernetAdapter = request.EthernetAdapter;
                             selectedExpectedProfileHash = request.ExpectedProfileHash;

@@ -953,16 +953,20 @@ impl Server {
     /// Commercial KVP4. The broker authenticates only; an exact signed subject
     /// binding and selected layer are still required before any fabric access.
     pub async fn run_commercial(mut self, endpoint: kvp_transport_quic::directory_tls::Endpoint,
-        broker: directory_broker::Broker, peers: Vec<IpAddr>, shutdown: impl Future<Output = ()>) {
+        broker: directory_broker::Broker, peers: Vec<IpAddr>, policy_organization: Option<String>, shutdown: impl Future<Output = ()>) {
         use kvp_transport_quic::directory_tls::Admission;
         use ring::rand::SecureRandom;
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
+        // Only the organization explicitly supplied by the caller and bound to
+        // both the verified source and active policy may resolve an omitted ID.
+        let policy_organization = scoped_directory_organization(
+            policy_organization, &source.organization, &self.policy.policy().organization_id);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
-            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone());
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
         }
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
@@ -1026,7 +1030,7 @@ impl Server {
                 },
                 result = pending.join_next() => result,
             };
-            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone());
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
             let Some(Ok(Some((request, sid)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
@@ -1542,10 +1546,49 @@ fn spawn_certificate_accept(pending: &mut tokio::task::JoinSet<Option<kvp_transp
     pending.spawn(async move { endpoint.accept(&peers).await.ok() });
 }
 
+fn scoped_directory_organization(configured: Option<String>, source: &str, active: &str) -> Option<String> {
+    configured.filter(|org| org == source && org == active)
+}
+
+#[cfg(test)]
+mod directory_scope_tests {
+    use super::scoped_directory_organization;
+    #[test]
+    fn signed_subject_remains_bound_to_organization_hub_and_mode() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use kvp_policy::{SubjectMode, VerifiedPolicy};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[44; 32]).unwrap();
+        let doc = serde_json::to_vec(&serde_json::json!({
+            "version": 2, "lab_only": false, "organization_id": "org-a", "revision": 1,
+            "issued_at": 10, "expires_at": 100, "max_sessions": 4, "queue_capacity": 4,
+            "bindings": [], "rules": [], "revoked_subjects": [],
+            "subject_bindings": [{"organization_id":"org-a", "hub_id":"hub-a",
+                "subject_sid":"S-1-5-21-1-2-3-1001", "port_id":1, "vlan_id":2,
+                "source_mac":[2,0,0,0,0,1], "allowed_modes":["l2"]}]
+        })).unwrap();
+        let policy = VerifiedPolicy::verify_active_candidate_readonly(&doc, signer.sign(&doc).as_ref(),
+            signer.public_key().as_ref(), "org-a", 20, |_| Ok(())).unwrap();
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert!(policy.authorize_subject("org-a", "hub-a", sid, SubjectMode::L2, 20).is_ok());
+        assert!(policy.authorize_subject("org-b", "hub-a", sid, SubjectMode::L2, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-b", sid, SubjectMode::L2, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-a", sid, SubjectMode::L3, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-a", "S-1-5-21-1-2-3-1002", SubjectMode::L2, 20).is_err());
+    }
+    #[test]
+    fn requires_explicit_matching_source_and_active_organization() {
+        assert_eq!(scoped_directory_organization(Some("org-a".into()), "org-a", "org-a"), Some("org-a".into()));
+        assert_eq!(scoped_directory_organization(None, "org-a", "org-a"), None);
+        assert_eq!(scoped_directory_organization(Some("org-b".into()), "org-a", "org-a"), None);
+        assert_eq!(scoped_directory_organization(Some("org-a".into()), "org-b", "org-a"), None);
+        assert_eq!(scoped_directory_organization(Some("org-a".into()), "org-a", "org-b"), None);
+    }
+}
+
 fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String)>>,
-    endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>) {
+    endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>) {
     pending.spawn(async move {
-        let request = endpoint.accept(&peers).await.ok()?;
+        let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
         let sid = broker.verify(&request.organization_id, &request.username, request.password.as_bytes()).await.ok()?;
         Some((request, sid))
     });
