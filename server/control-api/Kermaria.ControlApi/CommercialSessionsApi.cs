@@ -18,6 +18,9 @@ public static class CommercialSessionsApi
     private sealed record DisconnectRequest(uint PortId, string? Generation, string? Reason, string? IdempotencyKey);
     private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint, [property:JsonPropertyName("identity_type")] string? IdentityType=null, [property:JsonPropertyName("directory_subject_id")] string? DirectorySubjectId=null, [property:JsonPropertyName("certificate_sha256")] string? CertificateSha256=null, string? Layer=null);
     private sealed record EngineSessions(string Mode, string Organization, string Revision, EngineSession[] Sessions);
+    internal sealed record LocalPolicyGrant(string SubjectId, string[] AllowedModes);
+    internal sealed record EngineLocalPolicy(int Version, string Mode, string Source, string Organization, string? Hub,
+        string PolicyRevision, string PolicySha256, LocalPolicyGrant[] Grants);
     private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
     private sealed record StatusPort(uint Id, string State);
     private sealed record StatusCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
@@ -141,12 +144,63 @@ public static class CommercialSessionsApi
             return value;
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
+    internal static async Task<EngineLocalPolicy?> ReadLocalPolicy(string root, string org, string hub, CancellationToken cancellation)
+    {
+        try
+        {
+            return new ConnectionStore(root).Read().Organizations.TryGetValue(org, out var connection)
+                ? await FetchLocalPolicy(connection, org, hub, cancellation) : null;
+        }
+        catch (Exception e) when (StorageFailure(e) || e is ArgumentException) { return null; }
+    }
+
+    private static async Task<EngineLocalPolicy?> FetchLocalPolicy(Connection connection, string org, string? hub, CancellationToken cancellation)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(connection.ControlTokenFile);
+            string route = "/internal/v1/hub-local-policy?organization=" + Uri.EscapeDataString(org);
+            if (hub is not null) route += "&hub=" + Uri.EscapeDataString(hub);
+            using var request = Request(HttpMethod.Get, connection, route, token.Value);
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            var value = await ReadResponse<EngineLocalPolicy>(response, 262144, deadline.Token);
+            if (value.Version != 1 || value.Mode != "COMMERCIAL" || value.Source != "engine" ||
+                value.Organization != org || value.Hub != hub ||
+                !ParseRevision(value.PolicyRevision, out var revision) || revision == 0 ||
+                !LowerHex(value.PolicySha256, 64) || value.Grants is not { Length: <= 256 } ||
+                (hub is null && value.Grants.Length != 0) ||
+                value.Grants.Any(grant => grant is null || !LocalHubAccounts.ValidSubjectId(grant.SubjectId) ||
+                    grant.AllowedModes is not { Length: > 0 and <= 2 } || grant.AllowedModes.Any(mode => mode is not ("l2" or "l3")) ||
+                    grant.AllowedModes.Distinct(StringComparer.Ordinal).Count() != grant.AllowedModes.Length) ||
+                value.Grants.Select(grant => grant.SubjectId).Distinct(StringComparer.Ordinal).Count() != value.Grants.Length)
+                return null;
+            return value;
+        }
+        catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
     // Wizard calls this only after validating the fixed SCM service and its protected configuration.
-    internal static async Task<bool> ProbeAndSaveConnection(string dataDirectory, string organization, int port, string tokenFile, string actor, string reason, CancellationToken cancellation)
+    internal static async Task<bool> ProbeAndSaveConnection(string dataDirectory, string organization, int port, string tokenFile, string actor, string reason,
+        CancellationToken cancellation, ulong? expectedPolicyRevision = null, string? expectedPolicySha256 = null)
     {
         if (!ProductConfiguration.Id(organization) || port is < 1 or > 65535 || string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || string.IsNullOrWhiteSpace(reason) || reason.Length > 1024) throw new InvalidDataException();
         var connection = new Connection(port, tokenFile);
         if (await FetchSessions(connection, organization, cancellation) is null) return false;
+        if (expectedPolicyRevision is not null || expectedPolicySha256 is not null)
+        {
+            if (expectedPolicyRevision is null || !LowerHex(expectedPolicySha256, 64)) throw new InvalidDataException("Expected signed policy required");
+            var loaded = await FetchLocalPolicy(connection, organization, hub: null, cancellation: cancellation);
+            if (loaded is null || loaded.PolicyRevision != expectedPolicyRevision.Value.ToString(CultureInfo.InvariantCulture) ||
+                loaded.PolicySha256 != expectedPolicySha256)
+                return false;
+        }
         new ConnectionStore(dataDirectory).PutCurrent(organization, connection, actor, reason);
         return true;
     }

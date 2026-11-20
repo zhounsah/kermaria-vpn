@@ -1,5 +1,23 @@
 # PLAN D’AVANCEMENT KERMARIA VPN
 
+## Reprise G0 à G8
+
+Le périmètre couvre toute la matrice. La compilation, les tests et la qualification sont réservés à une séance avec l'utilisateur. Les verdicts de qualification ci-dessous correspondent aux campagnes déjà exécutées sur leurs versions respectives.
+
+| Lot | Travail restant dans la reprise |
+| --- | --- |
+| G0 · Certificats | Reprendre les contrôles de chaîne et de révocation lors de la recette commune. |
+| G1 · TLS | Relier les autorisations signées au parcours actuel et observer l'admission puis le trafic du tunnel. |
+| G2 · Windows L3 | Reprendre la recette Wintun sur Windows client avec le paquet correspondant aux sources à examiner. |
+| G3 · Console, API et moteur | Le rapprochement des droits du hub et de la politique signée chargée est préparé dans le code. La publication de la révision par « Appliquer » reste à raccorder à l'autorité autorisée. |
+| G4 · Always On | Traiter le retrait d'accès sur les sessions ouvertes. Vérifier en séance démarrage, rupture et reconnexion. |
+| G5 · Ethernet | Retirer la saisie préalable de la MAC du TAP et vérifier le pont choisi, le DHCP distant, l'isolation et le trafic natif. |
+| G6 · Proxy et WSS | Vérifier le parcours complet avec admission et révocation sur les cibles prévues pour chaque transport. |
+| G7 · Bascule et performances | Reprendre la recette de la bascule TLS et des mesures sur le banc dédié. |
+| G8 · Livraison et interopérabilité | Préparer les paquets de la version à essayer et reprendre le cycle Windows 11. OpenVPN et SSTP gardent des recettes séparées. |
+
+Pour G3, l'enregistrement des comptes conserve la modification même si la révision signée est indisponible. La console affiche « Modification en attente » jusqu'à l'observation de droits correspondants dans le moteur. Les détails indiquent l'écart, la révision et l'empreinte observées. Une transition de politique vérifie également que le moteur annonce précisément la révision et l'empreinte revues avant d'afficher « Appliqué par le moteur ». [État du code](ETAT_IMPLEMENTATION.md)
+
 **État actif — installation logicielle neutre, 16 novembre 2026 : paquets construits depuis main `618d912a13cdcc016d5f0debfa2594676d47d25e`. Installation vide client/serveur sans reçu de bascule, sans appartenance à un domaine ; autorisation VPN distincte et refus réseau par défaut.**
 
 **LAB_NATIVE_PASS logiciel vide** : client MSI installé sur WindowsServer2025 hors domaine sans reçu (0), services manuels arrêtés, aucun dossier de configuration créé ; démarrage explicite et IPC réel profils0/Idle/refus profil inconnu. Réparation0 et désinstallation0 sans reçu, données conservées, anciens services/IP/routes/DNS identiques. Serveur ZIP installé sans OwnerApproval, réinstallation avec PreserveExistingData explicitement choisi, identité/historique/ACL conservés,401/409. Tous les nouveaux services retirés après recette, contrôleur conservé Running idle, checkpoints inchangés. [Preuves exactes](evidence/neutral-install-20261116/README.md).

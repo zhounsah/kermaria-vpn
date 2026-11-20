@@ -21,6 +21,15 @@ public static class CommercialIdentityApi
         app.MapGet(route, (string org, string hub) =>
             ScopeExists(org, hub) ? Results.Json(directory.Read(org, hub)) : Results.NotFound());
 
+        app.MapGet(route + "/application", async (string org, string hub, HttpContext context) =>
+        {
+            if (!ScopeExists(org, hub)) return Results.NotFound();
+            var observed = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, context.RequestAborted);
+            if (!ScopeExists(org, hub)) return Results.NotFound();
+            var desired = directory.Read(org, hub);
+            return Results.Json(DescribeLocalPolicy(desired, observed));
+        });
+
         app.MapPut(route, async (string org, string hub, HttpContext context) =>
         {
             if (!ScopeExists(org, hub)) return Results.NotFound();
@@ -55,6 +64,30 @@ public static class CommercialIdentityApi
                 if (body.TryGetBuffer(out var bytes)) CryptographicOperations.ZeroMemory(bytes.AsSpan());
             }
         });
+    }
+
+    // Compare the complete local access set. A signed grant left behind for a
+    // disabled or deleted account must not make a new revision look applied.
+    private sealed record LocalPolicyDifference(string SubjectId, string? Username, string Mode, string Change);
+    private sealed record LocalPolicyApplication(string DesiredRevision, string State, string Reason,
+        string? PolicyRevision, string? PolicySha256, LocalPolicyDifference[] Differences);
+
+    private static LocalPolicyApplication DescribeLocalPolicy(LocalHubAccountsView desired, CommercialSessionsApi.EngineLocalPolicy? observed)
+    {
+        if (observed is null)
+            return new(desired.Revision, "pending", "engine_policy_unavailable", null, null, []);
+        var names = desired.Accounts.ToDictionary(account => account.SubjectId, account => account.Username, StringComparer.Ordinal);
+        var expected = desired.Accounts.SelectMany(account =>
+            account.Effective.Where(mode => mode.Allowed).Select(mode => (account.SubjectId, mode.Mode))).ToHashSet();
+        var loaded = observed.Grants.SelectMany(grant =>
+            grant.AllowedModes.Select(mode => (grant.SubjectId, Mode: mode))).ToHashSet();
+        var differences = expected.Except(loaded).Select(entry => new LocalPolicyDifference(entry.SubjectId, names[entry.SubjectId], entry.Mode, "add"))
+            .Concat(loaded.Except(expected).Select(entry => new LocalPolicyDifference(entry.SubjectId,
+                names.GetValueOrDefault(entry.SubjectId), entry.Mode, "remove")))
+            .OrderBy(entry => entry.SubjectId, StringComparer.Ordinal).ThenBy(entry => entry.Mode, StringComparer.Ordinal).ToArray();
+        return new(desired.Revision, differences.Length == 0 ? "applied" : "pending",
+            differences.Length == 0 ? "engine_rights_match" : "signed_rights_differ",
+            observed.PolicyRevision, observed.PolicySha256, differences);
     }
 
     // The host must authenticate and authorize both GET and PUT before mapping these routes.

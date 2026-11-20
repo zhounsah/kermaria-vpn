@@ -215,6 +215,7 @@ impl StatusService {
         let app = if self.state.mode == "COMMERCIAL" {
             app.route("/internal/v1/hubs", post(create_hub))
                 .route("/internal/v1/hubs/delete", post(delete_hub))
+                .route("/internal/v1/hub-local-policy", get(hub_local_policy))
         } else if self.state.active {
             app
         } else {
@@ -719,9 +720,13 @@ async fn provider_planning_evidence(
 // The caller holds the engine lock and has already authorized organization/time.
 // Policy bytes and signature are installed together from VerifiedPolicy.
 fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
+    applied_policy_digest_with_limit(engine, organization, 131_072)
+}
+
+fn applied_policy_digest_with_limit(engine: &State, organization: &str, max_document_bytes: usize) -> Result<String, StatusCode> {
     if engine.policy.revision == 0
         || engine.policy_document.is_empty()
-        || engine.policy_document.len() > 131_072
+        || engine.policy_document.len() > max_document_bytes
         || engine.policy_signature.len() != 64
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
@@ -1591,6 +1596,57 @@ async fn effective_l3(
         "policyDocumentBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_document),
         "policySignatureBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_signature),
         "routes":grant.routes, "dns":grant.dns
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HubLocalPolicyQuery {
+    organization: String,
+    hub: Option<String>,
+}
+
+async fn hub_local_policy(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<HubLocalPolicyQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if source.mode != "COMMERCIAL" || query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if query.hub.as_ref().is_some_and(|hub| hub.is_empty() || hub.len() > 64 ||
+        !hub.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let verified = engine.verified_policy.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let policy_sha256 = applied_policy_digest_with_limit(&engine, &query.organization, 1_048_576)?;
+    let mut grants = Vec::new();
+    for binding in verified.subject_bindings().iter().filter(|binding|
+        binding.organization_id == query.organization && Some(binding.hub_id.as_str()) == query.hub.as_deref() &&
+        binding.subject_sid.starts_with("local:"))
+    {
+        let hash = kvp_policy::subject_hash(&query.organization, &binding.subject_sid)
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+        if engine.policy.revoked_subjects.contains(&hash) {
+            continue;
+        }
+        grants.push(serde_json::json!({
+            "subjectId": binding.subject_sid,
+            "allowedModes": binding.allowed_modes,
+        }));
+    }
+    Ok(Json(serde_json::json!({
+        "version": 1,
+        "mode": "COMMERCIAL",
+        "source": "engine",
+        "organization": query.organization,
+        "hub": query.hub,
+        "policyRevision": engine.policy.revision.to_string(),
+        "policySha256": policy_sha256,
+        "grants": grants,
     })))
 }
 

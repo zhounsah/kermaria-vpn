@@ -1,3 +1,9 @@
+## G3 · Droits du hub en attente et confirmation du moteur
+
+Le code prépare l'observation de la politique chargée par le moteur commercial via son canal d'administration authentifié. La console compare les droits des comptes locaux enregistrés avec les autorisations signées de leur hub, y compris les autorisations chargées qui devraient être retirées. Tant que le moteur ne permet pas de confirmer la correspondance, la console affiche « Modification en attente » et garde les écarts et la révision observée dans les détails.
+
+La transition de politique lie la revue à l'empreinte du document signé. Après démarrage, la lecture de la révision et de l'empreinte exactes est requise pour confirmer que le moteur l'a chargé. L'écriture de la configuration reste distincte de cette confirmation. Le raccordement de la préparation et de la publication signées au bouton « Appliquer » reste ouvert. Compilation, tests et qualification sont réservés à la séance commune.
+
 ## Comptes locaux et groupes de hub — 20 novembre 2026
 
 La console enregistre les comptes locaux et leurs groupes dans le hub sélectionné. Elle affiche les autorisations L2/L3 calculées par le serveur et les sources du résultat. Un refus de compte ou de groupe prime sur les autorisations. Les nouveaux comptes exigent un mot de passe. Le stockage conserve un sel et un dérivé PBKDF2 et les réponses de gestion se limitent aux données publiques du compte.

@@ -7,6 +7,8 @@ type Rules = { allowModes: string[]; denyModes: string[] };
 type Group = Rules & { id: string; name: string };
 type Account = Rules & { username: string; enabled: boolean; groupIds: string[]; subjectId: string; effective: { mode: "l2" | "l3"; allowed: boolean; sources: string[] }[] };
 type Snapshot = { revision: string; groups: Group[]; accounts: Account[] };
+type PolicyDifference = { subjectId: string; username: string | null; mode: "l2" | "l3"; change: "add" | "remove" };
+type PolicyApplication = { desiredRevision: string; state: "applied" | "pending"; reason: string; policyRevision: string | null; policySha256: string | null; differences: PolicyDifference[] };
 type DraftAccount = Omit<Account, "subjectId" | "effective"> & { password: string; isNew: boolean };
 type Draft = { groups: Group[]; accounts: DraftAccount[] };
 const obj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -16,6 +18,19 @@ function valid(v: unknown): v is Snapshot {
   return obj(v) && typeof v.revision === "string" && Array.isArray(v.groups) && Array.isArray(v.accounts)
     && v.groups.every((g: unknown) => obj(g) && typeof g.id === "string" && typeof g.name === "string" && rules(g))
     && v.accounts.every((a: unknown) => obj(a) && typeof a.username === "string" && typeof a.enabled === "boolean" && strings(a.groupIds) && rules(a) && typeof a.subjectId === "string" && Array.isArray(a.effective) && a.effective.every((e: unknown) => obj(e) && (e.mode === "l2" || e.mode === "l3") && typeof e.allowed === "boolean" && strings(e.sources)));
+}
+const decimal = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v);
+function validApplication(v: unknown): v is PolicyApplication {
+  if (!obj(v) || !decimal(v.desiredRevision) || !Array.isArray(v.differences) || v.differences.length > 768 ||
+      !v.differences.every((d: unknown) => obj(d) && typeof d.subjectId === "string" && /^local:[0-9a-f]{32}$/.test(d.subjectId) &&
+        (d.username === null || typeof d.username === "string") && (d.mode === "l2" || d.mode === "l3") && (d.change === "add" || d.change === "remove")))
+    return false;
+  if (v.reason === "engine_policy_unavailable")
+    return v.state === "pending" && v.policyRevision === null && v.policySha256 === null && v.differences.length === 0;
+  return decimal(v.policyRevision) && v.policyRevision !== "0" &&
+    typeof v.policySha256 === "string" && /^[0-9a-f]{64}$/.test(v.policySha256) &&
+    (v.state === "applied" && v.reason === "engine_rights_match" && v.differences.length === 0 ||
+      v.state === "pending" && v.reason === "signed_rights_differ" && v.differences.length > 0);
 }
 function toDraft(s: Snapshot): Draft {
   return { groups: s.groups.map(g => ({ ...g, allowModes: [...g.allowModes], denyModes: [...g.denyModes] })), accounts: s.accounts.map(({ username, enabled, groupIds, allowModes, denyModes }) => ({ username, enabled, groupIds: [...groupIds], allowModes: [...allowModes], denyModes: [...denyModes], password: "", isNew: false })) };
@@ -36,6 +51,8 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [application, setApplication] = useState<PolicyApplication | null>(null);
+  const [applicationError, setApplicationError] = useState(false);
   const path = `/api/v1/local-hub-accounts/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}`;
   useEffect(() => { onEditingChange?.(dirty || busy || uncertain); return () => onEditingChange?.(false); }, [dirty, busy, uncertain, onEditingChange]);
   const read = useCallback(async (): Promise<Snapshot> => {
@@ -51,6 +68,28 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
     void read().then(data => { if (active) { setSnapshot(data); setDraft(toDraft(data)); } }).catch(() => { if (active) setError(translate("Chargement impossible.", "Unable to load.")); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [read]);
+  const revision = snapshot?.revision;
+  useEffect(() => {
+    setApplication(null); setApplicationError(false);
+    if (revision === undefined || uncertain) return;
+    const controller = new AbortController();
+    async function observe() {
+      try {
+        const response = await fetch(path + "/application", {
+          credentials: "same-origin", cache: "no-store", signal: controller.signal,
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (!response.ok) throw new Error("status_unavailable");
+        const data: unknown = await response.json();
+        if (!validApplication(data) || data.desiredRevision !== revision) throw new Error("status_revision_changed");
+        if (!controller.signal.aborted) setApplication(data);
+      } catch {
+        if (!controller.signal.aborted) setApplicationError(true);
+      }
+    }
+    void observe();
+    return () => controller.abort();
+  }, [path, token, snapshot, revision, uncertain]);
   function change(next: Draft) { if (disabled || busy || uncertain) return; setDraft(next); setDirty(true); setNotice(""); }
   async function reload() {
     if (busy || (dirty && !window.confirm(t("Abandonner les modifications non enregistrées et recharger ?", "Discard unsaved changes and reload?")))) return;
@@ -74,14 +113,14 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
       if (account.groupIds.some(id => !ids.has(id))) { setError(t("Un compte référence un groupe absent.", "An account references a missing group.")); return; }
       names.add(name);
     }
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(""); setApplication(null); setApplicationError(false);
     const payload = { groups: draft.groups.map(({ id, name, allowModes, denyModes }) => ({ id, name, allowModes, denyModes })), accounts: draft.accounts.map(({ username, enabled, groupIds, allowModes, denyModes, password }) => ({ username, enabled, groupIds, allowModes, denyModes, ...(password ? { password } : {}) })) };
     try {
       const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "If-Match": snapshot.revision, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...auditHeaders("Modification des comptes locaux du hub") }, body: JSON.stringify(payload) });
       if (!response.ok) { setError(response.status === 409 || response.status === 412 ? t("Révision modifiée : rechargez avant de réessayer. La saisie est conservée.", "Revision changed: reload before retrying. Your input is preserved.") : `${t("Enregistrement refusé", "Save rejected")} (HTTP ${response.status}).`); if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true); return; }
       setDraft(current => current && ({ ...current, accounts: current.accounts.map(a => ({ ...a, password: "" })) }));
       setUncertain(true);
-      try { const data = await read(); setSnapshot(data); setDraft(toDraft(data)); setDirty(false); setUncertain(false); setNotice(t("Configuration enregistrée et relue. Les droits effectifs ci-dessous proviennent du serveur ; l’activation d’une politique signée est distincte.", "Configuration saved and reloaded. Effective permissions below come from the server; signed policy activation is separate.")); }
+      try { const data = await read(); setSnapshot(data); setDraft(toDraft(data)); setDirty(false); setUncertain(false); setNotice(t("Modification enregistrée.", "Change saved.")); }
       catch { setError(t("Enregistrement accepté, mais relecture impossible. Rechargez avant toute autre modification.", "Save accepted, but reload failed. Reload before making further changes.")); }
     } catch { setUncertain(true); setError(t("Résultat inconnu : rechargez avant de réessayer.", "Outcome unknown: reload before retrying.")); }
     finally { setBusy(false); }
@@ -98,10 +137,32 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
     }
     return t("Source non reconnue", "Unknown source");
   }
+  const confirmed = !busy && !uncertain && application?.desiredRevision === revision ? application : null;
   return <section aria-label={t("Comptes locaux", "Local accounts")}>
-    <p>{t("Compte local : le client utilise explicitement local\\identifiant. Les refus explicites priment sur les autorisations. La configuration ne signe ni n’active une politique.", "Local account: the client explicitly uses local\\username. Explicit denies take precedence over allows. Configuration does not sign or activate a policy.")}</p>
+    <p>{t("Utilisez local\\identifiant dans le client VPN. Un refus explicite l’emporte sur les autorisations.", "Use local\\username in the VPN client. An explicit deny overrides allows.")}</p>
     <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger", "Reload")}</button>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {snapshot && !uncertain && <section aria-label={t("Application des droits", "Policy application")}>
+      <p role="status"><strong>{confirmed?.state === "applied" ? t("Appliqué par le moteur", "Applied by the engine") :
+          t("Modification en attente", "Change pending")}</strong></p>
+      <details>
+        <summary>{t("Détails de l’application", "Application details")}</summary>
+        <dl>
+          <dt>{t("Révision des comptes enregistrée", "Saved account revision")}</dt><dd>{snapshot.revision}</dd>
+          {confirmed?.policyRevision && <><dt>{t("Révision signée chargée par le moteur", "Signed revision loaded by engine")}</dt><dd>{confirmed.policyRevision}</dd>
+            <dt>{t("Empreinte de la politique", "Policy fingerprint")}</dt><dd><code>{confirmed.policySha256}</code></dd></>}
+        </dl>
+        <p>{applicationError ? t("Échec de la lecture du moteur. Rechargez pour relire la configuration et l’état du moteur.", "Unable to read engine status. Reload to read the configuration and engine status again.") :
+          confirmed?.reason === "engine_rights_match" ? t("Les droits locaux chargés correspondent aux droits enregistrés pour ce hub.", "Loaded local rights match the saved rights for this hub.") :
+          confirmed?.reason === "signed_rights_differ" ? t("La politique signée chargée contient encore des écarts pour ce hub.", "The loaded signed policy still differs for this hub.") :
+          t("Révision signée du moteur indisponible ou en cours de lecture.", "The signed engine revision is unavailable or being read.")}</p>
+        {confirmed && confirmed.differences.length > 0 && <ul>{confirmed.differences.map(difference =>
+          <li key={`${difference.subjectId}:${difference.mode}:${difference.change}`}>
+            {difference.change === "add" ? t("Droit à ajouter", "Grant to add") : t("Droit à retirer", "Grant to remove")}
+            {" · "}{difference.username ?? difference.subjectId}{" · "}{difference.mode.toUpperCase()}
+          </li>)}</ul>}
+      </details>
+    </section>}
     {snapshot && draft && <form onSubmit={apply}><p>{t("Révision chargée :", "Loaded revision:")} {snapshot.revision}</p><fieldset disabled={disabled || busy || uncertain}>
       <h4>{t("Groupes locaux", "Local groups")}</h4>
       {draft.groups.map((group, i) => <fieldset key={i}><legend>{t("Groupe", "Group")} {i + 1}</legend>

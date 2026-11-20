@@ -1,14 +1,14 @@
 import { auditHeaders } from "./auditReason.ts";
 type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
-export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
-export type TransitionResult={policyRevision:number;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+export type TransitionResult={policyRevision:number;policySha256?:string;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
 export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
 const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
 export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false):TransitionReview{
  if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
- if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
+ if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||v.policySha256!==undefined&&!hash(v.policySha256)||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
     v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind)throw new Error("invalid_review");
  if(expectedOrganizationRebind){
   if(!v.rebindEndpoint||typeof v.rebindEndpoint!=="object")throw new Error("invalid_rebind_endpoint");
@@ -21,9 +21,11 @@ export function parseTransitionReview(value:unknown,expectedRevision:number,expe
  }else if(v.rebindEndpoint!==undefined&&v.rebindEndpoint!==null)throw new Error("unexpected_rebind_endpoint");
  return v as TransitionReview;
 }
-export function parseTransitionResult(value:unknown,expectedRevision:number):TransitionResult{
+export function parseTransitionResult(value:unknown,expectedRevision:number,expectedSha256?:string):TransitionResult{
  if(!value||typeof value!=="object")throw new Error("invalid_result");const v=value as Record<string,unknown>;
- if(v.ok!==true||v.applied!==true||v.policyRevision!==expectedRevision||!(v.serviceState==="Running"||v.serviceState==="Stopped")||typeof v.engineVerified!=="boolean"||v.serviceState==="Stopped"&&v.engineVerified!==false||v.vpnTrafficQualified!==false||v.replayJournalsRestored!==false)throw new Error("invalid_result");
+ if(v.ok!==true||v.applied!==true||v.policyRevision!==expectedRevision||
+    v.policySha256!==undefined&&!hash(v.policySha256)||expectedSha256!==undefined&&v.policySha256!==expectedSha256||
+    !(v.serviceState==="Running"||v.serviceState==="Stopped")||typeof v.engineVerified!=="boolean"||v.serviceState==="Stopped"&&v.engineVerified!==false||v.vpnTrafficQualified!==false||v.replayJournalsRestored!==false)throw new Error("invalid_result");
  return v as TransitionResult;
 }
 export function parseTransitionRecovery(value:unknown):TransitionRecovery{
