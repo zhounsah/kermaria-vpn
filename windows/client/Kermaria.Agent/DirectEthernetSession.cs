@@ -22,25 +22,42 @@ internal static class DirectEthernetSession
             leaf.GetCertHashString(HashAlgorithmName.SHA256));
     }
 
-    internal static Task RunAsync(DirectEthernetConnection request, DirectoryCredential credentials, Action<bool> ready,
+    internal static async Task RunAsync(DirectEthernetConnection request, DirectoryCredential credentials, Action<bool> ready,
         Action<string?> transportStatus, Action<QuicAdmissionV3Lab> admitted, CancellationToken stop)
     {
         request.Validate(connecting: true);
-        var adapter = TapWindows6NativeDevice.Discover().SingleOrDefault(item => item.InterfaceGuid == request.Adapter)
-            ?? throw new InvalidDataException("Carte TAP VPN introuvable.");
-        return ActiveEthernetSession.RunDirectTapAsync(request.Hub, adapter.Binding, async cancellation =>
+        var tls = await OpenAsync(request, stop);
+        DirectTransport transport;
+        try
         {
-            var tls = await OpenAsync(request, cancellation);
-            try
-            {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-                deadline.CancelAfter(TimeSpan.FromSeconds(10));
-                var admission = await DirectoryAdmissionV4.AdmitAsync(tls, null, request.Hub, 2, credentials, deadline.Token);
-                admitted(admission);
-                return new DirectTransport(tls, admission);
-            }
-            catch { await tls.DisposeAsync(); throw; }
-        }, ready, transportStatus, stop);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            var admission = await DirectoryAdmissionV4.AdmitAsync(tls, null, request.Hub, 2, credentials, deadline.Token);
+            transport = new DirectTransport(tls, admission);
+        }
+        catch { await tls.DisposeAsync(); throw; }
+
+        await using (transport)
+        {
+            stop.ThrowIfCancellationRequested();
+            var tap = SelectTap(TapWindows6NativeDevice.Discover(), request.Adapter, transport.Admission.Mac.Span);
+            admitted(transport.Admission);
+            await ActiveEthernetSession.RunDirectTapAsync(request.Hub, tap, transport, ready, transportStatus, stop);
+        }
+    }
+
+    internal static TapWindows6Binding SelectTap(IEnumerable<TapWindows6NativeDevice.Adapter> cards, Guid? requested, ReadOnlySpan<byte> authorizedMac)
+    {
+        string mac = Convert.ToHexString(authorizedMac);
+        var eligible = cards.Where(card => requested is null || card.InterfaceGuid == requested).ToArray();
+        if (eligible.Length == 0) throw new InvalidDataException("Carte TAP VPN introuvable.");
+
+        var matches = eligible.Where(card => string.Equals(card.Binding.MacHex, mac, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matches.Length == 0)
+            throw new AuthenticationException("Aucune carte TAP sélectionnée ne correspond au droit Ethernet du serveur.");
+        if (matches.Length > 1)
+            throw new InvalidDataException("Plusieurs cartes TAP correspondent au droit Ethernet. Choisissez la carte en mode avancé.");
+        return matches[0].Binding;
     }
 
     private static bool ValidAddress(IPAddress address)
@@ -81,7 +98,7 @@ internal static class DirectEthernetSession
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
         var token = deadline.Token;
         var tapIds = TapWindows6NativeDevice.Discover().Select(adapter => adapter.InterfaceGuid).ToHashSet();
-        if (!tapIds.Contains(request.Adapter))
+        if (tapIds.Count == 0 || request.Adapter is { } requested && !tapIds.Contains(requested))
             throw new InvalidDataException("Carte TAP VPN introuvable.");
         var addresses = await Dns.GetHostAddressesAsync(request.Server, AddressFamily.InterNetwork, token);
         if (addresses.Length > 32) throw new InvalidDataException("Trop d’adresses pour le serveur.");

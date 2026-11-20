@@ -1,4 +1,5 @@
 using System.Net.Security;
+using System.Security.Authentication;
 using System.Text.Json;
 using Kermaria.Agent;
 using Kermaria.L3Active.Client;
@@ -23,6 +24,11 @@ internal static class DirectEthernetContractTests
         string otherChallenge = new('D', 64);
         if (L3ActiveControlPipe.Parse(JsonSerializer.Serialize(parsed with { Challenge = otherChallenge }), otherChallenge).Direct != connection)
             throw new Exception("La retransmission a perdu la cible choisie.");
+        var automatic = connection with { Adapter = null };
+        var automaticRequest = ActiveProtocol.Request("ConnectDirectEthernet", challenge, null, username: "fixture",
+            protectedPassword: [42], direct: automatic);
+        if (L3ActiveControlPipe.Parse(automaticRequest, challenge).Direct != automatic)
+            throw new Exception("Le mode automatique a perdu son association vide.");
 
         Reject(() => L3ActiveControlPipe.Parse(review, otherChallenge));
         Reject(() => L3ActiveControlPipe.Parse(connect.Replace("ConnectDirectEthernet", "ReviewDirectEthernetServer"), challenge));
@@ -40,6 +46,22 @@ internal static class DirectEthernetContractTests
             DirectEthernetSession.AcceptCertificate(null, null, SslPolicyErrors.None, fingerprint))
             throw new Exception("Contrat de vérification du certificat invalide.");
         Reject(() => ActiveProtocol.Parse(accepted.RootElement.GetRawText(), "ConnectDirectEthernet"));
+        var wrong = new TapWindows6NativeDevice.Adapter(new(Guid.NewGuid(), "fixture-a", "020000000001"), 8);
+        var right = new TapWindows6NativeDevice.Adapter(new(Guid.NewGuid(), "fixture-b", "020000000002"), 9);
+        byte[] mac = Convert.FromHexString(right.Binding.MacHex);
+        if (DirectEthernetSession.SelectTap([wrong, right], null, mac) != right.Binding ||
+            DirectEthernetSession.SelectTap([wrong, right], right.InterfaceGuid, mac) != right.Binding)
+            throw new Exception("La carte correspondant au droit Ethernet doit être sélectionnée.");
+        Reject(() => DirectEthernetSession.SelectTap([right], wrong.InterfaceGuid, mac));
+        try
+        {
+            DirectEthernetSession.SelectTap([wrong, right], wrong.InterfaceGuid, mac);
+            throw new Exception("Une association manuelle incompatible a été acceptée.");
+        }
+        catch (AuthenticationException) { }
+        var duplicate = right with { Binding = right.Binding with { InterfaceId = Guid.NewGuid() } };
+        Reject(() => DirectEthernetSession.SelectTap([right, duplicate], null, mac));
+        Console.WriteLine("PASS TAP automatique : résolution par la MAC admise et refus d’une association absente, incompatible ou ambiguë.");
         Console.WriteLine("PASS contrat Ethernet direct : validation de la cible, revue sans identifiants, empreinte liée à Connect, retransmission IPC et refus sans certificat.");
     }
 

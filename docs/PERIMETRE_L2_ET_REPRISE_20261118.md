@@ -3,6 +3,15 @@
 Date : 18 novembre 2026 (Europe/Paris).
 Statut : périmètre expressément confirmé par l'utilisateur après entretien Q1–Q26. Document de référence pour la conversation suivante.
 
+## Décisions de reprise
+
+- Un compte local créé dans un hub peut se connecter dès l'application par l'administrateur. Le serveur applique les droits correspondants automatiquement.
+- Le compte hérite des droits de ses groupes. Un refus l'emporte en cas de conflit. La console indique le droit effectif et son origine.
+- Le client propose un mode simple qui sélectionne automatiquement la carte TAP et un mode avancé qui mémorise une association manuelle par connexion au hub.
+- Le pont reste désactivé tant que l'administrateur n'a pas sélectionné et appliqué une interface. Le DHCP existant ou les réglages Windows fournissent l'adresse.
+
+Ces décisions décrivent le comportement attendu. L'état d'implémentation et les preuves de recette sont suivis séparément.
+
 ## Précision prioritaire du 19 novembre : fonctionnement SoftEther
 
 Instruction utilisateur : « En fait, il faut le même fonctionnement que SoftEther VPN ».

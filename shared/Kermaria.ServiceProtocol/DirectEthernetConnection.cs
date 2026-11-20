@@ -3,7 +3,9 @@ using System.Net.Sockets;
 
 namespace Kermaria.ServiceProtocol;
 
-public sealed record DirectEthernetConnection(string Server, ushort Port, string Hub, Guid Adapter, string? CertificateSha256 = null)
+// Null selects the TAP matching the server's admission. A GUID is an
+// explicit association for this connection and must match that admission.
+public sealed record DirectEthernetConnection(string Server, ushort Port, string Hub, Guid? Adapter = null, string? CertificateSha256 = null)
 {
     public void Validate(bool connecting)
     {
