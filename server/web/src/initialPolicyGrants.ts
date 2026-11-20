@@ -1,3 +1,5 @@
+import { isLocalPasswordSubject } from "./passwordSubject.ts";
+
 export type GrantDraft={id:string;name:string;hubId:string;port:number;vlan:number;mac:string;modes:("l2"|"l3")[];neighborIp:string;identity:{kind:"directory";sid:string}|{kind:"certificate";der:number[];sha256:string}};
 export type GrantRule={from:string;to:string};
 export type RouterDraft={id:string;port:number;hubId:string;vlan:number;address:string;network:string;prefix:number;mac:string;mtu:number};
@@ -10,7 +12,7 @@ export function compileInitialGrants(organizationId:string,grants:GrantDraft[],r
  for(const g of grants){
   if(!g.id||ids.has(g.id)||!g.name.trim()||!g.hubId||!Number.isInteger(g.port)||g.port<1||g.port>4294967295||ports.has(g.port)||!Number.isInteger(g.vlan)||g.vlan<1||g.vlan>4094||!mac(g.mac)||g.modes.length<1||g.modes.some(m=>m!=="l2"&&m!=="l3")||new Set(g.modes).size!==g.modes.length||g.neighborIp!==""&&!ip(g.neighborIp))throw new Error("invalid_grant");
   const ident=g.identity.kind==="directory"?g.identity.sid:g.identity.sha256;
-  if(g.identity.kind==="directory"&&!/^S-1-(?:\d+-)*\d+$/.test(ident)||g.identity.kind==="certificate"&&(!/^[a-f0-9]{64}$/.test(ident)||!Array.isArray(g.identity.der)||g.identity.der.length<1||g.identity.der.length>8192||g.identity.der.some(b=>!Number.isInteger(b)||b<0||b>255)))throw new Error("invalid_identity");
+  if(g.identity.kind==="directory"&&!/^S-1-(?:\d+-)*\d+$/.test(ident)&&!isLocalPasswordSubject(ident)||g.identity.kind==="certificate"&&(!/^[a-f0-9]{64}$/.test(ident)||!Array.isArray(g.identity.der)||g.identity.der.length<1||g.identity.der.length>8192||g.identity.der.some(b=>!Number.isInteger(b)||b<0||b>255)))throw new Error("invalid_identity");
   const identityKey=JSON.stringify([g.identity.kind,g.hubId,ident]),macKey=JSON.stringify([g.hubId,g.vlan,g.mac.toLowerCase()]);if(identities.has(identityKey)||macs.has(macKey))throw new Error("duplicate_identity_or_mac");
   ids.add(g.id);ports.add(g.port);identities.add(identityKey);macs.add(macKey);
  }

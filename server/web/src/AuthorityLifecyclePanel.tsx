@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import AuthorityTrustRegistration from "./AuthorityTrustRegistration";
+import { isLocalPasswordSubject } from "./passwordSubject";
 import PolicyTransitionPanel from "./PolicyTransitionPanel";
 import { MAX_POLICY_MINUTES, certificateBytes, certificateFingerprint, createApprovalValidity, inspectReplacementCertificate, prepareNextPolicy, replaceClientCertificate, validPolicyMinutes, type CertificateDer, type ReplacementCertificate } from "./authorityPolicy";
 
@@ -18,7 +19,15 @@ async function digest(bytes:Uint8Array):Promise<string>{return Array.from(new Ui
 async function targets(p:Policy):Promise<Target[]>{
  const out:Target[]=[];const encoder=new TextEncoder();
  for(const b of p.bindings){const sha256=await certificateFingerprint(b.certificateDer);const grants=p.certificateModeGrants?.filter((g:any)=>g?.hubId===b.hubId&&g?.certificateSha256===sha256) as {allowedModes?:string[]}[]|undefined;out.push({label:`Certificat · ${b.hubId} · port ${b.portId}`,sha256,kind:"certificate",hubId:b.hubId,portId:b.portId,mac:Array.isArray(b.sourceMac)?b.sourceMac.map(x=>x.toString(16).padStart(2,"0")).join(":"):"",modes:grants?.length===1&&Array.isArray(grants[0].allowedModes)?grants[0].allowedModes:[]});}
- for(const b of p.subjectBindings){const org=encoder.encode(p.organizationId),sid=encoder.encode(b.subjectSid),tag=encoder.encode("KERMARIA-AD-SUBJECT-V1\0"),bytes=new Uint8Array(tag.length+4+org.length+sid.length);const view=new DataView(bytes.buffer);let pos=0;bytes.set(tag,pos);pos+=tag.length;view.setUint16(pos,org.length);pos+=2;bytes.set(org,pos);pos+=org.length;view.setUint16(pos,sid.length);pos+=2;bytes.set(sid,pos);out.push({label:`AD ${b.subjectSid} · ${b.hubId} · port ${b.portId}`,sha256:await digest(bytes),kind:"directory"});}
+ for(const b of p.subjectBindings){
+  const local=isLocalPasswordSubject(b.subjectSid);
+  const org=encoder.encode(p.organizationId),sid=encoder.encode(b.subjectSid);
+  const tag=encoder.encode(local?"KERMARIA-LOCAL-SUBJECT-V1\0":"KERMARIA-AD-SUBJECT-V1\0");
+  const bytes=new Uint8Array(tag.length+4+org.length+sid.length),view=new DataView(bytes.buffer);
+  bytes.set(tag);view.setUint16(tag.length,org.length);bytes.set(org,tag.length+2);
+  view.setUint16(tag.length+2+org.length,sid.length);bytes.set(sid,tag.length+4+org.length);
+  out.push({label:`${local?"Local":"AD"} ${b.subjectSid} · ${b.hubId} · port ${b.portId}`,sha256:await digest(bytes),kind:"directory"});
+ }
  return out;
 }
 export async function buildAdvanceReview(input:{current:Authority;action:Action;target?:Target;replacement?:ReplacementCertificate;replacementAccepted?:boolean;minutes:number;custodian:string;scope:string;owner:string;organizationName:string;now:number;request:(path:string,body?:unknown)=>Promise<any>;t:(fr:string,en:string)=>string}):Promise<Review>{

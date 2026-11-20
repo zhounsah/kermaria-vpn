@@ -49,13 +49,23 @@ public static class CommercialDirectoryAuthenticationApi
         try {
             if(body.Length is <1 or >8192)return Denied();
             using var doc=JsonDocument.Parse(body);ConfigurationStore.Unique(doc.RootElement);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return Denied();
             var login=doc.Deserialize<PipeLogin>(Json)??throw new InvalidDataException();
             if(!VerifyToken(dataRoot,login.Token)||!ProductConfiguration.Id(login.OrganizationId)||string.IsNullOrWhiteSpace(login.Username)||login.Username.Length>256||login.Username.Any(char.IsControl)||string.IsNullOrEmpty(login.Password)||login.Password.Length>1024||login.Password.Contains('\0'))return Denied();
-            if(!product.Read().Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
-            var config=new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);if(!config.Enabled||!OperatingSystem.IsWindows())return Denied();
+            var configuration = product.Read();
+            if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
+            bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
+            string localName = local ? login.Username[6..] : "";
+            if (local && (!LocalHubAccounts.ValidUsername(localName) || login.Layer is not (2 or 3) ||
+                !configuration.Hubs.Any(hub => hub.Id == login.HubId && hub.OrganizationId == login.OrganizationId)))
+                return Denied();
+            var config = local ? null : new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);
+            if (!local && (config is not { Enabled: true } || !OperatingSystem.IsWindows())) return Denied();
             var now=DateTimeOffset.UtcNow;
-            string username=login.Username.Contains('@')?login.Username:login.Username+"@"+config.Domain;
-            string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(login.OrganizationId+"\0"+username.ToUpperInvariant())));
+            string keyInput = local
+                ? login.OrganizationId+"\0local\0"+login.HubId+"\0"+localName.ToUpperInvariant()
+                : login.OrganizationId+"\0"+(login.Username.Contains('@') ? login.Username : login.Username+"@"+config!.Domain).ToUpperInvariant();
+            string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(keyInput)));
             lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
             lock(LastAttempts){
                 if(LastAttempts.TryGetValue(key,out var previous)&&previous>now.AddSeconds(-3))return Denied();
@@ -64,15 +74,24 @@ public static class CommercialDirectoryAuthenticationApi
             }
             if(!await Permits.WaitAsync(0))return Denied();
             try{
-                var identity=await Task.Run(()=>Authenticate(config,login.Username,login.Password));
+                if (local)
+                {
+                    string? subject = await Task.Run(() => new LocalHubAccounts(dataRoot).Verify(
+                        login.OrganizationId, login.HubId!, localName, login.Password, login.Layer == 2 ? "l2" : "l3"));
+                    return subject is null ? Denied() : JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        authenticated = true, principal = login.Username, subjectId = subject
+                    });
+                }
+                var identity=await Task.Run(()=>Authenticate(config!,login.Username,login.Password));
                 return identity is null?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
             }finally{Permits.Release();}
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException){return Denied();}
     }
-    sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password);
-    static bool VerifyToken(string root,string token)
+    sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null);
+    static bool VerifyToken(string root,string? token)
     {
-        if(token.Length!=64||token.Any(c=>c>127))return false;
+        if(token is not { Length: 64 } || token.Any(c=>c>127))return false;
         string path=Path.Combine(root,"engine-authentication.token");StorageSecurity.Verify(path,true);
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);if(file.Length!=64)return false;
         byte[] secret=new byte[64],supplied=Encoding.ASCII.GetBytes(token);

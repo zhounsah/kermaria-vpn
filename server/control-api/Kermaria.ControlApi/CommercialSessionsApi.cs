@@ -122,7 +122,8 @@ public static class CommercialSessionsApi
     private static bool ValidSessionIdentity(EngineSession value)
     {
         static bool Hash(string? hash)=>hash is {Length:64}&&hash.All(Uri.IsHexDigit);
-        if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&System.Text.RegularExpressions.Regex.IsMatch(value.DirectorySubjectId,@"^S-1-(?:[0-9]+-){1,14}[0-9]+$");
+        if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&
+            (LocalHubAccounts.ValidSubjectId(value.DirectorySubjectId)||System.Text.RegularExpressions.Regex.IsMatch(value.DirectorySubjectId,@"^S-1-(?:[0-9]+-){1,14}[0-9]+$"));
         bool legacy=value.State=="connected"&&value.Layer is null;
         bool commercial=value.IdentityType=="certificate"&&value.State=="admitted"&&value.Layer is ("L2" or "L3");
         return (value.IdentityType is null or "certificate")&&(legacy||commercial)&&Hash(value.CertificateThumbprint)&&value.DirectorySubjectId is null&&(value.CertificateSha256 is null||string.Equals(value.CertificateSha256,value.CertificateThumbprint,StringComparison.OrdinalIgnoreCase));

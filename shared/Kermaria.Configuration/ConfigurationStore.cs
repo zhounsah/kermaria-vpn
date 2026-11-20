@@ -106,6 +106,7 @@ public sealed class ConfigurationStore
         if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))throw new InvalidDataException("Established trust cannot be removed/replaced by ordinary configuration rollback; an explicit trust-transition provider is required");
         next=next with{Revision=checked(expected+1)};ProductConfiguration.Validate(next);
         HubIdentityDirectory.Validate(identities.Read(),next);
+        new LocalHubAccounts(directory).ValidateScopes(next);
         var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next)]);
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
         string temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");

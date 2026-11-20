@@ -1,10 +1,18 @@
+## Comptes locaux et groupes de hub — 20 novembre 2026
+
+La console enregistre les comptes locaux et leurs groupes dans le hub sélectionné. Elle affiche les autorisations L2/L3 calculées par le serveur et les sources du résultat. Un refus de compte ou de groupe prime sur les autorisations. Les nouveaux comptes exigent un mot de passe. Le stockage conserve un sel et un dérivé PBKDF2 et les réponses de gestion se limitent aux données publiques du compte.
+
+Le client Windows utilise `local\identifiant` pour choisir explicitement un compte du hub. Le courtier vérifie le mot de passe et le droit local effectif, puis le moteur exige encore une liaison signée pour l'identité locale, le hub et le mode demandés. La console expose cet identifiant pour préparer la liaison et le calcul de révocation le distingue d'un SID AD.
+
+Le bouton « Appliquer » enregistre les comptes et leurs droits. L'activation d'une nouvelle liaison passe encore par le circuit de publication et d'application de la politique signée. Une désactivation bloque les nouvelles connexions. Une session déjà admise peut être fermée avec la commande de déconnexion du hub ou par l'application d'une révocation signée. La recette native du tunnel avec pont et DHCP distant reste à effectuer. [Périmètre SoftEther](PERIMETRE_L2_ET_REPRISE_20261118.md)
+
 ## Connexion directe Ethernet par compte AD — 20 novembre 2026
 
 Le client Windows propose « Nouvelle connexion ». L'utilisateur saisit le serveur, le port et le hub. En mode simple, le service sélectionne le TAP installé qui correspond à la MAC autorisée dans l'admission du serveur. En mode avancé, l'utilisateur associe un TAP à la connexion au hub. Le lien reste fermé si la carte associée est absente ou incompatible, ou si le mode simple trouve plusieurs cartes avec la même MAC autorisée. Le service vérifie le certificat, son nom et sa révocation avec la confiance Windows avant la saisie du compte et du mot de passe. Chaque connexion vérifie de nouveau l'empreinte vue par l'utilisateur. Le profil local peut mémoriser les réglages, le mode de sélection et le nom du compte. Un changement de certificat impose une nouvelle confirmation.
 
 Pour ce parcours L2, l'écouteur KVP4 renseigne l'organisation uniquement si elle est liée à sa source de politique et à sa politique active. Il conserve l'autorisation signée du compte et du hub, le contrôle de rejeu, l'expiration et la révocation. Le TAP ne monte qu'après l'admission et le contrôle de la MAC du TAP contre celle autorisée. Windows continue à gérer l'adressage. L'administrateur doit encore préparer le droit signé, dont la MAC, et le pont côté serveur. Ce premier parcours repose sur le compte Active Directory et une chaîne approuvée par la machine.
 
-Les builds client, superviseur et serveur, les tests de transport TLS local en Rust, le contrat IPC, les contrôles WPF et les tests de trames TAP en mémoire passent. La recette du client et du serveur installés avec carte TAP, pont, bail DHCP distant, trafic et désactivation du compte reste à exécuter sur un banc autorisé. Le provisionnement des comptes locaux et des droits de groupe, l'admission du TAP sans MAC fixée à l'avance et les noms de hubs distincts pour plusieurs organisations sur une même écoute restent à livrer. [Périmètre SoftEther](PERIMETRE_L2_ET_REPRISE_20261118.md)
+Les builds client, superviseur et serveur, les tests de transport TLS local en Rust, le contrat IPC, les contrôles WPF et les tests de trames TAP en mémoire passent. La recette du client et du serveur installés avec carte TAP, pont, bail DHCP distant, trafic et désactivation du compte reste à exécuter sur un banc autorisé. L'admission du TAP sans MAC fixée à l'avance et les noms de hubs distincts pour plusieurs organisations sur une même écoute restent à livrer. [Périmètre SoftEther](PERIMETRE_L2_ET_REPRISE_20261118.md)
 
 ## Priorité corrigée — fonctionnement SoftEther, 19 novembre 2026
 

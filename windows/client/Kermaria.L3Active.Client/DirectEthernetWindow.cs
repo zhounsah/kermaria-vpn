@@ -60,7 +60,7 @@ internal sealed class DirectEthernetWindow : Window
         form.Children.Add(new TextBlock { Text = "Serveur DNS ou adresse IP" }); form.Children.Add(server);
         form.Children.Add(new TextBlock { Text = "Port" }); form.Children.Add(port);
         form.Children.Add(new TextBlock { Text = "Hub" }); form.Children.Add(hub);
-        form.Children.Add(new TextBlock { Text = "Authentification par compte Active Directory", Margin = new Thickness(0, 0, 0, 12) });
+        form.Children.Add(new TextBlock { Text = @"Compte Active Directory ou compte du hub (local\identifiant).", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         form.Children.Add(advanced);
         adapterChoice.Children.Add(new TextBlock { Text = "Carte TAP pour ce hub" });
         adapterChoice.Children.Add(adapters);

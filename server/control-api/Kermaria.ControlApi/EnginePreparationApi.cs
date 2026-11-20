@@ -43,7 +43,10 @@ public static class EnginePreparationApi
                 if(input.AuthenticationType=="directory_broker"&&(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Explicit local pipe name required");
                 string reason=CommercialAuditReason.Read(context),who=actor();
                 if(string.IsNullOrWhiteSpace(reason)||reason!=input.Reason||string.IsNullOrWhiteSpace(who))throw new InvalidDataException("Explicit audit reason required");
-                if(input.AuthenticationType=="directory_broker"&&!new DirectoryAuthenticationStore(root).Read(input.OrganizationId).Enabled)throw new InvalidDataException("Configure AD explicitly first");
+                if (input.AuthenticationType == "directory_broker" &&
+                    !new DirectoryAuthenticationStore(root).Read(input.OrganizationId).Enabled &&
+                    !new LocalHubAccounts(root).HasEnabledAccount(input.OrganizationId))
+                    throw new InvalidDataException("Configure AD or an enabled local hub account with explicit access first");
                 if(input.AuthorityId is not null){
                     var selected=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,EngineProvisionApi.RunPolicyAuthority,deadline.Token);
                     if(input.Policy is null||selected.Count!=input.Policy.Count||selected.Any(pair=>!input.Policy.TryGetValue(pair.Key,out var expected)||expected!=pair.Value))throw new InvalidOperationException("Selected publication changed; reload and review it again");

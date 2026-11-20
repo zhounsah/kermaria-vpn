@@ -1036,7 +1036,7 @@ impl Server {
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
             let binding = binding.clone();
-            let Ok(subject_hash) = kvp_policy::ad_subject_hash(&binding.organization_id, &sid) else { continue };
+            let Ok(subject_hash) = kvp_policy::subject_hash(&binding.organization_id, &sid) else { continue };
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
             let mut generation = [0; 16];
             if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
@@ -1576,6 +1576,37 @@ mod directory_scope_tests {
         assert!(policy.authorize_subject("org-a", "hub-a", "S-1-5-21-1-2-3-1002", SubjectMode::L2, 20).is_err());
     }
     #[test]
+    fn local_subject_requires_exact_signed_scope_and_honors_revocation() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use kvp_policy::{subject_hash, SubjectMode, VerifiedPolicy};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[45; 32]).unwrap();
+        let local = "local:0123456789abcdef0123456789abcdef";
+        let mut doc = serde_json::json!({
+            "version":2, "lab_only":false, "organization_id":"org-a", "revision":1,
+            "issued_at":10, "expires_at":100, "max_sessions":4, "queue_capacity":4,
+            "bindings":[], "rules":[], "revoked_subjects":[],
+            "subject_bindings":[{"organization_id":"org-a", "hub_id":"hub-a", "subject_sid":local,
+                "port_id":7, "vlan_id":2, "source_mac":[2,0,0,0,0,1], "allowed_modes":["l2"]}]
+        });
+        let verify = |doc: &serde_json::Value| {
+            let bytes = serde_json::to_vec(doc).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(&bytes, signer.sign(&bytes).as_ref(),
+                signer.public_key().as_ref(), "org-a", 20, |_| Ok(()))
+        };
+        let policy = verify(&doc).unwrap();
+        assert_eq!(policy.authorize_subject("org-a", "hub-a", local, SubjectMode::L2, 20).unwrap().port_id, 7);
+        assert!(policy.authorize_subject("org-b", "hub-a", local, SubjectMode::L2, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-b", local, SubjectMode::L2, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-a", local, SubjectMode::L3, 20).is_err());
+        assert!(policy.authorize_subject("org-a", "hub-a", local, SubjectMode::L2, 100).is_err());
+        let hash: String = subject_hash("org-a", local).unwrap().iter().map(|b| format!("{b:02x}")).collect();
+        doc["revoked_subjects"] = serde_json::json!([hash]);
+        assert!(verify(&doc).unwrap().authorize_subject("org-a", "hub-a", local, SubjectMode::L2, 20).is_err());
+        doc["revoked_subjects"] = serde_json::json!([]);
+        doc["subject_bindings"][0]["subject_sid"] = serde_json::json!("local:00000000000000000000000000000000");
+        assert!(verify(&doc).is_err());
+    }
+    #[test]
     fn requires_explicit_matching_source_and_active_organization() {
         assert_eq!(scoped_directory_organization(Some("org-a".into()), "org-a", "org-a"), Some("org-a".into()));
         assert_eq!(scoped_directory_organization(None, "org-a", "org-a"), None);
@@ -1589,7 +1620,7 @@ fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transpo
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
-        let sid = broker.verify(&request.organization_id, &request.username, request.password.as_bytes()).await.ok()?;
+        let sid = broker.verify(&request.organization_id, &request.hub_id, request.layer, &request.username, request.password.as_bytes()).await.ok()?;
         Some((request, sid))
     });
 }

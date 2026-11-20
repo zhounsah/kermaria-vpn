@@ -59,6 +59,30 @@ pub fn ad_subject_hash(organization: &str, sid: &str) -> Result<[u8; 32], Error>
     Ok(result)
 }
 
+/// Hash a canonical authenticated subject in its own identity namespace.
+/// AD hashes remain byte-for-byte compatible with existing signed policies.
+pub fn subject_hash(organization: &str, subject: &str) -> Result<[u8; 32], Error> {
+    if let Some(id) = subject.strip_prefix("local:") {
+        if !valid_id(organization) || id.len() != 32
+            || !id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+            || id.bytes().all(|c| c == b'0')
+        {
+            return Err(Error::Invalid);
+        }
+        let mut context = digest::Context::new(&digest::SHA256);
+        context.update(b"KERMARIA-LOCAL-SUBJECT-V1\0");
+        context.update(&(organization.len() as u16).to_be_bytes());
+        context.update(organization.as_bytes());
+        context.update(&(subject.len() as u16).to_be_bytes());
+        context.update(subject.as_bytes());
+        let mut result = [0; 32];
+        result.copy_from_slice(context.finish().as_ref());
+        Ok(result)
+    } else {
+        ad_subject_hash(organization, subject)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -96,7 +120,7 @@ pub struct EthernetBridge {
     /// Canonical lowercase Windows interface GUID, without braces.
     pub interface_id: String,
 }
-/// An AD identity bound by the signed policy, never by a claimed certificate.
+/// A canonical AD or local identity bound by the signed policy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct SubjectBinding {
@@ -1557,7 +1581,7 @@ fn validate_document(
     for b in &subject_bindings {
         let mut modes = BTreeSet::new();
         if b.organization_id != p.organization_id
-            || ad_subject_hash(&b.organization_id, &b.subject_sid).is_err()
+            || subject_hash(&b.organization_id, &b.subject_sid).is_err()
             || !valid_id(&b.hub_id) || b.port_id == 0
             || !(1..=4094).contains(&b.vlan_id)
             || b.source_mac == [0; 6] || b.source_mac[0] & 1 != 0
@@ -1864,10 +1888,10 @@ impl VerifiedPolicy {
         Ok(binding)
     }
 
-    /// The SID must come from a trusted AD authentication result.
+    /// The subject must come from a trusted, namespace-checked authentication result.
     pub fn authorize_subject(&self, organization: &str, hub: &str, sid: &str, mode: SubjectMode, now: u64) -> Result<&SubjectBinding, Error> {
         if now < self.0.issued_at || now >= self.0.expires_at { return Err(Error::Time); }
-        let hash = ad_subject_hash(organization, sid).map_err(|_| Error::Denied)?;
+        let hash = subject_hash(organization, sid).map_err(|_| Error::Denied)?;
         let hash_hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         if organization != self.0.organization_id || self.0.revoked_subjects.contains(&hash_hex) { return Err(Error::Denied); }
         self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub && b.subject_sid == sid && b.allowed_modes.contains(&mode)).ok_or(Error::Denied)
@@ -2130,5 +2154,23 @@ mod revision_store_tests {
             Err(Error::Store)
         ));
         assert!(!path.0.exists());
+    }
+}
+
+#[cfg(test)]
+mod subject_namespace_tests {
+    use super::*;
+    #[test]
+    fn canonical_local_ids_and_ad_compatibility() {
+        let id = "local:0123456789abcdef0123456789abcdef";
+        assert!(subject_hash("org", id).is_ok());
+        assert_ne!(subject_hash("org", id).unwrap(), subject_hash("other", id).unwrap());
+        for invalid in ["local:00000000000000000000000000000000", "local:0123456789ABCDEF0123456789abcdef",
+            "local:01234567-89ab-cdef-0123-456789abcdef", "local:123", "LOCAL:0123456789abcdef0123456789abcdef"] {
+            assert!(subject_hash("org", invalid).is_err(), "{invalid}");
+        }
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert_eq!(subject_hash("org", sid).unwrap(), ad_subject_hash("org", sid).unwrap());
+        assert_ne!(subject_hash("org", id).unwrap(), subject_hash("org", sid).unwrap());
     }
 }

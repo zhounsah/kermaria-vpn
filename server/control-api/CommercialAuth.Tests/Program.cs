@@ -177,6 +177,76 @@ try{
  }
  using(await Check("HA unqualified explicit refusal",authenticated,"/api/v1/administration/ha",HttpStatusCode.ServiceUnavailable)){}
  using(await Check("AD users unconfigured",authenticated,"/api/v1/directory-authentication/qa-org/users?query=qa",HttpStatusCode.ServiceUnavailable)){}
+ const string localAccounts = "/api/v1/local-hub-accounts/qa-org/qa-hub";
+ using (await Check("anonymous local accounts denied", anonymous, localAccounts, HttpStatusCode.Unauthorized)) { }
+ using (await Check("unknown hub returns no accounts", authenticated, localAccounts, HttpStatusCode.NotFound)) { }
+ var product = new ConfigurationStore(root);
+ var current = product.Read();
+ product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },
+     current.Revision, "qa-admin", "isolated hub accounts fixture");
+ string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(18));
+ var groups = new[] { new LocalHubGroup("allow", "Fixture allow", ["l2", "l3"], []),
+     new LocalHubGroup("deny", "Fixture deny", [], ["l3"]) };
+ var account = new LocalHubAccountInput("fixture-user", true, ["allow", "deny"], [], [], password);
+ var webJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+ string change = JsonSerializer.Serialize(new LocalHubAccountChange(groups, [account]), webJson);
+ using (await Check("local accounts require reason", authenticated, localAccounts, HttpStatusCode.BadRequest, HttpMethod.Put, change, match:"0")) { }
+ string subject;
+ using (var saved = await Check("local account and groups applied", authenticated, localAccounts, HttpStatusCode.OK, HttpMethod.Put, change, true, "0"))
+ {
+     var view = saved.RootElement.Deserialize<LocalHubAccountsView>(webJson)!;
+     var entry = view.Accounts.Single();
+     subject = entry.SubjectId;
+     if (view.Revision != "1" || !LocalHubAccounts.ValidSubjectId(subject) ||
+         !entry.Effective.Single(x => x.Mode == "l2").Allowed ||
+         entry.Effective.Single(x => x.Mode == "l3") is not { Allowed: false, Sources: ["group:deny:deny", "group:allow:allow"] } ||
+         saved.RootElement.GetRawText().Contains(password, StringComparison.Ordinal) ||
+         saved.RootElement.GetRawText().Contains("passwordHash", StringComparison.OrdinalIgnoreCase))
+         throw new InvalidOperationException("Unexpected effective rights or sensitive account response");
+ }
+ using (await Check("local accounts stale revision denied", authenticated, localAccounts, HttpStatusCode.Conflict, HttpMethod.Put, change, true, "0")) { }
+ var directory = new LocalHubAccounts(root);
+ if (!directory.HasEnabledAccount("qa-org") || directory.HasEnabledAccount("qa-other-org") ||
+     directory.Verify("qa-org", "qa-hub", "FIXTURE-USER", password, "l2") != subject ||
+     directory.Verify("qa-org", "qa-hub", "fixture-user", password, "l3") is not null ||
+     directory.Verify("qa-org", "qa-other", "fixture-user", password, "l2") is not null ||
+     directory.Verify("qa-org", "qa-hub", "fixture-user", "incorrect fixture password", "l2") is not null ||
+     File.ReadAllText(Path.Combine(root, "local-hub-accounts.json")).Contains(password, StringComparison.Ordinal))
+     throw new InvalidOperationException("Password, hub or group boundary failed");
+ byte[] engineToken = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+ try
+ {
+     using (var file = DirectoryAuthenticationStore.PrivateFile(Path.Combine(root, "engine-authentication.token"))) { file.Write(engineToken); file.Flush(true); }
+     async Task<JsonDocument> Broker(int layer, string hub, bool validToken = true)
+     {
+         var body = JsonSerializer.SerializeToUtf8Bytes(new { token = validToken ? Encoding.ASCII.GetString(engineToken) : new string('0',64),
+             organizationId = "qa-org", hubId = hub, layer, username = @"local\fixture-user", password }, webJson);
+         try { return JsonDocument.Parse(await CommercialDirectoryAuthenticationApi.VerifyPipeRequest(body, product, root)); }
+         finally { CryptographicOperations.ZeroMemory(body); }
+     }
+     using var denied = await Broker(2, "qa-hub", false);
+     using var foreign = await Broker(2, "qa-foreign");
+     using var accepted = await Broker(2, "qa-hub");
+     if (denied.RootElement.GetProperty("authenticated").GetBoolean() ||
+         foreign.RootElement.GetProperty("authenticated").GetBoolean() ||
+         !accepted.RootElement.GetProperty("authenticated").GetBoolean() || accepted.RootElement.GetProperty("subjectId").GetString() != subject)
+         throw new InvalidOperationException("Local broker identity or token/scope validation failed");
+     string disable = JsonSerializer.Serialize(new LocalHubAccountChange(groups, [account with { Password = null, Enabled = false }]), webJson);
+     using var disabled = await Check("local account disabled and identity preserved", authenticated, localAccounts, HttpStatusCode.OK, HttpMethod.Put, disable, true, "1");
+     var updated = disabled.RootElement.Deserialize<LocalHubAccountsView>(webJson)!.Accounts.Single();
+     if (updated.SubjectId != subject || updated.Effective.Any(mode => mode.Allowed) || directory.HasEnabledAccount("qa-org") ||
+         directory.Verify("qa-org", "qa-hub", "fixture-user", password, "l2") is not null)
+         throw new InvalidOperationException("Disabled local account retained access");
+ }
+ finally { CryptographicOperations.ZeroMemory(engineToken); }
+ var beforeDelete = product.Read();
+ try
+ {
+     product.Commit(beforeDelete with { Hubs = [new("qa-other", "qa-org")] }, beforeDelete.Revision, "qa-admin", "orphan test");
+     throw new InvalidOperationException("Local accounts can survive deletion and recreation of their parent hub");
+ }
+ catch (InvalidDataException) { }
+ Console.WriteLine("PASS local hub accounts: authenticated API, scoped passwords, group deny, stable identity and protected broker");
  using var wrongOrigin=new HttpClient{BaseAddress=new Uri(url)};wrongOrigin.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Encoding.ASCII.GetString(secret));wrongOrigin.DefaultRequestHeaders.Add("Origin","http://untrusted.invalid");
  using(await Check("foreign origin denied",wrongOrigin,"/api/v1/administration/capabilities",HttpStatusCode.Forbidden)){}
  var summary=new{schema="kermaria-commercial-auth-loopback-test-v1",passed=results.Count,httpChecks,wireFixtures=results.Count-httpChecks,tests=results,scope="Local Windows authenticated HTTP component tests and strict wire DTO fixtures",nativeSrv25=false,machineOwnedFixtureSupported=machineOwnedFiles,vpnTrafficQualified=false};

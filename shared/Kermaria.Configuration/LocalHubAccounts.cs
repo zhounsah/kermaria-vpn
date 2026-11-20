@@ -1,0 +1,234 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Kermaria.Configuration;
+
+public sealed record LocalHubGroup(string Id, string Name, string[] AllowModes, string[] DenyModes);
+public sealed record LocalHubAccountInput(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes, string? Password = null);
+public sealed record LocalHubAccountChange(LocalHubGroup[] Groups, LocalHubAccountInput[] Accounts);
+public sealed record LocalHubEffectiveMode(string Mode, bool Allowed, string[] Sources);
+public sealed record LocalHubAccountView(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
+    string SubjectId, LocalHubEffectiveMode[] Effective);
+public sealed record LocalHubAccountsView(string Revision, LocalHubGroup[] Groups, LocalHubAccountView[] Accounts);
+
+public sealed class LocalHubAccounts
+{
+    const int WorkFactor = 600_000;
+    const int MaxBytes = 4 * 1024 * 1024;
+    readonly string root, path;
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
+    };
+    static readonly string[] Modes = ["l2", "l3"];
+    sealed record Account(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
+        Guid Id, byte[] Salt, byte[] PasswordHash);
+    sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
+    sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
+
+    public LocalHubAccounts(string root)
+    {
+        if (!Path.IsPathFullyQualified(root)) throw new InvalidDataException("Absolute data root required");
+        this.root = Path.GetFullPath(root);
+        path = Path.Combine(this.root, "local-hub-accounts.json");
+    }
+
+    public static bool ValidUsername(string? name) => name is { Length: > 0 and <= 64 } &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
+
+    public static bool ValidSubjectId(string? value) => value is { Length: 38 } &&
+        value.StartsWith("local:", StringComparison.Ordinal) &&
+        value[6..].All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f') &&
+        value[6..].Any(c => c != '0');
+
+    static bool ValidGroupId(string? id) => id is { Length: > 0 and <= 64 } &&
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
+    static bool ValidModes(string[]? allow, string[]? deny) =>
+        allow is { Length: <= 2 } && deny is { Length: <= 2 } &&
+        allow.Concat(deny).All(mode => mode is "l2" or "l3") &&
+        allow.Concat(deny).Distinct(StringComparer.Ordinal).Count() == allow.Length + deny.Length;
+
+    static string SubjectId(Account account) => "local:" + account.Id.ToString("N");
+
+    static LocalHubEffectiveMode Resolve(Account account, LocalHubGroup[] groups, string mode)
+    {
+        if (!account.Enabled) return new(mode, false, ["account:disabled"]);
+
+        List<string> allows = [], denies = [];
+        if (account.AllowModes.Contains(mode, StringComparer.Ordinal)) allows.Add("account:allow");
+        if (account.DenyModes.Contains(mode, StringComparer.Ordinal)) denies.Add("account:deny");
+        foreach (var group in groups.Where(group => account.GroupIds.Contains(group.Id, StringComparer.Ordinal)))
+        {
+            if (group.AllowModes.Contains(mode, StringComparer.Ordinal)) allows.Add("group:" + group.Id + ":allow");
+            if (group.DenyModes.Contains(mode, StringComparer.Ordinal)) denies.Add("group:" + group.Id + ":deny");
+        }
+        return denies.Count > 0 ? new(mode, false, [.. denies, .. allows]) :
+            allows.Count > 0 ? new(mode, true, [.. allows]) : new(mode, false, ["default:deny"]);
+    }
+
+    public LocalHubAccountsView Read(string org, string hub)
+    {
+        var current = Load();
+        return View(current, org, hub);
+    }
+
+    public bool HasEnabledAccount(string organizationId) => Load().Hubs.Any(hub => hub.Organization == organizationId &&
+        hub.Accounts.Any(account => Modes.Any(mode => Resolve(account, hub.Groups, mode).Allowed)));
+
+    public string? Verify(string org, string hub, string username, string password, string mode)
+    {
+        if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
+        var scope = Load().Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+        // Spend the same KDF work for a missing user. The fallback has no
+        // corresponding account or grant and can never authenticate.
+        byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, entry?.Salt ?? new byte[32], WorkFactor, HashAlgorithmName.SHA256, 32);
+        try
+        {
+            return entry is not null && scope is not null &&
+                CryptographicOperations.FixedTimeEquals(actual, entry.PasswordHash) &&
+                Resolve(entry, scope.Groups, mode).Allowed ? SubjectId(entry) : null;
+        }
+        finally { CryptographicOperations.ZeroMemory(actual); }
+    }
+
+
+    public LocalHubAccountsView Commit(string org, string hub, LocalHubAccountChange input, ulong expected,
+        ConfigurationStore product, string actor, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || actor.Any(char.IsControl) ||
+            string.IsNullOrWhiteSpace(reason) || reason.Length > 1024 || reason.Any(char.IsControl))
+            throw new InvalidDataException("Administrator and change reason required");
+        if (input.Groups is not { Length: <= 128 } || input.Accounts is not { Length: <= 128 } ||
+            input.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
+                (account.Password is not null && (account.Password.Length is < 12 or > 128 || account.Password.Any(char.IsControl)))) ||
+            input.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Accounts.Length ||
+            input.Accounts.Count(account => account.Password is not null) > 8)
+            throw new InvalidDataException("Invalid local account configuration");
+        ValidateGroups(input.Groups);
+        var groupIds = input.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var account in input.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, groupIds);
+
+        using var gate = new HubIdentityDirectory(root).LockForScopeChange();
+        var current = Load();
+        if (current.Revision != expected) throw new InvalidOperationException("Local account revision conflict");
+        var configuration = product.Read();
+        if (!configuration.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+            throw new InvalidDataException("Configured hub required");
+
+        var prior = current.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var existing = (prior?.Accounts ?? []).ToDictionary(account => account.Username, StringComparer.OrdinalIgnoreCase);
+        var accounts = input.Accounts.Select(next =>
+        {
+            existing.TryGetValue(next.Username, out var old);
+            if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
+            byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
+            byte[] hash = next.Password is null ? old!.PasswordHash :
+                Rfc2898DeriveBytes.Pbkdf2(next.Password, salt, WorkFactor, HashAlgorithmName.SHA256, 32);
+            return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash);
+        }).ToArray();
+        var hubs = current.Hubs.Where(item => item.Organization != org || item.HubId != hub).ToList();
+        if (accounts.Length > 0 || input.Groups.Length > 0) hubs.Add(new Hub(org, hub, input.Groups, accounts));
+        var next = new Snapshot(1, checked(expected + 1), [.. hubs]);
+        ValidateShape(next);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
+        if (bytes.Length > MaxBytes) throw new InvalidDataException("Local account document exceeds limit");
+        ValidateFile(path);
+        string change = Guid.NewGuid().ToString("N");
+        string audit = Path.Combine(root, $"local-hub-accounts-{change}.intent.json");
+        using (var file = DirectoryAuthenticationStore.PrivateFile(audit))
+        {
+            JsonSerializer.Serialize(file, new { actor, reason, org, hub, at = DateTimeOffset.UtcNow,
+                fromRevision = expected, toRevision = next.Revision, digest = Convert.ToHexString(SHA256.HashData(bytes)) });
+            file.Flush(true);
+        }
+        string pending = Path.Combine(root, $"local-hub-accounts-{change}.pending");
+        try
+        {
+            using (var file = DirectoryAuthenticationStore.PrivateFile(pending)) { file.Write(bytes); file.Flush(true); }
+            ValidateFile(pending);
+            File.Move(pending, path, true);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+            if (File.Exists(pending)) File.Delete(pending);
+        }
+        return View(next, org, hub);
+    }
+
+    internal void ValidateScopes(ProductConfiguration product)
+    {
+        var hubs = product.Hubs.Select(hub => (hub.OrganizationId, hub.Id)).ToHashSet();
+        if (Load().Hubs.Any(scope => !hubs.Contains((scope.Organization, scope.HubId))))
+            throw new InvalidDataException("Remove local accounts and groups before removing their hub");
+    }
+
+    static LocalHubAccountsView View(Snapshot snapshot, string org, string hub)
+    {
+        var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
+        var accounts = scope.Accounts.Select(account => new LocalHubAccountView(account.Username, account.Enabled, account.GroupIds,
+            account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray())).ToArray();
+        return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
+    }
+
+    Snapshot Load()
+    {
+        StorageSecurity.Verify(root, false);
+        if (!File.Exists(path)) return new Snapshot(1, 0, []);
+        ValidateFile(path);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (file.Length is < 1 or > MaxBytes) throw new InvalidDataException("Invalid local account document size");
+        using var doc = JsonDocument.Parse(file);
+        ConfigurationStore.Unique(doc.RootElement);
+        var result = doc.Deserialize<Snapshot>(Json) ?? throw new InvalidDataException("Local accounts required");
+        ValidateShape(result);
+        return result;
+    }
+
+    void ValidateFile(string file)
+    {
+        StorageSecurity.VerifyFileIfPresent(file, true);
+        if (StorageSecurity.HasCommonMachineOwner(root)) StorageSecurity.RequireCommonMachineFileOwnerIfPresent(file);
+    }
+
+    static void ValidateGroups(LocalHubGroup[] groups)
+    {
+        if (groups is not { Length: <= 128 } || groups.Any(group => group is null || !ValidGroupId(group.Id) ||
+            string.IsNullOrWhiteSpace(group.Name) || group.Name.Length > 128 || group.Name.Any(char.IsControl) ||
+            !ValidModes(group.AllowModes, group.DenyModes)) ||
+            groups.Select(group => group.Id).Distinct(StringComparer.Ordinal).Count() != groups.Length)
+            throw new InvalidDataException("Invalid local groups");
+    }
+
+    static void ValidateRights(string[] ids, string[] allow, string[] deny, HashSet<string> groups)
+    {
+        if (!ValidModes(allow, deny) || ids is not { Length: <= 128 } ||
+            ids.Any(id => !groups.Contains(id)) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
+            throw new InvalidDataException("Invalid local account rights or group membership");
+    }
+
+    static void ValidateShape(Snapshot snapshot)
+    {
+        if (snapshot.SchemaVersion != 1 || snapshot.Hubs is not { Length: <= 1024 } ||
+            snapshot.Hubs.Any(hub => hub is null || !ProductConfiguration.Id(hub.Organization) || !ProductConfiguration.Id(hub.HubId)) ||
+            snapshot.Hubs.Select(hub => (hub.Organization, hub.HubId)).Distinct().Count() != snapshot.Hubs.Length)
+            throw new InvalidDataException("Invalid local account document");
+        var subjects = new HashSet<Guid>();
+        foreach (var hub in snapshot.Hubs)
+        {
+            ValidateGroups(hub.Groups);
+            var ids = hub.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
+            if (hub.Accounts is not { Length: <= 128 } || hub.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
+                account.Id == Guid.Empty || !subjects.Add(account.Id) || account.Salt is not { Length: 32 } ||
+                account.PasswordHash is not { Length: 32 }) ||
+                hub.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hub.Accounts.Length)
+                throw new InvalidDataException("Invalid local accounts");
+            foreach (var account in hub.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, ids);
+        }
+    }
+}

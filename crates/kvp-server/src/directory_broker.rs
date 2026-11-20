@@ -22,11 +22,56 @@ struct Response {
     subject_id: Option<String>,
 }
 
+// Only the exact explicit prefix selects the local identity namespace.
+fn local_request(username: &str) -> bool {
+    username.starts_with("local\\")
+}
+
+fn validate_response(organization: &str, username: &str, response: Response) -> Result<String, ()> {
+    if !response.authenticated || response.principal.as_deref().is_none_or(str::is_empty) {
+        return Err(());
+    }
+    let subject = response.subject_id.ok_or(())?;
+    if local_request(username) {
+        if username.len() == "local\\".len() { return Err(()); }
+        if !subject.starts_with("local:") { return Err(()); }
+        kvp_policy::subject_hash(organization, &subject).map_err(|_| ())?;
+    } else {
+        kvp_policy::ad_subject_hash(organization, &subject).map_err(|_| ())?;
+    }
+    Ok(subject)
+}
+
 struct Secret(Vec<u8>);
 impl Drop for Secret {
     fn drop(&mut self) {
         self.0.fill(0);
     }
+}
+
+#[cfg(any(windows, test))]
+fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, username: &str, password: &str) -> Result<Secret, ()> {
+    let mut body = Secret(Vec::new());
+    body.0.extend_from_slice(b"{\"token\":");
+    serde_json::to_writer(&mut body.0, token_text).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"organizationId\":");
+    serde_json::to_writer(&mut body.0, organization).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"username\":");
+    serde_json::to_writer(&mut body.0, username).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"password\":");
+    serde_json::to_writer(&mut body.0, password).map_err(|_| ())?;
+    if local_request(username) {
+        if !matches!(layer, 2 | 3) || hub.is_empty() || username.len() == "local\\".len() { return Err(()); }
+        body.0.extend_from_slice(b",\"hubId\":");
+        serde_json::to_writer(&mut body.0, hub).map_err(|_| ())?;
+        body.0.extend_from_slice(b",\"layer\":");
+        serde_json::to_writer(&mut body.0, &layer).map_err(|_| ())?;
+    }
+    body.0.push(b'}');
+    if body.0.len() > 8192 {
+        return Err(());
+    }
+    Ok(body)
 }
 
 impl Broker {
@@ -58,7 +103,7 @@ impl Broker {
     }
 
     #[cfg(not(windows))]
-    pub async fn verify(&self, _: &str, _: &str, _: &[u8]) -> Result<String, ()> {
+    pub async fn verify(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<String, ()> {
         Err(())
     }
 
@@ -66,6 +111,8 @@ impl Broker {
     pub async fn verify(
         &self,
         organization: &str,
+        hub: &str,
+        layer: u8,
         username: &str,
         password: &[u8],
     ) -> Result<String, ()> {
@@ -87,19 +134,7 @@ impl Broker {
         }
         let password = std::str::from_utf8(password).map_err(|_| ())?;
         let token_text = std::str::from_utf8(&token.0).map_err(|_| ())?;
-        let mut body = Secret(Vec::new());
-        body.0.extend_from_slice(b"{\"token\":");
-        serde_json::to_writer(&mut body.0, token_text).map_err(|_| ())?;
-        body.0.extend_from_slice(b",\"organizationId\":");
-        serde_json::to_writer(&mut body.0, organization).map_err(|_| ())?;
-        body.0.extend_from_slice(b",\"username\":");
-        serde_json::to_writer(&mut body.0, username).map_err(|_| ())?;
-        body.0.extend_from_slice(b",\"password\":");
-        serde_json::to_writer(&mut body.0, password).map_err(|_| ())?;
-        body.0.push(b'}');
-        if body.0.len() > 8192 {
-            return Err(());
-        }
+        let body = request_body(token_text, organization, hub, layer, username, password)?;
         let result = tokio::time::timeout(std::time::Duration::from_secs(20), async {
             pipe.write_all(&(body.0.len() as u32).to_be_bytes())
                 .await
@@ -115,12 +150,7 @@ impl Broker {
             let mut response = vec![0; size];
             pipe.read_exact(&mut response).await.map_err(|_| ())?;
             let parsed: Response = serde_json::from_slice(&response).map_err(|_| ())?;
-            if !parsed.authenticated || parsed.principal.as_deref().is_none_or(str::is_empty) {
-                return Err(());
-            }
-            let sid = parsed.subject_id.ok_or(())?;
-            kvp_policy::ad_subject_hash(organization, &sid).map_err(|_| ())?;
-            Ok(sid)
+            validate_response(organization, username, parsed)
         })
         .await
         .map_err(|_| ())?;
@@ -566,5 +596,39 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
             _image: file,
             _parents: parents,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn response(id: &str) -> Response {
+        Response { authenticated: true, principal: Some("principal".into()), subject_id: Some(id.into()) }
+    }
+    #[test]
+    fn local_request_includes_scope_without_changing_ad_wire_format() {
+        let local = request_body("token", "org", "hub", 3, r"local\alice", "password").unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&local.0).unwrap();
+        assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "hubId":"hub",
+            "layer":3, "username":r"local\alice", "password":"password"}));
+        let ad = request_body("token", "org", "hub", 2, "alice", "password").unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&ad.0).unwrap();
+        assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "username":"alice", "password":"password"}));
+        assert!(request_body("token", "org", "hub", 4, r"local\alice", "password").is_err());
+    }
+    #[test]
+    fn authentication_namespace_is_selected_only_by_explicit_prefix() {
+        let local = "local:0123456789abcdef0123456789abcdef";
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert!(validate_response("org", r"local\alice", response(local)).is_ok());
+        assert!(validate_response("org", r"local\alice", response(sid)).is_err());
+        for name in ["alice", r"DOMAIN\alice", r"LOCAL\alice"] {
+            assert!(validate_response("org", name, response(local)).is_err());
+            assert!(validate_response("org", name, response(sid)).is_ok());
+        }
+        assert!(validate_response("org", r"local\", response(local)).is_err());
+        assert!(validate_response("org", r"local\", response(sid)).is_err());
+        assert!(validate_response("org", r"local\alice", Response { authenticated: false, ..response(local) }).is_err());
+        assert!(validate_response("org", r"local\alice", Response { principal: Some("".into()), ..response(local) }).is_err());
     }
 }

@@ -1,8 +1,62 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 public static class CommercialIdentityApi
 {
+    static readonly JsonSerializerOptions LocalJson = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
+    };
+    const int MaxLocalRequest = 256 * 1024;
+
+    public static void MapLocalHubAccounts(this WebApplication app, ConfigurationStore product, string root, Func<string> actor)
+    {
+        var directory = new LocalHubAccounts(root);
+        const string route = "/api/v1/local-hub-accounts/{org}/{hub}";
+        bool ScopeExists(string org, string hub) => product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub);
+        app.MapGet(route, (string org, string hub) =>
+            ScopeExists(org, hub) ? Results.Json(directory.Read(org, hub)) : Results.NotFound());
+
+        app.MapPut(route, async (string org, string hub, HttpContext context) =>
+        {
+            if (!ScopeExists(org, hub)) return Results.NotFound();
+            if (!context.Request.HasJsonContentType()) return Results.StatusCode(415);
+            if (context.Request.ContentLength is > MaxLocalRequest) return Results.StatusCode(413);
+            string match = context.Request.Headers.IfMatch.ToString();
+            if (match.Length >= 2 && match[0] == '"' && match[^1] == '"') match = match[1..^1];
+            if (!ulong.TryParse(match, NumberStyles.None, CultureInfo.InvariantCulture, out var revision))
+                return Results.BadRequest(new { error = "expected_revision_required" });
+            string reason = CommercialAuditReason.Read(context);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var body = new MemoryStream();
+            byte[] buffer = new byte[8192];
+            try
+            {
+                int count;
+                while ((count = await context.Request.Body.ReadAsync(buffer, timeout.Token)) != 0)
+                {
+                    if (body.Length + count > MaxLocalRequest) return Results.StatusCode(413);
+                    body.Write(buffer, 0, count);
+                }
+                if (!body.TryGetBuffer(out var bytes)) throw new InvalidDataException("Local account request unavailable");
+                using var json = JsonDocument.Parse(bytes.AsMemory());
+                ConfigurationStore.Unique(json.RootElement);
+                var input = json.Deserialize<LocalHubAccountChange>(LocalJson) ?? throw new InvalidDataException("Local account request required");
+                return Results.Json(directory.Commit(org, hub, input, revision, product, actor(), reason));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(buffer);
+                if (body.TryGetBuffer(out var bytes)) CryptographicOperations.ZeroMemory(bytes.AsSpan());
+            }
+        });
+    }
+
     // The host must authenticate and authorize both GET and PUT before mapping these routes.
     public static void MapCommercialIdentityApi(this WebApplication app, ConfigurationStore store, HubIdentityDirectory identity, Func<string> actor)
     {
