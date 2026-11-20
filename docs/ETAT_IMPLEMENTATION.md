@@ -2,7 +2,9 @@
 
 Le code prépare l'observation de la politique chargée par le moteur commercial via son canal d'administration authentifié. La console compare les droits des comptes locaux enregistrés avec les autorisations signées de leur hub, y compris les autorisations chargées qui devraient être retirées. Tant que le moteur ne permet pas de confirmer la correspondance, la console affiche « Modification en attente » et garde les écarts et la révision observée dans les détails.
 
-La transition de politique lie la revue à l'empreinte du document signé. Après démarrage, la lecture de la révision et de l'empreinte exactes est requise pour confirmer que le moteur l'a chargé. L'écriture de la configuration reste distincte de cette confirmation. Le raccordement de la préparation et de la publication signées au bouton « Appliquer » reste ouvert. Compilation, tests et qualification sont réservés à la séance commune.
+La transition de politique lie la revue à l'empreinte du document signé. Après démarrage, la lecture de la révision et de l'empreinte exactes est requise pour confirmer que le moteur l'a chargé. L'écriture de la configuration reste distincte de cette confirmation. Le raccordement de la préparation et de la publication signées au bouton « Appliquer » reste ouvert.
+
+Vérifications effectuées après reprise déléguée le 20 novembre 2026. Les 51 contrôles de composants de `CommercialAuth.Tests` passent, dont l'enregistrement et la relecture d'une modification en attente, ainsi que les écarts de droits manquants ou obsolètes. Le test Rust `local_policy_observation_reports_exact_signed_hub_rights` passe sur le canal d'administration loopback avec un document signé de fixture. Il couvre la révision, l'empreinte, le retrait des droits révoqués et les refus hors périmètre. Sur SRV-25, la console 1.0.25 affiche en révision locale 0 « Modification en attente » et la révision signée indisponible, avec moteur arrêté. La persistance sur SRV-25 et la transition vers une politique chargée sur ce serveur restent à observer.
 
 ## Comptes locaux et groupes de hub — 20 novembre 2026
 

@@ -178,12 +178,28 @@ try{
  using(await Check("HA unqualified explicit refusal",authenticated,"/api/v1/administration/ha",HttpStatusCode.ServiceUnavailable)){}
  using(await Check("AD users unconfigured",authenticated,"/api/v1/directory-authentication/qa-org/users?query=qa",HttpStatusCode.ServiceUnavailable)){}
  const string localAccounts = "/api/v1/local-hub-accounts/qa-org/qa-hub";
+ const string localApplication = localAccounts + "/application";
  using (await Check("anonymous local accounts denied", anonymous, localAccounts, HttpStatusCode.Unauthorized)) { }
+ using (await Check("anonymous local policy observation denied", anonymous, localApplication, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no accounts", authenticated, localAccounts, HttpStatusCode.NotFound)) { }
+ using (await Check("unknown hub returns no application state", authenticated, localApplication, HttpStatusCode.NotFound)) { }
  var product = new ConfigurationStore(root);
  var current = product.Read();
  product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },
      current.Revision, "qa-admin", "isolated hub accounts fixture");
+ async Task CheckPendingApplication(string expectedRevision)
+ {
+     using var reply = await Check("local policy pending at account revision " + expectedRevision, authenticated, localApplication, HttpStatusCode.OK);
+     var observation = reply.RootElement;
+     if (observation.GetProperty("desiredRevision").GetString() != expectedRevision ||
+         observation.GetProperty("state").GetString() != "pending" ||
+         observation.GetProperty("reason").GetString() != "engine_policy_unavailable" ||
+         observation.GetProperty("policyRevision").ValueKind != JsonValueKind.Null ||
+         observation.GetProperty("policySha256").ValueKind != JsonValueKind.Null ||
+         observation.GetProperty("differences").GetArrayLength() != 0)
+         throw new InvalidOperationException("Unreachable engine was presented as a confirmed policy");
+ }
+ await CheckPendingApplication("0");
  string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(18));
  var groups = new[] { new LocalHubGroup("allow", "Fixture allow", ["l2", "l3"], []),
      new LocalHubGroup("deny", "Fixture deny", [], ["l3"]) };
@@ -204,6 +220,44 @@ try{
          saved.RootElement.GetRawText().Contains("passwordHash", StringComparison.OrdinalIgnoreCase))
          throw new InvalidOperationException("Unexpected effective rights or sensitive account response");
  }
+ using (var reloaded = await Check("local accounts persisted while the engine is unavailable", authenticated, localAccounts, HttpStatusCode.OK))
+ {
+     var view = reloaded.RootElement.Deserialize<LocalHubAccountsView>(webJson)!;
+     if (view.Revision != "1" || view.Accounts.Single().SubjectId != subject ||
+         !view.Groups.Select(group => group.Id).SequenceEqual(groups.Select(group => group.Id)))
+         throw new InvalidOperationException("Applied account changes disappeared after reloading");
+ }
+ await CheckPendingApplication("1");
+ // Exercise the comparison with explicit engine response fixtures. It must
+ // distinguish matching rights, missing rights and a signed grant to remove.
+ var describe = typeof(CommercialIdentityApi).GetMethod("DescribeLocalPolicy",
+     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static) ?? throw new InvalidOperationException();
+ var observationType = describe.GetParameters()[1].ParameterType;
+ JsonElement CompareRights(object[] grants)
+ {
+     byte[] wire = JsonSerializer.SerializeToUtf8Bytes(new
+     {
+         version = 1, mode = "COMMERCIAL", source = "engine", organization = "qa-org", hub = "qa-hub",
+         policyRevision = "3", policySha256 = new string('c', 64), grants
+     }, webJson);
+     var engineObservation = JsonSerializer.Deserialize(wire, observationType, webJson) ?? throw new InvalidOperationException();
+     var comparison = describe.Invoke(null, [new LocalHubAccounts(root).Read("qa-org", "qa-hub"), engineObservation]) ?? throw new InvalidOperationException();
+     return JsonSerializer.SerializeToElement(comparison, comparison.GetType(), webJson);
+ }
+ var grant = new { subjectId = subject, allowedModes = new[] { "l2" } };
+ var exact = CompareRights([grant]);
+ if (exact.GetProperty("state").GetString() != "applied" ||
+     exact.GetProperty("policyRevision").GetString() != "3" || exact.GetProperty("differences").GetArrayLength() != 0)
+     throw new InvalidOperationException("Matching signed rights stayed pending");
+ var missing = CompareRights([]);
+ if (missing.GetProperty("state").GetString() != "pending" ||
+     missing.GetProperty("differences").EnumerateArray().Single().GetProperty("change").GetString() != "add")
+     throw new InvalidOperationException("Missing rights were reported as applied");
+ var extra = CompareRights([grant, new { subjectId = "local:" + new string('b', 32), allowedModes = new[] { "l2" } }]);
+ if (extra.GetProperty("state").GetString() != "pending" ||
+     extra.GetProperty("differences").EnumerateArray().Single().GetProperty("change").GetString() != "remove")
+     throw new InvalidOperationException("An obsolete signed right was reported as applied");
+ results.Add(new { name = "local signed-rights comparison: matching, missing and obsolete", kind = "wire_fixture", accepted = true });
  using (await Check("local accounts stale revision denied", authenticated, localAccounts, HttpStatusCode.Conflict, HttpMethod.Put, change, true, "0")) { }
  var directory = new LocalHubAccounts(root);
  if (!directory.HasEnabledAccount("qa-org") || directory.HasEnabledAccount("qa-other-org") ||

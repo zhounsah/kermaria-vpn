@@ -2,14 +2,14 @@
 
 ## Reprise G0 à G8
 
-Le périmètre couvre toute la matrice. La compilation, les tests et la qualification sont réservés à une séance avec l'utilisateur. Les verdicts de qualification ci-dessous correspondent aux campagnes déjà exécutées sur leurs versions respectives.
+Le périmètre couvre toute la matrice. La reprise de la recette G3 est déléguée à Codex. Les verdicts de qualification ci-dessous correspondent aux campagnes déjà exécutées sur leurs versions respectives.
 
 | Lot | Travail restant dans la reprise |
 | --- | --- |
 | G0 · Certificats | Reprendre les contrôles de chaîne et de révocation lors de la recette commune. |
 | G1 · TLS | Relier les autorisations signées au parcours actuel et observer l'admission puis le trafic du tunnel. |
 | G2 · Windows L3 | Reprendre la recette Wintun sur Windows client avec le paquet correspondant aux sources à examiner. |
-| G3 · Console, API et moteur | Le rapprochement des droits du hub et de la politique signée chargée est préparé dans le code. La publication de la révision par « Appliquer » reste à raccorder à l'autorité autorisée. |
+| G3 · Console, API et moteur | La persistance en attente et la comparaison avec les droits chargés sont vérifiées sur fixtures locales. L'état initial en attente est observé sur SRV-25 avec moteur arrêté. La persistance et le chargement d'une nouvelle révision sur le serveur restent à vérifier. La publication par « Appliquer » reste à raccorder à l'autorité autorisée. |
 | G4 · Always On | Traiter le retrait d'accès sur les sessions ouvertes. Vérifier en séance démarrage, rupture et reconnexion. |
 | G5 · Ethernet | Retirer la saisie préalable de la MAC du TAP et vérifier le pont choisi, le DHCP distant, l'isolation et le trafic natif. |
 | G6 · Proxy et WSS | Vérifier le parcours complet avec admission et révocation sur les cibles prévues pour chaque transport. |

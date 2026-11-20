@@ -1998,6 +1998,72 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn local_policy_observation_reports_exact_signed_hub_rights() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        // Independent fixture. The status listener observes the signed policy
+        // on loopback; a VPN listener and external authority are not involved.
+        let now = super::super::unix_now().unwrap();
+        let local = "local:0123456789abcdef0123456789abcdef";
+        let revoked = "local:abcdef0123456789abcdef0123456789";
+        let revoked_hash: String = kvp_policy::subject_hash("org-a", revoked)
+            .unwrap().iter().map(|byte| format!("{byte:02x}")).collect();
+        let document = serde_json::to_vec(&serde_json::json!({
+            "version": 2, "lab_only": false, "organization_id": "org-a", "revision": 3,
+            "issued_at": now - 1, "expires_at": now + 600, "max_sessions": 4, "queue_capacity": 4,
+            "bindings": [], "rules": [], "revoked_subjects": [revoked_hash],
+            "subject_bindings": [
+                {"organization_id":"org-a","hub_id":"hub-a","subject_sid":local,
+                    "port_id":7,"vlan_id":2,"source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"]},
+                {"organization_id":"org-a","hub_id":"hub-a","subject_sid":revoked,
+                    "port_id":8,"vlan_id":2,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}
+            ]
+        })).unwrap();
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[46; 32]).unwrap();
+        let signature = signer.sign(&document);
+        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(
+            &document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())
+        ).unwrap();
+        let mut server = crate::Server::new_commercial(verified).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("control.log");
+        #[cfg(windows)]
+        std::fs::File::create(&journal).unwrap();
+        let token = "b".repeat(32);
+        server.enable_control(crate::ControlConfig {
+            organization_id: "org-a".into(), token: token.clone(), journal_path: journal
+        }).unwrap();
+        let service = server.status_service_commercial(StatusConfig {
+            organization_id: "org-a".into(), token: "a".repeat(32), port: 0
+        }).unwrap();
+        let listener = service.bind().await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(service.serve(listener));
+
+        let query = "/internal/v1/hub-local-policy?organization=org-a&hub=hub-a";
+        let response = get_request(address, &token, query).await;
+        assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["source"], "engine");
+        assert_eq!(value["organization"], "org-a");
+        assert_eq!(value["hub"], "hub-a");
+        assert_eq!(value["policyRevision"], "3");
+        assert_eq!(value["policySha256"], kvp_policy::fingerprint(&document));
+        assert_eq!(value["grants"], serde_json::json!([{ "subjectId": local, "allowedModes": ["l2"] }]));
+
+        let unscoped = get_request(address, &token, "/internal/v1/hub-local-policy?organization=org-a").await;
+        assert!(unscoped.starts_with("HTTP/1.1 200"));
+        let metadata: serde_json::Value = serde_json::from_str(unscoped.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(metadata["policySha256"], value["policySha256"]);
+        assert!(metadata["hub"].is_null());
+        assert_eq!(metadata["grants"], serde_json::json!([]));
+        assert!(get_request(address, &"a".repeat(32), query).await.starts_with("HTTP/1.1 401"));
+        assert!(get_request(address, &token, "/internal/v1/hub-local-policy?organization=org-b&hub=hub-a")
+            .await.starts_with("HTTP/1.1 403"));
+        task.abort();
+    }
+
+    #[tokio::test]
     async fn commercial_listener_status_tracks_real_bound_socket_and_shutdown() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
         use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
