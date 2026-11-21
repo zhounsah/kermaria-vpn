@@ -1,0 +1,9 @@
+# G3 · Moteur de qualification sur SRV-25
+
+Le 21 novembre 2026 à 20 h 17, heure de Paris, la tâche Windows `KermariaVpnG3Qualification` a lancé le moteur commercial signé du MSI serveur 1.0.25. La tâche est lancée à la demande et son exécution est limitée à deux heures. Le trafic VPN est lié à `127.0.0.1:28443` et l’API moteur à `127.0.0.1:29443`. Les deux écouteurs appartiennent au même processus. La configuration et les écouteurs sont distincts de ceux de l’instance `KermariaVpnServerEngine`. Le journal de la qualification et sa clé associés à l’autorité de qualification ont été réutilisés en place.
+
+Le contrôle `--check-config` a terminé avec le code 0 sous le même compte, avant tout lancement d’écouteur. Il a utilisé le [point de contrôle indépendant de révision 2](../native-engine-20261117/revision2-preparation.json). L’API de contrôle authentifiée du moteur a renvoyé l’organisation `org-7dff84e7-3ebc-4fa1-8423-b77a0920af26`, le hub `hub-f6644268-2305-46bb-a645-26af7c332e03`, la révision signée `2` et l’empreinte de politique `e8b728b4735e43f05ddc9b3d2764b592e235f557c5066936bd592c0b744255d1`. Le moteur renvoie zéro droit de compte local, conformément au groupe de recette sans compte et sans autorisation. Cette mesure couvre la lecture de la politique, sans essai de trafic VPN.
+
+Le service `KermariaVpnServerEngine` est resté `Stopped`. Les empreintes SHA-256 d’`engine.json`, de `host.json` et d’`ownership.json` de ce service sont identiques avant et après. Le service de gestion est resté `Running` et le raccordement de l’organisation `Kermaria` est resté sur `19443`.
+
+Le raccordement de l’organisation de qualification reste sur `19443`. L’API de gestion a renvoyé HTTP 401 au `PUT` visant `29443` et la console invite à se reconnecter. La lecture authentifiée du hub côté moteur est acquise. Le statut « Appliqué par le moteur » reste à vérifier dans la console après le raccordement.
