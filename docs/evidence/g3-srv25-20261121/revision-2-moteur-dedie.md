@@ -6,4 +6,6 @@ Le contrôle `--check-config` a terminé avec le code 0 sous le même compte, av
 
 Le service `KermariaVpnServerEngine` est resté `Stopped`. Les empreintes SHA-256 d’`engine.json`, de `host.json` et d’`ownership.json` de ce service sont identiques avant et après. Le service de gestion est resté `Running` et le raccordement de l’organisation `Kermaria` est resté sur `19443`.
 
-Le raccordement de l’organisation de qualification reste sur `19443`. L’API de gestion a renvoyé HTTP 401 au `PUT` visant `29443` et la console invite à se reconnecter. La lecture authentifiée du hub côté moteur est acquise. Le statut « Appliqué par le moteur » reste à vérifier dans la console après le raccordement.
+Après reconnexion à 21 h 18, l’API de gestion a accepté le passage du seul raccordement de qualification de `19443` à `29443` et enregistré la révision de raccordement 3. Une relecture de la configuration a confirmé le port et l’organisation de cette entrée d’audit, ainsi que la conservation du raccordement `Kermaria`. L’API du moteur dédié a de nouveau confirmé la révision signée 2 et la même empreinte.
+
+Dans **Qualification Kermaria 20261117 → Comptes locaux**, après rechargement, la console affiche **« Appliqué par le moteur »** et indique que les droits chargés correspondent aux droits enregistrés. Les détails affichent la révision des comptes 1, la révision signée 2 et l’empreinte exacte relevée sur l’API moteur. La [capture de la console](applique-par-le-moteur.jpg) documente ce passage pendant l’exécution de la tâche de qualification.
