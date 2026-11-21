@@ -9,7 +9,7 @@ Le périmètre couvre toute la matrice. La reprise de la recette G3 est délégu
 | G0 · Certificats | Reprendre les contrôles de chaîne et de révocation lors de la recette commune. |
 | G1 · TLS | Relier les autorisations signées au parcours actuel et observer l'admission puis le trafic du tunnel. |
 | G2 · Windows L3 | Reprendre la recette Wintun sur Windows client avec le paquet correspondant aux sources à examiner. |
-| G3 · Console, API et moteur | La persistance en attente et la comparaison avec les droits chargés sont vérifiées sur fixtures locales. L'état initial en attente est observé sur SRV-25 avec moteur arrêté. La persistance et le chargement d'une nouvelle révision sur le serveur restent à vérifier. La publication par « Appliquer » reste à raccorder à l'autorité autorisée. |
+| G3 · Console, API et moteur | La persistance en attente est observée sur SRV-25 avec moteur arrêté. Le groupe de recette sans droits est relu en révision 1. La comparaison avec des droits signés chargés passe sur fixtures locales. Le passage à « Appliqué par le moteur » reste à observer sur SRV-25. La publication par « Appliquer » reste à raccorder à l'autorité autorisée. [Preuve sur SRV-25](evidence/g3-srv25-20261121/revision-1-apres-rechargement.jpg) |
 | G4 · Always On | Traiter le retrait d'accès sur les sessions ouvertes. Vérifier en séance démarrage, rupture et reconnexion. |
 | G5 · Ethernet | Retirer la saisie préalable de la MAC du TAP et vérifier le pont choisi, le DHCP distant, l'isolation et le trafic natif. |
 | G6 · Proxy et WSS | Vérifier le parcours complet avec admission et révocation sur les cibles prévues pour chaque transport. |
