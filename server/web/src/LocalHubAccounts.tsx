@@ -1,24 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
+import { isObject as obj, localHubAccountsPath, readLocalHubAccounts, type LocalAccount as Account, type LocalGroup as Group,
+  type LocalHubScope, type LocalHubSnapshot as Snapshot, type LocalRules as Rules } from "./localHubAccountApi";
 
-type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; onEditingChange?: (editing: boolean) => void };
-type Rules = { allowModes: string[]; denyModes: string[] };
-type Group = Rules & { id: string; name: string };
-type Account = Rules & { username: string; enabled: boolean; groupIds: string[]; subjectId: string; effective: { mode: "l2" | "l3"; allowed: boolean; sources: string[] }[] };
-type Snapshot = { revision: string; groups: Group[]; accounts: Account[] };
+type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string;
+  onEditingChange?: (editing: boolean) => void; onReviewPolicy?: (scope: LocalHubScope) => void };
 type PolicyDifference = { subjectId: string; username: string | null; mode: "l2" | "l3"; change: "add" | "remove" };
 type PolicyApplication = { desiredRevision: string; state: "applied" | "pending"; reason: string; policyRevision: string | null; policySha256: string | null; differences: PolicyDifference[] };
 type DraftAccount = Omit<Account, "subjectId" | "effective"> & { password: string; isNew: boolean };
 type Draft = { groups: Group[]; accounts: DraftAccount[] };
-const obj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === "string");
-const rules = (v: Record<string, unknown>) => strings(v.allowModes) && strings(v.denyModes);
-function valid(v: unknown): v is Snapshot {
-  return obj(v) && typeof v.revision === "string" && Array.isArray(v.groups) && Array.isArray(v.accounts)
-    && v.groups.every((g: unknown) => obj(g) && typeof g.id === "string" && typeof g.name === "string" && rules(g))
-    && v.accounts.every((a: unknown) => obj(a) && typeof a.username === "string" && typeof a.enabled === "boolean" && strings(a.groupIds) && rules(a) && typeof a.subjectId === "string" && Array.isArray(a.effective) && a.effective.every((e: unknown) => obj(e) && (e.mode === "l2" || e.mode === "l3") && typeof e.allowed === "boolean" && strings(e.sources)));
-}
 const decimal = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v);
 function validApplication(v: unknown): v is PolicyApplication {
   if (!obj(v) || !decimal(v.desiredRevision) || !Array.isArray(v.differences) || v.differences.length > 768 ||
@@ -42,7 +33,7 @@ function ModeRules({ value, onChange }: { value: Rules; onChange: (rules: Rules)
     onChange({ allowModes: [...value.allowModes.filter(m => m !== mode), ...(choice === "allow" ? [mode] : [])], denyModes: [...value.denyModes.filter(m => m !== mode), ...(choice === "deny" ? [mode] : [])] });
   }}><option value="unset">{t("Non défini", "Unset")}</option><option value="allow">{t("Autoriser", "Allow")}</option><option value="deny">{t("Refuser", "Deny")}</option></select></label>)}</fieldset>;
 }
-export default function LocalHubAccounts({ organizationId, hubId, disabled, token = "", onEditingChange }: Props) {
+export default function LocalHubAccounts({ organizationId, hubId, disabled, token = "", onEditingChange, onReviewPolicy }: Props) {
   const { t } = useLanguage();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -53,15 +44,9 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
   const [notice, setNotice] = useState("");
   const [application, setApplication] = useState<PolicyApplication | null>(null);
   const [applicationError, setApplicationError] = useState(false);
-  const path = `/api/v1/local-hub-accounts/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}`;
+  const path = localHubAccountsPath(organizationId, hubId);
   useEffect(() => { onEditingChange?.(dirty || busy || uncertain); return () => onEditingChange?.(false); }, [dirty, busy, uncertain, onEditingChange]);
-  const read = useCallback(async (): Promise<Snapshot> => {
-    const response = await fetch(path, { credentials: "same-origin", cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data: unknown = await response.json();
-    if (!valid(data)) throw new Error("Invalid response");
-    return data;
-  }, [path, token]);
+  const read = useCallback(() => readLocalHubAccounts(path, token), [path, token]);
   useEffect(() => {
     let active = true;
     setSnapshot(null); setDraft(null); setDirty(false); setUncertain(false); setError(""); setNotice(""); setBusy(true);
@@ -145,6 +130,10 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
     {snapshot && !uncertain && <section aria-label={t("Application des droits", "Policy application")}>
       <p role="status"><strong>{confirmed?.state === "applied" ? t("Appliqué par le moteur", "Applied by the engine") :
           t("Modification en attente", "Change pending")}</strong></p>
+      {onReviewPolicy && <button type="button" disabled={disabled || busy || dirty}
+        onClick={() => onReviewPolicy({ organizationId, hubId, revision: snapshot.revision })}>
+        {t("Examiner la politique signée du hub", "Review the hub's signed policy")}
+      </button>}
       <details>
         <summary>{t("Détails de l’application", "Application details")}</summary>
         <dl>

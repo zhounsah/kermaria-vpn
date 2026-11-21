@@ -3,10 +3,12 @@ import { auditHeaders } from "./auditReason";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
 import "./HubAccessManager.css";
+import type { LocalHubScope } from "./localHubAccountApi";
 
 const LocalHubAccounts = lazy(() => import("./LocalHubAccounts"));
 
-type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; onEditingChange?: (editing: boolean) => void };
+type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; onEditingChange?: (editing: boolean) => void;
+  onReviewPolicy?: (scope: LocalHubScope) => void };
 type Group = { id: string; organizationId: string; hubId: string; name: string; enabled: boolean; [key: string]: unknown };
 type User = { id: string; organizationId: string; hubId: string; displayName: string; certificateSha256: string; groupIds: string[]; enabled: boolean; [key: string]: unknown };
 type Directory = { schemaVersion: 1; revision: number; groups: Group[]; users: User[]; [key: string]: unknown };
@@ -50,7 +52,7 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
   return data;
 }
 
-export default function HubAccessManager({ organizationId, hubId, disabled, token = "", onEditingChange }: Props) {
+export default function HubAccessManager({ organizationId, hubId, disabled, token = "", onEditingChange, onReviewPolicy }: Props) {
   const { t } = useLanguage();
   const [tab, setTab] = useState<"users" | "groups" | "sessions" | "local">("users");
   const [directory, setDirectory] = useState<Directory | null>(null);
@@ -163,7 +165,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       {directoryError && <p role="alert">{directoryError}</p>}{editError && !editor && <p role="alert">{editError}</p>}
       {directory && (tab === "users" ? <><table><thead><tr><th>{t("Utilisateur", "User")}</th><th>{t("Certificat SHA-256", "Certificate SHA-256")}</th><th>{t("Groupes", "Groups")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>{users.map(user => <tr key={user.id}><td>{user.displayName}</td><td className="ham-hash">{user.certificateSha256}</td><td>{user.groupIds.map(id => groups.find(group => group.id === id)?.name ?? id).join(", ") || t("Aucun", "None")}</td><td>{user.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("user", user)}>{t("Modifier", "Edit")}</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("user", user.id)}>{t("Supprimer", "Delete")}</button></td></tr>)}</tbody></table>{users.length === 0 && <p>{t("Aucun utilisateur dans ce hub.", "No users in this hub.")}</p>}</> : <><table><thead><tr><th>{t("Groupe", "Group")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>{groups.map(group => <tr key={group.id}><td>{group.name}</td><td>{group.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td><td><button type="button" disabled={disabled || busy} onClick={() => openEditor("group", group)}>{t("Modifier", "Edit")}</button> <button type="button" disabled={disabled || busy} onClick={() => void removeRow("group", group.id)}>{t("Supprimer", "Delete")}</button></td></tr>)}</tbody></table>{groups.length === 0 && <p>{t("Aucun groupe dans ce hub.", "No groups in this hub.")}</p>}</>)}
     </>}
-    {tab === "local" && <Suspense fallback={<p role="status">{t("Chargement des comptes locaux…", "Loading local accounts…")}</p>}><LocalHubAccounts organizationId={organizationId} hubId={hubId} token={token} disabled={disabled || busy || editor !== null || engineOpen} onEditingChange={setLocalEditing} /></Suspense>}
+    {tab === "local" && <Suspense fallback={<p role="status">{t("Chargement des comptes locaux…", "Loading local accounts…")}</p>}><LocalHubAccounts organizationId={organizationId} hubId={hubId} token={token} disabled={disabled || busy || editor !== null || engineOpen} onEditingChange={setLocalEditing} onReviewPolicy={onReviewPolicy} /></Suspense>}
     {tab === "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadSessions()}>{t("Actualiser les sessions", "Refresh sessions")}</button></div>
       {sessionError && <p role="alert">{sessionError}</p>}{sessions && <><p>{t("Révision observée :", "Observed revision:")} {sessions.revision}</p><table><thead><tr><th>{t("Sélection", "Selection")}</th><th>{t("Port", "Port")}</th><th>{t("Génération", "Generation")}</th><th>{t("Certificat / identité associée", "Certificate / associated identity")}</th><th>{t("État observé", "Observed state")}</th></tr></thead><tbody>{sessions.sessions.map(session => { const fingerprint = session.certificateSha256 ?? session.certificateThumbprint; const matches = fingerprint ? users.filter(user => user.certificateSha256.toLowerCase() === fingerprint.toLowerCase()) : []; return <tr key={`${session.portId}:${session.generation}`}><td><input type="radio" name="ham-session" aria-label={`${t("Sélectionner le port", "Select port")} ${session.portId}`} checked={selected?.portId === session.portId && selected.generation === session.generation} onChange={() => { setSelected(session); attempt.current = null; }} /></td><td>{session.portId}</td><td className="ham-hash">{session.generation}</td><td className="ham-hash">{session.directory_subject_id ?? fingerprint ?? t("Indisponible", "Unavailable")}{session.identity_type==="directory"&&<> · {session.layer}</>}{matches.length === 1 && <> · {t("Annuaire :", "Directory:")} {matches[0].displayName}</>}{matches.length > 1 && <> · {t("Plusieurs correspondances dans l’annuaire", "Multiple directory matches")}</>}</td><td>{session.state==="admitted"?t("Admis par le moteur","Admitted by engine"):session.state ?? t("Indisponible", "Unavailable")}</td></tr>; })}</tbody></table>{sessions.sessions.length === 0 && <p>{t("Aucune session dans l’instantané retourné.", "No sessions in the returned snapshot.")}</p>}<form onSubmit={disconnect} className="ham-actions"><button type="submit" disabled={disabled || busy || !selected }>{t("Déconnecter la session sélectionnée", "Disconnect selected session")}</button></form></>}
     </>}

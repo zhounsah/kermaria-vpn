@@ -5,12 +5,14 @@ import BridgeStatus from "./BridgeStatus";
 import ADDirectorySettings from "./ADDirectorySettings";
 import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
+import type { LocalHubScope } from "./localHubAccountApi";
 import "./ServerManager.css";
 
 type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
 export type ManagerPage = "networks" | "access" | "incoming" | "settings";
-type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<boolean>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean };
+type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<boolean>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
+  onReviewPolicy?: (scope: LocalHubScope) => void };
 type EditorTarget = { advanced?: boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 function parseDraft(value: string): Draft | null {
   try {
@@ -23,7 +25,7 @@ function parseDraft(value: string): Draft | null {
 function text(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value) : "—"; }
 function display(row?: Row): string { return text(row?.name || row?.description || row?.id); }
 
-export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit, page = "networks", availableModules = [], catalogAvailable = true }: Props) {
+export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit, page = "networks", availableModules = [], catalogAvailable = true, onReviewPolicy }: Props) {
   const { t } = useLanguage();
   const [selectedId, setSelectedId] = useState("");
   const [detailsId, setDetailsId] = useState("");
@@ -103,7 +105,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       <button type="button" disabled={locked} onClick={() => openEditor({ section: "addressPools", title: t("Adresses IP et DNS", "IP addresses and DNS"), scope: { organizationId: text(accessHub.organizationId) } })}><strong>{t("Adresses IP et DNS", "IP addresses and DNS")}</strong><span>{t("Configurer explicitement les plages de l’organisation.", "Explicitly configure organization address ranges.")}</span></button>
     </div>
     <ADDirectorySettings key={`ad:${accessHub.organizationId}`} organizationId={text(accessHub.organizationId)} token={token} disabled={disabled || committing || dirty || accessEditing} onEditingChange={setAdEditing} />
-    <HubAccessManager key={`${accessHub.organizationId}:${accessHub.id}`} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} disabled={disabled || committing || dirty || adEditing} token={token} onEditingChange={setAccessEditing} />
+    <HubAccessManager key={`${accessHub.organizationId}:${accessHub.id}`} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} disabled={disabled || committing || dirty || adEditing} token={token} onEditingChange={setAccessEditing} onReviewPolicy={onReviewPolicy} />
     <BridgeStatus token={token} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} />
     <details className="sm-other-functions"><summary>{t("Détails avancés", "Advanced details")}</summary><p>{t("Identifiant technique stable", "Stable technical identifier")} : <code>{text(accessHub.id)}</code></p></details>
   </>;
