@@ -4,7 +4,8 @@ import AuthorityTrustRegistration from "./AuthorityTrustRegistration";
 import { isLocalPasswordSubject } from "./passwordSubject";
 import PolicyTransitionPanel from "./PolicyTransitionPanel";
 import LocalRightsPublicationReview, { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
-import type { LocalHubScope } from "./localHubAccountApi";
+import LocalRightsBindingEditor, { newLocalBindingRequest, type NewLocalBindingDraft } from "./LocalRightsBindingEditor";
+import type { LocalAccount, LocalHubScope } from "./localHubAccountApi";
 import { MAX_POLICY_MINUTES, certificateBytes, certificateFingerprint, createApprovalValidity, inspectReplacementCertificate, prepareNextPolicy, replaceClientCertificate, validPolicyMinutes, type CertificateDer, type ReplacementCertificate } from "./authorityPolicy";
 
 type Policy={version:number;labOnly:boolean;organizationId:string;revision:number;issuedAt:number;expiresAt:number;maxSessions:number;queueCapacity:number;bindings:{certificateDer:CertificateDer;hubId:string;portId:number;vlanId:number;sourceMac:number[]}[];subjectBindings:{subjectSid:string;hubId:string;portId:number}[];rules:unknown[];revokedSubjects:string[];router:{clientNetworks:{certificateSha256:string}[];[key:string]:unknown}|null;certificateModeGrants?:unknown[];[key:string]:unknown};
@@ -53,9 +54,11 @@ export async function buildAdvanceReview(input:{current:Authority;action:Action;
  const replacementSummary=action==="replace_certificate"?`${t("Remplacement du certificat client","Client certificate replacement")} · ${target!.hubId} · port ${target!.portId} · MAC ${selectedBinding!.sourceMac.map(b=>b.toString(16).padStart(2,"0")).join(":")} · VLAN ${selectedBinding!.vlanId} · ${selectedModes!.map(m=>m.toUpperCase()).join(" / ")} · ${t("ancien SHA-256","old SHA-256")}: ${target!.sha256} → ${t("nouveau SHA-256","new SHA-256")}: ${input.replacement!.certificateSha256} · ${t("Le certificat précédent perd l’accès de cette liaison. Aucun ajout automatique à la liste des révocations.","The previous certificate loses access through this binding. No automatic addition to the revocation list.")} · ${t("Port, MAC, VLAN, modes, règles et voisins conservés.","Port, MAC, VLAN, modes, rules and neighbors retained.")}`:"";
  return {request:requestBody,confirmationSha256:prepared.confirmationSha256,policySha256:hashed.policySha256,summary:`${replacementSummary||(action==="renew"?t("Renouvellement","Renewal"):t("Révocation","Revocation"))} · ${input.organizationName} · ${current.authorityId} · ${last.revision} → ${policy.revision} · ${target?.label??t("aucune révocation ajoutée","no revocation added")} ${target?.sha256??""} · ${t("liaisons conservées","bindings retained")}: ${policy.bindings.length} ${t("certificats","certificates")}, ${policy.subjectBindings.length} AD · ${t("règles conservées","rules retained")}: ${policy.rules.length} · ${t("droits de mode conservés","mode grants retained")}: ${policy.certificateModeGrants?.length??0} · ${t("nouveaux droits ajoutés","new grants added")}: 0 · ${t("droits réseau retirés","network grants removed")}: ${removedNetworkGrants} · ${scope} · ${owner} · ${custodian} · ${new Date(policy.expiresAt*1000).toISOString()} · ${trust.trustSha256} · ${trust.checkpoint.publicationSha256}`};
 }
-export default function AuthorityLifecyclePanel({organizations,localHubScope,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];localHubScope?:LocalHubScope;token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
+export default function AuthorityLifecyclePanel({organizations,localHubScope,localAccounts,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];localHubScope?:LocalHubScope;localAccounts?:LocalAccount[];token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
  const {t}=useLanguage();const [authorities,setAuthorities]=useState<Authority[]|null>(null),[unavailable,setUnavailable]=useState<string[]>([]),[selected,setSelected]=useState(""),[eligible,setEligible]=useState<Target[]>([]),[choice,setChoice]=useState(""),[action,setAction]=useState<ActionSelection>(localHubScope ? "local_rights" : "renew"),[minutes,setMinutes]=useState("60"),[custodian,setCustodian]=useState(""),[scope,setScope]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[review,setReview]=useState<Review|null>(null);
  const [localRightsAvailable,setLocalRightsAvailable]=useState(false);
+ const [newBindingsAvailable,setNewBindingsAvailable]=useState(false);
+ const [newBindings,setNewBindings]=useState<NewLocalBindingDraft[]>([]);
  const [localPreview,setLocalPreview]=useState<LocalRightsPreview|null>(null);
  const underReview = Boolean(review || localPreview?.review);
  const [certificateFile,setCertificateFile]=useState<File|null>(null),[certificatePath,setCertificatePath]=useState(""),[replacement,setReplacement]=useState<ReplacementCertificate|null>(null),[replacementAccepted,setReplacementAccepted]=useState(false);
@@ -85,9 +88,9 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,tok
   }
   return response.json();
  }
- async function load(){setBusy(true);setNotice("");setAdvanceAvailable(false);setLocalPreview(null);try{const [data,context]=await Promise.all([request("state"),request("context",{})]);if(!Array.isArray(data?.authorities)||!Array.isArray(data.unavailable)||data.authorities.length>256||data.unavailable.some((x:unknown)=>typeof x!=="string")||typeof data.advanceAvailable!=="boolean"||!administrator||context?.owner!==administrator)throw new Error("invalid_state");setAuthorities(data.authorities);setUnavailable(data.unavailable);setAdvanceAvailable(advancePublicationAvailable(data));setLocalRightsAvailable(data.localRightsPublicationAvailable===true);if(data.localRightsPublicationAvailable!==true)setAction(value=>value==="local_rights"?"renew":value);}catch(e){setAuthorities(null);setNotice(t("État des autorités indisponible.","Authority state unavailable.")+` (${e instanceof Error?e.message:"error"})`);}finally{setBusy(false);}}
+ async function load(){setBusy(true);setNotice("");setAdvanceAvailable(false);setLocalPreview(null);try{const [data,context]=await Promise.all([request("state"),request("context",{})]);if(!Array.isArray(data?.authorities)||!Array.isArray(data.unavailable)||data.authorities.length>256||data.unavailable.some((x:unknown)=>typeof x!=="string")||typeof data.advanceAvailable!=="boolean"||!administrator||context?.owner!==administrator)throw new Error("invalid_state");setAuthorities(data.authorities);setUnavailable(data.unavailable);setAdvanceAvailable(advancePublicationAvailable(data));setLocalRightsAvailable(data.localRightsPublicationAvailable===true);setNewBindingsAvailable(data.localNewBindingsAvailable===true);if(data.localRightsPublicationAvailable!==true)setAction(value=>value==="local_rights"?"renew":value);}catch(e){setAuthorities(null);setNotice(t("État des autorités indisponible.","Authority state unavailable.")+` (${e instanceof Error?e.message:"error"})`);}finally{setBusy(false);}}
  useEffect(()=>{void load();},[token]);
- useEffect(()=>{let active=true;setEligible([]);setChoice("");resetCertificateSelection();setReview(null);setLocalPreview(null);const p=current?.latestPublication?.policy;if(p&&crypto.subtle)void targets(p).then(value=>{if(active)setEligible(value);}).catch(()=>{if(active)setNotice(t("Identités de la politique indisponibles.","Policy identities unavailable."));});return()=>{active=false;};},[current]);
+ useEffect(()=>{let active=true;setEligible([]);setChoice("");resetCertificateSelection();setReview(null);setLocalPreview(null);setNewBindings([]);const p=current?.latestPublication?.policy;if(p&&crypto.subtle)void targets(p).then(value=>{if(active)setEligible(value);}).catch(()=>{if(active)setNotice(t("Identités de la politique indisponibles.","Policy identities unavailable."));});return()=>{active=false;};},[current]);
  async function selectReplacement(){
   if(disabled||busy||!current||action!=="replace_certificate"||!chosen||chosen.kind!=="certificate"||(!certificateFile&&!certificatePath))return;
   setBusy(true);setReplacement(null);setReplacementAccepted(false);setNotice("");
@@ -121,6 +124,25 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,tok
     return t("L’autorité a refusé le brouillon. Vérifiez les règles et les dépendances réseau des liaisons concernées.", "The authority rejected the draft. Check the rules and network dependencies of the affected bindings.");
    case "local_rights_policy_unavailable":
     return t("La politique de départ doit être valide pendant encore plus de trois minutes.", "The base policy must be valid for more than three more minutes.");
+   case "local_binding_subject_unavailable":
+    return t("Un compte est déjà lié, révoqué ou sans droit effectif. Vérifiez les comptes du hub.", "An account is already bound, revoked, or has no effective rights. Check the hub's accounts.");
+   case "local_binding_coordinates_invalid":
+    return t("Renseignez un port, un VLAN et une adresse MAC unicast valides.", "Enter a valid port, VLAN and unicast MAC address.");
+   case "local_binding_port_or_mac_in_use":
+    return t("Le port ou la MAC est déjà utilisé dans ce périmètre.", "The port or MAC is already in use in this scope.");
+   case "local_binding_segment_confirmation_required":
+    return t("Vérifiez et confirmez le raccordement au segment Ethernet du VLAN.", "Check and confirm attachment to the VLAN's Ethernet segment.");
+   case "local_binding_rule_peer_invalid":
+    return t("Une règle cible un port indisponible pour ce hub et ce VLAN.", "A rule targets a port unavailable to this hub and VLAN.");
+   case "local_binding_router_rules_required":
+    return t("Pour L3, sélectionnez l’interface du VLAN et autorisez explicitement les deux sens de trafic avec son port.", "For L3, select the VLAN interface and explicitly allow both directions of traffic with its port.");
+   case "local_binding_neighbor_invalid":
+    return t("Renseignez une IPv4 voisine utilisable dans le sous-réseau de l’interface.", "Enter a usable neighbor IPv4 address in the interface subnet.");
+   case "local_binding_neighbor_in_use":
+    return t("L’IPv4 ou la MAC est déjà liée à un voisin différent, ou la table de voisins est pleine.", "The IPv4 or MAC is already assigned to a different neighbor, or the neighbor table is full.");
+   case "local_binding_limit":
+   case "local_binding_rule_limit":
+    return t("La modification dépasse la capacité de liaisons ou de règles de la politique.", "The change exceeds the policy's binding or rule capacity.");
    case "review_expired_or_changed":
     return t("La revue a expiré ou a changé. Préparez une nouvelle revue.", "The review expired or changed. Prepare a new review.");
    default:
@@ -131,11 +153,26 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,tok
   if (action === "local_rights") {
    const latest = current.latestPublication;
    if (!localRightsAvailable || !localHubScope || localHubScope.organizationId !== current.organizationId || !latest?.policyAvailable || !hex(latest.policySha256)) throw new Error("invalid_review");
+   const attachments = newBindings.map(newLocalBindingRequest);
+   if (attachments.length > 0 && (!newBindingsAvailable || !localAccounts)) throw new Error("invalid_review");
    const result = await request("local-rights/prepare", {
     organizationId: localHubScope.organizationId, hubId: localHubScope.hubId, accountRevision: localHubScope.revision,
-    authorityId: current.authorityId, basePolicySha256: latest.policySha256, custodian: custodian.trim(), revocationScope: scope.trim()
+    authorityId: current.authorityId, basePolicySha256: latest.policySha256, custodian: custodian.trim(), revocationScope: scope.trim(),
+    ...(attachments.length > 0 ? { newBindings: attachments } : {})
    });
-   setLocalPreview(localRightsPreview(result, localHubScope.hubId, localHubScope.revision, latest.revision));
+   const preview = localRightsPreview(result, localHubScope.hubId, localHubScope.revision, latest.revision);
+   const submittedRules = new Set(attachments.flatMap(binding => [
+     ...binding.fromPorts.map(port => `${port}:${binding.portId}`),
+     ...binding.toPorts.map(port => `${binding.portId}:${port}`)
+   ]));
+   const reviewedRules = new Set(preview.addedRules.map(rule => `${rule.fromPort}:${rule.toPort}`));
+   if (preview.addedBindings.length !== attachments.length || attachments.some(binding => !preview.addedBindings.some(reported =>
+     reported.subjectId === binding.subjectId && reported.portId === binding.portId && reported.vlanId === binding.vlanId &&
+     reported.sourceMac === binding.sourceMac.toLowerCase() && reported.joinsEthernetSegment === binding.joinEthernetSegment &&
+     reported.routerPortId === binding.routerPortId && reported.neighborAddress === binding.neighborAddress)) ||
+     reviewedRules.size !== preview.addedRules.length || reviewedRules.size !== submittedRules.size ||
+     [...reviewedRules].some(rule => !submittedRules.has(rule))) throw new Error("invalid_review");
+   setLocalPreview(preview);
    return;
   }
   const target=action==="renew"?undefined:chosen;
@@ -191,6 +228,9 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,tok
   {action === "local_rights"
     ? <p>{t("La révision proposée conserve l’échéance de la politique et reprend les droits enregistrés pour les liaisons locales de ce hub.", "The proposed revision keeps the policy expiry and uses the saved rights for this hub's local bindings.")}</p>
     : <label>{t("Validité en minutes (4 à 10 080, soit 7 jours maximum)","Validity in minutes (4 to 10,080, up to 7 days)")} <input type="number" min="4" max={MAX_POLICY_MINUTES} required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>}
+  {action === "local_rights" && newBindingsAvailable && localHubScope && localAccounts && current.latestPublication?.policy &&
+    <LocalRightsBindingEditor key={current.authorityId} hubId={localHubScope.hubId} policy={current.latestPublication.policy}
+      accounts={localAccounts} drafts={newBindings} onChange={drafts => { setNewBindings(drafts); setLocalPreview(null); }}/>}
   <label>{t("Dépositaire", "Custodian")} <input required value={custodian} onChange={e=>setCustodian(e.target.value)}/></label>
   <label>{t("Périmètre de revue des révocations", "Revocation review scope")} <input required value={scope} onChange={e=>setScope(e.target.value)}/></label>
   <p>{t("La publication, la revue des références de confiance et la transition du moteur sont trois confirmations distinctes. Aucune opération suivante ne sera lancée automatiquement.","Publication, trust review and engine transition require three separate confirmations. No subsequent operation will start automatically.")}</p>

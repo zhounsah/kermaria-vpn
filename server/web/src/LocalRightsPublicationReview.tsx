@@ -4,14 +4,18 @@ import { isLocalPasswordSubject } from "./passwordSubject";
 
 type Change = { subjectId: string; username: string | null; portId: number; previousModes: LocalMode[]; nextModes: LocalMode[] };
 type Blocker = { subjectId: string; username: string; modes: LocalMode[]; reason: "binding_missing" | "subject_revoked" };
-type RemovedRule = { fromPort: number; toPort: number };
+type Rule = { fromPort: number; toPort: number };
+type Attachment = { subjectId: string; portId: number; vlanId: number; sourceMac: string; joinsEthernetSegment: boolean;
+  routerPortId: number | null; neighborAddress: string | null };
 export type LocalRightsPreview = {
   hubId: string;
   accountRevision: string;
   baseRevision: number;
   changes: Change[];
   blockers: Blocker[];
-  removedRules: RemovedRule[];
+  removedRules: Rule[];
+  addedRules: Rule[];
+  addedBindings: Attachment[];
   review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string } | null;
 };
 
@@ -23,30 +27,50 @@ const modes = (value: unknown) => Array.isArray(value) && value.length <= 2 && n
 const subject = (value: unknown) => typeof value === "string" && isLocalPasswordSubject(value);
 
 export function localRightsPreview(value: unknown, hubId: string, accountRevision: string, baseRevision: number): LocalRightsPreview {
+  const rules = (entries: unknown): entries is Rule[] => Array.isArray(entries) && entries.length <= 4096 && entries.every(rule => isObject(rule)
+    && rule.hubId === hubId && port(rule.fromPort) && port(rule.toPort));
   if (!isObject(value) || value.hubId !== hubId || value.accountRevision !== accountRevision || value.baseRevision !== baseRevision ||
       !Array.isArray(value.changes) || value.changes.length > 256 || !value.changes.every(change => isObject(change) && subject(change.subjectId)
         && (change.username === null || typeof change.username === "string") && port(change.portId) && modes(change.previousModes) && modes(change.nextModes)) ||
       !Array.isArray(value.blockers) || value.blockers.length > 128 || !value.blockers.every(entry => isObject(entry) && subject(entry.subjectId)
         && typeof entry.username === "string" && modes(entry.modes) && (entry.reason === "binding_missing" || entry.reason === "subject_revoked")) ||
-      !Array.isArray(value.removedRules) || value.removedRules.length > 4096 || !value.removedRules.every(rule => isObject(rule)
-        && rule.hubId === hubId && port(rule.fromPort) && port(rule.toPort))) throw new Error("invalid_review");
+      !rules(value.removedRules)) throw new Error("invalid_review");
+  const addedRules = value.addedRules === undefined ? [] : value.addedRules;
+  const addedBindings = value.addedBindings === undefined ? [] : value.addedBindings;
+  if (!rules(addedRules) || !Array.isArray(addedBindings) || addedBindings.length > 128 || !addedBindings.every(item => isObject(item)
+      && subject(item.subjectId) && port(item.portId) && positive(item.vlanId) && item.vlanId <= 4094
+      && typeof item.sourceMac === "string" && /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(item.sourceMac)
+      && typeof item.joinsEthernetSegment === "boolean" && (item.routerPortId === null ? item.neighborAddress === null
+        : port(item.routerPortId) && typeof item.neighborAddress === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(item.neighborAddress))))
+    throw new Error("invalid_review");
   const review = value.review;
-  if (value.changes.length === 0 ? review !== null || value.removedRules.length > 0 :
+  if (value.changes.length === 0 ? review !== null || value.removedRules.length > 0 || addedRules.length > 0 || addedBindings.length > 0 :
     !isObject(review) || !positive(review.revision) || review.revision !== baseRevision + 1 || !positive(review.expiresAt) ||
     review.expiresAt > 253402300799 || !hex(review.policySha256) || !hex(review.confirmationSha256)) throw new Error("invalid_review");
-  return value as LocalRightsPreview;
+  return { ...value, addedRules, addedBindings } as LocalRightsPreview;
 }
 
 export default function LocalRightsPublicationReview({ preview }: { preview: LocalRightsPreview }) {
   const { t, language } = useLanguage();
   const displayModes = (values: LocalMode[]) => values.length ? values.join(" / ").toUpperCase() : t("aucun", "none");
+  const attachments = new Map(preview.addedBindings.map(binding => [binding.subjectId, binding]));
   return <section aria-label={t("Revue des droits locaux", "Local rights review")}>
     <h3>{t("Droits locaux du hub", "Local rights for the hub")} · {preview.hubId}</h3>
     <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>
     {preview.changes.length === 0 ? <p>{t("Aucune modification de liaison locale à publier.", "There are no local binding changes to publish.")}</p> :
-      <ul>{preview.changes.map(change => <li key={change.subjectId}>
-        {change.username ?? change.subjectId} · {t("port", "port")} {change.portId} · {displayModes(change.previousModes)} → {displayModes(change.nextModes)}
-      </li>)}</ul>}
+      <ul>{preview.changes.map(change => {
+        const binding = attachments.get(change.subjectId);
+        return <li key={change.subjectId}>
+          {change.username ?? change.subjectId} · {t("port", "port")} {change.portId} · {displayModes(change.previousModes)} → {displayModes(change.nextModes)}
+          {binding && <div>VLAN {binding.vlanId} · MAC {binding.sourceMac}
+            {binding.joinsEthernetSegment && <> · {t("segment Ethernet existant", "existing Ethernet segment")}</>}
+            {binding.routerPortId !== null && <> · {t("port de routage", "routing port")} {binding.routerPortId} · IPv4 {binding.neighborAddress}</>}
+          </div>}
+        </li>;
+      })}</ul>}
+    {preview.addedRules.length > 0 && <details open><summary>{t("Règles ajoutées", "Added rules")} ({preview.addedRules.length})</summary>
+      <ul>{preview.addedRules.map(rule => <li key={`${rule.fromPort}:${rule.toPort}`}>{rule.fromPort} → {rule.toPort}</li>)}</ul>
+    </details>}
     {preview.removedRules.length > 0 && <details><summary>{t("Règles retirées avec les liaisons", "Rules removed with the bindings")} ({preview.removedRules.length})</summary>
       <ul>{preview.removedRules.map(rule => <li key={`${rule.fromPort}:${rule.toPort}`}>{rule.fromPort} → {rule.toPort}</li>)}</ul>
     </details>}

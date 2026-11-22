@@ -1,10 +1,29 @@
 import {test,before,after} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "vite";
-let server,buildAdvanceReview,advancePublicationAvailable;
-before(async()=>{server=await createServer({server:{middlewareMode:true},appType:"custom",logLevel:"silent"});({buildAdvanceReview,advancePublicationAvailable}=await server.ssrLoadModule("/src/AuthorityLifecyclePanel.tsx"));});
+let server,buildAdvanceReview,advancePublicationAvailable,localRightsPreview,newLocalBindingRequest;
+before(async()=>{server=await createServer({server:{middlewareMode:true},appType:"custom",logLevel:"silent"});({buildAdvanceReview,advancePublicationAvailable}=await server.ssrLoadModule("/src/AuthorityLifecyclePanel.tsx"));
+ ({localRightsPreview}=await server.ssrLoadModule("/src/LocalRightsPublicationReview.tsx"));
+ ({newLocalBindingRequest}=await server.ssrLoadModule("/src/LocalRightsBindingEditor.tsx"));
+});
 after(async()=>{await server?.close();});
 const hash=c=>c.repeat(64),now=1000;
+test("a new local binding sends explicit topology and rule directions without modes",()=>{
+ const draft={subjectId:"local:"+"1".repeat(32),portId:"61",vlanId:"7",sourceMac:"02:00:00:00:00:61",joinEthernetSegment:false,
+  routerPortId:"80",neighborAddress:"10.44.0.61",fromPorts:[80],toPorts:[]};
+ assert.deepEqual(newLocalBindingRequest(draft),{...draft,portId:61,vlanId:7,routerPortId:80});
+ assert.deepEqual(newLocalBindingRequest({...draft,routerPortId:"",neighborAddress:""}),{...draft,portId:61,vlanId:7,routerPortId:null,neighborAddress:null});
+});
+test("the local-rights review displays new attachments and rejects malformed or out-of-scope additions",()=>{
+ const subjectId="local:"+"1".repeat(32);
+ const review={hubId:"hub",accountRevision:"3",baseRevision:2,changes:[{subjectId,username:"fixture",portId:61,previousModes:[],nextModes:["l3"]}],
+  blockers:[],removedRules:[],addedRules:[{hubId:"hub",fromPort:61,toPort:80}],addedBindings:[{subjectId,portId:61,vlanId:7,
+   sourceMac:"02:00:00:00:00:61",joinsEthernetSegment:false,routerPortId:80,neighborAddress:"10.44.0.61"}],
+  review:{revision:3,expiresAt:2000,policySha256:hash("a"),confirmationSha256:hash("b")}};
+ assert.deepEqual(localRightsPreview(review,"hub","3",2),review);
+ assert.throws(()=>localRightsPreview({...review,addedRules:[{hubId:"other",fromPort:61,toPort:80}]},"hub","3",2),/invalid_review/);
+ assert.throws(()=>localRightsPreview({...review,addedBindings:[{...review.addedBindings[0],vlanId:4095}]},"hub","3",2),/invalid_review/);
+});
 function fixture(){return {authorityId:"auth",organizationId:"org",issuerPath:"C:\\issuer",publicKeyPath:"C:\\public",publicKeySha256:hash("a"),trustState:"registered",latestPublication:{historyPath:"C:\\history",revision:2,expiresAt:2000,policyAvailable:true,profileSha256:hash("b"),policySha256:hash("c"),chainVerified:false,policy:{version:2,labOnly:false,organizationId:"org",revision:2,issuedAt:900,expiresAt:2000,maxSessions:8,queueCapacity:8,bindings:[{certificateDer:[1],hubId:"hub",portId:1},{certificateDer:[2],hubId:"hub",portId:2}],subjectBindings:[{subjectSid:"S-1-5-21-1",hubId:"hub",portId:3}],rules:[{fromPort:1,toPort:3}],revokedSubjects:[],router:{interfaces:[{id:"route"}],permits:[],clientNetworks:[{certificateSha256:hash("d")},{certificateSha256:hash("e")}]},certificateModeGrants:[{hubId:"hub",certificateSha256:hash("d"),allowedModes:["l2"]}]}},independentTrust:{trustPath:"C:\\anchor",trustSha256:hash("f"),checkpoint:{revision:2,publicationSha256:hash("1")},publicKeySha256:hash("a"),pinsVerified:true,chainVerified:true,excludedAuthoritySha256:[],requiredRevokedSubjects:[]}};}
 function harness(){const calls=[];return {calls,request:async(path,body)=>{calls.push({path,body});if(path==="revocation-review/hash")return {reviewSha256:hash("2"),completenessVerified:false};if(path==="hash")return {policySha256:hash("3")};if(path==="prepare")return {policySha256:hash("3"),confirmationSha256:hash("4")};throw new Error("unexpected_call");}};}
 const translate=(fr)=>fr;

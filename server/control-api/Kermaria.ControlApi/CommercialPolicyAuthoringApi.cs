@@ -659,7 +659,7 @@ public static partial class CommercialPolicyAuthoringApi
         });
         app.MapGet("/api/v1/policy-authoring/state",async(HttpContext c)=>{
             _=Session(c,actor());string catalogDir=Path.Combine(authorityRoot,"authorities");
-            if(!Directory.Exists(catalogDir))return Results.Ok(new{authorities=Array.Empty<AuthorityState>(),unavailable=Array.Empty<string>(),advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true});
+            if(!Directory.Exists(catalogDir))return Results.Ok(new{authorities=Array.Empty<AuthorityState>(),unavailable=Array.Empty<string>(),advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true,localNewBindingsAvailable=true});
             StorageSecurity.Verify(catalogDir,false);var dirs=Directory.EnumerateDirectories(catalogDir).Take(257).ToArray();
             if(dirs.Length>256)throw new InvalidDataException("authority inventory too large");
             var states=new List<AuthorityState>();var unavailable=new List<string>();
@@ -667,7 +667,7 @@ public static partial class CommercialPolicyAuthoringApi
                 string id=Path.GetFileName(dir);try{states.Add(await InspectAuthority(authorityRoot,id,runAuthority,c.RequestAborted));}
                 catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){unavailable.Add(id);}
             }
-            return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true});
+            return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true,localNewBindingsAvailable=true});
         });
         app.MapPost("/api/v1/policy-authoring/trust/place/prepare",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var request=await Read<PlaceTrustRequest>(c);

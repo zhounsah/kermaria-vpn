@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Kermaria.Configuration;
@@ -7,13 +8,19 @@ using Kermaria.Configuration;
 public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
-        string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope);
+        string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request);
     internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
     internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
-    internal sealed record LocalBindingPlan(Policy Policy, LocalBindingChange[] Changes, LocalBindingBlocker[] Blockers, Rule[] RemovedRules);
+    internal sealed record NewLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinEthernetSegment,
+        uint? RouterPortId, string? NeighborAddress, uint[] FromPorts, uint[] ToPorts);
+    internal sealed record AddedLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinsEthernetSegment,
+        uint? RouterPortId, string? NeighborAddress);
+    internal sealed record LocalBindingPlan(Policy Policy, LocalBindingChange[] Changes, LocalBindingBlocker[] Blockers,
+        Rule[] RemovedRules, AddedLocalBinding[] AddedBindings, Rule[] AddedRules);
+    sealed class LocalBindingRefused(string code) : Exception(code);
 
     static readonly ConcurrentDictionary<string, LocalRightsReview> PendingLocalRights = new();
 
@@ -100,7 +107,111 @@ public static partial class CommercialPolicyAuthoringApi
             (retiredPorts.Contains(rule.FromPort) || retiredPorts.Contains(rule.ToPort));
         var removedRules = previous.Rules.Where(RetiresRule).ToArray();
         return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray() },
-            [.. changes], [.. blockers], removedRules);
+            [.. changes], [.. blockers], removedRules, [], []);
+    }
+
+    // The administrator supplies network coordinates and ACL directions. The
+    // eligible subjects and modes come exclusively from the saved account view.
+    internal static LocalBindingPlan AddLocalBindings(Policy previous, string hub, LocalBindingPlan plan, NewLocalBinding[] requested)
+    {
+        if (requested.Length == 0) return plan;
+        if (requested.Length > 128 || plan.Policy.Bindings.Length + plan.Policy.SubjectBindings.Length + requested.Length > 256)
+            throw new LocalBindingRefused("local_binding_limit");
+
+        static string MacHex(int[] bytes) => Convert.ToHexString(bytes.Select(value => (byte)value).ToArray());
+        var eligible = plan.Blockers.Where(item => item.Reason == "binding_missing").ToDictionary(item => item.SubjectId, StringComparer.Ordinal);
+        var existingInterfaces = previous.Router?.Interfaces.Where(item => item.HubId == hub).ToArray() ?? [];
+        var reserved = previous.Bindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId, item.SourceMac))
+            .Concat(previous.SubjectBindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId, item.SourceMac)))
+            .Concat(existingInterfaces.Select(item => (item.PortId, item.VlanId, SourceMac: item.Mac))).ToArray();
+        var segments = (previous.EthernetSegments ?? []).Where(item => item.HubId == hub).ToDictionary(item => item.VlanId);
+        var reservedPorts = reserved.Select(item => item.PortId).Concat(segments.Values.Where(item => item.Bridge is not null)
+            .Select(item => item.Bridge!.PortId)).ToHashSet();
+        var reservedMacs = reserved.Select(item => (item.VlanId, MacHex(item.SourceMac))).ToHashSet();
+        var peers = plan.Policy.Bindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId))
+            .Concat(plan.Policy.SubjectBindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId)))
+            .Concat(existingInterfaces.Select(item => (item.PortId, item.VlanId))).ToDictionary(item => item.PortId, item => item.VlanId);
+        var routerPorts = existingInterfaces.Select(item => item.PortId).ToHashSet();
+        var routerInterfaces = plan.Policy.Router?.Interfaces.ToArray() ?? [];
+        var addedBindings = new List<AddedLocalBinding>();
+        var addedRules = new List<Rule>();
+        var subjects = plan.Policy.SubjectBindings.ToList();
+        var changes = plan.Changes.ToList();
+
+        foreach (var input in requested)
+        {
+            if (input is null || !LocalHubAccounts.ValidSubjectId(input.SubjectId) || !eligible.Remove(input.SubjectId, out var account))
+                throw new LocalBindingRefused("local_binding_subject_unavailable");
+            if (input.PortId == 0 || input.VlanId is < 1 or > 4094 || input.SourceMac is not { Length: 17 } ||
+                input.SourceMac.Split(':') is not { Length: 6 } octets || octets.Any(value => value.Length != 2) || !Mac(string.Concat(octets)))
+                throw new LocalBindingRefused("local_binding_coordinates_invalid");
+            string mac = string.Concat(octets).ToUpperInvariant();
+            if (!reservedPorts.Add(input.PortId) || !reservedMacs.Add((input.VlanId, mac)))
+                throw new LocalBindingRefused("local_binding_port_or_mac_in_use");
+            int[] bytes = Convert.FromHexString(mac).Select(value => (int)value).ToArray();
+            bool switched = segments.ContainsKey(input.VlanId);
+            bool joinsSegment = switched && account.Modes.Contains("l2");
+            if (input.JoinEthernetSegment != joinsSegment)
+                throw new LocalBindingRefused("local_binding_segment_confirmation_required");
+
+            bool ValidPeers(uint[]? ports) => ports is { Length: <= 288 } && ports.Distinct().Count() == ports.Length &&
+                ports.All(port => peers.TryGetValue(port, out ushort vlan) && vlan == input.VlanId && (!switched || routerPorts.Contains(port)));
+            if (!ValidPeers(input.FromPorts) || !ValidPeers(input.ToPorts))
+                throw new LocalBindingRefused("local_binding_rule_peer_invalid");
+
+            if (account.Modes.Contains("l3"))
+            {
+                int ingress = Array.FindIndex(routerInterfaces, item => item.HubId == hub && item.VlanId == input.VlanId);
+                if (ingress < 0 || input.RouterPortId != routerInterfaces[ingress].PortId ||
+                    !input.FromPorts.Contains(routerInterfaces[ingress].PortId) || !input.ToPorts.Contains(routerInterfaces[ingress].PortId))
+                    throw new LocalBindingRefused("local_binding_router_rules_required");
+                routerInterfaces[ingress] = AddLocalNeighbor(routerInterfaces[ingress], input.NeighborAddress, bytes);
+            }
+            else if (input.RouterPortId is not null || input.NeighborAddress is not null)
+                throw new LocalBindingRefused("local_binding_router_requires_l3");
+            else if (routerInterfaces.Any(item => item.HubId == hub && item.VlanId == input.VlanId &&
+                item.Neighbors.Any(neighbor => neighbor.Mac.SequenceEqual(bytes))))
+                throw new LocalBindingRefused("local_binding_neighbor_in_use");
+
+            subjects.Add(new(previous.OrganizationId, input.SubjectId, hub, input.PortId, input.VlanId, bytes, account.Modes));
+            changes.Add(new(input.SubjectId, account.Username, input.PortId, [], account.Modes));
+            addedBindings.Add(new(input.SubjectId, input.PortId, input.VlanId, input.SourceMac.ToLowerInvariant(), joinsSegment,
+                input.RouterPortId, input.NeighborAddress));
+            addedRules.AddRange(input.FromPorts.Select(from => new Rule(previous.OrganizationId, hub, from, input.PortId)));
+            addedRules.AddRange(input.ToPorts.Select(to => new Rule(previous.OrganizationId, hub, input.PortId, to)));
+        }
+
+        if (plan.Policy.Rules.Length + addedRules.Count > 4096) throw new LocalBindingRefused("local_binding_rule_limit");
+        var router = plan.Policy.Router is null ? null : plan.Policy.Router with { Interfaces = routerInterfaces };
+        var addedSubjects = addedBindings.Select(item => item.SubjectId).ToHashSet(StringComparer.Ordinal);
+        return plan with
+        {
+            Policy = plan.Policy with { SubjectBindings = [.. subjects], Rules = [.. plan.Policy.Rules, .. addedRules], Router = router },
+            Changes = [.. changes], Blockers = plan.Blockers.Where(item => !addedSubjects.Contains(item.SubjectId)).ToArray(),
+            AddedBindings = [.. addedBindings], AddedRules = [.. addedRules]
+        };
+    }
+
+    static RouterInterface AddLocalNeighbor(RouterInterface ingress, string? address, int[] mac)
+    {
+        IPAddress neighbor;
+        try { neighbor = Ip(address ?? ""); }
+        catch (InvalidDataException) { throw new LocalBindingRefused("local_binding_neighbor_invalid"); }
+        if (!IPNetwork.TryParse($"{ingress.Network}/{ingress.Prefix}", out var subnet) || !subnet.Contains(neighbor) || ingress.Address == address)
+            throw new LocalBindingRefused("local_binding_neighbor_invalid");
+        if (ingress.Prefix <= 30)
+        {
+            uint ip = BinaryPrimitives.ReadUInt32BigEndian(neighbor.GetAddressBytes());
+            uint network = BinaryPrimitives.ReadUInt32BigEndian(subnet.BaseAddress.GetAddressBytes());
+            if (ip == network || ip == (network | (uint.MaxValue >> ingress.Prefix)))
+                throw new LocalBindingRefused("local_binding_neighbor_invalid");
+        }
+
+        var existing = ingress.Neighbors.Where(item => item.Address == address || item.Mac.SequenceEqual(mac)).ToArray();
+        if (existing.Length == 1 && existing[0].Address == address && existing[0].Mac.SequenceEqual(mac)) return ingress;
+        if (existing.Length > 0 || ingress.Neighbors.Length >= 128)
+            throw new LocalBindingRefused("local_binding_neighbor_in_use");
+        return ingress with { Neighbors = [.. ingress.Neighbors, new(address!, mac)] };
     }
 
     public static void MapLocalRights(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
@@ -142,8 +253,11 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.Conflict(new { error = "local_rights_policy_unavailable" });
 
             var plan = PlanLocalBindings(previous, selection.HubId, desired);
+            try { plan = AddLocalBindings(previous, selection.HubId, plan, selection.NewBindings ?? []); }
+            catch (LocalBindingRefused error) { return Results.BadRequest(new { error = error.Message }); }
             if (plan.Changes.Length == 0)
-                return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers, plan.RemovedRules, review = (object?)null });
+                return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
+                    plan.RemovedRules, plan.AddedBindings, plan.AddedRules, review = (object?)null });
 
             var policy = plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now };
             var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
@@ -174,7 +288,8 @@ public static partial class CommercialPolicyAuthoringApi
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
             PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request);
-            return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers, plan.RemovedRules,
+            return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
+                plan.RemovedRules, plan.AddedBindings, plan.AddedRules,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation } });
         });
 

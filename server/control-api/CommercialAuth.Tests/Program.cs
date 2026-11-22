@@ -56,6 +56,59 @@ static void RunLocalRightsChecks()
         throw new InvalidOperationException("Unrelated policy data changed");
     Console.WriteLine("PASS local-rights plan preserves other hubs, other identities, expiry and revocations");
 
+    var ingress = new PolicyAuthoring.RouterInterface("fixture-router", hub, 80, 7, "10.44.0.1", "10.44.0.0", 24,
+        [2, 0, 0, 0, 0, 80], 1500, [new("10.44.0.11", [2, 0, 0, 0, 0, 11])]);
+    var topology = previous with
+    {
+        Rules = [], Bindings = [],
+        SubjectBindings = [update, remove with { VlanId = 9 }, other],
+        Router = new([ingress], []), EthernetSegments = [new(hub, 9, new(90, "11111111-2222-3333-4444-555555555555"))]
+    };
+    var configuredAccounts = new LocalHubAccountsView("13", [], [Account('1', true, "l2"), Account('2', true, "l2"),
+        Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false, "l2"), Account('6', true, "l3")]);
+    var basePlan = method.Invoke(null, [topology, hub, configuredAccounts])!;
+    var add = typeof(PolicyAuthoring).GetMethod("AddLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    object AddInput(char subject, uint port, ushort vlan, string mac, bool join, uint? router, string? neighbor, uint[] from, uint[] to) =>
+        new { subjectId = Subject(subject), portId = port, vlanId = vlan, sourceMac = mac, joinEthernetSegment = join,
+            routerPortId = router, neighborAddress = neighbor, fromPorts = from, toPorts = to };
+    JsonElement Attach(params object[] inputs)
+    {
+        var request = JsonSerializer.Deserialize(JsonSerializer.SerializeToUtf8Bytes(inputs, web), add.GetParameters()[3].ParameterType, web);
+        var planned = add.Invoke(null, [topology, hub, basePlan, request])!;
+        return JsonSerializer.SerializeToElement(planned, planned.GetType(), web);
+    }
+    var l2 = AddInput('4', 41, 9, "02:00:00:00:00:41", true, null, null, [], []);
+    var l3 = AddInput('6', 61, 7, "02:00:00:00:00:61", false, 80, "10.44.0.61", [80], [80]);
+    var planned = Attach(l2, l3);
+    var attached = planned.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(web)!;
+    var attachedL2 = attached.SubjectBindings.Single(item => item.SubjectSid == Subject('4'));
+    var attachedL3 = attached.SubjectBindings.Single(item => item.SubjectSid == Subject('6'));
+    if (attachedL2.VlanId != 9 || attachedL2.PortId != 41 || !attachedL2.AllowedModes.SequenceEqual(new[] { "l2" }) ||
+        attachedL3.VlanId != 7 || attachedL3.PortId != 61 || !attachedL3.AllowedModes.SequenceEqual(new[] { "l3" }) ||
+        !attached.Rules.Select(rule => (rule.HubId, rule.FromPort, rule.ToPort)).SequenceEqual(new[] { (hub, 80u, 61u), (hub, 61u, 80u) }) ||
+        attached.Router!.Interfaces.Single().Neighbors.Last().Address != "10.44.0.61" || ingress.Neighbors.Length != 1 ||
+        !attached.EthernetSegments!.SequenceEqual(topology.EthernetSegments!) ||
+        planned.GetProperty("blockers").EnumerateArray().Single().GetProperty("reason").GetString() != "subject_revoked")
+        throw new InvalidOperationException("New attachment changed unrelated topology or bypassed effective rights");
+    void Reject(string expected, params object[] inputs)
+    {
+        try { _ = Attach(inputs); }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException?.Message == expected) { return; }
+        throw new InvalidOperationException("A new binding accepted invalid input: " + expected);
+    }
+    Reject("local_binding_subject_unavailable", AddInput('3', 31, 9, "02:00:00:00:00:31", true, null, null, [], []));
+    Reject("local_binding_subject_unavailable", AddInput('5', 51, 9, "02:00:00:00:00:51", true, null, null, [], []));
+    Reject("local_binding_subject_unavailable", l2, l2);
+    Reject("local_binding_port_or_mac_in_use", AddInput('4', 90, 9, "02:00:00:00:00:41", true, null, null, [], []));
+    Reject("local_binding_port_or_mac_in_use", AddInput('4', 41, 9, "02:00:00:00:00:02", true, null, null, [], []));
+    Reject("local_binding_segment_confirmation_required", AddInput('4', 41, 9, "02:00:00:00:00:41", false, null, null, [], []));
+    Reject("local_binding_rule_peer_invalid", AddInput('4', 41, 9, "02:00:00:00:00:41", true, null, null, [], [1]));
+    Reject("local_binding_router_rules_required", AddInput('6', 61, 7, "02:00:00:00:00:61", false, 80, "10.44.0.61", [], [80]));
+    Reject("local_binding_neighbor_invalid", AddInput('6', 61, 7, "02:00:00:00:00:61", false, 80, "10.44.0.255", [80], [80]));
+    Reject("local_binding_neighbor_in_use", AddInput('6', 61, 7, "02:00:00:00:00:61", false, 80, "10.44.0.11", [80], [80]));
+    Console.WriteLine("PASS new L2/L3 bindings preserve explicit attachment, ACL, address and revocation boundaries");
+
     string root = Path.Combine(Path.GetFullPath(".codex"), "g3-rights-lock-" + Guid.NewGuid().ToString("N"));
     try
     {
