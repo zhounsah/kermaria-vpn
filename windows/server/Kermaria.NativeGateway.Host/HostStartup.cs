@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Kermaria.NetworkAccess;
 
@@ -28,7 +27,7 @@ internal sealed class HostRoot : IDisposable
         exclusive=new FileStream(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         try
         {
-            Store=new(Config.StateRoot);Digest=Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Config,ManagedNativeContract.Json)));
+            Store=new(Config.StateRoot);Digest=HostConfiguration.StateDigest(Config);
             Ledger=new(Store,Digest);
             if(Ledger.Unclosed.Length!=0)throw new InvalidDataException("Récupération des baux/proofs requise ; baseline gardée, aucun reset.");
         }

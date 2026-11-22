@@ -15,6 +15,15 @@ void Reject(Action action,string name){try{action();}catch(Exception e)when(e is
 async Task RejectAsync(Func<Task> action,string name){try{await action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or EndOfStreamException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}
 NativeBackendReply Reply(byte[] bytes)=>TestReply.Read(bytes);
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+var ikeOnly = cfg with { EnabledProtocols = ["ikev2"] };
+HostConfiguration.Validate(ikeOnly);
+var parsedIkeOnly = StrictJson.Read<NativeGatewayRuntimeConfig>(JsonSerializer.SerializeToUtf8Bytes(ikeOnly, ManagedNativeContract.Json));
+Check(parsedIkeOnly.EnabledProtocols?.SequenceEqual(["ikev2"]) == true, "sélection IKEv2 lue depuis la configuration privée");
+Check(HostConfiguration.StateDigest(ikeOnly) == HostConfiguration.StateDigest(cfg), "sélection sans modification de l'ancre durable");
+Check(HostConfiguration.AllowsProtocol(cfg, "wireguard"), "configuration historique toujours compatible");
+Check(!HostConfiguration.AllowsProtocol(cfg with { EnabledProtocols = [] }, "ikev2"), "liste vide refuse même IKEv2");
+Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["ikev2", "ikev2"] }), "protocole natif dupliqué refusé");
+Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["sstp"] }), "protocole hors liste refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=443}),"contrôle autre que5093 refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{WireGuardFirstClientIp=cfg.WireGuardGatewayIp}),"gateway dans allocation refusée");
@@ -58,6 +67,24 @@ Reject(()=>new HostLedger(torn,digest),"écriture partielle entre ancre et journ
 Reject(()=>tornLedger.Begin(Guid.NewGuid(),digest),"instance non durable définitivement fermée");
 
 var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
+var ikeProvider = new FixtureTransport(ikeOnly, clock, new());
+var ikeLedger = new HostLedger(new MemoryStore(), HostConfiguration.StateDigest(ikeOnly));
+await using (var ikeHost = new HostCoordinator(ikeOnly, ikeLedger, new FixtureAdmission(new()), ikeProvider, clock))
+{
+    foreach (var protocol in new[] { "wireguard", "l2tp_ipsec" })
+    {
+        var disabled = Fixture.Context(clock, Guid.NewGuid()) with { Protocol = protocol };
+        var denied = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), disabled.LeaseId, disabled), true, default));
+        Check(denied is { Success: false, State: "native-protocol-disabled" } &&
+            ikeProvider.Opens == 0 && ikeLedger.Unclosed.Length == 0, protocol + " refusé avant le bail et le fournisseur");
+    }
+    var ike = Fixture.Context(clock, Guid.NewGuid()) with { Protocol = "ikev2" };
+    var opened = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), ike.LeaseId, ike), true, default));
+    Check(opened is { Success: true, State: "staged" } && ikeProvider.OpenedProtocol == "ikev2",
+        "IKEv2 atteint le fournisseur sélectionné sans repli");
+    var closed = Reply(await ikeHost.HandleAsync(new("close", Guid.NewGuid(), ike.LeaseId), true, default));
+    Check(closed.Success && ikeLedger.IsClosed(ike.LeaseId), "fermeture du bail IKEv2 avant changement de sélection");
+}
 var hostLedger=new HostLedger(new MemoryStore(),digest);
 await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
 {
@@ -157,10 +184,25 @@ internal sealed class FixtureAdmission(ConcurrentQueue<string>events):IHostAdmis
 internal sealed class FixtureTransport(NativeGatewayRuntimeConfig config,TimeProvider clock,ConcurrentQueue<string>events):INativeHostTransport
 {
     internal int Opens,Closes,Renews;internal byte[]?LastSecret;
+    internal string? OpenedProtocol;
     public void EnsureRuntimeReady(){}
     public Task<NativeHostTransportOpen>OpenAsync(NativeBackendContext ctx,CancellationToken token)
-    {Opens++;events.Enqueue("transport.open");LastSecret=Enumerable.Repeat((byte)7,32).ToArray();return Task.FromResult(new NativeHostTransportOpen(ctx.LeaseId,new(config.WireGuardGatewayIp,config.WireGuardPoolPrefix,config.WireGuardFirstClientIp,51820,config.ServerCertificateThumbprint,null,null,Convert.ToBase64String(new byte[32]),LastSecret)));}
-    public Task<NativeHostCryptoBinding?>ObserveAsync(object holder,string?client,CancellationToken token)=>Task.FromResult<NativeHostCryptoBinding?>(new((Guid)holder,config.WireGuardFirstClientIp,config.WireGuardGatewayIp,1,new Guid("11111111-1111-1111-1111-111111111111"),"wireguard","fixture-crypto-owned",true,true,clock.GetUtcNow()));
+    {
+        Opens++;
+        OpenedProtocol = ctx.Protocol;
+        events.Enqueue("transport.open");
+        if (ctx.Protocol == "ikev2")
+            return Task.FromResult(new NativeHostTransportOpen(ctx.LeaseId,
+                new(config.RasGatewayIp, config.RasPoolPrefix, null, 500, config.ServerCertificateThumbprint, null, null, null, [])));
+        LastSecret = Enumerable.Repeat((byte)7, 32).ToArray();
+        return Task.FromResult(new NativeHostTransportOpen(ctx.LeaseId,
+            new(config.WireGuardGatewayIp, config.WireGuardPoolPrefix, config.WireGuardFirstClientIp, 51820,
+                config.ServerCertificateThumbprint, null, null, Convert.ToBase64String(new byte[32]), LastSecret)));
+    }
+    public Task<NativeHostCryptoBinding?> ObserveAsync(object holder, string? client, CancellationToken token) =>
+        Task.FromResult<NativeHostCryptoBinding?>(OpenedProtocol == "ikev2" ? null :
+            new((Guid)holder, config.WireGuardFirstClientIp, config.WireGuardGatewayIp, 1,
+                new Guid("11111111-1111-1111-1111-111111111111"), "wireguard", "fixture-crypto-owned", true, true, clock.GetUtcNow()));
     public Task ConfirmAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){events.Enqueue("transport.confirm");return Task.CompletedTask;}
     public Task RenewAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){Renews++;events.Enqueue("transport.renew");return Task.CompletedTask;}
     public Task CloseAsync(object holder,CancellationToken token){Interlocked.Increment(ref Closes);events.Enqueue("transport.close");return Task.CompletedTask;}

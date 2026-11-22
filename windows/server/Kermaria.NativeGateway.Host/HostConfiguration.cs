@@ -17,8 +17,21 @@ internal static class HostConfiguration
         var config = StrictJson.Read<NativeGatewayRuntimeConfig>(File.ReadAllBytes(path)); Validate(config); return config;
     }
     internal static NativePolicyPlan Plan(NativeGatewayRuntimeConfig c) => new([Ipv4Prefix.Parse(c.RasPoolPrefix), Ipv4Prefix.Parse(c.WireGuardPoolPrefix)], c.ExistingReservations.Select(Ipv4Prefix.Parse), [Ipv4Prefix.Parse(c.RasGatewayIp + "/32"), Ipv4Prefix.Parse(c.WireGuardGatewayIp + "/32")]);
+    internal static bool AllowsProtocol(NativeGatewayRuntimeConfig config, string protocol) =>
+        ManagedNativeContract.Protocol(protocol) &&
+        (config.EnabledProtocols is null || config.EnabledProtocols.Contains(protocol, StringComparer.Ordinal));
+
+    // The protocol allowlist governs new admissions. It does not change the pools, identities or WFP baseline.
+    internal static string StateDigest(NativeGatewayRuntimeConfig config) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            config with { EnabledProtocols = null }, ManagedNativeContract.Json)));
+
     internal static void Validate(NativeGatewayRuntimeConfig c)
     {
+        if (c.EnabledProtocols is { } protocols &&
+            (protocols.Length > 3 || protocols.Any(p => !ManagedNativeContract.Protocol(p)) ||
+             protocols.Distinct(StringComparer.Ordinal).Count() != protocols.Length))
+            throw new InvalidDataException("Liste de protocoles natifs invalide.");
         if (c.Schema != Schema || c.Mode != ManagedNativeContract.Mode || c.ServerMachineId == Guid.Empty || !ManagedNativeContract.Id(c.Organization) || !ManagedNativeContract.Id(c.Hub) || Uri.CheckHostName(c.ServerName) != UriHostNameType.Dns || c.ControlPort != 5093 || c.WireGuardListenPort == 0 || !ManagedNativeContract.Hash(c.WireGuardLibrarySha256) || (c.WireGuardToolPath.Length == 0 ? c.WireGuardToolSha256.Length != 0 : !ManagedNativeContract.Hash(c.WireGuardToolSha256)) || c.ServerCertificateThumbprint is not { Length: 40 } || !c.ServerCertificateThumbprint.All(Uri.IsHexDigit) || c.PipeName is not { Length: > 0 and <= 128 } || c.PipeName.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) || string.IsNullOrWhiteSpace(c.BorrowedNatName) || c.ExistingReservations is not { Length: > 0 and <= 128 }) throw new InvalidDataException("Configuration Host native invalide.");
         _ = ManagedNativeContract.Address(c.PhysicalAddress);
         _ = Plan(c);
@@ -41,8 +54,12 @@ internal static class HostConfiguration
         var ids = new List<Guid>(); foreach (ManagementObject row in rows) using (row) { if (!Guid.TryParse(row["UUID"] as string, out var id)) throw new InvalidDataException("SMBIOS indisponible."); ids.Add(id); }
         if (ids.Count != 1 || ids[0] != config.ServerMachineId) throw new UnauthorizedAccessException("UUID matériel serveur différent.");
         HostStateSecurity.PrivatePath(config.StateRoot, true);
-        VerifyFile(config.WireGuardLibraryPath, config.WireGuardLibrarySha256);
-        if (config.WireGuardToolPath.Length != 0) VerifyFile(config.WireGuardToolPath, config.WireGuardToolSha256);
+        if (AllowsProtocol(config, "wireguard"))
+        {
+            VerifyFile(config.WireGuardLibraryPath, config.WireGuardLibrarySha256);
+            if (config.WireGuardToolPath.Length != 0)
+                VerifyFile(config.WireGuardToolPath, config.WireGuardToolSha256);
+        }
     }
     private static void VerifyFile(string path, string digest)
     {

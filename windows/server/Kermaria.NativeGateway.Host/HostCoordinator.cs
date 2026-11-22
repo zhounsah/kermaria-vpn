@@ -98,7 +98,9 @@ internal sealed class HostCoordinator : IAsyncDisposable
     }
     private async Task<NativeBackendReply> OpenAsync(NativeBackendRequest request, CancellationToken token)
     {
-        RequireReady(); var context = request.Context!; ValidateContext(context, TimeSpan.FromSeconds(115));
+        var context = request.Context!;
+        if (!HostConfiguration.AllowsProtocol(config, context.Protocol)) return new(false, "native-protocol-disabled");
+        RequireReady(); ValidateContext(context, TimeSpan.FromSeconds(115));
         if (entries.Count >= NativeHostLimits.CandidateGlobalLeases) return new(false, "native-capacity-one-lease");
         ledger.Lease(context.LeaseId, context.ClientId, "opening", context);
         var entry = new Entry(context, clock); entries[context.LeaseId] = entry;
