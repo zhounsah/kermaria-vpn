@@ -75,6 +75,23 @@ public sealed class LocalHubAccounts
         return View(current, org, hub);
     }
 
+    // Publication uses the same lock as account writes and product scope changes.
+    public IDisposable LockForRevision(string org, string hub, string expectedRevision, ConfigurationStore product)
+    {
+        var gate = new HubIdentityDirectory(root).LockForScopeChange();
+        try
+        {
+            if (Read(org, hub).Revision != expectedRevision || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+                throw new InvalidOperationException("Local account scope or revision changed");
+            return gate;
+        }
+        catch
+        {
+            gate.Dispose();
+            throw;
+        }
+    }
+
     public bool HasEnabledAccount(string organizationId) => Load().Hubs.Any(hub => hub.Organization == organizationId &&
         hub.Accounts.Any(account => Modes.Any(mode => Resolve(account, hub.Groups, mode).Allowed)));
 

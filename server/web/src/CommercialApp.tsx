@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, Users, RefreshCw, Server, Stethoscope, Radio, Laptop, Cable, Route, GitMerge, KeyRound, FileCheck } from "lucide-react";
 import { auditHeaders } from "./auditReason";
 import ServerManager, { type ManagerPage } from "./ServerManager";
@@ -10,11 +10,12 @@ import { useLanguage } from "./i18n";
 import CommercialOperations from "./CommercialOperations";
 import BridgeStatus from "./BridgeStatus";
 import CommercialUpdates from "./CommercialUpdates";
-import PolicyAuthoringPanel from "./PolicyAuthoringPanel";
 import type { LocalHubScope } from "./localHubAccountApi";
 import { parseCommercialSession } from "./commercialSession";
 import CommercialOverview from "./CommercialOverview";
 import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
+
+const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: unknown[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean };
@@ -143,7 +144,12 @@ export default function CommercialApp() {
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
       {config&&page!=="bridges"&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={navigate}/>}
       {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
-      {config&&page==="policies"&&(administrator?<PolicyAuthoringPanel key={JSON.stringify([administrator,localPolicyScope])} organizations={config.organizations} hubs={config.hubs} token={legacyToken} disabled={busy||dirty||formOpen} administrator={administrator} localHubScope={localPolicyScope}/>:<p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.","Administrator session not verified: reload the configuration.")}</p>)}
+      {config && page === "policies" && (administrator ?
+        <Suspense fallback={<p role="status">{t("Chargement des politiques signées…", "Loading signed policies…")}</p>}>
+          <PolicyAuthoringPanel key={JSON.stringify([administrator, localPolicyScope])} organizations={config.organizations}
+            hubs={config.hubs} token={legacyToken} disabled={busy || dirty || formOpen}
+            administrator={administrator} localHubScope={localPolicyScope}/>
+        </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
       {config&&page==="logs"&&<section className="panel"><div className="panel-heading"><h2>{t("Journal d’administration","Administration log")}</h2></div><p className="panel-note">{t("Les modifications sont journalisées par le serveur. La lecture des journaux n’est pas exposée par cette API ; aucun événement n’est inventé dans la console.","Changes are audited by the server. This API does not expose log reading; no event is invented in the console.")}</p></section>}
       {config&&page==="settings"&&<section className="panel"><div className="panel-heading"><h2>{t("État des modules","Module states")}</h2></div>{!modulesAvailable?<p className="empty">{t("État des modules indisponible.","Module states unavailable.")}</p>:modules.length===0?<p className="empty">{t("Aucun module configuré. Choisissez les capacités et leurs dépendances explicitement.","No module configured. Explicitly choose capabilities and dependencies.")}</p>:modules.map(module=><div className="commercial-module" key={module.id}><span>{module.id} · {module.version} · {module.state}</span><button className="secondary" disabled={navigationLocked||dirty||!module.configured} onClick={()=>void moduleOperation(module.id,"activate")}>{t("Activer","Activate")}</button><button className="secondary" disabled={navigationLocked||dirty} onClick={()=>void moduleOperation(module.id,"deactivate")}>{t("Désactiver","Deactivate")}</button></div>)}</section>}

@@ -15,7 +15,7 @@ using Kermaria.Configuration;
 // The host MUST put these POST routes behind its administrator authentication,
 // same-origin/CSRF checks and HTTPS (or its existing loopback boundary).
 // Review is session-bound, short-lived, single-use, and covers the complete request.
-public static class CommercialPolicyAuthoringApi
+public static partial class CommercialPolicyAuthoringApi
 {
     public sealed record Binding(int[] CertificateDer,string OrganizationId,string HubId,uint PortId,ushort VlanId,int[] SourceMac,uint? MaxUnicastFramesPerSecond=null);
     public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes);
@@ -88,6 +88,7 @@ public static class CommercialPolicyAuthoringApi
     static readonly ConcurrentDictionary<string,Pending> PlacementReviews=new();
     static readonly JsonSerializerOptions InputJson=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static readonly JsonSerializerOptions CliJson=new(){PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
+    static readonly JsonSerializerOptions PolicyJson=new(CliJson){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     static string FreshReview(string domain,string digest)=>Hash(Encoding.UTF8.GetBytes(domain+"\0"+digest+"\0"+Convert.ToHexString(RandomNumberGenerator.GetBytes(32))));
     sealed record PublicCertificate(string Sha256,string Subject,DateTime NotAfter,bool CertificateAuthority);
@@ -342,7 +343,7 @@ public static class CommercialPolicyAuthoringApi
         byte[] documentFile=PublicFile(documentPath,1048576),signatureFile=PublicFile(signaturePath,4096);
         CheckPublicationArtifacts(documentFile,signatureFile,policyBytes,signatureBytes);
         Policy? policy=null;bool supported=false;
-        try {var options=new JsonSerializerOptions(CliJson){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};policy=raw.Deserialize<Policy>(options);supported=policy is not null;}
+        try {policy=raw.Deserialize<Policy>(PolicyJson);supported=policy is not null;}
         catch(JsonException){} // Never drop unknown grants or fields silently.
         string trustPath=stem+".trust-review.json",checkpointPath=stem+".checkpoint-review.json";
         byte[] trust=PublicFile(trustPath,65536),checkpoint=PublicFile(checkpointPath,65536);
@@ -658,7 +659,7 @@ public static class CommercialPolicyAuthoringApi
         });
         app.MapGet("/api/v1/policy-authoring/state",async(HttpContext c)=>{
             _=Session(c,actor());string catalogDir=Path.Combine(authorityRoot,"authorities");
-            if(!Directory.Exists(catalogDir))return Results.Ok(new{authorities=Array.Empty<AuthorityState>(),unavailable=Array.Empty<string>(),advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true});
+            if(!Directory.Exists(catalogDir))return Results.Ok(new{authorities=Array.Empty<AuthorityState>(),unavailable=Array.Empty<string>(),advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true});
             StorageSecurity.Verify(catalogDir,false);var dirs=Directory.EnumerateDirectories(catalogDir).Take(257).ToArray();
             if(dirs.Length>256)throw new InvalidDataException("authority inventory too large");
             var states=new List<AuthorityState>();var unavailable=new List<string>();
@@ -666,7 +667,7 @@ public static class CommercialPolicyAuthoringApi
                 string id=Path.GetFileName(dir);try{states.Add(await InspectAuthority(authorityRoot,id,runAuthority,c.RequestAborted));}
                 catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){unavailable.Add(id);}
             }
-            return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true});
+            return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true});
         });
         app.MapPost("/api/v1/policy-authoring/trust/place/prepare",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var request=await Read<PlaceTrustRequest>(c);
@@ -770,15 +771,7 @@ public static class CommercialPolicyAuthoringApi
         });
         app.MapPost("/api/v1/policy-authoring/revocation-review/hash",async(HttpContext c)=>{
             _=Session(c,actor());var review=await Read<RevocationReview>(c);
-            static bool Digest(string s)=>s is {Length:64}&&s.All(ch=>char.IsAsciiDigit(ch)||ch is >= 'a' and <= 'f');
-            if(!Text(review.Scope,512)||review.ExcludedAuthoritySha256 is null||review.RequiredRevokedSubjects is null||
-                review.ExcludedAuthoritySha256.Length>256||review.RequiredRevokedSubjects.Length>256||
-                review.ExcludedAuthoritySha256.Any(s=>!Digest(s))||review.RequiredRevokedSubjects.Any(s=>!Digest(s))||
-                review.ExcludedAuthoritySha256.Distinct(StringComparer.Ordinal).Count()!=review.ExcludedAuthoritySha256.Length||
-                review.RequiredRevokedSubjects.Distinct(StringComparer.Ordinal).Count()!=review.RequiredRevokedSubjects.Length)throw new InvalidDataException("invalid revocation review");
-            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(review,CliJson);
-            byte[] domain=Encoding.ASCII.GetBytes("KERMARIA-REVOCATION-REVIEW-V1\0");
-            return Results.Ok(new{reviewSha256=Hash(domain.Concat(bytes).ToArray()),review.Scope,
+            return Results.Ok(new{reviewSha256=HashRevocationReview(review),review.Scope,
                 excludedAuthorityCount=review.ExcludedAuthoritySha256.Length,requiredRevokedSubjectCount=review.RequiredRevokedSubjects.Length,
                 completenessVerified=false});
         });

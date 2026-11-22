@@ -6,6 +6,94 @@ using System.Text.Json;
 using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using PolicyAuthoring = CommercialPolicyAuthoringApi;
+
+if (args.Contains("--local-rights-only"))
+{
+    RunLocalRightsChecks();
+    return;
+}
+
+static void RunLocalRightsChecks()
+{
+    const string organization = "fixture-org", hub = "fixture-hub", otherHub = "fixture-other-hub";
+    const string revokedHash = "2a7681806d4f62df696d5394e6a4ecdb3f0a47e82c9ba587594f8f69342a6070";
+    string Subject(char digit) => "local:" + new string(digit, 32);
+    PolicyAuthoring.SubjectBinding Bind(string targetHub, string subject, uint port, params string[] modes) =>
+        new(organization, subject, targetHub, port, 7, [2, 0, 0, 0, 0, (int)port], modes);
+    LocalHubAccountView Account(char digit, bool enabled, params string[] allowed) => new("test-" + digit, enabled, [], [], [],
+        Subject(digit), [new("l2", allowed.Contains("l2"), []), new("l3", allowed.Contains("l3"), [])]);
+
+    var update = Bind(hub, Subject('1'), 1, "l2");
+    var remove = Bind(hub, Subject('2'), 2, "l2");
+    var revoked = Bind(hub, Subject('3'), 3, "l2");
+    var other = Bind(otherHub, Subject('2'), 2, "l2");
+    var directory = Bind(hub, "S-1-5-21-100", 4, "l2");
+    var certificate = new PolicyAuthoring.Binding([1, 2, 3], organization, hub, 5, 7, [2, 0, 0, 0, 0, 5]);
+    PolicyAuthoring.Rule[] rules = [new(organization, hub, 4, 2), new(organization, hub, 2, 4),
+        new(organization, otherHub, 2, 4), new(organization, hub, 1, 4)];
+    var previous = new PolicyAuthoring.Policy(2, false, organization, 7, 800, 1600, 8, 8, [certificate], rules,
+        [revokedHash], null, [update, remove, revoked, other, directory]);
+    var desired = new LocalHubAccountsView("12", [], [Account('1', true, "l3"), Account('2', false, "l2"),
+        Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false)]);
+    var method = typeof(PolicyAuthoring).GetMethod("PlanLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    var result = method.Invoke(null, [previous, hub, desired]) ?? throw new InvalidOperationException("Missing plan");
+    var view = JsonSerializer.SerializeToElement(result, result.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    var changes = view.GetProperty("changes").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
+    var blockers = view.GetProperty("blockers").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
+    var candidate = view.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    if (changes.Count != 2 || changes[Subject('1')].GetProperty("nextModes")[0].GetString() != "l3" ||
+        changes[Subject('2')].GetProperty("nextModes").GetArrayLength() != 0 || candidate.SubjectBindings.Any(item => item.HubId == hub && item.SubjectSid == Subject('2')))
+        throw new InvalidOperationException("Wrong scoped binding changes");
+    if (blockers.Count != 2 || blockers[Subject('3')].GetProperty("reason").GetString() != "subject_revoked" ||
+        blockers[Subject('4')].GetProperty("reason").GetString() != "binding_missing" || candidate.SubjectBindings.Any(item => item.SubjectSid == Subject('4')))
+        throw new InvalidOperationException("Revocation relaxed or binding auto-provisioned");
+    if (view.GetProperty("removedRules").GetArrayLength() != 2 || !candidate.Rules.SequenceEqual(rules[2..]) ||
+        !candidate.RevokedSubjects.SequenceEqual(previous.RevokedSubjects) || candidate.ExpiresAt != previous.ExpiresAt ||
+        candidate.SubjectBindings.Length != 4 || candidate.SubjectBindings.Skip(1).Select(item => (item.HubId, item.SubjectSid, item.PortId))
+            .SequenceEqual(new[] { revoked, other, directory }.Select(item => (item.HubId, item.SubjectSid, item.PortId))) is false ||
+        candidate.Bindings.Single().PortId != certificate.PortId)
+        throw new InvalidOperationException("Unrelated policy data changed");
+    Console.WriteLine("PASS local-rights plan preserves other hubs, other identities, expiry and revocations");
+
+    string root = Path.Combine(Path.GetFullPath(".codex"), "g3-rights-lock-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var product = new ConfigurationStore(root);
+        var empty = product.Read();
+        product.Commit(empty with { Organizations = [new(organization, "Fixture")], Hubs = [new(hub, organization)] }, 0, "fixture", "fixture scope");
+        var accounts = new LocalHubAccounts(root);
+        var noChanges = new LocalHubAccountChange([], []);
+        using (accounts.LockForRevision(organization, hub, "0", product))
+        {
+            try
+            {
+                accounts.Commit(organization, hub, noChanges, 0, product, "fixture", "concurrent fixture write");
+                throw new InvalidOperationException("A write passed the publication lock");
+            }
+            catch (IOException) { }
+        }
+        var next = accounts.Commit(organization, hub, noChanges, 0, product, "fixture", "fixture write after release");
+        if (next.Revision != "1") throw new InvalidOperationException("Publication lock was not released");
+        bool staleRejected = false;
+        try
+        {
+            using var stale = accounts.LockForRevision(organization, hub, "0", product);
+        }
+        catch (InvalidOperationException) { staleRejected = true; }
+        if (!staleRejected) throw new InvalidOperationException("A stale account revision acquired the publication lock");
+        using var current = accounts.LockForRevision(organization, hub, "1", product);
+        Console.WriteLine("PASS publication lock blocks concurrent writes and rejects stale account revisions");
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            foreach (var file in Directory.EnumerateFiles(root)) File.Delete(file);
+            Directory.Delete(root, false);
+        }
+    }
+}
 
 // Isolated ACL regression: no authority, key or service is created.
 if(args.Contains("--custody-acl-only")){

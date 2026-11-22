@@ -1,0 +1,202 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Configuration;
+
+public static partial class CommercialPolicyAuthoringApi
+{
+    sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
+        string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope);
+    sealed record LocalRightsConfirmation(string ConfirmationSha256);
+    sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
+        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request);
+    internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
+    internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
+    internal sealed record LocalBindingPlan(Policy Policy, LocalBindingChange[] Changes, LocalBindingBlocker[] Blockers, Rule[] RemovedRules);
+
+    static readonly ConcurrentDictionary<string, LocalRightsReview> PendingLocalRights = new();
+
+    static bool IsPolicyDigest(string? value) => value is { Length: 64 } && value.All(ch => char.IsAsciiDigit(ch) || ch is >= 'a' and <= 'f');
+
+    static string HashRevocationReview(RevocationReview review)
+    {
+        if (!Text(review.Scope, 512) || review.ExcludedAuthoritySha256 is not { Length: <= 256 } ||
+            review.RequiredRevokedSubjects is not { Length: <= 256 } ||
+            review.ExcludedAuthoritySha256.Any(value => !IsPolicyDigest(value)) || review.RequiredRevokedSubjects.Any(value => !IsPolicyDigest(value)) ||
+            review.ExcludedAuthoritySha256.Distinct(StringComparer.Ordinal).Count() != review.ExcludedAuthoritySha256.Length ||
+            review.RequiredRevokedSubjects.Distinct(StringComparer.Ordinal).Count() != review.RequiredRevokedSubjects.Length)
+            throw new InvalidDataException("invalid revocation review");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(review, CliJson);
+        return Hash(Encoding.ASCII.GetBytes("KERMARIA-REVOCATION-REVIEW-V1\0").Concat(bytes).ToArray());
+    }
+
+    static string LocalSubjectDigest(string organization, string subject)
+    {
+        // Wire representation shared with kvp_policy::subject_hash.
+        ReadOnlySpan<byte> domain = "KERMARIA-LOCAL-SUBJECT-V1\0"u8;
+        Span<byte> identity = stackalloc byte[domain.Length + 4 + organization.Length + subject.Length];
+        domain.CopyTo(identity);
+        Span<byte> organizationField = identity[domain.Length..];
+        BinaryPrimitives.WriteUInt16BigEndian(organizationField, (ushort)organization.Length);
+        Encoding.ASCII.GetBytes(organization, organizationField[2..]);
+        Span<byte> subjectField = organizationField[(2 + organization.Length)..];
+        BinaryPrimitives.WriteUInt16BigEndian(subjectField, (ushort)subject.Length);
+        Encoding.ASCII.GetBytes(subject, subjectField[2..]);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(identity));
+    }
+
+    // Call only with a verified policy and the selected hub's persisted snapshot.
+    internal static LocalBindingPlan PlanLocalBindings(Policy previous, string hub, LocalHubAccountsView desired)
+    {
+        var accounts = desired.Accounts.ToDictionary(account => account.SubjectId, StringComparer.Ordinal);
+        var modes = accounts.Values.ToDictionary(account => account.SubjectId,
+            account => account.Enabled ? account.Effective.Where(entry => entry.Allowed).Select(entry => entry.Mode).ToArray() : [],
+            StringComparer.Ordinal);
+        var revoked = previous.RevokedSubjects.ToHashSet(StringComparer.Ordinal);
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        var retiredPorts = new HashSet<uint>();
+        var bindings = new List<SubjectBinding>();
+        var changes = new List<LocalBindingChange>();
+        var blockers = new List<LocalBindingBlocker>();
+
+        foreach (var binding in previous.SubjectBindings)
+        {
+            if (binding.OrganizationId != previous.OrganizationId || binding.HubId != hub || !LocalHubAccounts.ValidSubjectId(binding.SubjectSid))
+            {
+                bindings.Add(binding);
+                continue;
+            }
+
+            known.Add(binding.SubjectSid);
+            var account = accounts.GetValueOrDefault(binding.SubjectSid);
+            string[] wanted = modes.GetValueOrDefault(binding.SubjectSid) ?? [];
+            if (wanted.Length > 0 && revoked.Contains(LocalSubjectDigest(previous.OrganizationId, binding.SubjectSid)))
+            {
+                blockers.Add(new(binding.SubjectSid, account!.Username, wanted, "subject_revoked"));
+                bindings.Add(binding);
+                continue;
+            }
+            if (wanted.Length == binding.AllowedModes.Length && wanted.All(binding.AllowedModes.Contains))
+            {
+                bindings.Add(binding);
+                continue;
+            }
+
+            changes.Add(new(binding.SubjectSid, account?.Username, binding.PortId, binding.AllowedModes, wanted));
+            if (wanted.Length == 0) retiredPorts.Add(binding.PortId);
+            else bindings.Add(binding with { AllowedModes = wanted });
+        }
+
+        foreach (var account in accounts.Values)
+        {
+            string[] wanted = modes[account.SubjectId];
+            if (wanted.Length == 0 || known.Contains(account.SubjectId)) continue;
+            string reason = revoked.Contains(LocalSubjectDigest(previous.OrganizationId, account.SubjectId)) ? "subject_revoked" : "binding_missing";
+            blockers.Add(new(account.SubjectId, account.Username, wanted, reason));
+        }
+
+        bool RetiresRule(Rule rule) => rule.OrganizationId == previous.OrganizationId && rule.HubId == hub &&
+            (retiredPorts.Contains(rule.FromPort) || retiredPorts.Contains(rule.ToPort));
+        var removedRules = previous.Rules.Where(RetiresRule).ToArray();
+        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray() },
+            [.. changes], [.. blockers], removedRules);
+    }
+
+    public static void MapLocalRights(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
+        Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
+    {
+        const string route = "/api/v1/policy-authoring/local-rights";
+        string authorityRoot = Path.Combine(root, "policy-authority");
+        var directory = new LocalHubAccounts(root);
+        Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
+
+        app.MapPost(route + "/prepare", async (HttpContext context) =>
+        {
+            string who = actor(), session = Session(context, who);
+            var selection = await Read<LocalRightsSelection>(context);
+            if (!Id(selection.OrganizationId) || !Id(selection.HubId) || !Id(selection.AuthorityId) ||
+                !IsPolicyDigest(selection.BasePolicySha256) || !Text(selection.Custodian, 256) || !Text(selection.RevocationScope, 512))
+                return Results.BadRequest(new { error = "invalid_local_rights_selection" });
+            PendingLocalRights.TryRemove(session, out _);
+            if (!product.Read().Hubs.Any(hub => hub.Id == selection.HubId && hub.OrganizationId == selection.OrganizationId))
+                return Results.NotFound();
+            var desired = directory.Read(selection.OrganizationId, selection.HubId);
+            if (desired.Revision != selection.AccountRevision)
+                return Results.Conflict(new { error = "local_rights_revision_changed" });
+
+            var stop = context.RequestAborted;
+            var state = await InspectAuthority(authorityRoot, selection.AuthorityId, runAuthority, stop);
+            Dictionary<string, string> files;
+            try { files = ResolveEnginePolicySnapshot(state, selection.OrganizationId, selection.AuthorityId); }
+            catch (InvalidDataException) { return Results.Conflict(new { error = "local_rights_trust_unavailable" }); }
+
+            var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
+            byte[] document = PublicFile(files["document"], 1048576);
+            if (latest.GetProperty("policySha256").GetString() != selection.BasePolicySha256 || Hash(document) != selection.BasePolicySha256)
+                return Results.Conflict(new { error = "local_rights_policy_changed" });
+            var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
+            ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (previous.OrganizationId != selection.OrganizationId || previous.Revision != latest.GetProperty("revision").GetUInt64() ||
+                previous.ExpiresAt <= now + 180 || previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64())
+                return Results.Conflict(new { error = "local_rights_policy_unavailable" });
+
+            var plan = PlanLocalBindings(previous, selection.HubId, desired);
+            if (plan.Changes.Length == 0)
+                return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers, plan.RemovedRules, review = (object?)null });
+
+            var policy = plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now };
+            var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
+            var checkpoint = trust.GetProperty("checkpoint").Deserialize<Checkpoint>(InputJson) ?? throw new InvalidDataException("checkpoint required");
+            var revocations = new RevocationReview(selection.RevocationScope, DigestList(trust.GetProperty("excludedAuthoritySha256")),
+                DigestList(trust.GetProperty("requiredRevokedSubjects")));
+            string revocationHash = HashRevocationReview(revocations);
+            byte[] hashResult = await Run(new { action = "hash_policy", policy }, stop);
+            string? policySha256 = ReadUniqueJson(hashResult).GetProperty("policySha256").GetString();
+            if (!IsPolicyDigest(policySha256)) throw new InvalidDataException("signer returned an invalid policy hash");
+            var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", "ADVANCE", state.AuthorityId, state.OrganizationId,
+                who, selection.Custodian, now, Math.Min(policy.ExpiresAt, now + 14400), policySha256!, files["profileSha256"], state.PublicKeySha256,
+                checkpoint, revocationHash, revocations.ExcludedAuthoritySha256, revocations.RequiredRevokedSubjects, policy.ExpiresAt);
+            var request = new AuthoringRequest("publish", null, new PublicationRequest(policy, approval, state.IssuerPath, state.PublicKeyPath,
+                files["history"], files["trustAnchor"], files["trustAnchorSha256"]));
+
+            byte[] prepareResult;
+            try { prepareResult = await Run(Payload(request, authorityRoot, who, false, null), stop); }
+            catch (InvalidDataException) { return Results.Conflict(new { error = "local_rights_candidate_refused" }); }
+            var result = ReadUniqueJson(prepareResult);
+            string? signerConfirmation = result.GetProperty("confirmationSha256").GetString();
+            if (!IsPolicyDigest(signerConfirmation) || result.GetProperty("policySha256").GetString() != policySha256)
+                throw new InvalidDataException("signer review changed");
+
+            var expires = DateTimeOffset.UtcNow.AddMinutes(2);
+            foreach (var pair in PendingLocalRights)
+                if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
+            if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
+            string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request);
+            return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers, plan.RemovedRules,
+                review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation } });
+        });
+
+        app.MapPost(route + "/confirm", async (HttpContext context) =>
+        {
+            string who = actor(), session = Session(context, who);
+            var input = await Read<LocalRightsConfirmation>(context);
+            if (!PendingLocalRights.TryGetValue(session, out var pending) || pending.Actor != who ||
+                pending.Expires <= DateTimeOffset.UtcNow || input.ConfirmationSha256 != pending.ConfirmationSha256 ||
+                !PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
+                return Results.Conflict(new { error = "review_expired_or_changed" });
+
+            var selection = pending.Selection;
+            IDisposable gate;
+            try { gate = directory.LockForRevision(selection.OrganizationId, selection.HubId, selection.AccountRevision, product); }
+            catch (Exception error) when (error is IOException or InvalidOperationException)
+            { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
+            using (gate)
+            {
+                byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
+                return Results.Bytes(publication, "application/json");
+            }
+        });
+    }
+}

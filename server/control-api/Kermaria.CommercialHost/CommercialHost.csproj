@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs" Link="CommercialPolicyAuthoringApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialLocalRightsPublication.cs" Link="CommercialLocalRightsPublication.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialCertificateSelectionApi.cs" Link="CommercialCertificateSelectionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />

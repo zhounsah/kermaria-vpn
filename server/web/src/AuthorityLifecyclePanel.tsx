@@ -3,12 +3,15 @@ import { useLanguage } from "./i18n";
 import AuthorityTrustRegistration from "./AuthorityTrustRegistration";
 import { isLocalPasswordSubject } from "./passwordSubject";
 import PolicyTransitionPanel from "./PolicyTransitionPanel";
+import LocalRightsPublicationReview, { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
+import type { LocalHubScope } from "./localHubAccountApi";
 import { MAX_POLICY_MINUTES, certificateBytes, certificateFingerprint, createApprovalValidity, inspectReplacementCertificate, prepareNextPolicy, replaceClientCertificate, validPolicyMinutes, type CertificateDer, type ReplacementCertificate } from "./authorityPolicy";
 
 type Policy={version:number;labOnly:boolean;organizationId:string;revision:number;issuedAt:number;expiresAt:number;maxSessions:number;queueCapacity:number;bindings:{certificateDer:CertificateDer;hubId:string;portId:number;vlanId:number;sourceMac:number[]}[];subjectBindings:{subjectSid:string;hubId:string;portId:number}[];rules:unknown[];revokedSubjects:string[];router:{clientNetworks:{certificateSha256:string}[];[key:string]:unknown}|null;certificateModeGrants?:unknown[];[key:string]:unknown};
 export type Authority={authorityId:string;organizationId:string;issuerPath:string;publicKeyPath:string;publicKeySha256:string|null;trustState:string;latestPublication:{historyPath:string;revision:number;expiresAt:number;policy:Policy|null;policyAvailable:boolean;profileSha256:string;policySha256:string;chainVerified:boolean}|null;independentTrust:{trustPath:string;trustSha256:string;checkpoint:{revision:number;publicationSha256:string};publicKeySha256:string;pinsVerified:boolean;chainVerified:boolean;excludedAuthoritySha256?:string[];requiredRevokedSubjects?:string[]}|null};
 type Target={label:string;sha256:string;kind:"certificate"|"directory";hubId?:string;portId?:number;mac?:string;modes?:string[]};
 type Action="renew"|"revoke"|"replace_certificate";
+type ActionSelection = Action | "local_rights";
 type Review={request:unknown;confirmationSha256:string;summary:string;policySha256:string};
 const hex=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 export function advancePublicationAvailable(value:unknown):boolean{
@@ -50,12 +53,16 @@ export async function buildAdvanceReview(input:{current:Authority;action:Action;
  const replacementSummary=action==="replace_certificate"?`${t("Remplacement du certificat client","Client certificate replacement")} · ${target!.hubId} · port ${target!.portId} · MAC ${selectedBinding!.sourceMac.map(b=>b.toString(16).padStart(2,"0")).join(":")} · VLAN ${selectedBinding!.vlanId} · ${selectedModes!.map(m=>m.toUpperCase()).join(" / ")} · ${t("ancien SHA-256","old SHA-256")}: ${target!.sha256} → ${t("nouveau SHA-256","new SHA-256")}: ${input.replacement!.certificateSha256} · ${t("Le certificat précédent perd l’accès de cette liaison. Aucun ajout automatique à la liste des révocations.","The previous certificate loses access through this binding. No automatic addition to the revocation list.")} · ${t("Port, MAC, VLAN, modes, règles et voisins conservés.","Port, MAC, VLAN, modes, rules and neighbors retained.")}`:"";
  return {request:requestBody,confirmationSha256:prepared.confirmationSha256,policySha256:hashed.policySha256,summary:`${replacementSummary||(action==="renew"?t("Renouvellement","Renewal"):t("Révocation","Revocation"))} · ${input.organizationName} · ${current.authorityId} · ${last.revision} → ${policy.revision} · ${target?.label??t("aucune révocation ajoutée","no revocation added")} ${target?.sha256??""} · ${t("liaisons conservées","bindings retained")}: ${policy.bindings.length} ${t("certificats","certificates")}, ${policy.subjectBindings.length} AD · ${t("règles conservées","rules retained")}: ${policy.rules.length} · ${t("droits de mode conservés","mode grants retained")}: ${policy.certificateModeGrants?.length??0} · ${t("nouveaux droits ajoutés","new grants added")}: 0 · ${t("droits réseau retirés","network grants removed")}: ${removedNetworkGrants} · ${scope} · ${owner} · ${custodian} · ${new Date(policy.expiresAt*1000).toISOString()} · ${trust.trustSha256} · ${trust.checkpoint.publicationSha256}`};
 }
-export default function AuthorityLifecyclePanel({organizations,organizationFilter,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];organizationFilter?:string;token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
- const {t}=useLanguage();const [authorities,setAuthorities]=useState<Authority[]|null>(null),[unavailable,setUnavailable]=useState<string[]>([]),[selected,setSelected]=useState(""),[eligible,setEligible]=useState<Target[]>([]),[choice,setChoice]=useState(""),[action,setAction]=useState<Action>("renew"),[minutes,setMinutes]=useState("60"),[custodian,setCustodian]=useState(""),[scope,setScope]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[review,setReview]=useState<Review|null>(null);
+export default function AuthorityLifecyclePanel({organizations,localHubScope,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];localHubScope?:LocalHubScope;token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
+ const {t}=useLanguage();const [authorities,setAuthorities]=useState<Authority[]|null>(null),[unavailable,setUnavailable]=useState<string[]>([]),[selected,setSelected]=useState(""),[eligible,setEligible]=useState<Target[]>([]),[choice,setChoice]=useState(""),[action,setAction]=useState<ActionSelection>(localHubScope ? "local_rights" : "renew"),[minutes,setMinutes]=useState("60"),[custodian,setCustodian]=useState(""),[scope,setScope]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[review,setReview]=useState<Review|null>(null);
+ const [localRightsAvailable,setLocalRightsAvailable]=useState(false);
+ const [localPreview,setLocalPreview]=useState<LocalRightsPreview|null>(null);
+ const underReview = Boolean(review || localPreview?.review);
  const [certificateFile,setCertificateFile]=useState<File|null>(null),[certificatePath,setCertificatePath]=useState(""),[replacement,setReplacement]=useState<ReplacementCertificate|null>(null),[replacementAccepted,setReplacementAccepted]=useState(false);
  const certificateInput=useRef<HTMLInputElement>(null);
  const [advanceAvailable,setAdvanceAvailable]=useState(false);
  const owner=administrator;
+ const organizationFilter = localHubScope?.organizationId;
  const scopedAuthorities = organizationFilter ? authorities?.filter(authority => authority.organizationId === organizationFilter) : authorities;
  const current=scopedAuthorities?.find(a=>a.authorityId===selected);
  const targetKey=(x:Target)=>`${x.kind}:${x.hubId??""}:${x.portId??""}:${x.sha256}`;
@@ -68,10 +75,19 @@ export default function AuthorityLifecyclePanel({organizations,organizationFilte
   if(error instanceof Error&&error.message==="policy_exceeds_certificate_validity")return t("Choisissez une durée de politique compatible avec la date d’expiration du certificat de remplacement. Le certificat ne sera pas prolongé.","Choose a policy duration compatible with the replacement certificate’s expiry. The certificate will not be extended.");
   return fallback+` (${error instanceof Error?error.message:"error"})`;
  }
- async function request(path:string,body?:unknown){const response=await fetch(`/api/v1/policy-authoring/${path}`,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{...(token?{Authorization:`Bearer ${token}`}:{ } ),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!response.ok)throw new Error(`HTTP ${response.status}`);return response.json();}
- async function load(){setBusy(true);setNotice("");setAdvanceAvailable(false);try{const [data,context]=await Promise.all([request("state"),request("context",{})]);if(!Array.isArray(data?.authorities)||!Array.isArray(data.unavailable)||data.authorities.length>256||data.unavailable.some((x:unknown)=>typeof x!=="string")||typeof data.advanceAvailable!=="boolean"||!administrator||context?.owner!==administrator)throw new Error("invalid_state");setAuthorities(data.authorities);setUnavailable(data.unavailable);setAdvanceAvailable(advancePublicationAvailable(data));}catch(e){setAuthorities(null);setNotice(t("État des autorités indisponible.","Authority state unavailable.")+` (${e instanceof Error?e.message:"error"})`);}finally{setBusy(false);}}
+ async function request(path:string,body?:unknown){const response=await fetch(`/api/v1/policy-authoring/${path}`,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{...(token?{Authorization:`Bearer ${token}`}:{ } ),...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  if(!response.ok){
+   if(path.startsWith("local-rights/")){
+    const problem=await response.json().catch(()=>null);
+    if(typeof problem?.error==="string")throw new Error(problem.error);
+   }
+   throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+ }
+ async function load(){setBusy(true);setNotice("");setAdvanceAvailable(false);setLocalPreview(null);try{const [data,context]=await Promise.all([request("state"),request("context",{})]);if(!Array.isArray(data?.authorities)||!Array.isArray(data.unavailable)||data.authorities.length>256||data.unavailable.some((x:unknown)=>typeof x!=="string")||typeof data.advanceAvailable!=="boolean"||!administrator||context?.owner!==administrator)throw new Error("invalid_state");setAuthorities(data.authorities);setUnavailable(data.unavailable);setAdvanceAvailable(advancePublicationAvailable(data));setLocalRightsAvailable(data.localRightsPublicationAvailable===true);if(data.localRightsPublicationAvailable!==true)setAction(value=>value==="local_rights"?"renew":value);}catch(e){setAuthorities(null);setNotice(t("État des autorités indisponible.","Authority state unavailable.")+` (${e instanceof Error?e.message:"error"})`);}finally{setBusy(false);}}
  useEffect(()=>{void load();},[token]);
- useEffect(()=>{let active=true;setEligible([]);setChoice("");resetCertificateSelection();setReview(null);const p=current?.latestPublication?.policy;if(p&&crypto.subtle)void targets(p).then(value=>{if(active)setEligible(value);}).catch(()=>{if(active)setNotice(t("Identités de la politique indisponibles.","Policy identities unavailable."));});return()=>{active=false;};},[current]);
+ useEffect(()=>{let active=true;setEligible([]);setChoice("");resetCertificateSelection();setReview(null);setLocalPreview(null);const p=current?.latestPublication?.policy;if(p&&crypto.subtle)void targets(p).then(value=>{if(active)setEligible(value);}).catch(()=>{if(active)setNotice(t("Identités de la politique indisponibles.","Policy identities unavailable."));});return()=>{active=false;};},[current]);
  async function selectReplacement(){
   if(disabled||busy||!current||action!=="replace_certificate"||!chosen||chosen.kind!=="certificate"||(!certificateFile&&!certificatePath))return;
   setBusy(true);setReplacement(null);setReplacementAccepted(false);setNotice("");
@@ -92,26 +108,74 @@ export default function AuthorityLifecyclePanel({organizations,organizationFilte
    setReplacement(inspected);
   }catch(e){setNotice(certificateFailure(e,t("Certificat public de remplacement refusé ou indisponible. Vérifiez le DER, son empreinte et la liaison choisie.","Replacement public certificate refused or unavailable. Check the DER, its fingerprint and the selected binding.")));}finally{setBusy(false);}
  }
- async function prepare(e:FormEvent){e.preventDefault();if(busy||disabled||!advanceAvailable||!current)return;setBusy(true);setNotice("");setReview(null);try{
+ function localRightsFailure(error: unknown) {
+  const code = error instanceof Error ? error.message : "error";
+  switch (code) {
+   case "local_rights_revision_changed":
+    return t("La révision des comptes a changé ou est en cours d’écriture. Rouvrez la revue depuis le hub.", "The account revision changed or is being written. Reopen the review from the hub.");
+   case "local_rights_policy_changed":
+    return t("La politique de départ a changé. Actualisez la liste des autorités.", "The base policy changed. Refresh the authority list.");
+   case "local_rights_trust_unavailable":
+    return t("La politique exige un point de contrôle indépendant vérifié pour sa dernière révision.", "The policy requires a verified independent checkpoint for its latest revision.");
+   case "local_rights_candidate_refused":
+    return t("L’autorité a refusé le brouillon. Vérifiez les règles et les dépendances réseau des liaisons concernées.", "The authority rejected the draft. Check the rules and network dependencies of the affected bindings.");
+   case "local_rights_policy_unavailable":
+    return t("La politique de départ doit être valide pendant encore plus de trois minutes.", "The base policy must be valid for more than three more minutes.");
+   case "review_expired_or_changed":
+    return t("La revue a expiré ou a changé. Préparez une nouvelle revue.", "The review expired or changed. Prepare a new review.");
+   default:
+    return t("La revue des droits locaux a échoué.", "The local rights review failed.") + ` (${code})`;
+  }
+ }
+ async function prepare(e:FormEvent){e.preventDefault();if(busy||disabled||underReview||!advanceAvailable||!current)return;setBusy(true);setNotice("");setReview(null);setLocalPreview(null);try{
+  if (action === "local_rights") {
+   const latest = current.latestPublication;
+   if (!localRightsAvailable || !localHubScope || localHubScope.organizationId !== current.organizationId || !latest?.policyAvailable || !hex(latest.policySha256)) throw new Error("invalid_review");
+   const result = await request("local-rights/prepare", {
+    organizationId: localHubScope.organizationId, hubId: localHubScope.hubId, accountRevision: localHubScope.revision,
+    authorityId: current.authorityId, basePolicySha256: latest.policySha256, custodian: custodian.trim(), revocationScope: scope.trim()
+   });
+   setLocalPreview(localRightsPreview(result, localHubScope.hubId, localHubScope.revision, latest.revision));
+   return;
+  }
   const target=action==="renew"?undefined:chosen;
   const prepared=await buildAdvanceReview({current,action,target,...(action==="replace_certificate"?{replacement:replacement??undefined,replacementAccepted}:{}),minutes:Number(minutes),custodian,scope,owner,organizationName:organizations.find(o=>o.id===current.organizationId)?.name||current.organizationId,now:Math.floor(Date.now()/1000),request,t});
   setReview(prepared);
- }catch(e){setNotice(certificateFailure(e,t("Préparation indisponible ou refusée. Vérifiez la politique non expirée, le checkpoint indépendant et la marge de trois minutes.","Preparation unavailable or refused. Check the unexpired policy, independent checkpoint, and three-minute margin.")));}finally{setBusy(false);}}
+ }catch(e){setNotice(action === "local_rights" ? localRightsFailure(e) : certificateFailure(e,t("Préparation indisponible ou refusée. Vérifiez la politique non expirée, le checkpoint indépendant et la marge de trois minutes.","Preparation unavailable or refused. Check the unexpired policy, independent checkpoint, and three-minute margin.")));}finally{setBusy(false);}}
+ async function confirmLocalRights() {
+  const planned = localPreview?.review;
+  if (!planned || busy || disabled || !advanceAvailable || !localRightsAvailable) return;
+  setLocalPreview(null);
+  setBusy(true);
+  setNotice("");
+  try {
+   const result = await request("local-rights/confirm", { confirmationSha256: planned.confirmationSha256 });
+   if (result?.policySha256 !== planned.policySha256 || typeof result.historyPath !== "string") throw new Error("invalid_response");
+   setNotice(t("Droits locaux publiés. Enregistrez le point de contrôle de cette révision avant la transition du moteur.", "Local rights published. Register this revision's checkpoint before transitioning the engine."));
+  } catch (error) {
+   setNotice(localRightsFailure(error) + " " + t("Actualisez l’inventaire avant toute nouvelle tentative.", "Refresh the inventory before retrying."));
+  } finally {
+   setAuthorities(null);
+   setAdvanceAvailable(false);
+   setBusy(false);
+  }
+ }
  async function confirm(){if(!review||busy||disabled||!advanceAvailable)return;const planned=review;setReview(null);setBusy(true);setNotice("");try{const result=await request("confirm",{request:planned.request,confirmationSha256:planned.confirmationSha256});if(result?.policySha256!==planned.policySha256||typeof result.historyPath!=="string")throw new Error("invalid_response");setAuthorities(null);setAdvanceAvailable(false);setNotice(t("Politique publiée, pas encore appliquée au moteur. Actualisez l’inventaire, puis revoyez séparément la confiance et la transition moteur.","Policy published, not yet applied to the engine. Refresh the inventory, then separately review trust and the engine transition."));}catch(e){setAuthorities(null);setAdvanceAvailable(false);setNotice(t("Publication non confirmée. Examinez les fichiers partiels et actualisez avant toute nouvelle revue.","Publication not confirmed. Inspect partial files and refresh before a new review.")+` (${e instanceof Error?e.message:"error"})`);}finally{setBusy(false);}}
- return <section className="panel"><h2>{t("Autorités existantes et cycle de politique", "Existing authorities and policy lifecycle")}</h2><button type="button" className="secondary" disabled={busy||!!review} onClick={()=>void load()}>{t("Actualiser", "Refresh")}</button>{notice&&<p role="status">{notice}</p>}{authorities===null?<p>{t("Inventaire indisponible ou en cours de chargement.","Inventory unavailable or loading.")}</p>:<><label>{t("Autorité", "Authority")} <select value={selected} disabled={busy||!!review} onChange={e=>setSelected(e.target.value)}><option value="">{t("Choisir", "Choose")}</option>{scopedAuthorities?.map(a=><option value={a.authorityId} key={a.authorityId}>{organizations.find(o=>o.id===a.organizationId)?.name||a.organizationId} · {a.authorityId}</option>)}</select></label>{organizationFilter && scopedAuthorities?.length === 0 && <p>{t("Aucune autorité lisible pour cette organisation.", "No readable authority for this organization.")}</p>}{unavailable.length>0&&<p role="alert">{t("Certaines autorités ne peuvent pas être lues", "Some authorities cannot be read")}: {unavailable.join(", ")}</p>}</>}
- {current&&<><p>{t("Clé publique", "Public key")}: {current.publicKeySha256??t("indisponible", "unavailable")} · {t("Confiance indépendante", "Independent trust")}: {current.trustState}</p><p>{t("Dernière révision", "Latest revision")}: {current.latestPublication?.revision??t("aucune", "none")} · {current.independentTrust?.chainVerified===true?t("Chaîne vérifiée par le serveur.","Chain verified by the server."):t("Chaîne non vérifiée lors de cette lecture.","Chain not verified by this read.")}</p>{current.latestPublication===null&&current.publicKeySha256&&<button type="button" className="secondary" disabled={disabled||busy||!!review} onClick={()=>onInitialPublication(current)}>{t("Utiliser pour la publication initiale", "Use for initial publication")}</button>}{current.trustState!=="registered"&&<p>{t("Un ancrage et un checkpoint indépendants enregistrés sont requis avant ADVANCE.","A registered independent trust anchor and checkpoint are required before ADVANCE.")}</p>}{current.latestPublication?.policyAvailable===false&&<p role="alert">{t("Politique précédente non entièrement prise en charge : aucune réécriture n’est proposée.","Previous policy is not fully supported: no rewrite is offered.")}</p>}
- <AuthorityTrustRegistration key={current.authorityId} authorityId={current.authorityId} organizationId={current.organizationId} token={token} disabled={disabled||busy||!!review} onRegistered={()=>void load()}/>
- {current.latestPublication&&<PolicyTransitionPanel key={`${current.authorityId}:${current.latestPublication.revision}`} organizationId={current.organizationId} authorityId={current.authorityId} policyRevision={current.latestPublication.revision} token={token} disabled={disabled||busy||!!review}/>}
+ return <section className="panel"><h2>{t("Autorités existantes et cycle de politique", "Existing authorities and policy lifecycle")}</h2><button type="button" className="secondary" disabled={busy||underReview} onClick={()=>void load()}>{t("Actualiser", "Refresh")}</button>{notice&&<p role="status">{notice}</p>}{authorities===null?<p>{t("Inventaire indisponible ou en cours de chargement.","Inventory unavailable or loading.")}</p>:<><label>{t("Autorité", "Authority")} <select value={selected} disabled={busy||underReview} onChange={e=>setSelected(e.target.value)}><option value="">{t("Choisir", "Choose")}</option>{scopedAuthorities?.map(a=><option value={a.authorityId} key={a.authorityId}>{organizations.find(o=>o.id===a.organizationId)?.name||a.organizationId} · {a.authorityId}</option>)}</select></label>{organizationFilter && scopedAuthorities?.length === 0 && <p>{t("Aucune autorité lisible pour cette organisation.", "No readable authority for this organization.")}</p>}{unavailable.length>0&&<p role="alert">{t("Certaines autorités ne peuvent pas être lues", "Some authorities cannot be read")}: {unavailable.join(", ")}</p>}</>}
+ {current&&<><p>{t("Clé publique", "Public key")}: {current.publicKeySha256??t("indisponible", "unavailable")} · {t("Confiance indépendante", "Independent trust")}: {current.trustState}</p><p>{t("Dernière révision", "Latest revision")}: {current.latestPublication?.revision??t("aucune", "none")} · {current.independentTrust?.chainVerified===true?t("Chaîne vérifiée par le serveur.","Chain verified by the server."):t("Chaîne non vérifiée lors de cette lecture.","Chain not verified by this read.")}</p>{current.latestPublication===null&&current.publicKeySha256&&<button type="button" className="secondary" disabled={disabled||busy||underReview} onClick={()=>onInitialPublication(current)}>{t("Utiliser pour la publication initiale", "Use for initial publication")}</button>}{current.trustState!=="registered"&&<p>{t("Un ancrage et un checkpoint indépendants enregistrés sont requis avant ADVANCE.","A registered independent trust anchor and checkpoint are required before ADVANCE.")}</p>}{current.latestPublication?.policyAvailable===false&&<p role="alert">{t("Politique précédente non entièrement prise en charge : aucune réécriture n’est proposée.","Previous policy is not fully supported: no rewrite is offered.")}</p>}
+ <AuthorityTrustRegistration key={current.authorityId} authorityId={current.authorityId} organizationId={current.organizationId} token={token} disabled={disabled||busy||underReview} onRegistered={()=>void load()}/>
+ {current.latestPublication&&<PolicyTransitionPanel key={`${current.authorityId}:${current.latestPublication.revision}`} organizationId={current.organizationId} authorityId={current.authorityId} policyRevision={current.latestPublication.revision} token={token} disabled={disabled||busy||underReview}/>}
  {current.independentTrust&&current.latestPublication&&current.independentTrust.checkpoint.revision!==current.latestPublication.revision&&<p role="alert">{t("Le checkpoint indépendant ne correspond pas à la dernière publication ; enregistrez le checkpoint indépendant actuel avant de continuer.","The independent checkpoint does not match the latest publication; register the current independent checkpoint before proceeding.")}</p>}
  {current.latestPublication?.policyAvailable&&current.latestPublication.policy&&<><h3>{t("Identités de la politique existante", "Identities in the existing policy")}</h3>{eligible.length===0?<p>{t("Aucune identité lisible, ou calcul des empreintes indisponible.","No readable identities, or fingerprints unavailable.")}</p>:<ul>{eligible.map(x=><li key={`${x.kind}:${x.label}`}>{x.label} · {x.sha256} · {current.latestPublication!.policy!.revokedSubjects.includes(x.sha256)?t("révoquée", "revoked"):t("non révoquée", "not revoked")}</li>)}</ul>}{current.latestPublication.expiresAt<=Math.floor(Date.now()/1000)&&<p role="alert">{t("La dernière politique est expirée ; le contrat actuel refuse sa continuité à cette date.","The latest policy has expired; the current contract refuses its continuation at this time.")}</p>}</>}
  {!advanceAvailable&&<p role="status">{t("Cycle de politique indisponible : le serveur ne l’autorise pas actuellement.","Policy lifecycle unavailable: the server does not currently enable it.")}</p>}
- <form onSubmit={e=>void prepare(e)}><fieldset disabled={disabled||busy||!!review||!advanceAvailable||current.trustState!=="registered"||!current.latestPublication?.policyAvailable}>
-  <label>{t("Action", "Action")} <select value={action} onChange={e=>{setAction(e.target.value as Action);setChoice("");resetCertificateSelection();}}>
+ <form onSubmit={e=>void prepare(e)}><fieldset disabled={disabled||busy||underReview||!advanceAvailable||current.trustState!=="registered"||!current.latestPublication?.policyAvailable}>
+  <label>{t("Action", "Action")} <select value={action} onChange={e=>{setAction(e.target.value as ActionSelection);setChoice("");setLocalPreview(null);resetCertificateSelection();}}>
+   {localHubScope && localRightsAvailable && <option value="local_rights">{t("Reporter les droits locaux du hub", "Update policy with the hub's local rights")}</option>}
    <option value="renew">{t("Renouveler les droits existants", "Renew existing permissions")}</option>
    <option value="revoke">{t("Révoquer une identité", "Revoke an identity")}</option>
    <option value="replace_certificate">{t("Remplacer le certificat d’un client", "Replace a client certificate")}</option>
   </select></label>
-  {action!=="renew"&&<label>{action==="replace_certificate"?t("Liaison certificat existante", "Existing certificate binding"):t("Identité existante", "Existing identity")} <select required value={choice} onChange={e=>{setChoice(e.target.value);resetCertificateSelection();}}>
+  {(action==="revoke"||action==="replace_certificate")&&<label>{action==="replace_certificate"?t("Liaison certificat existante", "Existing certificate binding"):t("Identité existante", "Existing identity")} <select required value={choice} onChange={e=>{setChoice(e.target.value);resetCertificateSelection();}}>
    <option value="">{t("Choisir", "Choose")}</option>
    {eligible.filter(x=>(action!=="replace_certificate"||x.kind==="certificate")&&!current.latestPublication?.policy?.revokedSubjects.includes(x.sha256)).map(x=><option key={`${x.kind}:${x.label}`} value={targetKey(x)}>{x.label} · {x.sha256}</option>)}
   </select></label>}
@@ -124,7 +188,9 @@ export default function AuthorityLifecyclePanel({organizations,organizationFilte
     <label><input type="checkbox" checked={replacementAccepted} onChange={e=>setReplacementAccepted(e.target.checked)}/>{t("Je confirme que l’ancien certificat perdra l’accès de cette liaison. Aucun ajout automatique à la liste des révocations.", "I confirm that the previous certificate will lose access through this binding. No automatic addition to the revocation list.")}</label></>}
    <p>{t("Le remplacement conserve le port, la MAC, le VLAN, les modes, les règles et les voisins. Les autres liaisons restent présentes. Aucun certificat privé n’est demandé.", "Replacement retains the port, MAC, VLAN, modes, rules and neighbors. Other bindings remain present. No private certificate is requested.")}</p>
   </>}
-  <label>{t("Validité en minutes (4 à 10 080, soit 7 jours maximum)","Validity in minutes (4 to 10,080, up to 7 days)")} <input type="number" min="4" max={MAX_POLICY_MINUTES} required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>
+  {action === "local_rights"
+    ? <p>{t("La révision proposée conserve l’échéance de la politique et reprend les droits enregistrés pour les liaisons locales de ce hub.", "The proposed revision keeps the policy expiry and uses the saved rights for this hub's local bindings.")}</p>
+    : <label>{t("Validité en minutes (4 à 10 080, soit 7 jours maximum)","Validity in minutes (4 to 10,080, up to 7 days)")} <input type="number" min="4" max={MAX_POLICY_MINUTES} required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>}
   <label>{t("Dépositaire", "Custodian")} <input required value={custodian} onChange={e=>setCustodian(e.target.value)}/></label>
   <label>{t("Périmètre de revue des révocations", "Revocation review scope")} <input required value={scope} onChange={e=>setScope(e.target.value)}/></label>
   <p>{t("La publication, la revue des références de confiance et la transition du moteur sont trois confirmations distinctes. Aucune opération suivante ne sera lancée automatiquement.","Publication, trust review and engine transition require three separate confirmations. No subsequent operation will start automatically.")}</p>
@@ -132,5 +198,10 @@ export default function AuthorityLifecyclePanel({organizations,organizationFilte
  </fieldset></form></>}
 
  {review&&<><h3>{t("Vérifier la publication", "Review publication")}</h3><p>{review.summary}</p><p>{t("Empreinte de politique", "Policy fingerprint")}: {review.policySha256}</p><p>{t("La revue expire après deux minutes.","Review expires after two minutes.")}</p><button type="button" className="primary" disabled={busy||disabled} onClick={()=>void confirm()}>{t("Confirmer la publication", "Confirm publication")}</button><button type="button" className="secondary" disabled={busy} onClick={()=>setReview(null)}>{t("Modifier", "Edit")}</button></>}
+ {localPreview && <><LocalRightsPublicationReview preview={localPreview}/>{localPreview.review && <>
+   <p>{t("La revue expire après deux minutes.", "Review expires after two minutes.")}</p>
+   <button type="button" className="primary" disabled={busy||disabled} onClick={()=>void confirmLocalRights()}>{t("Confirmer la publication des droits locaux", "Confirm local rights publication")}</button>
+   <button type="button" className="secondary" disabled={busy} onClick={()=>setLocalPreview(null)}>{t("Modifier", "Edit")}</button>
+ </>}</>}
  </section>;
 }
