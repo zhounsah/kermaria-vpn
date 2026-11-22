@@ -52,7 +52,12 @@ foreach($item in @(@('server/control-api/Kermaria.CommercialHost/CommercialHost.
 }
 $web=Join-Path $work 'wwwroot'
 Push-Location (Join-Path $root 'server/web')
-try{& npm run build -- --outDir $web;if($LASTEXITCODE){throw 'Server Web publication failed'}}finally{Pop-Location}
+try{
+ & node './node_modules/typescript/bin/tsc' --noEmit
+ if($LASTEXITCODE){throw 'Server Web TypeScript verification failed'}
+ & node './node_modules/vite/bin/vite.js' build --outDir $web
+ if($LASTEXITCODE){throw 'Server Web publication failed'}
+}finally{Pop-Location}
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'host') -Recurse -File|Where-Object{$_.Name -match '^Kermaria\..*\.(dll|exe)$'})
 & (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName)|Out-Null
