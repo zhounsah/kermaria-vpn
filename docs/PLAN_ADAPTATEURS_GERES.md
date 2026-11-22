@@ -104,6 +104,8 @@ Les règles de coexistence contrôlent les réservations, les recouvrements de p
 
 Le fournisseur de laboratoire accepte les profils d'accès machine déjà provisionnés, en IPv4 /30 direct. Il conserve la carte entre deux sessions, contrôle l'exclusivité, vérifie les recouvrements d'adresses et de transport et publie la génération de session observée. La déconnexion cible cette génération et vérifie le retrait des paramètres associés. Un profil Always On appliqué peut être lancé depuis le service sans ouvrir la session Windows. Les connexions locales historiques sont écartées quand ce fournisseur LAB_ONLY est explicitement activé afin que les deux contrôleurs ne se concurrencent pas sur le même poste.
 
+Le démarrage automatique conserve l’identifiant de la session machine et la génération de sa carte. À la réception d’une révision centrale qui retire l’affectation ou modifie la connexion, le service annule cette session dès l’enregistrement de la révision. Le rapprochement attend la confirmation du nettoyage avant de libérer la réservation ou de tenter une autre connexion machine. Un changement de libellé ou de délégation locale conserve le tunnel. Le contrôle ciblé `--managed-alwayson-revocation` exerce la réception de la révision, l’annulation et le nettoyage sur doubles. Le démarrage avant ouverture de session et la reconnexion sur un tunnel Windows admis restent à qualifier.
+
 Les routes supplémentaires, DNS administrés, Tout Internet et DHCP ne sont pas pris en charge par ce fournisseur. La connexion réelle, le pré-logon, le retrait et la coexistence n'ont pas été qualifiés sur une VM.
 
 ### Console Web des postes

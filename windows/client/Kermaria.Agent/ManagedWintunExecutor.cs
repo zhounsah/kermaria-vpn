@@ -19,6 +19,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
     private readonly Dictionary<Guid, Owned> owned = [];
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly ManagedWintunSessions sessions = new();
+    private ManagedAlwaysOnSession? managedAlwaysOn;
     private long suppressedBootRevision;
     private long bootRevision;
     private DateTimeOffset nextBootAttempt;
@@ -35,6 +36,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
         {
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             var state = journal.Read();
+            await ReconcileManagedAlwaysOnAsync(state, stop);
             await ReconcileProfileOverrideAsync(stop);
             var operation = entry.Operation;
             if (operation.Kind == OperationKind.Connect && journal.ReadOverride(Clock()).Active is not null ||
@@ -127,6 +129,16 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
     private async Task ConnectAsync(MachineJournalState state, DesiredConfiguration configuration, SessionTarget target,
         Guid sessionId, CancellationToken stop, CancellationToken sessionLifetime = default, TrafficMode? requestedMode = null)
     {
+        var boot = managedAlwaysOn;
+        if (boot is not null && !boot.Matches(target, sessionId)) boot = null;
+        using var bootStartup = boot is null ? null : CancellationTokenSource.CreateLinkedTokenSource(stop, boot.Token);
+        if (boot is not null)
+        {
+            boot.CheckAssignment(journal.Read());
+            stop = bootStartup!.Token;
+            stop.ThrowIfCancellationRequested();
+            sessionLifetime = boot.Token;
+        }
         PruneSessions();
         var adapter = configuration.Adapters.Single(item => item.Id == target.AdapterId);
         var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
@@ -137,7 +149,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
         _ = ManagedSessionPolicy.RequireCompatible(effectiveNetworks, target, mode, active);
         if (adapter.Kind == AdapterKind.L2)
         {
-            await ethernet.ConnectAsync(configuration, adapter, target, sessionId, mode, audit, sessions, stop);
+            await ethernet.ConnectAsync(configuration, adapter, target, sessionId, mode, audit, sessions, stop, sessionLifetime);
             return;
         }
 
@@ -268,6 +280,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
             await gate.WaitAsync(stop);
             try
             {
+                await ReconcileManagedAlwaysOnAsync(journal.Read(), stop);
                 await ethernet.RecoverNetworksAsync(stop);
                 await ethernet.StopIfUnexpectedGatewayAsync(stop);
                 var networkState = journal.Read();
@@ -322,7 +335,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                     bootFailures = 0;
                     nextBootAttempt = default;
                 }
-                if (config.AlwaysOnProfileId is Guid profileId && suppressedBootRevision != config.Revision &&
+                if (managedAlwaysOn is null && config.AlwaysOnProfileId is Guid profileId && suppressedBootRevision != config.Revision &&
                     DateTimeOffset.UtcNow >= nextBootAttempt)
                 {
                     var profile = config.Profiles.Single(candidate => candidate.Id == profileId);
@@ -331,9 +344,11 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                     {
                         try
                         {
-                            await ConnectAsync(state, config, new(adapter.Id, adapter.Generation, profileId), Guid.NewGuid(), stop);
-                            bootFailures = 0;
-                            audit("always_on_connected");
+                            if (await ConnectManagedAlwaysOnAsync(state, config, profile, new(adapter.Id, adapter.Generation, profileId), stop))
+                            {
+                                bootFailures = 0;
+                                audit("always_on_connected");
+                            }
                         }
                         catch (Exception error) when (IsRecoveryFailure(error, stop))
                         {
@@ -914,6 +929,9 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
 
     public void Dispose()
     {
+        var boot = Interlocked.Exchange(ref managedAlwaysOn, null);
+        boot?.Cancel();
+        boot?.Dispose();
         var temporary = Interlocked.Exchange(ref profileOverride, null);
         SignalProfileCancellation(temporary);
         temporary?.Lifetime.Dispose();

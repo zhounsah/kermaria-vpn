@@ -99,7 +99,7 @@ internal static partial class ManagedAdapterService
             var vault = new ManagedOverrideVault(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
             var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
-                native is null ? null : native.ObserveAsync, vault.Store, native is null ? null : native.CancelProfileOnCentralRevision);
+                native is null ? null : native.ObserveAsync, vault.Store, native is null ? null : native.OnCentralConfigurationChanged);
             Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
             if (native is not null)
             {

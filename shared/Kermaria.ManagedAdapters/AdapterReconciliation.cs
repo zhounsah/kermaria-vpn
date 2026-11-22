@@ -90,7 +90,7 @@ public static class AdapterReconciliation
         return new(disconnect.ToImmutable(), changes.ToImmutable());
     }
 
-    private static bool SameConnection(MachineProfile previous, MachineProfile next) =>
+    public static bool SameConnection(MachineProfile previous, MachineProfile next) =>
         previous.AdapterId == next.AdapterId && previous.Kind == next.Kind &&
         previous.AccessProfileId == next.AccessProfileId && previous.DefaultTrafficMode == next.DefaultTrafficMode &&
         previous.AllowedTrafficModes.ToHashSet().SetEquals(next.AllowedTrafficModes) &&

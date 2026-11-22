@@ -7,10 +7,10 @@ internal static class ManagedShutdownTests
 {
     // Populate the private lease ledger without opening an adapter, calling the
     // session engine or adding a production API that could adopt arbitrary state.
-    private static CancellationTokenSource Track(ManagedWintunSessions owner, Task run)
+    internal static CancellationTokenSource Track(ManagedWintunSessions owner, Task run, ManagedSessionLease? fixtureLease = null)
     {
-        var target = new SessionTarget(Guid.NewGuid(), 1, Guid.NewGuid());
-        var lease = new ManagedSessionLease(Guid.NewGuid(), target, TrafficMode.AllowedNetworks);
+        var lease = fixtureLease ?? new ManagedSessionLease(Guid.NewGuid(),
+            new SessionTarget(Guid.NewGuid(), 1, Guid.NewGuid()), TrafficMode.AllowedNetworks);
         var profile = new L3ActiveProfile("fixture", "fixture", "020000000001", "020000000002", "10.20.0.2", "10.20.0.1",
             1, 1, 1, "fixture", "198.18.10.2", "198.18.10.1", 443, "fixture.invalid", "org", "hub", new string('A', 64), new string('B', 64));
         var binding = new ManagedWintunBinding("fixture", "fixture", Guid.NewGuid(),
@@ -21,7 +21,7 @@ internal static class ManagedShutdownTests
         var entry = Activator.CreateInstance(type.GetNestedType("Active", BindingFlags.NonPublic)!,
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
             [lease, profile, binding, stop, Task.CompletedTask, run, observation], null)!;
-        ((IDictionary)type.GetField("active", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!).Add(target.AdapterId, entry);
+        ((IDictionary)type.GetField("active", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!).Add(lease.Target.AdapterId, entry);
         return stop;
     }
 

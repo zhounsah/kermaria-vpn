@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../AlwaysOnSupervisor.cs" Link="AlwaysOnSupervisor.cs" />
     <Compile Include="../AlwaysOnRevisionJournal.cs" Link="AlwaysOnRevisionJournal.cs" />
+    <Compile Include="../AlwaysOnPinnedPolicyVerifier.cs" Link="AlwaysOnPinnedPolicyVerifier.cs" />
     <Compile Include="../ReconnectBackoff.cs" Link="ReconnectBackoff.cs" />
     <Compile Include="../../Kermaria.Client.Tests/AlwaysOnSprint122Tests.cs" Link="AlwaysOnSprint122Tests.cs" />
   </ItemGroup>

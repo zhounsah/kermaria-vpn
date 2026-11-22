@@ -189,7 +189,8 @@ internal sealed class ManagedEthernetLab
     }
 
     internal async Task ConnectAsync(DesiredConfiguration configuration, ManagedAdapter adapter, SessionTarget target,
-        Guid id, TrafficMode mode, Action<string> audit, ManagedWintunSessions l3, CancellationToken stop)
+        Guid id, TrafficMode mode, Action<string> audit, ManagedWintunSessions l3, CancellationToken stop,
+        CancellationToken sessionLifetime = default)
     {
         var profile = configuration.Profiles.Single(item => item.Id == target.ProfileId);
         var access = ValidateProfile(profile, configuration.Scope);
@@ -198,8 +199,11 @@ internal sealed class ManagedEthernetLab
             ConflictsWithTransport(profile.Network, endpoints) || l3.ConflictsWithTransport(profile.Network, endpoints))
             throw new InvalidOperationException("Le réseau Ethernet recouvre un chemin de contrôle.");
         PilotControllerLab? controller = null;
-        controller = new PilotControllerLab([access], audit, (settings, report, token) =>
-            LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller!.ObserveAccepted(settings, accepted)),
+        controller = new PilotControllerLab([access], audit, async (settings, report, token) =>
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, sessionLifetime);
+            await LabServiceSession.RunOnceAsync(settings, report, linked.Token, accepted => controller!.ObserveAccepted(settings, accepted));
+        },
             PilotProfilesLab.MachineReadiness, requireAcceptedProof: true);
 
         var miniport = Resolve(adapter.Id)?.Miniport ?? throw new InvalidOperationException("Miniport disparu avant configuration.");
