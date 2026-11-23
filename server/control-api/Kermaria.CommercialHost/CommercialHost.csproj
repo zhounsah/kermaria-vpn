@@ -8,6 +8,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialLocalRightsPublication.cs" Link="CommercialLocalRightsPublication.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialCertificateSelectionApi.cs" Link="CommercialCertificateSelectionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryPipeService.cs" Link="CommercialDirectoryPipeService.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs" Link="CommercialDirectoryAuthenticationApi.cs" />

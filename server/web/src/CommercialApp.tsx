@@ -16,11 +16,12 @@ import CommercialOverview from "./CommercialOverview";
 import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
 
 const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
+const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
 
-type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: unknown[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
+type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean };
 type Module = {id:string;version:string;configured:boolean;state:string};
-type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | CommercialFeatureId;
+type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | "site-to-site" | CommercialFeatureId;
 const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
   {id:"networks",fr:"Hubs — réseaux Ethernet virtuels",en:"Hubs — virtual Ethernet networks",icon:Network},
@@ -29,6 +30,7 @@ const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"connections",fr:"Sessions et connexions",en:"Sessions and connections",icon:Activity},
   {id:"incoming",fr:"Connexions entrantes",en:"Incoming connections",icon:ArrowDownToLine},
   {id:"protocols",fr:"Protocoles",en:"Protocols",icon:Radio},
+  {id:"site-to-site",fr:"VPN site‑à‑site",en:"Site-to-site VPN",icon:Network},
   {id:"clients",fr:"Clients",en:"Clients",icon:Laptop},
   {id:"ports",fr:"Ports",en:"Ports",icon:Cable},
   {id:"network",fr:"Routage",en:"Routing",icon:Route},
@@ -45,6 +47,7 @@ export default function CommercialApp() {
   const {language,setLanguage,t} = useLanguage();
   const [page,setPage] = useState<Page>("overview");
   const [localPolicyScope,setLocalPolicyScope] = useState<LocalHubScope>();
+  const [ipsecPolicyScope,setIpsecPolicyScope] = useState<{organizationId:string;tunnelId?:string}>();
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
   const [legacyInput,setLegacyInput] = useState(""), [legacyToken,setLegacyToken] = useState("");
@@ -59,11 +62,16 @@ export default function CommercialApp() {
   const savedEditor = config ? JSON.stringify(editableConfiguration(config),null,2) : "";
   const dirty = !!config && editor !== savedEditor;
   const navigationLocked = busy || formOpen || pickerEditing || securityOpen;
-  function navigate(next: Page) { if (next !== page) { setLocalPolicyScope(undefined); setPage(next); } }
+  function navigate(next: Page) { if (next !== page) { setLocalPolicyScope(undefined); setIpsecPolicyScope(undefined); setPage(next); } }
   function reviewLocalPolicy(scope: LocalHubScope) {
     if (navigationLocked || dirty || !administrator || !config?.hubs.some(hub => hub.id === scope.hubId && hub.organizationId === scope.organizationId)) return;
     setLocalPolicyScope(scope);
+    setIpsecPolicyScope(undefined);
     setPage("policies");
+  }
+  function reviewIpsecPolicy(organizationId:string, tunnelId?:string) {
+    if (navigationLocked || dirty || !administrator || !config?.organizations.some(org => org.id === organizationId)) return;
+    setLocalPolicyScope(undefined); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
   }
   async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console")) {
     const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
@@ -144,16 +152,20 @@ export default function CommercialApp() {
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
       {config&&page!=="bridges"&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={navigate}/>}
       {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
+      {config&&administrator&&page==="site-to-site"&&<Suspense fallback={<p role="status">{t("Chargement des tunnels…", "Loading tunnels…")}</p>}>
+        <SiteToSiteSection token={legacyToken} organizations={config.organizations} networks={config.addressPools}
+          disabled={busy||dirty} onEditingChange={setFormOpen} onReview={reviewIpsecPolicy}/>
+      </Suspense>}
       {config && page === "policies" && (administrator ?
         <Suspense fallback={<p role="status">{t("Chargement des politiques signées…", "Loading signed policies…")}</p>}>
-          <PolicyAuthoringPanel key={JSON.stringify([administrator, localPolicyScope])} organizations={config.organizations}
+          <PolicyAuthoringPanel key={JSON.stringify([administrator, localPolicyScope, ipsecPolicyScope])} organizations={config.organizations}
             hubs={config.hubs} token={legacyToken} disabled={busy || dirty || formOpen}
-            administrator={administrator} localHubScope={localPolicyScope}/>
+            administrator={administrator} localHubScope={localPolicyScope} ipsecPolicyScope={ipsecPolicyScope}/>
         </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
       {config&&page==="logs"&&<section className="panel"><div className="panel-heading"><h2>{t("Journal d’administration","Administration log")}</h2></div><p className="panel-note">{t("Les modifications sont journalisées par le serveur. La lecture des journaux n’est pas exposée par cette API ; aucun événement n’est inventé dans la console.","Changes are audited by the server. This API does not expose log reading; no event is invented in the console.")}</p></section>}
       {config&&page==="settings"&&<section className="panel"><div className="panel-heading"><h2>{t("État des modules","Module states")}</h2></div>{!modulesAvailable?<p className="empty">{t("État des modules indisponible.","Module states unavailable.")}</p>:modules.length===0?<p className="empty">{t("Aucun module configuré. Choisissez les capacités et leurs dépendances explicitement.","No module configured. Explicitly choose capabilities and dependencies.")}</p>:modules.map(module=><div className="commercial-module" key={module.id}><span>{module.id} · {module.version} · {module.state}</span><button className="secondary" disabled={navigationLocked||dirty||!module.configured} onClick={()=>void moduleOperation(module.id,"activate")}>{t("Activer","Activate")}</button><button className="secondary" disabled={navigationLocked||dirty} onClick={()=>void moduleOperation(module.id,"deactivate")}>{t("Désactiver","Deactivate")}</button></div>)}</section>}
-      {config&&<footer className="commercial-draft"><div><strong>{dirty?t("Brouillon non enregistré","Unsaved draft"):t("Configuration enregistrée","Saved configuration")}</strong><p>{t("Révision","Revision")} {config.revision} · {formOpen?t("Un formulaire est ouvert.","A form is open."):t("L’enregistrement porte sur le brouillon complet.","Saving applies to the entire draft.")}</p></div><div className="sm-actions"><button type="button" className="secondary" disabled={navigationLocked} onClick={()=>void reload()}>{t("Recharger depuis le serveur","Reload from server")}</button><button type="button" className="primary" disabled={navigationLocked||!dirty} onClick={()=>void save()}>{t("Enregistrer le brouillon sur le serveur","Save draft on server")}</button></div></footer>}
+      {config&&page!=="site-to-site"&&<footer className="commercial-draft"><div><strong>{dirty?t("Brouillon non enregistré","Unsaved draft"):t("Configuration enregistrée","Saved configuration")}</strong><p>{t("Révision","Revision")} {config.revision} · {formOpen?t("Un formulaire est ouvert.","A form is open."):t("L’enregistrement porte sur le brouillon complet.","Saving applies to the entire draft.")}</p></div><div className="sm-actions"><button type="button" className="secondary" disabled={navigationLocked} onClick={()=>void reload()}>{t("Recharger depuis le serveur","Reload from server")}</button><button type="button" className="primary" disabled={navigationLocked||!dirty} onClick={()=>void save()}>{t("Enregistrer le brouillon sur le serveur","Save draft on server")}</button></div></footer>}
       {config&&securityOpen&&<SecurityCenter organizations={config.organizations} token={legacyToken} onClose={()=>setSecurityOpen(false)}/>}
     </main></div>
   </div>;

@@ -1,5 +1,9 @@
 # Préparation des tunnels IPsec site-à-site
 
+Dans la console Web commerciale, **VPN site-à-site** permet de gérer les brouillons par organisation. **Revoir l’autorisation** ouvre le cycle de politique de l’organisation. La revue utilise l’empreinte exacte du brouillon et requiert une autorité existante et son point de contrôle courant. **Exporter** télécharge le document exact et vérifie son empreinte. Les certificats sont référencés par les noms des fichiers déjà provisionnés sur l’appliance.
+
+Le service Windows chiffre les clés prépartagées saisies dans la console avec DPAPI sous son identité de service. Une rotation change la référence incluse dans l’empreinte, et la console renvoie uniquement la référence. L’import du secret par le moteur et sa distribution HA restent à raccorder.
+
 Le module compile un document administrateur en plan de configuration strongSwan. La commande `validate` retourne l’identifiant du tunnel et l’empreinte SHA‑256 de ses octets exacts. Ajouter ces deux éléments à `ipsec_tunnels` dans la politique commerciale et suivre la revue de publication habituelle.
 
 ```text
@@ -12,5 +16,7 @@ kvp-ipsec prepare <authority.json> <tunnel.json> [<tunnel.json> ...]
 Le plan JSON rapporte la révision, les empreintes dans l’ordre des tunnels, les sous-réseaux approuvés et les propositions effectives. Il contient les références de clés prépartagées ou de certificats. Les secrets et les clés privées restent dans le stockage de l’appliance. Le mode IKEv1 basé sur les politiques produit un `CHILD_SA` par couple de sélecteurs locaux et distants, avec 64 couples au maximum. Les identifiants de requête IPsec commencent à `request_id_base`. En mode basé sur les routes, le plan nftables filtre sur l’interface XFRM et les préfixes approuvés, même si les sélecteurs IKE sont globaux. `manual_routes` désactive la proposition de routes automatiques. Les tunnels soumis ensemble doivent utiliser des identifiants de requête et d’interface, des préfixes distants et des références de clés prépartagées distincts.
 
 Le plan sert à la revue avant activation. Le service d’activation doit vérifier la politique courante, résoudre les noms distants et valider l’interface réellement utilisée, appliquer le filtrage et les routes exactes, puis vérifier le droit exclusif du nœud à porter l’adresse de service. Une décision HA doit s’appuyer sur le quorum et un fencing WAN/LAN observé depuis un composant indépendant.
+
+Pour `mss`, `null` demande le réglage automatique, `0` désactive l’ajustement, et une valeur positive fixe la taille maximale de segment en octets.
 
 [Référence swanctl](https://docs.strongswan.org/docs/latest/swanctl/swanctlConf.html) · [Interfaces XFRM](https://docs.strongswan.org/docs/latest/features/routeBasedVpn.html) · [Expressions IPsec nftables](https://www.netfilter.org/projects/nftables/manpage.html)

@@ -8,13 +8,15 @@ import LocalRightsPublicationReview, { localRightsPreview, type LocalRightsPrevi
 import LocalRightsBindingEditor, { newLocalBindingRequest, type NewLocalBindingDraft } from "./LocalRightsBindingEditor";
 import type { LocalAccount, LocalHubScope } from "./localHubAccountApi";
 import { MAX_POLICY_MINUTES, certificateBytes, certificateFingerprint, createApprovalValidity, inspectReplacementCertificate, prepareNextPolicy, replaceClientCertificate, validPolicyMinutes, type CertificateDer, type ReplacementCertificate } from "./authorityPolicy";
+import { editIpsecGrant, readTunnelDrafts, type IpsecGrant, type IpsecPolicyEdit, type TunnelSnapshot } from "./siteToSiteApi";
 
-type Policy={version:number;labOnly:boolean;organizationId:string;revision:number;issuedAt:number;expiresAt:number;maxSessions:number;queueCapacity:number;bindings:{certificateDer:CertificateDer;hubId:string;portId:number;vlanId:number;sourceMac:number[]}[];subjectBindings:{subjectSid:string;hubId:string;portId:number}[];rules:unknown[];revokedSubjects:string[];router:{clientNetworks:{certificateSha256:string}[];[key:string]:unknown}|null;certificateModeGrants?:unknown[];[key:string]:unknown};
+type Policy={version:number;labOnly:boolean;organizationId:string;revision:number;issuedAt:number;expiresAt:number;maxSessions:number;queueCapacity:number;bindings:{certificateDer:CertificateDer;hubId:string;portId:number;vlanId:number;sourceMac:number[]}[];subjectBindings:{subjectSid:string;hubId:string;portId:number}[];rules:unknown[];revokedSubjects:string[];router:{clientNetworks:{certificateSha256:string}[];[key:string]:unknown}|null;certificateModeGrants?:unknown[];ipsecTunnels?:IpsecGrant[];[key:string]:unknown};
 export type Authority={authorityId:string;organizationId:string;issuerPath:string;publicKeyPath:string;publicKeySha256:string|null;trustState:string;latestPublication:{historyPath:string;revision:number;expiresAt:number;policy:Policy|null;policyAvailable:boolean;profileSha256:string;policySha256:string;chainVerified:boolean}|null;independentTrust:{trustPath:string;trustSha256:string;checkpoint:{revision:number;publicationSha256:string};publicKeySha256:string;pinsVerified:boolean;chainVerified:boolean;expired?:boolean;excludedAuthoritySha256?:string[];requiredRevokedSubjects?:string[]}|null};
 type Target={label:string;sha256:string;kind:"certificate"|"directory";hubId?:string;portId?:number;mac?:string;modes?:string[]};
-type Action="renew"|"revoke"|"replace_certificate"|"recover";
+type Action="renew"|"revoke"|"replace_certificate"|"recover"|"ipsec";
 type ActionSelection = Action | "local_rights";
-type Review={request:unknown;confirmationSha256:string;summary:string;policySha256:string;revision:number};
+type Review={request:unknown;confirmationSha256:string;summary:string;policySha256:string;revision:number;ipsecEdit?:IpsecPolicyEdit};
+export type IpsecPolicyScope = { organizationId: string; tunnelId?: string };
 const hex=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 export function advancePublicationAvailable(value:unknown):boolean{
  if(!value||typeof value!=="object")return false;const state=value as Record<string,unknown>;
@@ -35,12 +37,14 @@ async function targets(p:Policy):Promise<Target[]>{
  }
  return out;
 }
-export async function buildAdvanceReview(input:{current:Authority;action:Action;target?:Target;replacement?:ReplacementCertificate;replacementAccepted?:boolean;minutes:number;custodian:string;scope:string;owner:string;organizationName:string;now:number;request:(path:string,body?:unknown)=>Promise<any>;t:(fr:string,en:string)=>string}):Promise<Review>{
+export async function buildAdvanceReview(input:{current:Authority;action:Action;target?:Target;replacement?:ReplacementCertificate;replacementAccepted?:boolean;ipsecEdit?:IpsecPolicyEdit;minutes:number;custodian:string;scope:string;owner:string;organizationName:string;now:number;request:(path:string,body?:unknown)=>Promise<any>;t:(fr:string,en:string)=>string}):Promise<Review>{
  const {current,action,target,minutes:mins,custodian,scope,owner,now,request,t}=input;const last=current.latestPublication,trust=current.independentTrust;
  if(!last?.policyAvailable||!last.policy||!trust||current.trustState!=="registered"||trust.pinsVerified!==true||trust.chainVerified!==true||trust.checkpoint.revision!==last.revision||!Array.isArray(trust.excludedAuthoritySha256)||!Array.isArray(trust.requiredRevokedSubjects)||!current.publicKeySha256||current.publicKeySha256!==trust.publicKeySha256||!hex(trust.trustSha256)||!hex(trust.checkpoint.publicationSha256)||!hex(last.profileSha256)||!Number.isSafeInteger(last.revision)||last.revision<1||!Number.isSafeInteger(last.expiresAt)||(action==="recover"?(last.expiresAt>now||trust.expired!==true):last.expiresAt-now<=180)||!validPolicyMinutes(mins,4)||!custodian||!scope.trim()||action==="revoke"&&(!target||last.policy.revokedSubjects.includes(target.sha256))||(action==="renew"||action==="recover")&&target)throw new Error("incomplete_trusted_state");
- if(!["renew","revoke","replace_certificate","recover"].includes(action)||action!=="replace_certificate"&&(input.replacement||input.replacementAccepted)||action==="replace_certificate"&&(!target||target.kind!=="certificate"||!target.hubId||!target.portId||!input.replacement||input.replacementAccepted!==true))throw new Error("invalid_replacement_selection");
+ if(!["renew","revoke","replace_certificate","recover","ipsec"].includes(action)||action!=="replace_certificate"&&(input.replacement||input.replacementAccepted)||action==="replace_certificate"&&(!target||target.kind!=="certificate"||!target.hubId||!target.portId||!input.replacement||input.replacementAccepted!==true))throw new Error("invalid_replacement_selection");
+ if ((action === "ipsec") !== Boolean(input.ipsecEdit) || (action === "ipsec" && target)) throw new Error("invalid_ipsec_grant");
  const next=prepareNextPolicy(last.policy,current.organizationId,last.revision,now,now+mins*60,action==="revoke"&&target?{sha256:target.sha256,kind:target.kind}:undefined);
  const policy=action==="replace_certificate"?await replaceClientCertificate(next.policy,{hubId:target!.hubId!,portId:target!.portId!,sha256:target!.sha256},input.replacement!):next.policy;
+ if (input.ipsecEdit) policy.ipsecTunnels = editIpsecGrant(policy.ipsecTunnels, input.ipsecEdit);
  // The current authoring API uses integer octets, including when a retained
  // snapshot supplied a base64 representation of the same public DER.
  if(action==="replace_certificate")for(const b of policy.bindings)b.certificateDer=certificateBytes(b.certificateDer);
@@ -50,13 +54,22 @@ export async function buildAdvanceReview(input:{current:Authority;action:Action;
  const approval={...createApprovalValidity(now,policy.expiresAt),mode:"PRODUCTION_NEW_INSTALLATION",operation:action==="recover"?"RECOVER_EXPIRED":"ADVANCE",authorityId:current.authorityId,organizationId:current.organizationId,owner,custodian,policySha256:hashed.policySha256,profileSha256:last.profileSha256,publicKeySha256:current.publicKeySha256,baseCheckpoint:trust.checkpoint,revocationReviewSha256:rev.reviewSha256,excludedAuthoritySha256:trust.excludedAuthoritySha256,requiredRevokedSubjects:trust.requiredRevokedSubjects};
  const requestBody={operation:"publish",issuer:null,publication:{policy,approval,issuerPath:current.issuerPath,publicKeyPath:current.publicKeyPath,previousHistory:last.historyPath,trustAnchor:trust.trustPath,trustAnchorSha256:trust.trustSha256}};
  const prepared=await request("prepare",requestBody);if(!hex(prepared?.confirmationSha256)||prepared.policySha256!==hashed.policySha256)throw new Error("invalid_review");
+ if (input.ipsecEdit) {
+  const { tunnelId, grant } = input.ipsecEdit;
+  const previous = last.policy.ipsecTunnels?.find(entry => entry.tunnelId === tunnelId);
+  return {request:requestBody, confirmationSha256:prepared.confirmationSha256, policySha256:hashed.policySha256, revision:policy.revision, ipsecEdit:input.ipsecEdit,
+   summary:`${grant ? t("Autorisation du brouillon IPsec", "Authorize IPsec draft") : t("Retrait de l’autorisation IPsec", "Remove IPsec authorization")} · ${input.organizationName} · ${tunnelId} · ${last.revision} → ${policy.revision} · ${previous?.configurationSha256 ?? "∅"} → ${grant?.configurationSha256 ?? "∅"}`};
+ }
  const selectedBinding=action==="replace_certificate"?policy.bindings.find(b=>b.hubId===target!.hubId&&b.portId===target!.portId):undefined;
  const selectedModes=action==="replace_certificate"?(policy.certificateModeGrants as {hubId:string;certificateSha256:string;allowedModes:string[]}[]).find(g=>g.hubId===target!.hubId&&g.certificateSha256===input.replacement!.certificateSha256)?.allowedModes:undefined;
  const replacementSummary=action==="replace_certificate"?`${t("Remplacement du certificat client","Client certificate replacement")} · ${target!.hubId} · port ${target!.portId} · MAC ${selectedBinding!.sourceMac.map(b=>b.toString(16).padStart(2,"0")).join(":")} · VLAN ${selectedBinding!.vlanId} · ${selectedModes!.map(m=>m.toUpperCase()).join(" / ")} · ${t("ancien SHA-256","old SHA-256")}: ${target!.sha256} → ${t("nouveau SHA-256","new SHA-256")}: ${input.replacement!.certificateSha256} · ${t("Le certificat précédent perd l’accès de cette liaison. Aucun ajout automatique à la liste des révocations.","The previous certificate loses access through this binding. No automatic addition to the revocation list.")} · ${t("Port, MAC, VLAN, modes, règles et voisins conservés.","Port, MAC, VLAN, modes, rules and neighbors retained.")}`:"";
  return {request:requestBody,confirmationSha256:prepared.confirmationSha256,policySha256:hashed.policySha256,revision:policy.revision,summary:`${replacementSummary||(action==="recover"?t("Reprise après expiration","Recovery after expiry"):action==="renew"?t("Renouvellement","Renewal"):t("Révocation","Revocation"))} · ${input.organizationName} · ${current.authorityId} · ${last.revision} → ${policy.revision} · ${target?.label??t("aucune révocation ajoutée","no revocation added")} ${target?.sha256??""} · ${t("liaisons conservées","bindings retained")}: ${policy.bindings.length} ${t("certificats","certificates")}, ${policy.subjectBindings.length} AD · ${t("règles conservées","rules retained")}: ${policy.rules.length} · ${t("droits de mode conservés","mode grants retained")}: ${policy.certificateModeGrants?.length??0} · ${t("nouveaux droits ajoutés","new grants added")}: 0 · ${t("droits réseau retirés","network grants removed")}: ${removedNetworkGrants} · ${scope} · ${owner} · ${custodian} · ${new Date(policy.expiresAt*1000).toISOString()} · ${trust.trustSha256} · ${trust.checkpoint.publicationSha256}`};
 }
-export default function AuthorityLifecyclePanel({organizations,localHubScope,localAccounts,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];localHubScope?:LocalHubScope;localAccounts?:LocalAccount[];token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
- const {t}=useLanguage();const [authorities,setAuthorities]=useState<Authority[]|null>(null),[unavailable,setUnavailable]=useState<string[]>([]),[selected,setSelected]=useState(""),[eligible,setEligible]=useState<Target[]>([]),[choice,setChoice]=useState(""),[action,setAction]=useState<ActionSelection>(localHubScope ? "local_rights" : "renew"),[minutes,setMinutes]=useState("60"),[custodian,setCustodian]=useState(""),[scope,setScope]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[review,setReview]=useState<Review|null>(null);
+export default function AuthorityLifecyclePanel({organizations,localHubScope,localAccounts,ipsecPolicyScope,token,disabled,administrator,onInitialPublication}:{organizations:{id:string;name:string}[];localHubScope?:LocalHubScope;localAccounts?:LocalAccount[];ipsecPolicyScope?:IpsecPolicyScope;token:string;disabled:boolean;administrator:string;onInitialPublication:(authority:Authority)=>void}){
+ const {t}=useLanguage();const [authorities,setAuthorities]=useState<Authority[]|null>(null),[unavailable,setUnavailable]=useState<string[]>([]),[selected,setSelected]=useState(""),[eligible,setEligible]=useState<Target[]>([]),[choice,setChoice]=useState(""),[action,setAction]=useState<ActionSelection>(localHubScope ? "local_rights" : ipsecPolicyScope ? "ipsec" : "renew"),[minutes,setMinutes]=useState("60"),[custodian,setCustodian]=useState(""),[scope,setScope]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[review,setReview]=useState<Review|null>(null);
+ const [ipsecOperation,setIpsecOperation]=useState<"authorize"|"remove">("authorize");
+ const [ipsecId,setIpsecId]=useState(ipsecPolicyScope?.tunnelId ?? "");
+ const [ipsecDrafts,setIpsecDrafts]=useState<{organizationId:string;snapshot:TunnelSnapshot|null}>();
  const [localRightsAvailable,setLocalRightsAvailable]=useState(false);
  const [newBindingsAvailable,setNewBindingsAvailable]=useState(false);
  const [newBindings,setNewBindings]=useState<NewLocalBindingDraft[]>([]);
@@ -67,9 +80,28 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
  const certificateInput=useRef<HTMLInputElement>(null);
  const [advanceAvailable,setAdvanceAvailable]=useState(false);
  const owner=administrator;
- const organizationFilter = localHubScope?.organizationId;
+ const organizationFilter = localHubScope?.organizationId ?? ipsecPolicyScope?.organizationId;
  const scopedAuthorities = organizationFilter ? authorities?.filter(authority => authority.organizationId === organizationFilter) : authorities;
- const current=scopedAuthorities?.find(a=>a.authorityId===selected);
+ const selectedAuthority = selected || (ipsecPolicyScope && scopedAuthorities?.length === 1 ? scopedAuthorities[0].authorityId : "");
+ const current=scopedAuthorities?.find(a=>a.authorityId===selectedAuthority);
+ const ipsecOrganization=action==="ipsec" ? current?.organizationId : undefined;
+ const ipsecSnapshot=ipsecDrafts?.organizationId===ipsecOrganization ? ipsecDrafts?.snapshot : undefined;
+ const ipsecSaved=ipsecSnapshot?.tunnels.find(entry=>entry.configuration.tunnel_id===ipsecId);
+ const ipsecPublished=current?.latestPublication?.policy?.ipsecTunnels ?? [];
+ const ipsecExisting=ipsecPublished.find(entry=>entry.tunnelId===ipsecId);
+ const ipsecEdit:IpsecPolicyEdit|undefined=ipsecOperation==="remove" ?
+  (ipsecExisting && {tunnelId:ipsecId,grant:null}) :
+  (ipsecSaved && ipsecSaved.configurationSha256!==ipsecExisting?.configurationSha256 ? {tunnelId:ipsecId,grant:{tunnelId:ipsecId,configurationSha256:ipsecSaved.configurationSha256},draftRevision:ipsecSnapshot?.revision} : undefined);
+ useEffect(()=>{
+  if(!ipsecOrganization)return;
+  const controller=new AbortController();
+  void readTunnelDrafts(token,ipsecOrganization,controller.signal).then(snapshot=>{
+   if(!controller.signal.aborted)setIpsecDrafts({organizationId:ipsecOrganization,snapshot});
+  }).catch(()=>{
+   if(!controller.signal.aborted)setIpsecDrafts({organizationId:ipsecOrganization,snapshot:null});
+  });
+  return()=>controller.abort();
+ },[ipsecOrganization,token]);
  const targetKey=(x:Target)=>`${x.kind}:${x.hubId??""}:${x.portId??""}:${x.sha256}`;
  const chosen=eligible.find(x=>targetKey(x)===choice);
  function resetCertificateSelection(){
@@ -177,8 +209,10 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
    setLocalPreview(preview);
    return;
   }
-  const target=action==="renew"||action==="recover"?undefined:chosen;
-  const prepared=await buildAdvanceReview({current,action,target,...(action==="replace_certificate"?{replacement:replacement??undefined,replacementAccepted}:{}),minutes:Number(minutes),custodian,scope,owner,organizationName:organizations.find(o=>o.id===current.organizationId)?.name||current.organizationId,now:Math.floor(Date.now()/1000),request,t});
+  const target=action==="renew"||action==="recover"||action==="ipsec"?undefined:chosen;
+  if (action==="ipsec" && !ipsecEdit) throw new Error("invalid_ipsec_grant");
+  if (action==="ipsec") await checkIpsecDraft(current.organizationId, ipsecEdit!);
+  const prepared=await buildAdvanceReview({current,action,target,ipsecEdit:action==="ipsec"?ipsecEdit:undefined,...(action==="replace_certificate"?{replacement:replacement??undefined,replacementAccepted}:{}),minutes:Number(minutes),custodian,scope,owner,organizationName:organizations.find(o=>o.id===current.organizationId)?.name||current.organizationId,now:Math.floor(Date.now()/1000),request,t});
   setReview(prepared);
  }catch(e){setNotice(action === "local_rights" ? localRightsFailure(e) : certificateFailure(e,t("Préparation indisponible ou refusée. Vérifiez la validité de la politique et le checkpoint indépendant.","Preparation unavailable or refused. Check policy validity and the independent checkpoint.")));}finally{setBusy(false);}}
  function targetFor(planned:{revision:number;policySha256:string}):PublishedPolicyTarget|null {
@@ -189,6 +223,12 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
  const applicationConsent = <label><input type="checkbox" checked={applyOnServer} disabled={busy||disabled}
    onChange={e=>setApplyOnServer(e.target.checked)}/>{t("Appliquer cette révision au moteur. J’autorise la garde du nouveau point de contrôle sur ce serveur, ainsi que le démarrage ou le redémarrage du moteur.",
    "Apply this revision to the engine. I authorize storing its checkpoint on this server and starting or restarting the engine.")}</label>;
+ async function checkIpsecDraft(organizationId:string,edit:IpsecPolicyEdit) {
+  if (!edit.grant) return;
+  const snapshot=await readTunnelDrafts(token,organizationId);
+  if (snapshot.revision!==edit.draftRevision || !snapshot.tunnels.some(draft=>draft.configuration.tunnel_id===edit.tunnelId && draft.configurationSha256===edit.grant?.configurationSha256))
+   throw new Error(t("Le brouillon IPsec a changé. Rechargez les tunnels avant de poursuivre.", "The IPsec draft changed. Reload the tunnels before continuing."));
+ }
  async function confirmPublication(planned:{revision:number;policySha256:string}, publish:()=>Promise<any>, publicationOnly:string) {
   const target=targetFor(planned);
   let published=false;
@@ -227,11 +267,15 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
  async function confirm(){
   if(!review||busy||disabled||!advanceAvailable)return;
   const planned=review;setReview(null);setBusy(true);setNotice("");
-  await confirmPublication(planned,()=>request("confirm",{request:planned.request,confirmationSha256:planned.confirmationSha256}),
+  await confirmPublication(planned,async()=>{
+   if (planned.ipsecEdit && current) await checkIpsecDraft(current.organizationId,planned.ipsecEdit);
+   return request("confirm",{request:planned.request,confirmationSha256:planned.confirmationSha256});
+  },
+  planned.ipsecEdit ? t("Autorisation IPsec publiée. État du moteur IPsec indisponible.", "IPsec authorization published. IPsec engine status is unavailable.") :
    t("Politique publiée. Enregistrez le point de contrôle avant la transition du moteur.",
     "Policy published. Register its checkpoint before transitioning the engine."));
  }
- return <section className="panel"><h2>{t("Autorités existantes et cycle de politique", "Existing authorities and policy lifecycle")}</h2><button type="button" className="secondary" disabled={busy||underReview} onClick={()=>void load()}>{t("Actualiser", "Refresh")}</button>{notice&&<p role="status">{notice}</p>}{authorities===null?<p>{t("Inventaire indisponible ou en cours de chargement.","Inventory unavailable or loading.")}</p>:<><label>{t("Autorité", "Authority")} <select value={selected} disabled={busy||underReview} onChange={e=>setSelected(e.target.value)}><option value="">{t("Choisir", "Choose")}</option>{scopedAuthorities?.map(a=><option value={a.authorityId} key={a.authorityId}>{organizations.find(o=>o.id===a.organizationId)?.name||a.organizationId} · {a.authorityId}</option>)}</select></label>{organizationFilter && scopedAuthorities?.length === 0 && <p>{t("Aucune autorité lisible pour cette organisation.", "No readable authority for this organization.")}</p>}{unavailable.length>0&&<p role="alert">{t("Certaines autorités ne peuvent pas être lues", "Some authorities cannot be read")}: {unavailable.join(", ")}</p>}</>}
+ return <section className="panel" aria-label={t("Cycle de politique", "Policy lifecycle")}><h2>{t("Autorités existantes et cycle de politique", "Existing authorities and policy lifecycle")}</h2><button type="button" className="secondary" disabled={busy||underReview} onClick={()=>void load()}>{t("Actualiser", "Refresh")}</button>{notice&&<p role="status">{notice}</p>}{authorities===null?<p>{t("Inventaire indisponible ou en cours de chargement.","Inventory unavailable or loading.")}</p>:<><label>{t("Autorité", "Authority")} <select value={selectedAuthority} disabled={busy||underReview} onChange={e=>setSelected(e.target.value)}><option value="">{t("Choisir", "Choose")}</option>{scopedAuthorities?.map(a=><option value={a.authorityId} key={a.authorityId}>{organizations.find(o=>o.id===a.organizationId)?.name||a.organizationId} · {a.authorityId}</option>)}</select></label>{organizationFilter && scopedAuthorities?.length === 0 && <p>{t("Aucune autorité lisible pour cette organisation.", "No readable authority for this organization.")}</p>}{unavailable.length>0&&<p role="alert">{t("Certaines autorités ne peuvent pas être lues", "Some authorities cannot be read")}: {unavailable.join(", ")}</p>}</>}
  {current&&<><p>{t("Clé publique", "Public key")}: {current.publicKeySha256??t("indisponible", "unavailable")} · {t("Confiance indépendante", "Independent trust")}: {current.trustState}</p><p>{t("Dernière révision", "Latest revision")}: {current.latestPublication?.revision??t("aucune", "none")} · {current.independentTrust?.chainVerified===true?t("Chaîne vérifiée par le serveur.","Chain verified by the server."):t("Chaîne non vérifiée lors de cette lecture.","Chain not verified by this read.")}</p>{current.latestPublication===null&&current.publicKeySha256&&<button type="button" className="secondary" disabled={disabled||busy||underReview} onClick={()=>onInitialPublication(current)}>{t("Utiliser pour la publication initiale", "Use for initial publication")}</button>}{current.trustState!=="registered"&&<p>{t("Un ancrage et un checkpoint indépendants enregistrés sont requis avant ADVANCE.","A registered independent trust anchor and checkpoint are required before ADVANCE.")}</p>}{current.latestPublication?.policyAvailable===false&&<p role="alert">{t("Politique précédente non entièrement prise en charge : aucune réécriture n’est proposée.","Previous policy is not fully supported: no rewrite is offered.")}</p>}
  <AuthorityTrustRegistration key={current.authorityId} authorityId={current.authorityId} organizationId={current.organizationId} token={token} disabled={disabled||busy||underReview} onRegistered={()=>void load()}/>
  {current.latestPublication&&<PolicyTransitionPanel key={`${current.authorityId}:${current.latestPublication.revision}`} organizationId={current.organizationId} authorityId={current.authorityId} policyRevision={current.latestPublication.revision} token={token} disabled={disabled||busy||underReview}/>}
@@ -243,9 +287,27 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
    {localHubScope && localRightsAvailable && <option value="local_rights">{t("Reporter les droits locaux du hub", "Update policy with the hub's local rights")}</option>}
    <option value="recover">{t("Reprendre la politique expirée", "Recover expired policy")}</option>
    <option value="renew">{t("Renouveler les droits existants", "Renew existing permissions")}</option>
+   <option value="ipsec">{t("Gérer une autorisation IPsec", "Manage IPsec authorization")}</option>
    <option value="revoke">{t("Révoquer une identité", "Revoke an identity")}</option>
    <option value="replace_certificate">{t("Remplacer le certificat d’un client", "Replace a client certificate")}</option>
   </select></label>
+  {action==="ipsec"&&<>
+   <label>{t("Action IPsec", "IPsec action")} <select value={ipsecOperation} onChange={event=>setIpsecOperation(event.target.value==="remove"?"remove":"authorize")}>
+    <option value="authorize">{t("Autoriser le brouillon enregistré", "Authorize saved draft")}</option><option value="remove">{t("Retirer l’autorisation publiée", "Remove published authorization")}</option>
+   </select></label>
+   <label>{t("Tunnel IPsec", "IPsec tunnel")} <select required value={ipsecId} onChange={event=>setIpsecId(event.target.value)}><option value="">{t("Choisir", "Choose")}</option>
+    {ipsecOperation==="remove" ? ipsecPublished.map(grant=><option key={grant.tunnelId} value={grant.tunnelId}>{grant.tunnelId}</option>) :
+     ipsecSnapshot?.tunnels.map(draft=><option key={draft.configuration.tunnel_id} value={draft.configuration.tunnel_id}>{draft.label} · {draft.configuration.tunnel_id}</option>)}
+   </select></label>
+   {ipsecOperation==="authorize"&&ipsecSnapshot===null&&<p role="alert">{t("Brouillons IPsec indisponibles.", "IPsec drafts are unavailable.")}</p>}
+   {ipsecExisting&&<p>{t("Empreinte IPsec publiée", "Published IPsec fingerprint")} · {ipsecExisting.configurationSha256}</p>}
+   {ipsecOperation==="authorize"&&ipsecSaved&&<>
+    <p>{ipsecSaved.label} · {ipsecSaved.configuration.ike_version.toUpperCase()} · {ipsecSaved.configuration.local_address} → {ipsecSaved.configuration.remote_endpoint}</p>
+    <p>{t("Sous-réseaux locaux", "Local subnets")} · {ipsecSaved.configuration.local_subnets.join(", ")}</p>
+    <p>{t("Sous-réseaux distants", "Remote subnets")} · {ipsecSaved.configuration.remote_subnets.join(", ")}</p>
+    <p>{t("Empreinte du brouillon", "Draft fingerprint")} · {ipsecSaved.configurationSha256}</p>
+   </>}
+  </>}
   {(action==="revoke"||action==="replace_certificate")&&<label>{action==="replace_certificate"?t("Liaison certificat existante", "Existing certificate binding"):t("Identité existante", "Existing identity")} <select required value={choice} onChange={e=>{setChoice(e.target.value);resetCertificateSelection();}}>
    <option value="">{t("Choisir", "Choose")}</option>
    {eligible.filter(x=>(action!=="replace_certificate"||x.kind==="certificate")&&!current.latestPublication?.policy?.revokedSubjects.includes(x.sha256)).map(x=><option key={`${x.kind}:${x.label}`} value={targetKey(x)}>{x.label} · {x.sha256}</option>)}
@@ -268,11 +330,11 @@ export default function AuthorityLifecyclePanel({organizations,localHubScope,loc
       accounts={localAccounts} drafts={newBindings} onChange={drafts => { setNewBindings(drafts); setLocalPreview(null); }}/>}
   <label>{t("Dépositaire", "Custodian")} <input required value={custodian} onChange={e=>setCustodian(e.target.value)}/></label>
   <label>{t("Périmètre de revue des révocations", "Revocation review scope")} <input required value={scope} onChange={e=>setScope(e.target.value)}/></label>
-  <p>{t("La revue permet de publier la révision ou de l’appliquer au moteur avec garde du point de contrôle sur ce serveur.","The review allows publication or application to the engine with the checkpoint stored on this server.")}</p>
-  <button className="primary" disabled={action==="replace_certificate"&&(!replacement||!replacementAccepted||!chosen)}>{t("Préparer la revue", "Prepare review")}</button>
+  <p>{action==="ipsec"?t("La revue publie une autorisation de configuration. État du moteur IPsec indisponible.","The review publishes a configuration authorization. IPsec engine status is unavailable."):t("La revue permet de publier la révision ou de l’appliquer au moteur avec garde du point de contrôle sur ce serveur.","The review allows publication or application to the engine with the checkpoint stored on this server.")}</p>
+  <button className="primary" disabled={(action==="ipsec"&&!ipsecEdit)||(action==="replace_certificate"&&(!replacement||!replacementAccepted||!chosen))}>{action==="ipsec"?t("Préparer la revue IPsec", "Prepare IPsec review"):t("Préparer la revue", "Prepare review")}</button>
  </fieldset></form></>}
 
- {review&&<><h3>{t("Vérifier la publication", "Review publication")}</h3><p>{review.summary}</p><p>{t("Empreinte de politique", "Policy fingerprint")}: {review.policySha256}</p><p>{t("La revue expire après deux minutes.","Review expires after two minutes.")}</p>{targetFor(review)&&applicationConsent}<button type="button" className="primary" disabled={busy||disabled} onClick={()=>void confirm()}>{applyOnServer?t("Appliquer", "Apply"):t("Confirmer la publication", "Confirm publication")}</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setReview(null);setApplyOnServer(false);}}>{t("Modifier", "Edit")}</button></>}
+ {review&&<><h3>{t("Vérifier la publication", "Review publication")}</h3><p>{review.summary}</p><p>{t("Empreinte de politique", "Policy fingerprint")}: {review.policySha256}</p><p>{t("La revue expire après deux minutes.","Review expires after two minutes.")}</p>{!review.ipsecEdit&&targetFor(review)&&applicationConsent}<button type="button" className="primary" disabled={busy||disabled} onClick={()=>void confirm()}>{applyOnServer?t("Appliquer", "Apply"):t("Confirmer la publication", "Confirm publication")}</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setReview(null);setApplyOnServer(false);}}>{t("Modifier", "Edit")}</button></>}
  {localPreview && <><LocalRightsPublicationReview preview={localPreview}/>{localPreview.review && <>
    <p>{t("La revue expire après deux minutes.", "Review expires after two minutes.")}</p>
    {targetFor(localPreview.review)&&applicationConsent}

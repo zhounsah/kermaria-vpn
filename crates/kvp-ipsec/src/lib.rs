@@ -325,7 +325,7 @@ impl Tunnel {
             }
         }
         if self.mtu.is_some_and(|mtu| !(576..=9000).contains(&mtu))
-            || self.mss.is_some_and(|mss| !(536..=8960).contains(&mss))
+            || self.mss.is_some_and(|mss| mss != 0 && !(536..=8960).contains(&mss))
             || matches!((self.mtu, self.mss), (Some(mtu), Some(mss)) if mss > mtu - 40)
         {
             return Err(Error::Field("MTU/MSS"));

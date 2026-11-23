@@ -438,6 +438,7 @@ dependencies = [
  "base64",
  "futures-util",
  "kvp-core",
+ "kvp-ipsec",
  "kvp-policy",
  "kvp-protocol",
  "kvp-router",

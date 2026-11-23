@@ -20,6 +20,9 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Input {
+    ValidateIpsec {
+        configuration_json: String,
+    },
     HashPolicy {
         policy: PolicyDraft,
     },
@@ -231,6 +234,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err(Error::Invalid.into());
     }
     let result = match serde_json::from_slice::<Input>(&bytes)? {
+        Input::ValidateIpsec { configuration_json } => {
+            let bytes = configuration_json.as_bytes();
+            match kvp_ipsec::Tunnel::parse(bytes) {
+                Ok(tunnel) => serde_json::json!({"tunnel_id":tunnel.id(),"configuration_sha256":fingerprint(bytes)}),
+                Err(error) => serde_json::json!({"invalid_configuration":error.to_string()}),
+            }
+        }
         Input::HashPolicy { policy } => {
             serde_json::json!({"policySha256":fingerprint(&serde_json::to_vec(&policy)?)})
         }

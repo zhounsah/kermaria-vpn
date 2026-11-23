@@ -1,0 +1,293 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useLanguage } from "./i18n";
+import { deleteTunnelDraft, downloadTunnelDraft, readTunnelDrafts, saveTunnelDraft, SiteToSiteError, type Cipher, type Group, type IkeVersion, type Integrity, type ManualProfile, type TunnelConfiguration, type TunnelDraft, type TunnelSnapshot } from "./siteToSiteApi";
+import "./SiteToSiteSection.css";
+
+type Organization = { id: string; name: string };
+type LocalNetwork = { id: string; organizationId: string; prefix: string; name?: string };
+type Props = {
+  token: string; organizations: Organization[]; networks: LocalNetwork[]; disabled: boolean;
+  onEditingChange: (editing: boolean) => void; onReview: (organizationId: string, tunnelId?: string) => void;
+};
+
+type Fields = {
+  id: string; label: string; localAddress: string; wanInterface: string; endpoint: string; localIdentity: string; remoteIdentity: string;
+  ike: IkeVersion; auth: "pre_shared_key" | "certificate"; credential: string; certificate: string; remoteCa: string;
+  method: "policy_based" | "route_based"; local: string; remote: string; tunnelAddress: string; manualRoutes: boolean;
+  profileMode: "auto" | "manual"; manual: ManualProfile; requestId: string; interfaceId: string; mtu: string; mss: string; mssMode: "auto" | "manual" | "off";
+};
+
+const manualDefaults: ManualProfile = {
+  mode: "manual", ike_cipher: "aes256", ike_integrity: "sha256", ike_group: "modp2048", ike_lifetime_seconds: 28800,
+  esp_cipher: "aes256", esp_integrity: "sha256", esp_pfs_group: "modp2048", esp_lifetime_seconds: 3600,
+};
+const ciphers: Cipher[] = ["aes128", "aes256"];
+const groups: Group[] = ["modp2048", "modp3072", "ecp256", "ecp384"];
+const splitPrefixes = (value: string) => value.split(/[\s,;]+/).filter(Boolean);
+const newNumber = () => String((crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fff_ffff) || 1);
+
+function formFields(draft?: TunnelDraft): Fields {
+  const c = draft?.configuration;
+  return {
+    id: c?.tunnel_id ?? "", label: draft?.label ?? "", localAddress: c?.local_address ?? "", wanInterface: c?.wan_interface ?? "",
+    endpoint: c?.remote_endpoint ?? "", localIdentity: c?.local_identity ?? "", remoteIdentity: c?.remote_identity ?? "",
+    ike: c?.ike_version ?? "ikev2", auth: c?.authentication.type ?? "pre_shared_key",
+    credential: c?.authentication.type === "pre_shared_key" ? c.authentication.credential : "",
+    certificate: c?.authentication.type === "certificate" ? c.authentication.certificate : "",
+    remoteCa: c?.authentication.type === "certificate" ? c.authentication.remote_ca : "",
+    method: c?.network.mode ?? "policy_based", local: c?.local_subnets.join("\n") ?? "", remote: c?.remote_subnets.join("\n") ?? "",
+    tunnelAddress: c?.network.mode === "route_based" ? c.network.tunnel_address ?? "" : "",
+    manualRoutes: c?.network.mode === "route_based" && c.network.manual_routes,
+    profileMode: c?.profile.mode ?? "auto", manual: c?.profile.mode === "manual" ? { ...c.profile } : { ...manualDefaults },
+    requestId: c ? String(c.request_id_base) : newNumber(),
+    interfaceId: c?.network.mode === "route_based" ? String(c.network.interface_id) : newNumber(),
+    mtu: c?.mtu == null ? "" : String(c.mtu), mss: c?.mss ? String(c.mss) : "",
+    mssMode: c?.mss == null ? "auto" : c.mss === 0 ? "off" : "manual",
+  };
+}
+
+export default function SiteToSiteSection({ token, organizations, networks, disabled, onEditingChange, onReview }: Props) {
+  const { t } = useLanguage();
+  const [organization, setOrganization] = useState(() => organizations.length === 1 ? organizations[0].id : "");
+  const [refresh, setRefresh] = useState(0);
+  const [read, setRead] = useState<{ organization: string; refresh: number; snapshot: TunnelSnapshot | null }>();
+  const [edit, setEdit] = useState<{ data?: TunnelDraft; revision: number }>();
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const activeOrganization = organizations.some(org => org.id === organization) ? organization : "";
+  const current = read?.organization === activeOrganization && read.refresh === refresh ? read.snapshot : undefined;
+  const options = networks.filter(network => network.organizationId === activeOrganization && /^\d+(\.\d+){3}\/[1-9]\d?$/.test(network.prefix));
+
+  useEffect(() => {
+    if (!activeOrganization) return;
+    const controller = new AbortController();
+    void readTunnelDrafts(token, activeOrganization, controller.signal).then(snapshot => {
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot });
+    }).catch(() => {
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot: null });
+    });
+    return () => controller.abort();
+  }, [activeOrganization, refresh, token]);
+
+  useEffect(() => () => onEditingChange(false), [onEditingChange]);
+
+  function fail(error: unknown) {
+    if (error instanceof SiteToSiteError) {
+      if (error.status === 409) return t("Les brouillons ont changé depuis l’ouverture. Fermez le formulaire puis actualisez la liste.", "Drafts changed since opening. Close the form and refresh the list.");
+      if ([400, 422].includes(error.status)) return t("Configuration refusée. Vérifiez les adresses, les sous-réseaux, la version IKE et les paramètres cryptographiques.", "Configuration rejected. Check addresses, subnets, the IKE version and cryptographic settings.");
+      if (error.status === 503) return t("Le validateur IPsec est indisponible sur ce serveur.", "The IPsec validator is unavailable on this server.");
+    }
+    return t("L’opération de configuration a échoué.", "The configuration operation failed.");
+  }
+
+  async function save(label: string, configuration: TunnelConfiguration, reason: string, secret?: string) {
+    if (!edit || !current || !activeOrganization || busy || disabled) return;
+    setBusy(true); setNotice("");
+    try {
+      const snapshot = await saveTunnelDraft(token, activeOrganization, edit.revision, label, configuration, reason, edit.data?.configurationSha256 ?? null, secret);
+      setRead({ organization: activeOrganization, refresh, snapshot });
+      setEdit(undefined); onEditingChange(false);
+      setNotice(t("Brouillon enregistré. L’autorisation se prépare dans les politiques signées.", "Draft saved. Prepare its authorization under Signed policies."));
+    } catch (error) { setNotice(fail(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function remove(draft: TunnelDraft) {
+    if (disabled || busy || !current) return;
+    const reason = window.prompt(t(`Supprimer le brouillon « ${draft.label} » ? Saisissez le motif. Pour retirer son autorisation, utilisez Politiques signées.`, `Delete the draft “${draft.label}”? Enter a reason. To remove its authorization, use Signed policies.`));
+    if (!reason?.trim()) return;
+    setBusy(true); setNotice("");
+    try {
+      const snapshot = await deleteTunnelDraft(token, activeOrganization, current.revision, draft.configuration.tunnel_id, reason.trim());
+      setRead({ organization: activeOrganization, refresh, snapshot });
+      setNotice(t("Brouillon supprimé.", "Draft deleted."));
+    } catch (error) { setNotice(fail(error)); }
+    finally { setBusy(false); }
+  }
+
+  function open(data?: TunnelDraft) {
+    if (!current || disabled || busy) return;
+    setNotice(""); setEdit({ data, revision: current.revision }); onEditingChange(true);
+  }
+
+  return <section className="panel s2s-panel" aria-label={t("Tunnels IPsec", "IPsec tunnels")}>
+    <div className="panel-heading"><h2>{t("Tunnels IPsec", "IPsec tunnels")}</h2>
+      <button className="primary" type="button" disabled={!current || !!edit || disabled || busy} onClick={() => open()}>{t("Créer un tunnel", "Create tunnel")}</button>
+    </div>
+    <div className="s2s-body">
+      <div className="s2s-toolbar">
+        <label>{t("Organisation", "Organization")}<select value={activeOrganization} disabled={!!edit || busy || disabled} onChange={event => { setOrganization(event.target.value); setNotice(""); }}>
+          <option value="">{t("Sélectionner…", "Select…")}</option>{organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
+        </select></label>
+        <button type="button" className="secondary" disabled={!activeOrganization || !!edit || busy || disabled} onClick={() => { setRefresh(value => value + 1); setNotice(""); }}>{t("Actualiser", "Refresh")}</button>
+      </div>
+      {notice && <p className="message" role="status">{notice}</p>}
+      {current === null && <p role="alert">{t("Impossible de charger les brouillons site‑à‑site.", "Unable to load site-to-site drafts.")}</p>}
+      {activeOrganization && current === undefined && <p role="status">{t("Chargement des tunnels…", "Loading tunnels…")}</p>}
+      {!organizations.length && <p>{t("Créez une organisation pour configurer ses tunnels.", "Create an organization to configure its tunnels.")}</p>}
+      {current && !edit && <>
+        <p className="s2s-hint">{t("Brouillons de configuration. État du moteur IPsec indisponible.", "Configuration drafts. IPsec engine status is unavailable.")}</p>
+        {current.tunnels.length > 0 ? <div className="s2s-table"><table>
+          <thead><tr><th>{t("Tunnel", "Tunnel")}</th><th>{t("Protocole et méthode", "Protocol and method")}</th><th>{t("Interface et IPv4 locales", "Local interface and IPv4")}</th><th>{t("Pair distant", "Remote peer")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
+          <tbody>{current.tunnels.map(draft => <tr key={draft.configuration.tunnel_id}>
+            <td><strong>{draft.label}</strong><div className="s2s-hint">{draft.configuration.tunnel_id}</div></td>
+            <td>{draft.configuration.ike_version === "ikev1" ? "IKEv1" : "IKEv2"}<div className="s2s-hint">{draft.configuration.network.mode === "policy_based" ? t("Politiques", "Policy-based") : t("Routes", "Route-based")}</div></td>
+            <td>{draft.configuration.wan_interface}<div className="s2s-hint">{draft.configuration.local_address}</div></td><td>{draft.configuration.remote_endpoint}</td>
+            <td><div className="s2s-actions">
+              <button type="button" className="secondary" disabled={busy || disabled} onClick={() => open(draft)}>{t("Modifier", "Edit")}</button>
+              <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization, draft.configuration.tunnel_id)}>{t("Revoir l’autorisation", "Review authorization")}</button>
+              <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void downloadTunnelDraft(token, activeOrganization, draft).catch(error => setNotice(fail(error)))}>{t("Exporter", "Export")}</button>
+              <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void remove(draft)}>{t("Supprimer", "Delete")}</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div> : <p>{t("Aucun tunnel enregistré.", "No saved tunnels.")}</p>}
+        <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization)}>{t("Gérer les autorisations IPsec", "Manage IPsec authorizations")}</button>
+      </>}
+      {edit && <TunnelEditor draft={edit.data} networks={options} disabled={busy || disabled} onSave={save} onCancel={() => { setEdit(undefined); onEditingChange(false); setNotice(""); }} />}
+    </div>
+  </section>;
+}
+
+function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
+  draft?: TunnelDraft; networks: LocalNetwork[]; disabled: boolean;
+  onSave: (label: string, config: TunnelConfiguration, reason: string, secret?: string) => Promise<void>; onCancel: () => void;
+}) {
+  const { t } = useLanguage();
+  const [fields, setFields] = useState(() => formFields(draft));
+  const [secret, setSecret] = useState("");
+  const [reason, setReason] = useState("");
+  const [addingNetwork, setAddingNetwork] = useState("");
+  const [allNetworks, setAllNetworks] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+  const integrity: Integrity[] = fields.ike === "ikev1" ? ["sha1", "sha256", "sha384"] : ["sha256", "sha384"];
+
+  function setField<K extends keyof Fields>(key: K, value: Fields[K]) { setFields(previous => ({ ...previous, [key]: value })); }
+  function setManual<K extends keyof ManualProfile>(key: K, value: ManualProfile[K]) { setFields(previous => ({ ...previous, manual: { ...previous.manual, [key]: value } })); }
+  function changeIke(ike: IkeVersion) {
+    setFields(previous => ({ ...previous, ike,
+      auth: ike === "ikev1" ? "pre_shared_key" : previous.auth,
+      manual: ike === "ikev1" ? previous.manual : { ...previous.manual,
+        ike_integrity: previous.manual.ike_integrity === "sha1" ? "sha256" : previous.manual.ike_integrity,
+        esp_integrity: previous.manual.esp_integrity === "sha1" ? "sha256" : previous.manual.esp_integrity },
+    }));
+  }
+  function appendNetworks(prefixes: string[]) {
+    setFields(previous => ({ ...previous, local: [...new Set([...splitPrefixes(previous.local), ...prefixes])].join("\n") }));
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (disabled) return;
+    setError("");
+    const local = splitPrefixes(fields.local);
+    const remote = splitPrefixes(fields.remote);
+    if (!local.length || !remote.length || !fields.label.trim() || !reason.trim() || (fields.auth === "pre_shared_key" && !fields.credential.trim() && !secret)) {
+      setError(t("Renseignez les deux listes de préfixes, le nom, le motif et le moyen d’authentification.", "Enter both prefix lists, the name, the reason and the authentication settings."));
+      return;
+    }
+    const configuration: TunnelConfiguration = {
+      tunnel_id: fields.id.trim(), local_address: fields.localAddress.trim(), wan_interface: fields.wanInterface.trim(), remote_endpoint: fields.endpoint.trim(),
+      local_identity: fields.localIdentity.trim() || null, remote_identity: fields.remoteIdentity.trim() || null, request_id_base: Number(fields.requestId), ike_version: fields.ike,
+      authentication: fields.auth === "certificate" ? { type: "certificate", certificate: fields.certificate.trim(), remote_ca: fields.remoteCa.trim() }
+        : { type: "pre_shared_key", credential: secret ? `psk-${crypto.randomUUID()}` : fields.credential.trim() },
+      network: fields.method === "route_based" ? { mode: "route_based", interface_id: Number(fields.interfaceId), tunnel_address: fields.tunnelAddress.trim() || null, manual_routes: fields.manualRoutes } : { mode: "policy_based" },
+      local_subnets: local, remote_subnets: remote, profile: fields.profileMode === "manual" ? fields.manual : { mode: "auto" },
+      mtu: fields.mtu ? Number(fields.mtu) : null, mss: fields.mssMode === "off" ? 0 : fields.mssMode === "manual" ? Number(fields.mss) : null,
+    };
+    const suppliedSecret = fields.auth === "pre_shared_key" && secret ? secret : undefined;
+    setSecret("");
+    await onSave(fields.label.trim(), configuration, reason.trim(), suppliedSecret);
+  }
+
+  return <form className="s2s-editor" onSubmit={event => void submit(event)}>
+    <h3>{draft ? t("Modifier le tunnel", "Edit tunnel") : t("Nouveau tunnel IPsec", "New IPsec tunnel")}</h3>
+    {error && <p role="alert">{error}</p>}
+    <fieldset disabled={disabled}>
+      <legend>{t("Passerelles", "Gateways")}</legend>
+      <div className="s2s-grid">
+        <label>{t("Nom du tunnel", "Tunnel name")}<input required maxLength={128} value={fields.label} onChange={event => setField("label", event.target.value)} /></label>
+        <label>{t("Identifiant du tunnel", "Tunnel ID")}<input required maxLength={48} pattern="[A-Za-z0-9](?:[A-Za-z0-9_]|-){0,47}" readOnly={!!draft} value={fields.id} onChange={event => setField("id", event.target.value)} /></label>
+        <label>{t("Interface WAN", "WAN interface")}<input required maxLength={15} value={fields.wanInterface} onChange={event => setField("wanInterface", event.target.value)} /></label>
+        <label>{t("IPv4 locale du service", "Local service IPv4")}<input required maxLength={15} value={fields.localAddress} onChange={event => setField("localAddress", event.target.value)} /></label>
+        <label>{t("IP ou nom d’hôte distant", "Remote IP or hostname")}<input required maxLength={253} value={fields.endpoint} onChange={event => setField("endpoint", event.target.value)} /></label>
+        <label>{t("Version IKE", "IKE version")}<select value={fields.ike} onChange={event => changeIke(event.target.value as IkeVersion)}><option value="ikev2">IKEv2</option><option value="ikev1">IKEv1</option></select></label>
+        <label>{t("Identité IKE locale", "Local IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.localIdentity} onChange={event => setField("localIdentity", event.target.value)} /></label>
+        <label>{t("Identité IKE distante", "Remote IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.remoteIdentity} onChange={event => setField("remoteIdentity", event.target.value)} /></label>
+      </div>
+    </fieldset>
+    <fieldset disabled={disabled}>
+      <legend>{t("Authentification", "Authentication")}</legend>
+      <div className="s2s-grid">
+        <label>{t("Méthode d’authentification", "Authentication method")}<select value={fields.auth} onChange={event => { setSecret(""); setField("auth", event.target.value as Fields["auth"]); }}>
+          <option value="pre_shared_key">{t("Clé prépartagée", "Pre-shared key")}</option>{fields.ike === "ikev2" && <option value="certificate">{t("Certificat", "Certificate")}</option>}
+        </select></label>
+        {fields.auth === "pre_shared_key" ? <>
+          <label>{t("Référence de la clé", "Key reference")}<input maxLength={64} value={fields.credential} disabled={!!secret} onChange={event => setField("credential", event.target.value)} /></label>
+          <label>{t(draft?.hasPreSharedKey ? "Remplacer la clé prépartagée" : "Saisir une clé prépartagée", draft?.hasPreSharedKey ? "Replace pre-shared key" : "Enter pre-shared key")}<input type="password" autoComplete="new-password" maxLength={512} value={secret} onChange={event => setSecret(event.target.value)} /></label>
+        </> : <>
+          <label>{t("Fichier du certificat local", "Local certificate file")}<input required maxLength={68} value={fields.certificate} onChange={event => setField("certificate", event.target.value)} /></label>
+          <label>{t("Fichier de l’autorité distante", "Remote CA file")}<input required maxLength={68} value={fields.remoteCa} onChange={event => setField("remoteCa", event.target.value)} /></label>
+        </>}
+      </div>
+      {fields.auth === "pre_shared_key" && <p className="s2s-hint">{t("Saisissez une nouvelle clé pour créer une référence, ou indiquez une référence déjà provisionnée.", "Enter a new key to create a reference, or specify an existing provisioned reference.")}</p>}
+    </fieldset>
+    <fieldset disabled={disabled}>
+      <legend>{t("Réseaux et routage", "Networks and routing")}</legend>
+      <div className="s2s-grid">
+        <label>{t("Méthode VPN", "VPN method")}<select value={fields.method} onChange={event => setField("method", event.target.value as Fields["method"])}>
+          <option value="policy_based">{t("Basé sur les politiques", "Policy-based")}</option><option value="route_based">{t("Basé sur les routes", "Route-based")}</option>
+        </select></label>
+        {fields.method === "route_based" && <>
+          <label>{t("Adresse IPv4 du tunnel (CIDR)", "Tunnel IPv4 address (CIDR)")}<input value={fields.tunnelAddress} placeholder={t("Facultative", "Optional")} onChange={event => setField("tunnelAddress", event.target.value)} /></label>
+          <label>{t("Routes vers le site distant", "Routes to remote site")}<select value={String(fields.manualRoutes)} onChange={event => setField("manualRoutes", event.target.value === "true")}>
+            <option value="false">{t("Routes statiques pour les préfixes déclarés", "Static routes for declared prefixes")}</option><option value="true">{t("Aucune installation automatique", "No automatic installation")}</option>
+          </select></label>
+        </>}
+        <label>{t("Sous-réseaux IPv4 locaux (CIDR)", "Local IPv4 subnets (CIDR)")}<textarea rows={3} required value={fields.local} onChange={event => setField("local", event.target.value)} /></label>
+        <label>{t("Sous-réseaux IPv4 distants (CIDR)", "Remote IPv4 subnets (CIDR)")}<textarea rows={3} required value={fields.remote} onChange={event => setField("remote", event.target.value)} /></label>
+      </div>
+      {networks.length > 0 && <>
+        <div className="s2s-toolbar"><label>{t("Réseau local déclaré", "Configured local network")}<select value={addingNetwork} onChange={event => setAddingNetwork(event.target.value)}>
+          <option value="">{t("Sélectionner…", "Select…")}</option>{networks.map(network => <option key={network.id} value={network.prefix}>{network.name ?? network.id} · {network.prefix}</option>)}
+        </select></label><button type="button" className="secondary" disabled={!addingNetwork} onClick={() => { appendNetworks([addingNetwork]); setAddingNetwork(""); }}>{t("Ajouter le réseau", "Add network")}</button>
+          <button type="button" className="secondary" onClick={() => setAllNetworks([...new Set(networks.map(network => network.prefix))])}>{t("Sélectionner tous les réseaux", "Select all networks")}</button></div>
+        {allNetworks && <div className="s2s-subnets"><p>{t("Préfixes à ajouter à ce brouillon", "Prefixes to add to this draft")}</p>
+          <ul>{allNetworks.map(prefix => <li key={prefix}>{prefix}</li>)}</ul>
+          <div className="s2s-actions"><button type="button" className="primary" onClick={() => { appendNetworks(allNetworks); setAllNetworks(null); }}>{t("Confirmer les préfixes", "Confirm prefixes")}</button>
+          <button type="button" className="secondary" onClick={() => setAllNetworks(null)}>{t("Annuler la sélection", "Cancel selection")}</button></div></div>}
+      </>}
+    </fieldset>
+    <fieldset disabled={disabled}>
+      <legend>{t("Réglages avancés", "Advanced settings")}</legend>
+      <div className="s2s-grid">
+        <label>{t("Profil cryptographique", "Cryptographic profile")}<select value={fields.profileMode} onChange={event => setField("profileMode", event.target.value as Fields["profileMode"])}>
+          <option value="auto">{t("Auto", "Auto")}</option><option value="manual">{t("Manuel", "Manual")}</option>
+        </select></label>
+        <label>{t("MTU (octets)", "MTU (bytes)")}<input type="number" min={576} max={9000} placeholder={t("Auto", "Auto")} value={fields.mtu} onChange={event => setField("mtu", event.target.value)} /></label>
+        <label>{t("Ajustement MSS", "MSS adjustment")}<select value={fields.mssMode} onChange={event => setField("mssMode", event.target.value as Fields["mssMode"])}>
+          <option value="auto">{t("Auto", "Auto")}</option><option value="manual">{t("Personnalisé", "Custom")}</option><option value="off">{t("Désactivé", "Disabled")}</option>
+        </select></label>
+        {fields.mssMode === "manual" && <label>{t("MSS (octets)", "MSS (bytes)")}<input required type="number" min={536} max={8960} value={fields.mss} onChange={event => setField("mss", event.target.value)} /></label>}
+      </div>
+      {fields.profileMode === "auto" ? <p className="s2s-hint">{fields.ike === "ikev1" ? "IKE / ESP · AES‑256 · SHA‑256 · MODP 2048" : "IKE · AES‑256‑GCM · PRF SHA‑256 · ECP 256. ESP · AES‑256‑GCM · ECP 256"}</p> : <div className="s2s-grid s2s-manual">
+        <label>{t("Chiffrement IKE", "IKE encryption")}<select value={fields.manual.ike_cipher} onChange={event => setManual("ike_cipher", event.target.value as Cipher)}>{ciphers.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Intégrité IKE", "IKE integrity")}<select value={fields.manual.ike_integrity} onChange={event => setManual("ike_integrity", event.target.value as Integrity)}>{integrity.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Groupe DH IKE", "IKE DH group")}<select value={fields.manual.ike_group} onChange={event => setManual("ike_group", event.target.value as Group)}>{groups.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Durée IKE (s)", "IKE lifetime (s)")}<input required type="number" min={300} max={86400} value={fields.manual.ike_lifetime_seconds || ""} onChange={event => setManual("ike_lifetime_seconds", Number(event.target.value))} /></label>
+        <label>{t("Chiffrement ESP", "ESP encryption")}<select value={fields.manual.esp_cipher} onChange={event => setManual("esp_cipher", event.target.value as Cipher)}>{ciphers.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Intégrité ESP", "ESP integrity")}<select value={fields.manual.esp_integrity} onChange={event => setManual("esp_integrity", event.target.value as Integrity)}>{integrity.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Groupe PFS ESP", "ESP PFS group")}<select value={fields.manual.esp_pfs_group ?? ""} onChange={event => setManual("esp_pfs_group", event.target.value as Group || null)}><option value="">{t("Désactivé", "Disabled")}</option>{groups.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>{t("Durée ESP (s)", "ESP lifetime (s)")}<input required type="number" min={120} max={86400} value={fields.manual.esp_lifetime_seconds || ""} onChange={event => setManual("esp_lifetime_seconds", Number(event.target.value))} /></label>
+      </div>}
+      <details className="s2s-identifiers"><summary>{t("Identifiants techniques", "Technical identifiers")}</summary><div className="s2s-grid">
+        <label>{t("Premier identifiant de requête IPsec", "First IPsec request ID")}<input required type="number" min={1} max={4294967231} value={fields.requestId} onChange={event => setField("requestId", event.target.value)} /></label>
+        {fields.method === "route_based" && <label>{t("Identifiant d’interface XFRM", "XFRM interface ID")}<input required type="number" min={1} max={4294967295} value={fields.interfaceId} onChange={event => setField("interfaceId", event.target.value)} /></label>}
+      </div></details>
+    </fieldset>
+    <div className="s2s-toolbar">
+      <label>{t("Motif d’enregistrement", "Reason for saving")}<input required maxLength={200} value={reason} onChange={event => setReason(event.target.value)} disabled={disabled} /></label>
+      <button className="primary" disabled={disabled || !!allNetworks}>{t("Enregistrer le brouillon", "Save draft")}</button>
+      <button type="button" className="secondary" disabled={disabled} onClick={onCancel}>{t("Annuler", "Cancel")}</button>
+    </div>
+  </form>;
+}

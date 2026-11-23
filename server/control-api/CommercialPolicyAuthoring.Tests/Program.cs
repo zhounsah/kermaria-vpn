@@ -114,3 +114,4 @@ foreach(var invalid in new[]{recoveredPolicy with { Revision=6 },recoveredPolicy
     catch(InvalidDataException){ checks++; }
 }
 Console.WriteLine($"{checks} pure transition and recovery checks passed; no SCM or service operation.");
+await SiteToSiteApiTests.Run();

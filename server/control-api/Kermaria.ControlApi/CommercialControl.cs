@@ -118,7 +118,7 @@ public static class CommercialControl
             bool mutation=context.Request.Method is not("GET" or "HEAD");
             if(access is not null&&!string.Equals(context.Request.Scheme+"://"+context.Request.Host.Value,managementAuthority,StringComparison.OrdinalIgnoreCase)){context.Response.StatusCode=403;return;}
             if(mutation&&access is not null&&(!context.Request.Headers.TryGetValue("Origin",out var requestOrigin)||!string.Equals(requestOrigin.ToString(),managementAuthority,StringComparison.OrdinalIgnoreCase))){context.Response.StatusCode=403;return;}
-            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/admin")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/local-hub-accounts")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/engine-setup")||context.Request.Path.StartsWithSegments("/api/v1/hubs")||context.Request.Path.StartsWithSegments("/api/v1/directory-authentication")||context.Request.Path.StartsWithSegments("/api/v1/administration")||context.Request.Path.StartsWithSegments("/api/v1/policy-authoring")))
+            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/admin")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/local-hub-accounts")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/engine-setup")||context.Request.Path.StartsWithSegments("/api/v1/hubs")||context.Request.Path.StartsWithSegments("/api/v1/directory-authentication")||context.Request.Path.StartsWithSegments("/api/v1/administration")||context.Request.Path.StartsWithSegments("/api/v1/policy-authoring")||context.Request.Path.StartsWithSegments("/api/v1/site-to-site")))
             {
                 bool authorized=false;
                 if(access is not null&&context.Request.Cookies.TryGetValue("kermaria_admin",out var session))
@@ -177,6 +177,7 @@ public static class CommercialControl
         EnginePreparationApi.Map(app,store,directory,()=>administratorId!);
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);
         CommercialAdministrationApi.Map(app,store,directory,()=>administratorId!);
+        CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.Map(app,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.MapLocalRights(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
@@ -227,3 +228,5 @@ public static class CommercialControl
         return app;
     }
 }
+
+// Kept in this linked source file because both commercial hosts explicitly compile it.

@@ -1,0 +1,18 @@
+.s2s-body { padding: 0 22px 22px; }
+.s2s-toolbar, .s2s-actions { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; }
+.s2s-toolbar { margin: .75rem 0; }
+.s2s-toolbar > label { flex: 0 1 20rem; }
+.s2s-hint { color: #526780; font-size: .86rem; overflow-wrap: anywhere; }
+.s2s-table { overflow-x: auto; margin: 1rem 0; }
+.s2s-table table { width: 100%; min-width: 42rem; border-collapse: collapse; }
+.s2s-table th, .s2s-table td { text-align: left; border-bottom: 1px solid #dce6f1; padding: .65rem; vertical-align: top; }
+.s2s-editor { max-width: 70rem; }
+.s2s-editor fieldset { margin: .9rem 0; min-width: 0; border: 1px solid #dce6f1; border-radius: .5rem; padding: .85rem; }
+.s2s-editor legend { padding: 0 .3rem; font-weight: 600; }
+.s2s-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .65rem 1rem; }
+.s2s-grid label, .s2s-toolbar label { display: grid; gap: .3rem; min-width: 0; }
+.s2s-grid label > :is(input, select, textarea), .s2s-toolbar label > :is(input, select) { width: 100%; min-width: 0; }
+.s2s-manual, .s2s-identifiers .s2s-grid { margin-top: .75rem; }
+.s2s-identifiers { margin-top: .9rem; }
+.s2s-subnets { border: 1px solid #dce6f1; padding: 0 .8rem .65rem; margin-top: .6rem; }
+@media (max-width: 700px) { .s2s-grid { grid-template-columns: minmax(0, 1fr); } .s2s-body { padding-inline: .8rem; } }
