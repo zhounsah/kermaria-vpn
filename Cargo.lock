@@ -381,6 +381,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kvp-ipsec"
+version = "0.1.0"
+dependencies = [
+ "kvp-policy",
+ "kvp-router",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "kvp-lab"
 version = "0.1.0"
 dependencies = [

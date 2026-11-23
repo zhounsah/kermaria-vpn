@@ -12,6 +12,7 @@ members = [
     "crates/kvp-server",
     "crates/kvp-tap-linux",
     "crates/kvp-policy",
+    "crates/kvp-ipsec",
 ]
 
 [workspace.package]

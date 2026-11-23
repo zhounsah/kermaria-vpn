@@ -147,6 +147,14 @@ pub struct CertificateModeGrant {
     pub allowed_modes: Vec<SubjectMode>,
 }
 
+/// Exact configuration bytes authorized for one commercial site-to-site tunnel.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct IpsecTunnelGrant {
+    pub tunnel_id: String,
+    pub configuration_sha256: String,
+}
+
 /// Explicit signed provider selection. Routes and DNS are exact subsets of the
 /// existing, fully validated client-network grant for the same identity.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -221,6 +229,8 @@ struct SignedPolicyDocument {
     subject_bindings: Vec<SubjectBinding>,
     #[serde(default)]
     certificate_mode_grants: Vec<CertificateModeGrant>,
+    #[serde(default)]
+    ipsec_tunnels: Vec<IpsecTunnelGrant>,
     #[serde(default)]
     ethernet_segments: Vec<EthernetSegment>,
 }
@@ -1535,6 +1545,17 @@ fn validate_document(
     let signed: SignedPolicyDocument =
         serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
     let certificate_modes = signed.certificate_mode_grants.clone();
+    let mut tunnel_ids = BTreeSet::new();
+    if signed.ipsec_tunnels.len() > 256
+        || (expected_lab && !signed.ipsec_tunnels.is_empty())
+        || signed.ipsec_tunnels.iter().any(|grant| {
+            !valid_id(&grant.tunnel_id)
+                || !is_hex_digest(&grant.configuration_sha256)
+                || !tunnel_ids.insert(&grant.tunnel_id)
+        })
+    {
+        return Err(Error::Invalid);
+    }
     let (p, provider_grants, openvpn_tunnels, subject_bindings) = signed.split();
     if p.version != 2
         || p.lab_only != expected_lab
@@ -1931,6 +1952,32 @@ impl VerifiedPolicy {
             return Err(Error::Time);
         }
         Ok(())
+    }
+    /// Authorizes exact configuration bytes against a current commercial policy.
+    /// Callers must supply trusted time and recheck before sensitive operations.
+    /// The revision journal alone does not prevent full snapshot rollback.
+    pub fn authorize_ipsec_tunnel(
+        &self,
+        organization: &str,
+        tunnel_id: &str,
+        configuration_bytes: &[u8],
+        now: u64,
+        store: &RevisionStore,
+    ) -> Result<(), Error> {
+        self.check_current(now, store)?;
+        if self.0.lab_only || organization != self.0.organization_id {
+            return Err(Error::Denied);
+        }
+        let document: SignedPolicyDocument =
+            serde_json::from_slice(&self.1).map_err(|_| Error::Denied)?;
+        let hash = fingerprint(configuration_bytes);
+        if document.ipsec_tunnels.iter().any(|grant| {
+            grant.tunnel_id == tunnel_id && grant.configuration_sha256 == hash
+        }) {
+            Ok(())
+        } else {
+            Err(Error::Denied)
+        }
     }
     /// Authorizes exactly one complete signed selection against the current
     /// journal state. The caller must hold the same protected store and supply

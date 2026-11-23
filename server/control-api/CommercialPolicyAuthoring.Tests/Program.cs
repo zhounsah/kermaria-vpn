@@ -102,11 +102,13 @@ foreach(var invalid in new[]{
     catch(InvalidDataException){ checks++; }
 }
 var expiredPolicy=new CommercialPolicyAuthoringApi.Policy(2,false,Organization,4,100,200,8,8,[],[],[new string('a',64)],null,[],
-    EthernetSegments:[new("fixture-hub",7,new(9,"fixture-interface"))]);
+    EthernetSegments:[new("fixture-hub",7,new(9,"fixture-interface"))],
+    IpsecTunnels:[new("fixture-tunnel", new string('b', 64))]);
 var recoveredPolicy=expiredPolicy with { Revision=5,IssuedAt=200,ExpiresAt=400 };
 CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,recoveredPolicy);checks++;
 foreach(var invalid in new[]{recoveredPolicy with { Revision=6 },recoveredPolicy with { IssuedAt=199 },
-    recoveredPolicy with { RevokedSubjects=[] },recoveredPolicy with { EthernetSegments=[] },recoveredPolicy with { MaxSessions=9 }})
+    recoveredPolicy with { RevokedSubjects=[] },recoveredPolicy with { EthernetSegments=[] },
+    recoveredPolicy with { IpsecTunnels=[] },recoveredPolicy with { MaxSessions=9 }})
 {
     try { CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,invalid); throw new Exception("unsafe expired recovery accepted"); }
     catch(InvalidDataException){ checks++; }

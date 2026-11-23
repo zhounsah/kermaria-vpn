@@ -271,6 +271,29 @@ fn expired_recovery_uses_the_same_issuer_and_requires_the_successor_checkpoint()
 }
 
 #[test]
+fn expired_recovery_preserves_ipsec_grants_and_rejects_changes() {
+    let f = Fixture::new();
+    let mut genesis: serde_json::Value = serde_json::from_slice(&f.policy(1, 10, 100, vec![HISTORICAL_REVOKED_SUBJECT.into()])).unwrap();
+    genesis["ipsec_tunnels"] = json!([{"tunnel_id":"site-a", "configuration_sha256":fingerprint(b"config")}]);
+    let genesis = serde_json::to_vec(&genesis).unwrap();
+    let approval = f.approval(Operation::Genesis, &genesis, None, 10);
+    let first = f.issue(&approval, &genesis, &[], None, 10).unwrap();
+    let base = first.checkpoint().unwrap();
+    let trust = TrustAnchor { version: 2, mode: "PRODUCTION_NEW_INSTALLATION".into(), authority_id: "fixture-new-authority".into(), organization_id: "fixture-org".into(), issuer_public_key: f.key.public_key().as_ref().to_vec(), genesis_sha256: first.sha256(), excluded_authority_sha256: Some(vec![HISTORICAL_LAB_KEY_SHA256.into()]), required_revoked_subjects: vec![HISTORICAL_REVOKED_SUBJECT.into()] };
+    let mut next: serde_json::Value = serde_json::from_slice(&genesis).unwrap();
+    next["revision"] = json!(2); next["issued_at"] = json!(100); next["expires_at"] = json!(180);
+    let mut changed = next.clone(); changed["ipsec_tunnels"][0]["configuration_sha256"] = json!(fingerprint(b"different"));
+    let changed = serde_json::to_vec(&changed).unwrap();
+    let approval = f.approval(Operation::RecoverExpired, &changed, Some(base.clone()), 100);
+    assert!(matches!(f.issue(&approval, &changed, &[first.clone()], Some(&trust), 100), Err(Error::RecoveryScope)));
+    let next = serde_json::to_vec(&next).unwrap();
+    let approval = f.approval(Operation::RecoverExpired, &next, Some(base), 100);
+    let second = f.issue(&approval, &next, &[first.clone()], Some(&trust), 100).unwrap();
+    let verified = verify_chain(&[first, second.clone()], &trust, &second.checkpoint().unwrap(), &"a".repeat(64), 100).unwrap();
+    assert_eq!(verified.document(), next);
+}
+
+#[test]
 fn recovery_rejects_wrong_revision_rights_checkpoint_and_premature_approval_before_key_access() {
     let f = Fixture::new();
     let (history, trust, base) = f.genesis();

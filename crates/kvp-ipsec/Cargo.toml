@@ -1,0 +1,13 @@
+[package]
+name = "kvp-ipsec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kvp-policy = { path = "../kvp-policy" }
+kvp-router = { path = "../kvp-router" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

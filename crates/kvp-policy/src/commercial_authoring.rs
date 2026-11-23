@@ -4,7 +4,7 @@
 use kvp_policy::{
     fingerprint,
     production::{check_proposal, ApprovedAction, Error, Operation, OwnerApproval},
-    CertificateModeGrant, Policy, SubjectBinding,
+    CertificateModeGrant, IpsecTunnelGrant, Policy, SubjectBinding,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -20,6 +20,9 @@ pub struct PolicyDraft {
     /// certificate binding, mode and required L3 router configuration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub certificate_mode_grants: Vec<CertificateModeGrant>,
+    /// Explicit opt-in grants for exact site-to-site configuration bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ipsec_tunnels: Vec<IpsecTunnelGrant>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -201,6 +204,28 @@ mod tests {
         r.policy.policy.max_sessions = 5;
         assert!(prepare(&r, 120).is_err());
         assert!(!r.issuer_path.exists());
+    }
+
+    #[test]
+    fn ipsec_grants_roundtrip_and_are_covered_by_review() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut request = request(dir.path());
+        let legacy = serde_json::to_value(&request.policy).unwrap();
+        assert!(legacy.get("ipsec_tunnels").is_none());
+        request.policy.ipsec_tunnels.push(IpsecTunnelGrant {
+            tunnel_id: "site-a".into(),
+            configuration_sha256: fingerprint(b"config"),
+        });
+        let bytes = serde_json::to_vec(&request.policy).unwrap();
+        let draft: PolicyDraft = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(draft.ipsec_tunnels, request.policy.ipsec_tunnels);
+        assert!(prepare(&request, 120).is_err());
+        request.approval.policy_sha256 = fingerprint(&bytes);
+        let reviewed = prepare(&request, 120).unwrap();
+        request.policy.ipsec_tunnels[0].configuration_sha256 = fingerprint(b"changed");
+        assert!(prepare(&request, 120).is_err());
+        request.approval.policy_sha256 = fingerprint(&serde_json::to_vec(&request.policy).unwrap());
+        assert_ne!(reviewed.confirmation_sha256, prepare(&request, 120).unwrap().confirmation_sha256);
     }
 
     #[test]
