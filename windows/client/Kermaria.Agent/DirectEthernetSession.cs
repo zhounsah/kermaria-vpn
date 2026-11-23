@@ -110,17 +110,23 @@ internal static class DirectEthernetSession
             bool transferred = false;
             try
             {
-                // Let Windows pick the physical route, then bind TCP to its IP
-                // before dialing. The UDP route lookup transmits no datagram.
+                // The UDP route lookup transmits no datagram.
                 using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 var endpoint = new IPEndPoint(remote, request.Port);
                 route.Connect(endpoint);
                 var source = ((IPEndPoint)route.LocalEndPoint!).Address;
-                if (!ValidAddress(source) || source.Equals(remote) || !NetworkInterface.GetAllNetworkInterfaces().Any(nic =>
+                if (!ValidAddress(source) || source.Equals(remote) ||
+                    ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(remote),
+                        ManagedNativeNetwork.Number(source), out var selectedRoute) != 0 ||
+                    !NetworkInterface.GetAllNetworkInterfaces().Any(nic =>
                     nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel &&
                     Guid.TryParse(nic.Id, out var id) && !tapIds.Contains(id) &&
+                    nic.GetIPProperties().GetIPv4Properties()?.Index == selectedRoute.InterfaceIndex &&
                     nic.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(source))))
                     throw new InvalidDataException("Aucune interface de transport distincte des cartes TAP.");
+                // Bind both interface and address so a later DHCP default route
+                // on TAP cannot redirect this TLS socket into its own tunnel.
+                ManagedNativeNetwork.BindSocketToRoute(socket, selectedRoute.InterfaceIndex, source, remote);
                 socket.Bind(new IPEndPoint(source, 0));
                 await socket.ConnectAsync(endpoint, token);
                 tls = new SslStream(new NetworkStream(socket, ownsSocket: true));

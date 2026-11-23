@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 
 namespace Kermaria.Agent;
@@ -33,6 +34,19 @@ internal static class ManagedNativeNetwork
 {
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("iphlpapi.dll")] internal static extern uint GetBestRoute(uint destination, uint source, out NativeIpv4Route row);
+    internal static void BindSocketToRoute(Socket socket, uint index, IPAddress source, IPAddress destination)
+    {
+        if (index == 0 || GetBestRoute(Number(destination), Number(source), out var route) != 0 ||
+            route.InterfaceIndex != index)
+            throw new AuthenticationException("Le transport est dirigé hors de l’interface autorisée.");
+
+        const SocketOptionName ipv4UnicastInterface = (SocketOptionName)31; // IP_UNICAST_IF
+        socket.SetSocketOption(SocketOptionLevel.IP, ipv4UnicastInterface,
+            IPAddress.HostToNetworkOrder(checked((int)index)));
+        // Setsockopt takes network byte order. Getsockopt returns host byte order.
+        if (socket.GetSocketOption(SocketOptionLevel.IP, ipv4UnicastInterface) is not int actual || actual != index)
+            throw new AuthenticationException("La liaison Winsock à l’interface n’est pas confirmée.");
+    }
     internal static IPAddress PhysicalSource(IPAddress destination)
     {
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
