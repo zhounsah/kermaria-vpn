@@ -40,6 +40,11 @@ internal static class ManagedNativeNetwork
             route.InterfaceIndex != index)
             throw new AuthenticationException("Le transport est dirigé hors de l’interface autorisée.");
 
+        BindSocketToInterface(socket, index);
+    }
+
+    internal static void BindSocketToInterface(Socket socket, uint index)
+    {
         const SocketOptionName ipv4UnicastInterface = (SocketOptionName)31; // IP_UNICAST_IF
         socket.SetSocketOption(SocketOptionLevel.IP, ipv4UnicastInterface,
             IPAddress.HostToNetworkOrder(checked((int)index)));

@@ -11,7 +11,8 @@ internal static class DirectEthernetContractTests
     {
         string challenge = new('A', 64);
         string fingerprint = new('B', 64);
-        var endpoint = new DirectEthernetConnection("vpn.example.test", 18443, "hub-test", Guid.NewGuid());
+        var endpoint = new DirectEthernetConnection("vpn.example.test", 18443, "hub-test", Guid.NewGuid(),
+            TransportInterface: Guid.NewGuid());
         string review = ActiveProtocol.Request("ReviewDirectEthernetServer", challenge, null, direct: endpoint);
         var parsed = L3ActiveControlPipe.Parse(review, challenge);
         if (parsed.Direct != endpoint || parsed.Credentials is not null)
@@ -24,11 +25,13 @@ internal static class DirectEthernetContractTests
         string otherChallenge = new('D', 64);
         if (L3ActiveControlPipe.Parse(JsonSerializer.Serialize(parsed with { Challenge = otherChallenge }), otherChallenge).Direct != connection)
             throw new Exception("La retransmission a perdu la cible choisie.");
-        var automatic = connection with { Adapter = null };
+        var automatic = connection with { Adapter = null, TransportInterface = null };
         var automaticRequest = ActiveProtocol.Request("ConnectDirectEthernet", challenge, null, username: "fixture",
             protectedPassword: [42], direct: automatic);
         if (L3ActiveControlPipe.Parse(automaticRequest, challenge).Direct != automatic)
             throw new Exception("Le mode automatique a perdu son association vide.");
+        if (automaticRequest.Contains("TransportInterface", StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Une connexion automatique doit conserver son format compatible.");
 
         Reject(() => L3ActiveControlPipe.Parse(review, otherChallenge));
         Reject(() => L3ActiveControlPipe.Parse(connect.Replace("ConnectDirectEthernet", "ReviewDirectEthernetServer"), challenge));
@@ -37,6 +40,8 @@ internal static class DirectEthernetContractTests
         Reject(() => (endpoint with { Port = 0 }).Validate(false));
         Reject(() => (endpoint with { Hub = "autre/hub" }).Validate(false));
         Reject(() => (endpoint with { Adapter = Guid.Empty }).Validate(false));
+        Reject(() => (endpoint with { TransportInterface = Guid.Empty }).Validate(false));
+        Reject(() => (endpoint with { TransportInterface = endpoint.Adapter }).Validate(false));
         Reject(() => endpoint.Validate(true));
         Reject(() => connection.Validate(false));
         Reject(() => (connection with { CertificateSha256 = "bad" }).Validate(true));

@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Kermaria.ServiceProtocol;
@@ -12,11 +14,14 @@ namespace Kermaria.L3Active.Client;
 
 internal sealed class DirectEthernetWindow : Window
 {
+    private sealed record TransportChoice(Guid? InterfaceId, string Label);
+
     private readonly TextBox server = new() { MaxLength = 253, Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBox name = new() { MaxLength = 100, Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBox port = new() { Text = "443", MaxLength = 5, Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBox hub = new() { MaxLength = 64, Margin = new Thickness(0, 4, 0, 12) };
     private readonly ComboBox adapters = new() { Margin = new Thickness(0, 4, 0, 8), DisplayMemberPath = "Label" };
+    private readonly ComboBox transport = new() { Margin = new Thickness(0, 4, 0, 12), DisplayMemberPath = nameof(TransportChoice.Label) };
     private readonly CheckBox advanced = new() { Content = "Mode avancé · associer une carte TAP à cette connexion" };
     private readonly StackPanel adapterChoice = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock inventory = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
@@ -60,6 +65,10 @@ internal sealed class DirectEthernetWindow : Window
         form.Children.Add(new TextBlock { Text = "Serveur DNS ou adresse IP" }); form.Children.Add(server);
         form.Children.Add(new TextBlock { Text = "Port" }); form.Children.Add(port);
         form.Children.Add(new TextBlock { Text = "Hub" }); form.Children.Add(hub);
+        form.Children.Add(new TextBlock { Text = "Interface de transport vers le serveur" }); form.Children.Add(transport);
+        AutomationProperties.SetName(transport, "Interface de transport vers le serveur");
+        transport.ItemsSource = new[] { new TransportChoice(null, "Automatique") };
+        transport.SelectedIndex = 0;
         form.Children.Add(new TextBlock { Text = @"Compte Active Directory ou compte du hub (local\identifiant).", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         form.Children.Add(advanced);
         adapterChoice.Children.Add(new TextBlock { Text = "Carte TAP pour ce hub" });
@@ -86,12 +95,14 @@ internal sealed class DirectEthernetWindow : Window
             server.Text = profile.Endpoint.Server; port.Text = profile.Endpoint.Port.ToString(); hub.Text = profile.Endpoint.Hub;
             advanced.IsChecked = profile.Endpoint.Adapter is not null;
             adapters.SelectedItem = adapters.Items.OfType<EthernetAdapter>().FirstOrDefault(card => card.InterfaceGuid == profile.Endpoint.Adapter);
+            LoadTransportInterfaces(profile.Endpoint.TransportInterface);
         };
         startNew.Click += (_, _) =>
         {
             saved.SelectedIndex = -1; previous = null; name.Clear(); server.Clear(); hub.Clear(); port.Text = "443";
             advanced.IsChecked = false;
             adapters.SelectedIndex = adapters.Items.Count == 1 ? 0 : -1;
+            LoadTransportInterfaces(null);
         };
         advanced.Checked += (_, _) => UpdateAdapterControls();
         advanced.Unchecked += (_, _) => UpdateAdapterControls();
@@ -118,11 +129,33 @@ internal sealed class DirectEthernetWindow : Window
             adapters.ItemsSource = taps;
             adapters.SelectedItem = taps.FirstOrDefault(card => card.InterfaceGuid == selected);
             if (selected is null && taps.Length == 1) adapters.SelectedIndex = 0;
+            LoadTransportInterfaces((transport.SelectedItem as TransportChoice)?.InterfaceId);
             UpdateAdapterControls();
             status.Text = "";
         }
         catch (Exception e) { adapters.ItemsSource = null; inventory.Text = "Inventaire des cartes indisponible."; status.Text = e.Message; }
         finally { busy = false; UpdateControls(); }
+    }
+
+    private void LoadTransportInterfaces(Guid? selected)
+    {
+        var tapIds = adapters.Items.OfType<EthernetAdapter>().Select(card => card.InterfaceGuid).ToHashSet();
+        var choices = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.OperationalStatus == OperationalStatus.Up && nic.Supports(NetworkInterfaceComponent.IPv4) &&
+                nic.NetworkInterfaceType is not (NetworkInterfaceType.Tunnel or NetworkInterfaceType.Loopback) &&
+                Guid.TryParse(nic.Id, out var id) && !tapIds.Contains(id))
+            .OrderBy(nic => nic.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(nic => new TransportChoice(Guid.Parse(nic.Id), nic.Name))
+            .Prepend(new TransportChoice(null, "Automatique"))
+            .ToList();
+        var current = choices.SingleOrDefault(choice => choice.InterfaceId == selected);
+        if (current is null)
+        {
+            current = new TransportChoice(selected, "Interface enregistrée indisponible");
+            choices.Add(current);
+        }
+        transport.ItemsSource = choices;
+        transport.SelectedItem = current;
     }
 
     private async Task ReviewAsync()
@@ -132,7 +165,9 @@ internal sealed class DirectEthernetWindow : Window
         if (adapters.Items.Count == 0) { status.Text = "Aucune carte TAP détectée. Actualisez les cartes après avoir vérifié leur installation."; return; }
         var adapter = advanced.IsChecked == true ? adapters.SelectedItem as EthernetAdapter : null;
         if (advanced.IsChecked == true && adapter is null) { status.Text = "Choisissez la carte TAP à associer à ce hub."; return; }
-        var candidate = new DirectEthernetConnection(server.Text.Trim(), portNumber, hub.Text.Trim(), adapter?.InterfaceGuid);
+        var chosenTransport = (transport.SelectedItem as TransportChoice)?.InterfaceId;
+        var candidate = new DirectEthernetConnection(server.Text.Trim(), portNumber, hub.Text.Trim(), adapter?.InterfaceGuid,
+            TransportInterface: chosenTransport);
         try { candidate.Validate(false); }
         catch (Exception e) when (e is InvalidDataException or ArgumentException) { status.Text = e.Message; return; }
         busy = true; status.Text = "Vérification du certificat du serveur…"; UpdateControls();

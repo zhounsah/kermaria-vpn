@@ -57,7 +57,9 @@ internal static class DirectEthernetUiTests
                 if (targets.Count != 2 || targets[1].Hub != "hub-test" || targets[1].Adapter != card.InterfaceGuid)
                     throw new Exception("Le mode avancé doit transmettre la carte associée au hub.");
                 typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
-                var manual = new SavedEthernetConnection(Guid.NewGuid(), "LAB_ONLY manuel", oldEndpoint, "fixture");
+                var explicitTransport = Guid.NewGuid();
+                var manual = new SavedEthernetConnection(Guid.NewGuid(), "LAB_ONLY manuel",
+                    oldEndpoint with { TransportInterface = explicitTransport }, "fixture");
                 var automatic = manual with { Id = Guid.NewGuid(), Name = "LAB_ONLY automatique", Endpoint = oldEndpoint with { Adapter = null } };
                 var saved = Field<ComboBox>("saved");
                 saved.ItemsSource = new[] { manual, automatic };
@@ -65,9 +67,16 @@ internal static class DirectEthernetUiTests
                 if (Field<CheckBox>("advanced").IsChecked != true ||
                     Field<ComboBox>("adapters").SelectedItem is not EthernetAdapter manualCard || manualCard.InterfaceGuid != card.InterfaceGuid)
                     throw new Exception("Le profil historique doit conserver son association manuelle.");
+                ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                if (targets[^1].TransportInterface != explicitTransport)
+                    throw new Exception("Une interface enregistrée indisponible ne doit pas revenir au routage automatique.");
+                typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
                 saved.SelectedItem = automatic;
                 if (Field<CheckBox>("advanced").IsChecked != false || Field<StackPanel>("adapterChoice").IsVisible)
                     throw new Exception("Le profil automatique doit retrouver le mode simple.");
+                ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                if (targets[^1].TransportInterface is not null)
+                    throw new Exception("Une interface choisie ne doit pas être héritée par une autre connexion.");
             }
             catch (Exception error) { failure = error; }
             finally { dialog.DialogResult = false; }

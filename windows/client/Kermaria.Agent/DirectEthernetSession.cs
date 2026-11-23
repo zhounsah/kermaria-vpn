@@ -100,6 +100,18 @@ internal static class DirectEthernetSession
         var tapIds = TapWindows6NativeDevice.Discover().Select(adapter => adapter.InterfaceGuid).ToHashSet();
         if (tapIds.Count == 0 || request.Adapter is { } requested && !tapIds.Contains(requested))
             throw new InvalidDataException("Carte TAP VPN introuvable.");
+        var interfaces = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.OperationalStatus == OperationalStatus.Up && nic.Supports(NetworkInterfaceComponent.IPv4) &&
+                nic.NetworkInterfaceType is not (NetworkInterfaceType.Tunnel or NetworkInterfaceType.Loopback) &&
+                Guid.TryParse(nic.Id, out var id) && !tapIds.Contains(id))
+            .ToArray();
+        var selected = request.TransportInterface is { } transportId
+            ? interfaces.SingleOrDefault(nic => Guid.Parse(nic.Id) == transportId)
+                ?? throw new InvalidDataException("L’interface de transport sélectionnée est indisponible.")
+            : null;
+        int? selectedIndex = selected?.GetIPProperties().GetIPv4Properties()?.Index;
+        if (selected is not null && selectedIndex is not > 0)
+            throw new InvalidDataException("L’interface de transport sélectionnée ne dispose pas d’IPv4.");
         var addresses = await Dns.GetHostAddressesAsync(request.Server, AddressFamily.InterNetwork, token);
         if (addresses.Length > 32) throw new InvalidDataException("Trop d’adresses pour le serveur.");
         SocketException? last = null;
@@ -113,20 +125,29 @@ internal static class DirectEthernetSession
                 // The UDP route lookup transmits no datagram.
                 using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 var endpoint = new IPEndPoint(remote, request.Port);
+                if (selectedIndex is { } index)
+                    ManagedNativeNetwork.BindSocketToInterface(route, (uint)index);
                 route.Connect(endpoint);
                 var source = ((IPEndPoint)route.LocalEndPoint!).Address;
-                if (!ValidAddress(source) || source.Equals(remote) ||
-                    ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(remote),
-                        ManagedNativeNetwork.Number(source), out var selectedRoute) != 0 ||
-                    !NetworkInterface.GetAllNetworkInterfaces().Any(nic =>
-                    nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel &&
-                    Guid.TryParse(nic.Id, out var id) && !tapIds.Contains(id) &&
-                    nic.GetIPProperties().GetIPv4Properties()?.Index == selectedRoute.InterfaceIndex &&
-                    nic.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(source))))
-                    throw new InvalidDataException("Aucune interface de transport distincte des cartes TAP.");
+                if (!ValidAddress(source) || source.Equals(remote))
+                    throw new InvalidDataException("L’interface de transport n’a pas d’adresse IPv4 utilisable.");
                 // Bind both interface and address so a later DHCP default route
                 // on TAP cannot redirect this TLS socket into its own tunnel.
-                ManagedNativeNetwork.BindSocketToRoute(socket, selectedRoute.InterfaceIndex, source, remote);
+                if (selectedIndex is { } explicitIndex)
+                {
+                    if (!selected!.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(source)))
+                        throw new InvalidDataException("Windows a choisi une adresse hors de l’interface de transport sélectionnée.");
+                    ManagedNativeNetwork.BindSocketToInterface(socket, (uint)explicitIndex);
+                }
+                else
+                {
+                    if (ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(remote),
+                            ManagedNativeNetwork.Number(source), out var selectedRoute) != 0 ||
+                        !interfaces.Any(nic => nic.GetIPProperties().GetIPv4Properties()?.Index == selectedRoute.InterfaceIndex &&
+                            nic.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(source))))
+                        throw new InvalidDataException("Aucune interface de transport distincte des cartes TAP.");
+                    ManagedNativeNetwork.BindSocketToRoute(socket, selectedRoute.InterfaceIndex, source, remote);
+                }
                 socket.Bind(new IPEndPoint(source, 0));
                 await socket.ConnectAsync(endpoint, token);
                 tls = new SslStream(new NetworkStream(socket, ownsSocket: true));
