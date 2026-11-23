@@ -31,7 +31,8 @@ try {
 
     function Read-DedicatedVM {
         $vm = Hyper-V\Get-VM -Id $id
-        if ($vm.VMId -ne $id -or $vm.Name -cne $matching[0].name -or $vm.Notes -cne 'KermariaVpn:DedicatedIpsecAppliance') {
+        $marked = $vm.Notes -cmatch '\AKermariaVpn:DedicatedIpsecAppliance(?:\z|[\s#])'
+        if ($vm.VMId -ne $id -or $vm.Name -cne $matching[0].name -or !$marked) {
             throw 'VM does not match the dedicated appliance registration'
         }
         return $vm

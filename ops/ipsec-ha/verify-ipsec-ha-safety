@@ -77,7 +77,7 @@ def main():
     hosts = {name.rstrip(".").lower() for name in nodes} | {item["host"].rstrip(".").lower() for item in nodes.values()}
     if not witness or witness in hosts or witness in {"localhost", "127.0.0.1", "::1"}:
         raise ValueError("witness must be independently hosted")
-    if not witness_status(run(["/usr/sbin/corosync-qdevice-tool", "-s"]), settings["witness"]):
+    if not witness_status(run(["/usr/sbin/corosync-qdevice-tool", "-s", "-v"]), settings["witness"]):
         raise ValueError("independent TLS qdevice unavailable")
     if not active_fence(run(["/usr/sbin/cibadmin", "--query"]), settings["fenceResourceId"], nodes):
         raise ValueError("dedicated fencing is not the effective cluster configuration")
