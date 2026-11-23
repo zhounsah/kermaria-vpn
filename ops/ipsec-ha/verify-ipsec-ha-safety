@@ -2,6 +2,7 @@
 """Check the configured independent qdevice and dedicated Hyper-V fence endpoints."""
 import importlib.machinery
 import importlib.util
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -55,13 +56,15 @@ def run(argv, timeout=4):
 def main():
     if len(sys.argv) != 3 or os.geteuid() != 0:
         raise ValueError("root/resource/node required")
-    if FENCE.resolve(strict=True) != FENCE or not FENCE.is_file():
+    executable = FENCE.resolve(strict=True)
+    if not executable.is_relative_to("/usr") or not executable.is_file():
         raise ValueError("fence provider unavailable")
-    for path in [FENCE, *FENCE.parents]:
+    for path in {*[FENCE, *FENCE.parents], *[executable, *executable.parents]}:
         data = path.stat()
         if data.st_uid != 0 or data.st_mode & 0o022:
             raise ValueError("untrusted fence provider")
-    spec = importlib.util.spec_from_loader("kermaria_fence", importlib.machinery.SourceFileLoader("kermaria_fence", str(FENCE)))
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_loader("kermaria_fence", importlib.machinery.SourceFileLoader("kermaria_fence", str(executable)))
     provider = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(provider)
     config_path = provider.protected(SETTINGS)
@@ -77,14 +80,18 @@ def main():
     hosts = {name.rstrip(".").lower() for name in nodes} | {item["host"].rstrip(".").lower() for item in nodes.values()}
     if not witness or witness in hosts or witness in {"localhost", "127.0.0.1", "::1"}:
         raise ValueError("witness must be independently hosted")
-    if not witness_status(run(["/usr/sbin/corosync-qdevice-tool", "-s", "-v"]), settings["witness"]):
-        raise ValueError("independent TLS qdevice unavailable")
-    if not active_fence(run(["/usr/sbin/cibadmin", "--query"]), settings["fenceResourceId"], nodes):
-        raise ValueError("dedicated fencing is not the effective cluster configuration")
-    # Positive observations of the configured VM identities from their two
-    # hypervisors. Actual power-off is confirmed when STONITH is invoked.
-    for vm in nodes.values():
-        provider.observed(vm, "status")
+    with ThreadPoolExecutor(max_workers=2) as observations:
+        witness_result = observations.submit(run, ["/usr/sbin/corosync-qdevice-tool", "-s", "-v"])
+        cib_result = observations.submit(run, ["/usr/sbin/cibadmin", "--query"])
+        if not witness_status(witness_result.result(), settings["witness"]):
+            raise ValueError("independent TLS qdevice unavailable")
+        if not active_fence(cib_result.result(), settings["fenceResourceId"], nodes):
+            raise ValueError("dedicated fencing is not the effective cluster configuration")
+        # These independent read-only checks are bounded by the slower host.
+        # STONITH itself confirms power-off before returning success.
+        confirmations = [observations.submit(provider.observed, vm, "status") for vm in nodes.values()]
+        for confirmation in confirmations:
+            confirmation.result()
 
 
 if __name__ == "__main__":

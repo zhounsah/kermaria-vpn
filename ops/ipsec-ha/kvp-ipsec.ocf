@@ -16,7 +16,7 @@ cat <<'EOF'
 <parameter name="safety_check" required="1"><content type="string"/><shortdesc lang="en">Absolute site safety attestation executable</shortdesc></parameter>
 </parameters><actions>
 <action name="start" timeout="120s"/><action name="stop" timeout="120s"/>
-<action name="monitor" timeout="30s" interval="10s"/><action name="validate-all" timeout="20s"/>
+<action name="monitor" timeout="45s" interval="10s"/><action name="validate-all" timeout="20s"/>
 <action name="meta-data" timeout="5s"/></actions></resource-agent>
 EOF
 }

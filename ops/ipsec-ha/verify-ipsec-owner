@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Fail-closed pre-start check; Pacemaker is the placement authority."""
 import os
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 import stat
@@ -136,15 +137,20 @@ def main():
         raise ValueError("root, resource and node required")
     if os.environ.get("OCF_RESOURCE_INSTANCE") != resource:
         raise ValueError("resource does not match Pacemaker invocation")
-    if run([CRM_NODE, "-n"]) != node or run([CRM_NODE, "-q"]) != "1":
-        raise ValueError("node identity or current quorum mismatch")
-    members = check_cib(run([CIBADMIN, "--query"]), resource, predecessors)
-    if os.environ.get("KVP_HA_REQUIRE_ACTIVE") == "1":
-        members = [*members, resource]
-    check_status(run([CRM_MON, "--one-shot", "--output-as=xml"]), members, node)
+    with ThreadPoolExecutor(max_workers=4) as observations:
+        current_node = observations.submit(run, [CRM_NODE, "-n"])
+        quorum = observations.submit(run, [CRM_NODE, "-q"])
+        configuration = observations.submit(run, [CIBADMIN, "--query"])
+        status = observations.submit(run, [CRM_MON, "--one-shot", "--output-as=xml"])
+        if current_node.result() != node or quorum.result() != "1":
+            raise ValueError("node identity or current quorum mismatch")
+        members = check_cib(configuration.result(), resource, predecessors)
+        if os.environ.get("KVP_HA_REQUIRE_ACTIVE") == "1":
+            members = [*members, resource]
+        check_status(status.result(), members, node)
     # This independent, site-owned check is mandatory; missing/error means deny.
     trusted_executable(CHECK)
-    subprocess.run([CHECK, resource, node], check=True, timeout=15,
+    subprocess.run([CHECK, resource, node], check=True, timeout=17,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

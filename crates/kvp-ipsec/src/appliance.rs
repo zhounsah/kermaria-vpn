@@ -392,7 +392,7 @@ impl Gateway {
                 .iter()
                 .map(String::as_str),
         );
-        let status = command(&self.settings.guard, &args, "20")
+        let status = command(&self.settings.guard, &args, "25")
             .env("OCF_RESOURCE_INSTANCE", &self.settings.ownership_resource)
             .env("KVP_HA_SAFETY_CHECK", &self.settings.safety_check)
             .env(
