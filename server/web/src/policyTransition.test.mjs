@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseTransitionRecovery,readTransitionRecovery,parseTransitionReview,parseTransitionResult,transitionPost,TransitionRefused} from "./policyTransition.ts";
+import {applyPublishedPolicy,parseTransitionRecovery,readTransitionRecovery,parseTransitionReview,parseTransitionResult,transitionPost,TransitionRefused} from "./policyTransition.ts";
 const h="A".repeat(64),id="a".repeat(32);
 const review={ok:true,reviewId:id,confirmationSha256:h,policyRevision:3,oldConfigSha256:h,newConfigSha256:"B".repeat(64),serviceInterruptionRequired:true,applied:false,automaticRollbackAfterStart:false};
 const result={ok:true,applied:true,policyRevision:3,serviceState:"Running",engineVerified:true,vpnTrafficQualified:false,replayJournalsRestored:false};
@@ -9,3 +9,48 @@ test("result never asserts qualified traffic or restored replay journals",()=>{a
 test("confirm is explicit and preserves same-origin authentication and refusal detail",async()=>{const original=globalThis.fetch;let seen;try{globalThis.fetch=async(url,options)=>{seen={url,options};return Response.json({ok:false,manualReviewRequired:true,reason:"policy_transition_failed"},{status:409});};await assert.rejects(transitionPost("confirm","fixture-token","Motif test",{reviewId:id,confirmationSha256:h,acceptInterruption:true}),e=>e instanceof TransitionRefused&&e.status===409&&e.detail.manualReviewRequired===true);assert.equal(seen.url,"/api/v1/engine-setup/policy/confirm");assert.equal(seen.options.credentials,"same-origin");assert.equal(seen.options.headers.Authorization,"Bearer fixture-token");assert.equal(JSON.parse(seen.options.body).acceptInterruption,true);}finally{globalThis.fetch=original;}});
 test("recovery distinguishes clear state and unresolved transition without inferring start",()=>{const op={operationId:`transition-${id}`,startMayHaveBeenAttempted:false,manualReviewRequired:true,replayJournalsMustNotBeRestored:true};assert.deepEqual(parseTransitionRecovery({manualReviewRequired:false,operations:[]}),{manualReviewRequired:false,operations:[]});assert.deepEqual(parseTransitionRecovery({manualReviewRequired:true,operations:[op]}).operations,[op]);assert.equal(parseTransitionRecovery({manualReviewRequired:true,operations:[{...op,startMayHaveBeenAttempted:true}]}).operations[0].startMayHaveBeenAttempted,true);for(const value of [{manualReviewRequired:false,operations:[op]},{manualReviewRequired:true,operations:[]},{manualReviewRequired:true,operations:[{...op,replayJournalsMustNotBeRestored:false}]},{manualReviewRequired:true,operations:[op,op]},{manualReviewRequired:true,operations:[{...op,operationId:"../other"}]}])assert.throws(()=>parseTransitionRecovery(value));});
 test("recovery HTTP refusal stays unavailable and preserves authentication",async()=>{const original=globalThis.fetch;let seen;try{globalThis.fetch=async(url,options)=>{seen={url,options};return Response.json({manualReviewRequired:true,reason:"recovery_state_unavailable"},{status:409});};await assert.rejects(readTransitionRecovery("fixture-token"),/HTTP 409/);assert.equal(seen.url,"/api/v1/engine-setup/policy/recovery");assert.equal(seen.options.credentials,"same-origin");assert.equal(seen.options.headers.Authorization,"Bearer fixture-token");}finally{globalThis.fetch=original;}});
+
+test("applying a publication pins the exact policy, anchor, checkpoint and engine observation", async () => {
+ const original = globalThis.fetch;
+ const target = {organizationId:"org",authorityId:"authority",revision:3,policySha256:h,trustSha256:"c".repeat(64)};
+ const checkpointSha256 = "d".repeat(64);
+ let alterCheckpoint = false;
+ let alterEngine = false;
+ const calls = [];
+ try {
+  globalThis.fetch = async (url, options) => {
+   const route = url.split("/").pop();
+   calls.push(route);
+   if (route === "recovery") return Response.json({manualReviewRequired:false,operations:[]});
+   const body = JSON.parse(options.body);
+   if (route === "prepare") {
+    assert.equal(body.expectedPolicySha256, target.policySha256);
+    assert.equal(body.startWhenStopped, true);
+    return Response.json({...review,policySha256:alterEngine?"e".repeat(64):h,startWhenStopped:true});
+   }
+   assert.equal(body.acceptInterruption, true);
+   return Response.json({...result,policySha256:h});
+  };
+  const post = async (path, body) => {
+   calls.push(path);
+   if (path.endsWith("/prepare")) {
+    assert.equal(body.expectedTrustSha256, target.trustSha256);
+    assert.equal(body.expectedPolicySha256, target.policySha256);
+    assert.equal(body.acceptSameMachineCustody, true);
+    return {request:body,confirmationSha256:h,policySha256:alterCheckpoint?"e".repeat(64):h,
+     trustSha256:target.trustSha256,checkpointSha256,signatureConsistent:true};
+   }
+   return {registered:true,chainVerified:true,policySha256:h,selection:{...target,checkpointSha256}};
+  };
+  alterCheckpoint = true;
+  await assert.rejects(applyPublishedPolicy(target, "fixture", "test", post), /checkpoint_review_changed/);
+  assert.deepEqual(calls.splice(0), ["recovery","trust/place/prepare"]);
+  alterCheckpoint = false;
+  alterEngine = true;
+  await assert.rejects(applyPublishedPolicy(target, "fixture", "test", post), /engine_policy_changed/);
+  assert.deepEqual(calls.splice(0), ["recovery","trust/place/prepare","trust/place/confirm","prepare"]);
+  alterEngine = false;
+  assert.equal((await applyPublishedPolicy(target,"fixture","test",post)).engineVerified,true);
+  assert.deepEqual(calls, ["recovery","trust/place/prepare","trust/place/confirm","prepare","confirm"]);
+ } finally { globalThis.fetch = original; }
+});

@@ -1,15 +1,16 @@
 import { auditHeaders } from "./auditReason.ts";
 type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
-export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;startWhenStopped?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
 export type TransitionResult={policyRevision:number;policySha256?:string;serviceState:"Running"|"Stopped";engineVerified:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
 export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
 const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
-export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false):TransitionReview{
+export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false,expectedStartWhenStopped=false):TransitionReview{
  if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
  if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||v.policySha256!==undefined&&!hash(v.policySha256)||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
-    v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind)throw new Error("invalid_review");
+    v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind||
+    v.startWhenStopped!==undefined&&typeof v.startWhenStopped!=="boolean"||(v.startWhenStopped===true)!==expectedStartWhenStopped)throw new Error("invalid_review");
  if(expectedOrganizationRebind){
   if(!v.rebindEndpoint||typeof v.rebindEndpoint!=="object")throw new Error("invalid_rebind_endpoint");
   const endpoint=v.rebindEndpoint as Record<string,unknown>;
@@ -44,4 +45,35 @@ export async function transitionPost(path:"prepare"|"confirm",token:string,reaso
  const response=await fetch(`/api/v1/engine-setup/policy/${path}`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...auditHeaders(reason)},body:JSON.stringify(body)});
  let value:unknown;try{value=await response.json();}catch{throw new Error("invalid_response");}
  if(!response.ok)throw new TransitionRefused(response.status,value);return value;
+}
+
+export type PublishedPolicyTarget = {organizationId:string;authorityId:string;revision:number;policySha256:string;trustSha256:string};
+type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
+
+// Call only after an administrator approved applying this exact publication,
+// storing its checkpoint on this server and starting the engine if stopped.
+export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost):Promise<TransitionResult>{
+ const {organizationId,authorityId,revision,policySha256,trustSha256}=target;
+ if(!hash(policySha256)||!hash(trustSha256)||!Number.isSafeInteger(revision)||revision<1||!reason.trim())throw new Error("invalid_application_target");
+ const recovery=await readTransitionRecovery(token);
+ if(recovery.manualReviewRequired)throw new Error("policy_transition_recovery_required");
+ const request={organizationId,authorityId,revision,acceptSameMachineCustody:true,expectedPolicySha256:policySha256,expectedTrustSha256:trustSha256};
+ const placement=await post("trust/place/prepare",request);
+ if(!hash(placement?.confirmationSha256)||placement?.policySha256!==policySha256||placement.trustSha256!==trustSha256||
+    !hash(placement.checkpointSha256)||placement.signatureConsistent!==true||
+    placement.request?.authorityId!==authorityId||placement.request?.organizationId!==organizationId||placement.request?.revision!==revision)
+  throw new Error("checkpoint_review_changed");
+ const registration=await post("trust/place/confirm",{request,confirmationSha256:placement.confirmationSha256});
+ if(registration?.registered!==true||registration?.chainVerified!==true||registration.policySha256!==policySha256||
+    registration.selection?.authorityId!==authorityId||registration.selection?.organizationId!==organizationId||
+    registration.selection?.trustSha256!==trustSha256||registration.selection?.checkpointSha256!==placement.checkpointSha256)
+  throw new Error("checkpoint_registration_unconfirmed");
+ const preparation=await transitionPost("prepare",token,reason,{organizationId,authorityId,reason,
+  expectedPolicySha256:policySha256,startWhenStopped:true});
+ const review=parseTransitionReview(preparation,revision,false,false,true);
+ if(review.policySha256!==policySha256)throw new Error("engine_policy_changed");
+ const applied=await transitionPost("confirm",token,reason,{reviewId:review.reviewId,confirmationSha256:review.confirmationSha256,acceptInterruption:true});
+ const result=parseTransitionResult(applied,revision,policySha256);
+ if(!result.engineVerified)throw new Error("engine_policy_not_observed");
+ return result;
 }

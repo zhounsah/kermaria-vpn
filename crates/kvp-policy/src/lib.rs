@@ -197,7 +197,7 @@ pub enum ProviderLayer {
 
 // Separate wire representation preserves existing Policy struct literals and
 // rejects duplicate/unknown JSON fields through serde's struct visitor.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SignedPolicyDocument {
     version: u16,

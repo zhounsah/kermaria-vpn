@@ -19,7 +19,24 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  const [prepareReplacement,setPrepareReplacement]=useState(false),[replacementId,setReplacementId]=useState("");
  const operation=useRef(crypto.randomUUID());
  useEffect(()=>{let active=true;void fetch("/api/v1/configuration",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}}).then(async r=>{if(!r.ok)throw new Error();const data:unknown=await r.json();if(!object(data)||!Number.isSafeInteger(data.revision))throw new Error();if(active)setRevision(data.revision as number);}).catch(()=>{if(active)setError(t("Révision de configuration indisponible. Fermez puis rouvrez cet assistant.","Configuration revision unavailable. Close and reopen this wizard."));});return()=>{active=false;};},[organizationId,token]);
- async function refreshInfo(){try{const response=await fetch("/api/v1/engine-setup/provision/info",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const data:unknown=await response.json();if(!response.ok||!object(data)||data.ok!==true||typeof data.serviceInstalled!=="boolean")throw new Error();if(data.serviceInstalled===true&&data.owned!==true)throw new Error();setInstalled(data.serviceInstalled===true&&data.owned===true);setRunning(data.owned===true?(data.serviceState==="Running"?true:data.serviceState==="Stopped"?false:null):null);if(data.owned===true&&typeof data.engineConfigPath==="string")setSource(data.engineConfigPath);setUncertain(false);setNotice(t("État du service : ","Service state: ")+String(data.serviceState??t("Non vérifiable","Unverifiable")));}catch{setUncertain(true);setError(t("État du service non vérifiable. Rechargez avant toute opération.","Service state unverifiable. Reload before any operation."));}}
+ async function refreshInfo(){
+  try{
+   const response=await fetch("/api/v1/engine-setup/provision/info",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});
+   const data:unknown=await response.json();
+   if(!response.ok||!object(data)||data.ok!==true||typeof data.serviceInstalled!=="boolean"||
+      data.serviceInstalled&&data.owned!==true)throw new Error();
+   setInstalled(data.serviceInstalled===true&&data.owned===true);
+   setRunning(data.owned===true?(data.serviceState==="Running"?true:data.serviceState==="Stopped"?false:null):null);
+   if(data.owned===true&&typeof data.engineConfigPath==="string")setSource(data.engineConfigPath);
+   setUncertain(false);
+   const policy=data.policyStatus;
+   setNotice(object(policy)&&policy.organization===organizationId&&policy.engineState==="administration_only"&&
+     policy.reason==="policy_expired"&&typeof policy.policyRevision==="string"&&/^\d{1,20}$/.test(policy.policyRevision)
+    ? t(`Administration seule. La politique révision ${policy.policyRevision} a expiré. Les accès VPN sont fermés.`,
+       `Administration only. Policy revision ${policy.policyRevision} has expired. VPN access is closed.`)
+    : t("État du service : ","Service state: ")+String(data.serviceState??t("Non vérifiable","Unverifiable")));
+  }catch{setUncertain(true);setError(t("État du service non vérifiable. Rechargez avant toute opération.","Service state unverifiable. Reload before any operation."));}
+ }
  useEffect(()=>{void refreshInfo();},[organizationId,token]);
  async function loadPolicies(){setPolicyReadError("");try{const response=await fetch("/api/v1/policy-authoring/state",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const data:unknown=await response.json();if(!response.ok||!object(data)||!Array.isArray(data.authorities)||data.authorities.length>256)throw new Error();const ready:PublishedAuthority[]=[];for(const row of data.authorities){if(!object(row)||row.organizationId!==organizationId||row.enginePreparationReady!==true)continue;const publication=row.latestPublication,trust=row.independentTrust;if(typeof row.authorityId!=="string"||typeof row.publicKeyPath!=="string"||!object(publication)||!object(trust)||publication.artifactIntegrityVerified!==true||trust.pinsVerified!==true||trust.chainVerified!==true||!Number.isSafeInteger(publication.revision)||[publication.historyPath,publication.documentPath,publication.signaturePath,publication.profileSha256,trust.trustPath,trust.trustSha256,trust.checkpointPath].some(v=>typeof v!=="string"||!v))throw new Error();ready.push(row as unknown as PublishedAuthority);}setAuthorities(ready);if(Array.isArray(data.unavailable)&&data.unavailable.length)setPolicyReadError(t("Certaines autorités ne peuvent pas être vérifiées. Elles ne sont pas proposées.","Some authorities cannot be verified and are not offered."));}catch{setAuthorities(null);setPolicyReadError(t("Lecture des politiques indisponible. Aucune politique n’est supposée prête.","Policy reading unavailable. No policy is assumed ready."));}}
  useEffect(()=>{void loadPolicies();},[organizationId,token]);

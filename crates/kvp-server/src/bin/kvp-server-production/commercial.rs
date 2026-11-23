@@ -7,7 +7,7 @@ use kvp_server::{
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use serde::Deserialize;
 use std::{
-    future::Future,
+    future::{Future, IntoFuture},
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
 };
@@ -377,6 +377,102 @@ where F: FnMut() -> Fut, Fut: Future<Output = bool> {
     }
 }
 
+#[derive(Clone)]
+struct ExpiredStatus {
+    organization: String,
+    token: String,
+    revision: u64,
+    expires_at: u64,
+    policy_sha256: String,
+}
+
+#[derive(Deserialize)]
+struct ExpiredStatusQuery {
+    organization: String,
+}
+
+async fn expired_status(
+    axum::extract::State(state): axum::extract::State<ExpiredStatus>,
+    axum::extract::Query(query): axum::extract::Query<ExpiredStatusQuery>,
+    headers: axum::http::HeaderMap,
+) -> Result<(axum::http::HeaderMap, axum::Json<serde_json::Value>), axum::http::StatusCode> {
+    use subtle::ConstantTimeEq;
+    let candidate = headers.get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if candidate.as_bytes().ct_eq(state.token.as_bytes()).unwrap_u8() != 1 {
+        return Err(axum::http::StatusCode::UNAUTHORIZED);
+    }
+    if query.organization != state.organization {
+        return Err(axum::http::StatusCode::FORBIDDEN);
+    }
+    let mut response_headers = axum::http::HeaderMap::new();
+    response_headers.insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    Ok((response_headers, axum::Json(serde_json::json!({
+        "version": 2, "mode": "COMMERCIAL", "organization": state.organization,
+        "engineState": "administration_only", "reason": "policy_expired",
+        "policyRevision": state.revision.to_string(), "policyExpiresAt": state.expires_at.to_string(),
+        "policySha256": state.policy_sha256
+    }))))
+}
+
+fn stop_signal(service: bool) -> tokio::sync::oneshot::Receiver<bool> {
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    if service {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut byte = [0];
+            let ok = std::io::stdin().lock().read_exact(&mut byte).is_ok() && byte[0] == 1;
+            let _ = stop.send(ok);
+        });
+    } else {
+        tokio::spawn(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            let _ = stop.send(true);
+        });
+    }
+    stopped
+}
+
+async fn run_expired_status(
+    status: ExpiredStatus,
+    port: u16,
+    stopped: tokio::sync::oneshot::Receiver<bool>,
+) -> Result<(), Failure> {
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    serve_expired_status(status, listener, stopped).await
+}
+
+async fn serve_expired_status(
+    status: ExpiredStatus,
+    listener: tokio::net::TcpListener,
+    stopped: tokio::sync::oneshot::Receiver<bool>,
+) -> Result<(), Failure> {
+    let app = axum::Router::new()
+        .route("/internal/v1/status", axum::routing::get(expired_status))
+        .layer(axum::extract::DefaultBodyLimit::max(16384))
+        .with_state(status);
+    let (shutdown, shutdown_requested) = tokio::sync::oneshot::channel::<()>();
+    let serve = axum::serve(listener, app).with_graceful_shutdown(async { let _ = shutdown_requested.await; }).into_future();
+    tokio::pin!(serve);
+    // Poll once so an immediately failing listener cannot signal readiness.
+    if std::future::poll_fn(|cx| std::task::Poll::Ready(serve.as_mut().poll(cx))).await.is_ready() {
+        return Err("administration listener stopped during initialization".into());
+    }
+    eprintln!("{{\"event\":\"ready\",\"mode\":\"ADMINISTRATION_ONLY\",\"reason\":\"policy_expired\"}}");
+    tokio::select! {
+        result = &mut serve => { result?; Err("administration listener stopped unexpectedly".into()) }
+        result = stopped => {
+            let clean = result.unwrap_or(false);
+            let _ = shutdown.send(());
+            serve.await?;
+            if !clean { return Err("administration engine stopped unexpectedly".into()); }
+            Ok(())
+        }
+    }
+}
+
 pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let c = Config::parse(bytes)?;
     protected_paths(path, &c)?;
@@ -434,14 +530,25 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    c.production_authority
-        .verify_bound(&policy, &signature, &key, &c.policy_organization, now)?;
+    let expired = match c.production_authority.verify_bound(&policy, &signature, &key, &c.policy_organization, now) {
+        Ok(_) => None,
+        Err(kvp_policy::production::Error::Time) if operation != "--check-config" =>
+            Some(c.production_authority.verify_expired_bound(&policy, &signature, &key, &c.policy_organization, now)?),
+        Err(error) => return Err(error.into()),
+    };
     if operation == "--check-config" {
         println!("commercial configuration and signed policy verified; no listener started");
         return Ok(());
     }
     if operation != "--run-service" && operation != "--run" {
         return Err("unsupported commercial operation".into());
+    }
+    let mut stopped = stop_signal(operation == "--run-service");
+    if let Some(info) = expired {
+        return run_expired_status(ExpiredStatus {
+            organization: c.policy_organization, token: read,
+            revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
+        }, c.administration.port, stopped).await;
     }
     let (source, verified) = PolicySource::open_production(
         c.production_authority.clone(),
@@ -478,7 +585,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     })?;
     let status = server.status_service_commercial(StatusConfig {
         organization_id: c.policy_organization.clone(),
-        token: read,
+        token: read.clone(),
         port: c.administration.port,
     })?;
     let listener = status.bind().await?;
@@ -493,20 +600,6 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         let _ = management_failed.send(());
         result
     });
-    let (stop, stopped) = tokio::sync::oneshot::channel();
-    if operation == "--run-service" {
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut byte = [0];
-            let ok = std::io::stdin().lock().read_exact(&mut byte).is_ok() && byte[0] == 1;
-            let _ = stop.send(ok);
-        });
-    } else {
-        tokio::spawn(async move {
-            let _ = tokio::signal::ctrl_c().await;
-            let _ = stop.send(true);
-        });
-    }
     let failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let pki_failure=std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let pki_diagnostics=std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -515,9 +608,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let clean = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let failure_flag = failed.clone();
     let clean_flag = clean.clone();
+    let stop = &mut stopped;
     let shutdown = async move {
         tokio::select! {
-            result = stopped => { clean_flag.store(result.unwrap_or(false), std::sync::atomic::Ordering::Release); },
+            result = stop => {
+                let explicit_stop = result.unwrap_or(false);
+                clean_flag.store(explicit_stop, std::sync::atomic::Ordering::Release);
+                if !explicit_stop { failure_flag.store(true, std::sync::atomic::Ordering::Release); }
+            },
             _ = failure => { failure_flag.store(true, std::sync::atomic::Ordering::Release); },
             reason = async { match pki_watch { Some(watch) => watch.watch(pki_watch_diagnostics).await, None => std::future::pending::<&'static str>().await } } => {
                 pki_failure_flag.store(if reason=="check_deadline_exceeded" {2}else{1},std::sync::atomic::Ordering::Release);
@@ -525,20 +623,23 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             }
         }
     };
+    let organization = c.policy_organization.clone();
     let run = async move {
         if let Some(endpoint) = certificate_endpoint {
             server.run_commercial_certificate(endpoint, c.allowed_peers, shutdown).await
         } else {
-            server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, Some(c.policy_organization), shutdown).await
+            server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, Some(organization), shutdown).await
         }
     };
-    tokio::pin!(run);
-    let first = std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx))).await;
-    if first.is_ready() {
-        return Err("commercial engine stopped during initialization".into());
-    }
-    eprintln!("{{\"event\":\"ready\",\"mode\":\"TLS_CNG_COMMERCIAL\"}}");
-    run.await;
+    let started = {
+        tokio::pin!(run);
+        let first = std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx))).await;
+        if !first.is_ready() {
+            eprintln!("{{\"event\":\"ready\",\"mode\":\"TLS_CNG_COMMERCIAL\"}}");
+            run.await;
+        }
+        !first.is_ready()
+    };
     let _ = stop_management.send(());
     management_task.await.map_err(std::io::Error::other)??;
     let pki_end=pki_failure.load(std::sync::atomic::Ordering::Acquire);
@@ -548,16 +649,74 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         let report=pki_diagnostics.lock().ok().and_then(|value|value.clone());
         eprintln!("{}",serde_json::json!({"event":"client_pki_watch_failed","mode":"COMMERCIAL","reason":if pki_end==2{"check_deadline_exceeded"}else{"check_refused_or_worker_unavailable"},"check":report}));
     }
-    if failed.load(std::sync::atomic::Ordering::Acquire)
-        || !clean.load(std::sync::atomic::Ordering::Acquire)
-    {
-        return Err("commercial engine stopped unexpectedly".into());
+    if !failed.load(std::sync::atomic::Ordering::Acquire) {
+        if clean.load(std::sync::atomic::Ordering::Acquire) {
+            return Ok(());
+        }
+        // The data run dropped its listeners, admission tasks and fabric.
+        // Recheck the exact configured publication before serving status only.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+        if let Ok(info) = c.production_authority.verify_expired_bound(&policy, &signature, &key, &c.policy_organization, now) {
+            return run_expired_status(ExpiredStatus {
+                organization: c.policy_organization, token: read,
+                revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
+            }, c.administration.port, stopped).await;
+        }
     }
-    Ok(())
+    Err(if started { "commercial engine stopped unexpectedly" } else { "commercial engine stopped during initialization" }.into())
 }
 
 #[cfg(test)]
 mod client_pki_watch_tests {
+    #[tokio::test]
+    async fn expired_status_requires_token_and_organization() {
+        use axum::{extract::{Query, State}, http::{header::AUTHORIZATION, HeaderMap, HeaderValue, StatusCode}};
+        use super::{expired_status, ExpiredStatus, ExpiredStatusQuery};
+        let state = ExpiredStatus { organization: "fixture".into(), token: "a".repeat(32),
+            revision: 7, expires_at: 123, policy_sha256: "b".repeat(64) };
+        let query = || Query(ExpiredStatusQuery { organization: "fixture".into() });
+        assert_eq!(expired_status(State(state.clone()), query(), HeaderMap::new()).await.unwrap_err(), StatusCode::UNAUTHORIZED);
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {}", state.token)).unwrap());
+        let wrong = Query(ExpiredStatusQuery { organization: "other".into() });
+        assert_eq!(expired_status(State(state.clone()), wrong, headers.clone()).await.unwrap_err(), StatusCode::FORBIDDEN);
+        let (response_headers, axum::Json(body)) = expired_status(State(state), query(), headers).await.unwrap();
+        assert_eq!(response_headers[axum::http::header::CACHE_CONTROL], "no-store");
+        assert_eq!(body["engineState"], "administration_only");
+        assert_eq!(body["reason"], "policy_expired");
+        assert_eq!(body["policyRevision"], "7");
+        assert_eq!(body["policyExpiresAt"], "123");
+    }
+    #[tokio::test]
+    async fn administration_only_serves_loopback_status_and_honors_stop() {
+        use super::{serve_expired_status, ExpiredStatus};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let token = "a".repeat(32);
+        let state = ExpiredStatus { organization: "fixture".into(), token: token.clone(), revision: 1,
+            expires_at: 100, policy_sha256: "b".repeat(64) };
+        let server = tokio::spawn(async move {
+            serve_expired_status(state, listener, stopped).await.map_err(|e| e.to_string())
+        });
+        for (path, expected) in [
+            ("/internal/v1/status?organization=fixture", "200 OK"),
+            ("/internal/v1/effective-sessions?organization=fixture", "404 Not Found"),
+        ] {
+            let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+            stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            let mut response = String::new();
+            tokio::time::timeout(std::time::Duration::from_secs(2), stream.read_to_string(&mut response)).await.unwrap().unwrap();
+            assert!(response.starts_with(&format!("HTTP/1.1 {expected}")), "{response}");
+            if expected == "200 OK" {
+                assert!(response.contains("\"engineState\":\"administration_only\""));
+            }
+        }
+        stop.send(true).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), server).await.unwrap().unwrap().unwrap();
+        assert!(tokio::net::TcpStream::connect(address).await.is_err());
+    }
     #[test]
     #[ignore = "Explicit native read-only configuration required; never creates policy or keys"]
     fn native_readonly_watch_check() {

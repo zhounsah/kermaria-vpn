@@ -56,7 +56,7 @@ pub fn with_publication_store<T>(
 ) -> Result<T, super::Error> {
     if !matches!(
         approval.operation(),
-        super::Operation::Genesis | super::Operation::Advance
+        super::Operation::Genesis | super::Operation::Advance | super::Operation::RecoverExpired
     ) {
         return Err(super::Error::Approval);
     }

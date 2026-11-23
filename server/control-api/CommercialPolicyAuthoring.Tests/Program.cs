@@ -101,4 +101,14 @@ foreach(var invalid in new[]{
     try { CommercialPolicyAuthoringApi.ValidatePreparedDirectoryRebind(previous,invalid,newOrg,newDir,policy); throw new Exception("unsafe rebind accepted"); }
     catch(InvalidDataException){ checks++; }
 }
-Console.WriteLine($"{checks} pure transition checks passed; no SCM or service operation.");
+var expiredPolicy=new CommercialPolicyAuthoringApi.Policy(2,false,Organization,4,100,200,8,8,[],[],[new string('a',64)],null,[],
+    EthernetSegments:[new("fixture-hub",7,new(9,"fixture-interface"))]);
+var recoveredPolicy=expiredPolicy with { Revision=5,IssuedAt=200,ExpiresAt=400 };
+CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,recoveredPolicy);checks++;
+foreach(var invalid in new[]{recoveredPolicy with { Revision=6 },recoveredPolicy with { IssuedAt=199 },
+    recoveredPolicy with { RevokedSubjects=[] },recoveredPolicy with { EthernetSegments=[] },recoveredPolicy with { MaxSessions=9 }})
+{
+    try { CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,invalid); throw new Exception("unsafe expired recovery accepted"); }
+    catch(InvalidDataException){ checks++; }
+}
+Console.WriteLine($"{checks} pure transition and recovery checks passed; no SCM or service operation.");

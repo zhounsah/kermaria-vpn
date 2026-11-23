@@ -137,7 +137,9 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
         byte[] buffer=new byte[4096];var line=new List<byte>();int n;
         while((n=await source.ReadAsync(buffer))!=0){await destination.WriteAsync(buffer.AsMemory(0,n));await destination.FlushAsync();
             for(int i=0;i<n;i++)if(buffer[i]==10){try{using var d=JsonDocument.Parse(line.ToArray());var r=d.RootElement;
-                if(r.GetProperty("event").GetString()=="ready"&&r.GetProperty("mode").GetString()=="TLS_CNG_COMMERCIAL")ready.TrySetResult();
+                if(r.GetProperty("event").GetString()=="ready" &&
+                   (r.GetProperty("mode").GetString()=="TLS_CNG_COMMERCIAL" ||
+                    (r.GetProperty("mode").GetString()=="ADMINISTRATION_ONLY" && r.GetProperty("reason").GetString()=="policy_expired")))ready.TrySetResult();
                 }catch(JsonException){}catch(KeyNotFoundException){} line.Clear();
             }else if(line.Count<8192)line.Add(buffer[i]);else if(!ready.Task.IsCompleted)throw new InvalidDataException("Engine output too long");
         }

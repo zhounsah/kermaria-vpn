@@ -19,7 +19,8 @@ public static partial class EngineProvisionApi
     private static readonly SemaphoreSlim Gate=new(1,1);
     private sealed record Input(string? EngineConfigPath,string? Reason);
     private sealed record Owned(string OperationId,string Command,string HostConfigSha256,string EngineConfigSha256,string? TokenSha256,string? PipeConfigSha256);
-    private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash);
+    private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash,
+        string Management,string ManagementHash);
     private sealed class Refusal(string code):Exception(code);
     [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern IntPtr OpenSCManager(string? machine,string? database,uint access);
     [DllImport("advapi32.dll",SetLastError=true,CharSet=CharSet.Unicode)]private static extern IntPtr CreateService(IntPtr manager,string name,string display,uint access,uint type,uint start,uint error,string binary,string? group,IntPtr tag,string? dependencies,string? account,string? password);
@@ -163,9 +164,9 @@ public static partial class EngineProvisionApi
             if(entries.Length!=1||!Equal(entries[0].GetProperty("sha256").GetString()??"",hash))throw new Refusal("manifest_binding_invalid");
             return hash;
         }
-        _=Verify(process,"api/Kermaria.ControlApi.exe");
+        string managementHash=Verify(process,"api/Kermaria.ControlApi.exe");
         string hh=Verify(host,"host/Kermaria.ServerProduction.Host.exe"),eh=Verify(engine,"engine/kvp-server-production.exe");
-        return new(host,engine,manifest,signer,hh,eh,Hash(m));
+        return new(host,engine,manifest,signer,hh,eh,Hash(m),process,managementHash);
     }
     private static IntPtr Manager(){var m=OpenSCManager(null,null,0x0001|0x0002);if(m==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());return m;}
     private static bool Exists()
@@ -244,8 +245,9 @@ public static partial class EngineProvisionApi
     }
     public static void Map(WebApplication app,string root,Func<string> actor)
     {
-        app.MapGet("/api/v1/engine-setup/provision/info",()=>{
+        app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;
+            CommercialSessionsApi.ExpiredEngineStatus? policyStatus=null;
             if(OperatingSystem.IsWindows()){
                 try{
                     installed=Exists();
@@ -255,10 +257,22 @@ public static partial class EngineProvisionApi
                         catch(Exception e)when(Known(e)){state="Unverifiable";}
                         try{_=Owner(root);owned=true;configPath=EngineConfig(root);}
                         catch(Exception e)when(Known(e)){owned=false;}
+                        if(owned&&state=="Running")
+                        {
+                            try
+                            {
+                                using var config=JsonDocument.Parse(Read(configPath!,65536,true));
+                                var profile=config.RootElement;
+                                var admin=profile.GetProperty("administration");
+                                policyStatus=await CommercialSessionsApi.ReadExpiredStatus(profile.GetProperty("policy_organization").GetString()!,
+                                    admin.GetProperty("port").GetInt32(),admin.GetProperty("read_token_file").GetString()!,context.RequestAborted);
+                            }
+                            catch(Exception e)when(Known(e)){}
+                        }
                     }
                 }catch(Exception e)when(Known(e)){installed=null;state="Unverifiable";}
             }
-            return Results.Json(new{ok=true,serviceName=ServiceName,serviceInstalled=installed,owned,serviceState=state,engineConfigPath=configPath,engineConfigPathRequired=true,installationStartsService=false,brokerTokenPath=Token(root),pipeNamePrefix=@"\\.\pipe\",pipeNameSuffixMaxLength=120});
+            return Results.Json(new{ok=true,serviceName=ServiceName,serviceInstalled=installed,owned,serviceState=state,policyStatus,engineConfigPath=configPath,engineConfigPathRequired=true,installationStartsService=false,brokerTokenPath=Token(root),pipeNamePrefix=@"\\.\pipe\",pipeNameSuffixMaxLength=120});
         });
         app.MapPost("/api/v1/engine-setup/provision/validate",async(HttpContext c)=>{
             try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);_=Reason(input);_=EngineSource(input.EngineConfigPath??"",root);_=VerifyPayload();

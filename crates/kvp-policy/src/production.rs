@@ -14,6 +14,8 @@ pub const DOMAIN: &[u8] = b"KERMARIA-PRODUCTION-NEW-INSTALLATION-1\n";
 const MODE: &str = "PRODUCTION_NEW_INSTALLATION";
 const MAX_HISTORY: usize = 256;
 const OWNER_APPROVAL_VERSION: u16 = 3;
+const ORDINARY_STATEMENT_VERSION: u16 = 1;
+const RECOVERY_STATEMENT_VERSION: u16 = 2;
 const LEGACY_OWNER_APPROVAL_VERSION: u16 = 2;
 const TRUST_ANCHOR_VERSION: u16 = 2;
 /// Approval authorizes an action for at most four hours. Version 3 separately
@@ -33,10 +35,12 @@ pub enum Error {
     MigrationRequired,
     #[error("checkpoint, revision or chain replay/equivocation")]
     Replay,
-    #[error("expired or future document; expired bases cannot be renewed")]
+    #[error("expired or future document; ordinary renewal requires a current base")]
     Time,
     #[error("revocation preservation failed")]
     Revocation,
+    #[error("expired-policy recovery must preserve the deployment profile and all rights")]
+    RecoveryScope,
     #[error("protected storage unavailable")]
     Storage,
     #[error("production signature invalid")]
@@ -49,6 +53,7 @@ pub enum Operation {
     CreateIssuer,
     Genesis,
     Advance,
+    RecoverExpired,
 }
 
 /// Filled and approved externally. No approval template in this repository is an
@@ -140,8 +145,9 @@ impl ApprovedAction {
             {
                 ()
             }
-            Operation::Advance
-                if a.public_key_sha256.as_deref().is_some_and(hex)
+            Operation::Advance | Operation::RecoverExpired
+                if (operation == Operation::Advance || a.version == OWNER_APPROVAL_VERSION)
+                    && a.public_key_sha256.as_deref().is_some_and(hex)
                     && a.base_checkpoint.as_ref().is_some_and(Checkpoint::valid) =>
             {
                 ()
@@ -201,7 +207,7 @@ pub fn check_proposal(approval: &ApprovedAction, document: &[u8], now: u64) -> R
     if !includes(&p.revoked_subjects, &a.required_revoked_subjects) {
         return Err(Error::Revocation);
     }
-    if a.operation != Operation::Advance && p.revision != 1 {
+    if !matches!(a.operation, Operation::Advance | Operation::RecoverExpired) && p.revision != 1 {
         return Err(Error::Replay);
     }
     Ok(())
@@ -270,8 +276,8 @@ impl TrustAnchor {
     }
 }
 
-/// Existing signed statement v1: fifteen fields, unchanged signature domain.
-/// Approval and trust schema versions are independent of this wire document.
+/// Version 1 records ordinary continuity. Version 2 records approved recovery
+/// after an expiry gap. Older verifiers reject a version 2 statement.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Statement {
@@ -340,7 +346,7 @@ fn verify_one(p: &Publication, t: &TrustAnchor) -> Result<(Statement, VerifiedPo
         .verify(&[DOMAIN, &p.document].concat(), &p.signature)
         .map_err(|_| Error::Signature)?;
     let s: Statement = serde_json::from_slice(&p.document).map_err(|_| Error::Invalid)?;
-    if s.version != 1
+    if !matches!(s.version, ORDINARY_STATEMENT_VERSION | RECOVERY_STATEMENT_VERSION)
         || s.mode != MODE
         || s.authority_id != t.authority_id
         || s.organization_id != t.organization_id
@@ -386,6 +392,19 @@ pub fn verify_chain(
     expected_profile_sha256: &str,
     now: u64,
 ) -> Result<VerifiedPolicy, Error> {
+    let (statement, policy) = verify_chain_tip(history, trust, checkpoint, expected_profile_sha256)?;
+    if now < statement.issued_at || now >= statement.expires_at {
+        return Err(Error::Time);
+    }
+    Ok(policy)
+}
+
+fn verify_chain_tip(
+    history: &[Publication],
+    trust: &TrustAnchor,
+    checkpoint: &Checkpoint,
+    expected_profile_sha256: &str,
+) -> Result<(Statement, VerifiedPolicy), Error> {
     trust.validate()?;
     if history.is_empty()
         || history.len() > MAX_HISTORY
@@ -401,11 +420,15 @@ pub fn verify_chain(
         if s.revision != (index as u64) + 1 || s.previous_sha256 != previous_hash {
             return Err(Error::Replay);
         }
-        if index == 0 && entry.sha256() != trust.genesis_sha256 {
+        if index == 0
+            && (s.version != ORDINARY_STATEMENT_VERSION || entry.sha256() != trust.genesis_sha256)
+        {
             return Err(Error::Trust);
         }
         if let Some((old, policy)) = &previous {
-            if s.issued_at < old.issued_at || s.issued_at >= old.expires_at {
+            if s.version == RECOVERY_STATEMENT_VERSION {
+                verify_recovery_scope(old, &s.profile_sha256, s.issued_at, &s.policy_document)?;
+            } else if s.issued_at < old.issued_at || s.issued_at >= old.expires_at {
                 return Err(Error::Time);
             }
             if !includes(
@@ -425,14 +448,34 @@ pub fn verify_chain(
     if s.profile_sha256 != expected_profile_sha256 {
         return Err(Error::Trust);
     }
-    if now < s.issued_at || now >= s.expires_at {
-        return Err(Error::Time);
-    }
-    Ok(v)
+    Ok((s, v))
 }
 
-/// Preflight precedes the callback: no key read/generation/signing on an expired
-/// base, LAB proposal, replay, missing approval or revocation rollback.
+fn verify_recovery_scope(
+    old: &Statement,
+    profile: &str,
+    issued_at: u64,
+    document: &[u8],
+) -> Result<(), Error> {
+    if issued_at < old.expires_at {
+        return Err(Error::Time);
+    }
+    fn normalized(document: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut value: crate::SignedPolicyDocument =
+            serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+        value.revision = 0;
+        value.issued_at = 0;
+        value.expires_at = 0;
+        serde_json::to_vec(&value).map_err(|_| Error::Invalid)
+    }
+    if profile != old.profile_sha256 || normalized(document)? != normalized(&old.policy_document)? {
+        return Err(Error::RecoveryScope);
+    }
+    Ok(())
+}
+
+/// Preflight precedes key access. Only an explicitly approved recovery can
+/// proceed from an expired base, with the same profile and policy permissions.
 pub fn issue(
     approval: &ApprovedAction,
     policy_document: &[u8],
@@ -462,7 +505,7 @@ pub fn issue(
         Operation::Genesis if history.is_empty() && trust.is_none() && policy.revision == 1 => {
             "0".repeat(64)
         }
-        Operation::Advance => {
+        Operation::Advance | Operation::RecoverExpired => {
             let t = trust.ok_or(Error::Trust)?;
             let excluded = t.issuance_exclusions()?;
             if t.authority_id != a.authority_id
@@ -475,10 +518,18 @@ pub fn issue(
                 return Err(Error::Trust);
             }
             let floor = a.base_checkpoint.as_ref().ok_or(Error::Replay)?;
-            let last: Statement =
+            let proposed_tip: Statement =
                 serde_json::from_slice(&history.last().ok_or(Error::Replay)?.document)
                     .map_err(|_| Error::Invalid)?;
-            let old = verify_chain(history, t, floor, &last.profile_sha256, now)?;
+            let (last, old) = verify_chain_tip(history, t, floor, &proposed_tip.profile_sha256)?;
+            if a.operation == Operation::RecoverExpired {
+                if a.approved_at < last.expires_at {
+                    return Err(Error::Time);
+                }
+                verify_recovery_scope(&last, &a.profile_sha256, policy.issued_at, policy_document)?;
+            } else if now < last.issued_at || now >= last.expires_at {
+                return Err(Error::Time);
+            }
             if old.policy().revision.checked_add(1) != Some(policy.revision) {
                 return Err(Error::Replay);
             }
@@ -513,7 +564,11 @@ pub fn issue(
         )
         .map_err(policy_error)?;
         let statement = Statement {
-            version: 1,
+            version: if a.operation == Operation::RecoverExpired {
+                RECOVERY_STATEMENT_VERSION
+            } else {
+                ORDINARY_STATEMENT_VERSION
+            },
             mode: MODE.to_owned(),
             authority_id: a.authority_id.clone(),
             organization_id: a.organization_id.clone(),
@@ -592,6 +647,15 @@ pub struct ProductionPolicyFiles {
     pub checkpoint: std::path::PathBuf,
     pub profile_sha256: String,
 }
+
+/// Status only. An expired publication cannot supply admission policy.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExpiredPolicyInfo {
+    pub revision: u64,
+    pub expires_at: u64,
+    pub policy_sha256: String,
+}
+
 impl ProductionPolicyFiles {
     pub fn validate_paths(&self) -> Result<(), Error> {
         if !self.history.is_absolute()
@@ -607,7 +671,7 @@ impl ProductionPolicyFiles {
         }
         Ok(())
     }
-    pub fn verify(&self, now: u64) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
+    fn verify_history(&self) -> Result<(TrustAnchor, Statement, VerifiedPolicy), Error> {
         self.validate_paths()?;
         let trust_bytes = read_bytes(&self.trust_anchor, 65536)?;
         if fingerprint(&trust_bytes) != self.trust_anchor_sha256 {
@@ -617,8 +681,19 @@ impl ProductionPolicyFiles {
             serde_json::from_slice(&trust_bytes).map_err(|_| Error::Invalid)?;
         let floor: Checkpoint = read_json(&self.checkpoint, 4096)?;
         let history: Vec<Publication> = read_json(&self.history, 16 * 1024 * 1024)?;
-        let p = verify_chain(&history, &trust, &floor, &self.profile_sha256, now)?;
-        Ok((trust, p))
+        let (statement, policy) = verify_chain_tip(&history, &trust, &floor, &self.profile_sha256)?;
+        Ok((trust, statement, policy))
+    }
+    pub fn verify(&self, now: u64) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
+        let (trust, statement, policy) = self.verify_history()?;
+        if now < statement.issued_at || now >= statement.expires_at {
+            return Err(Error::Time);
+        }
+        Ok((trust, policy))
+    }
+    pub fn verify_expired(&self, now: u64) -> Result<(TrustAnchor, ExpiredPolicyInfo), Error> {
+        let (trust, statement, policy) = self.verify_history()?;
+        Ok((trust, expired_info(&statement, &policy, now)?))
     }
     pub fn verify_bound(
         &self,
@@ -629,15 +704,48 @@ impl ProductionPolicyFiles {
         now: u64,
     ) -> Result<VerifiedPolicy, Error> {
         let (trust, p) = self.verify(now)?;
-        if trust.organization_id != organization
-            || trust.issuer_public_key != key
-            || p.document() != document
-            || p.signature() != signature
-        {
-            return Err(Error::Trust);
-        }
+        verify_binding(&trust, &p, document, signature, key, organization)?;
         Ok(p)
     }
+    pub fn verify_expired_bound(
+        &self,
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        organization: &str,
+        now: u64,
+    ) -> Result<ExpiredPolicyInfo, Error> {
+        let (trust, statement, policy) = self.verify_history()?;
+        verify_binding(&trust, &policy, document, signature, key, organization)?;
+        expired_info(&statement, &policy, now)
+    }
+}
+fn verify_binding(
+    trust: &TrustAnchor,
+    policy: &VerifiedPolicy,
+    document: &[u8],
+    signature: &[u8],
+    key: &[u8],
+    organization: &str,
+) -> Result<(), Error> {
+    if trust.organization_id != organization
+        || trust.issuer_public_key != key
+        || policy.document() != document
+        || policy.signature() != signature
+    {
+        return Err(Error::Trust);
+    }
+    Ok(())
+}
+fn expired_info(statement: &Statement, policy: &VerifiedPolicy, now: u64) -> Result<ExpiredPolicyInfo, Error> {
+    if now < statement.expires_at {
+        return Err(Error::Time);
+    }
+    Ok(ExpiredPolicyInfo {
+        revision: statement.revision,
+        expires_at: statement.expires_at,
+        policy_sha256: fingerprint(policy.document()),
+    })
 }
 pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path, max: u64) -> Result<T, Error> {
     serde_json::from_slice(&read_bytes(path, max)?).map_err(|_| Error::Invalid)

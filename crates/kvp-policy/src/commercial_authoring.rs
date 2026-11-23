@@ -40,7 +40,7 @@ pub struct GenesisRequest {
     pub approval: OwnerApproval,
     pub issuer_path: PathBuf,
     pub public_key_path: PathBuf,
-    /// Required only for ADVANCE. The trust pin must be independently supplied
+    /// Required for ADVANCE and RECOVER_EXPIRED. The trust pin must be independently supplied
     /// by the administrator, not discovered from the proposed history.
     pub previous_history: Option<PathBuf>,
     pub trust_anchor: Option<PathBuf>,
@@ -110,7 +110,7 @@ pub fn prepare_publication(request: &GenesisRequest, now: u64) -> Result<Prepare
         {
             ()
         }
-        Operation::Advance
+        Operation::Advance | Operation::RecoverExpired
             if request
                 .previous_history
                 .as_ref()

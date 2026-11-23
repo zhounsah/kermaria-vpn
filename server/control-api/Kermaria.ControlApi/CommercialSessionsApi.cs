@@ -31,6 +31,8 @@ public static class CommercialSessionsApi
     internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null);
     internal sealed record PortRuntime(object[] Hubs, StatusBridge[]? Bridges, string Semantics);
     private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts, StatusBridge[]? Bridges = null);
+    internal sealed record ExpiredEngineStatus(int Version, string Mode, string Organization, string EngineState,
+        string Reason, string PolicyRevision, string PolicyExpiresAt, string PolicySha256);
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
     private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
     private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong FramesSent, [property:JsonPropertyName("frames_received")] ulong FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong BytesSent, [property:JsonPropertyName("bytes_received")] ulong BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
@@ -205,6 +207,29 @@ public static class CommercialSessionsApi
         return true;
     }
     internal static void ValidateWizardToken(string path) { using var token = ReadToken(path); }
+    internal static async Task<ExpiredEngineStatus?> ReadExpiredStatus(string organization, int port, string readTokenFile,
+        CancellationToken cancellation)
+    {
+        if (!ProductConfiguration.Id(organization) || port is < 1 or > 65535) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(readTokenFile);
+            using var request = Request(HttpMethod.Get, new Connection(port, readTokenFile),
+                "/internal/v1/status?organization=" + Uri.EscapeDataString(organization), token.Value);
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            var value = await ReadResponse<ExpiredEngineStatus>(response, 4096, deadline.Token);
+            return value.Version == 2 && value.Mode == "COMMERCIAL" && value.Organization == organization &&
+                value.EngineState == "administration_only" && value.Reason == "policy_expired" &&
+                ParseRevision(value.PolicyRevision, out var revision) && revision > 0 &&
+                ParseRevision(value.PolicyExpiresAt, out var expires) && expires > 0 &&
+                expires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds() && LowerHex(value.PolicySha256, 64) ? value : null;
+        }
+        catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or OperationCanceledException or ArgumentException)
+        { return null; }
+    }
     internal sealed record AdministrationSession(string HubId, uint PortId, string Generation, string State, string? IdentityType, string? Layer);
     internal sealed record AdministrationOrganization(string OrganizationId, string State, string? Revision, AdministrationSession[]? Sessions);
     internal sealed record RuntimeOrganization(string OrganizationId, string State, object? Data);

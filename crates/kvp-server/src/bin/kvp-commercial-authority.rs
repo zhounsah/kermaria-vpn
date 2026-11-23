@@ -40,6 +40,9 @@ enum Input {
     VerifyPublication {
         files: production::ProductionPolicyFiles,
     },
+    VerifyExpiredPublication {
+        files: production::ProductionPolicyFiles,
+    },
 }
 fn now() -> Result<u64, Error> {
     Ok(SystemTime::now()
@@ -113,7 +116,7 @@ fn publish(r: GenesisRequest, confirmed: &str) -> Result<serde_json::Value, Erro
     let (mut history, old_trust): (Vec<Publication>, Option<TrustAnchor>) =
         match r.approval.operation {
             Operation::Genesis => (vec![], None),
-            Operation::Advance => {
+            Operation::Advance | Operation::RecoverExpired => {
                 let h: Vec<Publication> = production::read_json(
                     r.previous_history.as_ref().ok_or(Error::Trust)?,
                     16 * 1024 * 1024,
@@ -266,6 +269,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let (trust, policy) = files.verify(now()?)?;
             serde_json::json!({"verified":true,"revision":policy.policy().revision,
                 "policySha256":fingerprint(policy.document()),"organizationId":trust.organization_id,
+                "authorityId":trust.authority_id})
+        }
+        Input::VerifyExpiredPublication { files } => {
+            let (trust, info) = files.verify_expired(now()?)?;
+            serde_json::json!({"verified":true,"revision":info.revision,"expiresAt":info.expires_at,
+                "policySha256":info.policy_sha256,"organizationId":trust.organization_id,
                 "authorityId":trust.authority_id})
         }
     };

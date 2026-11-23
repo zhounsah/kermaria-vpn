@@ -47,7 +47,7 @@ impl Fixture {
         now: u64,
         expires_at: u64,
     ) -> ApprovedAction {
-        let separate_policy_horizon = expires_at - now > 14_400;
+        let separate_policy_horizon = expires_at - now > 14_400 || op == Operation::RecoverExpired;
         let a = OwnerApproval {
             version: if separate_policy_horizon { 3 } else { 2 },
             mode: "PRODUCTION_NEW_INSTALLATION".into(),
@@ -235,6 +235,103 @@ fn expired_base_refused_before_private_key_callback() {
         verify_chain(&h, &t, &h[0].checkpoint().unwrap(), &"a".repeat(64), 100),
         Err(Error::Time)
     ));
+}
+
+#[test]
+fn expired_recovery_uses_the_same_issuer_and_requires_the_successor_checkpoint() {
+    let f = Fixture::new();
+    let (mut history, trust, base) = f.genesis();
+    let document = f.policy(2, 100, 180, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = f.approval(Operation::RecoverExpired, &document, Some(base.clone()), 100);
+    let publication = f.issue(&approval, &document, &history, Some(&trust), 100).unwrap();
+    let checkpoint = publication.checkpoint().unwrap();
+    let body: Statement = serde_json::from_slice(&publication.document).unwrap();
+    assert_eq!(body.version, 2);
+    assert_eq!(body.previous_sha256, base.publication_sha256);
+    let mut ordinary = body.clone();
+    ordinary.version = 1;
+    let ordinary = serde_json::to_vec(&ordinary).unwrap();
+    let signature = f.key.sign(&[DOMAIN, &ordinary].concat()).as_ref().to_vec();
+    let legacy = Publication { document: ordinary, signature };
+    let legacy_floor = legacy.checkpoint().unwrap();
+    assert!(matches!(verify_chain(&[history[0].clone(), legacy], &trust, &legacy_floor,
+        &"a".repeat(64), 100), Err(Error::Time)));
+    history.push(publication);
+    assert!(matches!(verify_chain(&history, &trust, &base, &"a".repeat(64), 100), Err(Error::Replay)));
+    assert!(matches!(verify_chain(&history, &trust, &checkpoint, &"a".repeat(64), 99), Err(Error::Time)));
+    let active = verify_chain(&history, &trust, &checkpoint, &"a".repeat(64), 100).unwrap();
+    assert_eq!(active.document(), document);
+    assert_eq!(active.policy().revoked_subjects, [HISTORICAL_REVOKED_SUBJECT]);
+    let next = f.policy(3, 110, 190, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let advance = f.approval(Operation::Advance, &next, Some(checkpoint), 110);
+    let next = f.issue(&advance, &next, &history, Some(&trust), 110).unwrap();
+    let checkpoint = next.checkpoint().unwrap();
+    history.push(next);
+    assert_eq!(verify_chain(&history, &trust, &checkpoint, &"a".repeat(64), 110).unwrap().policy().revision, 3);
+}
+
+#[test]
+fn recovery_rejects_wrong_revision_rights_checkpoint_and_premature_approval_before_key_access() {
+    let f = Fixture::new();
+    let (history, trust, base) = f.genesis();
+    let document = f.policy(2, 100, 180, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let mut changed: serde_json::Value = serde_json::from_slice(&document).unwrap();
+    changed["queue_capacity"] = 5.into();
+    let changed = serde_json::to_vec(&changed).unwrap();
+    let wrong_revision = f.policy(3, 100, 180, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let stale_checkpoint = Checkpoint { publication_sha256: "d".repeat(64), ..base.clone() };
+    for (proposal, floor, approved_at) in [
+        (&changed, base.clone(), 100),
+        (&wrong_revision, base.clone(), 100),
+        (&document, stale_checkpoint, 100),
+        (&document, base, 99),
+    ] {
+        let approval = f.approval(Operation::RecoverExpired, proposal, Some(floor), approved_at);
+        let called = Cell::new(false);
+        assert!(issue(&approval, proposal, &history, Some(&trust), 100, |_, _| {
+            called.set(true);
+            Err(Error::Storage)
+        }).is_err());
+        assert!(!called.get());
+    }
+}
+
+#[test]
+fn expired_status_verifies_integrity_scope_and_exact_checkpoint_without_admission() {
+    let f = Fixture::new();
+    let (history, trust, base) = f.genesis();
+    let directory = std::env::temp_dir().join(format!("kvp-expired-policy-fixture-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let history_path = directory.join("history.json");
+    let trust_path = directory.join("anchor.json");
+    let checkpoint_path = directory.join("checkpoint.json");
+    let trust_bytes = serde_json::to_vec(&trust).unwrap();
+    std::fs::write(&history_path, serde_json::to_vec(&history).unwrap()).unwrap();
+    std::fs::write(&trust_path, &trust_bytes).unwrap();
+    std::fs::write(&checkpoint_path, serde_json::to_vec(&base).unwrap()).unwrap();
+    let files = ProductionPolicyFiles {
+        history: history_path,
+        trust_anchor: trust_path,
+        trust_anchor_sha256: fingerprint(&trust_bytes),
+        checkpoint: checkpoint_path,
+        profile_sha256: "a".repeat(64),
+    };
+    let tip: Statement = serde_json::from_slice(&history[0].document).unwrap();
+    let verify = |organization, time| files.verify_expired_bound(
+        &tip.policy_document, &tip.policy_signature, &trust.issuer_public_key, organization, time);
+    assert!(matches!(verify("fixture-org", 9), Err(Error::Time)));
+    assert!(matches!(verify("fixture-org", 99), Err(Error::Time)));
+    assert!(matches!(verify("foreign-org", 100), Err(Error::Trust)));
+    assert!(matches!(files.verify(100), Err(Error::Time)));
+    let status = verify("fixture-org", 100).unwrap();
+    assert_eq!(status.revision, 1);
+    assert_eq!(status.expires_at, 100);
+    assert_eq!(status.policy_sha256, fingerprint(&tip.policy_document));
+    std::fs::write(&files.checkpoint, serde_json::to_vec(&Checkpoint {
+        revision: 2, ..base
+    }).unwrap()).unwrap();
+    assert!(matches!(verify("fixture-org", 100), Err(Error::Replay)));
+    std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
 fn monotone_chain_checkpoint_replay_and_equivocation() {
