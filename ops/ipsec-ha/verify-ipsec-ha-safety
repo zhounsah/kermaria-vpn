@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""Check the configured independent qdevice and dedicated Hyper-V fence endpoints."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+FENCE = Path("/usr/sbin/fence_kermaria_hyperv")
+SETTINGS = Path("/etc/kermaria/ipsec-ha-safety.json")
+
+
+def witness_status(text, witness):
+    fields = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields.setdefault(key.strip(), []).append(value.strip())
+    expected = {"Model": "Net", "QNetd host": witness, "State": "Connected", "Quorate": "Yes",
+                "TLS active": "Yes (client certificate sent)", "Expected votes": "3"}
+    return all(fields.get(key) == [value] for key, value in expected.items())
+
+
+def active_fence(cib, fence_id, nodes):
+    root = ET.fromstring(cib)
+    configs = [x for x in root.iter("primitive") if x.get("class") == "stonith"]
+    # A competing provider could select other assets. This adapter requires the
+    # cluster to be dedicated to these two appliances and one fencing resource.
+    if len(configs) != 1:
+        return False
+    assigned, = configs
+    if assigned.get("id") != fence_id or assigned.get("type") != "fence_kermaria_hyperv":
+        return False
+    sets = assigned.findall("instance_attributes")
+    if len(sets) != 1 or sets[0].find("rule") is not None:
+        return False
+    params = sets[0].findall("nvpair")
+    values = {item.get("name"): item.get("value", "") for item in params}
+    return len(values) == len(params) and set(values.get("pcmk_host_list", "").split()) == set(nodes) and \
+        values.get("pcmk_host_check") == "static-list" and \
+        not {"pcmk_host_map", "pcmk_off_action", "pcmk_reboot_action"}.intersection(values) and \
+        [x.get("value") for x in root.findall("./configuration/crm_config/cluster_property_set/nvpair") if x.get("name") == "stonith-action"] == ["off"]
+
+
+def run(argv, timeout=4):
+    result = subprocess.run(argv, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
+    if len(result.stdout) > 512 * 1024:
+        raise ValueError("oversized cluster observation")
+    return result.stdout
+
+
+def main():
+    if len(sys.argv) != 3 or os.geteuid() != 0:
+        raise ValueError("root/resource/node required")
+    if FENCE.resolve(strict=True) != FENCE or not FENCE.is_file():
+        raise ValueError("fence provider unavailable")
+    for path in [FENCE, *FENCE.parents]:
+        data = path.stat()
+        if data.st_uid != 0 or data.st_mode & 0o022:
+            raise ValueError("untrusted fence provider")
+    spec = importlib.util.spec_from_loader("kermaria_fence", importlib.machinery.SourceFileLoader("kermaria_fence", str(FENCE)))
+    provider = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(provider)
+    config_path = provider.protected(SETTINGS)
+    if config_path.stat().st_size > 16384:
+        raise ValueError("oversized attest configuration")
+    settings = json.loads(config_path.read_text(encoding="utf-8"))
+    if settings["resourceId"] != sys.argv[1]:
+        raise ValueError("unexpected resource")
+    nodes = provider.load()
+    if sys.argv[2] not in nodes:
+        raise ValueError("unexpected node")
+    witness = settings["witness"].rsplit(":", 1)[0].rstrip(".").lower()
+    hosts = {name.rstrip(".").lower() for name in nodes} | {item["host"].rstrip(".").lower() for item in nodes.values()}
+    if not witness or witness in hosts or witness in {"localhost", "127.0.0.1", "::1"}:
+        raise ValueError("witness must be independently hosted")
+    if not witness_status(run(["/usr/sbin/corosync-qdevice-tool", "-s"]), settings["witness"]):
+        raise ValueError("independent TLS qdevice unavailable")
+    if not active_fence(run(["/usr/sbin/cibadmin", "--query"]), settings["fenceResourceId"], nodes):
+        raise ValueError("dedicated fencing is not the effective cluster configuration")
+    # Positive observations of the configured VM identities from their two
+    # hypervisors. Actual power-off is confirmed when STONITH is invoked.
+    for vm in nodes.values():
+        provider.observed(vm, "status")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, TypeError, ET.ParseError, subprocess.SubprocessError):
+        print("IPsec fencing or witness attestation unavailable", file=sys.stderr)
+        sys.exit(1)

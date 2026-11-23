@@ -1,0 +1,90 @@
+#!/bin/sh
+# Pacemaker OCF resource agent. No defaults for appliance configuration.
+: "${OCF_SUCCESS:=0}" "${OCF_ERR_GENERIC:=1}" "${OCF_ERR_ARGS:=2}" "${OCF_ERR_CONFIGURED:=6}" "${OCF_NOT_RUNNING:=7}"
+
+metadata() {
+cat <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE resource-agent SYSTEM "ra-api-1.dtd">
+<resource-agent name="kvp-ipsec" version="1.0">
+<version>1.0</version><longdesc lang="en">Singleton IPsec appliance managed by Pacemaker.</longdesc><shortdesc lang="en">Kermaria IPsec</shortdesc>
+<parameters>
+<parameter name="config" required="1"><content type="string"/><shortdesc lang="en">Absolute appliance configuration path</shortdesc></parameter>
+<parameter name="binary" required="1"><content type="string"/><shortdesc lang="en">Absolute kvp-ipsec binary path</shortdesc></parameter>
+<parameter name="owner_guard" required="1"><content type="string"/><shortdesc lang="en">Absolute owner verification executable path</shortdesc></parameter>
+<parameter name="owner_resources" required="1"><content type="string"/><shortdesc lang="en">Space-separated singleton predecessor IDs</shortdesc></parameter>
+<parameter name="safety_check" required="1"><content type="string"/><shortdesc lang="en">Absolute site safety attestation executable</shortdesc></parameter>
+</parameters><actions>
+<action name="start" timeout="120s"/><action name="stop" timeout="120s"/>
+<action name="monitor" timeout="30s" interval="10s"/><action name="validate-all" timeout="20s"/>
+<action name="meta-data" timeout="5s"/></actions></resource-agent>
+EOF
+}
+
+# Real files and all parent directories must be root-owned and not writable by
+# other principals. Symlinks are rejected, including symlinked parents.
+trusted_path() {
+    p=$1; kind=$2
+    case "$p" in /*) ;; *) return 1 ;; esac
+    [ "$(realpath -e -- "$p" 2>/dev/null)" = "$p" ] || return 1
+    if [ "$kind" = directory ]; then [ -d "$p" ] || return 1
+    else [ -f "$p" ] || return 1; fi
+    [ "$kind" != executable ] || [ -x "$p" ] || return 1
+    while :; do
+        info=$(stat -c '%u %a' -- "$p" 2>/dev/null) || return 1
+        set -- $info
+        [ "$1" = 0 ] || return 1
+        case "$2" in *[!0-7]*|'') return 1 ;; esac
+        [ $((0$2 & 022)) -eq 0 ] || return 1
+        [ "$p" = / ] && break
+        p=${p%/*}; [ -n "$p" ] || p=/
+    done
+}
+
+validate() {
+    config=${OCF_RESKEY_config:-}
+    case "$config" in /*) ;; *) return 1 ;; esac
+    if [ -e "$config" ] || [ -L "$config" ]; then
+        trusted_path "$config" file || return 1
+    else
+        # Probes on the standby must be possible before its volume is mounted.
+        case "$1" in monitor|validate-all) ;; *) return 1 ;; esac
+        [ "$(realpath -m -- "$config" 2>/dev/null)" = "$config" ] || return 1
+        parent=${config%/*}; [ -n "$parent" ] || parent=/
+        trusted_path "$parent" directory || return 1
+    fi
+    trusted_path "${OCF_RESKEY_binary:-}" executable || return 1
+    [ -n "${OCF_RESOURCE_INSTANCE:-}" ] || return 1
+    case "$1" in
+        start|validate-all)
+            trusted_path "${OCF_RESKEY_owner_guard:-}" executable &&
+            trusted_path "${OCF_RESKEY_safety_check:-}" executable &&
+            [ -n "${OCF_RESKEY_owner_resources:-}" ] || return 1 ;;
+    esac
+}
+
+case "${1:-}" in
+    meta-data) metadata; exit "$OCF_SUCCESS" ;;
+    start|stop|monitor|validate-all) ;;
+    *) exit "$OCF_ERR_ARGS" ;;
+esac
+validate "$1" || { echo 'kvp-ipsec: untrusted or missing resource configuration' >&2; exit "$OCF_ERR_CONFIGURED"; }
+[ "$1" != validate-all ] || exit "$OCF_SUCCESS"
+if [ "$1" = start ]; then
+    # crm_node and guard are executed by the root-owned Pacemaker agent.
+    node=$(/usr/sbin/crm_node -n 2>/dev/null) || exit "$OCF_ERR_GENERIC"
+    [ -n "$node" ] || exit "$OCF_ERR_GENERIC"
+    # IDs are whitespace-separated Pacemaker IDs; no shell expansion.
+    set -f
+    KVP_HA_SAFETY_CHECK=$OCF_RESKEY_safety_check; export KVP_HA_SAFETY_CHECK
+    # shellcheck disable=SC2086
+    "$OCF_RESKEY_owner_guard" "$OCF_RESOURCE_INSTANCE" "$node" $OCF_RESKEY_owner_resources || exit "$OCF_ERR_GENERIC"
+    set +f
+fi
+"$OCF_RESKEY_binary" "cluster-$1" "$OCF_RESKEY_config"
+rc=$?
+case "$1:$rc" in
+    *:0) exit "$OCF_SUCCESS" ;;
+    monitor:7) exit "$OCF_NOT_RUNNING" ;;
+    *) exit "$OCF_ERR_GENERIC" ;;
+esac

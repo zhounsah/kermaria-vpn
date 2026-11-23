@@ -17,6 +17,7 @@ public static class CommercialSiteToSiteApi
     {
         var storage = new Store(root);
         bool Exists(string? org) => ProductConfiguration.Id(org) && product.Read().Organizations.Any(x => x.Id == org);
+        CommercialIpsecRuntime.Map(app, root, actor, Exists, storage.ActivationDocument);
         app.MapGet("/api/v1/site-to-site", (string organizationId) =>
             Exists(organizationId) ? Snapshot(storage.Read(), organizationId) : Results.NotFound());
         app.MapGet("/api/v1/site-to-site/document", (string organizationId, string tunnelId, string configurationSha256) =>
@@ -127,6 +128,19 @@ public static class CommercialSiteToSiteApi
             if (state.Organizations is null || state.References is null || state.Audit is null || state.Audit.Count != (long)state.Revision || state.Audit.Where((a, i) => a.Revision != (ulong)i + 1).Any()) throw new InvalidDataException(); return state;
         }
         public State Read() { lock (gate) { using var guard = Lock(); return Load(); } }
+        public CommercialIpsecRuntime.Activation? ActivationDocument(string organization, string id, string hash)
+        {
+            var state = Read();
+            var draft = state.Organizations.GetValueOrDefault(organization)?.Find(item => item.Id == id && item.Hash == hash);
+            if (draft is null) return null;
+            string? psk = null;
+            if (draft.Reference is { } reference && state.References.TryGetValue(reference, out var reserved))
+            {
+                if (reserved.OrganizationId != organization || reserved.TunnelId != id) throw new InvalidDataException("Invalid IPsec credential scope");
+                if (reserved.ProtectedSecret is { } encrypted) psk = Unprotect(encrypted);
+            }
+            return new(draft.Configuration, psk);
+        }
         public State Put(string org, ulong revision, Draft draft, string? expectedHash, string? secret, string actor, string reason)
         {
             lock (gate)
@@ -177,9 +191,42 @@ public static class CommercialSiteToSiteApi
         }
         finally { CryptographicOperations.ZeroMemory(plain); if (input.Data != IntPtr.Zero) { for (int i = 0; i < input.Length; i++) System.Runtime.InteropServices.Marshal.WriteByte(input.Data, i, 0); System.Runtime.InteropServices.Marshal.FreeHGlobal(input.Data); } if (output.Data != IntPtr.Zero) LocalFree(output.Data); }
     }
+    private static string Unprotect(string protectedSecret)
+    {
+        if (!OperatingSystem.IsWindows()) throw new InvalidDataException("Windows IPsec credential protection unavailable");
+        byte[] cipher = Convert.FromBase64String(protectedSecret);
+        if (cipher.Length is < 1 or > 16384) throw new InvalidDataException("Invalid protected IPsec credential");
+        var input = new Blob { Length = cipher.Length, Data = System.Runtime.InteropServices.Marshal.AllocHGlobal(cipher.Length) };
+        var output = new Blob();
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(cipher, 0, input.Data, cipher.Length);
+            if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out output) || output.Length is < 1 or > 4096)
+                throw new InvalidDataException("IPsec credential decryption failed under the service identity");
+            byte[] plain = new byte[output.Length];
+            try
+            {
+                System.Runtime.InteropServices.Marshal.Copy(output.Data, plain, 0, plain.Length);
+                return new System.Text.UTF8Encoding(false, true).GetString(plain);
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(input.Data);
+            if (output.Data != IntPtr.Zero)
+            {
+                for (int i = 0; i < output.Length; i++) System.Runtime.InteropServices.Marshal.WriteByte(output.Data, i, 0);
+                LocalFree(output.Data);
+            }
+        }
+    }
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Blob { public int Length; public IntPtr Data; }
     [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool CryptProtectData(ref Blob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+    [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 }

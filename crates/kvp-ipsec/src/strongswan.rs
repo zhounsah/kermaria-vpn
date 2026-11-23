@@ -1,0 +1,901 @@
+//! Minimal strongSwan control. Configuration loads are full-daemon reconciliations.
+use std::{
+    collections::BTreeMap,
+    fmt,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Association {
+    pub connection_name: String,
+    pub ike_up: bool,
+    pub uptime_seconds: Option<u64>,
+    pub children: Vec<ChildAssociation>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildAssociation {
+    pub name: String,
+    pub installed: bool,
+    pub reqid: u32,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+}
+#[derive(Debug)]
+pub enum BackendError {
+    InvalidInput,
+    Unsupported,
+    Io(std::io::ErrorKind),
+    Timeout,
+    LimitExceeded,
+    Protocol,
+    Rejected,
+    CommandFailed(Option<i32>),
+}
+impl fmt::Display for BackendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "strongSwan backend: {self:?}")
+    }
+}
+impl std::error::Error for BackendError {}
+impl From<std::io::Error> for BackendError {
+    fn from(e: std::io::Error) -> Self {
+        if matches!(
+            e.kind(),
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+        ) {
+            Self::Timeout
+        } else {
+            Self::Io(e.kind())
+        }
+    }
+}
+
+pub struct StrongSwan {
+    pub swanctl: PathBuf,
+    pub uri: String,
+}
+const TIMEOUT: Duration = Duration::from_secs(20);
+const LIMIT: usize = 512 * 1024;
+fn name_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+fn identity_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 253
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"@._-:".contains(&b))
+        && s.bytes().any(|b| b.is_ascii_alphanumeric())
+}
+impl StrongSwan {
+    /// Load the complete configuration for this dedicated daemon. swanctl removes
+    /// VICI connections absent from the file. Errors may leave partial changes.
+    pub fn load_connection(&self, path: &Path) -> Result<(), BackendError> {
+        self.load_batch("--load-conns", path)
+    }
+    /// Credential loading is intentionally unavailable: swanctl reconciles keys
+    /// globally and does not report all credential failures in its exit status.
+    pub fn load_credentials(&self, _path: &Path) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported)
+    }
+    /// Refuses ambiguous CHILD names; this signature cannot select an IKE configuration.
+    pub fn initiate(&self, child: &str) -> Result<(), BackendError> {
+        if !name_ok(child) {
+            return Err(BackendError::InvalidInput);
+        }
+        Err(BackendError::Unsupported)
+    }
+    pub fn terminate(&self, connection: &str) -> Result<(), BackendError> {
+        if !name_ok(connection) {
+            return Err(BackendError::InvalidInput);
+        }
+        self.action(
+            "terminate",
+            &[("ike", connection), ("timeout", "15000")],
+            true,
+        )
+    }
+    pub fn unload_connection(&self, connection: &str) -> Result<(), BackendError> {
+        if !name_ok(connection) {
+            return Err(BackendError::InvalidInput);
+        }
+        self.action("unload-conn", &[("name", connection)], false)
+    }
+    /// Remove one VICI-managed shared secret by its assigned identifier.
+    pub fn unload_shared(&self, id: &str) -> Result<(), BackendError> {
+        if !name_ok(id) {
+            return Err(BackendError::InvalidInput);
+        }
+        self.action("unload-shared", &[("id", id)], false)
+    }
+    /// Load one IKE PSK, associated with one literal remote identity.
+    /// The caller owns and must clear `key`; this method clears its request buffer.
+    pub fn load_shared(
+        &self,
+        id: &str,
+        remote_identity: &str,
+        key: &[u8],
+    ) -> Result<(), BackendError> {
+        if !name_ok(id) || !identity_ok(remote_identity) || key.is_empty() {
+            return Err(BackendError::InvalidInput);
+        }
+        self.load_credential(
+            "load-shared",
+            &[("id", id.as_bytes()), ("type", b"IKE"), ("data", key)],
+            Some(remote_identity),
+        )
+    }
+    /// Load a PEM or DER X.509 certificate; `ca` selects its VICI flag.
+    pub fn load_x509(&self, certificate: &[u8], ca: bool) -> Result<(), BackendError> {
+        if certificate.is_empty() {
+            return Err(BackendError::InvalidInput);
+        }
+        self.load_credential(
+            "load-cert",
+            &[
+                ("type", b"X509"),
+                ("flag", if ca { b"CA" } else { b"NONE" }),
+                ("data", certificate),
+            ],
+            None,
+        )
+    }
+    /// Load a PEM or DER private key, using strongSwan's `any` type.
+    pub fn load_private_key(&self, key: &[u8]) -> Result<(), BackendError> {
+        if key.is_empty() {
+            return Err(BackendError::InvalidInput);
+        }
+        self.load_credential("load-key", &[("type", b"any"), ("data", key)], None)
+    }
+    /// Names loaded through VICI only; other configuration backends are excluded.
+    pub fn connections(&self) -> Result<Vec<String>, BackendError> {
+        self.get_connections()
+    }
+    pub fn list(&self) -> Result<Vec<Association>, BackendError> {
+        self.list_vici()
+    }
+
+    fn load_batch(&self, operation: &str, path: &Path) -> Result<(), BackendError> {
+        use std::{
+            io::Read,
+            process::{Command, Stdio},
+            sync::mpsc,
+            thread,
+        };
+        if !path.is_absolute() || !self.uri.starts_with("unix://") || self.uri.len() <= 7 {
+            return Err(BackendError::InvalidInput);
+        }
+        let mut child = Command::new(&self.swanctl)
+            .arg(operation)
+            .arg("--file")
+            .arg(path)
+            .arg("--uri")
+            .arg(&self.uri)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let (tx, rx) = mpsc::channel();
+        for (is_stderr, mut stream) in [
+            (
+                false,
+                Box::new(child.stdout.take().ok_or(BackendError::Protocol)?)
+                    as Box<dyn Read + Send>,
+            ),
+            (
+                true,
+                Box::new(child.stderr.take().ok_or(BackendError::Protocol)?)
+                    as Box<dyn Read + Send>,
+            ),
+        ] {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                let mut data = Vec::new();
+                let result = (&mut stream)
+                    .take((LIMIT + 1) as u64)
+                    .read_to_end(&mut data);
+                let _ = tx.send((is_stderr, result.is_ok(), data));
+            });
+        }
+        drop(tx);
+        let deadline = Instant::now() + TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break s,
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(BackendError::Timeout);
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(e.into());
+                }
+            }
+        };
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let (is_stderr, ok, bytes) = rx
+                .recv_timeout(remaining)
+                .map_err(|_| BackendError::Timeout)?;
+            if !ok {
+                return Err(BackendError::Protocol);
+            }
+            if bytes.len() > LIMIT {
+                return Err(BackendError::LimitExceeded);
+            }
+            out.push((is_stderr, bytes));
+        }
+        // Readers run concurrently, so ordering is deliberately not assumed.
+        // swanctl prints per-connection unload errors on stderr but may exit 0.
+        if !status.success() {
+            return Err(BackendError::CommandFailed(status.code()));
+        }
+        if out.iter().any(|(is_stderr, v)| *is_stderr && !v.is_empty()) {
+            return Err(BackendError::Rejected);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Debug)]
+struct Section {
+    values: BTreeMap<String, String>,
+    sections: BTreeMap<String, Section>,
+    lists: BTreeMap<String, Vec<String>>,
+}
+fn take<'a>(input: &mut &'a [u8], n: usize) -> Result<&'a [u8], BackendError> {
+    if input.len() < n {
+        return Err(BackendError::Protocol);
+    }
+    let (a, b) = input.split_at(n);
+    *input = b;
+    Ok(a)
+}
+fn short(input: &mut &[u8]) -> Result<String, BackendError> {
+    let n = take(input, 1)?[0] as usize;
+    String::from_utf8(take(input, n)?.to_vec()).map_err(|_| BackendError::Protocol)
+}
+fn value(input: &mut &[u8]) -> Result<String, BackendError> {
+    let n = take(input, 2)?;
+    let n = u16::from_be_bytes([n[0], n[1]]) as usize;
+    String::from_utf8(take(input, n)?.to_vec()).map_err(|_| BackendError::Protocol)
+}
+fn parse_section(input: &mut &[u8], depth: usize, nested: bool) -> Result<Section, BackendError> {
+    if depth > 16 {
+        return Err(BackendError::LimitExceeded);
+    }
+    let mut s = Section::default();
+    while !input.is_empty() {
+        match take(input, 1)?[0] {
+            1 => {
+                let k = short(input)?;
+                let v = parse_section(input, depth + 1, true)?;
+                if s.sections.insert(k, v).is_some() {
+                    return Err(BackendError::Protocol);
+                }
+            }
+            2 if nested => return Ok(s),
+            3 => {
+                let k = short(input)?;
+                let v = value(input)?;
+                if s.values.insert(k, v).is_some() {
+                    return Err(BackendError::Protocol);
+                }
+            }
+            4 => {
+                let name = short(input)?;
+                let mut items = Vec::new();
+                loop {
+                    match take(input, 1)?[0] {
+                        5 => items.push(value(input)?),
+                        6 => break,
+                        _ => return Err(BackendError::Protocol),
+                    }
+                }
+                if s.lists.insert(name, items).is_some() {
+                    return Err(BackendError::Protocol);
+                }
+            }
+            _ => return Err(BackendError::Protocol),
+        }
+    }
+    if nested {
+        Err(BackendError::Protocol)
+    } else {
+        Ok(s)
+    }
+}
+fn parse(input: &[u8]) -> Result<Section, BackendError> {
+    parse_section(&mut &input[..], 0, false)
+}
+fn required<'a>(s: &'a Section, k: &str) -> Result<&'a str, BackendError> {
+    s.values
+        .get(k)
+        .map(String::as_str)
+        .ok_or(BackendError::Protocol)
+}
+fn number<T: std::str::FromStr>(s: &Section, k: &str) -> Result<T, BackendError> {
+    required(s, k)?.parse().map_err(|_| BackendError::Protocol)
+}
+fn associations(s: Section) -> Result<Vec<Association>, BackendError> {
+    let mut result = Vec::new();
+    for (connection_name, ike) in s.sections {
+        let state = required(&ike, "state")?;
+        let ike_up = match state {
+            "ESTABLISHED" | "REKEYING" => true,
+            "CREATED" | "CONNECTING" | "DELETING" | "DESTROYING" | "PASSIVE" => false,
+            _ => return Err(BackendError::Protocol),
+        };
+        let uptime_seconds = ike
+            .values
+            .get("established")
+            .map(|v| v.parse().map_err(|_| BackendError::Protocol))
+            .transpose()?;
+        let mut children = Vec::new();
+        if let Some(group) = ike.sections.get("child-sas") {
+            for child in group.sections.values() {
+                let installed = match required(child, "state")? {
+                    "INSTALLED" | "REKEYING" | "REKEYED" => true,
+                    "CREATED" | "ROUTED" | "INSTALLING" | "UPDATING" | "DELETING"
+                    | "DESTROYING" | "RETRYING" => false,
+                    _ => return Err(BackendError::Protocol),
+                };
+                children.push(ChildAssociation {
+                    name: required(child, "name")?.to_owned(),
+                    installed,
+                    reqid: number(child, "reqid")?,
+                    bytes_in: number(child, "bytes-in")?,
+                    bytes_out: number(child, "bytes-out")?,
+                });
+            }
+        }
+        result.push(Association {
+            connection_name,
+            ike_up,
+            uptime_seconds,
+            children,
+        });
+    }
+    Ok(result)
+}
+
+#[cfg(unix)]
+mod vici {
+    use super::*;
+    use std::{
+        io::{Read, Write},
+        os::unix::net::UnixStream,
+        sync::mpsc,
+        thread,
+    };
+    struct Client {
+        stream: UnixStream,
+        deadline: Instant,
+        total: usize,
+    }
+    impl Client {
+        fn connect(uri: &str) -> Result<Self, BackendError> {
+            let path = uri
+                .strip_prefix("unix://")
+                .filter(|p| p.starts_with('/') && p.len() > 1)
+                .ok_or(BackendError::InvalidInput)?
+                .to_owned();
+            let deadline = Instant::now() + TIMEOUT;
+            let (tx, rx) = mpsc::sync_channel(1);
+            thread::spawn(move || {
+                let _ = tx.send(UnixStream::connect(path));
+            });
+            let stream = rx
+                .recv_timeout(TIMEOUT)
+                .map_err(|_| BackendError::Timeout)??;
+            Ok(Self {
+                stream,
+                deadline,
+                total: 0,
+            })
+        }
+        fn timeout(&self) -> Result<Duration, BackendError> {
+            let d = self.deadline.saturating_duration_since(Instant::now());
+            if d.is_zero() {
+                Err(BackendError::Timeout)
+            } else {
+                Ok(d)
+            }
+        }
+        fn read_exact(&mut self, b: &mut [u8]) -> Result<(), BackendError> {
+            let mut offset = 0;
+            while offset < b.len() {
+                self.stream.set_read_timeout(Some(self.timeout()?))?;
+                let n = self.stream.read(&mut b[offset..])?;
+                if n == 0 {
+                    return Err(BackendError::Protocol);
+                }
+                offset += n;
+            }
+            Ok(())
+        }
+        fn send(&mut self, data: &[u8]) -> Result<(), BackendError> {
+            if data.is_empty() || data.len() > LIMIT {
+                return Err(BackendError::LimitExceeded);
+            }
+            // Write directly from the request so secrets are not copied into a second frame.
+            let header = (data.len() as u32).to_be_bytes();
+            for part in [&header[..], data] {
+                let mut offset = 0;
+                while offset < part.len() {
+                    self.stream.set_write_timeout(Some(self.timeout()?))?;
+                    let n = self.stream.write(&part[offset..])?;
+                    if n == 0 {
+                        return Err(BackendError::Protocol);
+                    }
+                    offset += n;
+                }
+            }
+            Ok(())
+        }
+        fn recv(&mut self) -> Result<Vec<u8>, BackendError> {
+            let mut n = [0; 4];
+            self.read_exact(&mut n)?;
+            let n = u32::from_be_bytes(n) as usize;
+            self.total = self
+                .total
+                .checked_add(n)
+                .ok_or(BackendError::LimitExceeded)?;
+            if n == 0 || n > LIMIT || self.total > LIMIT {
+                return Err(BackendError::LimitExceeded);
+            }
+            let mut b = vec![0; n];
+            self.read_exact(&mut b)?;
+            Ok(b)
+        }
+    }
+    fn named(kind: u8, name: &str) -> Vec<u8> {
+        let mut v = vec![kind, name.len() as u8];
+        v.extend_from_slice(name.as_bytes());
+        v
+    }
+    // Allocated once, before any secret is appended, and wiped on every exit path.
+    struct SensitiveRequest(Vec<u8>);
+    impl Drop for SensitiveRequest {
+        fn drop(&mut self) {
+            for byte in &mut self.0 {
+                // Volatile stores plus a compiler fence prevent dead-store removal.
+                unsafe { std::ptr::write_volatile(byte, 0) };
+            }
+            std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    fn checked_size(
+        command: &str,
+        fields: &[(&str, &[u8])],
+        owner: Option<&str>,
+    ) -> Result<usize, BackendError> {
+        let mut size = 2 + command.len();
+        for (name, value) in fields {
+            if name.len() > u8::MAX as usize || value.len() > u16::MAX as usize {
+                return Err(BackendError::LimitExceeded);
+            }
+            size += 1 + 1 + name.len() + 2 + value.len();
+        }
+        if let Some(owner) = owner {
+            size += 1 + 1 + 6 + 1 + 2 + owner.len() + 1;
+        }
+        if size > LIMIT {
+            return Err(BackendError::LimitExceeded);
+        }
+        Ok(size)
+    }
+    fn binary_field(out: &mut Vec<u8>, name: &str, value: &[u8]) {
+        out.push(3);
+        out.push(name.len() as u8);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(&(value.len() as u16).to_be_bytes());
+        out.extend_from_slice(value);
+    }
+    impl StrongSwan {
+        pub(super) fn load_credential(
+            &self,
+            command: &str,
+            fields: &[(&str, &[u8])],
+            owner: Option<&str>,
+        ) -> Result<(), BackendError> {
+            let size = checked_size(command, fields, owner)?;
+            let mut c = Client::connect(&self.uri)?;
+            let mut request = SensitiveRequest(Vec::with_capacity(size));
+            request.0.push(0);
+            request.0.push(command.len() as u8);
+            request.0.extend_from_slice(command.as_bytes());
+            for (name, value) in fields {
+                binary_field(&mut request.0, name, value);
+            }
+            if let Some(owner) = owner {
+                request.0.extend_from_slice(&[4, 6]);
+                request.0.extend_from_slice(b"owners");
+                request.0.push(5);
+                request
+                    .0
+                    .extend_from_slice(&(owner.len() as u16).to_be_bytes());
+                request.0.extend_from_slice(owner.as_bytes());
+                request.0.push(6);
+            }
+            debug_assert_eq!(request.0.len(), size);
+            c.send(&request.0)?;
+            drop(request);
+            let reply = c.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            let response = parse(&reply[1..])?;
+            match required(&response, "success")? {
+                "yes" => Ok(()),
+                "no" => Err(BackendError::Rejected),
+                _ => Err(BackendError::Protocol),
+            }
+        }
+        pub(super) fn get_connections(&self) -> Result<Vec<String>, BackendError> {
+            let mut c = Client::connect(&self.uri)?;
+            c.send(&named(0, "get-conns"))?;
+            let reply = c.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            let mut response = parse(&reply[1..])?;
+            if !response.values.is_empty()
+                || !response.sections.is_empty()
+                || response.lists.len() != 1
+            {
+                return Err(BackendError::Protocol);
+            }
+            let names = response
+                .lists
+                .remove("conns")
+                .ok_or(BackendError::Protocol)?;
+            let unique: std::collections::BTreeSet<_> = names.iter().collect();
+            if unique.len() != names.len() || names.iter().any(|n| n.is_empty()) {
+                return Err(BackendError::Protocol);
+            }
+            Ok(names)
+        }
+        pub(super) fn action(
+            &self,
+            command: &str,
+            args: &[(&str, &str)],
+            matched: bool,
+        ) -> Result<(), BackendError> {
+            let mut c = Client::connect(&self.uri)?;
+            let mut req = named(0, command);
+            for (key, val) in args {
+                req.push(3);
+                req.push(key.len() as u8);
+                req.extend_from_slice(key.as_bytes());
+                req.extend_from_slice(&(val.len() as u16).to_be_bytes());
+                req.extend_from_slice(val.as_bytes());
+            }
+            c.send(&req)?;
+            let reply = c.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            let s = parse(&reply[1..])?;
+            if required(&s, "success")? != "yes" {
+                return Err(BackendError::Rejected);
+            }
+            if matched {
+                let matches: u64 = number(&s, "matches")?;
+                let terminated: u64 = number(&s, "terminated")?;
+                if matches == 0 || terminated != matches {
+                    return Err(BackendError::Rejected);
+                }
+            }
+            Ok(())
+        }
+        pub(super) fn list_vici(&self) -> Result<Vec<Association>, BackendError> {
+            let mut c = Client::connect(&self.uri)?;
+            c.send(&named(3, "list-sa"))?;
+            if c.recv()?.as_slice() != [5] {
+                return Err(BackendError::Protocol);
+            }
+            c.send(&named(0, "list-sas"))?;
+            let mut all = Vec::new();
+            loop {
+                let packet = c.recv()?;
+                match packet[0] {
+                    1 => {
+                        if !packet[1..].is_empty() {
+                            let s = parse(&packet[1..])?;
+                            if !s.values.is_empty() || !s.sections.is_empty() || !s.lists.is_empty()
+                            {
+                                return Err(BackendError::Protocol);
+                            }
+                        }
+                        return Ok(all);
+                    }
+                    7 => {
+                        let mut rest = &packet[1..];
+                        if short(&mut rest)? != "list-sa" {
+                            return Err(BackendError::Protocol);
+                        }
+                        all.extend(associations(parse(rest)?)?);
+                    }
+                    _ => return Err(BackendError::Protocol),
+                }
+            }
+        }
+    }
+}
+#[cfg(not(unix))]
+impl StrongSwan {
+    fn load_credential(
+        &self,
+        _: &str,
+        _: &[(&str, &[u8])],
+        _: Option<&str>,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported)
+    }
+    fn get_connections(&self) -> Result<Vec<String>, BackendError> {
+        Err(BackendError::Unsupported)
+    }
+    fn action(&self, _: &str, _: &[(&str, &str)], _: bool) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported)
+    }
+    fn list_vici(&self) -> Result<Vec<Association>, BackendError> {
+        Err(BackendError::Unsupported)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn kv(b: &mut Vec<u8>, k: &str, v: &str) {
+        b.push(3);
+        b.push(k.len() as u8);
+        b.extend_from_slice(k.as_bytes());
+        b.extend_from_slice(&(v.len() as u16).to_be_bytes());
+        b.extend_from_slice(v.as_bytes());
+    }
+    fn section(b: &mut Vec<u8>, n: &str) {
+        b.push(1);
+        b.push(n.len() as u8);
+        b.extend_from_slice(n.as_bytes());
+    }
+    #[test]
+    fn vici_sa_values_are_exact() {
+        let mut b = vec![];
+        section(&mut b, "alpha");
+        kv(&mut b, "state", "ESTABLISHED");
+        kv(&mut b, "established", "45");
+        section(&mut b, "child-sas");
+        section(&mut b, "alpha-1");
+        for (k, v) in [
+            ("name", "child"),
+            ("state", "INSTALLED"),
+            ("reqid", "12"),
+            ("bytes-in", "31"),
+            ("bytes-out", "42"),
+        ] {
+            kv(&mut b, k, v);
+        }
+        b.extend_from_slice(&[2, 2, 2]);
+        let r = associations(parse(&b).unwrap()).unwrap();
+        assert_eq!(r[0].uptime_seconds, Some(45));
+        assert!(r[0].ike_up && r[0].children[0].installed);
+        assert_eq!(
+            (
+                r[0].children[0].reqid,
+                r[0].children[0].bytes_in,
+                r[0].children[0].bytes_out
+            ),
+            (12, 31, 42)
+        );
+    }
+    #[test]
+    fn malformed_and_missing_values_fail_closed() {
+        assert!(parse(&[1, 1, b'a']).is_err());
+        let mut b = vec![];
+        section(&mut b, "x");
+        kv(&mut b, "state", "ESTABLISHED");
+        section(&mut b, "child-sas");
+        section(&mut b, "c");
+        kv(&mut b, "state", "INSTALLED");
+        b.extend_from_slice(&[2, 2, 2]);
+        assert!(associations(parse(&b).unwrap()).is_err());
+        assert!(!name_ok("--all"));
+        assert!(!name_ok("foo*"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn vici_unload_is_targeted_and_rejection_is_reported() {
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixListener,
+            thread,
+        };
+        let path = std::env::temp_dir().join(format!(
+            "kvp-vici-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let listener = UnixListener::bind(&path).unwrap();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut header = [0; 4];
+            stream.read_exact(&mut header).unwrap();
+            let mut request = vec![0; u32::from_be_bytes(header) as usize];
+            stream.read_exact(&mut request).unwrap();
+            assert_eq!(&request[..13], b"\x00\x0bunload-conn");
+            let fields = parse(&request[13..]).unwrap();
+            assert_eq!(required(&fields, "name").unwrap(), "alpha");
+            let mut response = vec![1];
+            kv(&mut response, "success", "no");
+            stream
+                .write_all(&(response.len() as u32).to_be_bytes())
+                .unwrap();
+            stream.write_all(&response).unwrap();
+        });
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: format!("unix://{}", path.display()),
+        };
+        assert!(matches!(
+            backend.unload_connection("alpha"),
+            Err(BackendError::Rejected)
+        ));
+        worker.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+    #[cfg(unix)]
+    fn fake_exchange<F>(expected: Vec<u8>, response: Vec<u8>, f: F)
+    where
+        F: FnOnce(&StrongSwan),
+    {
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixListener,
+            thread,
+        };
+        let path = std::env::temp_dir().join(format!(
+            "kvp-vici-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let listener = UnixListener::bind(&path).unwrap();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut len = [0; 4];
+            stream.read_exact(&mut len).unwrap();
+            let mut req = vec![0; u32::from_be_bytes(len) as usize];
+            stream.read_exact(&mut req).unwrap();
+            assert_eq!(req, expected);
+            stream
+                .write_all(&(response.len() as u32).to_be_bytes())
+                .unwrap();
+            stream.write_all(&response).unwrap();
+        });
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: format!("unix://{}", path.display()),
+        };
+        f(&backend);
+        worker.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+    #[cfg(unix)]
+    fn test_request(command: &str, fields: &[(&str, &[u8])], owner: Option<&str>) -> Vec<u8> {
+        let mut r = vec![0, command.len() as u8];
+        r.extend_from_slice(command.as_bytes());
+        for (name, value) in fields {
+            r.extend_from_slice(&[3, name.len() as u8]);
+            r.extend_from_slice(name.as_bytes());
+            r.extend_from_slice(&(value.len() as u16).to_be_bytes());
+            r.extend_from_slice(value);
+        }
+        if let Some(owner) = owner {
+            r.extend_from_slice(b"\x04\x06owners\x05");
+            r.extend_from_slice(&(owner.len() as u16).to_be_bytes());
+            r.extend_from_slice(owner.as_bytes());
+            r.push(6);
+        }
+        r
+    }
+    #[cfg(unix)]
+    fn response_success(success: &str) -> Vec<u8> {
+        let mut r = vec![1];
+        kv(&mut r, "success", success);
+        r
+    }
+    #[cfg(unix)]
+    #[test]
+    fn credential_wire_format_and_daemon_rejection() {
+        let key = b"synthetic\0\xff";
+        let req = test_request(
+            "load-shared",
+            &[("id", b"psk-1"), ("type", b"IKE"), ("data", key)],
+            Some("peer.example"),
+        );
+        fake_exchange(req, response_success("yes"), |b| {
+            assert!(b.load_shared("psk-1", "peer.example", key).is_ok())
+        });
+        for (ca, flag) in [(true, &b"CA"[..]), (false, &b"NONE"[..])] {
+            let req = test_request(
+                "load-cert",
+                &[("type", b"X509"), ("flag", flag), ("data", b"fake-der")],
+                None,
+            );
+            fake_exchange(req, response_success("yes"), |b| {
+                assert!(b.load_x509(b"fake-der", ca).is_ok())
+            });
+        }
+        let req = test_request("load-key", &[("type", b"any"), ("data", key)], None);
+        fake_exchange(req, response_success("no"), |b| {
+            assert!(matches!(
+                b.load_private_key(key),
+                Err(BackendError::Rejected)
+            ))
+        });
+        let req = test_request("load-key", &[("type", b"any"), ("data", key)], None);
+        fake_exchange(req, vec![1], |b| {
+            assert!(matches!(
+                b.load_private_key(key),
+                Err(BackendError::Protocol)
+            ))
+        });
+    }
+    #[cfg(unix)]
+    #[test]
+    fn get_connections_requires_list_and_preserves_names() {
+        let req = test_request("get-conns", &[], None);
+        let mut reply = vec![1, 4, 5];
+        reply.extend_from_slice(b"conns");
+        for name in ["alpha", "beta"] {
+            reply.push(5);
+            reply.extend_from_slice(&(name.len() as u16).to_be_bytes());
+            reply.extend_from_slice(name.as_bytes());
+        }
+        reply.push(6);
+        fake_exchange(req.clone(), reply, |b| {
+            assert_eq!(b.connections().unwrap(), vec!["alpha", "beta"])
+        });
+        fake_exchange(req, vec![1], |b| {
+            assert!(matches!(b.connections(), Err(BackendError::Protocol)))
+        });
+    }
+    #[test]
+    fn credentials_reject_unbounded_and_wildcard_inputs() {
+        let b = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: "invalid".into(),
+        };
+        assert!(matches!(
+            b.load_shared("p", "%any", b"x"),
+            Err(BackendError::InvalidInput)
+        ));
+        assert!(matches!(
+            b.load_shared("p", "*.example", b"x"),
+            Err(BackendError::InvalidInput)
+        ));
+        assert!(matches!(
+            b.load_shared("p", "peer.example", b""),
+            Err(BackendError::InvalidInput)
+        ));
+        #[cfg(unix)]
+        assert!(matches!(
+            b.load_private_key(&vec![0; 65536]),
+            Err(BackendError::LimitExceeded)
+        ));
+    }
+}

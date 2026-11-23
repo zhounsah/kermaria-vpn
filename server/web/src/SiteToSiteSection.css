@@ -16,3 +16,8 @@
 .s2s-identifiers { margin-top: .9rem; }
 .s2s-subnets { border: 1px solid #dce6f1; padding: 0 .8rem .65rem; margin-top: .6rem; }
 @media (max-width: 700px) { .s2s-grid { grid-template-columns: minmax(0, 1fr); } .s2s-body { padding-inline: .8rem; } }
+
+.s2s-runtime { min-width: 10rem; }
+.s2s-runtime--established > strong { color: #17643e; }
+.s2s-runtime--partial > strong, .s2s-runtime--negotiating > strong { color: #825500; }
+.s2s-hash { max-width: 18rem; }

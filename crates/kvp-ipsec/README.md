@@ -2,7 +2,9 @@
 
 Dans la console Web commerciale, **VPN site-à-site** permet de gérer les brouillons par organisation. **Revoir l’autorisation** ouvre le cycle de politique de l’organisation. La revue utilise l’empreinte exacte du brouillon et requiert une autorité existante et son point de contrôle courant. **Exporter** télécharge le document exact et vérifie son empreinte. Les certificats sont référencés par les noms des fichiers déjà provisionnés sur l’appliance.
 
-Le service Windows chiffre les clés prépartagées saisies dans la console avec DPAPI sous son identité de service. Une rotation change la référence incluse dans l’empreinte, et la console renvoie uniquement la référence. L’import du secret par le moteur et sa distribution HA restent à raccorder.
+Le service Windows chiffre les clés prépartagées saisies dans la console avec DPAPI sous son identité de service. Une rotation change la référence incluse dans l’empreinte. À l’activation, le service transmet la clé par le subsystem SSH à clés hôtes épinglées. L’appliance l’enregistre dans le volume chiffré partagé et la charge dans strongSwan via VICI. Les réponses de l’API ne contiennent que la référence et les observations de session.
+
+La console adresse les commandes d’activation et de désactivation au propriétaire HA inscrit. Seul l’état natif IKE et ESP lu via VICI permet d’afficher « Établi ». La colonne d’état ne remplace pas une mesure du trafic entre les LAN. Le [déploiement HA](../../ops/ipsec-ha/README.md) décrit les dépendances et la configuration au site.
 
 Le module compile un document administrateur en plan de configuration strongSwan. La commande `validate` retourne l’identifiant du tunnel et l’empreinte SHA‑256 de ses octets exacts. Ajouter ces deux éléments à `ipsec_tunnels` dans la politique commerciale et suivre la revue de publication habituelle.
 

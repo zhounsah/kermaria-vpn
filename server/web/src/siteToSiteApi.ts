@@ -55,6 +55,52 @@ async function requestSiteToSite(token: string, query: URLSearchParams, init: Re
   return snapshot;
 }
 
+export type RuntimeState = "inactive" | "negotiating" | "established" | "partial" | "unavailable";
+export type RuntimeTunnel = {
+  tunnelId: string; configurationSha256?: string | null; state: RuntimeState;
+  uptimeSeconds?: number | null; bytesIn?: string | null; bytesOut?: string | null;
+};
+export type RuntimeSnapshot = { available: boolean; error?: string; ownerNode?: string | null; tunnels: RuntimeTunnel[] };
+
+export async function readTunnelRuntime(token: string, organizationId: string, signal?: AbortSignal): Promise<RuntimeSnapshot> {
+  const query = new URLSearchParams({ organizationId });
+  const response = await fetch(`/api/v1/site-to-site/runtime?${query}`, {
+    signal, cache: "no-store", credentials: "same-origin", headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new SiteToSiteError(response.status);
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object") throw new Error("invalid_site_to_site_runtime");
+  const snapshot = data as RuntimeSnapshot;
+  const optionalString = (value: unknown) => value == null || typeof value === "string";
+  const counter = (value: unknown) => value == null || (typeof value === "string" && /^\d+$/.test(value));
+  const states: RuntimeState[] = ["inactive", "negotiating", "established", "partial", "unavailable"];
+  if (typeof snapshot.available !== "boolean" || (snapshot.error !== undefined && typeof snapshot.error !== "string") ||
+      !optionalString(snapshot.ownerNode) || !Array.isArray(snapshot.tunnels) ||
+      snapshot.tunnels.some(tunnel => !tunnel || !tunnelIdIsValid(tunnel.tunnelId) ||
+        (tunnel.configurationSha256 != null && !digestIsValid(tunnel.configurationSha256)) ||
+        !states.includes(tunnel.state) || (tunnel.uptimeSeconds != null && (!Number.isSafeInteger(tunnel.uptimeSeconds) || tunnel.uptimeSeconds < 0)) ||
+        !counter(tunnel.bytesIn) || !counter(tunnel.bytesOut)) ||
+      new Set(snapshot.tunnels.map(tunnel => tunnel.tunnelId)).size !== snapshot.tunnels.length) {
+    throw new Error("invalid_site_to_site_runtime");
+  }
+  return snapshot;
+}
+
+export async function changeTunnelRuntime(token: string, organizationId: string, tunnelId: string, configurationSha256: string, action: "activate" | "deactivate", reason: string): Promise<void> {
+  if (!tunnelIdIsValid(tunnelId) || !digestIsValid(configurationSha256)) throw new Error("invalid_site_to_site_runtime_command");
+  const response = await fetch(`/api/v1/site-to-site/runtime/${encodeURIComponent(tunnelId)}/${action}`, {
+    method: "POST", cache: "no-store", credentials: "same-origin",
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", ...auditHeaders(reason) },
+    body: JSON.stringify({ organizationId, configurationSha256 }),
+  });
+  if (!response.ok) {
+    const fault = await response.json().catch(() => null);
+    throw new SiteToSiteError(response.status, typeof fault?.error === "string" ? fault.error : "");
+  }
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || (result as { accepted?: unknown }).accepted !== true) throw new Error("invalid_site_to_site_runtime_command_response");
+}
+
 export function readTunnelDrafts(token: string, organizationId: string, signal?: AbortSignal) {
   return requestSiteToSite(token, new URLSearchParams({ organizationId }), { signal });
 }

@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fmt::Write, net::Ipv4Addr};
 use thiserror::Error;
 
+#[cfg(target_os = "linux")]
+pub mod appliance;
+#[cfg(target_os = "linux")]
+pub mod strongswan;
+
 pub const MAX_DOCUMENT_BYTES: usize = 16 * 1024;
 const MAX_SELECTOR_PAIRS: usize = 64;
 
@@ -169,7 +174,9 @@ pub struct ProvisioningPlan {
 }
 
 /// All tunnels on an appliance share one IPv4 forwarding domain.
-pub fn validate_plan_set(plans: &[ProvisioningPlan]) -> Result<(), Error> {
+pub fn validate_plan_set<'a>(
+    plans: impl IntoIterator<Item = &'a ProvisioningPlan>,
+) -> Result<(), Error> {
     let mut names = BTreeSet::new();
     let mut reqids = BTreeSet::new();
     let mut interfaces = BTreeSet::new();
@@ -325,7 +332,9 @@ impl Tunnel {
             }
         }
         if self.mtu.is_some_and(|mtu| !(576..=9000).contains(&mtu))
-            || self.mss.is_some_and(|mss| mss != 0 && !(536..=8960).contains(&mss))
+            || self
+                .mss
+                .is_some_and(|mss| mss != 0 && !(536..=8960).contains(&mss))
             || matches!((self.mtu, self.mss), (Some(mtu), Some(mss)) if mss > mtu - 40)
         {
             return Err(Error::Field("MTU/MSS"));

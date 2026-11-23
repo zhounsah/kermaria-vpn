@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
-import { deleteTunnelDraft, downloadTunnelDraft, readTunnelDrafts, saveTunnelDraft, SiteToSiteError, type Cipher, type Group, type IkeVersion, type Integrity, type ManualProfile, type TunnelConfiguration, type TunnelDraft, type TunnelSnapshot } from "./siteToSiteApi";
+import { changeTunnelRuntime, readTunnelRuntime, deleteTunnelDraft, downloadTunnelDraft, readTunnelDrafts, saveTunnelDraft, SiteToSiteError, type Cipher, type Group, type IkeVersion, type Integrity, type ManualProfile, type TunnelConfiguration, type TunnelDraft, type TunnelSnapshot, type RuntimeSnapshot, type RuntimeTunnel } from "./siteToSiteApi";
 import "./SiteToSiteSection.css";
 
 type Organization = { id: string; name: string };
@@ -54,8 +54,14 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   const [edit, setEdit] = useState<{ data?: TunnelDraft; revision: number }>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [runtimeRefresh, setRuntimeRefresh] = useState(0);
+  const [runtimeRead, setRuntimeRead] = useState<{ organization: string; token: string; snapshot: RuntimeSnapshot | null }>();
+  const runtimeRequest = useRef<AbortController | null>(null);
+  const runtimeCommandPending = useRef(false);
   const activeOrganization = organizations.some(org => org.id === organization) ? organization : "";
   const current = read?.organization === activeOrganization && read.refresh === refresh ? read.snapshot : undefined;
+  const runtime = runtimeRead?.organization === activeOrganization && runtimeRead.token === token ? runtimeRead.snapshot : undefined;
+  const runtimeTunnels = runtime?.available ? runtime.tunnels : [];
   const options = networks.filter(network => network.organizationId === activeOrganization && /^\d+(\.\d+){3}\/[1-9]\d?$/.test(network.prefix));
 
   useEffect(() => {
@@ -68,6 +74,27 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     });
     return () => controller.abort();
   }, [activeOrganization, refresh, token]);
+
+  useEffect(() => {
+    if (!activeOrganization || busy) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const controller = new AbortController();
+      runtimeRequest.current = controller;
+      try {
+        const snapshot = await readTunnelRuntime(token, activeOrganization, controller.signal);
+        if (!stopped && !controller.signal.aborted) setRuntimeRead({ organization: activeOrganization, token, snapshot });
+      } catch {
+        if (!stopped && !controller.signal.aborted) setRuntimeRead({ organization: activeOrganization, token, snapshot: null });
+      } finally {
+        if (runtimeRequest.current === controller) runtimeRequest.current = null;
+        if (!stopped) timer = setTimeout(() => void poll(), 5000);
+      }
+    };
+    void poll();
+    return () => { stopped = true; if (timer) clearTimeout(timer); runtimeRequest.current?.abort(); };
+  }, [activeOrganization, token, refresh, runtimeRefresh, busy]);
 
   useEffect(() => () => onEditingChange(false), [onEditingChange]);
 
@@ -105,6 +132,39 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     finally { setBusy(false); }
   }
 
+  async function changeRuntime(tunnelId: string, label: string, hash: string, action: "activate" | "deactivate") {
+    if (disabled || busy || runtimeCommandPending.current || !runtime?.available || !activeOrganization) return;
+    const reason = window.prompt(action === "activate"
+      ? t(`Activer « ${label} » ? Saisissez le motif.`, `Activate “${label}”? Enter a reason.`)
+      : t(`Désactiver « ${label} » (configuration observée ${hash}) ? Saisissez le motif.`, `Deactivate “${label}” (observed configuration ${hash})? Enter a reason.`));
+    if (!reason?.trim()) return;
+    runtimeCommandPending.current = true;
+    runtimeRequest.current?.abort();
+    setRuntimeRead(undefined); setBusy(true); setNotice("");
+    try {
+      await changeTunnelRuntime(token, activeOrganization, tunnelId, hash, action, reason.trim());
+      setNotice(t("Commande acceptée. Actualisation de l’état observé…", "Command accepted. Refreshing observed status…"));
+    } catch (error) {
+      setNotice(error instanceof SiteToSiteError && error.code === "tunnel_not_authorized"
+        ? t("L’appliance n’a pas d’autorisation signée courante pour cette configuration.", "The appliance has no current signed authorization for this configuration.")
+        : t("Commande refusée ou non confirmée. Vérifiez l’état observé avant de réessayer.", "Command refused or unconfirmed. Check the observed status before retrying."));
+    } finally {
+      runtimeCommandPending.current = false;
+      setRuntimeRefresh(value => value + 1); setBusy(false);
+    }
+  }
+
+  function runtimeStatus(observed?: RuntimeTunnel) {
+    if (!observed) return runtime?.available ? t("Non chargé", "Not loaded") : t("Aucune observation", "No observation");
+    switch (observed.state) {
+      case "inactive": return t("Inactif", "Inactive");
+      case "negotiating": return t("Négociation", "Negotiating");
+      case "established": return t("Établi", "Established");
+      case "partial": return t("Partiel", "Partial");
+      case "unavailable": return t("Indisponible", "Unavailable");
+    }
+  }
+
   function open(data?: TunnelDraft) {
     if (!current || disabled || busy) return;
     setNotice(""); setEdit({ data, revision: current.revision }); onEditingChange(true);
@@ -116,31 +176,53 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     </div>
     <div className="s2s-body">
       <div className="s2s-toolbar">
-        <label>{t("Organisation", "Organization")}<select value={activeOrganization} disabled={!!edit || busy || disabled} onChange={event => { setOrganization(event.target.value); setNotice(""); }}>
+        <label>{t("Organisation", "Organization")}<select value={activeOrganization} disabled={!!edit || busy || disabled} onChange={event => { setRuntimeRead(undefined); setOrganization(event.target.value); setNotice(""); }}>
           <option value="">{t("Sélectionner…", "Select…")}</option>{organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
         </select></label>
-        <button type="button" className="secondary" disabled={!activeOrganization || !!edit || busy || disabled} onClick={() => { setRefresh(value => value + 1); setNotice(""); }}>{t("Actualiser", "Refresh")}</button>
+        <button type="button" className="secondary" disabled={!activeOrganization || !!edit || busy || disabled} onClick={() => { setRuntimeRead(undefined); setRefresh(value => value + 1); setNotice(""); }}>{t("Actualiser", "Refresh")}</button>
       </div>
       {notice && <p className="message" role="status">{notice}</p>}
       {current === null && <p role="alert">{t("Impossible de charger les brouillons site‑à‑site.", "Unable to load site-to-site drafts.")}</p>}
       {activeOrganization && current === undefined && <p role="status">{t("Chargement des tunnels…", "Loading tunnels…")}</p>}
       {!organizations.length && <p>{t("Créez une organisation pour configurer ses tunnels.", "Create an organization to configure its tunnels.")}</p>}
       {current && !edit && <>
-        <p className="s2s-hint">{t("Brouillons de configuration. État du moteur IPsec indisponible.", "Configuration drafts. IPsec engine status is unavailable.")}</p>
+        <p className="s2s-hint">{t("Les paramètres affichés sont ceux des brouillons. L’état provient du moteur et peut concerner une autre révision.", "The settings shown are drafts. Engine status may refer to a different revision.")}</p>
+        <p className="s2s-hint" role="status">{runtime === undefined ? t("Lecture de l’état du moteur…", "Reading engine status…") : !runtime?.available ? t("État du moteur indisponible.", "Engine status unavailable.") : <>{t("État du moteur disponible", "Engine status available")}{runtime.ownerNode ? ` · ${t("Nœud propriétaire", "Owner node")}: ${runtime.ownerNode}` : ""}</>}</p>
         {current.tunnels.length > 0 ? <div className="s2s-table"><table>
-          <thead><tr><th>{t("Tunnel", "Tunnel")}</th><th>{t("Protocole et méthode", "Protocol and method")}</th><th>{t("Interface et IPv4 locales", "Local interface and IPv4")}</th><th>{t("Pair distant", "Remote peer")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
-          <tbody>{current.tunnels.map(draft => <tr key={draft.configuration.tunnel_id}>
+          <thead><tr><th>{t("Tunnel", "Tunnel")}</th><th>{t("Protocole et méthode", "Protocol and method")}</th><th>{t("Interface et IPv4 locales", "Local interface and IPv4")}</th><th>{t("Pair distant (brouillon)", "Remote peer (draft)")}</th><th>{t("État observé", "Observed status")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
+          <tbody>{current.tunnels.map(draft => {
+            const observed = runtimeTunnels.find(tunnel => tunnel.tunnelId === draft.configuration.tunnel_id);
+            const sameRevision = observed?.configurationSha256 === draft.configurationSha256;
+            const canActivate = runtime?.available && (!observed || observed.state === "inactive");
+            const canDeactivate = !!observed?.configurationSha256 && ["negotiating", "established", "partial"].includes(observed.state);
+            return <tr key={draft.configuration.tunnel_id}>
             <td><strong>{draft.label}</strong><div className="s2s-hint">{draft.configuration.tunnel_id}</div></td>
             <td>{draft.configuration.ike_version === "ikev1" ? "IKEv1" : "IKEv2"}<div className="s2s-hint">{draft.configuration.network.mode === "policy_based" ? t("Politiques", "Policy-based") : t("Routes", "Route-based")}</div></td>
             <td>{draft.configuration.wan_interface}<div className="s2s-hint">{draft.configuration.local_address}</div></td><td>{draft.configuration.remote_endpoint}</td>
+            <td><div className={`s2s-runtime s2s-runtime--${observed?.state ?? "unknown"}`}>
+              <strong>{runtimeStatus(observed)}</strong>
+              {observed && <>
+                <div className="s2s-hint">{observed.configurationSha256 ? (sameRevision ? t("Révision du brouillon", "Draft revision") : t("Révision différente du brouillon", "Different revision from draft")) : t("Révision observée inconnue", "Observed revision unknown")}</div>
+                {observed.configurationSha256 && <div className="s2s-hint s2s-hash">{observed.configurationSha256}</div>}
+                {observed.uptimeSeconds != null && <div className="s2s-hint">{t("Durée", "Uptime")}: {observed.uptimeSeconds} s</div>}
+                {(observed.bytesIn != null || observed.bytesOut != null) && <div className="s2s-hint">{t("Entrée / sortie", "In / out")}: {observed.bytesIn ?? "—"} / {observed.bytesOut ?? "—"} {t("octets", "bytes")}</div>}
+              </>}
+            </div></td>
             <td><div className="s2s-actions">
+              {canActivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(draft.configuration.tunnel_id, draft.label, draft.configurationSha256, "activate")}>{t("Activer", "Activate")}</button>}
+              {canDeactivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(observed.tunnelId, draft.label, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => open(draft)}>{t("Modifier", "Edit")}</button>
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization, draft.configuration.tunnel_id)}>{t("Revoir l’autorisation", "Review authorization")}</button>
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void downloadTunnelDraft(token, activeOrganization, draft).catch(error => setNotice(fail(error)))}>{t("Exporter", "Export")}</button>
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void remove(draft)}>{t("Supprimer", "Delete")}</button>
             </div></td>
-          </tr>)}</tbody>
+          </tr>; })}</tbody>
         </table></div> : <p>{t("Aucun tunnel enregistré.", "No saved tunnels.")}</p>}
+        {runtimeTunnels.filter(observed => !current.tunnels.some(draft => draft.configuration.tunnel_id === observed.tunnelId)).map(observed => <div className="s2s-actions" key={observed.tunnelId}>
+          <p className="s2s-hint">{t("Tunnel observé sans brouillon", "Observed tunnel without a draft")} · {observed.tunnelId} · {runtimeStatus(observed)}</p>
+          {observed.configurationSha256 && ["negotiating", "established", "partial"].includes(observed.state) && <button type="button" className="secondary" disabled={busy || disabled}
+            onClick={() => void changeRuntime(observed.tunnelId, observed.tunnelId, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
+        </div>)}
         <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization)}>{t("Gérer les autorisations IPsec", "Manage IPsec authorizations")}</button>
       </>}
       {edit && <TunnelEditor draft={edit.data} networks={options} disabled={busy || disabled} onSave={save} onCancel={() => { setEdit(undefined); onEditingChange(false); setNotice(""); }} />}

@@ -109,6 +109,10 @@ fn run() -> Result<(), Box<dyn Error>> {
 }
 
 fn main() -> std::process::ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(result) = kvp_ipsec::appliance::dispatch(std::env::args_os().skip(1).collect()) {
+        return std::process::ExitCode::from(result);
+    }
     if let Err(error) = run() {
         eprintln!("{error}");
         return std::process::ExitCode::FAILURE;

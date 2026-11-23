@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+"""STONITH provider for explicitly registered, dedicated Hyper-V appliances."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import uuid
+
+ROOT = Path("/etc/kermaria/ipsec-fence.json")
+SSH = "/usr/bin/ssh"
+NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z")
+METADATA = """<?xml version="1.0"?>
+<resource-agent name="fence_kermaria_hyperv" shortdesc="Fence a dedicated Hyper-V IPsec appliance">
+ <longdesc>Uses a pinned SSH subsystem restricted to dedicated VM IDs and verifies observed power off.</longdesc>
+ <parameters><parameter name="plug" required="0"><getopt mixed="-n"/><content type="string"/><shortdesc>Cluster node ID</shortdesc></parameter></parameters>
+ <actions><action name="off" timeout="45s"/><action name="status" timeout="20s"/><action name="monitor" timeout="35s"/><action name="list" timeout="10s"/><action name="metadata" timeout="5s"/></actions>
+</resource-agent>"""
+
+
+def protected(path):
+    path = Path(path)
+    if not path.is_absolute() or path.resolve(strict=True) != path or any(c.isspace() or c in '%"\'' for c in str(path)):
+        raise ValueError("invalid credential path")
+    for entry in [path, *path.parents]:
+        info = entry.stat()
+        if info.st_uid != 0 or info.st_mode & (0o077 if entry == path else 0o022):
+            raise ValueError("untrusted storage")
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError("not a regular file")
+    return path
+
+
+def load():
+    path = protected(ROOT)
+    if path.stat().st_size > 16384:
+        raise ValueError("registration too large")
+    entries = json.loads(path.read_text(encoding="utf-8"))["nodes"]
+    if not isinstance(entries, dict) or len(entries) != 2 or not all(NAME.fullmatch(name) for name in entries):
+        raise ValueError("exactly two dedicated nodes required")
+    if len({uuid.UUID(entry["vmId"]) for entry in entries.values()}) != 2:
+        raise ValueError("overlapping VM registrations")
+    return entries
+
+
+def observed(target, action):
+    host, user = target["host"], target["user"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host) or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user):
+        raise ValueError("invalid SSH endpoint")
+    port = target["port"]
+    if type(port) is not int or not 0 < port < 65536:
+        raise ValueError("invalid SSH port")
+    key = protected(target["identityFile"])
+    hosts = protected(target["knownHostsFile"])
+    vm_id = str(uuid.UUID(target["vmId"]))
+    command = [SSH, "-F", "none", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
+               "-o", f"UserKnownHostsFile={hosts}", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "ClearAllForwardings=yes",
+               "-o", "ConnectTimeout=5", "-i", str(key), "-p", str(port), "-s", f"{user}@{host}", "kermaria-ipsec-fence"]
+    response = subprocess.run(command, input=json.dumps({"action": action, "vmId": vm_id}) + "\n", encoding="utf-8",
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=35 if action == "off" else 7)
+    if len(response.stdout) > 4096:
+        raise ValueError("oversized observation")
+    data = json.loads(response.stdout)
+    if data.get("vmId") != vm_id or data.get("state") not in {"on", "off"}:
+        raise ValueError("unverified appliance observation")
+    return data["state"]
+
+
+def main():
+    if sys.argv[1:] in (["--metadata"], ["metadata"], ["--action=metadata"]):
+        print(METADATA)
+        return 0
+    if len(sys.argv) != 1 or os.geteuid() != 0:
+        raise ValueError("root and STONITH stdin required")
+    data = sys.stdin.read(8193)
+    if len(data) > 8192:
+        raise ValueError("oversized fence request")
+    options = dict(line.split("=", 1) for line in data.splitlines() if "=" in line)
+    action = options.get("action")
+    if action == "metadata":
+        print(METADATA)
+        return 0
+    nodes = load()
+    if action == "monitor":
+        for target in nodes.values():
+            observed(target, "status")
+        return 0
+    if action == "list":
+        for node in nodes:
+            print(f"{node},{node}")
+        return 0
+    name = options.get("port") or options.get("plug")
+    if action not in {"off", "status"} or name not in nodes:
+        raise ValueError("unsupported action or unregistered appliance")
+    state = observed(nodes[name], action)
+    if action == "off" and state != "off":
+        raise ValueError("fencing effect unconfirmed")
+    return 2 if action == "status" and state == "off" else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
+        print("dedicated Hyper-V fence refused or unconfirmed", file=sys.stderr)
+        sys.exit(1)

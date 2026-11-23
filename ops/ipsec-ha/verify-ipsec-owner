@@ -1,0 +1,156 @@
+#!/usr/bin/python3
+"""Fail-closed pre-start check; Pacemaker is the placement authority."""
+import os
+import subprocess
+import sys
+import stat
+import xml.etree.ElementTree as ET
+
+# Deployment-specific verifier: root-controlled executable, installed separately.
+# It must attest current qdevice participation and the dedicated fence path.
+CHECK = os.environ.get("KVP_HA_SAFETY_CHECK", "/usr/libexec/kermaria/verify-ipsec-ha-safety")
+CIBADMIN = "/usr/sbin/cibadmin"
+CRM_NODE = "/usr/sbin/crm_node"
+CRM_MON = "/usr/sbin/crm_mon"
+
+
+def trusted_executable(path):
+    if not os.path.isabs(path) or os.path.realpath(path) != path:
+        raise ValueError("untrusted executable path")
+    if not os.path.isfile(path) or not os.access(path, os.X_OK):
+        raise ValueError("missing safety executable")
+    while True:
+        info = os.stat(path)
+        if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise ValueError("unsafe executable ownership or permissions")
+        if path == "/":
+            break
+        path = os.path.dirname(path)
+
+
+def run(argv):
+    output = subprocess.run(argv, check=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, timeout=4).stdout
+    if len(output) > 512 * 1024:
+        raise ValueError("oversized cluster observation")
+    return output.strip()
+
+
+def check_cib(xml, resource, predecessors):
+    root = ET.fromstring(xml)
+    if root.get("have-quorum") != "1":
+        raise ValueError("CIB has no quorum")
+    conf = root.find("./configuration")
+    if conf is None:
+        raise ValueError("missing configuration")
+    # Reject ambiguous/multiple values, rules, and alternate property sets.
+    sets = conf.findall("./crm_config/cluster_property_set")
+    if len(sets) != 1 or sets[0].find("rule") is not None:
+        raise ValueError("cluster properties must be a single unconditional set")
+    pairs = sets[0].findall("nvpair")
+    props = {}
+    for pair in pairs:
+        name = pair.get("name")
+        if name in props:
+            raise ValueError("duplicate cluster property")
+        props[name] = pair.get("value")
+    for name, value in (("stonith-enabled", "true"), ("startup-fencing", "true"),
+                        ("no-quorum-policy", "stop"), ("maintenance-mode", "false")):
+        if props.get(name, "").lower() != value:
+            raise ValueError("unsafe or missing property: " + name)
+    resources = conf.find("resources")
+    if resources is None:
+        raise ValueError("missing resources")
+    # Direct primitive only: no clone, bundle, or group.
+    matches = [p for p in resources.findall("primitive") if p.get("id") == resource]
+    if len(matches) != 1:
+        raise ValueError("resource must be a single top-level primitive")
+    if not any(p.get("class") == "stonith" for p in resources.iter("primitive")):
+        raise ValueError("no fencing resource")
+    # Explicit infinite stickiness prevents automatic failback after recovery.
+    meta = matches[0].findall("meta_attributes")
+    if len(meta) != 1 or meta[0].find("rule") is not None:
+        raise ValueError("resource needs unconditional meta attributes")
+    stick = [x.get("value", "").upper() for x in meta[0].findall("nvpair")
+             if x.get("name") == "resource-stickiness"]
+    if stick != ["INFINITY"]:
+        raise ValueError("resource-stickiness must be INFINITY")
+    constraints = conf.find("constraints")
+    if constraints is None:
+        raise ValueError("missing ordering and colocation constraints")
+    expected = []
+    for pred in predecessors:
+        candidates = [x for x in resources if x.get("id") == pred and x.tag in ("primitive", "group")]
+        if len(candidates) != 1 or pred == resource:
+            raise ValueError("predecessor must be a top-level singleton primitive or group")
+        item = candidates[0]
+        members = [item] if item.tag == "primitive" else list(item.findall("primitive"))
+        if not members:
+            raise ValueError("empty predecessor group")
+        expected.extend(x.get("id") for x in members)
+        orders = constraints.findall("rsc_order")
+        colocations = constraints.findall("rsc_colocation")
+        if not any(x.get("first") == pred and x.get("then") == resource and
+                   x.get("kind", "Mandatory").lower() == "mandatory" and
+                   x.get("symmetrical", "true").lower() == "true" and
+                   x.get("first-action", "start") == "start" and
+                   x.get("then-action", "start") == "start" and x.find("rule") is None
+                   for x in orders):
+            raise ValueError("missing mandatory predecessor order: " + pred)
+        if not any(x.get("rsc") == resource and x.get("with-rsc") == pred and
+                   x.get("score", "").upper() in ("INFINITY", "+INFINITY") and
+                   x.get("rsc-role") is None and x.get("with-rsc-role") is None and
+                   x.find("rule") is None for x in colocations):
+            raise ValueError("missing mandatory predecessor colocation: " + pred)
+    if not expected or None in expected or len(set(expected)) != len(expected):
+        raise ValueError("missing or duplicate predecessor members")
+    for location in constraints.findall("rsc_location"):
+        if location.get("rsc-pattern"):
+            raise ValueError("unsupported location pattern on a dedicated cluster")
+        if location.get("rsc") in [resource, *predecessors, *expected]:
+            score = location.get("score", "0").upper()
+            if location.find("rule") is not None or score not in ("0", "-INFINITY"):
+                raise ValueError("automatic failback preference is not allowed")
+    return expected
+
+
+def check_status(xml, members, node):
+    root = ET.fromstring(xml)
+    for member in members:
+        matches = [r for r in root.iter("resource") if r.get("id") == member]
+        if len(matches) != 1:
+            raise ValueError("predecessor has ambiguous status: " + member)
+        item = matches[0]
+        nodes = item.findall("node")
+        if (item.get("active") != "true" or item.get("role", "").lower() != "started"
+                or len(nodes) != 1 or nodes[0].get("name") != node):
+            raise ValueError("predecessor not active on local node: " + member)
+
+
+def main():
+    if len(sys.argv) < 4:
+        raise ValueError("usage: verify-ipsec-owner <resource-id> <local-node> <predecessor-id>...")
+    resource, node = sys.argv[1:3]
+    predecessors = sys.argv[3:]
+    if not resource or not node or os.geteuid() != 0:
+        raise ValueError("root, resource and node required")
+    if os.environ.get("OCF_RESOURCE_INSTANCE") != resource:
+        raise ValueError("resource does not match Pacemaker invocation")
+    if run([CRM_NODE, "-n"]) != node or run([CRM_NODE, "-q"]) != "1":
+        raise ValueError("node identity or current quorum mismatch")
+    members = check_cib(run([CIBADMIN, "--query"]), resource, predecessors)
+    if os.environ.get("KVP_HA_REQUIRE_ACTIVE") == "1":
+        members = [*members, resource]
+    check_status(run([CRM_MON, "--one-shot", "--output-as=xml"]), members, node)
+    # This independent, site-owned check is mandatory; missing/error means deny.
+    trusted_executable(CHECK)
+    subprocess.run([CHECK, resource, node], check=True, timeout=15,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.SubprocessError, ET.ParseError) as exc:
+        print("verify-ipsec-owner: " + str(exc), file=sys.stderr)
+        sys.exit(1)

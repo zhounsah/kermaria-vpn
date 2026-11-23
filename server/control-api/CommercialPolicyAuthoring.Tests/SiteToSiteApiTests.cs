@@ -58,6 +58,8 @@ public static class SiteToSiteApiTests
             result = await Send("GET", "?organizationId=fixture"); Check(result.Item1 == 200 && result.Item2.Contains(raw), "persisted snapshot");
             result = await Send("DELETE", "?organizationId=fixture&tunnelId=site1&revision=1"); Check(result.Item1 == 200 && result.Item2.Contains("\"revision\":2"), "delete");
             result = await Send("GET", "?organizationId=missing"); Check(result.Item1 == 404, "unknown organization");
+            result = await Send("GET", "?organizationId=fixture", path: "/api/v1/site-to-site/runtime");
+            Check(result.Item1 == 200 && result.Item2.Contains("appliance_unconfigured") && result.Item2.Contains("\"available\":false"), "missing appliance has no runtime observations");
             Check(calls == 3, "authority count");
             using var stored = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "site-to-site.json"))); Check(stored.RootElement.GetProperty("audit").GetArrayLength() == 2, "durable audit");
             if (OperatingSystem.IsWindows())
