@@ -46,3 +46,9 @@ Les trois invités ont terminé cloud-init. Leur accès SSH a été vérifié av
 La préparation passive laisse à désigner le point d’entrée WAN dédié et les interfaces de service, le volume d’état exclusif, ainsi que le chemin privilégié des deux appliances vers les seuls GUID autorisés pour le fencing. Les données métier de recette et la révision signée restent soumises à la revue et à la garde indépendante du point de contrôle.
 
 Le MSI Windows 1.0.29 a été construit au commit `a4401854`, avec SHA‑256 `14f6d04b3908d73a07ed25f345da7eda47f7bbd77ab87b639d96738cc0b80226`. Authenticode est valide. Le contrôle de neutralité a relevé 64 références d’infrastructure dans les chaînes de signature embarquées, dont deux dans le manifeste CMS. Le candidat est conservé dans le répertoire privé de build. Sa publication et son déploiement restent bloqués sur une chaîne de signature de confiance qui satisfait la neutralité du produit.
+
+## Préparation des disques d’état DRBD
+
+L’administrateur a retenu WAN1 de l’UCG‑Fiber, le VLAN 100 SERVEURS pour le LAN du pilote et deux VHDX de 4 Gio pour l’état répliqué. Chaque appliance a reçu à chaud `ipsec-state-4g.vhdx`, dynamique, sur le contrôleur SCSI 0 à l’emplacement 2. Hyper-V a observé 4 Mio alloués par fichier et un état `Running` sur les deux VM après raccordement. Chaque Ubuntu a détecté un disque brut de 4 294 967 296 octets.
+
+Le module DRBD Ubuntu 8.4.11 se charge sur les deux appliances et `drbd-utils` 9.22.0 est installé. Les disques restent bruts. La réplication, LUKS2 et le montage Pacemaker attendent le réseau de réplication retenu. Le VLAN 91 est une proposition et n’apparaît pas dans l’inventaire UniFi consulté. Il n’a fait l’objet d’aucune création ni association au cours de ce lot. La configuration WAN et les tunnels UniFi ont uniquement fait l’objet d’une préparation documentaire.
