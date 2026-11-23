@@ -11,3 +11,9 @@ La transition d’une politique peut rattacher le provisionnement aux binaires d
 ## Périmètre vérifié
 
 Les suites Rust de l’autorité et du moteur, le test HTTP en boucle locale, les contrôles C# et les tests web sur fixtures couvrent la reprise et le refus des modifications de droits pendant celle-ci. La recette du MSI sur Windows Server avec une autorité de laboratoire et le cycle complet d’application restent à réaliser. La présente modification du produit n’a pas été déployée sur SRV-25.
+
+## MSI de qualification 1.0.28
+
+- Source `bc5050939641f1f388fe76931a06cba5fcbf3fcf`. MSI `Kermaria-VPN-Server-1.0.28-x64.msi`, SHA-256 `8E29EF4F7887C917738EF4C8141AA9166C494B57768E5F5530533643C5AA884A`.
+- Les 1 939 fichiers du manifeste correspondent aux fichiers extraits des quatre cabinets MSI. Authenticode et CMS du manifeste vérifiés. Le moteur, l’autorité, l’hôte SCM et la console extraits portent des signatures valides. La console inclut le parcours de reprise et d’application de l’empreinte exacte.
+- Les 30 tests d’autorité, les 5 tests du CLI commercial et les 9 tests du binaire moteur passent. Le moteur conserve deux tests natifs avec configuration explicite ignorés. Les 40 contrôles C# d’authoring et de transition, les 51 contrôles des composants commerciaux, les 14 tests web ciblés et les 69 tests web de la suite standard passent. TypeScript et les builds de la console et de l’hôte réussissent.
