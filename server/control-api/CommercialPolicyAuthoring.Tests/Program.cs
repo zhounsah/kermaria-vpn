@@ -115,3 +115,4 @@ foreach(var invalid in new[]{recoveredPolicy with { Revision=6 },recoveredPolicy
 }
 Console.WriteLine($"{checks} pure transition and recovery checks passed; no SCM or service operation.");
 await SiteToSiteApiTests.Run();
+WindowsLocalIpsecTests.Run();

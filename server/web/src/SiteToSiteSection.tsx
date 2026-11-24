@@ -148,9 +148,17 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
       await changeTunnelRuntime(token, activeOrganization, tunnelId, hash, action, reason.trim());
       setNotice(t("Commande acceptée. Actualisation de l’état observé…", "Command accepted. Refreshing observed status…"));
     } catch (error) {
-      setNotice(error instanceof SiteToSiteError && error.code === "tunnel_not_authorized"
-        ? t("L’appliance n’a pas d’autorisation signée courante pour cette configuration.", "The appliance has no current signed authorization for this configuration.")
-        : t("Commande refusée ou non confirmée. Vérifiez l’état observé avant de réessayer.", "Command refused or unconfirmed. Check the observed status before retrying."));
+      const message = error instanceof SiteToSiteError ? ({
+        tunnel_not_authorized: t("Cette révision du tunnel requiert une autorisation signée.", "This tunnel revision requires a signed authorization."),
+        deactivate_old_revision_first: t("Désactivez la révision actuellement chargée avant d’activer ce brouillon.", "Deactivate the loaded revision before activating this draft."),
+        windows_ipsec_forwarding_required: t("Activez le transfert IPv4 sur l’interface Windows choisie pour acheminer le trafic d’autres hôtes.", "Enable IPv4 forwarding on the selected Windows interface to route other hosts' traffic."),
+        windows_ipsec_local_address_unavailable: t("L’adresse IPv4 du service doit être présente sur l’interface Windows choisie.", "The service IPv4 address must be assigned to the selected Windows interface."),
+        windows_ipsec_single_prefix_required: t("Sur Windows, indiquez un préfixe IPv4 local et un préfixe IPv4 distant.", "On Windows, specify one local and one remote IPv4 prefix."),
+        windows_ipsec_selector_invalid: t("Saisissez l’adresse réseau de chaque préfixe IPv4 en notation CIDR.", "Enter each IPv4 network address in CIDR notation."),
+        windows_ipsec_selectors_overlap: t("Les préfixes IPv4 local et distant se chevauchent.", "The local and remote IPv4 prefixes overlap."),
+        windows_ipsec_profile_unsupported: t("Sur Windows, utilisez IKEv1 avec une clé prépartagée, le mode basé sur les politiques et le MTU et MSS automatiques.", "On Windows, use IKEv1 with a pre-shared key, policy-based mode, and automatic MTU and MSS."),
+      } as Record<string, string>)[error.code] : undefined;
+      setNotice(message ?? t("Commande refusée ou non confirmée. Vérifiez l’état observé avant de réessayer.", "Command refused or unconfirmed. Check the observed status before retrying."));
     } finally {
       runtimeCommandPending.current = false;
       setRuntimeRefresh(value => value + 1); setBusy(false);

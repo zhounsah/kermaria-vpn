@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,15 +12,17 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Kermaria.Configuration;
 
+[assembly: InternalsVisibleTo("CommercialPolicyAuthoring.Tests")]
+
 internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], CancellationToken, Task<byte[]>> authority)
 {
     internal sealed class Refusal(string code) : IOException(code) { public string Code { get; } = code; }
     private sealed record Registration(string OrganizationId, string AuthorityId, string OwnerNode, string SwanctlSha256,
         bool InitiateOnNatPort, string? EnrollmentKey = null, bool StandaloneConsole = false);
     private sealed record Enrollment(string OrganizationId, string OwnerNode, string TunnelId, string ConfigurationSha256, string Signature);
-    private sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled);
-    private sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
-        string LocalSelector, string RemoteSelector);
+    internal sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled);
+    internal sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
+        string LocalSelector, string RemoteSelector, string InterfaceName, IPAddress ServiceAddress, bool RequiresForwarding);
     private sealed record Command(int Code, string Output);
     private readonly SemaphoreSlim gate = new(1, 1);
     private string? loadedHash;
@@ -75,8 +78,9 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             if (current is { Enabled: true } && (current.TunnelId != tunnelId || current.ConfigurationSha256 != hash))
                 throw new Refusal("deactivate_old_revision_first");
             var next = new Intent(tunnelId, hash, input.ConfigurationJson, null, true);
-            _ = Parse(next, settings.InitiateOnNatPort);
+            var profile = Parse(next, settings.InitiateOnNatPort);
             if (!await Authorized(settings, next, stop)) throw new Refusal("tunnel_not_authorized");
+            RequireInterface(profile);
             next = next with { Secret = CommercialSiteToSiteApi.Protect(input.Psk) };
             Save(next);
             await Reconcile(settings, next, stop, authorized: true);
@@ -117,6 +121,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         var active = new Intent(tunnelId, hash, configuration, null, true);
         if (!Enrolled(settings, active)) throw new Refusal("tunnel_not_authorized");
         var profile = Parse(active, settings.InitiateOnNatPort);
+        RequireInterface(profile);
         if (Read<Intent>(IntentPath, 65536) is { } old &&
             (old.TunnelId != tunnelId || old.ConfigurationSha256 != hash || !old.Enabled))
             throw new Refusal("deactivate_old_revision_first");
@@ -143,6 +148,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             loadedHash = "";
             return;
         }
+        RequireInterface(profile);
         if (intent.Secret is null) throw new InvalidDataException("Pre-shared key missing");
         var connections = await Checked(settings, stop, "--list-conns", "--ike", profile.Name);
         if (loadedHash != intent.ConfigurationSha256 || !connections.Split('\n').Any(line => line.StartsWith(profile.Name + ":", StringComparison.Ordinal)))
@@ -283,7 +289,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         finally { if (!process.HasExited) process.Kill(true); }
     }
 
-    private static string Observe(string sas, Profile profile, bool enabled)
+    internal static string Observe(string sas, Profile profile, bool enabled)
     {
         bool ike = false, child = false, pending = false, installed = false, local = false;
         foreach (var line in sas.Split('\n'))
@@ -309,7 +315,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         return child ? "established" : ike ? "partial" : enabled || pending ? "negotiating" : "inactive";
     }
 
-    private static Profile Parse(Intent intent, bool initiateOnNatPort = false)
+    internal static Profile Parse(Intent intent, bool initiateOnNatPort = false)
     {
         if (!Digest(intent.ConfigurationSha256) || intent.ConfigurationSha256 != Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(intent.ConfigurationJson))))
             throw new InvalidDataException("Local IPsec configuration hash mismatch");
@@ -325,15 +331,11 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         if (!IPAddress.TryParse(local, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork || addr.ToString() != local)
             throw new Refusal("windows_ipsec_profile_unsupported");
         string bind = Text(r, "wan_interface");
-        if (!NetworkInterface.GetAllNetworkInterfaces().Any(n => n.Name == bind && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(addr))))
-            throw new Refusal("windows_ipsec_local_address_unavailable");
-        var localTs = r.GetProperty("local_subnets");
-        var remoteTs = r.GetProperty("remote_subnets");
-        if (localTs.GetArrayLength() != 1 || localTs[0].GetString() != local + "/32" || remoteTs.GetArrayLength() != 1)
-            throw new Refusal("windows_ipsec_profile_unsupported");
-        string subnet = remoteTs[0].GetString() ?? "";
-        if (!Regex.IsMatch(subnet, @"\A[0-9.]{7,15}/([1-9]|[12][0-9]|3[0-2])\z", RegexOptions.CultureInvariant))
-            throw new InvalidDataException("Invalid Windows IPsec selectors");
+        IPNetwork localNetwork = Selector(r.GetProperty("local_subnets"));
+        IPNetwork remoteNetwork = Selector(r.GetProperty("remote_subnets"));
+        if (localNetwork.Contains(remoteNetwork.BaseAddress) || remoteNetwork.Contains(localNetwork.BaseAddress))
+            throw new Refusal("windows_ipsec_selectors_overlap");
+        bool forwarding = localNetwork.PrefixLength != 32 || !localNetwork.BaseAddress.Equals(addr);
         string localId = Endpoint(Optional(r, "local_identity") ? Text(r, "local_identity") : local);
         string remoteId = Endpoint(Optional(r, "remote_identity") ? Text(r, "remote_identity") : remote);
         var profile = r.GetProperty("profile");
@@ -373,8 +375,8 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
                 children {
                   {{child}} {
                     mode = tunnel
-                    local_ts = {{local}}/32
-                    remote_ts = {{subnet}}
+                    local_ts = {{localNetwork}}
+                    remote_ts = {{remoteNetwork}}
                     esp_proposals = {{esp}}
                     life_time = {{espLife}}s
                     reqid = {{reqid}}
@@ -385,7 +387,30 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
               }
             }
             """) + "\n";
-        return new(name, child, rendered, localId, remoteId, local + "/32", subnet);
+        return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding);
+    }
+
+    private static IPNetwork Selector(JsonElement selectors)
+    {
+        if (selectors.ValueKind != JsonValueKind.Array || selectors.GetArrayLength() != 1)
+            throw new Refusal("windows_ipsec_single_prefix_required");
+        string? prefix = selectors[0].ValueKind == JsonValueKind.String ? selectors[0].GetString() : null;
+        if (!IPNetwork.TryParse(prefix, out var network) || network.BaseAddress.AddressFamily != AddressFamily.InterNetwork ||
+            network.PrefixLength == 0 || network.ToString() != prefix)
+            throw new Refusal("windows_ipsec_selector_invalid");
+        return network;
+    }
+
+    private static void RequireInterface(Profile profile)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var addressProperties = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.Name == profile.InterfaceName)
+            .Select(n => n.GetIPProperties())
+            .FirstOrDefault(p => p.UnicastAddresses.Any(a => a.Address.Equals(profile.ServiceAddress)));
+        if (addressProperties is null) throw new Refusal("windows_ipsec_local_address_unavailable");
+        if (profile.RequiresForwarding && !addressProperties.GetIPv4Properties().IsForwardingEnabled)
+            throw new Refusal("windows_ipsec_forwarding_required");
     }
 
     private static string Suite(JsonElement profile, string family, string group)
