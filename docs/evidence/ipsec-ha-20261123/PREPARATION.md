@@ -117,3 +117,9 @@ Depuis WinRM Kerberos, une sonde a ouvert une session WFP dynamique sur SRV‑25
 À 15 h 16 min 57 s, la politique WFP était appliquée. Les cinq échos n’ont reçu aucune réponse et Windows n’a déclaré aucune association Main Mode ou Quick Mode. La capture ciblée sur UDP 500/4500 n’a enregistré aucun paquet. Le journal opérationnel IKE n’a retourné aucune entrée liée au pair dans la fenêtre de l’essai. L’acceptation des paramètres par WFP ne qualifie donc ni l’émission IKE, ni NAT‑T, ni un tunnel fonctionnel.
 
 La fermeture de la session dynamique a retiré les deux contextes, ce qui a été confirmé après réouverture. Les trois profils du pare-feu étaient toujours désactivés, la règle persistante de recette Windows était au repos et les services Kermaria, RRAS et SSTP étaient démarrés. Les exécutables temporaires ont été retirés de SRV‑25 après contrôle des empreintes. La capture locale porte le SHA‑256 `1063df93e3ece5a25330bce5fc5ac8a36739b226adb3698598103a7dc52d1d07`.
+
+### Contrôle des couches WFP pour un trafic émis par SRV‑25
+
+Sur SRV‑25, une sonde WinRM a comparé le tunnel WFP standard et le mode point à point dans deux transactions annulées. Le tunnel standard crée six filtres liés à ses contextes, dont des filtres de transport IPv4 entrant et sortant, deux filtres de transfert IPv4 et les filtres IKEv4 et IPsec v4. Le tunnel point à point crée les mêmes filtres de transport et de négociation, avec quatre filtres au total. Les deux contextes de chaque essai sont absents après annulation et fermeture.
+
+La présence du filtre de transport sortant écarte l’hypothèse d’un tunnel qui ne couvrirait que le trafic transféré. Ce contrôle ne démontre pas que le flux émis par SRV‑25 déclenche effectivement une négociation IKE.
