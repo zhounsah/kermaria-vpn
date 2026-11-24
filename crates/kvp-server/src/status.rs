@@ -216,6 +216,7 @@ impl StatusService {
             app.route("/internal/v1/hubs", post(create_hub))
                 .route("/internal/v1/hubs/delete", post(delete_hub))
                 .route("/internal/v1/hub-local-policy", get(hub_local_policy))
+                .route("/internal/v1/admission-observation", get(admission_observation))
         } else if self.state.active {
             app
         } else {
@@ -1211,6 +1212,40 @@ fn listener_read_authorized(
     }
     Ok(())
 }
+
+// These are local engine observations for a future HA readiness decision.
+// In particular, an active loop does not prove a client grant or end-to-end traffic.
+async fn admission_observation(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use std::sync::atomic::Ordering;
+
+    listener_read_authorized(&source, &query, &headers)?;
+    let engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let verified = engine.verified_policy.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let listener = engine.commercial_listener.as_ref();
+    let listener_bound = listener.is_some_and(|value| value.live.load(Ordering::Acquire));
+    let admission_loop_running = listener_bound
+        && listener.is_some_and(|value| value.admission_loop.load(Ordering::Acquire));
+    let policy = verified.policy();
+    Ok(Json(serde_json::json!({
+        "version": 1,
+        "mode": "COMMERCIAL",
+        "organization": source.organization_id,
+        "observedAtUnix": now.to_string(),
+        "listenerBound": listener_bound,
+        "admissionLoopRunning": admission_loop_running,
+        "policyTimeValid": policy.issued_at <= now && now < policy.expires_at,
+        "policyExpiresAtUnix": policy.expires_at.to_string(),
+        "policyRevision": policy.revision.to_string(),
+        "policySha256": kvp_policy::fingerprint(verified.document()),
+        "controlHealthy": engine.control.as_ref().is_some_and(|control| control.healthy())
+    })))
+}
+
 async fn listener_status(
     AxumState(source): AxumState<Arc<StatusState>>,
     Query(query): Query<StatusQuery>,
@@ -2089,6 +2124,18 @@ mod tests {
         let address = reserved.local_addr().unwrap(); drop(reserved);
         let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(address, identity.clone(), ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
         let mut server = crate::Server::new_commercial(verified.clone()).unwrap();
+        let fixture = tempfile::tempdir().unwrap();
+        let policy_path = fixture.path().join("policy.json");
+        let signature_path = fixture.path().join("policy.sig");
+        let revision_path = fixture.path().join("policy.state");
+        std::fs::write(&policy_path, &document).unwrap();
+        std::fs::write(&signature_path, signature.as_ref()).unwrap();
+        std::fs::write(&revision_path, []).unwrap();
+        let (policy_source, _) = crate::PolicySource::open_active_candidate(
+            policy_path, signature_path, signer.public_key().as_ref().to_vec(),
+            "org-a".into(), revision_path, &[7; 32],
+        ).unwrap();
+        server.set_policy_source(policy_source);
         server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[endpoint.local_addr().unwrap()]), endpoint.local_addr().unwrap()).unwrap();
         let service = server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
         let listener = service.bind().await.unwrap();
@@ -2100,10 +2147,39 @@ mod tests {
         assert_eq!(value["listeners"][0]["port"], address.port());
         assert_eq!(value["listeners"][0]["active_sessions"], 0);
         assert_eq!(value["listeners"][0]["frames_received"], 0);
+        let observation_path = "/internal/v1/admission-observation?organization=org-a";
+        let token = "a".repeat(32);
+        assert!(get_request(status_address, &"b".repeat(32), observation_path).await.starts_with("HTTP/1.1 401"));
+        assert!(get_request(status_address, &token, "/internal/v1/admission-observation?organization=org-b")
+            .await.starts_with("HTTP/1.1 403"));
+        let read_observation = || async {
+            let response = get_request(status_address, &token, observation_path).await;
+            assert!(response.starts_with("HTTP/1.1 200"));
+            serde_json::from_str::<serde_json::Value>(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+        };
+        let initial = read_observation().await;
+        assert_eq!(initial["listenerBound"], true);
+        assert_eq!(initial["admissionLoopRunning"], false);
+        let (stop, shutdown) = tokio::sync::oneshot::channel();
+        let engine_task = tokio::spawn(server.run_commercial_certificate(endpoint, vec![], async move { let _ = shutdown.await; }));
+        let observed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let snapshot = read_observation().await;
+                if snapshot["admissionLoopRunning"] == true { break snapshot; }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+        assert_eq!(observed["listenerBound"], true);
+        assert_eq!(observed["policyTimeValid"], true);
+        assert_eq!(observed["policyRevision"], "1");
+        assert_eq!(observed["policySha256"], kvp_policy::fingerprint(&document));
+        assert_eq!(observed["controlHealthy"], false);
         drop(tokio::net::TcpStream::connect(address).await.unwrap());
-        // No PolicySource is installed in this fixture, so the engine exits and
-        // drops the actual socket; no VPN admission or traffic is asserted.
-        server.run_commercial_certificate(endpoint, vec![], std::future::pending()).await;
+        stop.send(()).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), engine_task).await.unwrap().unwrap();
+        let stopped = read_observation().await;
+        assert_eq!(stopped["listenerBound"], false);
+        assert_eq!(stopped["admissionLoopRunning"], false);
         let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(value["listeners"][0]["state"], "stopped");

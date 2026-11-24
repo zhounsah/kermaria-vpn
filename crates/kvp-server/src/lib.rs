@@ -111,8 +111,15 @@ pub(crate) struct CommercialListener {
     config: listeners::ListenerConfig,
     metrics: Arc<kvp_transport_quic::transport::Metrics>,
     live: Arc<std::sync::atomic::AtomicBool>,
+    admission_loop: Arc<std::sync::atomic::AtomicBool>,
 }
 struct CommercialListenerGuard(Arc<std::sync::atomic::AtomicBool>);
+impl CommercialListenerGuard {
+    fn activate(flag: &Arc<std::sync::atomic::AtomicBool>) -> Self {
+        flag.store(true, std::sync::atomic::Ordering::Release);
+        Self(flag.clone())
+    }
+}
 impl Drop for CommercialListenerGuard {
     fn drop(&mut self) { self.0.store(false, std::sync::atomic::Ordering::Release); }
 }
@@ -686,7 +693,12 @@ impl Server {
         if config.revision == 0 || config != expected { return Err(ServerError::InvalidPolicy); }
         let mut state = self.state.lock().map_err(|_| ServerError::InvalidPolicy)?;
         if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
-        state.commercial_listener = Some(CommercialListener { config, metrics: Arc::new(Default::default()), live: Arc::new(std::sync::atomic::AtomicBool::new(true)) });
+        state.commercial_listener = Some(CommercialListener {
+            config,
+            metrics: Arc::new(Default::default()),
+            live: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            admission_loop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        });
         Ok(())
     }
     /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
@@ -968,6 +980,7 @@ impl Server {
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
         }
+        let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
         // early data/resumption and a fresh session ID; this is not a durable journal.
@@ -1114,6 +1127,7 @@ impl Server {
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_certificate_accept(&mut pending, endpoint.clone(), peers.clone());
         }
+        let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
         // early data/resumption and a fresh session ID; this is not a durable journal.
