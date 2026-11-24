@@ -107,6 +107,8 @@ public static class CommercialControl
         registry.RestoreConfiguredPackages(store.Read());
         builder.Services.AddSingleton(store);builder.Services.AddSingleton(registry);
         builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store));
+        var windowsHa = new EngineProvisionApi.WindowsHaController(directory);
+        builder.Services.AddHostedService(_ => windowsHa);
         var app=builder.Build();
         var sessions=new Dictionary<string,DateTimeOffset>();
         var attempts=new Queue<DateTimeOffset>();
@@ -115,10 +117,11 @@ public static class CommercialControl
             context.Response.Headers.CacheControl="no-store";
             if(access is not null&&uri.Scheme=="https"&&!AdministratorAccess.RemoteAllowed(context.Connection.RemoteIpAddress,access.AllowedRemoteNetworks)){context.Response.StatusCode=403;return;}
             bool login=context.Request.Method=="POST"&&string.Equals(context.Request.Path.Value,"/api/v1/admin/login",StringComparison.Ordinal);
+            bool haPeer=context.Request.Method=="POST"&&string.Equals(context.Request.Path.Value,"/internal/ha/v1/ownership",StringComparison.Ordinal);
             bool mutation=context.Request.Method is not("GET" or "HEAD");
             if(access is not null&&!string.Equals(context.Request.Scheme+"://"+context.Request.Host.Value,managementAuthority,StringComparison.OrdinalIgnoreCase)){context.Response.StatusCode=403;return;}
-            if(mutation&&access is not null&&(!context.Request.Headers.TryGetValue("Origin",out var requestOrigin)||!string.Equals(requestOrigin.ToString(),managementAuthority,StringComparison.OrdinalIgnoreCase))){context.Response.StatusCode=403;return;}
-            if(!login&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/admin")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/local-hub-accounts")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/engine-setup")||context.Request.Path.StartsWithSegments("/api/v1/hubs")||context.Request.Path.StartsWithSegments("/api/v1/directory-authentication")||context.Request.Path.StartsWithSegments("/api/v1/administration")||context.Request.Path.StartsWithSegments("/api/v1/policy-authoring")||context.Request.Path.StartsWithSegments("/api/v1/site-to-site")))
+            if(mutation&&!haPeer&&access is not null&&(!context.Request.Headers.TryGetValue("Origin",out var requestOrigin)||!string.Equals(requestOrigin.ToString(),managementAuthority,StringComparison.OrdinalIgnoreCase))){context.Response.StatusCode=403;return;}
+            if(!login&&!haPeer&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/admin")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/local-hub-accounts")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/engine-setup")||context.Request.Path.StartsWithSegments("/api/v1/hubs")||context.Request.Path.StartsWithSegments("/api/v1/directory-authentication")||context.Request.Path.StartsWithSegments("/api/v1/administration")||context.Request.Path.StartsWithSegments("/api/v1/policy-authoring")||context.Request.Path.StartsWithSegments("/api/v1/site-to-site")||context.Request.Path.StartsWithSegments("/api/v1/ha")))
             {
                 bool authorized=false;
                 if(access is not null&&context.Request.Cookies.TryGetValue("kermaria_admin",out var session))
@@ -173,6 +176,7 @@ public static class CommercialControl
         CommercialSessionsApi.MapCommercialSessionsApi(app,store,directory,()=>administratorId!);
         CommercialEngineSetupApi.MapCommercialEngineSetupApi(app,store,directory,()=>administratorId!);
         EngineProvisionApi.Map(app,directory,()=>administratorId!);
+        EngineProvisionApi.MapWindowsHa(app,windowsHa,()=>administratorId!);
         EngineProvisionApi.MapPolicyTransitions(app,store,directory,()=>administratorId!);
         EnginePreparationApi.Map(app,store,directory,()=>administratorId!);
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);

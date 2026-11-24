@@ -323,6 +323,7 @@ public static partial class EngineProvisionApi
                     if(operation=="start"){
                         if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");
                         packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,who,reason);
+                        await PrepareWindowsHaAddress(root);
                         service.Start();await Wait(service,ServiceControllerStatus.Running);
                         // SCM Running alone is not evidence of engine readiness. The
                         // existing authenticated session probe binds the UI only if

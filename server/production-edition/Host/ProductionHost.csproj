@@ -3,5 +3,5 @@
   <ItemGroup><PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" /><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" /></ItemGroup>
   <ItemGroup><Compile Include="../../ssl-tls-service-host/Protection.cs" Link="Protection.cs" /><Compile Remove="tests/**" /></ItemGroup>
   <ItemGroup><Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" /><Compile Include="../../control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="Authenticode.cs" /></ItemGroup>
-  <ItemGroup><ProjectReference Include="../../../shared/production-migration/Guard/Guard.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../shared/production-migration/Guard/Guard.csproj" /><ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" /></ItemGroup>
 </Project>

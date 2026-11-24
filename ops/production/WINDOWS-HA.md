@@ -1,0 +1,18 @@
+# Bascule du moteur VPN Windows
+
+Cette fonction prend en charge le service moteur commercial Windows et son adresse IPv4 de service. Le MSI installe la fonction en état non configuré. Le contrôleur fonctionne dans le service d’administration. Zabbix fournit le signal par une lecture HTTPS de `trigger.get` avec un jeton limité au déclencheur prévu. Aucun autre serveur de quorum ni partage de fichiers n’est requis.
+
+## Configuration de la paire
+
+1. Installer la même version signée sur les deux nœuds et provisionner leur moteur commercial. Préparer une politique signée valide, le même certificat d’écoute, le même port VPN et l’adresse IPv4 de service. Les accès et journaux restent protégés. Préparer une interface IPv4 statique sur chaque nœud et réserver cette adresse. Le contrôleur la déplace en tant qu’alias temporaire. Une adresse déjà présente dans le stockage réseau persistant entraîne un refus.
+2. Donner au secours accès à la console HTTPS du principal sur le réseau d’administration. Configurer la chaîne de confiance habituelle et limiter les réseaux entrants autorisés. L’adresse de cette console doit rester disponible lorsque le service VPN est arrêté. Épingler le SHA‑256 du certificat dans les paramètres du secours.
+3. Depuis la console du principal, arrêter le moteur, puis ouvrir **Haute disponibilité → Configurer la paire**. Choisir **Principal**, l’identifiant commun de la paire, l’IPv4 et le préfixe, l’interface locale et le jeton d’arbitrage. Démarrer le moteur depuis la commande habituelle de la console.
+4. Dans la console du secours, choisir **Secours** et la même identité de paire, la même IPv4 et le même jeton d’arbitrage. Sélectionner l’interface de service locale. Renseigner l’URL HTTPS du principal terminée par `/internal/ha/v1/ownership`, l’empreinte de son certificat, l’URL HTTPS de Zabbix terminée par `/api_jsonrpc.php`, le déclencheur qui surveille le service VPN principal et le jeton de lecture associé.
+
+## Bascule et reprise
+
+- Au déclenchement d’un incident Zabbix, le secours présente une demande authentifiée au principal. Le principal vérifie l’identité de la paire et les empreintes de la politique, de sa signature, de sa clé publique et du certificat d’écoute. Il répond seulement après avoir observé le moteur arrêté, enregistré un verrou durable contre son redémarrage et confirmé le retrait de l’IPv4 de service. Automatiquement, un moteur principal en cours d’exécution est laissé en service. Un administrateur peut demander son retrait explicite dans la console.
+- Une fois la preuve HTTPS vérifiée, le secours enregistre la prise en charge, ajoute l’IPv4 à son interface, démarre le moteur et vérifie l’écoute VPN ainsi qu’une réponse authentifiée de l’API moteur. Une prise en charge interrompue ou une observation incomplète est signalée dans **Haute disponibilité**.
+- Une coupure de Zabbix, du principal ou du canal de preuve appelle une reprise manuelle. Utiliser **Reprendre manuellement** uniquement après avoir établi par un moyen indépendant que le principal ne porte plus l’IPv4 et qu’il restera empêché de la reprendre, y compris après redémarrage. Le motif est écrit dans le journal. Le retour au principal se prépare en maintenance, avec l’adresse retirée des deux nœuds et le moteur arrêté des deux côtés avant de réarmer le rôle. Une rétrogradation vers un moteur dépourvu du contrôle de rôle supprime cette garantie.
+
+Le contrôle réalisé après la bascule porte sur le moteur Windows et son écoute TCP. L’interopérabilité d’un tunnel IPsec site-à-site, la reprise du trafic et la continuité des sessions VPN nécessitent leurs propres validations.

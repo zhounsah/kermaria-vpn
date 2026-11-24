@@ -24,7 +24,17 @@ try{
  string address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();using var client=new HttpClient{BaseAddress=new Uri(address)};
  using(var response=await client.GetAsync("/api/v1/product")){var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&!data.RootElement.GetProperty("networkObjectsCreatedAutomatically").GetBoolean()&&data.RootElement.GetProperty("dataAdmission").GetString()=="denied_until_independently_authorized_policy");}
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
+ Check((await client.PostAsync("/internal/ha/v1/ownership",null)).StatusCode==HttpStatusCode.NotFound);
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ if(OperatingSystem.IsWindows())
+ {
+    using var response=await client.GetAsync("/api/v1/ha");
+    using var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    Check(response.IsSuccessStatusCode&&data.RootElement.GetProperty("state").GetString()=="unconfigured");
+    Check(!File.Exists(Path.Combine(directory,WindowsHaStorage.SettingsName))&&
+        !File.Exists(Path.Combine(directory,WindowsHaStorage.OwnershipName)));
+ }
  using(var response=await client.GetAsync("/api/v1/configuration")){using var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&data.RootElement.GetProperty("revision").GetUInt64()==0&&data.RootElement.GetProperty("hubs").GetArrayLength()==0&&data.RootElement.GetProperty("modules").GetArrayLength()==0);}
  var fixture=ProductConfiguration.Empty with{Organizations=[new("fixture","Explicit fixture")],Hubs=[new("fixture-hub","fixture","L3")]};
  async Task<HttpResponseMessage> Put(string expected,string? origin=null){using var request=new HttpRequestMessage(HttpMethod.Put,"/api/v1/configuration");request.Headers.TryAddWithoutValidation("If-Match",expected);request.Headers.Add("X-Change-Reason","independent HTTP fixture");request.Headers.Add("X-Administrator","spoofed-untrusted-actor");if(origin is not null)request.Headers.Add("Origin",origin);request.Content=new StringContent(JsonSerializer.Serialize(fixture,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}),System.Text.Encoding.UTF8,"application/json");return await client.SendAsync(request);}
@@ -42,4 +52,5 @@ try{
  Check((await reopened.GetAsync("/api/v1/configuration")).IsSuccessStatusCode);
 }
 finally{await app.StopAsync();}
-Console.WriteLine($"PASS {checks} real loopback HTTP empty/auth/CAS/origin/actor/module refusal checks; no VPN, PKI or business defaults created");
+WindowsHaTests.CheckInvariants(Check);
+Console.WriteLine($"PASS {checks} commercial HTTP and Windows HA guard checks; no VPN, PKI or business defaults created");

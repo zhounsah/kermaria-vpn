@@ -6,6 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kermaria.Configuration;
 using Kermaria.ServerProduction;
 using Kermaria.ServerTls;
 using Microsoft.Win32.SafeHandles;
@@ -110,7 +111,16 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
             var c=CommercialHostConfig.Load(path.Path);c.VerifyManifest();
             binary=VerifiedBinary.Open(c.EnginePath,c.EngineSha256,c.SignerSha256);
             config=VerifiedBinary.OpenHash(c.EngineConfig,c.EngineConfigSha256);
-            using(var doc=JsonDocument.Parse(config)){if(doc.RootElement.GetProperty("mode").GetString()!="COMMERCIAL")throw new InvalidDataException("Commercial mode required");}
+            using(var doc=JsonDocument.Parse(config)){
+                if(doc.RootElement.GetProperty("mode").GetString()!="COMMERCIAL")throw new InvalidDataException("Commercial mode required");
+                string dataRoot=Path.GetDirectoryName(Path.GetDirectoryName(path.Path)!)
+                    ?? throw new InvalidDataException("Engine data directory required");
+                var ha=WindowsHaStorage.Settings(dataRoot);
+                var owner=WindowsHaStorage.Ownership(dataRoot,ha);
+                if(!WindowsHaStorage.CanStart(ha,owner,doc.RootElement.GetProperty("bind_ip").GetString(),
+                    WindowsHaStorage.StartPermitExists(owner)))
+                    throw new InvalidDataException("Windows HA ownership does not permit this engine to start");
+            }
             config.Position=0;
             stdout=Log(c.LogDirectory,"commercial-engine.stdout.log");stderr=Log(c.LogDirectory,"commercial-engine.stderr.log");
             var p=new ProcessStartInfo(c.EnginePath){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(c.EngineConfig)!};
