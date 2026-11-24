@@ -107,8 +107,11 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     return t("L’opération de configuration a échoué.", "The configuration operation failed.");
   }
 
-  async function save(label: string, configuration: TunnelConfiguration, reason: string, secret?: string) {
+  async function save(label: string, configuration: TunnelConfiguration, secret?: string) {
     if (!edit || !current || !activeOrganization || busy || disabled) return;
+    const reason = edit.data
+      ? t("Modification d’un brouillon de tunnel IPsec", "Edited an IPsec tunnel draft")
+      : t("Création d’un brouillon de tunnel IPsec", "Created an IPsec tunnel draft");
     setBusy(true); setNotice("");
     try {
       const snapshot = await saveTunnelDraft(token, activeOrganization, edit.revision, label, configuration, reason, edit.data?.configurationSha256 ?? null, secret);
@@ -232,12 +235,11 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
 
 function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
   draft?: TunnelDraft; networks: LocalNetwork[]; disabled: boolean;
-  onSave: (label: string, config: TunnelConfiguration, reason: string, secret?: string) => Promise<void>; onCancel: () => void;
+  onSave: (label: string, config: TunnelConfiguration, secret?: string) => Promise<void>; onCancel: () => void;
 }) {
   const { t } = useLanguage();
   const [fields, setFields] = useState(() => formFields(draft));
   const [secret, setSecret] = useState("");
-  const [reason, setReason] = useState("");
   const [addingNetwork, setAddingNetwork] = useState("");
   const [allNetworks, setAllNetworks] = useState<string[] | null>(null);
   const [error, setError] = useState("");
@@ -263,8 +265,8 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
     setError("");
     const local = splitPrefixes(fields.local);
     const remote = splitPrefixes(fields.remote);
-    if (!local.length || !remote.length || !fields.label.trim() || !reason.trim() || (fields.auth === "pre_shared_key" && !fields.credential.trim() && !secret)) {
-      setError(t("Renseignez les deux listes de préfixes, le nom, le motif et le moyen d’authentification.", "Enter both prefix lists, the name, the reason and the authentication settings."));
+    if (!local.length || !remote.length || !fields.label.trim() || (fields.auth === "pre_shared_key" && !fields.credential.trim() && !secret)) {
+      setError(t("Renseignez les deux listes de préfixes, le nom et le moyen d’authentification.", "Enter both prefix lists, the name and the authentication settings."));
       return;
     }
     const configuration: TunnelConfiguration = {
@@ -278,7 +280,7 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
     };
     const suppliedSecret = fields.auth === "pre_shared_key" && secret ? secret : undefined;
     setSecret("");
-    await onSave(fields.label.trim(), configuration, reason.trim(), suppliedSecret);
+    await onSave(fields.label.trim(), configuration, suppliedSecret);
   }
 
   return <form className="s2s-editor" onSubmit={event => void submit(event)}>
@@ -367,7 +369,6 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
       </div></details>
     </fieldset>
     <div className="s2s-toolbar">
-      <label>{t("Motif d’enregistrement", "Reason for saving")}<input required maxLength={200} value={reason} onChange={event => setReason(event.target.value)} disabled={disabled} /></label>
       <button className="primary" disabled={disabled || !!allNetworks}>{t("Enregistrer le brouillon", "Save draft")}</button>
       <button type="button" className="secondary" disabled={disabled} onClick={onCancel}>{t("Annuler", "Cancel")}</button>
     </div>
