@@ -3,6 +3,8 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [Parameter(Mandatory)][string]$ExpectedPayloadCommit,[Parameter(Mandatory)][string]$CertificatePath,
  [Parameter(Mandatory)][string]$WireGuardSdkDirectory,
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
+ [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
+ [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -16,8 +18,25 @@ $sourcePaths=@('crates','shared/Kermaria.Configuration','shared/Kermaria.Network
 if(@(& git -C $root status --porcelain -- $sourcePaths).Count){throw 'Commit the release sources before building; unrelated WIP is preserved'}
 $sourceCommit=(& git -C $root rev-parse HEAD).Trim()
 if((Get-FileHash -LiteralPath $Bundle).Hash -ine $ExpectedBundleSha256){throw 'Pinned server ZIP mismatch'}
-$cert=Get-Item -LiteralPath $CertificatePath
-& (Join-Path $PSScriptRoot '../Verify-ProductionBundle.ps1') -Bundle $Bundle -ExpectedCommit $ExpectedPayloadCommit -ExpectedSignerCertificateSha256 $cert.GetCertHashString('SHA256')|Out-Null
+$markers=@($ForbiddenReleaseMarker|Where-Object {-not [string]::IsNullOrWhiteSpace($_)})
+if($Publish -and $markers.Count -eq 0){throw 'Supply the environment markers to audit before publishing a commercial MSI'}
+if($markers.Count -gt 0){
+ $buildLocations=@($root,$root.Replace('\','/'))
+ if($env:USERPROFILE){$buildLocations+=@($env:USERPROFILE,$env:USERPROFILE.Replace('\','/'))}
+ $markers=@($markers + $buildLocations | Select-Object -Unique)
+}
+$signingTools=Join-Path $root 'server/control-api/prod-standby-package'
+. (Join-Path $signingTools 'CodeSigningCertificate.ps1')
+$cert=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath -ForbiddenReleaseMarker $markers
+$publisher=$cert.GetCertHashString('SHA256')
+$basePublisher=if($ExpectedBundleSignerCertificateSha256){$ExpectedBundleSignerCertificateSha256}else{$publisher}
+& (Join-Path $PSScriptRoot '../Verify-ProductionBundle.ps1') -Bundle $Bundle -ExpectedCommit $ExpectedPayloadCommit -ExpectedSignerCertificateSha256 $basePublisher|Out-Null
+function Test-ReleaseNeutrality([string]$Path){
+ if($markers.Count -eq 0){return}
+ $scanArgs=@(foreach($marker in $markers){"--marker=$marker"})
+ & python -B (Join-Path $PSScriptRoot 'verify_neutrality.py') $Path @scanArgs
+ if($LASTEXITCODE){throw 'MSI commercial neutrality audit failed'}
+}
 $wireGuardSdk=(Resolve-Path -LiteralPath $WireGuardSdkDirectory).Path
 $wireGuardDll=Join-Path $wireGuardSdk 'bin/amd64/wireguard.dll'
 $wireGuardLicense=Join-Path $wireGuardSdk 'LICENSE.txt'
@@ -64,7 +83,7 @@ $engine=Join-Path $payload 'engine/kvp-server-production.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination $engine -Force
 $authority=Join-Path $payload 'engine/kvp-commercial-authority.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-commercial-authority.exe') -Destination $authority -Force
-& (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine,$authority)|Out-Null
+& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine,$authority) -TimestampServer $TimestampServer|Out-Null
 $projects=@(
  @('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),
  @('server/production-edition/Setup/Setup.csproj','setup'),
@@ -101,7 +120,22 @@ try{
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
  Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll')})
-& (Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName)|Out-Null
+$resign=@()
+if($basePublisher -ine $publisher){
+ # The validated ZIP contributes CRL and guard assets that survive the rebuild.
+ # Transfer only artifacts still signed by the pinned bundle publisher.
+ foreach($folder in @('crl','guard','host')){
+  foreach($file in Get-ChildItem -LiteralPath (Join-Path $payload $folder) -Recurse -File){
+   if($file.Extension -notin @('.exe','.dll','.ps1') -or $file.FullName -in $owned.FullName){continue}
+   $old=Get-AuthenticodeSignature -LiteralPath $file.FullName
+   if($null -ne $old.SignerCertificate -and $old.SignerCertificate.GetCertHashString('SHA256') -ieq $basePublisher){
+    if($old.Status -ne 'Valid'){throw 'Invalid inherited signature in the verified bundle'}
+    $resign+=$file.FullName
+   }
+  }
+ }
+}
+& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName + $resign) -TimestampServer $TimestampServer|Out-Null
 & git -C $root diff --quiet $sourceCommit -- $sourcePaths
 if($LASTEXITCODE -ne 0 -or @(& git -C $root status --porcelain -- $sourcePaths).Count){
  throw 'Server release sources changed during the build'
@@ -131,13 +165,18 @@ try{
  $cms.ComputeSignature($signer);$cms.CheckSignature($false)
 }finally{$private.Dispose()}
 [IO.File]::WriteAllBytes((Join-Path $payload 'manifest.p7s'),$cms.Encode())
+Test-ReleaseNeutrality $payload
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
 $out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
 & $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -o $out
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
-$signature=Set-AuthenticodeSignature -LiteralPath $out -Certificate $cert -HashAlgorithm SHA256
-if($signature.Status -ne 'Valid'){throw 'Server MSI signing failed'}
+$signatureArgs=@{LiteralPath=$out;Certificate=$cert;HashAlgorithm='SHA256'}
+if($TimestampServer){$signatureArgs.TimestampServer=$TimestampServer}
+$signature=Set-AuthenticodeSignature @signatureArgs
+if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
+   ($TimestampServer -and $null -eq $signature.TimeStamperCertificate)){throw 'Server MSI signing or requested timestamp failed'}
+Test-ReleaseNeutrality $out
 [ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit;engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;nativeTestsPerformed=$false}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
  $release=Join-Path $root 'Releases';New-Item -ItemType Directory -Force $release|Out-Null
