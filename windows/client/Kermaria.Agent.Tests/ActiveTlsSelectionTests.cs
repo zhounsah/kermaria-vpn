@@ -30,19 +30,23 @@ internal static class ActiveTlsSelectionTests
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 0 }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 443)] }));
-        Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 8443)] }));
+        ActiveTlsEndpoint[] serviceEndpoints = [new("10.0.0.2", 443), new("10.0.0.2", 9443)];
+        var serviceProfile = production with { TransportRemotePort = 443, TlsEndpoints = serviceEndpoints };
+        Check(ActiveTlsSelection.ProfileEndpoints(serviceProfile).SequenceEqual(serviceEndpoints));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(serviceProfile with { TlsEndpoints = [serviceEndpoints[0], serviceEndpoints[0]] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.3", 9443)] }));
         Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 7777, LabAuthorization = "lab" }).Single().Port == 443);
         int profileCalls = 0;
-        try { await WssDataTransport.SelectAsync(production with { TlsEndpoints = [new("10.0.0.2", 9443), new("10.0.0.3", 443)] }, null, null,
+        try { await WssDataTransport.SelectAsync(serviceProfile with { WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1") }, null, null,
             (path, _) => { profileCalls++; return Task.FromResult(path); }, (_, _, _) => throw new Exception(), CancellationToken.None); throw new Exception("Repli accepté"); }
         catch (InvalidDataException) { Check(profileCalls == 0); }
         // Real loopback socket through the profile selector; no TLS or admission claim.
-        var loopbackProfile = production with { TransportRemoteIp = "127.0.0.1" };
-        using (var listener = new TcpListener(IPAddress.Loopback, 9443))
+        using (var listener = new TcpListener(IPAddress.Loopback, 0))
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
         {
             listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var loopbackProfile = production with { TransportRemoteIp = "127.0.0.1", TransportRemotePort = checked((ushort)port) };
             var accept = listener.AcceptTcpClientAsync(timeout.Token).AsTask();
             using var client = await WssDataTransport.SelectAsync(loopbackProfile, null, null, async (path, cancellation) =>
             {
@@ -54,7 +58,7 @@ internal static class ActiveTlsSelectionTests
             await client.GetStream().WriteAsync(new byte[] { 0x94, 0x43 }, timeout.Token);
             byte[] received = new byte[2];
             await peer.GetStream().ReadExactlyAsync(received, timeout.Token);
-            Check(received.SequenceEqual(new byte[] { 0x94, 0x43 }) && ((IPEndPoint)peer.Client.LocalEndPoint!).Port == 9443);
+            Check(received.SequenceEqual(new byte[] { 0x94, 0x43 }) && ((IPEndPoint)peer.Client.LocalEndPoint!).Port == port);
         }
         int calls = 0;
         var chosen = await ActiveTlsSelection.ConnectAsync(configured, (endpoint, _) =>
@@ -74,6 +78,34 @@ internal static class ActiveTlsSelectionTests
             throw new Exception("Échec d'authentification accepté");
         }
         catch (AuthenticationException) { Check(calls == 1); }
+        var attempts = new List<int>();
+        for (int connection = 0; connection < 2; connection++)
+        {
+            var path = await WssDataTransport.SelectAsync(serviceProfile, null, null, (candidate, _) =>
+            {
+                attempts.Add(candidate.Target.Port);
+                if (connection == 0 && candidate.Target.Port == 443)
+                    return Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("unreachable", new SocketException()));
+                return Task.FromResult(candidate);
+            }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
+            Check(path.Target.Port == (connection == 0 ? 9443 : 443));
+        }
+        Check(attempts.SequenceEqual(new[] { 443, 9443, 443 }));
+        foreach (string failure in new[] { "TLS", "révocation", "admission" })
+        {
+            attempts.Clear();
+            var refused = new AuthenticationException(failure);
+            try
+            {
+                await WssDataTransport.SelectAsync<ActiveTlsPath>(serviceProfile, null, null, (candidate, _) =>
+                {
+                    attempts.Add(candidate.Target.Port);
+                    return Task.FromException<ActiveTlsPath>(refused);
+                }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
+                throw new Exception("Refus de sécurité ignoré");
+            }
+            catch (AuthenticationException e) when (ReferenceEquals(e, refused)) { Check(attempts.SequenceEqual(new[] { 443 })); }
+        }
         // Exercise the same path selection used by the session, without altering OS routes.
         var proxy = ActiveHttpProxy.ForProfile(new ActiveHttpProxy("10.88.0.99", 8080), IPAddress.Parse("10.9.0.2"), IPAddress.Parse("10.9.0.1"))!;
         for (int reconnect = 0; reconnect < 2; reconnect++)
@@ -143,6 +175,6 @@ internal static class ActiveTlsSelectionTests
             }
             catch (ActiveConnectivityException) { Check(calls == 1); }
         }
-        Console.WriteLine("PASS : profil TCP 9443, refus des incohérences, socket loopback réel 9443, sélection LAB historique et refus sans repli (sans TLS ni admission).");
+        Console.WriteLine("PASS : ordre TCP 443/9443, nouvelle tentative sur le primaire, refus de sécurité sans repli, socket TCP en boucle locale et sélection LAB historique (sans négociation TLS ni admission).");
     }
 }

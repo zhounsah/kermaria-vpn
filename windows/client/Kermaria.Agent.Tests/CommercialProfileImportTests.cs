@@ -129,7 +129,7 @@ internal static class CommercialProfileImportTests
         var profile = new L3ActiveProfile("fixture", "LAB_ONLY imported fixture", "020000000001", "", "", "", 1, 20, 1,
             "TAP fixture", "192.0.2.10", "192.0.2.20", 443, "vpn.example.test", "fixture-org", "fixture-hub",
             Convert.ToHexString(SHA256.HashData(der)), "", DeploymentScope: "fixture-scope",
-            TlsEndpoints: [new("192.0.2.20", 443)], TlsServerCertificateSha256: new string('B', 64),
+            TlsEndpoints: [new("192.0.2.20", 443), new("192.0.2.20", 9443)], TlsServerCertificateSha256: new string('B', 64),
             Authentication: "DirectoryPassword", TrustedRootDerBase64: Convert.ToBase64String(der), EthernetDhcp: true);
         byte[] Document(params L3ActiveProfile[] profiles) => JsonSerializer.SerializeToUtf8Bytes(new L3ActiveProfileDocument("ACTIVE_CANDIDATE", profiles));
         var store = new Store(); var now = DateTimeOffset.UtcNow;
@@ -141,7 +141,10 @@ internal static class CommercialProfileImportTests
         source[0] = 0; // A source-file replacement cannot change the approved bytes.
         Reject(() => importer.Confirm(review.Token, "admin-b"), "review_expired");
         importer.Confirm(review.Token, "admin-a");
-        Check(store.Writes == 1 && InstalledPolicy.Hash(CommercialProfileImport.ParseDocument(store.Bytes!).Profiles.Single()) == InstalledPolicy.Hash(profile));
+        var installed = CommercialProfileImport.ParseDocument(store.Bytes!).Profiles.Single();
+        Check(store.Writes == 1 && InstalledPolicy.Hash(installed) == InstalledPolicy.Hash(profile));
+        Check(ActiveTlsSelection.ProfileEndpoints(installed).SequenceEqual(profile.TlsEndpoints!) &&
+            installed.TlsServerCertificateSha256 == profile.TlsServerCertificateSha256);
         Check(store.Trusts[profile.Id] == review.CrlUrl);
         Reject(() => importer.Confirm(review.Token, "admin-a"), "review_expired");
         Reject(() => importer.Review(Document(profile), review.CrlUrl, "admin-a"), "profile_exists");

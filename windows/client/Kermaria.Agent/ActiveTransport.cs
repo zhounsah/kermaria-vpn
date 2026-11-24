@@ -37,8 +37,8 @@ internal static class ActiveTlsSelection
         return endpoints;
     }
 
-    // Production TCP uses the profile's explicitly selected port; LAB keeps its
-    // historical 443 default and endpoint behavior. WSS has its own contract.
+    // The first TCP endpoint is the profile's primary. Explicit fallback
+    // endpoints can use other ports. LAB and WSS have separate contracts.
     internal static ActiveTlsEndpoint[] ProfileEndpoints(L3ActiveProfile profile)
     {
         if (profile.TlsServerCertificateSha256 is { } pin && (pin.Length != 64 || !pin.All(Uri.IsHexDigit)))
@@ -48,9 +48,9 @@ internal static class ActiveTlsSelection
         if (profile.TransportRemotePort == 0 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
             throw new InvalidDataException("Le profil TLS actif exige un port TCP explicite valide");
         var endpoints = Endpoints(profile.TlsEndpoints ?? [new(profile.TransportRemoteIp, profile.TransportRemotePort)], profile.TransportRemoteIp);
-        if (profile.TlsEndpoints is { Length: 0 } || endpoints.Any(e => e.Port != profile.TransportRemotePort) ||
+        if (profile.TlsEndpoints is { Length: 0 } || endpoints[0].Port != profile.TransportRemotePort ||
             !IPAddress.Parse(endpoints[0].Address).Equals(remote))
-            throw new InvalidDataException("Cibles TLS incohérentes avec le port du profil");
+            throw new InvalidDataException("Cible TLS principale incohérente avec le profil");
         return endpoints;
     }
 

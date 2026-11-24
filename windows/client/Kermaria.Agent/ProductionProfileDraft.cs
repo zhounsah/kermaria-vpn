@@ -106,7 +106,9 @@ internal sealed record ProductionProfileDraft
         Need(HashValid(ServerCertificateSha256), "ServerCertificateSha256");
         Need(!string.Equals(RootSha256, ClientSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(RootSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(ClientSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase), "CertificateIdentities");
         Need(Text(ServerName, 253) && Uri.CheckHostName(ServerName) == UriHostNameType.Dns && ConfirmedServerSanDnsNames is not null && ConfirmedServerSanDnsNames.Contains(ServerName!, StringComparer.OrdinalIgnoreCase), "ConfirmedServerSanDnsName");
-        Need(TlsEndpoints is { Length: > 0 and <= 8 } && TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port is >= 1 and <= 65535) && TlsEndpoints.Select(e => e.Address).Distinct(StringComparer.Ordinal).Count() == TlsEndpoints.Length && TlsEndpoints.All(e => e.Port == TlsEndpoints[0].Port), "TlsEndpoints");
+        Need(TlsEndpoints is { Length: > 0 and <= 8 } &&
+            TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port is >= 1 and <= 65535) &&
+            TlsEndpoints.Select(e => (e.Address, e.Port)).Distinct().Count() == TlsEndpoints.Length, "TlsEndpoints");
         if (TransportLocalIp is not null && TlsEndpoints is not null && TlsEndpoints.Any(e => e is not null && e.Address == TransportLocalIp)) errors.Add("TransportAddresses");
         var routes = NetworkProposal?.Routes;
         var dns = NetworkProposal?.DnsServers;

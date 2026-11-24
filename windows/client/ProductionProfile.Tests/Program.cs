@@ -49,7 +49,18 @@ Check((valid with { TlsEndpoints=[new("192.0.2.10",443)] }).TryConvert(out _,out
 Check((valid with { TlsEndpoints=[new("192.0.2.10",8443)] }).TryConvert(out _,out _,out _), "owner port 8443");
 Reject(valid with { TlsEndpoints=[new("192.0.2.10",0)] }, "TlsEndpoints");
 Reject(valid with { TlsEndpoints=[new("192.0.2.10",65536)] }, "TlsEndpoints");
-Reject(valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.12",443)] }, "TlsEndpoints");
+var service = valid with { TlsEndpoints=[new("192.0.2.10",443),new("192.0.2.10",9443)] };
+Check(service.TryConvert(out var serviceProfile, out var serviceHash, out _) &&
+    serviceProfile is { TransportRemoteIp: "192.0.2.10", TransportRemotePort: 443 } &&
+    ActiveTlsSelection.ProfileEndpoints(serviceProfile).Select(endpoint => (int)endpoint.Port).SequenceEqual(new[] { 443, 9443 }) &&
+    serviceProfile.TlsServerCertificateSha256 == valid.ServerCertificateSha256 &&
+    serviceHash == InstalledPolicy.Hash(serviceProfile), "ordered endpoints and pin are included in the converted profile");
+Check(serviceProfile is not null &&
+    InstalledPolicy.Hash(serviceProfile with { TlsEndpoints = [new("192.0.2.10", 443), new("192.0.2.10", 8443)] }) != serviceHash,
+    "changing the fallback endpoint changes the profile hash");
+Check((service with { TlsEndpoints = [.. service.TlsEndpoints!.Reverse()] }).TryConvert(out _, out var reversedHash, out _) &&
+    reversedHash != serviceHash, "changing endpoint order changes the profile hash");
+Reject(valid with { TlsEndpoints=[new("192.0.2.10",443),new("192.0.2.10",443)] }, "TlsEndpoints");
 Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=443, TlsEndpoints=[new("192.0.2.10",443)] }).Single().Port == 443, "selector honors owner port");
 Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=8443, TlsEndpoints=[new("192.0.2.10",8443)] }).Single().Port == 8443, "selector honors alternate owner port");
 Reject(valid with { TlsEndpoints=[new("192.0.2.10",9443),new("192.0.2.11",9443)] }, "TransportAddresses");
