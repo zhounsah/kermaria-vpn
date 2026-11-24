@@ -1,0 +1,101 @@
+# Kermaria VPN — suivi de la mission V1
+
+## Référence et reprise
+
+- Cahier des charges du 24 novembre 2026, [version 1.0](../Kermaria_VPN_Cahier_des_charges_Codex_V1.0.md). SHA-256 `f7a742cca80e8569d8e4661af1fd62e365194662af1ed4756b687bd041ce006b`.
+- Baseline `bf55f864` sur `main`. Les modifications locales préexistantes dans la note de recette WAN et dans `.tmp/` sont à préserver. Le cahier des charges a été fourni dans le worktree.
+- Statut de la mission `PARTIAL`. Chaque verdict d'implémentation décrit les sources inspectées. Les verdicts de recette décrivent les essais exécutés pendant la mission. `NOT_RUN` signifie qu'un scénario de recette reste à exécuter.
+- Le banc se limite aux sources, au poste de développement et à des environnements isolés identifiés. Les noms de serveurs de la spécification désignent leurs rôles dans la cible et dans la matrice de recette.
+
+## Inventaire initial
+
+| Domaine | Entrée de livraison ou contrat | Base de qualification |
+| --- | --- | --- |
+| Moteur et politique | [Entrée Rust commerciale](../crates/kvp-server/src/bin/kvp-server-production/commercial.rs), [serveur](../crates/kvp-server/src/lib.rs), [contrats](../contracts/README.md) | Tests locaux de magasin, portée, opérations et listener. |
+| Réseau | [Commutateur](../crates/kvp-switch/README.md), [bridge](../crates/kvp-server/src/ethernet_bridge.rs), [routeur IPv4](../crates/kvp-router/README.md) | Reprendre les preuves natives par mode, pilote, date et version. |
+| Client et pilotes | [Agent](../windows/client/Kermaria.Agent/Kermaria.Agent.csproj), [client Windows](../windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj), [pilote NDIS de laboratoire](../windows/driver/README.md) | Distinguer TAP, Wintun et miniport NDIS ainsi que leurs filières de packaging. |
+| Administration | [Host commercial](../server/control-api/Kermaria.CommercialHost/CommercialHost.csproj), [Web commercial](../server/web/src/main.tsx), [assistant Windows](../server/production-edition/Setup/Program.cs), [configuration](../shared/Kermaria.Configuration/ConfigurationStore.cs) | API locale avec authentification fixture. Administration de cluster et console Windows complète à construire. |
+| HA | [Contrôleur Windows](../server/control-api/Kermaria.ControlApi/EngineWindowsHa.cs), [host](../server/production-edition/Host/CommercialEngineService.cs), [relais TCP](../server/tcp-ingress/README.md), [banc Rust](../crates/kvp-ha-lab/README.md) | Gardes locales, preuve de cession, relais TCP/mTLS sur boucle locale et simulation. La HA IPsec et la HA du VPN TLS ont des campagnes distinctes. |
+| Livraison | [MSI serveur](../server/production-edition/msi/Build-Msi.ps1), [outils de publication](../tools/release/README.md), [CI](../.github/workflows/ci.yml) | Recenser versions et signatures par artefact puis tester installation vierge, mise à jour et restauration. |
+
+## Matrice de conception
+
+Les identifiants de la colonne Recette correspondent au §11.1. Les lignes marquées `PARTIAL` ont au moins un élément de code ou de contrat identifié. `NOT_TESTED` signale une recherche à compléter.
+
+| Décision | Exigence | État initial et travail restant | Recette |
+| ---: | --- | --- | --- |
+| 1 | Deux nœuds autonomes | `PARTIAL` · La promotion automatique Windows est déclenchée par Zabbix. Ajouter la décision autonome. | HA-03/04 |
+| 2 | Abstention en partition ambiguë | `PARTIAL` · La promotion Windows échoue sans cession prouvée. Qualifier une partition et séparer l'autorité d'écriture de la VIP. | HA-06/07 |
+| 3 | Préférence au retour et maintien des sessions | `PARTIAL` · Le relais conserve les sessions TCP lors du retour du préféré sur boucle locale. Raccorder ses décisions aux observations authentifiées et à la maintenance HA. | HA-08 |
+| 4 | Point d'entrée TCP | `PARTIAL` · Relais TCP implémenté avec transparence TLS vérifiée en local. Intégrer le service frontal et sa configuration. | HA-01/02, NET-01 |
+| 5 | Répartiteur indépendant du moteur | `PARTIAL` · Bibliothèque frontale autonome. Installer et superviser son processus indépendamment du moteur. | HA-01/03 |
+| 6 | Principal via frontal, secours direct | `PARTIAL` · Sélection TLS existante. Qualifier les deux chemins dans la topologie de laboratoire. | HA-05, NET-01 |
+| 7 | TCP 443 puis 9443 | `PARTIAL` · Les profils TLS TCP importés et le brouillon acceptent des ports distincts dans une liste explicite et ordonnée. L'assistant de profil et le parcours Ethernet direct exposent encore une seule cible. | HA-05, NET-01 |
+| 8 | Maître dynamique | `PARTIAL` · Magasin de configuration local. Journal transactionnel et transfert du maître à réaliser. | HA-09, ADM-01 |
+| 9 | Durabilité et réplication différée | `PARTIAL` · Révisions locales persistées. Ajouter les garanties de réplication et les états d'acquittement. | HA-09 |
+| 10 | Hubs bridgés et distribués | `PARTIAL` · Commutateur et pont local présents. Overlay, mobilité MAC et protection contre les boucles inter-nœuds à qualifier. | L2-01/02 |
+| 11 | DHCP, relais, NAT et routage configurables | `PARTIAL` · Routage IPv4 et DHCP externe identifiés. Vérifier les services intégrés par hub et la cohérence des baux. | L3-01 |
+| 12 | Web, Windows et API par nœud | `PARTIAL` · Web/API et assistant Windows local. Ajouter la gestion de cluster et ses droits. | ADM-01 |
+| 13 | Rolling update et rollback | `PARTIAL` · Filières d'artefacts et mises à jour locales. Orchestration HA et preuve N/N+1 à réaliser. | HA-11, OPS-02 |
+| 14 | Extensibilité au-delà de deux nœuds | `NOT_TESTED` · Établir les contrats d'extension au cours de la conception HA V1. | HA-01 à HA-09 |
+| 15 | Connecteurs officiels et SDK futur | `PARTIAL` · Modules, AD et intégration Zabbix identifiés. Cartographier la couverture et borner les droits. | ADM-01, SEC-03 |
+| 16 | Licence en ligne ou signée hors ligne | `NOT_TESTED` · Inventorier les contrats de licence et établir le maintien des tunnels lorsque le service est indisponible. | OPS-03 |
+| 17 | PKI externe et interne | `PARTIAL` · Identités TLS, vérification CRL et outils PKI existants. Qualifier la filière interne, rotation et indisponibilité. | SEC-01 |
+| 18 | Zero Trust et conformité | `PARTIAL` · Authentification, politique signée et droits par hub. Qualifier les sources de conformité, quarantaine et réévaluation. | SEC-03 |
+| 19 | Supervision consultative | `PARTIAL` · Preuve de cession distincte, dépendance au déclencheur Zabbix pour le chemin actuel. | HA-04/06 |
+| 20 | Profils HA explicites | `NOT_TESTED` · Modèle et transitions à implémenter dans le runtime. | HA-06/07 |
+| 21 | Contournement VIP | `NOT_TESTED` · Prévoir des points d'entrée distincts, éligibles et sans boucle. | HA-13 |
+| 22 | PROXY v2 de confiance | `NOT_TESTED` · Aucun chemin de livraison identifié à l'inventaire initial. | NET-02 |
+| 23 | Trois rôles HA | `PARTIAL` · Le modèle Windows actuel couple VIP et moteur. Concevoir trois autorités et états distincts. | HA-06/08, ADM-01 |
+| 24 | Rattrapage avant reprise | `PARTIAL` · Comparaison d'empreinte dans la HA existante. Interdire l'éligibilité sans fraîcheur des données critiques répliquées. | HA-09, SEC-02/04 |
+| 25 | Révocation active | `PARTIAL` · Révocation de politique et déconnexion administrative existent. La désactivation locale bloque la nouvelle authentification. Relier les changements de droits à la session active et qualifier l'isolement. | HA-10, SEC-03 |
+| 26 | Mobilité avec identité réseau stable | `PARTIAL` · Agent de reconnexion et chemins TAP/Wintun. Qualifier les changements d'interface, l'adresse et l'absence de fuite. | HA-12 |
+| 27 | Retour au primaire à la reconnexion | `PARTIAL` · Le sélecteur repart de la première cible à chaque connexion. Qualifier le maintien d'un tunnel sur le secours et la reconnexion après coupure. | HA-05/08 |
+| 28 | Readiness par serveur, hub et VLAN | `PARTIAL` · Sondes locales d'admission et statut moteur. Réaliser les signaux G0–G4 et une sélection granulaire authentifiée. | HA-14 |
+| 29 | Audit sécurisé et SIEM | `PARTIAL` · Historique de configuration, événements moteur et journaux locaux. Ajouter la vue, la vérification et l'export. | ADM-01, SEC-03 |
+| 30 | Sauvegarde et restauration | `PARTIAL` · Retour local comme nouvelle révision et sauvegarde protégée de migration. Réaliser la sauvegarde et la restauration du cluster. | OPS-01 |
+| 31 | Débit, QoS et instrumentation | `PARTIAL` · Compteurs, files et limites dans le code. Établir une référence TLS L2/L3 bidirectionnelle reproductible. | PERF-01 |
+| 32 | Cycle de qualification ≤ 10 min | `PARTIAL` · Le lanceur Windows supervise et rapporte trois suites locales précompilées. Ajouter le watchdog global indépendant, l'attestation du build et les suites restantes. | §11 |
+| 33 | Livraison complète sans déploiement intermédiaire | `PARTIAL` · Implémentation et recette en cours. | Tous |
+
+## Registre des décisions et ordre d'intégration
+
+1. Les ports TCP de la cible sont des valeurs d'un profil administrateur. Le client neutre conserve une liste explicite, ordonnée et sans doublon adresse/port. Le premier endpoint reste lié à l'adresse et au port déclarés dans le profil. La confiance TLS et le refus de repli après une erreur de sécurité s'appliquent à chaque tentative.
+2. Le produit conserve le comportement de sécurité de la HA existante pendant la construction du nouveau frontal. Implémenter séparément admission du frontal, propriétaire VIP et autorité d'écriture. L'ambiguïté de partition doit être visible dans l'état runtime et dans l'audit.
+3. Établir les frontières de réplication entre paramètres globaux et locaux avant de créer le journal. Les identités privées propres au nœud restent locales. Un nœud au retour doit prouver l'état de sécurité avant de servir.
+4. Une empreinte de certificat serveur existante reste obligatoire et commune aux cibles pour les profils importés. Pour un cluster avec des clés propres à chaque nœud, ajouter une configuration explicite des identités serveur et la faire vérifier lors de la revue du profil. La V1 exige une bascule après échec de transport admissible. Une fermeture après établissement TCP pendant la négociation TLS reste traitée comme un échec de sécurité indéterminé.
+5. Le relais utilise un instantané de readiness fourni par son appelant. Toute connexion nécessite une observation positive non périmée. Le relais arbitre les nouvelles connexions et les sessions établies restent attachées à leur backend. Configurer les limites de ressources au démarrage explicite.
+6. Les sorties L0 à L8 suivent le §12 de la spécification. L0, L1 et L2 sont en cours. L3–L8 restent ouverts.
+
+## Recette de référence et blocages
+
+| Exécution | Périmètre | Résultat |
+| --- | --- | --- |
+| `cargo test --locked -p kvp-server --lib -- --test-threads=2` sur `bf55f864` | `UNIT` et `INTEGRATION` sur le poste Windows, dont socket locale | `PASS` 35 tests, 0 échec. |
+| `dotnet run --project server/control-api/Kermaria.Commercial.Tests/Tests.csproj --configuration Release --no-launch-profile -- <répertoire fixture>` sur `bf55f864` | `INTEGRATION` HTTP loopback et gardes unitaires HA Windows | `PASS` 35 vérifications. Le répertoire fixture est un argument requis. |
+| `cargo test --locked -p kvp-server --test ssl_tls_fabric -- --test-threads=2` | `INTEGRATION` TLS TCP et WSS sur boucle locale, PKI éphémère et trames de test | `PASS` 7 tests. L2 isolé, IPv4 bidirectionnel, révision/rejeu et fermeture par politique. |
+| `cargo test --locked -p kvp-transport-quic --test tls_tcp --test wss_data -- --test-threads=2` | `INTEGRATION` TCP 1.3/mTLS et WSS sur boucle locale avec PKI de test | `PASS` 20 tests. Vérification du nom, de la chaîne, des CRL, de l'admission et des échanges. |
+| `dotnet build windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj --configuration Release` puis `--protocol-selection`, `--commercial-profile-import`, `--direct-ethernet` | `UNIT`, `SIMULATED`, et intégration socket TCP ou import fixture | `PASS` build sans avertissement ni erreur, sélection et 60 vérifications d'import. `NOT_RUN` pour la publication protégée sous élévation. |
+| `dotnet run --project windows/client/ProductionProfile.Tests/ProductionProfile.Tests.csproj --configuration Release --no-launch-profile` | `UNIT` conversion, ordre, empreinte du profil et validation des entrées | `PASS` 55 assertions. Les deux suites ciblées ont d'abord échoué sur la contrainte de port unique. |
+| `dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj --configuration Release --no-launch-profile` | `INTEGRATION` sockets loopback, avec observations fournies par les tests | `PASS` transfert, secours, retour du préféré avec préservation des flux, expiration de readiness, half-close, annulation et négociation TLS 1.3 mutuelle. |
+| `pwsh -NoProfile -File scripts/Invoke-V1QuickQualification.ps1` | `INTEGRATION` local sur DLL Release précompilées | `PASS` trois suites en 4,29 s. Rapport [JSON](evidence/v1-local-20261124/qualification-rapide.json). Les fixtures propres au lanceur ont vérifié les sorties `PASS`, `FAIL` et `TIMEOUT`. |
+| Scénarios obligatoires du §11.1 | `REAL_ENVIRONMENT` pour les scénarios physiques | `NOT_RUN`. Aucun verdict de bout en bout attribué à partir des tests locaux. |
+
+Limites du lanceur rapide. Le lancement du test se fait après rattachement à un objet de tâche Windows, qui arrête les descendants à échéance. Le budget réserve du temps au nettoyage et au JSON. L'empreinte de la DLL d'entrée identifie l'artefact testé. Le build et ses dépendances restent à attester. Les opérations de préparation et d'écriture dépendent du système et restent hors watchdog indépendant.
+
+Cartographie Graphify locale en trois sous-ensembles, code Rust, serveur et client Windows, dans `.tmp/mission-integrale-20261124/`. Ce relevé structurel couvre ces sous-ensembles de sources. Les archives documentaires et le reste des scripts sont à inventorier. La politique d'exécution a bloqué le déplacement des caches et le nettoyage récursif demandé pour les sorties de compilation du relais. Ces fichiers restent hors Git.
+
+### Installateurs déjà présents
+
+Lecture des artefacts existants le 24 novembre, avec `Get-FileHash` et `Get-AuthenticodeSignature`. Les deux signatures ont le statut Windows `Valid`. L'installation et la qualification de ces binaires restent à évaluer dans la campagne V1.
+
+| Artefact | Octets | SHA-256 |
+| --- | ---: | --- |
+| Client 1.0.8 x64 | 104677376 | `fcb2970f4cc00145f55d25ea2972ffb9f07760355f20eae0d50cb629f4582c32` |
+| Serveur 1.0.31 x64, recette interne | 236818432 | `f3ad37464d5a778079d601c6e5d1b94bbf906d3c1a7244319e68d4eacb3f237e` |
+
+### Travaux suivants
+
+1. Réutiliser la sélection TLS TCP lors de la génération de profils et dans le parcours Ethernet direct. Associer la révision de profil aux identités serveur autorisées et vérifier la bascule sur de vraies sessions mTLS.
+2. Raccorder le frontal indépendant à des observations de readiness authentifiées et bornées dans le temps. Tester d'abord le transfert TCP sur boucle locale, puis les rôles et la VIP sur deux nœuds isolés.
+3. Vérifier l'environnement Windows de recette, l'accord sur ses interfaces isolées et la filière de signature avant les essais concernés.
