@@ -10,6 +10,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIpsecRuntime.cs" Link="CommercialIpsecRuntime.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryPipeService.cs" Link="CommercialDirectoryPipeService.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs" Link="CommercialDirectoryAuthenticationApi.cs" />

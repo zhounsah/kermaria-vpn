@@ -6,6 +6,11 @@ if (args is ["--refresh-engine-package", var maintenanceReason])
     await EngineProvisionApi.RefreshPackageOffline(maintenanceReason);
     return;
 }
+if (args is ["--adopt-local-ipsec", "--data-dir", var localIpsecData])
+{
+    await CommercialSiteToSiteApi.AdoptLocalTunnelFromStandardInput(localIpsecData, EngineProvisionApi.RunPolicyAuthority);
+    return;
+}
 if(args.Contains("--configure-commercial-management",StringComparer.Ordinal))
 {
     if(args.Length!=1)throw new ArgumentException("Management configuration accepts JSON on stdin only");

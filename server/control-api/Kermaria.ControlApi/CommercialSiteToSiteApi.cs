@@ -12,12 +12,62 @@ public static class CommercialSiteToSiteApi
     private sealed record State(ulong Revision, Dictionary<string, List<Draft>> Organizations, Dictionary<string, Reservation> References, List<Audit> Audit);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private sealed record LocalAdoption(string OrganizationId, string Label, JsonElement Configuration, string PreSharedKey);
+
+    internal static async Task AdoptLocalTunnelFromStandardInput(string root, Func<byte[], CancellationToken, Task<byte[]>> authority)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var identity = WindowsIdentity.GetCurrent();
+        if (!identity.IsSystem) throw new UnauthorizedAccessException("LocalSystem required for local IPsec adoption");
+        using var input = Console.OpenStandardInput();
+        byte[] bytes = new byte[32769];
+        try
+        {
+            int length = await input.ReadAtLeastAsync(bytes, bytes.Length, false);
+            if (length is < 1 or > 32768) throw new InvalidDataException("Invalid local IPsec adoption size");
+            using var document = JsonDocument.Parse(bytes.AsMemory(0, length));
+            ConfigurationStore.Unique(document.RootElement);
+            if (document.RootElement.EnumerateObject().Any(x => x.Name is not ("organizationId" or "label" or "configuration" or "preSharedKey")))
+                throw new InvalidDataException("Unknown local IPsec adoption property");
+            var request = document.Deserialize<LocalAdoption>(Json) ?? throw new InvalidDataException("Local IPsec adoption missing");
+            if (!ProductConfiguration.Id(request.OrganizationId) ||
+                !new ConfigurationStore(root).Read().Organizations.Any(x => x.Id == request.OrganizationId) ||
+                request.Label is not {Length: > 0 and <= 256} || request.Label.Any(char.IsControl) ||
+                request.PreSharedKey is not {Length: > 0 and <= 4096} ||
+                ContainsSecret(request.Configuration, request.PreSharedKey) || request.Label.Contains(request.PreSharedKey, StringComparison.Ordinal))
+                throw new InvalidDataException("Invalid local IPsec adoption");
+            string raw = request.Configuration.GetRawText();
+            var auth = request.Configuration.GetProperty("authentication");
+            if (auth.GetProperty("type").GetString() != "pre_shared_key") throw new InvalidDataException("Expected pre-shared key");
+            string id = request.Configuration.GetProperty("tunnel_id").GetString() ?? "";
+            string reference = auth.GetProperty("credential").GetString() ?? "";
+            if (reference.Length == 0) throw new InvalidDataException("Expected IPsec credential reference");
+            using var time = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var verified = JsonDocument.Parse(await authority(JsonSerializer.SerializeToUtf8Bytes(
+                new { action = "validate_ipsec", configuration_json = raw }), time.Token));
+            var hash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
+            if (verified.RootElement.GetProperty("tunnel_id").GetString() != id ||
+                verified.RootElement.GetProperty("configuration_sha256").GetString() != hash)
+                throw new InvalidDataException("Local IPsec draft validation failed");
+            var storage = new Store(root);
+            var state = storage.Read();
+            var prior = state.Organizations.GetValueOrDefault(request.OrganizationId)?.Find(x => x.Id == id);
+            if (prior is null)
+                storage.Put(request.OrganizationId, state.Revision, new(id, request.Label, raw, hash, reference), null,
+                    request.PreSharedKey, "LocalSystem", "Adoption du tunnel Windows autorisé");
+            else if (prior.Hash != hash)
+                throw new InvalidOperationException("Local IPsec draft already differs");
+            await new WindowsLocalIpsecRuntime(root, authority).AdoptAsync(request.OrganizationId, id, hash, raw, request.PreSharedKey, time.Token);
+            Console.WriteLine(JsonSerializer.Serialize(new { adopted = true, tunnelId = id, configurationSha256 = hash }, Json));
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
 
     public static void Map(WebApplication app, ConfigurationStore product, string root, Func<string> actor, Func<byte[], CancellationToken, Task<byte[]>> authority)
     {
         var storage = new Store(root);
         bool Exists(string? org) => ProductConfiguration.Id(org) && product.Read().Organizations.Any(x => x.Id == org);
-        CommercialIpsecRuntime.Map(app, root, actor, Exists, storage.ActivationDocument);
+        CommercialIpsecRuntime.Map(app, root, actor, Exists, storage.ActivationDocument, authority);
         app.MapGet("/api/v1/site-to-site", (string organizationId) =>
             Exists(organizationId) ? Snapshot(storage.Read(), organizationId) : Results.NotFound());
         app.MapGet("/api/v1/site-to-site/document", (string organizationId, string tunnelId, string configurationSha256) =>
@@ -180,7 +230,7 @@ public static class CommercialSiteToSiteApi
         }
     }
     // DPAPI is bound to the Windows account running the service; no plaintext is persisted.
-    private static string Protect(string secret)
+    internal static string Protect(string secret)
     {
         byte[] plain = System.Text.Encoding.UTF8.GetBytes(secret); var input = new Blob(); var output = new Blob();
         try
@@ -191,7 +241,7 @@ public static class CommercialSiteToSiteApi
         }
         finally { CryptographicOperations.ZeroMemory(plain); if (input.Data != IntPtr.Zero) { for (int i = 0; i < input.Length; i++) System.Runtime.InteropServices.Marshal.WriteByte(input.Data, i, 0); System.Runtime.InteropServices.Marshal.FreeHGlobal(input.Data); } if (output.Data != IntPtr.Zero) LocalFree(output.Data); }
     }
-    private static string Unprotect(string protectedSecret)
+    internal static string Unprotect(string protectedSecret)
     {
         if (!OperatingSystem.IsWindows()) throw new InvalidDataException("Windows IPsec credential protection unavailable");
         byte[] cipher = Convert.FromBase64String(protectedSecret);

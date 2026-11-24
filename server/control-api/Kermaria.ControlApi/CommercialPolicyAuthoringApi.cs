@@ -455,6 +455,16 @@ public static partial class CommercialPolicyAuthoringApi
         cancellationToken.ThrowIfCancellationRequested();
         return ResolveEnginePolicySnapshot(state,organizationId,authorityId);
     }
+    internal static async Task<bool> AuthorizesLocalIpsec(string root,string organizationId,string authorityId,
+        string tunnelId,string configurationSha256,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    {
+        var state=await InspectAuthority(root,authorityId,runner,stop);
+        _=ResolveEnginePolicySnapshot(state,organizationId,authorityId);
+        var publication=JsonSerializer.SerializeToElement(state.LatestPublication);
+        if(!publication.GetProperty("policyAvailable").GetBoolean())return false;
+        var policy=publication.GetProperty("policy").Deserialize<Policy>()??throw new InvalidDataException("Signed policy is unavailable");
+        return policy.IpsecTunnels?.Any(grant=>grant.TunnelId==tunnelId&&grant.ConfigurationSha256==configurationSha256)==true;
+    }
     static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId)
     {
         if(state.OrganizationId!=organizationId||state.AuthorityId!=authorityId||!state.EnginePreparationReady||state.TrustState!="registered"||state.LatestPublication is null||state.IndependentTrust is null||state.PublicKeySha256 is null)throw new InvalidDataException("selected authority is not ready for engine preparation");

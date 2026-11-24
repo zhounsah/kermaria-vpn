@@ -20,13 +20,18 @@ internal static class CommercialIpsecRuntime
     };
 
     internal static void Map(WebApplication app, string root, Func<string> actor, Func<string?, bool> organizationExists,
-        Func<string, string, string, Activation?> activation)
+        Func<string, string, string, Activation?> activation, Func<byte[], CancellationToken, Task<byte[]>> authority)
     {
+        var windows = new WindowsLocalIpsecRuntime(root, authority);
+        if (OperatingSystem.IsWindows() && windows.Registered)
+            app.Lifetime.ApplicationStarted.Register(() => _ = windows.RestoreAsync(app.Lifetime.ApplicationStopping));
         app.MapGet("/api/v1/site-to-site/runtime", async (string organizationId, HttpContext context) =>
         {
             if (!organizationExists(organizationId)) return Results.NotFound();
             try
             {
+                if (windows.Handles(organizationId))
+                    return Results.Json(await windows.StatusAsync(organizationId, context.RequestAborted));
                 var connection = Find(root, organizationId);
                 if (connection is null) return Results.Json(Unavailable("appliance_unconfigured"));
                 using var response = await Invoke(connection, new { operation = "status", organization_id = organizationId }, TimeSpan.FromSeconds(35), context.RequestAborted);
@@ -51,6 +56,17 @@ internal static class CommercialIpsecRuntime
             var operationId = Guid.NewGuid().ToString("N");
             try
             {
+                if (windows.Handles(request.OrganizationId))
+                {
+                    var current = action == "activate" ? activation(request.OrganizationId, tunnelId, request.ConfigurationSha256) : null;
+                    if (action == "activate" && current is null) return Results.Conflict(new { error = "draft_changed" });
+                    if (current?.Psk is { } secret && reason.Contains(secret, StringComparison.Ordinal)) return Results.BadRequest();
+                    string localAdministrator = actor();
+                    Audit(root, operationId, "requested", localAdministrator, reason, request, tunnelId, action, null);
+                    await windows.ChangeAsync(request.OrganizationId, tunnelId, request.ConfigurationSha256, action, current, context.RequestAborted);
+                    Audit(root, operationId, "accepted", localAdministrator, reason, request, tunnelId, action, null);
+                    return Results.Json(new { accepted = true });
+                }
                 var connection = Find(root, request.OrganizationId);
                 if (connection is null) return Results.Json(new { error = "appliance_unconfigured" }, statusCode: 503);
                 object payload = new { operation = action, organization_id = request.OrganizationId, tunnel_id = tunnelId, configuration_sha256 = request.ConfigurationSha256 };
@@ -74,6 +90,11 @@ internal static class CommercialIpsecRuntime
                 Audit(root, operationId, "refused", administrator, reason, request, tunnelId, action, fault);
                 int status = fault is "tunnel_not_authorized" or "deactivate_old_revision_first" or "configuration_hash_mismatch" ? 409 : 503;
                 return Results.Json(new { error = fault }, statusCode: status);
+            }
+            catch (WindowsLocalIpsecRuntime.Refusal error)
+            {
+                Audit(root, operationId, "refused", actor(), reason, request, tunnelId, action, error.Code);
+                return Results.Conflict(new { error = error.Code });
             }
             catch (Exception error) when (Known(error, context.RequestAborted))
             {
@@ -175,7 +196,8 @@ internal static class CommercialIpsecRuntime
     private static bool TunnelId(string? id) => id is { Length: > 0 and <= 48 } && char.IsAsciiLetterOrDigit(id[0]) && id.All(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '_');
     private static Snapshot Unavailable(string fault) => new(false, null, [], fault);
     private static bool Known(Exception error, CancellationToken stopped) => error is InvalidDataException or IOException or JsonException or
-        InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException || error is OperationCanceledException && !stopped.IsCancellationRequested;
+        InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or
+        FormatException or CryptographicException or KeyNotFoundException || error is OperationCanceledException && !stopped.IsCancellationRequested;
     private static string DeviceError(JsonElement value) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty("error", out var field) &&
         field.ValueKind == JsonValueKind.String && field.GetString() is { Length: > 0 and <= 96 } fault && fault.All(c => c == '_' || c is >= 'a' and <= 'z') ? fault : "appliance_unavailable";
 

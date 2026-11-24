@@ -1,0 +1,240 @@
+--- a/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
++++ b/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
+@@ -1207,7 +1207,8 @@
+ 								ntohl(entry->isa.spi));
+ 	if (res != ERROR_SUCCESS)
+ 	{
+-		DBG1(DBG_KNL, "setting WFP SA SPI failed: 0x%08x", res);
++		DBG1(DBG_KNL, "setting WFP SA SPI 0x%08x failed: 0x%08x",
++			 ntohl(entry->isa.spi), res);
+ 		IPsecSaContextDeleteById0(this->handle, entry->sa_id);
+ 		entry->sa_id = 0;
+ 		return FALSE;
+@@ -2000,11 +2001,13 @@
+ 	 * allocate SPIs in. We add some randomness using a fixed XOR and start
+ 	 * the counter at random position. This is not cryptographically safe,
+ 	 * but that is actually not required.
+-	 * The selected prime should be smaller than the range we allocate SPIs
+-	 * in, and it must satisfy p % 4 == 3 to map x > p/2 using p - qr. */
+-	static const u_int p = 268435399, offset = 0xc0000000;
+-
+-	*spi = htonl(offset + permute(ref_get(&this->nextspi) ^ this->mixspi, p));
++	 * Some Windows versions reject odd SPIs in IPsecSaContextSetSpi0().
++	 * Use half the range for the permutation and then map it to even values
++	 * without discarding a bit, which would assign the same SPI twice.
++	 * The prime must satisfy p % 4 == 3 for the map above. */
++	static const u_int p = 134217487, offset = 0xc0000000;
++
++	*spi = htonl(offset + 2 * permute(ref_get(&this->nextspi) ^ this->mixspi, p));
+ 	return SUCCESS;
+ }
+ 
+--- a/src/libstrongswan/Makefile.am
++++ b/src/libstrongswan/Makefile.am
+@@ -57,10 +57,11 @@
+     threading/mutex.c \
+     threading/rwlock.c \
+     threading/spinlock.c \
+-    threading/semaphore.c \
+-    networking/streams/stream_unix.c \
++    threading/semaphore.c
++endif
++
++libstrongswan_la_SOURCES += networking/streams/stream_unix.c \
+     networking/streams/stream_service_unix.c
+-endif
+ 
+ if USE_VM_SOCKETS
+   libstrongswan_la_SOURCES += \
+--- a/src/libstrongswan/Makefile.in
++++ b/src/libstrongswan/Makefile.in
+@@ -117,7 +117,9 @@
+ @USE_WINDOWS_TRUE@    threading/windows/rwlock.c \
+ @USE_WINDOWS_TRUE@    threading/windows/spinlock.c \
+ @USE_WINDOWS_TRUE@    threading/windows/semaphore.c \
+-@USE_WINDOWS_TRUE@    utils/compat/windows.c
++@USE_WINDOWS_TRUE@    utils/compat/windows.c \
++@USE_WINDOWS_TRUE@    networking/streams/stream_unix.c \
++@USE_WINDOWS_TRUE@    networking/streams/stream_service_unix.c
+ 
+ @USE_WINDOWS_FALSE@am__append_6 = $(PTHREADLIB)
+ @USE_DBGHELP_TRUE@am__append_7 = -ldbghelp
+@@ -420,7 +422,9 @@
+ @USE_WINDOWS_TRUE@	threading/windows/rwlock.lo \
+ @USE_WINDOWS_TRUE@	threading/windows/spinlock.lo \
+ @USE_WINDOWS_TRUE@	threading/windows/semaphore.lo \
+-@USE_WINDOWS_TRUE@	utils/compat/windows.lo
++@USE_WINDOWS_TRUE@	utils/compat/windows.lo \
++@USE_WINDOWS_TRUE@	networking/streams/stream_unix.lo \
++@USE_WINDOWS_TRUE@	networking/streams/stream_service_unix.lo
+ @USE_LEAK_DETECTIVE_TRUE@am__objects_4 = utils/leak_detective.lo
+ @USE_INTEGRITY_TEST_TRUE@am__objects_5 = utils/integrity_checker.lo
+ @USE_VSTR_TRUE@am__objects_6 = utils/printf_hook/printf_hook_vstr.lo
+--- a/src/libstrongswan/networking/streams/stream_manager.c
++++ b/src/libstrongswan/networking/streams/stream_manager.c
+@@ -18,10 +18,8 @@
+ 
+ #include "stream_tcp.h"
+ #include "stream_service_tcp.h"
+-#ifndef WIN32
+-# include "stream_unix.h"
+-# include "stream_service_unix.h"
+-#endif
++#include "stream_unix.h"
++#include "stream_service_unix.h"
+ #ifdef HAVE_LINUX_VM_SOCKETS_H
+ # include "stream_vsock.h"
+ # include "stream_service_vsock.h"
+@@ -252,10 +250,8 @@
+ 
+ 	add_stream(this, "tcp://", stream_create_tcp);
+ 	add_service(this, "tcp://", stream_service_create_tcp);
+-#ifndef WIN32
+ 	add_stream(this, "unix://", stream_create_unix);
+ 	add_service(this, "unix://", stream_service_create_unix);
+-#endif
+ #ifdef HAVE_LINUX_VM_SOCKETS_H
+ 	add_stream(this, "vsock://", stream_create_vsock);
+ 	add_service(this, "vsock://", stream_service_create_vsock);
+--- a/src/libstrongswan/networking/streams/stream_unix.h
++++ b/src/libstrongswan/networking/streams/stream_unix.h
+@@ -22,7 +22,11 @@
+ #ifndef STREAM_UNIX_H_
+ #define STREAM_UNIX_H_
+ 
++#ifdef WIN32
++#include <afunix.h>
++#else
+ #include <sys/un.h>
++#endif
+ 
+ /**
+  * Create a stream for UNIX sockets.
+--- a/src/libstrongswan/networking/streams/stream_unix.c
++++ b/src/libstrongswan/networking/streams/stream_unix.c
+@@ -31,13 +31,29 @@
+ 		return -1;
+ 	}
+ 	uri += strlen("unix://");
+-
++	if (!*uri || strlen(uri) >= sizeof(addr->sun_path))
++	{
++		return -1;
++	}
++#ifdef WIN32
++	/* Only pathname sockets with absolute Win32 paths use directory ACLs. */
++	if (strlen(uri) < 4 || !((uri[0] >= 'a' && uri[0] <= 'z') ||
++		(uri[0] >= 'A' && uri[0] <= 'Z')) || uri[1] != ':' ||
++		(uri[2] != '\\' && uri[2] != '/'))
++	{
++		return -1;
++	}
++#endif
+ 	memset(addr, 0, sizeof(*addr));
+ 	addr->sun_family = AF_UNIX;
+ 	strncpy(addr->sun_path, uri, sizeof(addr->sun_path));
+ 	addr->sun_path[sizeof(addr->sun_path)-1] = '\0';
+ 
++#ifdef WIN32
++	return sizeof(*addr);
++#else
+ 	return offsetof(struct sockaddr_un, sun_path) + strlen(addr->sun_path);
++#endif
+ }
+ 
+ /**
+--- a/src/libstrongswan/networking/streams/stream_service_unix.c
++++ b/src/libstrongswan/networking/streams/stream_service_unix.c
+@@ -19,9 +19,16 @@
+ 
+ #include <errno.h>
+ #include <unistd.h>
++#ifdef WIN32
++#include <windows.h>
++#ifndef IO_REPARSE_TAG_AF_UNIX
++#define IO_REPARSE_TAG_AF_UNIX 0x80000023
++#endif
++#else
+ #include <sys/socket.h>
+ #include <sys/un.h>
+ #include <sys/stat.h>
++#endif
+ 
+ /**
+  * See header
+@@ -29,7 +36,12 @@
+ stream_service_t *stream_service_create_unix(char *uri, int backlog)
+ {
+ 	struct sockaddr_un addr;
++#ifdef WIN32
++	WIN32_FIND_DATAA data;
++	HANDLE old;
++#else
+ 	mode_t old;
++#endif
+ 	int fd, len;
+ 
+ 	len = stream_parse_uri_unix(uri, &addr);
+@@ -38,27 +50,46 @@
+ 		DBG1(DBG_NET, "invalid stream URI: '%s'", uri);
+ 		return NULL;
+ 	}
++#ifndef WIN32
+ 	if (!lib->caps->check(lib->caps, CAP_CHOWN))
+ 	{	/* required to chown(2) service socket */
+ 		DBG1(DBG_NET, "cannot change ownership of socket '%s' without "
+ 			 "CAP_CHOWN capability. socket directory should be accessible to "
+ 			 "UID/GID under which the daemon will run", uri);
+ 	}
++#endif
+ 	fd = socket(AF_UNIX, SOCK_STREAM, 0);
+ 	if (fd == -1)
+ 	{
+ 		DBG1(DBG_NET, "opening socket '%s' failed: %s", uri, strerror(errno));
+ 		return NULL;
+ 	}
++	#ifdef WIN32
++	old = FindFirstFileA(addr.sun_path, &data);
++	if (old != INVALID_HANDLE_VALUE)
++	{
++		FindClose(old);
++		if (!(data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
++			data.dwReserved0 != IO_REPARSE_TAG_AF_UNIX ||
++			!DeleteFileA(addr.sun_path))
++		{
++			DBG1(DBG_NET, "refusing to replace local socket '%s'", uri);
++			close(fd);
++			return NULL;
++		}
++	}
++#else
+ 	unlink(addr.sun_path);
+ 
+ 	old = umask(S_IXUSR | S_IXGRP | S_IRWXO);
++#endif
+ 	if (bind(fd, (struct sockaddr*)&addr, len) < 0)
+ 	{
+ 		DBG1(DBG_NET, "binding socket '%s' failed: %s", uri, strerror(errno));
+ 		close(fd);
+ 		return NULL;
+ 	}
++#ifndef WIN32
+ 	umask(old);
+ 	/* Only attempt to change owner of socket if we have CAP_CHOWN. Otherwise,
+ 	 * attempt to change group of socket to group under which charon runs after
+@@ -82,10 +113,15 @@
+ 				 uri, strerror(errno));
+ 		}
+ 	}
++#endif
+ 	if (listen(fd, backlog) < 0)
+ 	{
+ 		DBG1(DBG_NET, "listen on socket '%s' failed: %s", uri, strerror(errno));
++#ifdef WIN32
++		DeleteFileA(addr.sun_path);
++#else
+ 		unlink(addr.sun_path);
++#endif
+ 		close(fd);
+ 		return NULL;
+ 	}

@@ -1,0 +1,409 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Kermaria.Configuration;
+
+internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], CancellationToken, Task<byte[]>> authority)
+{
+    internal sealed class Refusal(string code) : IOException(code) { public string Code { get; } = code; }
+    private sealed record Registration(string OrganizationId, string AuthorityId, string OwnerNode, string SwanctlSha256,
+        bool InitiateOnNatPort, string? EnrollmentKey = null);
+    private sealed record Enrollment(string OrganizationId, string OwnerNode, string TunnelId, string ConfigurationSha256, string Signature);
+    private sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled);
+    private sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
+        string LocalSelector, string RemoteSelector);
+    private sealed record Command(int Code, string Output);
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private string? loadedHash;
+    private DateTimeOffset retryAfter;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
+    };
+    private string Folder => Path.Combine(root, "ipsec-local");
+    private string RegistrationPath => Path.Combine(root, "site-to-site-windows.json");
+    private string IntentPath => Path.Combine(Folder, "intent.json");
+    internal bool Registered => OperatingSystem.IsWindows() && File.Exists(RegistrationPath);
+    internal bool Handles(string organization) => Registered && ReadRegistration().OrganizationId == organization;
+
+    internal async Task<object> StatusAsync(string organization, CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            var settings = For(organization);
+            var intent = Read<Intent>(IntentPath, 65536);
+            var sas = await Checked(settings, stop, "--list-sas");
+            if (intent is null) return new { available = true, ownerNode = settings.OwnerNode, tunnels = Array.Empty<object>() };
+            var profile = Parse(intent);
+            string state = Observe(sas, profile, intent.Enabled);
+            return new { available = true, ownerNode = settings.OwnerNode, tunnels = new[] { new {
+                tunnelId = intent.TunnelId, configurationSha256 = intent.ConfigurationSha256, state } } };
+        }
+        finally { gate.Release(); }
+    }
+
+    internal async Task ChangeAsync(string organization, string tunnelId, string hash, string action,
+        CommercialIpsecRuntime.Activation? input, CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        await gate.WaitAsync(stop);
+        try
+        {
+            var settings = For(organization);
+            var current = Read<Intent>(IntentPath, 65536);
+            if (action == "deactivate")
+            {
+                if (current is null || current.TunnelId != tunnelId || current.ConfigurationSha256 != hash)
+                    throw new Refusal("configuration_hash_mismatch");
+                var disabled = current with { Enabled = false, Secret = null };
+                Save(disabled);
+                await Reconcile(settings, disabled, stop);
+                return;
+            }
+            if (input?.Psk is null) throw new Refusal("windows_ipsec_profile_unsupported");
+            if (current is { Enabled: true } && (current.TunnelId != tunnelId || current.ConfigurationSha256 != hash))
+                throw new Refusal("deactivate_old_revision_first");
+            var next = new Intent(tunnelId, hash, input.ConfigurationJson, null, true);
+            _ = Parse(next, settings.InitiateOnNatPort);
+            if (!await Authorized(settings, next, stop)) throw new Refusal("tunnel_not_authorized");
+            next = next with { Secret = CommercialSiteToSiteApi.Protect(input.Psk) };
+            Save(next);
+            await Reconcile(settings, next, stop, authorized: true);
+        }
+        finally { gate.Release(); }
+    }
+
+    internal async Task RestoreAsync(CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var interval = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            do
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                deadline.CancelAfter(TimeSpan.FromSeconds(13));
+                var bounded = deadline.Token;
+                await gate.WaitAsync(stop);
+                try
+                {
+                    var settings = ReadRegistration();
+                    if (Read<Intent>(IntentPath, 65536) is { } intent)
+                        await Reconcile(settings, intent, bounded);
+                }
+                catch (Exception error) when (Known(error)) { }
+                finally { gate.Release(); }
+            } while (await interval.WaitForNextTickAsync(stop));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal async Task AdoptAsync(string organization, string tunnelId, string hash, string configuration, string secret,
+        CancellationToken stop)
+    {
+        var settings = For(organization);
+        var active = new Intent(tunnelId, hash, configuration, null, true);
+        if (!Enrolled(settings, active)) throw new Refusal("tunnel_not_authorized");
+        var profile = Parse(active, settings.InitiateOnNatPort);
+        if (Read<Intent>(IntentPath, 65536) is { } old &&
+            (old.TunnelId != tunnelId || old.ConfigurationSha256 != hash || !old.Enabled))
+            throw new Refusal("deactivate_old_revision_first");
+        if (Observe(await Checked(settings, stop, "--list-sas"), profile, false) != "established")
+            throw new Refusal("windows_ipsec_adoption_requires_live_tunnel");
+        Save(active with { Secret = CommercialSiteToSiteApi.Protect(secret) });
+    }
+
+    private async Task Reconcile(Registration settings, Intent intent, CancellationToken stop, bool authorized = false)
+    {
+        var profile = Parse(intent, settings.InitiateOnNatPort);
+        if (intent.Enabled && !authorized)
+        {
+            try { authorized = await Authorized(settings, intent, stop); }
+            catch (Exception error) when (Known(error) && !stop.IsCancellationRequested) { authorized = false; }
+        }
+        if (!intent.Enabled || !authorized)
+        {
+            if (loadedHash == "") return;
+            await WithConfiguration(settings, "connections {}\nsecrets {}\n", stop);
+            await Swan(settings, stop, "--terminate", "--ike", profile.Name, "--timeout", "4", "--force");
+            if (Observe(await Checked(settings, stop, "--list-sas"), profile, false) != "inactive")
+                throw new IOException("IPsec shutdown unconfirmed");
+            loadedHash = "";
+            return;
+        }
+        if (intent.Secret is null) throw new InvalidDataException("Pre-shared key missing");
+        var connections = await Checked(settings, stop, "--list-conns", "--ike", profile.Name);
+        if (loadedHash != intent.ConfigurationSha256 || !connections.Split('\n').Any(line => line.StartsWith(profile.Name + ":", StringComparison.Ordinal)))
+        {
+            byte[] key = Encoding.UTF8.GetBytes(CommercialSiteToSiteApi.Unprotect(intent.Secret));
+            try
+            {
+                await WithConfiguration(settings, profile.Connections +
+                    $"secrets {{\n  ike-local {{\n    id-1 = {profile.LocalId}\n    id-2 = {profile.RemoteId}\n    secret = 0x{Convert.ToHexStringLower(key)}\n  }}\n}}\n", stop);
+            }
+            finally { CryptographicOperations.ZeroMemory(key); }
+            loadedHash = intent.ConfigurationSha256;
+            retryAfter = DateTimeOffset.MinValue;
+        }
+        if (retryAfter <= DateTimeOffset.UtcNow &&
+            Observe(await Checked(settings, stop, "--list-sas"), profile, false) != "established")
+        {
+            retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
+            await Swan(settings, stop, "--initiate", "--child", profile.Child, "--timeout", "5");
+        }
+    }
+
+    private Task<bool> Authorized(Registration settings, Intent intent, CancellationToken stop) =>
+        Enrolled(settings, intent) ? Task.FromResult(true) : CommercialPolicyAuthoringApi.AuthorizesLocalIpsec(Path.Combine(root, "policy-authority"),
+            settings.OrganizationId, settings.AuthorityId, intent.TunnelId, intent.ConfigurationSha256, authority, stop);
+
+    // A machine administrator may adopt one already deployed tunnel. Its separate
+    // enrollment key grants only this precise revision. Other drafts need policy grants.
+    private bool Enrolled(Registration settings, Intent intent)
+    {
+        if (settings.EnrollmentKey is null) return false;
+        var enrollment = Read<Enrollment>(Path.Combine(Folder, "enrollment.json"), 4096);
+        if (enrollment is null || enrollment.OrganizationId != settings.OrganizationId || enrollment.OwnerNode != settings.OwnerNode ||
+            enrollment.TunnelId != intent.TunnelId || enrollment.ConfigurationSha256 != intent.ConfigurationSha256)
+            return false;
+        using var verifier = ECDsa.Create();
+        byte[] publicKey = Convert.FromBase64String(settings.EnrollmentKey);
+        verifier.ImportSubjectPublicKeyInfo(publicKey, out int consumed);
+        if (consumed != publicKey.Length || verifier.KeySize != 256) throw new InvalidDataException("Invalid IPsec enrollment key");
+        byte[] payload = Encoding.UTF8.GetBytes("KERMARIA-WINDOWS-IPSEC-ENROLLMENT-V1\n" +
+            $"{enrollment.OrganizationId}\n{enrollment.OwnerNode}\n{enrollment.TunnelId}\n{enrollment.ConfigurationSha256}\n");
+        return verifier.VerifyData(payload, Convert.FromBase64String(enrollment.Signature), HashAlgorithmName.SHA256);
+    }
+
+    private Registration ReadRegistration()
+    {
+        var entry = Read<Registration>(RegistrationPath, 4096) ?? throw new InvalidDataException("Local IPsec registration missing");
+        if (!ProductConfiguration.Id(entry.OrganizationId) || !ProductConfiguration.Id(entry.AuthorityId) ||
+            !ProductConfiguration.Id(entry.OwnerNode) || !Digest(entry.SwanctlSha256))
+            throw new InvalidDataException("Invalid local IPsec registration");
+        StorageSecurity.Verify(Folder, true);
+        return entry;
+    }
+
+    private Registration For(string organization)
+    {
+        var entry = ReadRegistration();
+        if (entry.OrganizationId != organization) throw new InvalidDataException("Local IPsec organization mismatch");
+        return entry;
+    }
+
+    private static T? Read<T>(string path, int limit) where T : class
+    {
+        if (!File.Exists(path)) return null;
+        StorageSecurity.Verify(path, true);
+        using var stream = File.OpenRead(path);
+        if (stream.Length is < 1 || stream.Length > limit) throw new InvalidDataException("Invalid local IPsec state size");
+        using var doc = JsonDocument.Parse(stream);
+        ConfigurationStore.Unique(doc.RootElement);
+        return doc.Deserialize<T>(Json) ?? throw new InvalidDataException("Missing local IPsec state");
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void Save(Intent intent)
+    {
+        string temporary = Path.Combine(Folder, $"{Guid.NewGuid():N}.json");
+        try
+        {
+            using (var file = PrivateFile(temporary))
+            {
+                JsonSerializer.Serialize(file, intent, Json);
+                file.Flush(true);
+            }
+            File.Move(temporary, IntentPath, true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    private async Task WithConfiguration(Registration settings, string configuration, CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var path = Path.Combine(Folder, $"{Guid.NewGuid():N}.conf");
+        try
+        {
+            using (var file = PrivateFile(path))
+            using (var writer = new StreamWriter(file, new UTF8Encoding(false)))
+                await writer.WriteAsync(configuration.AsMemory(), stop);
+            await Checked(settings, stop, "--load-all", "--file", path, "--noprompt", "--clear");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static FileStream PrivateFile(string path) => new FileInfo(path).Create(FileMode.CreateNew,
+        FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity());
+
+    private async Task<string> Checked(Registration settings, CancellationToken stop, params string[] arguments)
+    {
+        var result = await Swan(settings, stop, arguments);
+        if (result.Code != 0) throw new IOException("Local IPsec operation unavailable");
+        return result.Output;
+    }
+
+    private async Task<Command> Swan(Registration settings, CancellationToken stop, params string[] arguments)
+    {
+        string executable = Path.Combine(Folder, "swanctl.exe"), config = Path.Combine(Folder, "strongswan.conf");
+        StorageSecurity.Verify(executable, true);
+        StorageSecurity.Verify(config, true);
+        using var binary = File.OpenRead(executable);
+        if (Convert.ToHexStringLower(SHA256.HashData(binary)) != settings.SwanctlSha256)
+            throw new InvalidDataException("Local IPsec client hash mismatch");
+        var start = new ProcessStartInfo(executable) { WorkingDirectory = Folder, UseShellExecute = false,
+            CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["STRONGSWAN_CONF"] = config;
+        foreach (string arg in arguments) start.ArgumentList.Add(arg);
+        start.ArgumentList.Add("--uri");
+        start.ArgumentList.Add("unix://" + Path.Combine(Folder, "vici.sock").Replace('\\', '/'));
+        using var process = Process.Start(start) ?? throw new IOException("Local IPsec client unavailable");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
+            var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
+            await Task.WhenAll(stderr, process.WaitForExitAsync(deadline.Token), stdout);
+            return new(process.ExitCode, await stdout);
+        }
+        finally { if (!process.HasExited) process.Kill(true); }
+    }
+
+    private static string Observe(string sas, Profile profile, bool enabled)
+    {
+        bool ike = false, child = false, pending = false, installed = false, local = false;
+        foreach (var line in sas.Split('\n'))
+        {
+            if (line.StartsWith(profile.Name + ":", StringComparison.Ordinal))
+            {
+                pending = true;
+                ike = line.Contains(", ESTABLISHED, IKEv1,", StringComparison.Ordinal);
+                installed = local = false;
+            }
+            else if (line.TrimStart().StartsWith(profile.Child + ":", StringComparison.Ordinal))
+            {
+                installed = ike && line.Contains(", INSTALLED, TUNNEL", StringComparison.Ordinal);
+                local = false;
+            }
+            else if (installed)
+            {
+                var field = line.Trim();
+                if (field == "local  " + profile.LocalSelector) local = true;
+                if (local && field == "remote " + profile.RemoteSelector) child = true;
+            }
+        }
+        return child ? "established" : ike ? "partial" : enabled || pending ? "negotiating" : "inactive";
+    }
+
+    private static Profile Parse(Intent intent, bool initiateOnNatPort = false)
+    {
+        if (!Digest(intent.ConfigurationSha256) || intent.ConfigurationSha256 != Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(intent.ConfigurationJson))))
+            throw new InvalidDataException("Local IPsec configuration hash mismatch");
+        using var doc = JsonDocument.Parse(intent.ConfigurationJson);
+        var r = doc.RootElement;
+        ConfigurationStore.Unique(r);
+        if (Text(r, "tunnel_id") != intent.TunnelId || !ProductConfiguration.Id(intent.TunnelId) || intent.TunnelId.Length > 48 ||
+            Text(r, "ike_version") != "ikev1" || Text(r.GetProperty("network"), "mode") != "policy_based" ||
+            Text(r.GetProperty("authentication"), "type") != "pre_shared_key" ||
+            Optional(r, "mtu") || Optional(r, "mss"))
+            throw new Refusal("windows_ipsec_profile_unsupported");
+        string local = Text(r, "local_address"), remote = Endpoint(Text(r, "remote_endpoint"));
+        if (!IPAddress.TryParse(local, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork || addr.ToString() != local)
+            throw new Refusal("windows_ipsec_profile_unsupported");
+        string bind = Text(r, "wan_interface");
+        if (!NetworkInterface.GetAllNetworkInterfaces().Any(n => n.Name == bind && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(addr))))
+            throw new Refusal("windows_ipsec_local_address_unavailable");
+        var localTs = r.GetProperty("local_subnets");
+        var remoteTs = r.GetProperty("remote_subnets");
+        if (localTs.GetArrayLength() != 1 || localTs[0].GetString() != local + "/32" || remoteTs.GetArrayLength() != 1)
+            throw new Refusal("windows_ipsec_profile_unsupported");
+        string subnet = remoteTs[0].GetString() ?? "";
+        if (!Regex.IsMatch(subnet, @"\A[0-9.]{7,15}/([1-9]|[12][0-9]|3[0-2])\z", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Invalid Windows IPsec selectors");
+        string localId = Endpoint(Optional(r, "local_identity") ? Text(r, "local_identity") : local);
+        string remoteId = Endpoint(Optional(r, "remote_identity") ? Text(r, "remote_identity") : remote);
+        var profile = r.GetProperty("profile");
+        bool auto = Text(profile, "mode") == "auto";
+        if (!auto && Text(profile, "mode") != "manual") throw new Refusal("windows_ipsec_profile_unsupported");
+        string ike = auto ? "aes256-sha256-modp2048" : Suite(profile, "ike", "ike_group");
+        string esp = auto ? "aes256-sha256-modp2048" : Suite(profile, "esp", "esp_pfs_group");
+        var ikeLife = auto ? 28800u : profile.GetProperty("ike_lifetime_seconds").GetUInt32();
+        var espLife = auto ? 3600u : profile.GetProperty("esp_lifetime_seconds").GetUInt32();
+        if (ikeLife is < 300 or > 86400 || espLife is < 120 or > 86400) throw new InvalidDataException("Invalid IPsec lifetimes");
+        var reqid = r.GetProperty("request_id_base").GetUInt32();
+        if (reqid == 0) throw new InvalidDataException("Invalid IPsec request ID");
+        string name = "kvp-" + intent.TunnelId, child = name + "-net-1";
+        string port = initiateOnNatPort ? "local_port = 4500\nremote_port = 4500\nencap = yes\n" : "";
+        string rendered = FormattableString.Invariant($$"""
+            connections {
+              {{name}} {
+                version = 1
+                local_addrs = {{local}}
+                remote_addrs = {{remote}}
+                {{port}}
+                aggressive = no
+                proposals = {{ike}}
+                dpd_delay = 10s
+                dpd_timeout = 30s
+                reauth_time = {{ikeLife - ikeLife / 10}}s
+                over_time = {{ikeLife / 10}}s
+                rand_time = 0s
+                local {
+                  auth = psk
+                  id = {{localId}}
+                }
+                remote {
+                  auth = psk
+                  id = {{remoteId}}
+                }
+                children {
+                  {{child}} {
+                    mode = tunnel
+                    local_ts = {{local}}/32
+                    remote_ts = {{subnet}}
+                    esp_proposals = {{esp}}
+                    life_time = {{espLife}}s
+                    reqid = {{reqid}}
+                    start_action = none
+                    dpd_action = clear
+                  }
+                }
+              }
+            }
+            """) + "\n";
+        return new(name, child, rendered, localId, remoteId, local + "/32", subnet);
+    }
+
+    private static string Suite(JsonElement profile, string family, string group)
+    {
+        string cipher = Text(profile, family + "_cipher"), integrity = Text(profile, family + "_integrity");
+        string? dh = profile.GetProperty(group).GetString();
+        if (cipher is not ("aes128" or "aes256") || integrity is not ("sha1" or "sha256" or "sha384") ||
+            dh is not (null or "modp2048" or "modp3072" or "ecp256" or "ecp384"))
+            throw new InvalidDataException("Invalid IPsec proposal");
+        return dh is null ? $"{cipher}-{integrity}" : $"{cipher}-{integrity}-{dh}";
+    }
+    private static string Text(JsonElement node, string name) =>
+        node.GetProperty(name).GetString() ?? throw new InvalidDataException("Missing Windows IPsec field");
+    private static bool Optional(JsonElement node, string name) =>
+        node.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null;
+    private static string Endpoint(string value) =>
+        Regex.IsMatch(value, @"\A@?[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z", RegexOptions.CultureInvariant)
+        ? value : throw new Refusal("windows_ipsec_profile_unsupported");
+    private static bool Digest(string value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    private static bool Known(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException or
+        ArgumentException or KeyNotFoundException or System.ComponentModel.Win32Exception or OperationCanceledException or CryptographicException or FormatException;
+}
