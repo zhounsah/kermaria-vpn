@@ -4,14 +4,15 @@ using System.Net.Sockets;
 namespace Kermaria.TcpIngress;
 
 // Readiness is an application-level observation supplied by the caller, not a TCP probe.
-public sealed record Backend(string Id, IPEndPoint Address);
+public sealed record Backend(string Id, IPEndPoint Address, bool SendProxyProtocolV2 = false);
 public sealed record Readiness(string BackendId, bool Ready, DateTimeOffset ObservedAt);
 public sealed record SelectionSnapshot(string PreferredBackendId, IReadOnlyList<Readiness> Readiness);
+public sealed record ProxyProtocolIngress(IReadOnlyList<IPAddress> TrustedSources, TimeSpan HeaderTimeout);
 
 public sealed record IngressOptions(
     IPEndPoint ListenAddress, IReadOnlyList<Backend> Backends, int MaxConnections,
     TimeSpan ConnectTimeout, TimeSpan SessionTimeout, TimeSpan ReadinessMaxAge,
-    int BufferSize = 16384, int Backlog = 128);
+    int BufferSize = 16384, int Backlog = 128, ProxyProtocolIngress? ProxyProtocolV2 = null);
 
 /// <summary>A passive byte relay. RunAsync is the only entry point that opens a listener.</summary>
 public sealed class Ingress
@@ -22,6 +23,7 @@ public sealed class Ingress
     private readonly Func<SelectionSnapshot> snapshot;
     private readonly TimeProvider clock;
     private readonly Backend[] backends;
+    private readonly HashSet<IPAddress>? trustedProxySources;
 
     public Ingress(IngressOptions options, Func<SelectionSnapshot> snapshot, TimeProvider? clock = null)
     {
@@ -42,11 +44,26 @@ public sealed class Ingress
         backends = options.Backends.Select(b => b is null || string.IsNullOrWhiteSpace(b.Id) || b.Address is null || b.Address.Port == 0 ||
                 b.Address.Address.Equals(IPAddress.Any) || b.Address.Address.Equals(IPAddress.IPv6Any)
             ? throw new ArgumentException("Invalid backend.", nameof(options))
-            : new Backend(b.Id, new IPEndPoint(b.Address.Address, b.Address.Port))).ToArray();
+            : b with { Address = new IPEndPoint(b.Address.Address, b.Address.Port) }).ToArray();
         if (backends.Select(b => b.Id).Distinct(StringComparer.Ordinal).Count() != backends.Length ||
             backends.Select(b => b.Address).Distinct().Count() != backends.Length)
             throw new ArgumentException("Backend IDs and endpoints must be distinct.", nameof(options));
         var listen = options.ListenAddress;
+        if (options.ProxyProtocolV2 is { } proxy)
+        {
+            if (proxy.TrustedSources is not { Count: > 0 and <= MaxBackends } ||
+                proxy.HeaderTimeout <= TimeSpan.Zero || proxy.HeaderTimeout > TimeSpan.FromSeconds(30) ||
+                proxy.TrustedSources.Any(address => address is null || address.AddressFamily != listen.AddressFamily ||
+                    address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ||
+                    address.IsIPv6Multicast || (address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes()[0] >= 224)))
+                throw new ArgumentException("PROXY v2 requires a bounded timeout and explicit source addresses.", nameof(options));
+            trustedProxySources = proxy.TrustedSources.Select(address =>
+                address.AddressFamily == AddressFamily.InterNetworkV6
+                    ? new IPAddress(address.GetAddressBytes(), address.ScopeId)
+                    : new IPAddress(address.GetAddressBytes())).ToHashSet();
+            if (trustedProxySources.Count != proxy.TrustedSources.Count)
+                throw new ArgumentException("Duplicate PROXY v2 source addresses.", nameof(options));
+        }
         if (backends.Any(b => b.Address.Port == listen.Port && listen.Port != 0 &&
             (listen.Address.Equals(IPAddress.Any) || listen.Address.Equals(IPAddress.IPv6Any) ||
              b.Address.Address.Equals(listen.Address) ||
@@ -103,6 +120,18 @@ public sealed class Ingress
                 session.CancelAfter(options.SessionTimeout);
             try
             {
+                if (client.RemoteEndPoint is not IPEndPoint source || client.LocalEndPoint is not IPEndPoint destination)
+                    return;
+                if (trustedProxySources is not null)
+                {
+                    if (!trustedProxySources.Contains(source.Address)) return;
+                    using var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+                    headerDeadline.CancelAfter(options.ProxyProtocolV2!.HeaderTimeout);
+                    using var input = new NetworkStream(client, ownsSocket: false);
+                    var header = await ProxyProtocolV2.ReadAsync(input, headerDeadline.Token).ConfigureAwait(false);
+                    source = header.Source;
+                    destination = header.Destination;
+                }
                 // One immutable selection per session. A malformed or unavailable snapshot fails closed.
                 var selection = snapshot();
                 if (selection is null || selection.Readiness is null ||
@@ -124,6 +153,14 @@ public sealed class Ingress
                     catch (OperationCanceledException) when (!session.IsCancellationRequested) { continue; }
                     // No fallback once a connection has been established or bytes may have moved.
                     if (!IsReady(observation)) return;
+                    if (backend.SendProxyProtocolV2)
+                    {
+                        using var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+                        headerDeadline.CancelAfter(options.ConnectTimeout);
+                        using var output = new NetworkStream(target, ownsSocket: false);
+                        await ProxyProtocolV2.WriteAsync(output, new(source, destination), headerDeadline.Token).ConfigureAwait(false);
+                        if (!IsReady(observation)) return;
+                    }
                     using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                     var a = PumpAsync(client, target, relayStop);
                     var b = PumpAsync(target, client, relayStop);

@@ -45,7 +45,7 @@ Les identifiants de la colonne Recette correspondent au §11.1. Les lignes marqu
 | 19 | Supervision consultative | `PARTIAL` · Preuve de cession distincte, dépendance au déclencheur Zabbix pour le chemin actuel. | HA-04/06 |
 | 20 | Profils HA explicites | `NOT_TESTED` · Modèle et transitions à implémenter dans le runtime. | HA-06/07 |
 | 21 | Contournement VIP | `NOT_TESTED` · Prévoir des points d'entrée distincts, éligibles et sans boucle. | HA-13 |
-| 22 | PROXY v2 de confiance | `NOT_TESTED` · Aucun chemin de livraison identifié à l'inventaire initial. | NET-02 |
+| 22 | PROXY v2 de confiance | `PARTIAL` · Le relais accepte et réémet les en-têtes TCP IPv4/IPv6 avec vérification du pair sur une entrée dédiée. Le listener TLS du moteur reste à raccorder. | NET-02 |
 | 23 | Trois rôles HA | `PARTIAL` · Le modèle Windows actuel couple VIP et moteur. Concevoir trois autorités et états distincts. | HA-06/08, ADM-01 |
 | 24 | Rattrapage avant reprise | `PARTIAL` · Comparaison d'empreinte dans la HA existante. Interdire l'éligibilité sans fraîcheur des données critiques répliquées. | HA-09, SEC-02/04 |
 | 25 | Révocation active | `PARTIAL` · Révocation de politique et déconnexion administrative existent. La désactivation locale bloque la nouvelle authentification. Relier les changements de droits à la session active et qualifier l'isolement. | HA-10, SEC-03 |
@@ -82,6 +82,8 @@ Les identifiants de la colonne Recette correspondent au §11.1. Les lignes marqu
 | Windows, ajout de l'empreinte par cible le 25 novembre | `UNIT` et `INTEGRATION` fixtures du protocole et de l'import | `PASS` build de l'agent et de la fenêtre WPF, sélection TLS, 70 vérifications d'import, 56 assertions de conversion et suite de contrats WPF. L'installation d'un profil sous élévation reste `NOT_RUN`. |
 | API et Web, préparation et contrôle du secours le 25 novembre | `UNIT` et `SIMULATED` | `PASS` authoring .NET, compilation TypeScript, build Vite et 70 tests Node. La commande directe `node --experimental-transform-types --test` a exécuté la liste de suites du script npm après échec de résolution de `node` dans le sous-processus npm. Le parcours navigateur et la publication du profil sur Windows restent `NOT_RUN`. |
 | `cargo test --locked -p kvp-server --lib -- --test-threads=2` après ajout de l'observation d'admission le 25 novembre | `UNIT` et `INTEGRATION` avec moteur et API sur deux sockets loopback | `PASS` 35 tests. Refus d'accès hors du périmètre, distinction entre socket liée et boucle d'admission démarrée, révision et empreinte réelles, arrêt observé. |
+| `cargo build --locked --offline -p kvp-server --bin kvp-server-production` et `cargo test --locked --offline -p kvp-ha-lab -- --test-threads=2` | Build Windows et scénarios `SIMULATED` | `PASS` compilation du binaire et 7 scénarios HA simulés. |
+| Suite `TcpIngress.Tests` le 25 novembre | `INTEGRATION` sur sockets loopback et vecteurs du protocole | `PASS` métadonnées PROXY v2 d'un pair autorisé, données applicatives intactes, rejet d'un pair non listé et délai sans en-tête. `PASS` [cycle rapide](evidence/v1-local-20261124/qualification-rapide-20261125.json) de 5,19 s. |
 | Scénarios obligatoires du §11.1 | `REAL_ENVIRONMENT` pour les scénarios physiques | `NOT_RUN`. Aucun verdict de bout en bout attribué à partir des tests locaux. |
 
 Limites du lanceur rapide. Le lancement du test se fait après rattachement à un objet de tâche Windows, qui arrête les descendants à échéance. Le budget réserve du temps au nettoyage et au JSON. L'empreinte de la DLL d'entrée identifie l'artefact testé. Le build et ses dépendances restent à attester. Les opérations de préparation et d'écriture dépendent du système et restent hors watchdog indépendant.
@@ -98,6 +100,8 @@ Lecture des artefacts existants le 24 novembre, avec `Get-FileHash` et `Get-Auth
 | Serveur 1.0.31 x64, recette interne | 236818432 | `f3ad37464d5a778079d601c6e5d1b94bbf906d3c1a7244319e68d4eacb3f237e` |
 
 ### Travaux suivants
+
+Le 25 novembre à 00 h 11 (Europe/Paris), l'inventaire en lecture seule sur `KERMARIA-SRV-01.home.bzh` a confirmé que `KVP-SPEED8` est un commutateur privé. Les invités `KVP-SPEED8-CLIENT-20261110`, `KVP-NATIVE-WIN-GW-20261110` et `KVP-SPEED8-SERVER-20261110` ont chacun un seul adaptateur sur ce commutateur et sont arrêtés. Le serveur Speed8 est historiquement un invité Linux. `KVP-MANAGED-CTRL-LAB` est également arrêté et possède une seconde carte sur le commutateur externe `vSwitch-VM`. Exclure cet invité des essais isolés dans cet état. La topologie à deux serveurs Windows et la qualification native restent `NOT_RUN`.
 
 1. Prévoir plusieurs identités explicites par point d'entrée partagé et étendre la configuration du parcours Ethernet direct. Vérifier la bascule sur de vraies sessions VPN mTLS avec des clés distinctes.
 2. Raccorder au frontal indépendant l'observation locale de la boucle d'admission. Ajouter l'observation distante authentifiée avec des identités de nœud, la vérification de génération et les sondes applicatives. Tester ensuite les rôles exclusifs et la VIP sur deux nœuds isolés.

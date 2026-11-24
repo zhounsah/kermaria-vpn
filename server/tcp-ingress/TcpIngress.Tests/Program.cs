@@ -60,6 +60,8 @@ await run.WaitAsync(ct);
 Check(await old.ReceiveAsync(new byte[1], SocketFlags.None, ct) == 0, "shutdown closes active session");
 Console.WriteLine("PASS cancellation closes active sessions and returns");
 await TlsPassthroughTests.RunAsync(ct);
+await ProxyProtocolV2Tests.RunAsync(ct);
+await ProxyProtocolRelayTests.RunAsync(ct);
 deadline.Cancel();
 await Task.WhenAll(preferredServer, fallbackServer);
 
