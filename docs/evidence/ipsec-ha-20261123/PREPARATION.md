@@ -231,3 +231,9 @@ La table de routage de l’UCG‑Fiber confirme la route statique `192.168.1.0/2
 RDC‑07 envoyait les paquets depuis `172.16.90.1` sur le VLAN MGMT. La trace de route alternait `172.16.90.254` (UCG) et `192.168.100.225` (SRV‑25) jusqu’à expiration du TTL. Le sélecteur IPsec local `192.168.100.0/24` couvre SERVEURS uniquement. La route statique de l’UCG s’appliquait aussi aux sources de MGMT et SRV‑25 retournait le trafic hors sélecteur vers l’UCG.
 
 La règle UniFi « MGMT - Rejet Rue de Nantes hors tunnel », IPv4 Internal → Internal, rejette précisément `172.16.90.0/24` vers `192.168.1.0/24` avant « MGMT => INTERNES ». Le test depuis RDC‑07 reçoit désormais immédiatement la réponse de rejet de l’UCG et la trace s’arrête à la passerelle. À `22:32:19`, SRV‑15 a reçu quatre réponses sur quatre de la Livebox via le tunnel. [Action Reject dans le pare-feu UniFi](https://help.ui.com/hc/en-us/articles/115003173168-Zone-Based-Firewalls-in-UniFi)
+
+### Accès de MGMT via le SNAT UniFi
+
+Après autorisation, la règle « MGMT - SNAT Rue de Nantes » traduit les connexions de `172.16.90.0/24` vers `192.168.1.0/24` en sortie de l’interface SERVEURS avec son adresse `192.168.100.254`. Le refus ciblé a été remplacé par « MGMT - Autoriser Rue de Nantes via SNAT », règle IPv4 Internal → Internal sur les mêmes préfixes. La route statique vers SRV‑25 et la révision IPsec existante sont conservées.
+
+Le test depuis RDC‑07, source forcée `172.16.90.1`, a reçu cinq réponses ICMP de `192.168.1.1` sur cinq, de 14 à 17 ms. Le contrôle simultané depuis SRV‑15 (`192.168.100.215`) a reçu quatre réponses sur quatre. Le PID strongSwan était identique avant et après. IKEv1 et ESP sont restés établis avec `192.168.100.0/24` et `192.168.1.0/24`.
