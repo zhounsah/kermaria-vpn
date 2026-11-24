@@ -139,3 +139,11 @@ La lecture des conditions WFP a confirmé les sélecteurs IPv4 `192.168.100.225/
 À 16 h 35, l’essai a été repris depuis le port source UDP 500. La lecture préalable ne relevait ni association IPsec active ni service démarré dépendant d’IKEEXT. IKEEXT a été arrêté pour ce test, avec une tâche de secours pour le redémarrer. Les propositions des groupes 5 et 14 sont restées sans réponse. IKEEXT a été relu démarré et la tâche de secours a été retirée. RRAS, SSTP et le moteur Kermaria étaient démarrés avant et après l’essai. Les profils du pare-feu restent désactivés.
 
 La source officielle strongSwan 6.1.0, SHA‑256 `d9484eea319481bda86f992fa69cbdbdd9c0d6f8b9a4bd793a7df45c0760d963`, a été récupérée pour préparer le moteur IKEv1 natif Windows. La préparation et la compilation se font localement dans `.codex/builds/strongswan-windows-rdn-6.1.0`. Aucune installation strongSwan sur SRV‑25 à cette étape.
+
+### Négociation directe depuis strongSwan sur SRV‑25
+
+Le service Windows temporaire strongSwan 6.1.0 a chargé ses modules OpenSSL, socket Windows et WFP. Le contrôle de préparation a confirmé que son processus détenait UDP 500 et 4500 et que `swanctl --list-algs` annonçait AES et DH14. La console de la Livebox confirmait `Kermaria-SRV25` activé et `SR000-0_CDR` désactivé pendant la recette.
+
+Le 24 novembre à 16 h 58, `swanctl --initiate` a lancé IKEv1 Main Mode depuis `192.168.100.225:500` vers `92.131.202.67:500`. Le journal du moteur indique un envoi initial et trois retransmissions, sans réception de réponse. À 16 h 59, un essai avec UDP 4500 aux deux extrémités et encapsulation forcée a donné un envoi initial et deux retransmissions, également sans réponse observée par le moteur. `swanctl --list-sas` est resté à `CONNECTING`, avec le SPI du répondeur à zéro et Quick Mode en attente. Aucune association ESP ni aucun trafic dans le tunnel. Les traces de ces deux essais restent à corréler côté Livebox.
+
+La relecture WinRM après les essais a confirmé IKEEXT, RRAS et SSTP démarrés, les trois profils du pare-feu Windows désactivés et zéro association native Main Mode ou Quick Mode. Le service strongSwan temporaire, les tâches de secours et les fichiers de configuration contenant la clé de recette ont été retirés. Les binaires de recette et le journal sont conservés dans le dossier temporaire dédié sur SRV‑25 pour l’analyse.
