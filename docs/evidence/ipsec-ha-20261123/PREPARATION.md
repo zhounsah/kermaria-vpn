@@ -93,3 +93,11 @@ Le profil historique SR000-0_CDR a été suspendu sur la Livebox, puis le profil
 À 14 h 44 min 52 s, SRV‑25 a lancé cinq échos ICMP avec les règles de recette actives. Windows n’a observé aucune association Main Mode ou Quick Mode et aucun écho n’a reçu de réponse. La Livebox a enregistré des propositions en groupe 5 et des refus `NO_PROPOSAL_CHOSEN` dès 14 h 44 min 46 s, avant l’heure de départ du test Windows. La trace ne contient pas de proposition en groupe 14 identifiée comme émise par SRV‑25.
 
 Après l’essai, la liste de la Livebox a confirmé SR000-0_CDR activé et Kermaria-SRV25 désactivé. Une relecture WinRM distincte a confirmé les deux règles de recette Windows désactivées et les services Kermaria, RRAS et SSTP démarrés.
+
+### Capture Windows après l’activation manuelle du profil de recette
+
+La liste Livebox a confirmé Kermaria-SRV25 activé et SR000-0_CDR désactivé. Les règles de recette Windows étaient désactivées à la lecture initiale et ont été activées uniquement pendant les essais. À 14 h 55, la capture ciblée sur la carte de SRV‑25 n’a enregistré aucun paquet IKE. À 14 h 57, la capture de contrôle sur la pile Windows a enregistré la connexion TCP directe vers la même Livebox, avec zéro paquet IKE observé sur UDP 500 ou 4500. Aucune association Main Mode ni Quick Mode et aucune réponse aux cinq échos ICMP.
+
+Ethernet est en catégorie domaine. Les trois profils du pare-feu sont activés dans le magasin local, mais désactivés dans la stratégie effective. Les valeurs de stratégie EnableFirewall sont à 0 pour les trois profils. La stratégie effective explique pourquoi les règles de sécurité de connexion ne lancent pas la négociation. L’origine exacte du réglage EnableFirewall n’a pas été confirmée par RSoP. [Rôle des profils de pare-feu dans l’application d’IPsec](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/).
+
+La capture de contrôle a pour SHA‑256 `c9cdc71be6c296312feeB36d26235a15079807ae2d2bb8640c730d9c29a5f8da`. Les filtres de capture et les règles de recette ont été fermés en fin de test. Le nouvel onglet de traces Livebox n’a retourné aucune entrée et l’onglet principal est resté connecté.
