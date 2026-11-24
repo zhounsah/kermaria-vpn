@@ -28,10 +28,11 @@ public static partial class EngineProvisionApi
         protected override async Task ExecuteAsync(CancellationToken stop)
         {
             if (!OperatingSystem.IsWindows()) return;
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(20));
-            do
+            while (!stop.IsCancellationRequested)
             {
-                if (!await Gate.WaitAsync(0, stop)) continue;
+                // Delay between attempts, including after a slow/missing peer.
+                // A monitoring timeout must leave time for a manual operation.
+                await Task.Delay(TimeSpan.FromSeconds(20), stop);
                 try
                 {
                     var settings = WindowsHaStorage.Settings(root);
@@ -56,17 +57,22 @@ public static partial class EngineProvisionApi
                         Observe("standby");
                         continue;
                     }
-                    Observe("checking");
-                    await Promote(root, settings, "Zabbix", "Zabbix trigger " + peer.TriggerId, manual: false, stop);
-                    Observe("active");
+                    if (!await Gate.WaitAsync(0, stop)) continue;
+                    try
+                    {
+                        if (WindowsHaStorage.Settings(root) != settings || WindowsHaStorage.Ownership(root, settings) is not null)
+                            continue;
+                        Observe("checking");
+                        await Promote(root, settings, "Zabbix", "Zabbix trigger " + peer.TriggerId, manual: false, stop);
+                        Observe("active");
+                    }
+                    finally { Gate.Release(); }
                 }
                 catch (Exception error) when (HaFailure(error) && !stop.IsCancellationRequested)
                 {
                     Observe("manual_required", error is Refusal refusal ? refusal.Message : "local_recovery_required");
                 }
-                finally { Gate.Release(); }
             }
-            while (await timer.WaitForNextTickAsync(stop));
         }
     }
 
