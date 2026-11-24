@@ -18,6 +18,23 @@ Reject(good with { ReceiptSha256 = "" });
 Reject(good with { ReceiptPath = @"C:\release\receipt.json" });
 Reject(good with { EnginePath = @"C:\release\engine\kvp-server-tls-windows.exe" });
 Reject(good with { EngineConfig = @"\\remote\config.json" });
+var ingress = new IngressConfiguration("kermaria-tcp-ingress-host-v1", "127.0.0.1", 443, "primary",
+    [new("primary", "127.0.0.1", 8443, false, 9001, "test-org", 1, new string('a', 64), @"C:\test\token"),
+     new("secondary", "127.0.0.1", 8444, true, 9002, "test-org", 1, new string('b', 64), @"C:\test\token2")],
+    10, 4096, 10, 1000, 10000, 5000, 1000, 500, null);
+var ingressBytes = JsonSerializer.SerializeToUtf8Bytes(ingress, options);
+_ = IngressConfiguration.Parse(ingressBytes);
+void RejectIngress(IngressConfiguration value) { try { _ = IngressConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(value, options)); } catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException) { return; } throw new Exception("Unexpected ingress acceptance"); }
+RejectIngress(ingress with { ListenPort = 0 });
+RejectIngress(ingress with { PreferredBackendId = "missing" });
+RejectIngress(ingress with { Backends = [ingress.Backends[0] with { TokenPath = @"C:\test\NUL.txt" }, ingress.Backends[1]] });
+RejectIngress(ingress with { Backends = [ingress.Backends[0] with { TokenPath = @"C:\test\token:stream" }, ingress.Backends[1]] });
+var ingressJson = System.Text.Encoding.UTF8.GetString(ingressBytes);
+foreach (var invalid in new[] { ingressJson.Replace("\"listenPort\":443", "\"listenPort\":443,\"ListenPort\":443"), ingressJson.Replace("\"statusPort\":9001", "\"statusPort\":9001,\"unknown\":1") })
+{
+    try { _ = IngressConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(invalid)); throw new Exception("Invalid JSON accepted"); }
+    catch (Exception e) when (e is InvalidDataException or JsonException) { }
+}
 try { using var ignored = VerifiedBinary.OpenHash(typeof(ProductionConfig).Assembly.Location, new string('0', 64)); throw new Exception("Wrong hash accepted"); }
 catch (InvalidDataException) { }
 try { ProductionGuard.Verify(@"C:\missing-kvp-guard-test\receipt.json", new string('0',64), "invalid-target", "server", "1.0.0", new string('0',64)); throw new Exception("Missing receipt accepted"); }

@@ -3,6 +3,13 @@ using System.Net.Sockets;
 using System.Text;
 using Kermaria.TcpIngress;
 
+if (args.Length != 0)
+{
+    if (args[0] != "--verify-rust-observation") throw new ArgumentException("Unknown test command.");
+    await LocalAdmissionProbeTests.VerifyRustAsync(args);
+    return;
+}
+
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 var ct = deadline.Token;
 using var preferred = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -62,6 +69,7 @@ Console.WriteLine("PASS cancellation closes active sessions and returns");
 await TlsPassthroughTests.RunAsync(ct);
 await ProxyProtocolV2Tests.RunAsync(ct);
 await ProxyProtocolRelayTests.RunAsync(ct);
+await LocalAdmissionProbeTests.RunAsync(ct);
 deadline.Cancel();
 await Task.WhenAll(preferredServer, fallbackServer);
 

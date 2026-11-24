@@ -21,6 +21,7 @@ struct Config {
     allowed_peers: Vec<IpAddr>,
     #[serde(default)]
     proxy_protocol_v2: bool,
+    ingress_probe_key_file: Option<PathBuf>,
     server_certificate_der: PathBuf,
     server_certificate_sha256: String,
     policy_document: PathBuf,
@@ -108,7 +109,9 @@ impl Config {
             &c.administration.control_token_file,
             &c.administration.journal_file,
         ];
-        if paths.iter().any(|p| !p.is_absolute()) {
+        if paths.iter().any(|p| !p.is_absolute()) ||
+            c.ingress_probe_key_file.as_ref().is_some_and(|p| !p.is_absolute() || c.bind_ip.is_unspecified())
+        {
             return Err("absolute commercial paths required".into());
         }
         if c.authentication.kind == "directory_broker" {
@@ -227,8 +230,8 @@ fn protected_paths_with_deadline(config_path: &Path, c: &Config, deadline: Optio
     let system = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..n]));
     let root = system.parent().ok_or("system root unavailable")?;
     let script = r#"$ErrorActionPreference='Stop';$trusted=@('S-1-5-18','S-1-5-32-544');$installer='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
-$paths=@($env:KVP_CONFIG,$env:KVP_CERT,$env:KVP_POLICY,$env:KVP_SIGNATURE,$env:KVP_PUBLIC,$env:KVP_HISTORY,$env:KVP_TRUST,$env:KVP_CHECKPOINT,$env:KVP_STATE,$env:KVP_JOURNAL_KEY,$env:KVP_LISTENERS,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_ADMIN_JOURNAL,$env:KVP_BROKER_TOKEN,$env:KVP_BROKER_IMAGE,$env:KVP_CLIENT_CA,$env:KVP_CLIENT_CRL) | Where-Object {$_}
-$secrets=@($env:KVP_JOURNAL_KEY,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_BROKER_TOKEN)
+$paths=@($env:KVP_CONFIG,$env:KVP_CERT,$env:KVP_POLICY,$env:KVP_SIGNATURE,$env:KVP_PUBLIC,$env:KVP_HISTORY,$env:KVP_TRUST,$env:KVP_CHECKPOINT,$env:KVP_STATE,$env:KVP_JOURNAL_KEY,$env:KVP_LISTENERS,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_INGRESS_PROBE_KEY,$env:KVP_ADMIN_JOURNAL,$env:KVP_BROKER_TOKEN,$env:KVP_BROKER_IMAGE,$env:KVP_CLIENT_CA,$env:KVP_CLIENT_CRL) | Where-Object {$_}
+$secrets=@($env:KVP_JOURNAL_KEY,$env:KVP_READ,$env:KVP_CONTROL,$env:KVP_INGRESS_PROBE_KEY,$env:KVP_BROKER_TOKEN)
 foreach($p in $paths){if($p -notmatch '^[A-Za-z]:\\' -or $p.Substring(2).Contains(':')){throw 'path'};if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($p))).DriveType -ne 'Fixed'){throw 'drive'}
 $f=Get-Item -LiteralPath $p;if($f.PSIsContainer){throw 'file'};$items=@($f);$d=$f.Directory;while($d){$items+=@($d);$d=$d.Parent}
 for($i=0;$i -lt $items.Count;$i++){$x=$items[$i];if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'reparse'};$a=Get-Acl -LiteralPath $x.FullName;$o=([Security.Principal.NTAccount]$a.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
@@ -252,6 +255,7 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
         .env("KVP_LISTENERS", &c.listeners_file)
         .env("KVP_READ", &c.administration.read_token_file)
         .env("KVP_CONTROL", &c.administration.control_token_file)
+        .env("KVP_INGRESS_PROBE_KEY", c.ingress_probe_key_file.as_deref().unwrap_or(Path::new("")))
         .env("KVP_ADMIN_JOURNAL", &c.administration.journal_file)
         .env("KVP_BROKER_TOKEN", c.authentication.token_file.as_deref().unwrap_or(Path::new("")))
         .env("KVP_BROKER_IMAGE", c.authentication.broker_executable.as_deref().unwrap_or(Path::new("")))
@@ -328,6 +332,7 @@ impl ClientPkiWatch {
             RequiredFile{path:&c.administration.journal_file,confidential:false},
         ];
         if let Some(path)=c.authentication.token_file.as_deref(){files.push(RequiredFile{path,confidential:true});}
+        if let Some(path)=c.ingress_probe_key_file.as_deref(){files.push(RequiredFile{path,confidential:true});}
         if let Some(path)=c.authentication.broker_executable.as_deref(){files.push(RequiredFile{path,confidential:false});}
         if let Some(pki)=c.client_pki.as_ref(){
             files.push(RequiredFile{path:&pki.ca_der,confidential:false});
@@ -530,8 +535,19 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     if read == control {
         return Err("operational tokens invalid".into());
     }
+    let ingress_probe_key = c.ingress_probe_key_file.as_ref()
+        .map(|path| token(path, 32, 256)).transpose()?;
+    if ingress_probe_key.as_ref().is_some_and(|key| key == &read || key == &control ||
+        key.as_bytes() == journal_key.as_slice()) {
+        return Err("ingress observation credential must be distinct".into());
+    }
     if let Some(path) = &c.authentication.token_file {
-        if !token(path, 64, 64)?.bytes().all(|x| x.is_ascii_hexdigit()) { return Err("operational tokens invalid".into()); }
+        let broker_key = token(path, 64, 64)?;
+        if !broker_key.bytes().all(|x| x.is_ascii_hexdigit()) ||
+            ingress_probe_key.as_ref().is_some_and(|key| key == &broker_key)
+        {
+            return Err("operational tokens invalid".into());
+        }
     }
     let cert = read_file(&c.server_certificate_der, 1, 65536)?;
     if ring::digest::digest(&ring::digest::SHA256, &cert).as_ref()
@@ -614,11 +630,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         token: control,
         journal_path: c.administration.journal_file,
     })?;
-    let status = server.status_service_commercial(StatusConfig {
+    let mut status = server.status_service_commercial(StatusConfig {
         organization_id: c.policy_organization.clone(),
         token: read.clone(),
         port: c.administration.port,
     })?;
+    if let Some(key) = ingress_probe_key {
+        status.enable_ingress_observation(key.as_bytes())?;
+    }
     let listener = status.bind().await?;
     let (stop_management, management_stop) = tokio::sync::oneshot::channel();
     let (management_failed, failure) = tokio::sync::oneshot::channel();

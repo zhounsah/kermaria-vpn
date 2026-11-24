@@ -123,6 +123,7 @@ struct StatusState {
     active: bool,
     organization_id: String,
     token: String,
+    ingress_key: Option<ring::hmac::Key>,
     engine: Arc<Mutex<State>>,
     authority: Arc<dyn PlanningAuthority>,
 }
@@ -175,11 +176,25 @@ impl StatusService {
                 active,
                 organization_id: config.organization_id,
                 token: config.token,
+                ingress_key: None,
                 engine,
                 authority: Arc::new(crate::provider_authority::EngineAuthority::new()?),
             }),
             port: config.port,
         })
+    }
+
+    /// Enable a separate loopback credential for authenticated ingress observations.
+    pub fn enable_ingress_observation(&mut self, key: &[u8]) -> Result<(), ServerError> {
+        let state = Arc::get_mut(&mut self.state).ok_or(ServerError::InvalidPolicy)?;
+        if state.mode != "COMMERCIAL" || state.ingress_key.is_some() ||
+            !(32..=256).contains(&key.len()) || !key.iter().all(u8::is_ascii_alphanumeric) ||
+            key.ct_eq(state.token.as_bytes()).unwrap_u8() == 1
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        state.ingress_key = Some(ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key));
+        Ok(())
     }
 
     pub async fn bind(&self) -> io::Result<TcpListener> {
@@ -241,6 +256,11 @@ impl StatusService {
             .route("/internal/v1/hubs/delete", post(delete_hub))
             .route("/internal/v1/effective-l3", get(effective_l3))
             .route("/internal/v1/owned-resources", get(owned_resources))
+        };
+        let app = if self.state.ingress_key.is_some() {
+            app.route("/internal/v1/ingress-observation", get(ingress_observation))
+        } else {
+            app
         };
         let app = app
             .layer(DefaultBodyLimit::max(16384))
@@ -1220,9 +1240,12 @@ async fn admission_observation(
     Query(query): Query<StatusQuery>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    use std::sync::atomic::Ordering;
-
     listener_read_authorized(&source, &query, &headers)?;
+    Ok(Json(read_admission_observation(&source)?.0))
+}
+
+fn read_admission_observation(source: &StatusState) -> Result<(serde_json::Value, Option<std::net::SocketAddr>), StatusCode> {
+    use std::sync::atomic::Ordering;
     let engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let verified = engine.verified_policy.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
@@ -1231,7 +1254,10 @@ async fn admission_observation(
     let admission_loop_running = listener_bound
         && listener.is_some_and(|value| value.admission_loop.load(Ordering::Acquire));
     let policy = verified.policy();
-    Ok(Json(serde_json::json!({
+    let address = listener.filter(|_| listener_bound)
+        .and_then(|value| value.config.listeners.first())
+        .map(|spec| std::net::SocketAddr::new(spec.bind, spec.port));
+    Ok((serde_json::json!({
         "version": 1,
         "mode": "COMMERCIAL",
         "organization": source.organization_id,
@@ -1243,7 +1269,63 @@ async fn admission_observation(
         "policyRevision": policy.revision.to_string(),
         "policySha256": kvp_policy::fingerprint(verified.document()),
         "controlHealthy": engine.control.as_ref().is_some_and(|control| control.healthy())
-    })))
+    }), address))
+}
+
+fn ingress_header(headers: &HeaderMap, name: &'static str) -> Result<[u8; 32], StatusCode> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next().ok_or(StatusCode::UNAUTHORIZED)?;
+    if values.next().is_some() {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let bytes = value.as_bytes();
+    if bytes.len() != 64 || !bytes.iter().all(u8::is_ascii_hexdigit) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let mut decoded = [0; 32];
+    for (index, pair) in bytes.chunks_exact(2).enumerate() {
+        let digit = |b: u8| match b {
+            b'0'..=b'9' => b - b'0',
+            b'a'..=b'f' => b - b'a' + 10,
+            _ => b - b'A' + 10,
+        };
+        decoded[index] = (digit(pair[0]) << 4) | digit(pair[1]);
+    }
+    Ok(decoded)
+}
+
+async fn ingress_observation(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<impl axum::response::IntoResponse, StatusCode> {
+    let nonce = ingress_header(&headers, "x-kvp-ingress-nonce")?;
+    let proof = ingress_header(&headers, "x-kvp-ingress-proof")?;
+    let key = source.ingress_key.as_ref().ok_or(StatusCode::NOT_FOUND)?;
+    let mut request = ring::hmac::Context::with_key(key);
+    request.update(b"KVP ingress request v1\0");
+    request.update(&nonce);
+    request.update(query.organization.as_bytes());
+    if request.sign().as_ref().ct_eq(&proof).unwrap_u8() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (mut observation, address) = read_admission_observation(&source)?;
+    observation["backendAddress"] = address.map(|value| value.ip().to_string()).into();
+    observation["backendPort"] = address.map(|value| value.port()).into();
+    let body = serde_json::to_vec(&observation).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut response = ring::hmac::Context::with_key(key);
+    response.update(b"KVP ingress response v1\0");
+    response.update(&nonce);
+    response.update(&body);
+    let proof: String = response.sign().as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(axum::http::header::CONTENT_TYPE, "application/json".parse().unwrap());
+    response_headers.insert(axum::http::header::CACHE_CONTROL, "no-store".parse().unwrap());
+    response_headers.insert("x-kvp-ingress-proof", proof.parse().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?);
+    Ok((response_headers, body))
 }
 
 async fn listener_status(
@@ -2032,6 +2114,21 @@ mod tests {
         sync::mpsc,
     };
 
+    #[test]
+    fn ingress_headers_require_one_valid_hex_value() {
+        let mut headers = HeaderMap::new();
+        assert!(ingress_header(&headers, "x-kvp-ingress-nonce").is_err());
+        for bad in ["0".repeat(63), "g".repeat(64), format!("{},{}", "00".repeat(32), "00".repeat(32))] {
+            headers.insert("x-kvp-ingress-nonce", bad.parse().unwrap());
+            assert!(ingress_header(&headers, "x-kvp-ingress-nonce").is_err());
+        }
+        headers.insert("x-kvp-ingress-nonce", "AB".repeat(32).parse().unwrap());
+        assert_eq!(ingress_header(&headers, "x-kvp-ingress-nonce").unwrap(), [0xab; 32]);
+        headers.append("x-kvp-ingress-nonce", "ab".repeat(32).parse().unwrap());
+        assert!(ingress_header(&headers, "x-kvp-ingress-nonce").is_err());
+        assert!(ingress_header(&headers, "x-kvp-ingress-proof").is_err());
+    }
+
     #[tokio::test]
     async fn local_policy_observation_reports_exact_signed_hub_rights() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -2068,12 +2165,20 @@ mod tests {
         server.enable_control(crate::ControlConfig {
             organization_id: "org-a".into(), token: token.clone(), journal_path: journal
         }).unwrap();
-        let service = server.status_service_commercial(StatusConfig {
+        let mut service = server.status_service_commercial(StatusConfig {
             organization_id: "org-a".into(), token: "a".repeat(32), port: 0
         }).unwrap();
+        service.enable_ingress_observation(&[b'c'; 32]).unwrap();
         let listener = service.bind().await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(service.serve(listener));
+
+        let ingress = ingress_request(address, "org-a", &"c".repeat(32), &"01".repeat(32), "").await;
+        let (head, body) = ingress.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200"));
+        let value: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert!(value["backendAddress"].is_null());
+        assert!(value["backendPort"].is_null());
 
         let query = "/internal/v1/hub-local-policy?organization=org-a&hub=hub-a";
         let response = get_request(address, &token, query).await;
@@ -2128,19 +2233,46 @@ mod tests {
         let policy_path = fixture.path().join("policy.json");
         let signature_path = fixture.path().join("policy.sig");
         let revision_path = fixture.path().join("policy.state");
+        let journal_path = fixture.path().join("control.journal");
         std::fs::write(&policy_path, &document).unwrap();
         std::fs::write(&signature_path, signature.as_ref()).unwrap();
         std::fs::write(&revision_path, []).unwrap();
+        std::fs::write(&journal_path, []).unwrap();
         let (policy_source, _) = crate::PolicySource::open_active_candidate(
             policy_path, signature_path, signer.public_key().as_ref().to_vec(),
             "org-a".into(), revision_path, &[7; 32],
         ).unwrap();
         server.set_policy_source(policy_source);
+        server.enable_control(crate::ControlConfig {
+            organization_id: "org-a".into(), token: "b".repeat(32), journal_path,
+        }).unwrap();
         server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[endpoint.local_addr().unwrap()]), endpoint.local_addr().unwrap()).unwrap();
-        let service = server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
+        let mut service = server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
+        assert!(service.enable_ingress_observation(&[b'a'; 32]).is_err());
+        service.enable_ingress_observation(&[b'c'; 32]).unwrap();
         let listener = service.bind().await.unwrap();
         let status_address = listener.local_addr().unwrap();
         let status_task = tokio::spawn(service.serve(listener));
+        let ingress = ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), "").await;
+        let (head, body) = ingress.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200"));
+        assert!(head.contains("content-type: application/json"));
+        assert!(head.contains("cache-control: no-store"));
+        let value: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(value["backendAddress"], address.ip().to_string());
+        assert_eq!(value["backendPort"], address.port());
+        let proof = head.lines().find_map(|line| line.strip_prefix("x-kvp-ingress-proof: ")).unwrap();
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[b'c'; 32]);
+        let mut mac = ring::hmac::Context::with_key(&key);
+        mac.update(b"KVP ingress response v1\0");
+        mac.update(&[1; 32]);
+        mac.update(body.as_bytes());
+        assert_eq!(proof, mac.sign().as_ref().iter().map(|b| format!("{b:02x}")).collect::<String>());
+        assert!(ingress_request(status_address, "org-b", &"c".repeat(32), &"01".repeat(32), "").await.starts_with("HTTP/1.1 403"));
+        assert!(ingress_request(status_address, "org-a", &"a".repeat(32), &"01".repeat(32), "").await.starts_with("HTTP/1.1 401"));
+        assert!(ingress_request(status_address, "org-a", &"c".repeat(32), "invalid", "").await.starts_with("HTTP/1.1 401"));
+        assert!(ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), &format!("x-kvp-ingress-nonce: {}\r\n", "02".repeat(32))).await.starts_with("HTTP/1.1 401"));
+        assert!(ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), &format!("x-kvp-ingress-proof: {}\r\n", "02".repeat(32))).await.starts_with("HTTP/1.1 401"));
         let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(value["listeners"][0]["state"], "listening");
@@ -2158,6 +2290,8 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
         };
         let initial = read_observation().await;
+        assert!(initial.get("backendAddress").is_none());
+        assert!(initial.get("backendPort").is_none());
         assert_eq!(initial["listenerBound"], true);
         assert_eq!(initial["admissionLoopRunning"], false);
         let (stop, shutdown) = tokio::sync::oneshot::channel();
@@ -2173,13 +2307,21 @@ mod tests {
         assert_eq!(observed["policyTimeValid"], true);
         assert_eq!(observed["policyRevision"], "1");
         assert_eq!(observed["policySha256"], kvp_policy::fingerprint(&document));
-        assert_eq!(observed["controlHealthy"], false);
+        assert_eq!(observed["controlHealthy"], true);
+        if let Some(dll) = std::env::var_os("KVP_INGRESS_DOTNET_TEST_DLL") {
+            let digest = kvp_policy::fingerprint(&document);
+            tokio::task::spawn_blocking(move || verify_with_dotnet(dll, status_address, address, &digest)).await.unwrap();
+        }
         drop(tokio::net::TcpStream::connect(address).await.unwrap());
         stop.send(()).unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(2), engine_task).await.unwrap().unwrap();
         let stopped = read_observation().await;
         assert_eq!(stopped["listenerBound"], false);
         assert_eq!(stopped["admissionLoopRunning"], false);
+        let ingress = ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), "").await;
+        let stopped_ingress: serde_json::Value = serde_json::from_str(ingress.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert!(stopped_ingress["backendAddress"].is_null());
+        assert!(stopped_ingress["backendPort"].is_null());
         let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(value["listeners"][0]["state"], "stopped");
@@ -2191,6 +2333,7 @@ mod tests {
         let service = directory_server.status_service_commercial(StatusConfig { organization_id:"org-a".into(), token:"a".repeat(32), port:0 }).unwrap();
         let listener = service.bind().await.unwrap(); let status_address = listener.local_addr().unwrap();
         let status_task = tokio::spawn(service.serve(listener));
+        assert!(ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), "").await.starts_with("HTTP/1.1 404"));
         let response = get_request(status_address, &"a".repeat(32), "/internal/v1/listeners?organization=org-a").await;
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(value["listeners"][0]["state"], "listening");
@@ -2206,6 +2349,55 @@ mod tests {
             &format!("/internal/v1/status?organization={organization}"),
         )
         .await
+    }
+
+    async fn ingress_request(address: std::net::SocketAddr, organization: &str, token: &str, nonce: &str, extra: &str) -> String {
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, token.as_bytes());
+        let mut mac = ring::hmac::Context::with_key(&key);
+        mac.update(b"KVP ingress request v1\0");
+        mac.update(&[1; 32]);
+        mac.update(organization.as_bytes());
+        let proof: String = mac.sign().as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        if organization == "org-a" && token == "a".repeat(32) {
+            assert_eq!(proof, "94ed78e5602ccd659742af69b50572b20ff7cbb822be7e81839dbd77ebb3b9ae");
+        }
+        let message = format!("GET /internal/v1/ingress-observation?organization={organization} HTTP/1.1\r\nHost: localhost\r\nx-kvp-ingress-nonce: {nonce}\r\nx-kvp-ingress-proof: {proof}\r\n{extra}Connection: close\r\n\r\n");
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        stream.write_all(message.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        tokio::time::timeout(std::time::Duration::from_secs(2), stream.read_to_end(&mut response)).await.unwrap().unwrap();
+        String::from_utf8(response).unwrap()
+    }
+
+    fn verify_with_dotnet(dll: std::ffi::OsString, status: std::net::SocketAddr,
+        backend: std::net::SocketAddr, digest: &str) {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let mut client = Command::new("dotnet")
+            .arg(dll)
+            .arg("--verify-rust-observation")
+            .arg(status.port().to_string()).arg(backend.ip().to_string())
+            .arg(backend.port().to_string()).arg("1").arg(digest)
+            .stdin(Stdio::piped())
+            .spawn().expect("start .NET ingress probe test");
+        let mut input = client.stdin.take().unwrap();
+        writeln!(input, "{}", "c".repeat(32)).unwrap();
+        drop(input);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = client.try_wait().unwrap() {
+                assert!(status.success(), ".NET ingress probe failed");
+                return;
+            }
+            if Instant::now() >= deadline {
+                let _ = client.kill();
+                let _ = client.wait();
+                panic!(".NET ingress probe timed out");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     async fn get_request(address: std::net::SocketAddr, token: &str, path: &str) -> String {

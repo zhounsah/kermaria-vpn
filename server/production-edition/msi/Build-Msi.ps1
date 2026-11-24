@@ -11,7 +11,7 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
 $sourcePaths=@('crates','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
  'server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi','server/control-api/prod-standby-package',
- 'server/production-edition','server/web/src','server/web/package.json','server/web/package-lock.json',
+ 'server/production-edition','server/tcp-ingress/TcpIngress','server/web/src','server/web/package.json','server/web/package-lock.json',
  'windows/server/Kermaria.NativeGateway.Host','windows/server/Kermaria.NativeGateway.Policy',
  'windows/server/Kermaria.NativeGateway.Transport','windows/server/Kermaria.NativeGateway.WireGuard',
  'windows/server/Kermaria.Rras','windows/client/Kermaria.NativeVpn','Directory.Build.props','Cargo.toml','Cargo.lock')

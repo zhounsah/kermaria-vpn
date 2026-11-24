@@ -94,7 +94,7 @@ public static partial class EngineProvisionApi
         var r=doc.RootElement;
         string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
         if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
-           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not ("client_pki" or "proxy_protocol_v2"))||
+           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file"))||
            r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
         if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out var bindAddress)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
            r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
@@ -142,6 +142,12 @@ public static partial class EngineProvisionApi
         var admin=r.GetProperty("administration");
         if(admin.ValueKind!=JsonValueKind.Object||admin.EnumerateObject().Count()!=4||!admin.GetProperty("port").TryGetInt32(out int adminPort)||adminPort is <1 or >65535||adminPort==port)throw new Refusal("invalid_administration");
         foreach(string name in new[]{"read_token_file","control_token_file","journal_file"})_=FileField(admin,name,true);
+        if (r.TryGetProperty("ingress_probe_key_file", out var probeKey) && probeKey.ValueKind != JsonValueKind.Null)
+        {
+            if (!ExplicitUnicast(bindAddress) || probeKey.ValueKind != JsonValueKind.String)
+                throw new Refusal("invalid_ingress_observation");
+            _ = FileField(r, "ingress_probe_key_file", true);
+        }
         var a=r.GetProperty("authentication");if(a.ValueKind!=JsonValueKind.Object)throw new Refusal("invalid_authentication");
         string kind=a.GetProperty("type").GetString()??"";
         if(kind=="certificate"){

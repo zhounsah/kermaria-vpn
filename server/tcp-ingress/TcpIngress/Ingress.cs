@@ -5,7 +5,10 @@ namespace Kermaria.TcpIngress;
 
 // Readiness is an application-level observation supplied by the caller, not a TCP probe.
 public sealed record Backend(string Id, IPEndPoint Address, bool SendProxyProtocolV2 = false);
-public sealed record Readiness(string BackendId, bool Ready, DateTimeOffset ObservedAt);
+public sealed record Readiness(string BackendId, bool Ready, DateTimeOffset ObservedAt)
+{
+    public DateTimeOffset? ValidUntil { get; init; }
+}
 public sealed record SelectionSnapshot(string PreferredBackendId, IReadOnlyList<Readiness> Readiness);
 public sealed record ProxyProtocolIngress(IReadOnlyList<IPAddress> TrustedSources, TimeSpan HeaderTimeout);
 
@@ -39,8 +42,8 @@ public sealed class Ingress
             (options.SessionTimeout != Timeout.InfiniteTimeSpan &&
                 (options.SessionTimeout <= TimeSpan.Zero || options.SessionTimeout > TimeSpan.FromDays(1))))
             throw new ArgumentException("Invalid resource limits.", nameof(options));
-        if (options.Backends.Count is < 2 or > MaxBackends)
-            throw new ArgumentException("Between two and 32 distinct backends are required.", nameof(options));
+        if (options.Backends.Count is < 1 or > MaxBackends)
+            throw new ArgumentException("Between one and 32 distinct backends are required.", nameof(options));
         backends = options.Backends.Select(b => b is null || string.IsNullOrWhiteSpace(b.Id) || b.Address is null || b.Address.Port == 0 ||
                 b.Address.Address.Equals(IPAddress.Any) || b.Address.Address.Equals(IPAddress.IPv6Any)
             ? throw new ArgumentException("Invalid backend.", nameof(options))
@@ -143,7 +146,8 @@ public sealed class Ingress
                 var candidates = backends.OrderBy(b => b.Id == selection.PreferredBackendId ? 0 : 1);
                 foreach (var backend in candidates)
                 {
-                    if (!readinessByBackend.TryGetValue(backend.Id, out var observation) || !IsReady(observation)) continue;
+                    if (!readinessByBackend.TryGetValue(backend.Id, out var observation) ||
+                        !IsReady(observation) || !IsStillReady(backend.Id)) continue;
                     using var target = new Socket(backend.Address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                     using var connect = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                     connect.CancelAfter(options.ConnectTimeout);
@@ -152,14 +156,14 @@ public sealed class Ingress
                         SocketError.TimedOut or SocketError.NetworkUnreachable or SocketError.HostUnreachable) { continue; }
                     catch (OperationCanceledException) when (!session.IsCancellationRequested) { continue; }
                     // No fallback once a connection has been established or bytes may have moved.
-                    if (!IsReady(observation)) return;
+                    if (!IsStillReady(backend.Id)) return;
                     if (backend.SendProxyProtocolV2)
                     {
                         using var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                         headerDeadline.CancelAfter(options.ConnectTimeout);
                         using var output = new NetworkStream(target, ownsSocket: false);
                         await ProxyProtocolV2.WriteAsync(output, new(source, destination), headerDeadline.Token).ConfigureAwait(false);
-                        if (!IsReady(observation)) return;
+                        if (!IsStillReady(backend.Id)) return;
                     }
                     using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                     var a = PumpAsync(client, target, relayStop);
@@ -180,7 +184,24 @@ public sealed class Ingress
     private bool IsReady(Readiness observation)
     {
         var now = clock.GetUtcNow();
-        return observation.Ready && observation.ObservedAt <= now && now - observation.ObservedAt <= options.ReadinessMaxAge;
+        return observation.Ready && observation.ObservedAt <= now && now - observation.ObservedAt < options.ReadinessMaxAge &&
+            (observation.ValidUntil is null || now < observation.ValidUntil);
+    }
+
+    private bool IsStillReady(string backendId)
+    {
+        var current = snapshot();
+        if (current?.Readiness is not { Count: <= MaxBackends } observations ||
+            !backends.Any(backend => backend.Id == current.PreferredBackendId)) return false;
+        Readiness? selected = null;
+        foreach (var observation in observations)
+        {
+            if (observation is null) return false;
+            if (!string.Equals(observation.BackendId, backendId, StringComparison.Ordinal)) continue;
+            if (selected is not null) return false;
+            selected = observation;
+        }
+        return selected is not null && IsReady(selected);
     }
 
     private async Task PumpAsync(Socket source, Socket destination, CancellationTokenSource stop)

@@ -4,4 +4,5 @@
   <ItemGroup><Compile Include="../../ssl-tls-service-host/Protection.cs" Link="Protection.cs" /><Compile Remove="tests/**" /></ItemGroup>
   <ItemGroup><Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" /><Compile Include="../../control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="Authenticode.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../shared/production-migration/Guard/Guard.csproj" /><ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../tcp-ingress/TcpIngress/TcpIngress.csproj" /></ItemGroup>
 </Project>
