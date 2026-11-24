@@ -213,7 +213,7 @@ internal static class L3ActiveSession
             var physical = path.Physical;
             var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
             IActiveTransport result = wss is null
-                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, p.TlsServerCertificateSha256, directoryCredential, layer, p.Authentication == "CommercialCertificate")
+                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate")
                 : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
                     p.ServerName, root, p.RootSha256, client ?? throw new AuthenticationException("WSS exige un certificat client"), p.ClientSha256, p.Organization, p.Hub, freshRevocation!, cancellation, labAuthorization);
             lip = binding; rip = path.RouteExclusion;

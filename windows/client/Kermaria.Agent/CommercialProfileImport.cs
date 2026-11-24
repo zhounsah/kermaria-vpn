@@ -76,13 +76,22 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
         return p;
     }
 
-    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor)
+    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor, bool supportsEndpointPins = false)
     {
         lock (gate)
         {
             foreach (var expired in pending.Where(pair => pair.Value.Review.ExpiresAt <= Now).Select(pair => pair.Key).ToArray()) pending.Remove(expired);
             if (pending.Count >= 32) throw new CommercialProfileImportException("import_unavailable");
             var profile = Validate(source);
+            var endpoints = ActiveTlsSelection.ProfileEndpoints(profile);
+            var serverPin = profile.TlsServerCertificateSha256!;
+            CommercialProfileEndpointReview[]? targetReview = null;
+            if (endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
+            {
+                if (!supportsEndpointPins) throw new CommercialProfileImportException("endpoint_review_required");
+                targetReview = endpoints.Select(endpoint => new CommercialProfileEndpointReview(
+                    IPAddress.Parse(endpoint.Address).ToString(), endpoint.Port, endpoint.ServerCertificateSha256 ?? serverPin)).ToArray();
+            }
             var current = store.ReadProfiles();
             if (current is not null && ParseDocument(current).Profiles.Any(p => p.Id == profile.Id))
                 throw new CommercialProfileImportException("profile_exists");
@@ -91,7 +100,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             using var root = ProfileTrustRoot.Load(profile);
             var review = new CommercialProfileImportReview(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Now.AddMinutes(2),
                 profile.Id, profile.DisplayName, profile.ServerName, profile.Organization, profile.Hub, profile.Authentication!, profile.EthernetDhcp,
-                root.Subject, profile.RootSha256, profile.TlsServerCertificateSha256!, InstalledPolicy.Hash(profile), crlUrl!);
+                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview);
             pending.Add(review.Token, new(actor, review, profile, State(current)));
             return review;
         }

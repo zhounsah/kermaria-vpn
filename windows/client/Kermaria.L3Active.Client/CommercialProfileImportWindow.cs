@@ -81,11 +81,17 @@ internal sealed class CommercialProfileImportWindow : Window
         try
         {
             Response response = await send("ReviewCommercialProfile", input);
+            if (response is { Result: "import_refused", ImportError: "endpoint_review_required" })
+                response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true });
             if (response.Result != "import_reviewed" || response.ImportReview is null)
             { status.Text = ErrorMessage(response.ImportError); return; }
             review = response.ImportReview;
             summary.Text = $"Profil : {review.Name}\nServeur : {review.Server}\nOrganisation : {review.Organization}\nHub : {review.Hub}\nAuthentification : {(review.Authentication == "DirectoryPassword" ? "Compte VPN et mot de passe" : "Certificat client déjà provisionné")}\nEthernet / DHCP : {(review.EthernetDhcp ? "oui" : "non")}\nAutorité racine : {review.RootSubject}\nURL CRL : {review.CrlUrl}\nRevue valable jusqu’au : {review.ExpiresAt.ToLocalTime():g}";
-            fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\nCertificat du serveur : {review.ServerCertificateSha256}\n\nProfil : {review.ProfileHash}";
+            string serverPins = review.Endpoints is { } endpoints
+                ? string.Join("\n\n", endpoints.Select((endpoint, index) =>
+                    $"Cible {(index == 0 ? "principale" : "de secours")} {endpoint.Address}:{endpoint.Port}\n{endpoint.ServerCertificateSha256}"))
+                : $"Certificat du serveur : {review.ServerCertificateSha256}";
+            fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\n{serverPins}\n\nProfil : {review.ProfileHash}";
             approve.IsChecked = false; status.Text = "Vérifiez ces informations auprès de votre administrateur avant d’approuver.";
             expiryTimer.Start(); CheckExpiry();
         }
@@ -145,6 +151,7 @@ internal sealed class CommercialProfileImportWindow : Window
         "import_unavailable" => "L’import est indisponible. Réessayez ou contactez votre administrateur.",
         "review_expired" => "La revue a expiré. Vérifiez à nouveau le profil avant de l’importer.",
         "profile_exists" => "Ce profil existe déjà.",
+        "endpoint_review_required" => "La revue doit afficher les certificats de toutes les cibles TLS.",
         _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."
     };
 }

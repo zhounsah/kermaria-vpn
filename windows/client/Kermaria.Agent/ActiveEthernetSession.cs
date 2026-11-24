@@ -37,7 +37,7 @@ internal static class ActiveEthernetSession
                     : local;
                 var selected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
                     root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
-                    p.TlsServerCertificateSha256, credentials, 2, p.Authentication == "CommercialCertificate");
+                    path.EffectiveServerPin(p), credentials, 2, p.Authentication == "CommercialCertificate");
                 physicalBinding = source;
                 return selected;
             }, cancellation);

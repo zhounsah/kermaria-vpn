@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Kermaria.Agent;
 
 // A planning DTO, never a policy, signed grant, admission decision or native proof.
-internal sealed record ProductionTlsEndpoint(string? Address, int? Port);
+internal sealed record ProductionTlsEndpoint(string? Address, int? Port, string? ServerCertificateSha256 = null);
 internal sealed record ProductionRoute(string? Prefix, string? NextHop);
 internal sealed record ProductionAcl(string? Action, string? Prefix, string? Protocol, int? Port);
 // Proposed values and their sources are descriptive only, never a network grant.
@@ -107,7 +107,9 @@ internal sealed record ProductionProfileDraft
         Need(!string.Equals(RootSha256, ClientSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(RootSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase) && !string.Equals(ClientSha256, ServerCertificateSha256, StringComparison.OrdinalIgnoreCase), "CertificateIdentities");
         Need(Text(ServerName, 253) && Uri.CheckHostName(ServerName) == UriHostNameType.Dns && ConfirmedServerSanDnsNames is not null && ConfirmedServerSanDnsNames.Contains(ServerName!, StringComparer.OrdinalIgnoreCase), "ConfirmedServerSanDnsName");
         Need(TlsEndpoints is { Length: > 0 and <= 8 } &&
-            TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port is >= 1 and <= 65535) &&
+            TlsEndpoints.All(e => e is not null && Ip(e.Address) && e.Port is >= 1 and <= 65535 &&
+                (e.ServerCertificateSha256 is null || HashValid(e.ServerCertificateSha256))) &&
+            TlsEndpoints[0].ServerCertificateSha256 is null &&
             TlsEndpoints.Select(e => (e.Address, e.Port)).Distinct().Count() == TlsEndpoints.Length, "TlsEndpoints");
         if (TransportLocalIp is not null && TlsEndpoints is not null && TlsEndpoints.Any(e => e is not null && e.Address == TransportLocalIp)) errors.Add("TransportAddresses");
         var routes = NetworkProposal?.Routes;
@@ -126,7 +128,7 @@ internal sealed record ProductionProfileDraft
         if (NetworkAccessRequired == true || routes is { Length: > 0 } || acl is { Length: > 0 } || dns is { Length: > 0 } || NetworkAccessEndpoint is not null)
             errors.Add("NetworkRightsNotRepresentableWithoutVerifiedRuntimeGrant");
         if (errors.Count != 0) { problems = [.. errors]; return false; }
-        var endpoints = TlsEndpoints!.Select(e => new ActiveTlsEndpoint(e.Address!, checked((ushort)e.Port!.Value))).ToArray();
+        var endpoints = TlsEndpoints!.Select(e => new ActiveTlsEndpoint(e.Address!, checked((ushort)e.Port!.Value), e.ServerCertificateSha256)).ToArray();
         profile = new L3ActiveProfile(Id!, DisplayName!, LocalMac!, PeerMac!, LocalIp!, PeerIp!, Port!.Value, Vlan!.Value, Revision!.Value,
             AdapterName!, TransportLocalIp!, endpoints[0].Address, endpoints[0].Port, ServerName!, Organization!, Hub!, RootSha256!, ClientSha256!,
             DeploymentScope: RuntimeTrustScope, DnsServers: [], TlsEndpoints: endpoints, TlsServerCertificateSha256: ServerCertificateSha256);

@@ -153,6 +153,25 @@ internal static class CommercialProfileImportTests
         importer.Confirm(next.Token, "admin-a");
         Check(store.Writes == 2 && CommercialProfileImport.ParseDocument(store.Bytes!).Profiles.Select(p => p.Id).SequenceEqual(new[] { "fixture", "second" }));
         Check(store.Trusts.Count == 2 && store.Trusts[profile.Id] != store.Trusts[other.Id]);
+        var distinctPins = profile with
+        {
+            Id = "alternate",
+            TlsEndpoints = [new("192.0.2.20", 443), new("192.0.2.20", 9443, new string('D', 64))]
+        };
+        Reject(() => importer.Review(Document(distinctPins), review.CrlUrl, "admin-a"), "endpoint_review_required");
+        var endpointReview = importer.Review(Document(distinctPins), review.CrlUrl, "admin-a", supportsEndpointPins: true);
+        Check(endpointReview.Endpoints is { Length: 2 } targets &&
+            targets[0] == new CommercialProfileEndpointReview("192.0.2.20", 443, new string('B', 64)) &&
+            targets[1] == new CommercialProfileEndpointReview("192.0.2.20", 9443, new string('D', 64)) &&
+            endpointReview.ProfileHash == InstalledPolicy.Hash(distinctPins));
+        Reject(() => importer.Confirm(endpointReview.Token, "admin-b"), "review_expired");
+        var pinnedStore = new Store();
+        var pinnedImporter = new CommercialProfileImport(pinnedStore, () => now);
+        var approved = pinnedImporter.Review(Document(distinctPins), review.CrlUrl, "admin-a", supportsEndpointPins: true);
+        pinnedImporter.Confirm(approved.Token, "admin-a");
+        var pinnedInstalled = CommercialProfileImport.ParseDocument(pinnedStore.Bytes!).Profiles.Single();
+        Check(InstalledPolicy.Hash(pinnedInstalled) == approved.ProfileHash &&
+            pinnedInstalled.TlsEndpoints![1].ServerCertificateSha256 == new string('D', 64));
         string fixtureRoot = Path.Combine(Path.GetTempPath(), "kvp-import-" + Guid.NewGuid().ToString("N"));
         var oldTrust = new CandidateVpnTrust("kermaria-candidate-trust-v1", "old-scope", profile.RootSha256, review.CrlUrl, Path.Combine(fixtureRoot, "old-journal"));
         Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, [oldTrust]) == oldTrust.CheckpointDirectory);
@@ -224,6 +243,10 @@ internal static class CommercialProfileImportTests
         var input = new CommercialProfileImportInput(FilePath: @"C:\fixture.json", CrlUrl: review.CrlUrl);
         var parsed = L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: input), challenge);
         Check(parsed.ProfileImport == input);
+        var pinSupport = input with { SupportsEndpointPins = true };
+        Check(L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: pinSupport),
+            challenge).ProfileImport == pinSupport);
+        Check(!JsonSerializer.Serialize(input).Contains("SupportsEndpointPins", StringComparison.Ordinal));
         var forwarded = L3ActiveControlPipe.Parse(JsonSerializer.Serialize(parsed with { Challenge = new string('D', 64) }), new string('D', 64));
         Check(forwarded.ProfileImport == input);
         Reject(() => ActiveProtocol.Request("Connect", challenge, "p", profileImport: input));
@@ -232,6 +255,15 @@ internal static class CommercialProfileImportTests
         Reject(() => new CommercialProfileImportInput(ReviewToken: "bad").Validate("ImportCommercialProfile"));
         var reply = new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: review with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) });
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "ReviewCommercialProfile").ImportReview?.ProfileId == profile.Id);
+        var pinReply = reply with { ImportReview = endpointReview with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(pinReply), "ReviewCommercialProfile").ImportReview?.Endpoints?.Length == 2);
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(pinReply with
+        {
+            ImportReview = endpointReview with { Endpoints = [endpointReview.Endpoints![1], endpointReview.Endpoints[0]] }
+        }), "ReviewCommercialProfile"));
+        var pinRefusal = reply with { Result = "import_refused", ImportReview = null, ImportError = "endpoint_review_required" };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(pinRefusal), "ReviewCommercialProfile").ImportError == "endpoint_review_required");
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(pinRefusal), "ImportCommercialProfile"));
         Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "Connect"));
         Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(reply with { ImportReview = review with { RootSha256 = "bad" } }), "ReviewCommercialProfile"));
         Console.WriteLine($"PASS : {checks} commercial import checks; public profile validation, explicit review, SID/expiry/replay, immutable source, configuration conflict, preservation and scoped trust (memory store, no VPN or machine configuration).");

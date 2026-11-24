@@ -88,6 +88,17 @@ internal static class ActiveProtocol
     }
     static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     internal static bool ValidHash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
+    private static bool ValidEndpointReview(CommercialProfileImportReview review)
+    {
+        if (review.Endpoints is null) return true;
+        return review.Endpoints.Length is >= 2 and <= 8 &&
+            review.Endpoints.All(endpoint => endpoint is not null && endpoint.Port != 0 &&
+                System.Net.IPAddress.TryParse(endpoint.Address, out var address) &&
+                address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == endpoint.Address &&
+                ValidHash(endpoint.ServerCertificateSha256)) &&
+            review.Endpoints.Select(endpoint => (System.Net.IPAddress.Parse(endpoint.Address), endpoint.Port)).Distinct().Count() == review.Endpoints.Length &&
+            string.Equals(review.Endpoints[0].ServerCertificateSha256, review.ServerCertificateSha256, StringComparison.OrdinalIgnoreCase);
+    }
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
@@ -104,14 +115,15 @@ internal static class ActiveProtocol
             {
                 var review = result.ImportReview;
                 if (operation != "ReviewCommercialProfile" || result.ImportError is not null || review is null ||
-                    !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) ||
+                    !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) || !ValidEndpointReview(review) ||
                     !ValidId(review.ProfileId) || !ValidId(review.Organization) || !ValidId(review.Hub) || !ValidText(review.Name, 100) ||
                     !ValidText(review.Server, 253) || !ValidText(review.RootSubject, 2048) || !CommercialProfileImportInput.ValidCrlUrl(review.CrlUrl) ||
                     review.Authentication is not ("DirectoryPassword" or "CommercialCertificate") || review.ExpiresAt <= DateTimeOffset.UtcNow || review.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(3))
                     throw new InvalidDataException("Revue d’import invalide.");
             }
             else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
-                result.Result == "import_refused" && result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists") ||
+                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required") ||
+                    result.ImportError == "endpoint_review_required" && operation != "ReviewCommercialProfile") ||
                 result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
         }
         else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")

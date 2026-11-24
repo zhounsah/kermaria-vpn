@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Kermaria.ServiceProtocol;
 
-public sealed record CommercialProfileImportInput(string? FilePath = null, string? CrlUrl = null, string? ReviewToken = null)
+public sealed record CommercialProfileImportInput(string? FilePath = null, string? CrlUrl = null, string? ReviewToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPins = false)
 {
     public void Validate(string operation)
     {
@@ -12,7 +15,7 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
                 throw new InvalidDataException("Fichier de connexion local requis.");
             if (CrlUrl is not null && !ValidCrlUrl(CrlUrl)) throw new InvalidDataException("Adresse de révocation invalide.");
         }
-        else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null ||
+        else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null || SupportsEndpointPins ||
             ReviewToken is not { Length: 64 } || !ReviewToken.All(Uri.IsHexDigit))
             throw new InvalidDataException("Confirmation de profil invalide.");
     }
@@ -24,4 +27,7 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
 
 public sealed record CommercialProfileImportReview(string Token, DateTimeOffset ExpiresAt, string ProfileId,
     string Name, string Server, string Organization, string Hub, string Authentication, bool EthernetDhcp,
-    string RootSubject, string RootSha256, string ServerCertificateSha256, string ProfileHash, string CrlUrl);
+    string RootSubject, string RootSha256, string ServerCertificateSha256, string ProfileHash, string CrlUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null);
+
+public sealed record CommercialProfileEndpointReview(string Address, ushort Port, string ServerCertificateSha256);

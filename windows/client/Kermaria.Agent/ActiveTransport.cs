@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json.Serialization;
 
 namespace Kermaria.Agent;
 
@@ -17,12 +18,14 @@ internal interface IActiveTransport : IAsyncDisposable
     ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop);
 }
 
-internal sealed record ActiveTlsEndpoint(string Address, ushort Port);
+internal sealed record ActiveTlsEndpoint(string Address, ushort Port,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256 = null);
 
-internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy)
+internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy, string? ServerCertificateSha256 = null)
 {
     internal IPEndPoint Physical => Proxy?.Endpoint ?? Target;
     internal IPAddress RouteExclusion => Physical.Address;
+    internal string? EffectiveServerPin(L3ActiveProfile profile) => ServerCertificateSha256 ?? profile.TlsServerCertificateSha256;
 }
 
 internal static class ActiveTlsSelection
@@ -31,6 +34,7 @@ internal static class ActiveTlsSelection
     {
         var endpoints = configured is { Length: > 0 } ? configured : [new ActiveTlsEndpoint(defaultAddress, 443)];
         if (endpoints.Length > 8 || endpoints.Any(e => e is null || e.Port == 0 ||
+            (e.ServerCertificateSha256 is { } pin && !ValidPin(pin)) ||
             !IPAddress.TryParse(e.Address, out var address) || address.AddressFamily != AddressFamily.InterNetwork) ||
             endpoints.Select(e => (IPAddress.Parse(e.Address), e.Port)).Distinct().Count() != endpoints.Length)
             throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
@@ -41,23 +45,33 @@ internal static class ActiveTlsSelection
     // endpoints can use other ports. LAB and WSS have separate contracts.
     internal static ActiveTlsEndpoint[] ProfileEndpoints(L3ActiveProfile profile)
     {
-        if (profile.TlsServerCertificateSha256 is { } pin && (pin.Length != 64 || !pin.All(Uri.IsHexDigit)))
+        if (profile.TlsServerCertificateSha256 is { } pin && !ValidPin(pin))
             throw new InvalidDataException("Empreinte du certificat serveur invalide");
         if (profile.LabAuthorization is not null)
-            return Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        {
+            var labEndpoints = Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+            if (labEndpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
+                throw new InvalidDataException("Empreintes par cible réservées aux profils TLS commerciaux");
+            return labEndpoints;
+        }
         if (profile.TransportRemotePort == 0 || !IPAddress.TryParse(profile.TransportRemoteIp, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork)
             throw new InvalidDataException("Le profil TLS actif exige un port TCP explicite valide");
         var endpoints = Endpoints(profile.TlsEndpoints ?? [new(profile.TransportRemoteIp, profile.TransportRemotePort)], profile.TransportRemoteIp);
         if (profile.TlsEndpoints is { Length: 0 } || endpoints[0].Port != profile.TransportRemotePort ||
             !IPAddress.Parse(endpoints[0].Address).Equals(remote))
             throw new InvalidDataException("Cible TLS principale incohérente avec le profil");
+        if (endpoints[0].ServerCertificateSha256 is not null ||
+            (profile.TlsServerCertificateSha256 is null && endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null)))
+            throw new InvalidDataException("Les empreintes de secours exigent une empreinte principale au niveau du profil");
         return endpoints;
     }
+
+    private static bool ValidPin(string pin) => pin.Length == 64 && pin.All(Uri.IsHexDigit);
 
     internal static Task<T> ConnectViaAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints, HttpConnectProxy? proxy,
         Func<ActiveTlsPath, CancellationToken, Task<T>> connect, CancellationToken stop) =>
         ConnectAsync(endpoints, (endpoint, cancellation) => connect(
-            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy), cancellation), stop);
+            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy, endpoint.ServerCertificateSha256), cancellation), stop);
 
     internal static async Task<T> ConnectAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints,
         Func<ActiveTlsEndpoint, CancellationToken, Task<T>> connect, CancellationToken stop)

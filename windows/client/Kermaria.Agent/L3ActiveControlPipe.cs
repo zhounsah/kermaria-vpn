@@ -333,7 +333,8 @@ internal static class L3ActiveControlPipe
                                 throw new CommercialProfileImportException("import_unavailable");
                             if (operation == "ReviewCommercialProfile")
                             {
-                                review = profileImporter.Review(WindowsCommercialProfileImportStore.ReadSource(request.ProfileImport!.FilePath!), request.ProfileImport.CrlUrl, sid!);
+                                review = profileImporter.Review(WindowsCommercialProfileImportStore.ReadSource(request.ProfileImport!.FilePath!),
+                                    request.ProfileImport.CrlUrl, sid!, request.ProfileImport.SupportsEndpointPins);
                                 result = "import_reviewed";
                             }
                             else { profileImporter.Confirm(request.ProfileImport!.ReviewToken!, sid!); result = "profile_imported"; }

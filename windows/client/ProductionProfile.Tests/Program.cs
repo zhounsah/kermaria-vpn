@@ -60,6 +60,10 @@ Check(serviceProfile is not null &&
     "changing the fallback endpoint changes the profile hash");
 Check((service with { TlsEndpoints = [.. service.TlsEndpoints!.Reverse()] }).TryConvert(out _, out var reversedHash, out _) &&
     reversedHash != serviceHash, "changing endpoint order changes the profile hash");
+var pinnedFallback = service with { TlsEndpoints = [service.TlsEndpoints![0], service.TlsEndpoints[1] with { ServerCertificateSha256 = new string('D', 64) }] };
+Check(pinnedFallback.TryConvert(out var pinnedProfile, out var pinnedHash, out _) && pinnedProfile is not null &&
+    ActiveTlsSelection.ProfileEndpoints(pinnedProfile)[1].ServerCertificateSha256 == new string('D', 64) &&
+    pinnedHash != serviceHash, "an explicit fallback pin is bound to the profile");
 Reject(valid with { TlsEndpoints=[new("192.0.2.10",443),new("192.0.2.10",443)] }, "TlsEndpoints");
 Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=443, TlsEndpoints=[new("192.0.2.10",443)] }).Single().Port == 443, "selector honors owner port");
 Check(ActiveTlsSelection.ProfileEndpoints(profile with { TransportRemotePort=8443, TlsEndpoints=[new("192.0.2.10",8443)] }).Single().Port == 8443, "selector honors alternate owner port");

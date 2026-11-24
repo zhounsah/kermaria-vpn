@@ -33,6 +33,30 @@ internal static class ActiveTlsSelectionTests
         ActiveTlsEndpoint[] serviceEndpoints = [new("10.0.0.2", 443), new("10.0.0.2", 9443)];
         var serviceProfile = production with { TransportRemotePort = 443, TlsEndpoints = serviceEndpoints };
         Check(ActiveTlsSelection.ProfileEndpoints(serviceProfile).SequenceEqual(serviceEndpoints));
+        string primaryPin = new('C', 64);
+        string backupPin = new('D', 64);
+        var pinnedService = serviceProfile with
+        {
+            TlsServerCertificateSha256 = primaryPin,
+            TlsEndpoints = [serviceEndpoints[0], serviceEndpoints[1] with { ServerCertificateSha256 = backupPin }]
+        };
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(pinnedService with { TlsServerCertificateSha256 = null }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(pinnedService with { LabAuthorization = "lab" }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(pinnedService with
+            { TlsEndpoints = [serviceEndpoints[0] with { ServerCertificateSha256 = primaryPin }, serviceEndpoints[1]] }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(pinnedService with
+            { TlsEndpoints = [serviceEndpoints[0], serviceEndpoints[1] with { ServerCertificateSha256 = "invalid" }] }));
+        Reject(() => WssDataTransport.ProfileEndpoint(pinnedService with
+            { TlsServerCertificateSha256 = null, WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1") }));
+        var attemptedPins = new List<string?>();
+        var backupPath = await WssDataTransport.SelectAsync(pinnedService, null, null, (path, _) =>
+        {
+            attemptedPins.Add(path.EffectiveServerPin(pinnedService));
+            return path.Target.Port == 443
+                ? Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("offline", new SocketException()))
+                : Task.FromResult(path);
+        }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
+        Check(backupPath.Target.Port == 9443 && attemptedPins.SequenceEqual(new[] { primaryPin, backupPin }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(serviceProfile with { TlsEndpoints = [serviceEndpoints[0], serviceEndpoints[0]] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.3", 9443)] }));
         Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 7777, LabAuthorization = "lab" }).Single().Port == 443);
