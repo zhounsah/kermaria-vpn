@@ -63,11 +63,12 @@ public static class CommercialSiteToSiteApi
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    public static void Map(WebApplication app, ConfigurationStore product, string root, Func<string> actor, Func<byte[], CancellationToken, Task<byte[]>> authority)
+    public static void Map(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
+        Func<byte[], CancellationToken, Task<byte[]>> authority, Func<string, bool>? scope = null)
     {
         var storage = new Store(root);
-        bool Exists(string? org) => ProductConfiguration.Id(org) && product.Read().Organizations.Any(x => x.Id == org);
-        CommercialIpsecRuntime.Map(app, root, actor, Exists, storage.ActivationDocument, authority);
+        bool Exists(string? org) => ProductConfiguration.Id(org) && (scope?.Invoke(org!) ?? true) && product.Read().Organizations.Any(x => x.Id == org);
+        CommercialIpsecRuntime.Map(app, root, actor, Exists, storage.ActivationDocument, authority, standalone: scope is not null);
         app.MapGet("/api/v1/site-to-site", (string organizationId) =>
             Exists(organizationId) ? Snapshot(storage.Read(), organizationId) : Results.NotFound());
         app.MapGet("/api/v1/site-to-site/document", (string organizationId, string tunnelId, string configurationSha256) =>

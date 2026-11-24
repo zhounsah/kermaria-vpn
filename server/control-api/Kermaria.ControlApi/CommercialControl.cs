@@ -69,6 +69,11 @@ public static class CommercialControl
         var builder=WebApplication.CreateBuilder(new WebApplicationOptions{Args=args,ContentRootPath=AppContext.BaseDirectory});
         string directory=builder.Configuration["data-dir"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","Server");
         var access=AdministratorAccess.Load(directory);
+        bool standaloneIpsec=builder.Configuration.GetValue<bool>("standalone-ipsec-console");
+        var ipsecConsole = standaloneIpsec ? new WindowsLocalIpsecRuntime(directory, EngineProvisionApi.RunPolicyAuthority) : null;
+        if (standaloneIpsec && (access is null || ipsecConsole?.OwnedByConsole(true) != true))
+            throw new InvalidDataException("Standalone IPsec requires Windows registration and administrator authentication");
+        string cookieName=standaloneIpsec?"kermaria_ipsec_admin":"kermaria_admin";
         string? tokenPath=builder.Configuration["admin-token-file"];
         string? administratorId=access?.AdministratorId??builder.Configuration["administrator-id"];
         if(access is null&&tokenPath is null&&File.Exists(Path.Combine(directory,"administrator.token")))
@@ -88,9 +93,11 @@ public static class CommercialControl
         }
         // A loopback ephemeral management socket is not a VPN/network object.
         // An administrator may provide an explicit URL without recompilation.
-        string url=access?.ManagementUrl??builder.Configuration["management-url"]??"http://127.0.0.1:0";
+        string url=(standaloneIpsec?builder.Configuration["management-url"]:access?.ManagementUrl??builder.Configuration["management-url"])??"http://127.0.0.1:0";
         if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme is not("http" or "https")||
             uri.Scheme=="http"&&!uri.IsLoopback)throw new InvalidDataException("Management requires HTTPS or loopback HTTP");
+        if (standaloneIpsec && (uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.Port == 0))
+            throw new InvalidDataException("Standalone IPsec requires an explicit IPv4 loopback endpoint");
         string managementAuthority=uri.GetLeftPart(UriPartial.Authority);
         if(uri.Scheme=="https")
         {
@@ -102,13 +109,17 @@ public static class CommercialControl
         builder.WebHost.UseUrls(url);
         string? consoleOrigin=builder.Configuration["console-origin"];
         if(consoleOrigin is not null&&(!Uri.TryCreate(consoleOrigin,UriKind.Absolute,out var originUri)||originUri.Scheme is not("http" or "https")||originUri.GetLeftPart(UriPartial.Authority)!=consoleOrigin))throw new InvalidDataException("Explicit console origin must be an HTTP(S) authority");
-        if(builder.Configuration.GetValue<bool>("windows-service"))builder.Host.UseWindowsService(options=>options.ServiceName="KermariaVpnServerManagement");
+        if(builder.Configuration.GetValue<bool>("windows-service"))
+            builder.Host.UseWindowsService(options=>options.ServiceName=standaloneIpsec?"KermariaVpnSiteToSiteManagement":"KermariaVpnServerManagement");
         var store=new ConfigurationStore(directory);var registry=new ModuleRegistry();
-        registry.RestoreConfiguredPackages(store.Read());
         builder.Services.AddSingleton(store);builder.Services.AddSingleton(registry);
-        builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store));
-        var windowsHa = new EngineProvisionApi.WindowsHaController(directory);
-        builder.Services.AddHostedService(_ => windowsHa);
+        var windowsHa = standaloneIpsec ? null : new EngineProvisionApi.WindowsHaController(directory);
+        if (windowsHa is not null)
+        {
+            registry.RestoreConfiguredPackages(store.Read());
+            builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store));
+            builder.Services.AddHostedService(_ => windowsHa);
+        }
         var app=builder.Build();
         var sessions=new Dictionary<string,DateTimeOffset>();
         var attempts=new Queue<DateTimeOffset>();
@@ -124,7 +135,7 @@ public static class CommercialControl
             if(!login&&!haPeer&&(mutation||context.Request.Path.StartsWithSegments("/api/v1/admin")||context.Request.Path.StartsWithSegments("/api/v1/configuration")||context.Request.Path.StartsWithSegments("/api/v1/modules")||context.Request.Path.StartsWithSegments("/api/v1/identities")||context.Request.Path.StartsWithSegments("/api/v1/local-hub-accounts")||context.Request.Path.StartsWithSegments("/api/v1/engine-connection")||context.Request.Path.StartsWithSegments("/api/v1/engine-setup")||context.Request.Path.StartsWithSegments("/api/v1/hubs")||context.Request.Path.StartsWithSegments("/api/v1/directory-authentication")||context.Request.Path.StartsWithSegments("/api/v1/administration")||context.Request.Path.StartsWithSegments("/api/v1/policy-authoring")||context.Request.Path.StartsWithSegments("/api/v1/site-to-site")||context.Request.Path.StartsWithSegments("/api/v1/ha")))
             {
                 bool authorized=false;
-                if(access is not null&&context.Request.Cookies.TryGetValue("kermaria_admin",out var session))
+                if(access is not null&&context.Request.Cookies.TryGetValue(cookieName,out var session))
                     lock(sessions){authorized=sessions.TryGetValue(session,out var expires)&&expires>DateTimeOffset.UtcNow;if(!authorized)sessions.Remove(session);}
                 else if(access is null&&credential is not null)
                 {
@@ -159,7 +170,7 @@ public static class CommercialControl
                 if(!valid||!string.Equals(username,access.AdministratorId,StringComparison.Ordinal))return Results.Unauthorized();
                 string session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));var expiry=DateTimeOffset.UtcNow.AddMinutes(15);
                 lock(sessions){foreach(var expired in sessions.Where(x=>x.Value<=DateTimeOffset.UtcNow).Select(x=>x.Key).ToArray())sessions.Remove(expired);if(sessions.Count>=128)return Results.StatusCode(429);sessions.Add(session,expiry);}
-                context.Response.Cookies.Append("kermaria_admin",session,new CookieOptions{HttpOnly=true,Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/",Expires=expiry,IsEssential=true});
+                context.Response.Cookies.Append(cookieName,session,new CookieOptions{HttpOnly=true,Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,Path="/",Expires=expiry,IsEssential=true});
                 return Results.Ok(new{authenticated=true});
                 }
                 finally{loginGate.Release();}
@@ -168,15 +179,34 @@ public static class CommercialControl
             catch(JsonException){return Results.BadRequest();}
         });
         app.MapGet("/api/v1/admin/session",()=>Results.Json(new{authenticated=true,administratorId,role="admin",authenticationMode=access is not null?"password":"legacy_token"}));
-        app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue("kermaria_admin",out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete("kermaria_admin",new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
-        app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false});
+        app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue(cookieName,out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete(cookieName,new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
+        app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false,standaloneIpsec});
+        if (ipsecConsole is not null)
+        {
+            CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority,ipsecConsole.Handles);
+            app.MapGet("/api/v1/configuration", () =>
+            {
+                var current = store.Read();
+                var empty = Array.Empty<object>();
+                return Results.Json(new
+                {
+                    schemaVersion = current.SchemaVersion, revision = current.Revision,
+                    organizations = current.Organizations.Where(o => ipsecConsole.Handles(o.Id)).ToArray(),
+                    addressPools = empty, hubs = empty, routes = empty, acl = empty, transports = empty,
+                    modules = empty, pkiProviders = empty, trustAnchors = empty
+                });
+            });
+            app.UseDefaultFiles();
+            app.UseStaticFiles();
+            return app;
+        }
         app.MapCommercialIdentityApi(store,new HubIdentityDirectory(directory),()=>administratorId!);
         app.MapLocalHubAccounts(store,directory,()=>administratorId!);
         CommercialDirectoryAuthenticationApi.Map(app,store,directory,()=>administratorId!);
         CommercialSessionsApi.MapCommercialSessionsApi(app,store,directory,()=>administratorId!);
         CommercialEngineSetupApi.MapCommercialEngineSetupApi(app,store,directory,()=>administratorId!);
         EngineProvisionApi.Map(app,directory,()=>administratorId!);
-        EngineProvisionApi.MapWindowsHa(app,windowsHa,()=>administratorId!);
+        EngineProvisionApi.MapWindowsHa(app,windowsHa!,()=>administratorId!);
         EngineProvisionApi.MapPolicyTransitions(app,store,directory,()=>administratorId!);
         EnginePreparationApi.Map(app,store,directory,()=>administratorId!);
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);

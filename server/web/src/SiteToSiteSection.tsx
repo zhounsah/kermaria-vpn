@@ -7,7 +7,7 @@ type Organization = { id: string; name: string };
 type LocalNetwork = { id: string; organizationId: string; prefix: string; name?: string };
 type Props = {
   token: string; organizations: Organization[]; networks: LocalNetwork[]; disabled: boolean;
-  onEditingChange: (editing: boolean) => void; onReview: (organizationId: string, tunnelId?: string) => void;
+  onEditingChange: (editing: boolean) => void; onReview?: (organizationId: string, tunnelId?: string) => void;
 };
 
 type Fields = {
@@ -212,7 +212,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
               {canActivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(draft.configuration.tunnel_id, draft.label, draft.configurationSha256, "activate")}>{t("Activer", "Activate")}</button>}
               {canDeactivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(observed.tunnelId, draft.label, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => open(draft)}>{t("Modifier", "Edit")}</button>
-              <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization, draft.configuration.tunnel_id)}>{t("Revoir l’autorisation", "Review authorization")}</button>
+              {onReview && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization, draft.configuration.tunnel_id)}>{t("Revoir l’autorisation", "Review authorization")}</button>}
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void downloadTunnelDraft(token, activeOrganization, draft).catch(error => setNotice(fail(error)))}>{t("Exporter", "Export")}</button>
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void remove(draft)}>{t("Supprimer", "Delete")}</button>
             </div></td>
@@ -223,7 +223,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
           {observed.configurationSha256 && ["negotiating", "established", "partial"].includes(observed.state) && <button type="button" className="secondary" disabled={busy || disabled}
             onClick={() => void changeRuntime(observed.tunnelId, observed.tunnelId, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
         </div>)}
-        <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization)}>{t("Gérer les autorisations IPsec", "Manage IPsec authorizations")}</button>
+        {onReview && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization)}>{t("Gérer les autorisations IPsec", "Manage IPsec authorizations")}</button>}
       </>}
       {edit && <TunnelEditor draft={edit.data} networks={options} disabled={busy || disabled} onSave={save} onCancel={() => { setEdit(undefined); onEditingChange(false); setNotice(""); }} />}
     </div>

@@ -15,7 +15,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 {
     internal sealed class Refusal(string code) : IOException(code) { public string Code { get; } = code; }
     private sealed record Registration(string OrganizationId, string AuthorityId, string OwnerNode, string SwanctlSha256,
-        bool InitiateOnNatPort, string? EnrollmentKey = null);
+        bool InitiateOnNatPort, string? EnrollmentKey = null, bool StandaloneConsole = false);
     private sealed record Enrollment(string OrganizationId, string OwnerNode, string TunnelId, string ConfigurationSha256, string Signature);
     private sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled);
     private sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
@@ -33,6 +33,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     private string RegistrationPath => Path.Combine(root, "site-to-site-windows.json");
     private string IntentPath => Path.Combine(Folder, "intent.json");
     internal bool Registered => OperatingSystem.IsWindows() && File.Exists(RegistrationPath);
+    internal bool OwnedByConsole(bool standalone) => Registered && ReadRegistration().StandaloneConsole == standalone;
     internal bool Handles(string organization) => Registered && ReadRegistration().OrganizationId == organization;
 
     internal async Task<object> StatusAsync(string organization, CancellationToken stop)

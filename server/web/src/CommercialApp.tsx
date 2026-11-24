@@ -20,7 +20,7 @@ const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
-type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean };
+type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean;standaloneIpsec?:boolean };
 type Module = {id:string;version:string;configured:boolean;state:string};
 type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | "site-to-site" | CommercialFeatureId;
 const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
@@ -83,7 +83,7 @@ export default function CommercialApp() {
     }
     return response.json();
   }
-  useEffect(() => { let active=true;void fetch("/api/v1/product",{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error();const p:unknown=await r.json();if(!p||typeof p!=="object"||typeof (p as Product).configured!=="boolean"||typeof (p as Product).administratorConfigured!=="boolean"||!["password","legacy_token","unconfigured"].includes((p as Product).authenticationMode))throw new Error();return p as Product;}).then(p=>{if(active)setProduct(p);}).catch(()=>{if(active)setProduct(null);});return()=>{active=false;}; },[]);
+  useEffect(() => { let active=true;void fetch("/api/v1/product",{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error();const p:unknown=await r.json();if(!p||typeof p!=="object"||typeof (p as Product).configured!=="boolean"||typeof (p as Product).administratorConfigured!=="boolean"||!["password","legacy_token","unconfigured"].includes((p as Product).authenticationMode))throw new Error();return p as Product;}).then(p=>{if(active){setProduct(p);if(p.standaloneIpsec)setPage("site-to-site");}}).catch(()=>{if(active)setProduct(null);});return()=>{active=false;}; },[]);
   useEffect(() => {
     if(!dirty)return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();};
@@ -96,6 +96,7 @@ export default function CommercialApp() {
     catch {throw new Error(t("Impossible de vérifier la session administrateur.","Unable to verify the administrator session."));}
     const current=await request("/api/v1/configuration","GET",undefined,token) as Configuration;
     setAdministrator(session.administratorId);setConfig(current);setEditor(JSON.stringify(editableConfiguration(current),null,2));
+    if (product?.standaloneIpsec) return;
     try { setModules(await request("/api/v1/modules","GET",undefined,token));setModulesAvailable(true); }
     catch { setModules([]);setModulesAvailable(false); }
     try { setCatalog(await request("/api/v1/modules/catalog","GET",undefined,token));setCatalogAvailable(true); } catch { setCatalog([]);setCatalogAvailable(false); }
@@ -117,7 +118,7 @@ export default function CommercialApp() {
   async function logout() {
     if((dirty||formOpen)&&!window.confirm(t("Fermer la session et abandonner les modifications non enregistrées ?","Sign out and discard unsaved changes?")))return;
     setBusy(true);
-    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage("overview");setNotice(t("Session fermée.","Signed out.")); }
+    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
@@ -139,7 +140,7 @@ export default function CommercialApp() {
   }
   const managerPage = ["networks","access","incoming","settings"].includes(page) ? page as ManagerPage : null;
   return <div className="app commercial-app"><a className="skip-link" href="#commercial-content">{t("Aller au contenu","Skip to content")}</a><header className="topbar"><strong>Kermaria VPN</strong><label className="commercial-language">{t("Langue","Language")}<select value={language} onChange={e=>setLanguage(e.target.value as "fr"|"en")}><option value="fr">Français</option><option value="en">English</option></select></label></header>
-    <div className="commercial-layout"><aside className="commercial-sidebar"><nav aria-label={t("Navigation principale","Main navigation")}>{navigation.map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-current={page===item.id?"page":undefined} disabled={navigationLocked} onClick={()=>navigate(item.id)}><Icon size={19} aria-hidden="true"/><span>{t(item.fr,item.en)}</span></button>;})}</nav><p>{t("Administration du serveur","Server administration")}</p></aside>
+    <div className="commercial-layout"><aside className="commercial-sidebar"><nav aria-label={t("Navigation principale","Main navigation")}>{navigation.filter(item=>!product?.standaloneIpsec||item.id==="site-to-site").map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-current={page===item.id?"page":undefined} disabled={navigationLocked} onClick={()=>navigate(item.id)}><Icon size={19} aria-hidden="true"/><span>{t(item.fr,item.en)}</span></button>;})}</nav><p>{t("Administration du serveur","Server administration")}</p></aside>
     <main id="commercial-content" className="commercial-main"><div className="page-title"><div><h1>{t(navigation.find(item=>item.id===page)!.fr,navigation.find(item=>item.id===page)!.en)}</h1><p>{t("Configurez vos réseaux et vérifiez les états réellement disponibles.","Configure your networks and review the states actually available.")}</p></div>{config&&<button type="button" className="secondary" disabled={navigationLocked} onClick={()=>void logout()}>{t("Se déconnecter","Sign out")}</button>}</div>
       {notice&&<p className="message" role="status">{notice}</p>}
       {!config&&<section className="panel"><div className="panel-heading"><h2>{t("Administration","Administration")}</h2></div>{!product?<p className="panel-note" role="status">{t("État du service indisponible. Rechargez la page pour réessayer.","Service state unavailable. Reload the page to retry.")}</p>:product.authenticationMode==="password"?<form className="login-bar" onSubmit={e=>void load(e)}><label>{t("Nom d’utilisateur","Username")}<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required maxLength={128}/></label><label>{t("Mot de passe","Password")}<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={128}/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form>:product.authenticationMode==="legacy_token"?<><p className="panel-note">{t("L’accès existant utilise un jeton. L’assistant d’installation permet de choisir explicitement un accès par mot de passe.","Existing access uses a token. The installation wizard allows explicitly selecting password access.")}</p><details className="commercial-details"><summary>{t("Connexion avancée avec le jeton existant","Advanced sign-in with existing token")}</summary><form className="login-bar" onSubmit={e=>void loadLegacy(e)}><label>{t("Jeton administrateur","Administrator token")}<input type="password" autoComplete="off" value={legacyInput} onChange={e=>setLegacyInput(e.target.value)} required/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form></details></>:<p className="panel-note">{t("Configurez le premier administrateur avec l’assistant d’installation local.","Configure the first administrator using the local installation wizard.")}</p>}</section>}
@@ -156,7 +157,7 @@ export default function CommercialApp() {
       {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
       {config&&administrator&&page==="site-to-site"&&<Suspense fallback={<p role="status">{t("Chargement des tunnels…", "Loading tunnels…")}</p>}>
         <SiteToSiteSection token={legacyToken} organizations={config.organizations} networks={config.addressPools}
-          disabled={busy||dirty} onEditingChange={setFormOpen} onReview={reviewIpsecPolicy}/>
+          disabled={busy||dirty} onEditingChange={setFormOpen} onReview={product?.standaloneIpsec?undefined:reviewIpsecPolicy}/>
       </Suspense>}
       {config && page === "policies" && (administrator ?
         <Suspense fallback={<p role="status">{t("Chargement des politiques signées…", "Loading signed policies…")}</p>}>
