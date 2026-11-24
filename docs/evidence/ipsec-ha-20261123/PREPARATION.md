@@ -101,3 +101,11 @@ La liste Livebox a confirmé Kermaria-SRV25 activé et SR000-0_CDR désactivé. 
 Ethernet est en catégorie domaine. Les trois profils du pare-feu sont activés dans le magasin local, mais désactivés dans la stratégie effective. La lecture directe de la GPO `HOME - C - Windows - Configuration` confirme EnableFirewall à 0 pour les trois profils. Cette stratégie explique pourquoi les règles de sécurité de connexion ne lancent pas la négociation. [Rôle des profils de pare-feu dans l’application d’IPsec](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/).
 
 La capture de contrôle a pour SHA‑256 `c9cdc71be6c296312feeB36d26235a15079807ae2d2bb8640c730d9c29a5f8da`. Les filtres de capture et les règles de recette ont été fermés en fin de test. Le nouvel onglet de traces Livebox n’a retourné aucune entrée et l’onglet principal est resté connecté.
+
+### Suite de la recette avec UniFi comme pare-feu
+
+L’administrateur a confirmé le filtrage sur UniFi et le maintien des profils du pare-feu Windows désactivés. La lecture WinRM confirme IKEEXT et PolicyAgent démarrés et la règle de recette désactivée sur SRV‑25. L’aide locale de `netsh ipsec static add policy` propose DH2048, mais ses méthodes de chiffrement Main Mode documentées se limitent à DES et 3DES. Ce chemin ne qualifie pas le profil AES‑128 de la recette.
+
+La console UniFi locale montre `Default` sur `192.168.0.0/24` et `SERVEURS` sur `192.168.100.0/24`. Le réseau Rue de Nantes observé sur la Livebox est `192.168.1.0/24`. L’ancien recouvrement avec `Default` est donc levé. Le tunnel UniFi LiveboxV4Pro-RDN est affiché non établi et Colombia établi. Les vérifications de ce lot sont en lecture seule.
+
+L’API Windows Filtering Platform documente un fournisseur de politiques IPsec en mode tunnel distinct des commandes du pare-feu Windows. La compatibilité IKEv1/AES‑128/groupe 14 avec NAT‑T et profils de pare-feu désactivés reste à qualifier sur SRV‑25 avant de l’utiliser comme moteur de la console. [API Microsoft de politique de tunnel IPsec](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmipsectunneladd0).
