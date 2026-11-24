@@ -123,3 +123,11 @@ La fermeture de la session dynamique a retiré les deux contextes, ce qui a ét�
 Sur SRV‑25, une sonde WinRM a comparé le tunnel WFP standard et le mode point à point dans deux transactions annulées. Le tunnel standard crée six filtres liés à ses contextes, dont des filtres de transport IPv4 entrant et sortant, deux filtres de transfert IPv4 et les filtres IKEv4 et IPsec v4. Le tunnel point à point crée les mêmes filtres de transport et de négociation, avec quatre filtres au total. Les deux contextes de chaque essai sont absents après annulation et fermeture.
 
 La présence du filtre de transport sortant écarte l’hypothèse d’un tunnel qui ne couvrirait que le trafic transféré. Ce contrôle ne démontre pas que le flux émis par SRV‑25 déclenche effectivement une négociation IKE.
+
+### Classification effective du flux sur SRV‑25
+
+La lecture des conditions WFP a confirmé les sélecteurs IPv4 `192.168.100.225/32` et `192.168.1.0/24` sur les filtres de transport entrant et sortant. Le filtre IKE utilise la paire d’extrémités `192.168.100.225` et `92.131.202.67`.
+
+À 16 h 10, avec le tunnel point à point en session dynamique, les événements natifs ont enregistré six rejets IPsec sortants du flux vers `192.168.1.1`, quatre ICMP et deux TCP. Tous portaient `0xC0000272 (STATUS_NO_MATCH)` et SPI 0. Les captures PacketMon ne contiennent aucune trame, ce qui ne permet pas à elles seules de déterminer la classification. Le journal WFP situe le rejet dans la pile IPsec.
+
+À 16 h 16, la variante `FwpmIPsecTunnelAdd2` avec le module IKEv1 explicitement sélectionné a été validée en transaction annulée, puis exécutée en session dynamique. La politique a été acceptée, aucune association Main Mode ni Quick Mode n’a été observée et aucun paquet IKE n’a été capturé vers la Livebox. Après fermeture, les deux contextes étaient absents et les profils de pare-feu Windows restaient désactivés. Les tests sont restés sur SRV‑25.
