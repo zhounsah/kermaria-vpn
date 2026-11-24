@@ -71,3 +71,5 @@ Ce dépôt est réservé à la recette interne et conserve la grille de neutrali
 Les deux VM sont démarrées. Hyper‑V a vérifié une carte `Kermaria-IPsec-Service` en mode Access VLAN 100 sur A et B. Les cartes de service sont déconnectées en attendant le paramétrage dans les invités Linux. Les cartes de gestion et de réplication sont raccordées aux VLAN 90 et 91.
 
 UniFi référence toujours les entrées Rue de Nantes et Colombia. Les contrôles ont porté sur l’inventaire du site. La console Hyper‑V de A affiche l’invite de connexion Ubuntu. La connexion Hyper‑V directe à B depuis le poste opérateur échoue au niveau du transport WinRM. La recette NAT‑T n’a pas été lancée et le raccordement des appliances dans la console SRV‑25 reste à établir.
+
+L’accès d’administration `kvpops` par clé SSH a été retrouvé et vérifié sur A, B et le témoin avec les clés hôtes épinglées. Le provisionnement cloud-init a verrouillé le mot de passe local. Les deux nœuds déclarent trois voix et un quorum à deux, le témoin voit les deux clients et DRBD est `Connected` et `UpToDate/UpToDate` en `Secondary/Secondary`. Pacemaker et strongSwan sont arrêtés et aucune écoute IKE n’a été relevée.
