@@ -65,3 +65,9 @@ Le module DRBD Ubuntu 8.4.11 se charge sur les deux appliances et `drbd-utils` 9
 L’administrateur a retenu provisoirement le certificat de signature déjà utilisé par le serveur 1.0.28. Le MSI serveur 1.0.29 a été recompilé depuis `e4adedb5` et déposé sous `Releases/Candidats-Recette-Interne/1.0.29`. La signature Authenticode est valide sur le poste de build, et le manifeste CMS est signé par le même certificat. Les quatre cabinets ont été extraits sans lancer le MSI. Les 1 942 fichiers du manifeste correspondent en taille et en SHA‑256, y compris la section Web site‑à‑site. SHA‑256 du MSI `86f59fa46bf799c4981c269eb12ee8c688d8b376c8594a7d85aced1f5b825191`.
 
 Ce dépôt est réservé à la recette interne et conserve la grille de neutralité pour la publication commerciale. La construction et le contrôle du paquet n’ont lancé aucune mise à niveau des serveurs ni négociation IPsec.
+
+## Préparation de la recette Rue de Nantes, 24 novembre 2026
+
+Les deux VM sont démarrées. Hyper‑V a vérifié une carte `Kermaria-IPsec-Service` en mode Access VLAN 100 sur A et B. Les cartes de service sont déconnectées en attendant le paramétrage dans les invités Linux. Les cartes de gestion et de réplication sont raccordées aux VLAN 90 et 91.
+
+UniFi référence toujours les entrées Rue de Nantes et Colombia. Les contrôles ont porté sur l’inventaire du site. La console Hyper‑V de A affiche l’invite de connexion Ubuntu. La connexion Hyper‑V directe à B depuis le poste opérateur échoue au niveau du transport WinRM. La recette NAT‑T n’a pas été lancée et le raccordement des appliances dans la console SRV‑25 reste à établir.
