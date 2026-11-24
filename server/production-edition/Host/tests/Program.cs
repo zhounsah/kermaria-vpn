@@ -30,9 +30,45 @@ RejectIngress(ingress with { PreferredBackendId = "missing" });
 RejectIngress(ingress with { Backends = [ingress.Backends[0] with { TokenPath = @"C:\test\NUL.txt" }, ingress.Backends[1]] });
 RejectIngress(ingress with { Backends = [ingress.Backends[0] with { TokenPath = @"C:\test\token:stream" }, ingress.Backends[1]] });
 var ingressJson = System.Text.Encoding.UTF8.GetString(ingressBytes);
+_ = IngressConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(ingressJson.Replace(",\"remote\":null", "")));
 foreach (var invalid in new[] { ingressJson.Replace("\"listenPort\":443", "\"listenPort\":443,\"ListenPort\":443"), ingressJson.Replace("\"statusPort\":9001", "\"statusPort\":9001,\"unknown\":1") })
 {
     try { _ = IngressConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(invalid)); throw new Exception("Invalid JSON accepted"); }
+    catch (Exception e) when (e is InvalidDataException or JsonException) { }
+}
+var remote = new IngressRemoteConfig("192.0.2.20", 9443, "node.example.test", new string('c', 64), new string('d', 64), "cluster", "node", 1);
+var remoteBackend = ingress.Backends[1] with { StatusPort = null, TokenPath = null, Remote = remote };
+var mixed = ingress with { Backends = [ingress.Backends[0], remoteBackend] };
+var mixedBytes = JsonSerializer.SerializeToUtf8Bytes(mixed, options);
+_ = IngressConfiguration.Parse(mixedBytes);
+var mixedJson = System.Text.Encoding.UTF8.GetString(mixedBytes).Replace("\"statusPort\":null,", "").Replace("\"tokenPath\":null,", "");
+_ = IngressConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(mixedJson));
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with { StatusPort = 9002 }] });
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with { Remote = remote with { ServerSha256 = "bad" } }] });
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with { Remote = remote with { Generation = 0 } }] });
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with { Remote = remote with { EndpointAddress = "0.0.0.0" } }] });
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with { Remote = remote with { EndpointAddress = "224.0.0.1" } }] });
+RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with
+    { Remote = remote with { EndpointAddress = remoteBackend.Address, EndpointPort = remoteBackend.Port } }] });
+var observation = new ObservationConfiguration("kermaria-ingress-observation-host-v1", "192.0.2.20", 9443,
+    new string('e', 64), [new string('f', 64)], 10, 1000, "cluster", "node", 1, 5000, ingress.Backends[0]);
+void AcceptObservation(ObservationConfiguration value) => _ = ObservationConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(value, options));
+void RejectObservation(ObservationConfiguration value) { try { AcceptObservation(value); } catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException) { return; } throw new Exception("Unexpected observation acceptance"); }
+AcceptObservation(observation);
+RejectObservation(observation with { AllowedClientSha256 = [] });
+RejectObservation(observation with { AllowedClientSha256 = [new string('f',64), new string('F',64)] });
+RejectObservation(observation with { ListenAddress = "0.0.0.0" });
+RejectObservation(observation with { Backend = remoteBackend });
+RejectObservation(observation with { Generation = 0 });
+RejectObservation(observation with { TimeoutMs = 0 });
+RejectObservation(observation with { MaxConcurrentClients = 257 });
+RejectObservation(observation with { ListenAddress = observation.Backend.Address, ListenPort = observation.Backend.Port });
+RejectObservation(observation with { Backend = observation.Backend with { TokenPath = @"C:\test\NUL.txt" } });
+RejectObservation(observation with { ServerCertificateSha256 = "bad" });
+var observationJson = System.Text.Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(observation, options));
+foreach (var invalid in new[] { observationJson.Replace("\"listenPort\":9443", "\"listenPort\":9443,\"ListenPort\":9443"), observationJson.Replace("\"timeoutMs\":1000", "\"timeoutMs\":1000,\"unknown\":1") })
+{
+    try { _ = ObservationConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(invalid)); throw new Exception("Invalid observation JSON accepted"); }
     catch (Exception e) when (e is InvalidDataException or JsonException) { }
 }
 try { using var ignored = VerifiedBinary.OpenHash(typeof(ProductionConfig).Assembly.Location, new string('0', 64)); throw new Exception("Wrong hash accepted"); }

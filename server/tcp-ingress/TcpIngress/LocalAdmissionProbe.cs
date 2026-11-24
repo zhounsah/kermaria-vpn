@@ -1,9 +1,7 @@
-using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Kermaria.TcpIngress;
 
@@ -15,14 +13,6 @@ internal sealed class LocalAdmissionProbe
 {
     private const string ProofHeader = "x-kvp-ingress-proof";
     private const int MaxObservationBytes = 4096;
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = false,
-        AllowDuplicateProperties = false,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        RespectRequiredConstructorParameters = true,
-        MaxDepth = 3
-    };
     private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
         UseProxy = false,
@@ -39,8 +29,9 @@ internal sealed class LocalAdmissionProbe
 
     internal LocalAdmissionProbe(LocalAdmissionSource source, Backend backend, TimeProvider clock, TimeSpan maxAge)
     {
-        if (source.StatusPort is < 1 or > 65535 || !EngineId(source.Organization) ||
-            source.PolicyRevision == 0 || !IsHexDigest(source.PolicySha256) || source.ReadToken is null)
+        if (source.StatusPort is < 1 or > 65535 ||
+            !AdmissionObservation.IsPolicyExpected(source.Organization, source.PolicyRevision, source.PolicySha256) ||
+            source.ReadToken is null || source.BackendId != backend.Id)
             throw new ArgumentException("Invalid engine observation source.", nameof(source));
         this.source = source;
         this.backend = backend;
@@ -49,17 +40,11 @@ internal sealed class LocalAdmissionProbe
         uri = new Uri($"http://127.0.0.1:{source.StatusPort}/internal/v1/ingress-observation?organization={source.Organization}");
     }
 
-    private static bool EngineId(string value) => value is { Length: > 0 and <= 64 } &&
-        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-
-    private static bool IsHexDigest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
-
-    private sealed record Observation(int Version, string Mode, string Organization, string ObservedAtUnix,
-        bool ListenerBound, bool AdmissionLoopRunning, bool PolicyTimeValid, string PolicyExpiresAtUnix,
-        string PolicyRevision, string PolicySha256, bool ControlHealthy, string? BackendAddress, int? BackendPort);
-
     /// <summary>Return evidence for new connections, or null if any part of the observation is unavailable.</summary>
-    internal async Task<Readiness?> ReadAsync(CancellationToken cancellation)
+    internal async Task<Readiness?> ReadAsync(CancellationToken cancellation) =>
+        (await ReadSampleAsync(cancellation).ConfigureAwait(false))?.Readiness;
+
+    internal async Task<AdmissionSample?> ReadSampleAsync(CancellationToken cancellation)
     {
         // The provider supplies a fresh buffer for each read. Ownership passes to this probe.
         byte[]? key = null;
@@ -82,7 +67,7 @@ internal sealed class LocalAdmissionProbe
                 response.Content.Headers.ContentLength is > MaxObservationBytes)
                 return null;
             using var proofValues = proofs.GetEnumerator();
-            if (!proofValues.MoveNext() || !IsHexDigest(proofValues.Current)) return null;
+            if (!proofValues.MoveNext() || !AdmissionObservation.IsSha256(proofValues.Current)) return null;
             var proof = Convert.FromHexString(proofValues.Current);
             if (proofValues.MoveNext()) return null;
 
@@ -99,8 +84,10 @@ internal sealed class LocalAdmissionProbe
                 !CryptographicOperations.FixedTimeEquals(proof,
                     ComputeProof(key, "KVP ingress response v1\0"u8, nonce, body.AsSpan(0, length))))
                 return null;
-            var observation = JsonSerializer.Deserialize<Observation>(body.AsSpan(0, length), JsonOptions);
-            return CheckObservation(observation);
+            var observation = JsonSerializer.Deserialize<AdmissionObservation>(body.AsSpan(0, length), AdmissionObservation.JsonOptions);
+            var readiness = observation?.Check(backend, source.Organization, source.PolicyRevision, source.PolicySha256,
+                clock.GetUtcNow(), maxAge);
+            return readiness is not null ? new AdmissionSample(observation!, readiness) : null;
         }
         catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException
             or JsonException or CryptographicException or InvalidOperationException or ArgumentException or System.Security.SecurityException)
@@ -111,34 +98,6 @@ internal sealed class LocalAdmissionProbe
         {
             if (key is not null) CryptographicOperations.ZeroMemory(key);
         }
-    }
-
-    private Readiness? CheckObservation(Observation? observation)
-    {
-        if (observation is not { Version: 1, Mode: "COMMERCIAL", ListenerBound: true,
-                AdmissionLoopRunning: true, PolicyTimeValid: true, ControlHealthy: true } ||
-            observation.Organization != source.Organization ||
-            observation.PolicyRevision != source.PolicyRevision.ToString(CultureInfo.InvariantCulture) ||
-            !string.Equals(observation.PolicySha256, source.PolicySha256, StringComparison.OrdinalIgnoreCase) ||
-            !IPAddress.TryParse(observation.BackendAddress, out var address) ||
-            !address.Equals(backend.Address.Address) || observation.BackendPort != backend.Address.Port ||
-            !TryUnixTime(observation.ObservedAtUnix, out var observedAt) ||
-            !TryUnixTime(observation.PolicyExpiresAtUnix, out var expiresAt))
-            return null;
-        var now = clock.GetUtcNow();
-        return observedAt <= now && now - observedAt < maxAge && now < expiresAt
-            ? new Readiness(backend.Id, Ready: true, observedAt) { ValidUntil = expiresAt }
-            : null;
-    }
-
-    private static bool TryUnixTime(string value, out DateTimeOffset time)
-    {
-        time = default;
-        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ||
-            seconds is < 0 or > 253402300799)
-            return false;
-        time = DateTimeOffset.FromUnixTimeSeconds(seconds);
-        return true;
     }
 
     internal static byte[] ComputeProof(ReadOnlySpan<byte> key, ReadOnlySpan<byte> domain,

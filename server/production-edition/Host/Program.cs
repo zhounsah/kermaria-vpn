@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 
 try
 {
-    if (args.Length != 3 || args[1] != "--config" || args[0] is not ("--check-config" or "--service" or "--check-ingress-config" or "--ingress-service")) throw new InvalidOperationException("Invalid arguments");
+    if (args.Length != 3 || args[1] != "--config" || args[0] is not ("--check-config" or "--service" or "--check-ingress-config" or "--ingress-service" or "--check-observation-config" or "--observation-service")) throw new InvalidOperationException("Invalid arguments");
     if (args[0] is "--check-ingress-config" or "--ingress-service")
     {
         _ = IngressConfiguration.LoadProtected(args[2]);
@@ -19,6 +19,21 @@ try
         ingressBuilder.Services.AddSingleton(new IngressConfigurationPath(args[2]));
         ingressBuilder.Services.AddHostedService<IngressService>();
         await ingressBuilder.Build().RunAsync();
+        return;
+    }
+    if (args[0] is "--check-observation-config" or "--observation-service")
+    {
+        _ = ObservationConfiguration.LoadProtected(args[2]);
+        if (args[0] == "--check-observation-config") { Console.WriteLine("Observation configuration and ACL checked; runtime not qualified."); return; }
+        if (!WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("SCM required");
+        using var observationIdentity = WindowsIdentity.GetCurrent();
+        if (observationIdentity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true) throw new InvalidOperationException("LocalSystem required");
+        var observationBuilder = Host.CreateApplicationBuilder([]);
+        observationBuilder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnIngressObservation");
+        observationBuilder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
+        observationBuilder.Services.AddSingleton(new ObservationConfigurationPath(args[2]));
+        observationBuilder.Services.AddHostedService<ObservationService>();
+        await observationBuilder.Build().RunAsync();
         return;
     }
     bool commercial = CommercialHostConfig.IsCommercial(args[2]);

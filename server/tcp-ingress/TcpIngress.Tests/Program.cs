@@ -10,7 +10,7 @@ if (args.Length != 0)
     return;
 }
 
-using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
 var ct = deadline.Token;
 using var preferred = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 using var fallback = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -70,6 +70,7 @@ await TlsPassthroughTests.RunAsync(ct);
 await ProxyProtocolV2Tests.RunAsync(ct);
 await ProxyProtocolRelayTests.RunAsync(ct);
 await LocalAdmissionProbeTests.RunAsync(ct);
+await RemoteObservationTransportTests.TestAsync(ct);
 deadline.Cancel();
 await Task.WhenAll(preferredServer, fallbackServer);
 

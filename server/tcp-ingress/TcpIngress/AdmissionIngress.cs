@@ -2,11 +2,11 @@ using System.Net;
 
 namespace Kermaria.TcpIngress;
 
-/// <summary>Relay supervised by independently polled admission observations from local VPN engines.</summary>
-public sealed class LocalAdmissionIngress
+/// <summary>Relay supervised by independently polled admission observations.</summary>
+public sealed class AdmissionIngress
 {
     private readonly Ingress ingress;
-    private readonly LocalAdmissionProbe[] probes;
+    private readonly Func<CancellationToken, Task<Readiness?>>[] probes;
     private readonly Readiness?[] readiness;
     private readonly TimeProvider clock;
     private readonly TimeSpan probeInterval;
@@ -14,11 +14,13 @@ public sealed class LocalAdmissionIngress
     private readonly string preferredBackendId;
     private int running;
 
-    public LocalAdmissionIngress(IngressOptions options, IReadOnlyList<LocalAdmissionSource> sources,
-        string preferredBackendId, TimeSpan probeInterval, TimeSpan probeTimeout, TimeProvider? clock = null)
+    public AdmissionIngress(IngressOptions options, IReadOnlyList<LocalAdmissionSource> localSources,
+        IReadOnlyList<RemoteAdmissionSource> remoteSources, string preferredBackendId,
+        TimeSpan probeInterval, TimeSpan probeTimeout, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(localSources);
+        ArgumentNullException.ThrowIfNull(remoteSources);
         ArgumentNullException.ThrowIfNull(options.Backends);
         if (probeInterval <= TimeSpan.Zero || probeInterval > TimeSpan.FromMinutes(1) ||
             probeTimeout <= TimeSpan.Zero || probeTimeout > TimeSpan.FromSeconds(30) ||
@@ -30,18 +32,26 @@ public sealed class LocalAdmissionIngress
         this.preferredBackendId = preferredBackendId;
         ingress = new Ingress(options, ReadSnapshot, this.clock);
 
-        if (sources.Count != options.Backends.Count ||
-            sources.Any(s => s is null || string.IsNullOrWhiteSpace(s.BackendId)) ||
-            sources.Select(s => s.BackendId).Distinct(StringComparer.Ordinal).Count() != sources.Count ||
-            sources.Select(s => s.StatusPort).Distinct().Count() != sources.Count ||
-            !sources.Any(s => s.BackendId == preferredBackendId))
-            throw new ArgumentException("A distinct observation source is required for each backend.", nameof(sources));
-        var byId = sources.ToDictionary(s => s.BackendId, StringComparer.Ordinal);
-        probes = options.Backends.Select(backend =>
+        if (localSources.Count + remoteSources.Count != options.Backends.Count ||
+            localSources.Any(s => s is null || string.IsNullOrWhiteSpace(s.BackendId)) ||
+            remoteSources.Any(s => s is null || string.IsNullOrWhiteSpace(s.BackendId) ||
+                !AdmissionObservation.IsPolicyExpected(s.Organization, s.PolicyRevision, s.PolicySha256) ||
+                s.Expected is null || !s.Expected.IsValid() || s.Client is null) ||
+            localSources.Select(s => s.StatusPort).Distinct().Count() != localSources.Count)
+            throw new ArgumentException("A distinct observation source is required for each backend.");
+        var ids = new HashSet<string>(options.Backends.Select(backend => backend.Id), StringComparer.Ordinal);
+        if (!ids.Contains(preferredBackendId) ||
+            localSources.Select(s => s.BackendId).Concat(remoteSources.Select(s => s.BackendId)).Any(id => !ids.Remove(id)))
+            throw new ArgumentException("Observation sources must match the configured backends.");
+        var local = localSources.ToDictionary(s => s.BackendId, StringComparer.Ordinal);
+        var remote = remoteSources.ToDictionary(s => s.BackendId, StringComparer.Ordinal);
+        probes = options.Backends.Select<Backend, Func<CancellationToken, Task<Readiness?>>>(backend =>
         {
-            if (!byId.TryGetValue(backend.Id, out var source))
-                throw new ArgumentException("Observation source does not match a backend.", nameof(sources));
-            return new LocalAdmissionProbe(source, backend, this.clock, options.ReadinessMaxAge);
+            if (local.TryGetValue(backend.Id, out var source))
+                return new LocalAdmissionProbe(source, backend, this.clock, options.ReadinessMaxAge).ReadAsync;
+            var remoteSource = remote[backend.Id];
+            return token => RemoteAdmissionEvidence.ReadAsync(remoteSource, backend, this.clock,
+                options.ReadinessMaxAge, token);
         }).ToArray();
         readiness = new Readiness?[probes.Length];
     }
@@ -97,7 +107,7 @@ public sealed class LocalAdmissionIngress
                 using var timeout = new CancellationTokenSource(probeTimeout, clock);
                 using var request = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, stop);
                 Readiness? result = null;
-                try { result = await probes[index].ReadAsync(request.Token).ConfigureAwait(false); }
+                try { result = await probes[index](request.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (request.IsCancellationRequested) { }
                 Volatile.Write(ref readiness[index], result);
                 await Task.Delay(probeInterval, clock, stop).ConfigureAwait(false);

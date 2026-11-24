@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
@@ -10,21 +12,22 @@ namespace Kermaria.ServerProduction;
 
 // All fields are explicit, including the nullable proxy configuration.
 public sealed record IngressBackendConfig(string Id, string Address, int Port, bool SendProxyProtocolV2,
-    int StatusPort, string Organization, ulong PolicyRevision, string PolicySha256, string TokenPath);
+    int? StatusPort = null, string Organization = "", ulong PolicyRevision = 0, string PolicySha256 = "", string? TokenPath = null, IngressRemoteConfig? Remote = null);
+public sealed record IngressRemoteConfig(string EndpointAddress, int EndpointPort, string ServerName, string ServerSha256, string ClientCertificateSha256, string ClusterId, string NodeId, ulong Generation);
 public sealed record IngressProxyConfig(string[] TrustedSources, int HeaderTimeoutMs);
 public sealed record IngressConfiguration(string Schema, string ListenAddress, int ListenPort,
     string PreferredBackendId, IngressBackendConfig[] Backends, int MaxConnections, int BufferSize, int Backlog,
     int ConnectTimeoutMs, int? SessionTimeoutMs, int ReadinessMaxAgeMs, int ProbeIntervalMs, int ProbeTimeoutMs,
     IngressProxyConfig? ProxyProtocolV2)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         PropertyNameCaseInsensitive = false,
         RespectRequiredConstructorParameters = true
     };
 
-    private static void Unique(JsonElement element)
+    internal static void Unique(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -39,11 +42,19 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
             foreach (var item in element.EnumerateArray()) Unique(item);
     }
 
-    private static IPAddress Ip(string? value) => IPAddress.TryParse(value, out var ip) ? ip : throw new InvalidDataException("Invalid IP address");
-    private static bool Port(int port) => port is > 0 and <= 65535;
-    private static bool Id(string? value) => value is { Length: > 0 and <= 128 } && !string.IsNullOrWhiteSpace(value) && value.All(c => !char.IsControl(c));
-    private static TimeSpan Duration(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
-    private static bool LocalFile(string? path)
+    internal static IPAddress Ip(string? value) => IPAddress.TryParse(value, out var ip) ? ip : throw new InvalidDataException("Invalid IP address");
+    internal static IPAddress ObservationAddress(string? value)
+    {
+        var address = Ip(value);
+        if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.IsIPv6Multicast ||
+            address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes()[0] >= 224)
+            throw new InvalidDataException("An explicit observation address is required");
+        return address;
+    }
+    internal static bool Port(int port) => port is > 0 and <= 65535;
+    internal static bool Id(string? value) => value is { Length: > 0 and <= 128 } && !string.IsNullOrWhiteSpace(value) && value.All(c => !char.IsControl(c));
+    internal static TimeSpan Duration(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
+    internal static bool LocalFile(string? path)
     {
         if (!ProductionConfig.Local(path) || path is null || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\') return false;
         foreach (var part in path[3..].Split('\\'))
@@ -66,25 +77,38 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid configuration");
         Unique(document.RootElement);
         var c = document.Deserialize<IngressConfiguration>(JsonOptions) ?? throw new InvalidDataException("Invalid configuration");
-        _ = c.Create();
+        _ = c.Validate();
         return c;
     }
 
-    public LocalAdmissionIngress Create()
+    internal IngressOptions Validate()
     {
         if (Schema != "kermaria-tcp-ingress-host-v1" || !Port(ListenPort) || !Id(PreferredBackendId) ||
             Backends is not { Length: >= 1 and <= 32 } ||
             ConnectTimeoutMs is < 1 or > 86400000 || SessionTimeoutMs is < 1 or > 86400000 || ReadinessMaxAgeMs is < 1 or > 86400000)
             throw new InvalidDataException("Invalid ingress configuration");
         var backends = new List<Backend>();
-        var sources = new List<LocalAdmissionSource>();
+        var localPorts = new HashSet<int>();
         foreach (var b in Backends)
         {
-            if (b is null || !Id(b.Id) || !Id(b.Organization) || !Port(b.Port) || !Port(b.StatusPort) || b.PolicyRevision == 0 ||
-                b.PolicySha256 is not { Length: 64 } || !b.PolicySha256.All(Uri.IsHexDigit) || !LocalFile(b.TokenPath))
+            if (b is null || !Id(b.Id) || !EngineId(b.Organization) || !Port(b.Port) ||
+                b.PolicyRevision == 0 || !Digest(b.PolicySha256))
                 throw new InvalidDataException("Invalid backend configuration");
-            backends.Add(new Backend(b.Id, new IPEndPoint(Ip(b.Address), b.Port), b.SendProxyProtocolV2));
-            sources.Add(new LocalAdmissionSource(b.Id, b.StatusPort, b.Organization, b.PolicyRevision, b.PolicySha256, () => ReadToken(b.TokenPath)));
+            var dataEndpoint = new IPEndPoint(Ip(b.Address), b.Port);
+            backends.Add(new Backend(b.Id, dataEndpoint, b.SendProxyProtocolV2));
+            if (b.Remote is null)
+            {
+                if (b.StatusPort is not int status || !Port(status) || !LocalFile(b.TokenPath) || !localPorts.Add(status)) throw new InvalidDataException("Invalid local source");
+            }
+            else
+            {
+                var r = b.Remote;
+                var probeAddress = ObservationAddress(r.EndpointAddress);
+                if (b.StatusPort is not null || b.TokenPath is not null || !Port(r.EndpointPort) ||
+                    probeAddress.Equals(dataEndpoint.Address) && r.EndpointPort == dataEndpoint.Port ||
+                    Uri.CheckHostName(r.ServerName) != UriHostNameType.Dns || !Digest(r.ServerSha256) || !Digest(r.ClientCertificateSha256) ||
+                    !EngineId(r.ClusterId) || !EngineId(r.NodeId) || r.Generation == 0) throw new InvalidDataException("Invalid remote source");
+            }
         }
         if (!backends.Any(b => b.Id == PreferredBackendId)) throw new InvalidDataException("Preferred backend absent");
         ProxyProtocolIngress? proxy = null;
@@ -96,10 +120,35 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         var options = new IngressOptions(new IPEndPoint(Ip(ListenAddress), ListenPort), backends, MaxConnections,
             Duration(ConnectTimeoutMs), SessionTimeoutMs is { } session ? Duration(session) : Timeout.InfiniteTimeSpan,
             Duration(ReadinessMaxAgeMs), BufferSize, Backlog, proxy);
-        return new LocalAdmissionIngress(options, sources, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs));
+        if (ProbeIntervalMs is < 1 or > 60000 || ProbeTimeoutMs is < 1 or > 30000 || ReadinessMaxAgeMs <= 1000 || ProbeIntervalMs >= ReadinessMaxAgeMs)
+            throw new InvalidDataException("Invalid probe deadlines");
+        _ = new Ingress(options, () => new SelectionSnapshot(PreferredBackendId, []));
+        return options;
     }
 
-    private static void VerifyFile(string path)
+    internal static bool EngineId(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    internal static bool Digest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
+
+    public AdmissionIngress Create(List<X509Certificate2> identities)
+    {
+        var options = Validate();
+        var local = new List<LocalAdmissionSource>();
+        var remote = new List<RemoteAdmissionSource>();
+        foreach (var b in Backends)
+        {
+            if (b.Remote is not { } r) local.Add(new LocalAdmissionSource(b.Id, b.StatusPort!.Value, b.Organization, b.PolicyRevision, b.PolicySha256, () => ReadToken(b.TokenPath!)));
+            else
+            {
+                var identity = CertificateStore.Open(r.ClientCertificateSha256);
+                identities.Add(identity);
+                var client = new RemoteObservationClient(new IPEndPoint(Ip(r.EndpointAddress), r.EndpointPort), r.ServerName, r.ServerSha256, identity, Duration(ProbeTimeoutMs));
+                remote.Add(new RemoteAdmissionSource(b.Id, b.Organization, b.PolicyRevision, b.PolicySha256, new ObservationMember(r.ClusterId, r.NodeId, r.Generation), client));
+            }
+        }
+        return new AdmissionIngress(options, local, remote, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs));
+    }
+
+    internal static void VerifyFile(string path)
     {
         if (!OperatingSystem.IsWindows() || !LocalFile(path)) throw new InvalidDataException("Local Windows file required");
         StorageSecurity.Verify(path, true);
@@ -108,7 +157,7 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         Protection.File(path, true);
     }
 
-    private static byte[] ReadToken(string path)
+    internal static byte[] ReadToken(string path)
     {
         VerifyFile(path);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -127,6 +176,14 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
 
     public static IngressConfiguration LoadProtected(string path)
     {
+        var bytes = ReadProtected(path);
+        var c = Parse(bytes);
+        foreach (var backend in c.Backends.Where(b => b.Remote is null)) { var token = ReadToken(backend.TokenPath!); CryptographicOperations.ZeroMemory(token); }
+        return c;
+    }
+
+    internal static byte[] ReadProtected(string path)
+    {
         VerifyFile(path);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         VerifyFile(path);
@@ -134,8 +191,6 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
         if (file.ReadByte() != -1) throw new InvalidDataException("Invalid configuration size");
-        var c = Parse(bytes);
-        foreach (var backend in c.Backends) { var token = ReadToken(backend.TokenPath); CryptographicOperations.ZeroMemory(token); }
-        return c;
+        return bytes;
     }
 }

@@ -7,7 +7,7 @@ using Kermaria.TcpIngress;
 
 internal static class LocalAdmissionProbeTests
 {
-    private static byte[] FixtureKey() => Encoding.ASCII.GetBytes(new string('a', 32));
+    internal static byte[] FixtureKey() => Encoding.ASCII.GetBytes(new string('a', 32));
 
     public static async Task RunAsync(CancellationToken stop)
     {
@@ -69,14 +69,15 @@ internal static class LocalAdmissionProbeTests
             new("primary", ((IPEndPoint)primaryStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey),
             new("secondary", ((IPEndPoint)secondaryStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey)
         };
-        var runtime = new LocalAdmissionIngress(new(new(IPAddress.Loopback, 0),
+        var runtime = new AdmissionIngress(new(new(IPAddress.Loopback, 0),
             [new("primary", primaryEndpoint), new("secondary", secondaryEndpoint)], 8,
             TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(4)),
-            sources, "primary", TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1));
+            sources, [], "primary", TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1));
         using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
         int primaryEligible = 0;
-        var primaryProbe = PublishAsync(primaryStatus, primaryEndpoint, () => Volatile.Read(ref primaryEligible) == 1);
-        var secondaryProbe = PublishAsync(secondaryStatus, secondaryEndpoint, () => true);
+        var primaryProbe = PublishAsync(primaryStatus, primaryEndpoint, digest,
+            () => Volatile.Read(ref primaryEligible) == 1, done.Token);
+        var secondaryProbe = PublishAsync(secondaryStatus, secondaryEndpoint, digest, () => true, done.Token);
         var listening = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
         var relay = runtime.RunAsync(bound => listening.SetResult(bound), done.Token);
         try
@@ -120,27 +121,30 @@ internal static class LocalAdmissionProbeTests
             Check(data[0] == message);
         }
 
-        async Task PublishAsync(TcpListener listener, IPEndPoint backend, Func<bool> eligible)
+    }
+
+    internal static async Task PublishAsync(TcpListener listener, IPEndPoint backend, string digest,
+        Func<bool> eligible, CancellationToken stop)
+    {
+        try
         {
-            try
+            while (!stop.IsCancellationRequested)
             {
-                while (!done.IsCancellationRequested)
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var body = JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    var body = JsonSerializer.SerializeToUtf8Bytes(new
-                    {
-                        version = 1, mode = "COMMERCIAL", organization = "org-a",
-                        observedAtUnix = now.ToString(CultureInfo.InvariantCulture),
-                        listenerBound = true, admissionLoopRunning = eligible(), policyTimeValid = true, controlHealthy = true,
-                        policyExpiresAtUnix = (now + 20).ToString(CultureInfo.InvariantCulture),
-                        policyRevision = "1", policySha256 = digest, backendAddress = backend.Address.ToString(), backendPort = backend.Port
-                    });
-                    await ServeObservationAsync(listener, body, ResponseProof, done.Token);
-                }
+                    version = 1, mode = "COMMERCIAL", organization = "org-a",
+                    observedAtUnix = now.ToString(CultureInfo.InvariantCulture),
+                    listenerBound = true, admissionLoopRunning = eligible(), policyTimeValid = true, controlHealthy = true,
+                    policyExpiresAtUnix = (now + 20).ToString(CultureInfo.InvariantCulture),
+                    policyRevision = "1", policySha256 = digest,
+                    backendAddress = backend.Address.ToString(), backendPort = backend.Port
+                });
+                await ServeObservationAsync(listener, body, ResponseProof, stop);
             }
-            catch (OperationCanceledException) when (done.IsCancellationRequested) { }
-            catch (IOException) when (done.IsCancellationRequested) { }
         }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (IOException) when (stop.IsCancellationRequested) { }
     }
 
     public static async Task VerifyRustAsync(string[] args)

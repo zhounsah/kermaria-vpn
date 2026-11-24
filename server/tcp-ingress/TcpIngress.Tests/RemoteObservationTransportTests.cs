@@ -1,0 +1,254 @@
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Kermaria.TcpIngress;
+
+public static class RemoteObservationTransportTests
+{
+    public static async Task TestAsync(CancellationToken cancellationToken)
+    {
+        const string name = "observation.example.test";
+        var now = DateTimeOffset.UtcNow;
+        using var crlListener = new TcpListener(IPAddress.Loopback, 0);
+        crlListener.Start();
+        var crlPath = $"/{Guid.NewGuid():N}.crl";
+        var crlUrl = $"http://127.0.0.1:{((IPEndPoint)crlListener.LocalEndpoint).Port}{crlPath}";
+        using var key = RSA.Create(2048);
+        var req = new CertificateRequest("CN=Observation test CA", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
+        using var ca = req.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        using var server = Issue(ca, name, true, now, crlUrl);
+        using var client = Issue(ca, "client", false, now, crlUrl);
+        using var stranger = Issue(ca, "stranger", false, now, crlUrl);
+        using var revoked = Issue(ca, "revoked", false, now, crlUrl);
+        var list = new CertificateRevocationListBuilder();
+        list.AddEntry(revoked, now.AddMinutes(-1));
+        var crl = list.Build(ca, 1, now.AddHours(1), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now.AddMinutes(-1));
+        using var crlStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var crlService = ServeCrlAsync(crlListener, crlPath, crl, crlStop.Token);
+        try
+        {
+            await TestChannelsAsync(ca, server, client, stranger, revoked, name, cancellationToken);
+            await TestMixedRelayAsync(server, client, ca, name, cancellationToken);
+        }
+        finally
+        {
+            crlStop.Cancel();
+            await crlService;
+        }
+    }
+
+    private static async Task TestChannelsAsync(X509Certificate2 ca, X509Certificate2 server, X509Certificate2 client,
+        X509Certificate2 stranger, X509Certificate2 revoked, string name, CancellationToken cancellationToken)
+    {
+        int calls = 0;
+        byte[]? response = [1, 2, 3];
+        var publisher = new RemoteObservationPublisher(new(IPAddress.Loopback, 0), server, [Pin(client), Pin(revoked)], 2,
+            TimeSpan.FromSeconds(3), _ => { Interlocked.Increment(ref calls); return Task.FromResult<byte[]?>(response); }, Trust(ca, false));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var listening = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task run = publisher.RunAsync(ep => listening.SetResult(ep), stop.Token);
+        try
+        {
+            var endpoint = await listening.Task.WaitAsync(cancellationToken);
+            RemoteObservationClient Create(X509Certificate2 cert, string host, string pin) =>
+                new(endpoint, host, pin, cert, TimeSpan.FromSeconds(3), Trust(ca, true));
+            var valid = Create(client, name, Pin(server));
+            Check((await valid.QueryAsync(cancellationToken))!.SequenceEqual(new byte[] { 1, 2, 3 }), "payload");
+            response = null;
+            Check(await valid.QueryAsync(cancellationToken) is null, "unavailable");
+            response = new byte[4096];
+            Check((await valid.QueryAsync(cancellationToken))!.Length == 4096, "maximum length");
+            int before = calls;
+            await Reject(() => Create(stranger, name, Pin(server)).QueryAsync(cancellationToken));
+            await Reject(() => Create(revoked, name, Pin(server)).QueryAsync(cancellationToken));
+            await Reject(() => Create(client, name, new string('0', 64)).QueryAsync(cancellationToken));
+            await Reject(() => Create(client, "wrong.example.test", Pin(server)).QueryAsync(cancellationToken));
+            await Reject(async () =>
+            {
+                using var socket = new TcpClient();
+                await socket.ConnectAsync(endpoint, cancellationToken);
+                using var tls = new SslStream(socket.GetStream());
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = name, EnabledSslProtocols = SslProtocols.Tls13, AllowTlsResume = false,
+                    ApplicationProtocols = [new SslApplicationProtocol("kermaria-ingress-observation/1")],
+                    CertificateChainPolicy = Trust(ca, true)
+                }, cancellationToken);
+                await tls.WriteAsync("KVP-OBS1"u8.ToArray(), cancellationToken);
+                await tls.ReadExactlyAsync(new byte[4], cancellationToken);
+            });
+            Check(calls == before, "unauthenticated requests reached callback");
+            Console.WriteLine("PASS remote observation mTLS, name and pins, revoked client rejected using a signed online test CRL");
+        }
+        finally { stop.Cancel(); await run.WaitAsync(cancellationToken); }
+    }
+
+    private static async Task ServeCrlAsync(TcpListener listener, string path, byte[] crl, CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var client = await listener.AcceptTcpClientAsync(stop);
+                await using var stream = client.GetStream();
+                using var input = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var request = await input.ReadLineAsync(stop);
+                while (await input.ReadLineAsync(stop) is { Length: > 0 }) { }
+                if (request != $"GET {path} HTTP/1.1" && request != $"GET {path} HTTP/1.0")
+                {
+                    await stream.WriteAsync("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), stop);
+                    continue;
+                }
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                    $"HTTP/1.1 200 OK\r\nContent-Type: application/pkix-crl\r\nContent-Length: {crl.Length}\r\nConnection: close\r\n\r\n"), stop);
+                await stream.WriteAsync(crl, stop);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (IOException) when (stop.IsCancellationRequested) { }
+    }
+
+    private static async Task TestMixedRelayAsync(X509Certificate2 server, X509Certificate2 client,
+        X509Certificate2 authority, string serverName, CancellationToken stop)
+    {
+        const string digest = "abababababababababababababababababababababababababababababababab";
+        var maxAge = TimeSpan.FromSeconds(4);
+        using var localData = new TcpListener(IPAddress.Loopback, 0);
+        using var remoteData = new TcpListener(IPAddress.Loopback, 0);
+        using var localStatus = new TcpListener(IPAddress.Loopback, 0);
+        using var remoteStatus = new TcpListener(IPAddress.Loopback, 0);
+        foreach (var listener in new[] { localData, remoteData, localStatus, remoteStatus }) listener.Start();
+
+        var local = new Backend("local", (IPEndPoint)localData.LocalEndpoint);
+        var remote = new Backend("remote", (IPEndPoint)remoteData.LocalEndpoint);
+        LocalAdmissionSource Source(Backend backend, TcpListener listener) => new(backend.Id,
+            ((IPEndPoint)listener.LocalEndpoint).Port, "org-a", 1, digest, LocalAdmissionProbeTests.FixtureKey);
+        var membership = new ObservationMember("fixture-cluster", "fixture-node", 7);
+        var produce = RemoteAdmissionEvidence.CreatePublisher(Source(remote, remoteStatus), remote, membership, maxAge);
+        var publisher = new RemoteObservationPublisher(new(IPAddress.Loopback, 0), server, [Pin(client)], 8,
+            TimeSpan.FromSeconds(2), produce, Trust(authority, false));
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        using var publisherStop = CancellationTokenSource.CreateLinkedTokenSource(done.Token);
+        int localEligible = 0;
+        var localFeed = LocalAdmissionProbeTests.PublishAsync(localStatus, local.Address, digest,
+            () => Volatile.Read(ref localEligible) == 1, done.Token);
+        var remoteFeed = LocalAdmissionProbeTests.PublishAsync(remoteStatus, remote.Address, digest, () => true, done.Token);
+        var publisherAddress = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publish = publisher.RunAsync(ep => publisherAddress.SetResult(ep), publisherStop.Token);
+        Task? relay = null;
+        try
+        {
+            var transport = new RemoteObservationClient(await publisherAddress.Task.WaitAsync(stop), serverName,
+                Pin(server), client, TimeSpan.FromSeconds(2), Trust(authority, true));
+            var peer = new RemoteAdmissionSource(remote.Id, "org-a", 1, digest, membership, transport);
+            var proof = await transport.QueryAsync(stop) ?? throw new InvalidOperationException("Missing remote proof.");
+            var now = DateTimeOffset.UtcNow;
+            Check(RemoteAdmissionEvidence.Parse(proof, peer, remote, now, maxAge) is { Ready: true }, "remote scope");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer with { Expected = membership with { Generation = 8 } }, remote,
+                now, maxAge) is null, "different generation");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer with { Expected = membership with { NodeId = "other-node" } }, remote,
+                now, maxAge) is null, "different node");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer with { Expected = membership with { ClusterId = "other-cluster" } }, remote,
+                now, maxAge) is null, "different cluster");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer with { PolicyRevision = 2 }, remote, now, maxAge) is null, "different policy");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer, remote with { Address = local.Address }, now, maxAge) is null, "different data listener");
+            Check(RemoteAdmissionEvidence.Parse(proof, peer, remote, now.AddSeconds(5), maxAge) is null, "stale mTLS observation");
+
+            var runtime = new AdmissionIngress(new(new(IPAddress.Loopback, 0), [local, remote], 8,
+                TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, maxAge), [Source(local, localStatus)],
+                [peer], local.Id, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(2));
+            var relayAddress = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+            relay = runtime.RunAsync(ep => relayAddress.SetResult(ep), done.Token);
+            var ingress = await relayAddress.Task.WaitAsync(stop);
+            await WaitForAsync(runtime, remote.Id, true, stop);
+            using var old = new TcpClient(AddressFamily.InterNetwork);
+            await old.ConnectAsync(ingress, stop);
+            using var established = await remoteData.AcceptTcpClientAsync(stop);
+            await ExchangeAsync(old, established, 33, stop);
+
+            publisherStop.Cancel();
+            await publish.WaitAsync(stop);
+            await WaitForAsync(runtime, remote.Id, false, stop);
+            using var denied = new TcpClient(AddressFamily.InterNetwork);
+            await denied.ConnectAsync(ingress, stop);
+            var buffer = new byte[1];
+            Check(await denied.GetStream().ReadAsync(buffer, stop) == 0, "new connection without proof");
+            await ExchangeAsync(old, established, 34, stop);
+
+            Volatile.Write(ref localEligible, 1);
+            await WaitForAsync(runtime, local.Id, true, stop);
+            using var next = new TcpClient(AddressFamily.InterNetwork);
+            await next.ConnectAsync(ingress, stop);
+            using var recovered = await localData.AcceptTcpClientAsync(stop);
+            await ExchangeAsync(next, recovered, 35, stop);
+            Console.WriteLine("PASS mTLS evidence drives relay routing, generation/scope checked, peer loss guards new connections");
+        }
+        finally
+        {
+            publisherStop.Cancel();
+            done.Cancel();
+            await Task.WhenAll(publish, relay ?? Task.CompletedTask, localFeed, remoteFeed);
+        }
+
+    }
+
+    private static async Task WaitForAsync(AdmissionIngress ingress, string id, bool ready, CancellationToken stop)
+    {
+        while (ingress.ReadSnapshot().Readiness.Any(observation => observation.BackendId == id) != ready)
+            await Task.Delay(20, stop);
+    }
+
+    private static async Task ExchangeAsync(TcpClient client, TcpClient backend, byte value, CancellationToken stop)
+    {
+        var sent = new byte[] { value };
+        var received = new byte[1];
+        await client.GetStream().WriteAsync(sent, stop);
+        await backend.GetStream().ReadExactlyAsync(received, stop);
+        Check(received[0] == value, "data reached selected backend");
+        await backend.GetStream().WriteAsync(sent, stop);
+        await client.GetStream().ReadExactlyAsync(received, stop);
+        Check(received[0] == value, "return on expected client");
+    }
+
+    private static async Task Reject(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) when (e is AuthenticationException or IOException or SocketException) { return; }
+        throw new Exception("Expected authentication rejection.");
+    }
+    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    private static string Pin(X509Certificate2 cert) => Convert.ToHexString(SHA256.HashData(cert.RawData));
+    private static X509ChainPolicy Trust(X509Certificate2 ca, bool server)
+    {
+        var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust,
+            RevocationMode = X509RevocationMode.Online, RevocationFlag = X509RevocationFlag.ExcludeRoot,
+            UrlRetrievalTimeout = TimeSpan.FromSeconds(2), DisableCertificateDownloads = true };
+        policy.CustomTrustStore.Add(ca);
+        policy.ApplicationPolicy.Add(new Oid(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2"));
+        return policy;
+    }
+    private static X509Certificate2 Issue(X509Certificate2 ca, string name, bool server, DateTimeOffset now, string crlUrl)
+    {
+        using var key = RSA.Create(2048);
+        var req = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2") }, true));
+        req.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([crlUrl]));
+        if (server) { var san = new SubjectAlternativeNameBuilder(); san.AddDnsName(name); req.CertificateExtensions.Add(san.Build()); }
+        using var leaf = req.Create(ca, now.AddMinutes(-1), now.AddHours(1), RandomNumberGenerator.GetBytes(16));
+        using var keyed = leaf.CopyWithPrivateKey(key);
+        if (!OperatingSystem.IsWindows()) return leaf.CopyWithPrivateKey(key);
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var pfx = keyed.Export(X509ContentType.Pkcs12, password);
+        try { return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.UserKeySet); }
+        finally { CryptographicOperations.ZeroMemory(pfx); }
+    }
+}
