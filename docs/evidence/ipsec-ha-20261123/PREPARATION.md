@@ -84,4 +84,4 @@ Le profil temporaire `Kermaria-SRV25` a été créé sur la Livebox pour `192.16
 
 À 14 h 25, Windows n’a observé aucune association Main Mode ou Quick Mode et a perdu les cinq échos ICMP vers le réseau distant. La Livebox a journalisé plusieurs entrées de clés différentes pour les mêmes extrémités, puis `NO_PROPOSAL_CHOSEN` pour une proposition reçue en `MODP_1536` (groupe 5). Cette trace ne permet pas d’attribuer la proposition au processus émetteur. Elle confirme le conflit de profils sur la même adresse WAN et l’arrêt en phase 1.
 
-Les règles temporaires Windows ont été relues désactivées. Le moteur Kermaria, RRAS et SSTP étaient toujours démarrés. La désactivation du nouveau profil Livebox a été enregistrée dans son formulaire. Le rechargement de la liste a demandé une nouvelle authentification, la confirmation du statut enregistré reste à faire.
+Les règles temporaires Windows ont été relues désactivées. Le moteur Kermaria, RRAS et SSTP étaient toujours démarrés. Après réauthentification, la liste de la Livebox a confirmé le profil temporaire Kermaria-SRV25 désactivé et le profil historique SR000-0_CDR activé.
