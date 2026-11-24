@@ -131,3 +131,11 @@ La lecture des conditions WFP a confirmé les sélecteurs IPv4 `192.168.100.225/
 À 16 h 10, avec le tunnel point à point en session dynamique, les événements natifs ont enregistré six rejets IPsec sortants du flux vers `192.168.1.1`, quatre ICMP et deux TCP. Tous portaient `0xC0000272 (STATUS_NO_MATCH)` et SPI 0. Les captures PacketMon ne contiennent aucune trame, ce qui ne permet pas à elles seules de déterminer la classification. Le journal WFP situe le rejet dans la pile IPsec.
 
 À 16 h 16, la variante `FwpmIPsecTunnelAdd2` avec le module IKEv1 explicitement sélectionné a été validée en transaction annulée, puis exécutée en session dynamique. La politique a été acceptée, aucune association Main Mode ni Quick Mode n’a été observée et aucun paquet IKE n’a été capturé vers la Livebox. Après fermeture, les deux contextes étaient absents et les profils de pare-feu Windows restaient désactivés. Les tests sont restés sur SRV‑25.
+
+### Vérification d’IKE en espace utilisateur depuis SRV‑25
+
+À 16 h 32, une sonde UDP a envoyé les propositions IKEv1 Main Mode en groupes 5 et 14, sans utiliser WFP pour déclencher IKE. La capture sur la carte de SRV‑25 confirme au moins une proposition sortante en groupe 5 de `192.168.100.225` vers `92.131.202.67:500`. Les deux sockets ont expiré sans réponse IKE. La connexion TCP de contrôle vers la même Livebox a réussi. Capture SHA‑256 `0e22fe7a2348dc85ebc5bde39c34ce71423296b6f349f3412a7272538768b156`.
+
+À 16 h 35, l’essai a été repris depuis le port source UDP 500. La lecture préalable ne relevait ni association IPsec active ni service démarré dépendant d’IKEEXT. IKEEXT a été arrêté pour ce test, avec une tâche de secours pour le redémarrer. Les propositions des groupes 5 et 14 sont restées sans réponse. IKEEXT a été relu démarré et la tâche de secours a été retirée. RRAS, SSTP et le moteur Kermaria étaient démarrés avant et après l’essai. Les profils du pare-feu restent désactivés.
+
+La source officielle strongSwan 6.1.0, SHA‑256 `d9484eea319481bda86f992fa69cbdbdd9c0d6f8b9a4bd793a7df45c0760d963`, a été récupérée pour préparer le moteur IKEv1 natif Windows. La préparation et la compilation se font localement dans `.codex/builds/strongswan-windows-rdn-6.1.0`. Aucune installation strongSwan sur SRV‑25 à cette étape.
