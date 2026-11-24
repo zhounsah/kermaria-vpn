@@ -77,3 +77,11 @@ L’accès d’administration `kvpops` par clé SSH a été retrouvé et vérifi
 ## Cible Windows et témoin de production, 24 novembre 2026
 
 L’administrateur concentre le travail sur la version Windows avec SRV‑24 et SRV‑25 comme paire cible. Il propose de réutiliser SRV‑10 pour l’arbitrage du quorum. SRV‑10 exécute Ubuntu, Zabbix et Grafana. Le contrôle n’a trouvé ni service SMB actif ni écoute TCP 445. Hyper‑V place SRV‑10 et SRV‑24 sur SRV‑01, tandis que SRV‑25 est sur SRV‑02. Il faut un emplacement indépendant de SRV‑01 et de SRV‑02 pour couvrir la perte de l’un des deux hôtes avec ce témoin. La fonctionnalité Failover Clustering est disponible sur SRV‑25 et le service de cluster est absent. Ces relevés sont en lecture seule.
+
+## Essai IKEv1 natif Windows avec Rue de Nantes, 24 novembre 2026
+
+Le profil temporaire `Kermaria-SRV25` a été créé sur la Livebox pour `192.168.100.225/32` et identifié comme `n2n_3`. Il utilise IKEv1 Main, AES‑128/SHA‑1 et le groupe 14 en phase 1 et en PFS. SRV‑25 a reçu les règles IPsec natives dédiées via WinRM Kerberos. La relecture Windows confirme la phase 1 et le PFS en groupe 14.
+
+À 14 h 25, Windows n’a observé aucune association Main Mode ou Quick Mode et a perdu les cinq échos ICMP vers le réseau distant. La Livebox a journalisé plusieurs entrées de clés différentes pour les mêmes extrémités, puis `NO_PROPOSAL_CHOSEN` pour une proposition reçue en `MODP_1536` (groupe 5). Cette trace ne permet pas d’attribuer la proposition au processus émetteur. Elle confirme le conflit de profils sur la même adresse WAN et l’arrêt en phase 1.
+
+Les règles temporaires Windows ont été relues désactivées. Le moteur Kermaria, RRAS et SSTP étaient toujours démarrés. La désactivation du nouveau profil Livebox a été enregistrée dans son formulaire. Le rechargement de la liste a demandé une nouvelle authentification, la confirmation du statut enregistré reste à faire.
