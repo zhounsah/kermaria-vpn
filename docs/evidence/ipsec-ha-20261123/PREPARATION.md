@@ -109,3 +109,11 @@ L’administrateur a confirmé le filtrage sur UniFi et le maintien des profils 
 La console UniFi locale montre `Default` sur `192.168.0.0/24` et `SERVEURS` sur `192.168.100.0/24`. Le réseau Rue de Nantes observé sur la Livebox est `192.168.1.0/24`. L’ancien recouvrement avec `Default` est donc levé. Le tunnel UniFi LiveboxV4Pro-RDN est affiché non établi et Colombia établi. Les vérifications de ce lot sont en lecture seule.
 
 L’API Windows Filtering Platform documente un fournisseur de politiques IPsec en mode tunnel distinct des commandes du pare-feu Windows. La compatibilité IKEv1/AES‑128/groupe 14 avec NAT‑T et profils de pare-feu désactivés reste à qualifier sur SRV‑25 avant de l’utiliser comme moteur de la console. [API Microsoft de politique de tunnel IPsec](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmipsectunneladd0).
+
+### Qualification Windows Filtering Platform sur SRV‑25
+
+Depuis WinRM Kerberos, une sonde a ouvert une session WFP dynamique sur SRV‑25, créé un tunnel IPv4 limité à SRV‑25 et au réseau de Rue de Nantes dans une transaction, puis annulé la transaction. Les deux contextes IPsec étaient absents à la relecture. Une seconde exécution a validé la transaction et installé temporairement les paramètres IKEv1, AES‑128, SHA‑1, DH14, PFS14 et NAT‑T pour le profil pilote. La Livebox avait Kermaria-SRV25 seul activé.
+
+À 15 h 16 min 57 s, la politique WFP était appliquée. Les cinq échos n’ont reçu aucune réponse et Windows n’a déclaré aucune association Main Mode ou Quick Mode. La capture ciblée sur UDP 500/4500 n’a enregistré aucun paquet. Le journal opérationnel IKE n’a retourné aucune entrée liée au pair dans la fenêtre de l’essai. L’acceptation des paramètres par WFP ne qualifie donc ni l’émission IKE, ni NAT‑T, ni un tunnel fonctionnel.
+
+La fermeture de la session dynamique a retiré les deux contextes, ce qui a été confirmé après réouverture. Les trois profils du pare-feu étaient toujours désactivés, la règle persistante de recette Windows était au repos et les services Kermaria, RRAS et SSTP étaient démarrés. Les exécutables temporaires ont été retirés de SRV‑25 après contrôle des empreintes. La capture locale porte le SHA‑256 `1063df93e3ece5a25330bce5fc5ac8a36739b226adb3698598103a7dc52d1d07`.
