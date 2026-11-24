@@ -26,7 +26,8 @@ internal static class TlsPassthroughTests
         using var backend = new TcpListener(IPAddress.Loopback, 0);
         backend.Start();
         var ingress = new Ingress(new(new(IPAddress.Loopback, 0),
-            [new("primary", (IPEndPoint)unused.LocalEndPoint!), new("backup", (IPEndPoint)backend.LocalEndpoint)],
+            [new("primary", (IPEndPoint)unused.LocalEndPoint!),
+                new("backup", (IPEndPoint)backend.LocalEndpoint, SendProxyProtocolV2: true)],
             2, TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(10)),
             () => new("primary", [new("backup", true, DateTimeOffset.UtcNow)]));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -35,9 +36,12 @@ internal static class TlsPassthroughTests
         try
         {
             var endpoint = await listening.Task.WaitAsync(cancellation);
-            using var client = new TcpClient();
+            using var client = new TcpClient(AddressFamily.InterNetwork);
             await client.ConnectAsync(endpoint, cancellation);
             using var peer = await backend.AcceptTcpClientAsync(cancellation);
+            var metadata = await ProxyProtocolV2.ReadAsync(peer.GetStream(), cancellation);
+            if (!metadata.Source.Equals(client.Client.LocalEndPoint) || !metadata.Destination.Equals(endpoint))
+                throw new InvalidOperationException("The PROXY metadata did not match the client socket.");
             using var clientTls = new SslStream(client.GetStream());
             using var serverTls = new SslStream(peer.GetStream());
             await Task.WhenAll(
@@ -67,7 +71,7 @@ internal static class TlsPassthroughTests
             await serverTls.ReadExactlyAsync(payload, cancellation);
             if (!payload.AsSpan().SequenceEqual("through the relay"u8))
                 throw new InvalidOperationException("TLS payload changed.");
-            Console.WriteLine("PASS TLS 1.3 mutual authentication and application bytes through the relay (ephemeral PKI)");
+            Console.WriteLine("PASS PROXY v2 followed by mutual TLS 1.3 and authenticated application bytes (ephemeral PKI)");
         }
         finally
         {

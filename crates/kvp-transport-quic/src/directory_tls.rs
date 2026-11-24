@@ -23,6 +23,8 @@ impl Drop for Password {
 }
 
 pub struct DirectoryRequest {
+    /// Addresses asserted by the trusted TCP proxy, for metadata only.
+    pub proxy_metadata: Option<crate::proxy_protocol_v2::Metadata>,
     pub organization_id: String,
     pub hub_id: String,
     pub username: String,
@@ -92,6 +94,7 @@ impl DirectoryRequest {
 pub struct Endpoint {
     listener: Arc<TcpListener>,
     acceptor: tokio_rustls::TlsAcceptor,
+    proxy_protocol_v2: bool,
 }
 impl Endpoint {
     /// Configuring PKI requires a client certificate and a fresh CRL, in
@@ -132,7 +135,12 @@ impl Endpoint {
         Ok(Self {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)),
+            proxy_protocol_v2: false,
         })
+    }
+    pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self {
+        self.proxy_protocol_v2 = enabled;
+        self
     }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> {
         self.listener.local_addr().map_err(|_| Error::Transport)
@@ -144,10 +152,12 @@ impl Endpoint {
     /// Allow an omitted organization only for L2 and only with an explicit,
     /// validated server policy scope. Explicit legacy organizations are unchanged.
     pub async fn accept_with_organization(&self, allowed_peers: &[IpAddr], organization: Option<&str>) -> Result<DirectoryRequest, Error> {
-        let (tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
+        if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
+        let (mut tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) {
             return Err(Error::Unauthorized);
         }
+        let proxy_metadata = if self.proxy_protocol_v2 { Some(crate::proxy_protocol_v2::read(&mut tcp).await?) } else { None };
         tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
         let tls = tokio::time::timeout(crate::DEADLINE, self.acceptor.accept(tcp))
             .await
@@ -211,6 +221,7 @@ impl Endpoint {
             return Err(Error::Protocol);
         }
         Ok(DirectoryRequest {
+            proxy_metadata,
             organization_id,
             hub_id,
             username,
@@ -240,25 +251,41 @@ mod tests {
         let addr = reservation.local_addr().unwrap();
         drop(reservation);
         let endpoint = Endpoint::bind(addr, identity, None).await.unwrap();
+        assert!(matches!(endpoint.clone().with_proxy_protocol_v2(true).accept(&[]).await, Err(Error::Unauthorized)));
+        let rejected_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
+        let rejected = tokio::spawn(async move { rejected_endpoint.accept(&["127.0.0.2".parse().unwrap()]).await });
+        let _tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        assert!(matches!(rejected.await.unwrap(), Err(Error::Unauthorized)));
+        for prefix in [b"".as_slice(), b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb".as_slice()] {
+            let endpoint = endpoint.clone().with_proxy_protocol_v2(true);
+            let task = tokio::spawn(async move { endpoint.accept(&["127.0.0.1".parse().unwrap()]).await });
+            let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            tcp.write_all(prefix).await.unwrap();
+            tcp.shutdown().await.unwrap();
+            assert!(task.await.unwrap().is_err());
+        }
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert.der().clone()).unwrap();
         let mut config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
         config.alpn_protocols = vec![ALPN.to_vec()];
         let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-        for (org, layer, scope, nonce, accepted) in [
-            ("", 2, Some("org-a"), [7; 16], true),
-            ("", 2, None, [7; 16], false),
-            ("", 3, Some("org-a"), [7; 16], false),
-            ("", 2, Some("bad org"), [7; 16], false),
-            ("", 2, Some("org-a"), [0; 16], false),
-            ("org-b", 3, Some("org-a"), [7; 16], true),
+        for (org, layer, scope, nonce, accepted, proxy) in [
+            ("", 2, Some("org-a"), [7; 16], true, false),
+            ("", 2, None, [7; 16], false, false),
+            ("", 3, Some("org-a"), [7; 16], false, false),
+            ("", 2, Some("bad org"), [7; 16], false, false),
+            ("", 2, Some("org-a"), [0; 16], false, false),
+            ("org-b", 3, Some("org-a"), [7; 16], true, false),
+            ("org-b", 3, Some("org-a"), [7; 16], true, true),
         ] {
-            let endpoint = endpoint.clone();
+            let endpoint = endpoint.clone().with_proxy_protocol_v2(proxy);
             let scope = scope.map(str::to_owned);
             let task = tokio::spawn(async move {
-                let request = endpoint.accept_with_organization(&[], scope.as_deref()).await;
+                let peers = if proxy { vec!["127.0.0.1".parse().unwrap()] } else { vec![] };
+                let request = endpoint.accept_with_organization(&peers, scope.as_deref()).await;
                 if !accepted { assert!(request.is_err()); return; }
                 let request = request.unwrap();
+                assert_eq!(request.proxy_metadata.map(|m| m.source), if proxy { Some("127.0.0.2:1234".parse().unwrap()) } else { None });
                 let expected = if org.is_empty() { "org-a" } else { org };
                 assert_eq!(request.organization_id, expected);
                 assert_eq!(request.hub_id, "hub");
@@ -269,7 +296,8 @@ mod tests {
                     source_mac: [2,0,0,0,0,1], subject_hash: [9;32], organization_id: expected, hub_id: "hub", layer };
                 request.admit(&admission).await.unwrap();
             });
-            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            if proxy { tcp.write_all(b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb").await.unwrap(); }
             let mut stream = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
             let mut wire = b"KVP4\0\x04".to_vec();
             wire.extend_from_slice(&[layer, org.len() as u8, 3, 0, 4, 0, 8]);

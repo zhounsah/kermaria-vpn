@@ -5,6 +5,7 @@
 pub mod datagram;
 pub mod directory_tls;
 pub mod certificate_tls;
+pub mod proxy_protocol_v2;
 pub mod server_identity;
 pub mod tls_tcp;
 pub mod transport;

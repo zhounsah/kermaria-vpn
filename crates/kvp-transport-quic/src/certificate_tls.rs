@@ -9,6 +9,8 @@ use tokio::net::TcpListener;
 pub const ALPN: &[u8] = b"kermaria/5";
 
 pub struct Request {
+    /// Addresses asserted by the trusted TCP proxy, for metadata only.
+    pub proxy_metadata: Option<crate::proxy_protocol_v2::Metadata>,
     pub organization_id: String,
     pub hub_id: String,
     pub layer: u8,
@@ -65,7 +67,7 @@ impl Request {
 }
 
 #[derive(Clone)]
-pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor }
+pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool }
 impl Endpoint {
     /// Client CA and a time-valid CRL are mandatory; no anonymous or password fallback.
     pub async fn bind(address: SocketAddr, certificate: Arc<rustls::sign::CertifiedKey>,
@@ -81,12 +83,15 @@ impl Endpoint {
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
         let listener = TcpListener::bind(address).await.map_err(|e| Error::Bind(format!("tls_tcp {address}: {e}")))?;
-        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)) })
+        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)), proxy_protocol_v2: false })
     }
+    pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self { self.proxy_protocol_v2 = enabled; self }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr().map_err(|_| Error::Transport) }
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
-        let (tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
+        if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
+        let (mut tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) { return Err(Error::Unauthorized); }
+        let proxy_metadata = if self.proxy_protocol_v2 { Some(crate::proxy_protocol_v2::read(&mut tcp).await?) } else { None };
         tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
         let tls = tokio::time::timeout(crate::DEADLINE, self.acceptor.accept(tcp)).await
             .map_err(|_| Error::Timeout)?.map_err(|_| Error::Transport)?;
@@ -108,7 +113,7 @@ impl Endpoint {
         let organization_id = String::from_utf8(org).map_err(|_| Error::Protocol)?;
         let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
         crate::validate_id(&organization_id)?; crate::validate_id(&hub_id)?;
-        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, session })
+        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, proxy_metadata, session })
     }
 }
 
@@ -143,6 +148,11 @@ mod tests {
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = reservation.local_addr().unwrap(); drop(reservation);
         let endpoint = Endpoint::bind(address, identity, ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+        assert!(matches!(endpoint.clone().with_proxy_protocol_v2(true).accept(&[]).await, Err(Error::Unauthorized)));
+        let rejected_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
+        let rejected = tokio::spawn(async move { rejected_endpoint.accept(&["127.0.0.2".parse().unwrap()]).await });
+        let _tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+        assert!(matches!(rejected.await.unwrap(), Err(Error::Unauthorized)));
         let mut roots = rustls::RootCertStore::empty(); roots.add(ca.der().clone()).unwrap();
         let mut anonymous = rustls::ClientConfig::builder().with_root_certificates(roots.clone()).with_no_client_auth();
         anonymous.alpn_protocols = vec![ALPN.to_vec()];
@@ -151,11 +161,12 @@ mod tests {
         client.alpn_protocols = vec![ALPN.to_vec()];
         let client = tokio_rustls::TlsConnector::from(Arc::new(client));
         let hash: [u8; 32] = ring::digest::digest(&ring::digest::SHA256, client_cert.as_ref()).as_ref().try_into().unwrap();
-        let server_endpoint = endpoint.clone();
+        let server_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
         let metrics = Arc::new(transport::Metrics::default());
         let server_metrics = metrics.clone();
         let server = tokio::spawn(async move {
-            let request = server_endpoint.accept(&[]).await.unwrap();
+            let request = server_endpoint.accept(&["127.0.0.1".parse().unwrap()]).await.unwrap();
+            assert_eq!(request.proxy_metadata.unwrap().source, "127.0.0.2:1234".parse().unwrap());
             assert_eq!(request.layer, 2); assert_eq!(request.nonce, [7; 16]);
             assert_eq!(request.client_certificate, client_cert);
             let binding = Admission { session_id: [8; 16], policy_revision: 3, expires_at: 100, port: 4, vlan: 5,
@@ -166,7 +177,8 @@ mod tests {
             assert_eq!(receiver.receive_frame().await.unwrap(), vec![3; 14]);
             sender.send_frame(&[4; 14]).await.unwrap();
         });
-        let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+        let mut tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+        tcp.write_all(b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb").await.unwrap();
         let mut stream = client.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
         let mut request = b"KVP5\0\x05\x02\x03\x03".to_vec(); request.extend_from_slice(&[7; 16]); request.extend_from_slice(b"orghub");
         stream.write_all(&request).await.unwrap();

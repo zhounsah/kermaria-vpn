@@ -19,6 +19,8 @@ struct Config {
     bind_ip: IpAddr,
     port: u16,
     allowed_peers: Vec<IpAddr>,
+    #[serde(default)]
+    proxy_protocol_v2: bool,
     server_certificate_der: PathBuf,
     server_certificate_sha256: String,
     policy_document: PathBuf,
@@ -75,6 +77,7 @@ impl Config {
             || c.allowed_peers
                 .iter()
                 .any(|p| p.is_multicast() || p.is_unspecified())
+            || (c.proxy_protocol_v2 && !valid_proxy_listener(c.bind_ip, &c.allowed_peers))
             || c.policy_organization.is_empty()
             || c.policy_organization.len() > 64
             || !c
@@ -121,6 +124,29 @@ impl Config {
     fn address(&self) -> SocketAddr {
         SocketAddr::new(self.bind_ip, self.port)
     }
+}
+
+fn valid_proxy_listener(bind: IpAddr, allowed_peers: &[IpAddr]) -> bool {
+    !bind.is_unspecified()
+        && !bind.is_multicast()
+        && (1..=32).contains(&allowed_peers.len())
+        && allowed_peers.iter().all(|peer| {
+            peer.is_ipv4() == bind.is_ipv4() && !peer.is_unspecified() && !peer.is_multicast()
+        })
+        && allowed_peers.iter().collect::<std::collections::HashSet<_>>().len() == allowed_peers.len()
+}
+
+#[test]
+fn proxy_listener_requires_explicit_unique_peers_in_its_address_family() {
+    let ip = |address: &str| address.parse::<IpAddr>().unwrap();
+    let bind = ip("192.0.2.10");
+    let proxy = ip("192.0.2.20");
+    assert!(valid_proxy_listener(bind, &[proxy]));
+    assert!(!valid_proxy_listener(bind, &[]));
+    assert!(!valid_proxy_listener(bind, &[proxy, proxy]));
+    assert!(!valid_proxy_listener(ip("0.0.0.0"), &[proxy]));
+    assert!(!valid_proxy_listener(bind, &[ip("2001:db8::2")]));
+    assert!(!valid_proxy_listener(bind, &[ip("224.0.0.1")]));
 }
 
 fn read_file(path: &Path, min: u64, max: u64) -> Result<Vec<u8>, Failure> {
@@ -562,9 +588,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let certificate_mode = c.authentication.kind == "certificate";
     let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
         let (ca, crl) = client_pki.ok_or("client PKI required")?;
-        (None, Some(kvp_transport_quic::certificate_tls::Endpoint::bind(c.address(), identity, ca, crl).await?), None)
+        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(c.address(), identity, ca, crl)
+            .await?
+            .with_proxy_protocol_v2(c.proxy_protocol_v2);
+        (None, Some(endpoint), None)
     } else {
-        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, client_pki).await?;
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, client_pki)
+            .await?
+            .with_proxy_protocol_v2(c.proxy_protocol_v2);
         let a = &c.authentication;
         let broker = Broker::new(a.pipe_name.clone().ok_or("broker pipe missing")?, a.token_file.clone().ok_or("broker token missing")?,
             a.broker_executable.clone().ok_or("broker image missing")?, a.broker_executable_sha256.clone().ok_or("broker pin missing")?).map_err(|_| "invalid broker")?;

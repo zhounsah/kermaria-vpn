@@ -84,17 +84,33 @@ public static partial class EngineProvisionApi
         using var doc=JsonDocument.Parse(ms.ToArray());ConfigurationStore.Unique(doc.RootElement);
         return doc.Deserialize<Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow})??throw new Refusal("invalid_request");
     }
+    private static bool ExplicitUnicast(IPAddress address) =>
+        !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&
+        (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || address.GetAddressBytes()[0] is not (>= 224 and <= 239));
+
     private static byte[] EngineSource(string path,string root)
     {
         byte[] bytes=Read(path,65536,true);using var doc=JsonDocument.Parse(bytes);ConfigurationStore.Unique(doc.RootElement);
         var r=doc.RootElement;
         string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
         if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
-           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name!="client_pki")||
+           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not ("client_pki" or "proxy_protocol_v2"))||
            r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
-        if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out _)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
+        if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out var bindAddress)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
            r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
            r.GetProperty("allowed_peers").EnumerateArray().Any(x=>x.ValueKind!=JsonValueKind.String||!IPAddress.TryParse(x.GetString(),out _)))throw new Refusal("invalid_listener");
+        if (r.TryGetProperty("proxy_protocol_v2", out var proxyProtocol))
+        {
+            if (proxyProtocol.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new Refusal("invalid_proxy_listener");
+            if (proxyProtocol.GetBoolean())
+            {
+                var peers = r.GetProperty("allowed_peers").EnumerateArray().Select(peer => IPAddress.Parse(peer.GetString()!)).ToArray();
+                if (peers.Length == 0 || peers.Distinct().Count() != peers.Length || !ExplicitUnicast(bindAddress) ||
+                    peers.Any(peer => peer.AddressFamily != bindAddress.AddressFamily || !ExplicitUnicast(peer)))
+                    throw new Refusal("invalid_proxy_listener");
+            }
+        }
         string org=r.GetProperty("policy_organization").GetString()??"";
         if(org.Length is <1 or >128||org.Any(x=>!char.IsAsciiLetterOrDigit(x)&&x is not ('-' or '_' or '.')))throw new Refusal("invalid_policy_organization");
         string FileField(JsonElement element,string name,bool secret)

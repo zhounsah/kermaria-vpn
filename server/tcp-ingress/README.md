@@ -12,7 +12,7 @@ Le frontal borne les connexions simultanées, le backlog, les tampons et les dé
 
 Un écouteur direct utilise les adresses de sa socket. Pour un écouteur interne dédié, l'option `ProxyProtocolV2` exige un en-tête PROXY v2 et des adresses IP de pairs TCP explicitement autorisées. Une connexion venant d'un autre pair est fermée avant la lecture de l'en-tête. Les en-têtes TCP IPv4 et IPv6 composés du bloc d'adresses sont pris en charge. Les TLV, la commande LOCAL et PROXY v1 sont rejetés. Le délai de lecture est configuré et borné.
 
-Un backend reçoit un en-tête réencodé uniquement si `SendProxyProtocolV2` est activé pour ce backend. Les adresses proviennent alors de la socket directe ou de l'en-tête du pair autorisé. L'intégrateur réserve ce mode aux listeners backend qui consomment exactement un en-tête avant TLS. Les contrôles de réseau protègent le chemin entre pairs. Le moteur vérifie toujours l'identité TLS et applique sa politique d'admission. Le listener TLS de livraison actuel reste à raccorder à ce contrat.
+Un backend reçoit un en-tête réencodé uniquement si `SendProxyProtocolV2` est activé pour ce backend. Les adresses proviennent alors de la socket directe ou de l'en-tête du pair autorisé. Le moteur commercial accepte ce mode via `proxy_protocol_v2: true` sur une adresse d'écoute explicite, avec `allowed_peers` contenant les adresses des frontaux. Il lit exactement un en-tête avant TLS et vérifie l'identité TLS et la politique d'admission ensuite. Les contrôles de réseau protègent le chemin entre pairs. La configuration des services et la recette dans la topologie de déploiement restent à effectuer.
 
 Référence. [Spécification HAProxy](https://github.com/haproxy/haproxy/blob/master/doc/proxy-protocol.txt)
 
