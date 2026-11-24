@@ -5,10 +5,12 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 
 try
 {
-    if (args.Length != 3 || args[1] != "--config" || args[0] is not ("--check-config" or "--service" or "--check-ingress-config" or "--ingress-service" or "--check-observation-config" or "--observation-service")) throw new InvalidOperationException("Invalid arguments");
+    if (args.Length is not (3 or 5) || args[1] != "--config" || args[0] is not ("--check-config" or "--service" or "--check-ingress-config" or "--ingress-service" or "--check-observation-config" or "--observation-service") ||
+        args.Length == 5 && (args[3] != "--config-sha256" || args[0] is "--check-config" or "--service")) throw new InvalidOperationException("Invalid arguments");
+    string? sha256 = args.Length == 5 ? args[4] : null;
     if (args[0] is "--check-ingress-config" or "--ingress-service")
     {
-        _ = IngressConfiguration.LoadProtected(args[2]);
+        _ = IngressConfiguration.LoadProtected(args[2], sha256);
         if (args[0] == "--check-ingress-config") { Console.WriteLine("Ingress configuration and ACL checked; runtime not qualified."); return; }
         if (!WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("SCM required");
         using var ingressIdentity = WindowsIdentity.GetCurrent();
@@ -16,14 +18,14 @@ try
         var ingressBuilder = Host.CreateApplicationBuilder([]);
         ingressBuilder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnTcpIngress");
         ingressBuilder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
-        ingressBuilder.Services.AddSingleton(new IngressConfigurationPath(args[2]));
+        ingressBuilder.Services.AddSingleton(new IngressConfigurationPath(args[2], sha256));
         ingressBuilder.Services.AddHostedService<IngressService>();
         await ingressBuilder.Build().RunAsync();
         return;
     }
     if (args[0] is "--check-observation-config" or "--observation-service")
     {
-        _ = ObservationConfiguration.LoadProtected(args[2]);
+        _ = ObservationConfiguration.LoadProtected(args[2], sha256);
         if (args[0] == "--check-observation-config") { Console.WriteLine("Observation configuration and ACL checked; runtime not qualified."); return; }
         if (!WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("SCM required");
         using var observationIdentity = WindowsIdentity.GetCurrent();
@@ -31,7 +33,7 @@ try
         var observationBuilder = Host.CreateApplicationBuilder([]);
         observationBuilder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnIngressObservation");
         observationBuilder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
-        observationBuilder.Services.AddSingleton(new ObservationConfigurationPath(args[2]));
+        observationBuilder.Services.AddSingleton(new ObservationConfigurationPath(args[2], sha256));
         observationBuilder.Services.AddHostedService<ObservationService>();
         await observationBuilder.Build().RunAsync();
         return;

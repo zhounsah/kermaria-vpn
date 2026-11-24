@@ -26,7 +26,42 @@ try{
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.PostAsync("/internal/ha/v1/ownership",null)).StatusCode==HttpStatusCode.NotFound);
+ foreach (var role in new[] { "relay", "observation" })
+ {
+    var route = "/api/v1/engine-setup/ingress/" + role;
+    using var info = await client.GetAsync(route);
+    Check(info.StatusCode == HttpStatusCode.Unauthorized);
+    foreach (var operation in new[] { "prepare", "register", "start", "stop", "remove" })
+    {
+        using var response = await client.PostAsync(route + "/" + operation,
+            new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        Check(response.StatusCode == HttpStatusCode.Unauthorized);
+    }
+ }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ foreach (var role in new[] { "relay", "observation" })
+ {
+    var route = "/api/v1/engine-setup/ingress/" + role;
+    using var info = await client.GetAsync(route);
+    using var state = JsonDocument.Parse(await info.Content.ReadAsStringAsync());
+    Check(info.IsSuccessStatusCode && state.RootElement.GetProperty("role").GetString() == role &&
+        state.RootElement.GetProperty("serviceName").GetString() ==
+            (role == "relay" ? "KermariaVpnTcpIngress" : "KermariaVpnIngressObservation"));
+    using var crossOrigin = new HttpRequestMessage(HttpMethod.Post, route + "/register");
+    crossOrigin.Headers.Add("Origin", "https://different.example");
+    crossOrigin.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+    using var forbidden = await client.SendAsync(crossOrigin);
+    Check(forbidden.StatusCode == HttpStatusCode.Forbidden);
+    if (OperatingSystem.IsWindows())
+    {
+        var body = JsonSerializer.Serialize(new { configPath = Path.Combine(directory, "fixture.json"), reason = "Registration review fixture" });
+        using var unreviewed = await client.PostAsync(route + "/register", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        using var rejected = JsonDocument.Parse(await unreviewed.Content.ReadAsStringAsync());
+        Check(unreviewed.StatusCode == HttpStatusCode.Conflict &&
+            rejected.RootElement.GetProperty("reason").GetString() == "ingress_review_required");
+    }
+ }
+ Check(!Directory.Exists(Path.Combine(directory, "ingress-provision")));
  if(OperatingSystem.IsWindows())
  {
     using var response=await client.GetAsync("/api/v1/ha");

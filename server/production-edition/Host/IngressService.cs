@@ -2,21 +2,21 @@ using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Kermaria.ServerProduction;
 
-internal sealed record IngressConfigurationPath(string Path);
-internal sealed record ObservationConfigurationPath(string Path);
+internal sealed record IngressConfigurationPath(string Path, string? Sha256);
+internal sealed record ObservationConfigurationPath(string Path, string? Sha256);
 
 internal sealed class IngressService(IngressConfigurationPath path, IHostApplicationLifetime lifetime)
     : ObservationHostedService(lifetime, "Ingress")
 {
     protected override Task RunAsync(List<X509Certificate2> identities, Action<IPEndPoint> onListening, CancellationToken stop) =>
-        IngressConfiguration.LoadProtected(path.Path).Create(identities).RunAsync(onListening, stop);
+        IngressConfiguration.LoadProtected(path.Path, path.Sha256).Create(identities).RunAsync(onListening, stop);
 }
 
 internal sealed class ObservationService(ObservationConfigurationPath path, IHostApplicationLifetime lifetime)
     : ObservationHostedService(lifetime, "Observation")
 {
     protected override Task RunAsync(List<X509Certificate2> identities, Action<IPEndPoint> onListening, CancellationToken stop) =>
-        ObservationConfiguration.LoadProtected(path.Path).Create(identities).RunAsync(onListening, stop);
+        ObservationConfiguration.LoadProtected(path.Path, path.Sha256).Create(identities).RunAsync(onListening, stop);
 }
 
 internal abstract class ObservationHostedService(IHostApplicationLifetime lifetime, string service) : IHostedService

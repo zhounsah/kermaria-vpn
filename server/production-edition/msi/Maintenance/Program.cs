@@ -15,6 +15,8 @@ try
 
     if (args is ["preflight", _])
         CheckFilesReady(root);
+    else if (args is ["uninstall", _])
+        ExplicitServiceGuard.Check(root, uninstall: true);
     else if (args is ["verify", _, var expectedManifest, var expectedSignature])
         VerifyInstalledFiles(root, expectedManifest, expectedSignature);
     else
@@ -30,6 +32,7 @@ catch (Exception error)
 
 static void CheckFilesReady(string root)
 {
+    ExplicitServiceGuard.Check(root, uninstall: false);
     using var engine = new ServiceController("KermariaVpnServerEngine");
     try
     {

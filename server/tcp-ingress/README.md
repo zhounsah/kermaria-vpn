@@ -34,6 +34,22 @@ Le canal accepte TLS 1.3 avec l'ALPN `kermaria-ingress-observation/1`. Chaque c�
 
 Le service publie l'état observé sur son moteur local et conserve son horodatage d'origine. Le frontal exige la concordance du cluster, du nœud, de la génération configurée et de l'état de la politique. La comparaison de génération agit sur l'éligibilité du backend. Le transfert d'autorité de cluster et le fencing relèvent du journal et des rôles HA.
 
+## Enregistrement Windows et maintenance
+
+La console serveur expose les opérations sous `/api/v1/engine-setup/ingress/{role}`, avec `relay` pour le frontal et `observation` pour le service d'observation. Ces routes exigent l'authentification administrative de la console et les contrôles d'origine applicables aux mutations.
+
+| Requête | Entrée et effet |
+| --- | --- |
+| `GET` | Observe l'identité SCM et le digest de la copie de configuration détenue par la console. |
+| `POST prepare` | Prend `configPath` et `reason`. Vérifie la publication signée et fait contrôler les octets de la configuration par le host. Retourne `configSha256` et `manifestSha256`. |
+| `POST register` | Reprend ces deux digests, `configPath` et `reason`. Vérifie l'ensemble des fichiers du host déclaré au manifeste, conserve une copie protégée du JSON, puis enregistre le service en démarrage manuel. |
+| `POST start` et `POST stop` | Prennent `reason`. Le démarrage exige le manifeste approuvé, la configuration attendue et l'identité SCM exacte. Le résultat indique l'état SCM. |
+| `POST remove` | Prend `reason`. Retire un service détenu, arrêté, et sa copie de configuration. Le fichier source fourni à la revue reste chez l'administrateur. |
+
+Le processus SCM vérifie `--config-sha256` sur les octets qu'il désérialise au démarrage. Le dossier d'opérations conserve une intention protégée par rôle en cas d'interruption. Répéter `register` avec les mêmes digests permet de reprendre un enregistrement préparé. Après remplacement explicite d'une publication, une nouvelle revue et un nouvel appel `register` avec la même configuration permettent de rattacher le service arrêté au nouveau manifeste, en conservant sa commande SCM.
+
+Pour une installation vierge, le MSI ne crée ni le frontal ni le service d'observation. Les deux services utilisant cette installation doivent être arrêtés pour une réparation ou une mise à niveau. Une désinstallation complète exige leur retrait explicite au préalable. Le MSI sépare cette opération de la suppression interne de mise à niveau majeure.
+
 ## Recette locale
 
 Exécution de l'essai autonome.
@@ -42,4 +58,4 @@ Exécution de l'essai autonome.
 dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj -c Release
 ```
 
-L'essai utilise des sockets loopback et des ports éphémères, avec un délai global. Il vérifie les échanges TCP, le transfert des métadonnées PROXY v2 et le canal d'observation mTLS, y compris le refus d'un client révoqué avec une CRL signée de test servie en HTTP. Pour vérifier l'interopérabilité locale avec le moteur Rust, compiler `TcpIngress.Tests` et renseigner le chemin absolu de la DLL de test dans `KVP_INGRESS_DOTNET_TEST_DLL` avant d'exécuter `cargo test -p kvp-server --lib commercial_listener_status_tracks_real_bound_socket_and_shutdown -- --nocapture`. Le démarrage sous SCM, la PKI de déploiement et la qualification sur deux nœuds restent ouverts.
+L'essai utilise des sockets loopback et des ports éphémères, avec un délai global. Il vérifie les échanges TCP, le transfert des métadonnées PROXY v2 et le canal d'observation mTLS, y compris le refus d'un client révoqué avec une CRL signée de test servie en HTTP. Pour vérifier l'interopérabilité locale avec le moteur Rust, compiler `TcpIngress.Tests` et renseigner le chemin absolu de la DLL de test dans `KVP_INGRESS_DOTNET_TEST_DLL` avant d'exécuter `cargo test -p kvp-server --lib commercial_listener_status_tracks_real_bound_socket_and_shutdown -- --nocapture`. Les suites du host et de la console couvrent les refus de format, de digest et d'accès. Le cycle réel d'enregistrement/démarrage SCM avec une publication signée, la maintenance MSI native et la qualification sur deux nœuds restent ouverts.

@@ -81,6 +81,21 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         return c;
     }
 
+    public static IngressConfiguration Parse(byte[] bytes, string sha256)
+    {
+        VerifyDigest(bytes, sha256);
+        return Parse(bytes);
+    }
+
+    internal static void VerifyDigest(byte[] bytes, string sha256)
+    {
+        if (!Digest(sha256)) throw new InvalidDataException("Invalid configuration digest");
+        var expected = Convert.FromHexString(sha256);
+        var actual = SHA256.HashData(bytes);
+        if (!CryptographicOperations.FixedTimeEquals(expected, actual))
+            throw new InvalidDataException("Configuration digest mismatch");
+    }
+
     internal IngressOptions Validate()
     {
         if (Schema != "kermaria-tcp-ingress-host-v1" || !Port(ListenPort) || !Id(PreferredBackendId) ||
@@ -174,10 +189,10 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         catch { CryptographicOperations.ZeroMemory(result); throw; }
     }
 
-    public static IngressConfiguration LoadProtected(string path)
+    public static IngressConfiguration LoadProtected(string path, string? sha256 = null)
     {
         var bytes = ReadProtected(path);
-        var c = Parse(bytes);
+        var c = sha256 is null ? Parse(bytes) : Parse(bytes, sha256);
         foreach (var backend in c.Backends.Where(b => b.Remote is null)) { var token = ReadToken(backend.TokenPath!); CryptographicOperations.ZeroMemory(token); }
         return c;
     }

@@ -1,6 +1,7 @@
 using Kermaria.ServerProduction;
 using System.Text.Json;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Kermaria.ServerTls;
 using Kermaria.ProductionMigration;
 
@@ -52,6 +53,29 @@ RejectIngress(mixed with { Backends = [ingress.Backends[0], remoteBackend with
     { Remote = remote with { EndpointAddress = remoteBackend.Address, EndpointPort = remoteBackend.Port } }] });
 var observation = new ObservationConfiguration("kermaria-ingress-observation-host-v1", "192.0.2.20", 9443,
     new string('e', 64), [new string('f', 64)], 10, 1000, "cluster", "node", 1, 5000, ingress.Backends[0]);
+void CheckDigestBinding(byte[] bytes, Action<byte[], string> parse)
+{
+    var digest = Convert.ToHexString(SHA256.HashData(bytes));
+    parse(bytes, digest);
+    parse(bytes, digest.ToLowerInvariant());
+    void Reject(byte[] input, string hash)
+    {
+        try { parse(input, hash); }
+        catch (InvalidDataException) { return; }
+        throw new Exception("Invalid configuration digest accepted");
+    }
+    Reject(bytes, new string('0', 64));
+    foreach (var invalid in new[] { "", new string('a', 63), new string('a', 65), new string('g', 64), " " + digest }) Reject(bytes, invalid);
+    for (var i = 0; i < bytes.Length; i++)
+    {
+        var changed = (byte[])bytes.Clone();
+        changed[i] ^= 1;
+        Reject(changed, digest);
+    }
+    Reject([.. bytes, (byte)' '], digest);
+}
+CheckDigestBinding(ingressBytes, (bytes, digest) => _ = IngressConfiguration.Parse(bytes, digest));
+CheckDigestBinding(JsonSerializer.SerializeToUtf8Bytes(observation, options), (bytes, digest) => _ = ObservationConfiguration.Parse(bytes, digest));
 void AcceptObservation(ObservationConfiguration value) => _ = ObservationConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(value, options));
 void RejectObservation(ObservationConfiguration value) { try { AcceptObservation(value); } catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException) { return; } throw new Exception("Unexpected observation acceptance"); }
 AcceptObservation(observation);

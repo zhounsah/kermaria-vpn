@@ -191,26 +191,28 @@ public static partial class EngineProvisionApi
         return new(host,engine,manifest,signer,hh,eh,Hash(m),process,managementHash);
     }
     private static IntPtr Manager(){var m=OpenSCManager(null,null,0x0001|0x0002);if(m==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());return m;}
-    private static bool Exists()
+    private static bool Exists(string name=ServiceName)
     {
-        IntPtr m=Manager();try{var s=OpenService(m,ServiceName,0x0001);if(s!=IntPtr.Zero){CloseServiceHandle(s);return true;}int e=Marshal.GetLastWin32Error();if(e==1060)return false;throw new Win32Exception(e);}finally{CloseServiceHandle(m);}
+        IntPtr m=Manager();try{var s=OpenService(m,name,0x0001);if(s!=IntPtr.Zero){CloseServiceHandle(s);return true;}int e=Marshal.GetLastWin32Error();if(e==1060)return false;throw new Win32Exception(e);}finally{CloseServiceHandle(m);}
     }
-    private static void Create(string command)
+    private static void Create(string command,string name=ServiceName,string display="Kermaria VPN Server Engine")
     {
-        IntPtr m=Manager();try{var s=CreateService(m,ServiceName,"Kermaria VPN Server Engine",0x0001|0x0004|0x0010|0x0020|0x10000,0x10,3,1,command,null,IntPtr.Zero,null,"LocalSystem",null);if(s==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());CloseServiceHandle(s);}finally{CloseServiceHandle(m);}
+        IntPtr m=Manager();try{var s=CreateService(m,name,display,0x0001|0x0004|0x0010|0x0020|0x10000,0x10,3,1,command,null,IntPtr.Zero,null,"LocalSystem",null);if(s==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());CloseServiceHandle(s);}finally{CloseServiceHandle(m);}
     }
-    private static void AssertService(string expected)
+    private static void AssertService(string expected,string name=ServiceName,bool exact=false)
     {
-        IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,ServiceName,0x0001);if(s==IntPtr.Zero)throw new Refusal("owned_service_missing");
+        IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,name,0x0001);if(s==IntPtr.Zero)throw new Refusal("owned_service_missing");
             QueryServiceConfig(s,IntPtr.Zero,0,out uint size);if(size<Marshal.SizeOf<ServiceConfig>()||size>65536)throw new Refusal("service_identity_changed");
             IntPtr p=Marshal.AllocHGlobal((int)size);try{if(!QueryServiceConfig(s,p,size,out _))throw new Win32Exception(Marshal.GetLastWin32Error());var c=Marshal.PtrToStructure<ServiceConfig>(p);
-                if(c.Type!=0x10||c.Start!=3||!Equal(Marshal.PtrToStringUni(c.Account)??"","LocalSystem")||!Equal(Marshal.PtrToStringUni(c.Binary)??"",expected))throw new Refusal("service_identity_changed");
+                string actual=Marshal.PtrToStringUni(c.Binary)??"";
+                if(c.Type!=0x10||c.Start!=3||!Equal(Marshal.PtrToStringUni(c.Account)??"","LocalSystem")||
+                   !string.Equals(actual,expected,exact?StringComparison.Ordinal:StringComparison.OrdinalIgnoreCase))throw new Refusal("service_identity_changed");
             }finally{Marshal.FreeHGlobal(p);}
         }finally{if(s!=IntPtr.Zero)CloseServiceHandle(s);CloseServiceHandle(m);}
     }
-    private static void Delete(string expected)
+    private static void Delete(string expected,string name=ServiceName,bool exact=false)
     {
-        AssertService(expected);IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,ServiceName,0x10000);if(s==IntPtr.Zero||!DeleteService(s))throw new Win32Exception(Marshal.GetLastWin32Error());}finally{if(s!=IntPtr.Zero)CloseServiceHandle(s);CloseServiceHandle(m);}
+        AssertService(expected,name,exact);IntPtr m=Manager(),s=IntPtr.Zero;try{s=OpenService(m,name,0x10000);if(s==IntPtr.Zero||!DeleteService(s))throw new Win32Exception(Marshal.GetLastWin32Error());}finally{if(s!=IntPtr.Zero)CloseServiceHandle(s);CloseServiceHandle(m);}
     }
     private static Owned ServiceIdentityForStop(string root)
     {
@@ -267,6 +269,7 @@ public static partial class EngineProvisionApi
     }
     public static void Map(WebApplication app,string root,Func<string> actor)
     {
+        MapIngressProvisioning(app,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;
             CommercialSessionsApi.ExpiredEngineStatus? policyStatus=null;

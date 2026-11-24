@@ -21,6 +21,12 @@ public sealed record ObservationConfiguration(string Schema, string ListenAddres
         return c;
     }
 
+    public static ObservationConfiguration Parse(byte[] bytes, string sha256)
+    {
+        IngressConfiguration.VerifyDigest(bytes, sha256);
+        return Parse(bytes);
+    }
+
     private void Validate()
     {
         var ip = IngressConfiguration.ObservationAddress(ListenAddress);
@@ -40,9 +46,10 @@ public sealed record ObservationConfiguration(string Schema, string ListenAddres
             throw new InvalidDataException("A distinct observation listener is required");
     }
 
-    public static ObservationConfiguration LoadProtected(string path)
+    public static ObservationConfiguration LoadProtected(string path, string? sha256 = null)
     {
-        var c = Parse(IngressConfiguration.ReadProtected(path));
+        var bytes = IngressConfiguration.ReadProtected(path);
+        var c = sha256 is null ? Parse(bytes) : Parse(bytes, sha256);
         var token = IngressConfiguration.ReadToken(c.Backend.TokenPath!);
         CryptographicOperations.ZeroMemory(token);
         return c;

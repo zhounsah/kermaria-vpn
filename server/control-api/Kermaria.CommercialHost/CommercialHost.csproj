@@ -22,6 +22,7 @@
     <Compile Include="../Kermaria.ControlApi/EnginePolicyTransitionApi.cs" Link="EnginePolicyTransitionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePackageRefresh.cs" Link="EnginePackageRefresh.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/IngressProvisioning.cs" Link="IngressProvisioning.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineWindowsHa.cs" Link="EngineWindowsHa.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsHaObservations.cs" Link="WindowsHaObservations.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsHaAddress.cs" Link="WindowsHaAddress.cs" />
