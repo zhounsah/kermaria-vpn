@@ -73,3 +73,7 @@ Les deux VM sont démarrées. Hyper‑V a vérifié une carte `Kermaria-IPsec-Se
 UniFi référence toujours les entrées Rue de Nantes et Colombia. Les contrôles ont porté sur l’inventaire du site. La console Hyper‑V de A affiche l’invite de connexion Ubuntu. La connexion Hyper‑V directe à B depuis le poste opérateur échoue au niveau du transport WinRM. La recette NAT‑T n’a pas été lancée et le raccordement des appliances dans la console SRV‑25 reste à établir.
 
 L’accès d’administration `kvpops` par clé SSH a été retrouvé et vérifié sur A, B et le témoin avec les clés hôtes épinglées. Le provisionnement cloud-init a verrouillé le mot de passe local. Les deux nœuds déclarent trois voix et un quorum à deux, le témoin voit les deux clients et DRBD est `Connected` et `UpToDate/UpToDate` en `Secondary/Secondary`. Pacemaker et strongSwan sont arrêtés et aucune écoute IKE n’a été relevée.
+
+## Cible Windows et témoin de production, 24 novembre 2026
+
+L’administrateur concentre le travail sur la version Windows avec SRV‑24 et SRV‑25 comme paire cible. Il propose de réutiliser SRV‑10 pour l’arbitrage du quorum. SRV‑10 exécute Ubuntu, Zabbix et Grafana. Le contrôle n’a trouvé ni service SMB actif ni écoute TCP 445. Hyper‑V place SRV‑10 et SRV‑24 sur SRV‑01, tandis que SRV‑25 est sur SRV‑02. Il faut un emplacement indépendant de SRV‑01 et de SRV‑02 pour couvrir la perte de l’un des deux hôtes avec ce témoin. La fonctionnalité Failover Clustering est disponible sur SRV‑25 et le service de cluster est absent. Ces relevés sont en lecture seule.
