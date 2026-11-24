@@ -65,6 +65,8 @@ public static partial class EngineProvisionApi
         if(authentication["type"]?.GetValue<string>()!="directory_broker")return candidate;
         if(!Equal(authentication["broker_executable"]?.GetValue<string>()??"",package.Management))
             throw new Refusal("package_broker_identity_changed");
+        if(Equal(authentication["broker_executable_sha256"]?.GetValue<string>()??"",package.ManagementHash))
+            return candidate;
         authentication["broker_executable_sha256"]=package.ManagementHash;
         return JsonSerializer.SerializeToUtf8Bytes(next);
     }

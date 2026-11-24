@@ -319,8 +319,11 @@ public static partial class EngineProvisionApi
                 try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();if(operation!="stop")EnsureNoPendingPolicyTransition(root);var owner=operation=="stop"?ServiceIdentityForStop(root):Owner(root);
                     string id=Guid.NewGuid().ToString("N");Audit(root,id,"prepared",who,reason);using var service=new ServiceController(ServiceName);service.Refresh();
                     bool engineVerified=false;
+                    bool packageRefreshed=false;
                     if(operation=="start"){
-                        if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");_=VerifyPayload();service.Start();await Wait(service,ServiceControllerStatus.Running);
+                        if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");
+                        packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,who,reason);
+                        service.Start();await Wait(service,ServiceControllerStatus.Running);
                         // SCM Running alone is not evidence of engine readiness. The
                         // existing authenticated session probe binds the UI only if
                         // it observes the configured organization on the engine.
@@ -334,7 +337,7 @@ public static partial class EngineProvisionApi
                     }
                     else if(operation=="stop"){if(service.Status!=ServiceControllerStatus.Running)throw new Refusal("service_not_running");service.Stop();await Wait(service,ServiceControllerStatus.Stopped);}
                     else {if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");Delete(owner.Command);service.Dispose();foreach(string f in new[]{Marker(root),HostConfig(root),EngineConfig(root)})File.Delete(f);if(owner.PipeConfigSha256 is not null)File.Delete(PipeConfig(root));if(owner.TokenSha256 is not null)File.Delete(Token(root));}
-                    Audit(root,id,"completed",who,reason);return Results.Json(new{ok=true,operationId=id,serviceState=operation=="rollback"?"Removed":operation=="start"?"Running":"Stopped",engineVerified,reason=operation=="start"&&!engineVerified?"engine_probe_unavailable":null,vpnConnected=false});
+                    Audit(root,id,"completed",who,reason);return Results.Json(new{ok=true,operationId=id,serviceState=operation=="rollback"?"Removed":operation=="start"?"Running":"Stopped",engineVerified,packageRefreshed,reason=operation=="start"&&!engineVerified?"engine_probe_unavailable":null,vpnConnected=false});
                 }catch(Exception e)when(Known(e)){return Results.Json(new{ok=false,reason=e is Refusal?e.Message:"service_operation_failed"},statusCode:409);}
                 finally{Gate.Release();}
             });

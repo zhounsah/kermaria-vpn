@@ -19,6 +19,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialUpdatesApi.cs" Link="CommercialUpdatesApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePreparationApi.cs" Link="EnginePreparationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePolicyTransitionApi.cs" Link="EnginePolicyTransitionApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/EnginePackageRefresh.cs" Link="EnginePackageRefresh.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialEngineSetupApi.cs" Link="CommercialEngineSetupApi.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />

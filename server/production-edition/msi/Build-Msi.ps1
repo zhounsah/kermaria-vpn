@@ -164,12 +164,21 @@ try{
  $signer.PrivateKey=$private;$signer.SignaturePadding=[Security.Cryptography.RSASignaturePadding]::Pkcs1
  $cms.ComputeSignature($signer);$cms.CheckSignature($false)
 }finally{$private.Dispose()}
-[IO.File]::WriteAllBytes((Join-Path $payload 'manifest.p7s'),$cms.Encode())
+$manifestSignature=Join-Path $payload 'manifest.p7s'
+[IO.File]::WriteAllBytes($manifestSignature,$cms.Encode())
+$manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
+$manifestSignatureHash=(Get-FileHash -LiteralPath $manifestSignature -Algorithm SHA256).Hash
+$maintenance=Join-Path $work 'msi-maintenance'
+& dotnet publish (Join-Path $PSScriptRoot 'Maintenance/Maintenance.csproj') -c Release -r win-x64 --self-contained true --artifacts-path (Join-Path $work 'build-msi-maintenance') -o $maintenance "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
+if($LASTEXITCODE){throw 'Server MSI maintenance tool compilation failed'}
+$maintenanceExe=Join-Path $maintenance 'Kermaria.Server.MsiMaintenance.exe'
+& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath $maintenanceExe -TimestampServer $TimestampServer|Out-Null
+Test-ReleaseNeutrality $maintenanceExe
 Test-ReleaseNeutrality $payload
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
 $out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -o $out
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -d "MaintenanceExe=$maintenanceExe" -d "ManifestSha256=$manifestHash" -d "ManifestSignatureSha256=$manifestSignatureHash" -o $out
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signatureArgs=@{LiteralPath=$out;Certificate=$cert;HashAlgorithm='SHA256'}
 if($TimestampServer){$signatureArgs.TimestampServer=$TimestampServer}
