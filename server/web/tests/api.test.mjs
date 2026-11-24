@@ -5,6 +5,46 @@ import { createHash } from "node:crypto";
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
 import { ProviderConnectAttempt, providerConnectInput, ProviderPlanAttempt } from "../src/api.ts";
 import { deploymentLabel, deploymentSubtitle, loadDeploymentInfo } from "../src/deploymentMode.ts";
+import { verifyProfileDownload } from "../src/profileDownload.ts";
+
+test("profil téléchargé : mêmes cibles et empreintes que celles approuvées", async () => {
+  const primaryPin = "A".repeat(64);
+  const fallbackPin = "B".repeat(64);
+  const expected = {
+    profileId: "fixture", profileSha256: "c".repeat(64), authentication: "CommercialCertificate",
+    rootEmbedded: false, rootDerBase64: "",
+    endpoints: [
+      { address: "192.0.2.10", port: 443, serverCertificateSha256: primaryPin },
+      { address: "192.0.2.10", port: 9443, serverCertificateSha256: fallbackPin },
+    ],
+  };
+  const profile = {
+    Id: expected.profileId, Authentication: expected.authentication,
+    TransportRemoteIp: "192.0.2.10", TransportRemotePort: 443,
+    TlsServerCertificateSha256: primaryPin,
+    TlsEndpoints: [
+      { Address: "192.0.2.10", Port: 443 },
+      { Address: "192.0.2.10", Port: 9443, ServerCertificateSha256: fallbackPin },
+    ],
+  };
+  function download(profile) {
+    const bytes = Buffer.from(JSON.stringify({ Mode: "ACTIVE_CANDIDATE", Profiles: [profile] }));
+    return {
+      profileSha256: expected.profileSha256, clientInstalled: false, policySigned: false, rootImportedToSystem: false,
+      profileDocumentBase64: bytes.toString("base64"), documentSha256: createHash("sha256").update(bytes).digest("hex"),
+      downloadFileName: "profile.json",
+    };
+  }
+  assert.equal((await verifyProfileDownload(download(profile), expected)).filename, "profile.json");
+  for (const fallback of [
+    { ...profile.TlsEndpoints[1], ServerCertificateSha256: primaryPin },
+    { ...profile.TlsEndpoints[1], Address: "192.0.2.11" },
+    { ...profile.TlsEndpoints[1], Port: 8443 },
+  ]) {
+    await assert.rejects(verifyProfileDownload(download({ ...profile, TlsEndpoints: [profile.TlsEndpoints[0], fallback] }), expected),
+      /profile_endpoint_review_mismatch/);
+  }
+});
 
 test("mode avant connexion : branding neutre, laboratoire et indisponibilité distincts", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });

@@ -51,7 +51,9 @@ public static partial class CommercialPolicyAuthoringApi
         string LocalMac,string PeerMac,string LocalIp,string PeerIp,uint Port,ushort Vlan,ulong Revision,
         string AdapterName,string TransportLocalIp,string TransportRemoteIp,ushort TransportRemotePort,string ServerName,
         string? RootCertificatePath,string? ServerCertificatePath,string? ClientCertificatePath,bool AutomaticTransportBinding,string Authentication,
-        string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false,bool EthernetDhcp=false);
+        string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false,bool EthernetDhcp=false,
+        ProfileFallbackInput[]? TlsFallbacks=null);
+    public sealed record ProfileFallbackInput(string Address,ushort Port,string? ServerCertificateDerBase64=null);
     public sealed record ProfileConfirmation(string ConfirmationSha256);
     public sealed record CertificateSelection(string CertificatePath);
     public sealed record CertificateUpload(string CertificateDerBase64);
@@ -63,7 +65,8 @@ public static partial class CommercialPolicyAuthoringApi
         string? ExpectedPolicySha256=null,string? ExpectedTrustSha256=null);
     public sealed record PlaceTrustConfirmation(PlaceTrustRequest Request,string ConfirmationSha256);
     public sealed record RevocationReview(string Scope,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects);
-    public sealed record ProfileEndpoint(string Address,ushort Port);
+    public sealed record ProfileEndpoint(string Address,ushort Port,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256=null);
     // Property order and null handling match Kermaria.Agent.L3ActiveProfile and
     // InstalledPolicy.Hash. This is a wire DTO; the client remains authoritative.
     public sealed record ActiveProfile(string Id,string DisplayName,string LocalMac,string PeerMac,string LocalIp,string PeerIp,
@@ -167,11 +170,26 @@ public static partial class CommercialPolicyAuthoringApi
         var clientSelection=ChooseCertificate(input.ClientCertificatePath,input.ClientCertificateDerBase64,false);
         var client=clientSelection.Metadata;
         if(!root.CertificateAuthority||server.CertificateAuthority||(client is not null&&(client.CertificateAuthority||clientSelection.Der.Length>8192))||root.Sha256==server.Sha256)throw new InvalidDataException("distinct root and bounded leaf certificates required");
+        var endpoints=new List<ProfileEndpoint>{new(input.TransportRemoteIp,input.TransportRemotePort)};
+        var seen=new HashSet<(string,ushort)>{(input.TransportRemoteIp,input.TransportRemotePort)};
+        if(input.TlsFallbacks is { } fallbacks)
+        {
+            if(fallbacks.Length is <1 or >7)throw new InvalidDataException("one to seven fallback endpoints required");
+            foreach(var fallback in fallbacks)
+            {
+                if(fallback is null||fallback.Port==0)throw new InvalidDataException("invalid fallback endpoint");
+                _=Ip(fallback.Address);
+                if(!seen.Add((fallback.Address,fallback.Port)))throw new InvalidDataException("duplicate TLS endpoint");
+                var certificate=ChooseCertificate(null,fallback.ServerCertificateDerBase64,false).Metadata;
+                if(certificate is not null&&(certificate.CertificateAuthority||certificate.Sha256==root.Sha256))throw new InvalidDataException("distinct root and leaf certificates required");
+                endpoints.Add(new(fallback.Address,fallback.Port,certificate?.Sha256));
+            }
+        }
         string clientSha=client?.Sha256??"";
         var profile=new ActiveProfile(Guid.NewGuid().ToString("N"),input.DisplayName,input.LocalMac,input.PeerMac,input.LocalIp,input.PeerIp,
             input.Port,input.Vlan,input.Revision,input.AdapterName,input.TransportLocalIp,input.TransportRemoteIp,input.TransportRemotePort,
             input.ServerName,input.Organization,input.Hub,root.Sha256,clientSha,DeploymentScope:input.DeploymentScope,
-            AutomaticTransportBinding:input.AutomaticTransportBinding,TlsEndpoints:[new(input.TransportRemoteIp,input.TransportRemotePort)],
+            AutomaticTransportBinding:input.AutomaticTransportBinding,TlsEndpoints:endpoints.ToArray(),
             TlsServerCertificateSha256:server.Sha256,Authentication:input.Authentication,
             TrustedRootDerBase64:embeddedRoot,EthernetDhcp:input.EthernetDhcp);
         return (profile,root,server,client);
@@ -830,6 +848,7 @@ public static partial class CommercialPolicyAuthoringApi
             ProfileReviews[session]=new(who,digest,profileSha,document,input,root.Sha256,server.Sha256,client?.Sha256??"",DateTimeOffset.UtcNow.AddMinutes(2));
             return Results.Ok(new{profileId=profile.Id,profileSha256=profileSha,confirmationSha256=digest,
                 rootCertificate=root,serverCertificate=server,clientCertificate=client,
+                tlsFallbacks=profile.TlsEndpoints!.Skip(1).Select(e=>new{address=e.Address,port=e.Port,serverCertificateSha256=e.ServerCertificateSha256??server.Sha256,inheritsPrimary=e.ServerCertificateSha256 is null}).ToArray(),
                 certificateChainValidated=false,serverNameValidated=false,clientInstalled=false,policySigned=false,
                 clientCompatibilityVerified=false,commercialCertificateRequiresKvp5=input.Authentication=="CommercialCertificate",
                 sharedRootRequiredForServerAndClient=input.Authentication=="CommercialCertificate",rootEmbedded=input.EmbedRoot,
