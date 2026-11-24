@@ -1,6 +1,8 @@
 # Publication locale canonique
 
-`Publish-KermariaRelease.ps1` publie un seul couple client/serveur vérifié dans `<ReleaseRoot>/Kermaria VPN <Version>/`. Pour le dépôt de livraison, `ReleaseRoot` est **le dossier `Releases` de la racine officielle**, pas celui du worktree. Les noms des deux fichiers deviennent commerciaux ; leurs octets, signatures, gardes et statuts restent inchangés. La version actuelle publie uniquement une livraison de qualification `PRODUCTION_NO_GO`, jamais une promotion de production par renommage.
+`Publish-KermariaRelease.ps1` conserve le couple vérifié et son manifeste signé dans `<ReleaseRoot>/Archives/Ensembles/Kermaria VPN <Version>/`. Les paquets sont accessibles dans `<ReleaseRoot>/Client/<Version>/Qualification/` et `<ReleaseRoot>/Serveur/<Version>/Qualification/`. Le MSI serveur publié individuellement par `Build-Msi.ps1 -Publish` va dans `<ReleaseRoot>/Serveur/<Version>/` avec ses fichiers SHA‑256 et de provenance.
+
+`ReleaseRoot` désigne le dossier `Releases` de la racine officielle. Les paquets du couple conservent leurs octets, leurs signatures et le statut de qualification `PRODUCTION_NO_GO`.
 
 ```powershell
 ./tools/release/Publish-KermariaRelease.ps1 `

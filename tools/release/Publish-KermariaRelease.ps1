@@ -21,7 +21,32 @@ $publisherCommon=(& git -C $PSScriptRoot rev-parse --path-format=absolute --git-
 if($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($common) -ine [IO.Path]::GetFullPath($publisherCommon)){throw 'Source and publisher must belong to the same official repository'}
 $official=Assert-KvpLocalPath ([IO.Path]::GetDirectoryName($common))
 if($releaseParent -ine (Join-Path $official 'Releases')){throw 'Canonical output must be the official repository root Releases directory'}
-$final=Get-KvpChild $releaseParent "Kermaria VPN $Version"
+$archiveRoot=Get-KvpChild $releaseParent 'Archives/Ensembles'
+$final=Get-KvpChild $archiveRoot "Kermaria VPN $Version"
+$clientName="Kermaria-VPN-Client-$Version-x64.msi";$serverName="Kermaria-VPN-Server-$Version-x64.zip"
+$editionFiles=@(
+    @{Name=$clientName;Destination=(Get-KvpChild $releaseParent "Client/$Version/Qualification/$clientName");Sha256=$ExpectedClientSha256}
+    @{Name=$serverName;Destination=(Get-KvpChild $releaseParent "Serveur/$Version/Qualification/$serverName");Sha256=$ExpectedServerSha256}
+)
+function Publish-EditionFiles([string]$VerifiedDirectory) {
+    foreach($file in $editionFiles){
+        $destination=$file.Destination
+        if(Test-Path -LiteralPath $destination){
+            if((Get-KvpSha $destination) -ine $file.Sha256){throw "Existing edition file differs: $destination"}
+            continue
+        }
+        $directory=[IO.Path]::GetDirectoryName($destination)
+        New-Item -ItemType Directory -Path $directory -Force|Out-Null
+        $pending=Get-KvpChild $directory ('.staging-'+[Guid]::NewGuid().ToString('N'))
+        [IO.File]::Copy((Get-KvpChild $VerifiedDirectory $file.Name),$pending,$false)
+        try{
+            if((Get-KvpSha $pending) -ine $file.Sha256){throw "Edition file integrity verification failed: $destination"}
+            [IO.File]::Move($pending,$destination)
+        }finally{
+            if([IO.File]::Exists($pending)){[IO.File]::Delete($pending)}
+        }
+    }
+}
 $locks=[Collections.Generic.List[IO.FileStream]]::new();$mutex=$null;$ownedMutex=$false
 try {
     foreach($path in (Join-Path $clientRoot 'manifest.json'),$server,(Assert-KvpLocalPath ([IO.Path]::GetFullPath($QualificationRecord)))){$locks.Add([IO.File]::Open($path,'Open','Read','Read'))}
@@ -56,6 +81,9 @@ try {
     $mutexName='Local\KermariaRelease-'+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($final.ToUpperInvariant())))
     $mutex=[Threading.Mutex]::new($false,$mutexName);$ownedMutex=$mutex.WaitOne(0)
     if(-not $ownedMutex){throw 'Another publisher owns this release directory'}
+    foreach($file in $editionFiles){
+        if((Test-Path -LiteralPath $file.Destination) -and (Get-KvpSha $file.Destination) -ine $file.Sha256){throw "Existing edition file differs: $($file.Destination)"}
+    }
     if(Test-Path -LiteralPath $final){
         $existing=& (Join-Path $PSScriptRoot 'Verify-Release.ps1') -Directory $final -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256 -SourceRoot $source
         $old=Read-KvpJson ([IO.File]::ReadAllBytes((Join-Path $final 'release-manifest.json')))
@@ -63,13 +91,13 @@ try {
         foreach($name in 'ReleaseCommon.ps1','Verify-Release.ps1'){if((Get-KvpSha (Join-Path $PSScriptRoot $name)) -ine (Get-KvpSha (Join-Path $final $name))){$assetsMatch=$false}}
         foreach($name in 'INSTALLATION.md','QUALIFICATION.md'){if([IO.File]::ReadAllText((Join-Path $final $name)) -cne (ReleaseNote $name)){$assetsMatch=$false}}
         if(-not $assetsMatch -or $old.clientBuildManifestSha256 -ine $ExpectedClientManifestSha256 -or $old.sourceCommit -cne $ExpectedSourceCommit -or (Get-KvpSha (Join-Path $final "Kermaria-VPN-Client-$Version-x64.msi")) -ine $ExpectedClientSha256 -or (Get-KvpSha (Join-Path $final "Kermaria-VPN-Server-$Version-x64.zip")) -ine $ExpectedServerSha256 -or $old.qualificationRecordSha256 -ine (Get-KvpSha $QualificationRecord) -or $old.publisherSha256 -ine (Get-KvpSha $PSCommandPath)){throw 'Existing release differs; preserve it and use a separately reviewed release version'}
+        Publish-EditionFiles $final
         $existing;return
     }
-    New-Item -ItemType Directory -Path $releaseParent -Force|Out-Null
-    $stage=Get-KvpChild $releaseParent ('.staging-'+$Version+'-'+[Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $archiveRoot -Force|Out-Null
+    $stage=Get-KvpChild $archiveRoot ('.staging-'+$Version+'-'+[Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage|Out-Null
     # On any failure, retain staging for inspection; never delete historical or new data.
-    $clientName="Kermaria-VPN-Client-$Version-x64.msi";$serverName="Kermaria-VPN-Server-$Version-x64.zip"
     Copy-Item -LiteralPath $msi -Destination (Join-Path $stage $clientName)
     Copy-Item -LiteralPath $server -Destination (Join-Path $stage $serverName)
     foreach($name in 'ReleaseCommon.ps1','Verify-Release.ps1'){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $stage $name)}
@@ -89,5 +117,6 @@ try {
     [void](Assert-KvpLocalPath $stage);[void](Assert-KvpLocalPath $final)
     if(Test-Path -LiteralPath $final){throw 'Release appeared concurrently; staging preserved'}
     [IO.Directory]::Move($stage,$final)
+    Publish-EditionFiles $final
     [pscustomobject]@{directory=$final;shippingState=$checked.shippingState;sourceCommit=$checked.sourceCommit;files=$checked.verifiedFiles;historicalBuildsDeleted=0;historicalBuildsMoved=0}
 } finally {foreach($lock in $locks){$lock.Dispose()};if($ownedMutex){$mutex.ReleaseMutex()};if($null -ne $mutex){$mutex.Dispose()}}

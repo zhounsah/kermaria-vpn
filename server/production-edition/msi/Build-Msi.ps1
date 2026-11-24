@@ -179,7 +179,7 @@ if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne
 Test-ReleaseNeutrality $out
 [ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit;engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;nativeTestsPerformed=$false}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
- $release=Join-Path $root 'Releases';New-Item -ItemType Directory -Force $release|Out-Null
+ $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))
  foreach($file in @($destination,($destination+'.sha256'),($destination+'.provenance.json'))){if(Test-Path -LiteralPath $file){throw 'Release destination already exists; historical releases are preserved'}}
  Copy-Item -LiteralPath $out -Destination $destination
