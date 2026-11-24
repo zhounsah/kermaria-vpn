@@ -59,3 +59,9 @@ Le module DRBD Ubuntu 8.4.11 se charge sur les deux appliances et `drbd-utils` 9
 - Les interfaces `replica0` ont pour adresses `172.16.91.1/30` et `172.16.91.2/30`. L’essai préalable à la confirmation a reçu 3 réponses sur 3 dans chaque sens, avec résolution ARP des deux pairs. Le VLAN 90 a conservé le quorum à trois voix.
 - La ressource DRBD `kermaria-ipsec-state` réplique en protocole C sur le lien de couche 2. A a amorcé la synchronisation des deux disques bruts. Le volume LUKS2/ext4 a été initialisé sur A et son ouverture et montage en lecture seule ont été vérifiés depuis B. Le répertoire racine du volume appartient à root et son mode est `0700`.
 - État final observé sur les deux appliances : `Connected`, `Secondary/Secondary`, `UpToDate/UpToDate`. Le volume a été refermé sur les deux nœuds. Les services Pacemaker et strongSwan restent à intégrer et à mettre en service. Ce contrôle de préparation du stockage ne constitue pas une recette de tunnel IPsec.
+
+## MSI 1.0.29 pour la recette interne, 24 novembre 2026
+
+L’administrateur a retenu provisoirement le certificat de signature déjà utilisé par le serveur 1.0.28. Le MSI serveur 1.0.29 a été recompilé depuis `e4adedb5` et déposé sous `Releases/Candidats-Recette-Interne/1.0.29`. La signature Authenticode est valide sur le poste de build, et le manifeste CMS est signé par le même certificat. Les quatre cabinets ont été extraits sans lancer le MSI. Les 1 942 fichiers du manifeste correspondent en taille et en SHA‑256, y compris la section Web site‑à‑site. SHA‑256 du MSI `86f59fa46bf799c4981c269eb12ee8c688d8b376c8594a7d85aced1f5b825191`.
+
+Ce dépôt est réservé à la recette interne et conserve la grille de neutralité pour la publication commerciale. La construction et le contrôle du paquet n’ont lancé aucune mise à niveau des serveurs ni négociation IPsec.
