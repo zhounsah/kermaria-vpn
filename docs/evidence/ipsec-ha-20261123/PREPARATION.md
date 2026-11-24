@@ -85,3 +85,11 @@ Le profil temporaire `Kermaria-SRV25` a été créé sur la Livebox pour `192.16
 À 14 h 25, Windows n’a observé aucune association Main Mode ou Quick Mode et a perdu les cinq échos ICMP vers le réseau distant. La Livebox a journalisé plusieurs entrées de clés différentes pour les mêmes extrémités, puis `NO_PROPOSAL_CHOSEN` pour une proposition reçue en `MODP_1536` (groupe 5). Cette trace ne permet pas d’attribuer la proposition au processus émetteur. Elle confirme le conflit de profils sur la même adresse WAN et l’arrêt en phase 1.
 
 Les règles temporaires Windows ont été relues désactivées. Le moteur Kermaria, RRAS et SSTP étaient toujours démarrés. Après réauthentification, la liste de la Livebox a confirmé le profil temporaire Kermaria-SRV25 désactivé et le profil historique SR000-0_CDR activé.
+
+### Nouvel essai avec un seul profil actif sur la Livebox
+
+Le profil historique SR000-0_CDR a été suspendu sur la Livebox, puis le profil temporaire a été activé et relu seul actif. Le profil UniFi LiveboxV4Pro-RDN était non établi et est resté configuré. Les commandes visibles dans UniFi ne proposaient pas de mise en pause réversible.
+
+À 14 h 44 min 52 s, SRV‑25 a lancé cinq échos ICMP avec les règles de recette actives. Windows n’a observé aucune association Main Mode ou Quick Mode et aucun écho n’a reçu de réponse. La Livebox a enregistré des propositions en groupe 5 et des refus `NO_PROPOSAL_CHOSEN` dès 14 h 44 min 46 s, avant l’heure de départ du test Windows. La trace ne contient pas de proposition en groupe 14 identifiée comme émise par SRV‑25.
+
+Après l’essai, la liste de la Livebox a confirmé SR000-0_CDR activé et Kermaria-SRV25 désactivé. Une relecture WinRM distincte a confirmé les deux règles de recette Windows désactivées et les services Kermaria, RRAS et SSTP démarrés.
