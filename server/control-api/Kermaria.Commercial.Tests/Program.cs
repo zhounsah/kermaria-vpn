@@ -193,6 +193,27 @@ if (OperatingSystem.IsWindows())
     Reject(Record(file: "replay.json"), previous, updated, "msi_package_rollback_record_invalid");
     Reject(Record(duplicate: true), previous, updated, "msi_package_rollback_record_invalid");
 }
+// Software binding projects only the new package hashes. Policy and journal
+// paths in this fixture deliberately do not refer to any existing files.
+{
+    const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+    var api = typeof(EngineProvisionApi);
+    var payload = Activator.CreateInstance(api.GetNestedType("Payload", System.Reflection.BindingFlags.NonPublic)!,
+        ["fixture-host", "fixture-engine", "fixture-manifest", "fixture-signer", "new-host", "new-engine",
+            "new-manifest", "fixture-broker", "new-broker"])!;
+    var host = JsonSerializer.SerializeToUtf8Bytes(new { schema = "kermaria-commercial-engine-host-v1", enginePath = "fixture-engine",
+        manifestPath = "fixture-manifest", signerSha256 = "fixture-signer", engineSha256 = "old-engine", manifestSha256 = "old-manifest" });
+    var rebound = (System.Text.Json.Nodes.JsonObject)api.GetMethod("RepinHost", flags)!.Invoke(null, [host, payload])!;
+    Check((string?)rebound["engineSha256"] == "new-engine" && (string?)rebound["manifestSha256"] == "new-manifest");
+    Check((string?)rebound["signerSha256"] == "fixture-signer");
+    var engine = JsonSerializer.SerializeToUtf8Bytes(new { policy_document = "missing-policy", policy_signature = "missing-signature",
+        administration = new { journal_file = "missing-journal" }, authentication = new { type = "directory_broker",
+            broker_executable = "fixture-broker", broker_executable_sha256 = "old-broker" } });
+    byte[] next = (byte[])api.GetMethod("RepinExistingBroker", flags)!.Invoke(null, [engine, payload])!;
+    var expected = System.Text.Json.Nodes.JsonNode.Parse(engine)!;
+    expected["authentication"]!["broker_executable_sha256"] = "new-broker";
+    Check(System.Text.Json.Nodes.JsonNode.DeepEquals(expected, System.Text.Json.Nodes.JsonNode.Parse(next)));
+}
 // The package handshake parser is exercised without SCM or a real engine.
 {
  var parse=typeof(EngineProvisionApi).GetMethod("ValidJournalCheck",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;

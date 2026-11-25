@@ -98,14 +98,10 @@ public static partial class EngineProvisionApi
         // process crash. These backups contain only provisioned configuration.
         string directory = Path.Combine(Dir(root), "transition-" + operation);
         StorageSecurity.EnsurePrivateDirectory(directory, machineOwned: true);
-        string candidate = Path.Combine(directory, "engine.candidate.json");
-        Write(candidate, nextEngine);
-        await CheckTransitionCandidate(package, candidate, root, null);
-        service.Refresh();
-        if (service.Status != ServiceControllerStatus.Stopped)
-            throw new Refusal("package_refresh_preconditions_changed");
-        // Keep the journal stable through replacement and rollback, not just the probe.
-        using var journalLease = await VerifyRefreshJournal(package, candidate, oldEngine, nextEngine);
+        // MSI replaces software and verifies the owned package binding. Policy,
+        // certificates and journal contents belong to the engine activation path.
+        using var journalLease = installerManaged ? null :
+            await ValidatePackageActivation(package, root, directory, service, oldEngine, nextEngine);
         foreach (var file in files)
             Write(Path.Combine(directory, Path.GetFileNameWithoutExtension(file.Path) + ".previous.json"), file.Previous);
 
@@ -116,7 +112,7 @@ public static partial class EngineProvisionApi
         Write(Path.Combine(directory, "pending.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
             schema = "kermaria-engine-package-refresh-v1", operation, actor, reason, installerManaged,
-            administrationJournalSha256 = journalLease.Sha256,
+            administrationJournalSha256 = journalLease?.Sha256,
             files = files.Select(file => new
             {
                 name = Path.GetFileName(file.Path), oldSha256 = Hash(file.Previous), newSha256 = Hash(file.Next)
@@ -154,6 +150,20 @@ public static partial class EngineProvisionApi
             }
             throw;
         }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task<PackageJournalLease> ValidatePackageActivation(Payload package, string root, string directory,
+        ServiceController service, byte[] oldEngine, byte[] nextEngine)
+    {
+        string candidate = Path.Combine(directory, "engine.candidate.json");
+        Write(candidate, nextEngine);
+        await CheckTransitionCandidate(package, candidate, root, null);
+        service.Refresh();
+        if (service.Status != ServiceControllerStatus.Stopped)
+            throw new Refusal("package_refresh_preconditions_changed");
+        // Hold the journal against concurrent changes until binding is complete.
+        return await VerifyRefreshJournal(package, candidate, oldEngine, nextEngine);
     }
 
     internal static void RestoreMsiPackageOffline(Guid transaction)

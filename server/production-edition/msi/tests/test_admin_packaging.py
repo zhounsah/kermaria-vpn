@@ -48,6 +48,19 @@ class AdminPackagingTests(unittest.TestCase):
         self.assertLess(script.index("-ArtifactPath @($owned.FullName + $resign)"), script.index("$files=@(Get-ChildItem $payload -Recurse -File"))
         self.assertLess(script.index("$files=@(Get-ChildItem $payload -Recurse -File"), script.index("$cms.ComputeSignature($signer)"))
 
+    def test_msi_package_binding_does_not_check_admission_material(self):
+        control_api = MSI.parents[1] / "control-api" / "Kermaria.ControlApi"
+        source = (control_api / "EnginePackageRefresh.cs").read_text(encoding="utf-8")
+        offline, refresh, activation = source.split("    private static async Task<", 2)
+        self.assertIn("var package = VerifyPayload();", offline)
+        self.assertIn("using var journalLease = installerManaged ? null :", refresh)
+        self.assertEqual(refresh.count("await ValidatePackageActivation("), 1)
+        self.assertNotIn("await CheckTransitionCandidate(", refresh)
+        self.assertNotIn("await VerifyRefreshJournal(", refresh)
+        self.assertIn("await CheckTransitionCandidate(", activation)
+        self.assertIn("return await VerifyRefreshJournal(", activation)
+        self.assertIn("replayJournalsMustNotBeRestored = true", refresh)
+
 
 if __name__ == "__main__":
     unittest.main()
