@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -134,6 +136,78 @@ public sealed class LocalHubAccounts
     }
 
     internal Snapshot ReadStandaloneSnapshot() => LoadStandalone();
+
+    internal Snapshot? ReadStandaloneMigrationSource() => ReadMigrationFile(path);
+
+    internal Snapshot? ReadStandaloneMigrationArchive() => ReadMigrationFile(MigrationArchivePath);
+
+    string MigrationArchivePath => Path.Combine(root, "local-hub-accounts-pre-ha.json");
+
+    // The caller holds the common resource lock throughout migration.
+    internal void ArchiveStandaloneMigrationSource(string expectedSha256)
+    {
+        var source = ReadStandaloneMigrationSource() ??
+            throw new FileNotFoundException("Standalone local account migration source is absent.");
+        if (SnapshotSha256(source) != expectedSha256)
+            throw new InvalidOperationException("Standalone local account migration source changed.");
+        string archive = MigrationArchivePath;
+        if (MigrationFileExists(archive))
+            throw new IOException("Standalone local account migration archive already exists.");
+        ValidateMigrationFile(path);
+        if (OperatingSystem.IsWindows())
+        {
+            const int writeThrough = 8;
+            if (!MoveMigrationFile(path, archive, writeThrough))
+                throw new IOException("Unable to archive standalone local accounts.", new Win32Exception(Marshal.GetLastWin32Error()));
+        }
+        else File.Move(path, archive, false);
+        var retained = ReadStandaloneMigrationArchive();
+        if (retained is null || SnapshotSha256(retained) != expectedSha256)
+            throw new InvalidDataException("Standalone local account migration archive does not match the source.");
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool MoveMigrationFile(string source, string destination, int flags);
+
+    static bool MigrationFileExists(string file)
+    {
+        try { _ = File.GetAttributes(file); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    void ValidateMigrationFile(string file)
+    {
+        var attributes = File.GetAttributes(file);
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new InvalidDataException("Invalid standalone local account migration file.");
+        StorageSecurity.Verify(file, true);
+        if (StorageSecurity.HasCommonMachineOwner(root)) StorageSecurity.RequireCommonMachineFileOwnerIfPresent(file);
+    }
+
+    Snapshot? ReadMigrationFile(string file)
+    {
+        if (!MigrationFileExists(file)) return null;
+        StorageSecurity.Verify(root, false);
+        ValidateMigrationFile(file);
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        long length = stream.Length;
+        if (length is < 1 or > MaxBytes) throw new InvalidDataException("Invalid local account document size");
+        byte[] bytes = new byte[checked((int)length)];
+        try
+        {
+            stream.ReadExactly(bytes);
+            if (stream.ReadByte() != -1) throw new InvalidDataException("Standalone local account document size changed.");
+            using var doc = JsonDocument.Parse(bytes);
+            ConfigurationStore.Unique(doc.RootElement);
+            var result = doc.Deserialize<Snapshot>(Json) ?? throw new InvalidDataException("Local accounts required");
+            ValidateShape(result);
+            ValidateMigrationFile(file);
+            return result;
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
 
     public LocalHubAccountsView Commit(string org, string hub, LocalHubAccountChange input, ulong expected,
         ConfigurationStore product, string actor, string reason)

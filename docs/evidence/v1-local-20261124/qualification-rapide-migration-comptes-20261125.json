@@ -1,0 +1,49 @@
+{
+  "schema": "kermaria-v1-quick-qualification-v1",
+  "startedUtc": "2026-11-25T01:31:22.3798054+00:00",
+  "finishedUtc": "2026-11-25T01:31:30.4964127+00:00",
+  "durationSeconds": 8.118,
+  "globalTimeoutSeconds": 540,
+  "cleanupReserveSeconds": 10,
+  "status": "PASS",
+  "cleanup": "PASS",
+  "buildProvenance": "prebuilt; source revision and freshness unverified",
+  "productionQualification": "NOT_RUN",
+  "checks": [
+    {
+      "name": "commercial-http-prebuilt",
+      "scope": "INTEGRATION",
+      "status": "PASS",
+      "command": "dotnet Tests.dll <temporary-fixture>",
+      "durationSeconds": 1.317,
+      "exitCode": 0,
+      "reason": null,
+      "artifactSha256": "E4CA680AF95A4FA5C98E2B4A9C3F55CD78862BFCD67E4D4F9028310E3D2FC73E"
+    },
+    {
+      "name": "client-protocol-selection-prebuilt",
+      "scope": "INTEGRATION",
+      "status": "PASS",
+      "command": "dotnet Kermaria.Agent.Tests.dll --protocol-selection",
+      "durationSeconds": 0.685,
+      "exitCode": 0,
+      "reason": null,
+      "artifactSha256": "C92221CEE8C6D684D9DB88CA6B653169712F6B0544E4556E65D86D8FD8A77AA9"
+    },
+    {
+      "name": "ingress-prebuilt",
+      "scope": "INTEGRATION",
+      "status": "PASS",
+      "command": "dotnet TcpIngress.Tests.dll",
+      "durationSeconds": 5.53,
+      "exitCode": 0,
+      "reason": null,
+      "artifactSha256": "E6712AD03F7BC596FFE32ECD95E680F3F91CB4BEC76A76307679638236FEEC74"
+    }
+  ],
+  "matrix11_1": {
+    "scope": "REAL_ENVIRONMENT",
+    "status": "NOT_RUN",
+    "reason": "outside local quick supervisor"
+  }
+}

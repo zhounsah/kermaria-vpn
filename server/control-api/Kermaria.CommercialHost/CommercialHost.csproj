@@ -13,6 +13,7 @@
     <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationMutation.cs" Link="HaConfigurationMutation.cs" />
+    <Compile Include="../../production-edition/Host/HaLocalAccountMigration.cs" Link="HaLocalAccountMigration.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIpsecRuntime.cs" Link="CommercialIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />

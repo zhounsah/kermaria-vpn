@@ -10,7 +10,10 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Configuration;
 
 public sealed record ConfigurationOperation(Guid Id,string Sha256);
-public sealed record LocalAccountsPublication(ulong Revision,string Sha256);
+public sealed record LocalAccountsPublication(ulong Revision,string Sha256,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool ImportedStandalone=false);
+public sealed record LocalAccountMigrationPlan(ulong ConfigurationRevision,string ConfigurationSha256,ulong AccountRevision,string AccountSha256);
+public sealed record LocalAccountMigrationResult(ulong ConfigurationRevision,ulong AccountRevision,bool AlreadyCommitted);
 public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration,
     [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ConfigurationOperation? Operation=null,
     [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountsPublication? LocalHubAccounts=null);
@@ -102,6 +105,7 @@ public sealed class ConfigurationStore
             throw new InvalidDataException("Invalid local accounts snapshot.");
         var ids=new HashSet<Guid>();ulong previous=0, accountRevision=0;
         LocalAccountsPublication? lastAccounts=null;
+        ProductConfiguration priorProduct=ProductConfiguration.Empty;
         foreach(var entry in history.Entries)
         {
             ProductConfiguration.Validate(entry.Configuration);
@@ -109,15 +113,19 @@ public sealed class ConfigurationStore
             previous=entry.Configuration.Revision;
             if(entry.LocalHubAccounts is { } publication)
             {
-                if(publication.Revision!=checked(accountRevision+1) || publication.Sha256 is not { Length:64 } ||
+                if((publication.ImportedStandalone ? lastAccounts is not null || publication.Revision==0 : publication.Revision!=checked(accountRevision+1)) || publication.Sha256 is not { Length:64 } ||
                     !publication.Sha256.All(char.IsAsciiHexDigitLower))
                     throw new InvalidDataException("Invalid local accounts publication.");
+                if(publication.ImportedStandalone && !JsonSerializer.SerializeToUtf8Bytes(entry.Configuration,Options).AsSpan().SequenceEqual(
+                    JsonSerializer.SerializeToUtf8Bytes(priorProduct with { Revision=entry.Configuration.Revision },Options)))
+                    throw new InvalidDataException("Standalone import cannot change product configuration.");
                 accountRevision=publication.Revision;
                 lastAccounts=publication;
             }
             if(entry.Operation is { } op && (op.Id==Guid.Empty || op.Sha256 is not { Length:64 } ||
                 !op.Sha256.All(char.IsAsciiHexDigitLower) || !ids.Add(op.Id)))
                 throw new InvalidDataException("Invalid or duplicate operation metadata.");
+            priorProduct=entry.Configuration;
         }
         if(history.LocalHubAccounts is { } accounts)
         {
@@ -139,7 +147,7 @@ public sealed class ConfigurationStore
         if(ha)new LocalHubAccounts(directory).EnsureNoStandaloneState();
         var history=History();
         if(ha)ValidateReplicationScope(history);
-        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(history,Options)));
+        return HistoryDigest(history);
     }
     private static void ValidateReplicationScope(ProductConfiguration configuration)
     {
@@ -164,7 +172,7 @@ public sealed class ConfigurationStore
         ArgumentNullException.ThrowIfNull(expectedHolder);
         if (!IsHaManaged(directory) || !authority.MatchesDirectory(AuthorityDirectory(directory)))
             throw new ConfigurationAuthorityUnavailableException("An enrolled store and its own configuration authority are required.");
-        return authority.ReadOnColdHolder(expectedHolder, ReadReplicationImage);
+        return authority.ExecuteOnColdConfigurationHolder(expectedHolder, ReadReplicationImage);
     }
 
     private ConfigurationHistoryImage ReadReplicationImage()
@@ -511,6 +519,123 @@ public sealed class ConfigurationStore
         ArgumentNullException.ThrowIfNull(lease);
         if(!RequiresAuthority() || !lease.IsConfigurationFor(AuthorityDirectory(directory)))
             throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+    }
+
+    private static string HistoryDigest(ConfigurationHistory history) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(history,Options)));
+
+    private static void ValidateMigrationPlan(LocalAccountMigrationPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if(plan.AccountRevision==0 || plan.ConfigurationSha256 is not { Length:64 } ||
+           !plan.ConfigurationSha256.All(char.IsAsciiHexDigitLower) || plan.AccountSha256 is not { Length:64 } ||
+           !plan.AccountSha256.All(char.IsAsciiHexDigitLower))
+            throw new InvalidDataException("Invalid standalone account migration plan.");
+    }
+
+    private LocalAccountMigrationPlan ReviewMigrationLocked(ConfigurationHistory history,LocalHubAccounts accounts)
+    {
+        ValidateReplicationScope(history);
+        if(history.LocalHubAccounts is not null || history.Entries.Any(e=>e.LocalHubAccounts is not null))
+            throw new InvalidOperationException("Local accounts have already been published.");
+        var source=accounts.ReadStandaloneMigrationSource();
+        var archive=accounts.ReadStandaloneMigrationArchive();
+        if(source is null || archive is not null || source.Revision==0)
+            throw new InvalidOperationException("Exactly one standalone source and no archive are required.");
+        var product=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+        LocalHubAccounts.ValidateSnapshot(source,product);
+        HubIdentityDirectory.Validate(new HubIdentityDirectory(directory).Read(),product);
+        return new(product.Revision,HistoryDigest(history),source.Revision,LocalHubAccounts.SnapshotSha256(source));
+    }
+
+    private static (LocalAccountMigrationPlan Plan,ulong CommittedRevision)? PublishedStandaloneMigration(ConfigurationHistory history)
+    {
+        int index=Array.FindIndex(history.Entries,e=>e.LocalHubAccounts?.ImportedStandalone==true);
+        if(index<0)return null;
+        var imported=history.Entries[index];
+        var publication=imported.LocalHubAccounts!;
+        var prefix=new ConfigurationHistory(history.Entries.Take(index).ToArray());
+        var plan=new LocalAccountMigrationPlan(imported.Configuration.Revision-1,HistoryDigest(prefix),publication.Revision,publication.Sha256);
+        return (plan,imported.Configuration.Revision);
+    }
+
+    private static bool CheckRetainedStandaloneAccounts(LocalHubAccounts accounts,LocalAccountMigrationPlan plan)
+    {
+        var source=accounts.ReadStandaloneMigrationSource();
+        var archive=accounts.ReadStandaloneMigrationArchive();
+        if((source is null)==(archive is null))
+            throw new InvalidOperationException("Exactly one standalone migration source or archive is required.");
+        var retained=(source??archive)!;
+        if(retained.Revision!=plan.AccountRevision || LocalHubAccounts.SnapshotSha256(retained)!=plan.AccountSha256)
+            throw new InvalidOperationException("Standalone migration archive does not match the plan.");
+        return source is not null;
+    }
+
+    public LocalAccountMigrationPlan ReviewStandaloneLocalAccounts()
+    {
+        if(!RequiresAuthority())throw new ConfigurationAuthorityUnavailableException("An HA-managed store is required.");
+        using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
+        using var exclusive=OpenHistoryReadLockOrCreate();
+        var history=History();
+        var accounts=new LocalHubAccounts(directory);
+        if(PublishedStandaloneMigration(history) is not { } published)return ReviewMigrationLocked(history,accounts);
+        ValidateReplicationScope(history);
+        CheckRetainedStandaloneAccounts(accounts,published.Plan);
+        return published.Plan;
+    }
+
+    public LocalAccountMigrationResult ImportStandaloneLocalAccounts(HaRoleLease lease,LocalAccountMigrationPlan plan,string actor,string reason)
+    {
+        RequireLease(lease);
+        ValidateMigrationPlan(plan);
+        if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||actor.Any(char.IsControl) ||
+           string.IsNullOrWhiteSpace(reason)||reason.Length>1024||reason.Any(char.IsControl))
+            throw new InvalidDataException("Administrator and change reason required.");
+        return lease.Execute(()=>
+        {
+            using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
+            using var exclusive=OpenHistoryReadLockOrCreate();
+            var history=History();
+            var accounts=new LocalHubAccounts(directory);
+            if(ReviewMigrationLocked(history,accounts)!=plan)throw new InvalidOperationException("Standalone migration plan conflict.");
+            var source=accounts.ReadStandaloneMigrationSource()??throw new InvalidOperationException("Standalone source disappeared.");
+            if(source.Revision!=plan.AccountRevision || LocalHubAccounts.SnapshotSha256(source)!=plan.AccountSha256)
+                throw new InvalidOperationException("Standalone source changed.");
+            var product=(history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty) with { Revision=checked(plan.ConfigurationRevision+1) };
+            var publication=new LocalAccountsPublication(source.Revision,plan.AccountSha256,true);
+            var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,product,null,publication)]) { LocalHubAccounts=source };
+            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);
+            try
+            {
+                if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded.");
+                PublishHistory(bytes);
+            }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+            accounts.ArchiveStandaloneMigrationSource(plan.AccountSha256);
+            return new LocalAccountMigrationResult(product.Revision,source.Revision,false);
+        });
+    }
+
+    public LocalAccountMigrationResult? CompleteStandaloneLocalAccountArchive(HaRoleAuthority authority,HaRoleState holder,LocalAccountMigrationPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        ArgumentNullException.ThrowIfNull(holder);
+        ValidateMigrationPlan(plan);
+        if(!IsHaManaged(directory)||!authority.MatchesDirectory(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("An enrolled store and its own configuration authority are required.");
+        return authority.ExecuteOnColdConfigurationHolder(holder,()=>
+        {
+            using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
+            using var exclusive=OpenHistoryReadLockOrCreate();
+            var history=History();
+            ValidateReplicationScope(history);
+            if(PublishedStandaloneMigration(history) is not { } published)return null;
+            if(published.Plan!=plan)
+                throw new InvalidOperationException("Published standalone migration does not match the plan.");
+            var accounts=new LocalHubAccounts(directory);
+            if(CheckRetainedStandaloneAccounts(accounts,plan))accounts.ArchiveStandaloneMigrationSource(plan.AccountSha256);
+            return new LocalAccountMigrationResult(published.CommittedRevision,plan.AccountRevision,true);
+        });
     }
 
     public sealed record LocalAuthorizationCheck(string HubId, string SubjectId, int Layer);

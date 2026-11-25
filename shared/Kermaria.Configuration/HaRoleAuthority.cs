@@ -167,7 +167,7 @@ public sealed class HaRoleAuthority
         return operation();
     }
 
-    internal T ReadOnColdHolder<T>(HaRoleState expected, Func<T> operation)
+    internal T ExecuteOnColdConfigurationHolder<T>(HaRoleState expected, Func<T> operation)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(operation);

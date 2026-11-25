@@ -45,12 +45,143 @@ public static class RemoteObservationTransportTests
                 using var otherServer = Issue(ca, otherName, true, now, crlUrl);
                 await TestRoleHandoffAsync(authorityFixture, ca, server, client, name,
                     otherServer, stranger, otherName, cancellationToken);
+                if (OperatingSystem.IsWindows())
+                    foreach (bool interruptArchive in new[] { false, true })
+                        await TestLocalAccountMigrationAsync(authorityFixture, ca, server, client, name,
+                            otherServer, stranger, otherName, interruptArchive, cancellationToken);
             }
         }
         finally
         {
             crlStop.Cancel();
             await crlService;
+        }
+    }
+
+    private static async Task TestLocalAccountMigrationAsync(string root, X509Certificate2 ca, X509Certificate2 serverA,
+        X509Certificate2 clientA, string nameA, X509Certificate2 serverB, X509Certificate2 clientB, string nameB,
+        bool interruptArchive, CancellationToken stop)
+    {
+        const HaExclusiveRole role = HaExclusiveRole.Configuration;
+        const string org = "fixture-migration-org", hub = "fixture-migration-hub", user = "fixture-user";
+        var topology = new HaRoleTopology("tls-migration-fixture", 8, "node-a", "node-b", "node-a", "node-b");
+        string folderA = Path.Combine(Path.GetFullPath(root), "migration-" + Guid.NewGuid().ToString("N"), "a");
+        string folderB = Path.Combine(Path.GetDirectoryName(folderA)!, "b");
+        StorageSecurity.EnsurePrivateDirectory(folderA);
+        StorageSecurity.EnsurePrivateDirectory(folderB);
+        var storeA = new ConfigurationStore(folderA);
+        var storeB = new ConfigurationStore(folderB);
+        var configuration = ProductConfiguration.Empty with
+        {
+            Organizations = [new Organization(org, "Fixture migration")], Hubs = [new Hub(hub, org)]
+        };
+        _ = storeA.Commit(configuration, 0, "fixture-admin", "create migration fixture scope");
+        const string history = "configuration-history.json";
+        File.Copy(Path.Combine(folderA, history), Path.Combine(folderB, history));
+        var accounts = new LocalHubAccounts(folderA);
+        string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        var create = new LocalHubAccountChange([new LocalHubGroup("fixture-group", "Fixture group", ["l3"], [])],
+            [new LocalHubAccountInput(user, true, ["fixture-group"], [], [], password)]);
+        _ = accounts.Commit(org, hub, create, 0, storeA, "fixture-admin", "create standalone account");
+        var update = create with { Accounts = [create.Accounts[0] with { Password = null }] };
+        var account = accounts.Commit(org, hub, update, 1, storeA, "fixture-admin", "preserve standalone password").Accounts.Single();
+        Check(accounts.Verify(org, hub, user, password, "l3") == account.SubjectId, "standalone account works before enrollment");
+
+        var a = Enroll(folderA, topology);
+        var b = Enroll(folderB, topology with { LocalNode = "node-b", PeerNode = "node-a" });
+        var publisherA = Publisher(a, storeA, serverA, clientB);
+        var publisherB = Publisher(b, storeB, serverB, clientA);
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var addrA = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var addrB = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runA = publisherA.RunAsync(endpoint => addrA.SetResult(endpoint), done.Token);
+        var runB = publisherB.RunAsync(endpoint => addrB.SetResult(endpoint), done.Token);
+        try
+        {
+            var toA = new RemoteRoleEvidenceClient(await addrA.Task.WaitAsync(stop), nameA, Pin(serverA), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            var endpointB = await addrB.Task.WaitAsync(stop);
+            var toB = new RemoteRoleEvidenceClient(endpointB, nameB, Pin(serverB), clientA,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            var wrongPeer = new RemoteRoleEvidenceClient(endpointB, nameB, Pin(serverB), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            var review = HaLocalAccountMigration.Review(a, storeA);
+            Check(review.Plan is { ConfigurationRevision: 1, AccountRevision: 2 } &&
+                review.Plan.ConfigurationSha256 == storeB.HistorySha256(), "migration review covers standalone source and exact replica history");
+            await RequireRefusedAsync(review with { Epoch = review.Epoch + 1 }, toB);
+            await RequireRefusedAsync(review, wrongPeer);
+            Check(a.Read(role).Phase == HaLocalRolePhase.Initial && storeA.Read().Revision == 1,
+                "scope and mTLS refusals leave the role and history unchanged");
+
+            string source = Path.Combine(folderA, "local-hub-accounts.json");
+            if (interruptArchive)
+            {
+                using var pending = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+                bool archiveBlocked = false;
+                try { _ = await ApplyAsync(review, toB); }
+                catch (IOException) { archiveBlocked = true; }
+                Check(archiveBlocked && storeA.Read().Revision == 2 && File.Exists(source),
+                    "authenticated import publishes exactly once even when the source rename is blocked");
+                bool exportRefused = false;
+                try { _ = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop, includeLocalHubAccounts: true); }
+                catch (InvalidDataException) { exportRefused = true; }
+                Check(exportRefused && storeB.Read().Revision == 1, "pending archive keeps the history from being served");
+            }
+            else
+            {
+                var applied = await ApplyAsync(review, toB);
+                Check(applied is { ConfigurationRevision: 2, AccountRevision: 2, AlreadyCommitted: false } &&
+                    !File.Exists(source), "initial import publishes and archives the standalone source");
+            }
+
+            var reopened = new ConfigurationStore(folderA);
+            var recoveredReview = HaLocalAccountMigration.Review(a, reopened);
+            Check(recoveredReview == review, "the original review can be retrieved from a reopened store");
+            var resumed = await HaLocalAccountMigration.ApplyAsync(a, wrongPeer, reopened, recoveredReview, "fixture-admin",
+                "resume reviewed import", () => true, stop);
+            Check(resumed is { ConfigurationRevision: 2, AccountRevision: 2, AlreadyCommitted: true } &&
+                !File.Exists(source) && File.Exists(Path.Combine(folderA, "local-hub-accounts-pre-ha.json")),
+                "a matching publication completes or confirms its archive after reopening the store");
+            Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop, includeLocalHubAccounts: true)
+                is { Applied: true, Revision: 2 }, "completed migration replicates over mTLS");
+            using var permit = await HaRolePeerExchange.AcquireConfigurationAsync(a, toB, reopened.HistorySha256(), stop);
+            Check(reopened.VerifyHaLocalAccount(permit, org, hub, user, password, "l3") == account.SubjectId &&
+                reopened.VerifyHaLocalAccount(permit, org, hub, user, password, "l2") is null &&
+                new LocalHubAccounts(folderB).Read(org, hub).Accounts.Single().SubjectId == account.SubjectId,
+                "migration preserves identity, credential and permitted mode");
+            Console.WriteLine(interruptArchive
+                ? "PASS mTLS local-account migration resumes interrupted archive and preserves account state"
+                : "PASS mTLS local-account migration publishes once, archives its source and preserves account state");
+
+            Task<LocalAccountMigrationResult> ApplyAsync(HaLocalAccountMigrationReview plan, RemoteRoleEvidenceClient peer) =>
+                HaLocalAccountMigration.ApplyAsync(a, peer, storeA, plan, "fixture-admin", "reviewed import", () => true, stop);
+
+            async Task RequireRefusedAsync(HaLocalAccountMigrationReview plan, RemoteRoleEvidenceClient peer)
+            {
+                try { _ = await ApplyAsync(plan, peer); }
+                catch (InvalidOperationException) { return; }
+                throw new InvalidOperationException("An unverified migration was accepted.");
+            }
+        }
+        finally
+        {
+            done.Cancel();
+            await Task.WhenAll(runA, runB);
+        }
+
+        RemoteRoleEvidencePublisher Publisher(HaRoleAuthority authority, ConfigurationStore store,
+            X509Certificate2 server, X509Certificate2 client) =>
+            new(new(IPAddress.Loopback, 0), server, Pin(client), 4, TimeSpan.FromSeconds(3),
+                HaRolePeerExchange.ForConfigurationPublisher(authority, store, () => true, () => null,
+                    allowLocalHubAccounts: true), HaConfigurationReplication.MaxReplyBytes, Trust(ca, false));
+
+        static HaRoleAuthority Enroll(string directory, HaRoleTopology topology)
+        {
+            string journal = ConfigurationStore.AuthorityDirectory(directory);
+            StorageSecurity.EnsurePrivateDirectory(journal);
+            var authority = new HaRoleAuthority(journal, topology, machineOwned: false);
+            authority.Initialize(role);
+            return authority;
         }
     }
 

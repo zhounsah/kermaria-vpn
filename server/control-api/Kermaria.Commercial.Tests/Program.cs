@@ -27,6 +27,11 @@ try{
  Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ const string migrationRoute = "/api/v1/ha/configuration/local-accounts-migration";
+ using(var previewMigration=await client.GetAsync(migrationRoute))
+    Check(previewMigration.StatusCode==HttpStatusCode.Unauthorized);
+ using(var attemptMigration=await client.PostAsync(migrationRoute,null))
+    Check(attemptMigration.StatusCode==HttpStatusCode.Unauthorized);
  using(var catchUp=await client.PostAsync("/api/v1/ha/configuration/catch-up",null))
     Check(catchUp.StatusCode==HttpStatusCode.Unauthorized);
  using(var confirm=await client.PostAsync("/api/v1/ha/configuration/confirm-replica",null))
@@ -45,6 +50,8 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ using(var attemptMigration=await client.PostAsync(migrationRoute,null))
+    Check(attemptMigration.StatusCode==HttpStatusCode.NotFound);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);
  using(var catchUp=await client.PostAsync("/api/v1/ha/configuration/catch-up",null))
     Check(catchUp.StatusCode==HttpStatusCode.NotFound);

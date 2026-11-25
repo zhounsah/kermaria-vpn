@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Authentication;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 using Kermaria.ServerProduction;
 using Kermaria.TcpIngress;
@@ -10,6 +11,15 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
     ConfigurationStore store) : BackgroundService
 {
     private const HaExclusiveRole Role = HaExclusiveRole.Configuration;
+    private static readonly JsonSerializerOptions MigrationJson = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false,
+        NumberHandling = JsonNumberHandling.Strict,
+        RespectRequiredConstructorParameters = true,
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 4
+    };
     private readonly HaRoleAuthority authority = new(ConfigurationStore.AuthorityDirectory(root), settings.Topology);
     private readonly SemaphoreSlim transition = new(1, 1);
     private RemoteRoleEvidenceClient? peer;
@@ -120,6 +130,47 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                 return Results.Json(new { operationId = id, current.State.Epoch, revision,
                     sha256 = digest, peerHistoryConfirmed = true });
             })));
+        if (settings.ReplicateLocalHubAccounts)
+            MapLocalAccountMigration(app, actor, route + "/local-accounts-migration");
+    }
+
+    private void MapLocalAccountMigration(WebApplication app, Func<string> actor, string route)
+    {
+        app.MapGet(route, () =>
+        {
+            if (!transition.Wait(0))
+                return Results.Conflict(new { error = "configuration_authority_busy" });
+            try { return Results.Json(HaLocalAccountMigration.Review(authority, store)); }
+            catch (Exception error) when (IsRefusal(error))
+            { return Results.Conflict(new { error = "local_accounts_migration_unavailable" }); }
+            finally { transition.Release(); }
+        });
+
+        app.MapPost(route, (Func<HttpContext, Task<IResult>>)(async context =>
+        {
+            const int maxReviewBytes = 4096;
+            if (!context.Request.HasJsonContentType()) return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            if (context.Request.ContentLength is null or < 1 or > maxReviewBytes)
+                return Results.BadRequest(new { error = "bounded_migration_review_required" });
+            HaLocalAccountMigrationReview? review;
+            try
+            {
+                review = await context.Request.ReadFromJsonAsync<HaLocalAccountMigrationReview>(MigrationJson,
+                    context.RequestAborted);
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException)
+            { return Results.BadRequest(new { error = "invalid_local_accounts_migration_review" }); }
+            if (review?.Plan is null)
+                return Results.BadRequest(new { error = "invalid_local_accounts_migration_review" });
+            return await AuditedOperation(context, actor, "local-accounts-migration", async (client, id) =>
+            {
+                var result = await HaLocalAccountMigration.ApplyAsync(authority, client, store, review,
+                    actor(), CommercialAuditReason.Read(context), () => Volatile.Read(ref peer) == client,
+                    context.RequestAborted);
+                return Results.Json(new { operationId = id, result.ConfigurationRevision, result.AccountRevision,
+                    result.AlreadyCommitted, archiveRetained = true });
+            });
+        }));
     }
 
     internal async Task<ConfigurationMutationResult?> MutateAsync(Guid operationId, ulong expected, string actor,
@@ -281,8 +332,12 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         }
         catch (Exception error) when (IsRefusal(error))
         {
-            return Results.Conflict(new { error = operation == "catch-up"
-                ? "configuration_catch_up_refused" : "configuration_authority_transition_refused" });
+            return Results.Conflict(new { error = operation switch
+            {
+                "catch-up" => "configuration_catch_up_refused",
+                "local-accounts-migration" => "local_accounts_migration_refused",
+                _ => "configuration_authority_transition_refused"
+            } });
         }
         finally { transition.Release(); }
     }

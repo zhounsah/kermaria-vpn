@@ -11,6 +11,7 @@ internal static class HaReplicationTests
     {
         root = Path.GetFullPath(root);
         StorageSecurity.EnsurePrivateDirectory(root);
+        await StandaloneMigrationAsync(root);
         await LocalAccountsAsync(root);
         string fixture = Path.Combine(root, "replication-" + Guid.NewGuid().ToString("N"));
         StorageSecurity.EnsurePrivateDirectory(fixture);
@@ -160,6 +161,71 @@ internal static class HaReplicationTests
         Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, held, later.Sha256, later.Revision), "cold holder cannot confirm replica");
         Check(target.HistorySha256() == later.Sha256, "promotion refusals preserve history");
         Console.WriteLine("PASS HA replication: history, CAS, divergence, tampering, authority and REP-01 local-history restrictions (local fixtures)");
+    }
+
+    private static async Task StandaloneMigrationAsync(string root)
+    {
+        string fixture=Path.Combine(root,"migration-"+Guid.NewGuid().ToString("N"));
+        StorageSecurity.EnsurePrivateDirectory(fixture);
+        string sourcePath=Path.Combine(fixture,"source"),targetPath=Path.Combine(fixture,"target");
+        var source=new ConfigurationStore(sourcePath);var target=new ConfigurationStore(targetPath);
+        var product=ProductConfiguration.Empty with { Organizations=[new("tenant","Tenant")], Hubs=[new("hub","tenant","L3")] };
+        source.Commit(product,0,"fixture","setup");
+        var standalone=new LocalHubAccounts(sourcePath);
+        string password=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        var change=new LocalHubAccountChange([], [new("alice",true,[],["l3"],[],password)]);
+        var before=standalone.Commit("tenant","hub",change,0,source,"admin","create");
+        standalone.Commit("tenant","hub",new([], [new("alice",true,[],["l3"],[])]),1,source,"admin","update");
+        string subject=before.Accounts[0].SubjectId;
+        Refuse<ConfigurationAuthorityUnavailableException>(()=>source.ReviewStandaloneLocalAccounts(),"review requires HA");
+        var a=Enroll(sourcePath,Topology);var b=Enroll(targetPath,Topology with { LocalNode="b",PeerNode="a" });
+        var plan=source.ReviewStandaloneLocalAccounts();
+        Check(plan.ConfigurationRevision==1 && plan.AccountRevision==2,"review preserves existing revisions");
+        using var writer=await a.AcquireAsync(Role,(challenge,_)=>Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(challenge,()=>true)),CancellationToken.None);
+        string active=Path.Combine(sourcePath,"local-hub-accounts.json");
+        var original=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(active));
+        Refuse<InvalidOperationException>(()=>source.ImportStandaloneLocalAccounts(writer,plan with { AccountSha256=new string('a',64) },"admin","import"),"stale plan");
+        string archive=Path.Combine(sourcePath,"local-hub-accounts-pre-ha.json");
+        string historyPath=Path.Combine(sourcePath,"configuration-history.json");
+        if(OperatingSystem.IsWindows())
+        {
+            using(var blocked=new FileStream(active,FileMode.Open,FileAccess.Read,FileShare.Read))
+                Refuse<IOException>(()=>source.ImportStandaloneLocalAccounts(writer,plan,"admin","import"),"archive sharing failure");
+            Check(File.Exists(active) && !File.Exists(archive),"failed archive preserves source");
+            Refuse<InvalidDataException>(()=>source.ExportForReplication(writer),"pending archive blocks export");
+        }
+        else
+        {
+            var imported=source.ImportStandaloneLocalAccounts(writer,plan,"admin","import");
+            Check(!imported.AlreadyCommitted && imported.ConfigurationRevision==2 && imported.AccountRevision==2,"initial import result");
+        }
+        byte[] committed=File.ReadAllBytes(historyPath);
+        Check(!System.Text.Encoding.UTF8.GetString(committed).Contains(password,StringComparison.Ordinal),"no plaintext in publication");
+        var document=System.Text.Json.Nodes.JsonNode.Parse(committed)!;
+        Check(System.Text.Json.Nodes.JsonNode.DeepEquals(original,document["localHubAccounts"]) &&
+            document["entries"]![1]!["localHubAccounts"]!["importedStandalone"]!.GetValue<bool>(),"exact snapshot and import marker");
+        var held=writer.State;
+        writer.Dispose();
+        var reopened=new ConfigurationStore(sourcePath);
+        Refuse<InvalidOperationException>(()=>reopened.CompleteStandaloneLocalAccountArchive(a,held,plan with { AccountRevision=3 }),"completion plan mismatch");
+        var completed=reopened.CompleteStandaloneLocalAccountArchive(a,held,plan);
+        Check(completed is { AlreadyCommitted:true, ConfigurationRevision:2, AccountRevision:2 } &&
+            File.Exists(archive) && !File.Exists(active) && File.ReadAllBytes(historyPath).SequenceEqual(committed),"cold completion preserves publication");
+        Check(reopened.CompleteStandaloneLocalAccountArchive(a,held,plan) is { AlreadyCommitted:true } &&
+            File.ReadAllBytes(historyPath).SequenceEqual(committed),"completion replay does not rewrite history");
+        var image=reopened.ExportRetainedHistory(a,held);
+        var invalid=System.Text.Json.Nodes.JsonNode.Parse(image.Payload)!;
+        invalid["entries"]![1]!["localHubAccounts"]!["importedStandalone"]=false;
+        var malformed=JsonSerializer.SerializeToUtf8Bytes(invalid,new JsonSerializerOptions { WriteIndented=true });
+        Refuse<InvalidDataException>(()=>target.ApplyReplica(b,b.Read(Role),target.HistorySha256(),Image(image.Revision,malformed),true),"unmarked revision jump refused");
+        Check(target.ApplyReplica(b,b.Read(Role),target.HistorySha256(),image,true).Applied,"replicate imported accounts");
+        using var resumed=await a.AcquireAsync(Role,(challenge,_)=>Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(challenge,()=>true)),CancellationToken.None);
+        var pending=resumed.BeginRelease();
+        a.CompleteRelease(Role,pending.Transfer,()=>true);
+        using var promoted=await b.AcquireAsync(Role,(challenge,_)=>Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge,()=>true)),CancellationToken.None);
+        Check(target.VerifyHaLocalAccount(promoted,"tenant","hub","alice",password,"l3")==subject,"replica retains identity and password");
+        var changed=target.CommitHaLocalAccounts(promoted,"tenant","hub",new([], [new("alice",true,[],["l3"],[])]),2,"admin","next version");
+        Check(changed.Revision=="3" && changed.Accounts[0].SubjectId==subject,"next account revision and identity preserved");
     }
 
     private static async Task LocalAccountsAsync(string root)
