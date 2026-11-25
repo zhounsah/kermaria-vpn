@@ -58,7 +58,7 @@ internal static class ObservationSecurity
     }
 }
 
-public sealed class RemoteObservationClient
+internal sealed class RemoteTransportClient
 {
     private readonly IPEndPoint endpoint;
     private readonly string name;
@@ -66,11 +66,11 @@ public sealed class RemoteObservationClient
     private readonly X509Certificate2 identity;
     private readonly TimeSpan timeout;
     private readonly X509ChainPolicy? testPolicy;
+    private readonly SslApplicationProtocol protocol;
+    private readonly byte[] marker;
+    private readonly bool hasChallenge;
 
-    public RemoteObservationClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout)
-        : this(endpoint, serverName, serverSha256, clientIdentity, timeout, null) { }
-
-    internal RemoteObservationClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout, X509ChainPolicy? testPolicy)
+    internal RemoteTransportClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout, X509ChainPolicy? testPolicy, SslApplicationProtocol protocol, byte[] marker, bool hasChallenge)
     {
         ObservationSecurity.Explicit(endpoint);
         if (endpoint.Port == 0) throw new ArgumentException("A destination port is required.", nameof(endpoint));
@@ -80,10 +80,13 @@ public sealed class RemoteObservationClient
         ObservationSecurity.ValidateTimeout(timeout);
         this.endpoint = new(endpoint.Address, endpoint.Port); name = serverName; pin = ObservationSecurity.Pin(serverSha256);
         identity = clientIdentity; this.timeout = timeout; this.testPolicy = testPolicy;
+        this.protocol = protocol; this.marker = marker; this.hasChallenge = hasChallenge;
     }
 
-    public async Task<byte[]?> QueryAsync(CancellationToken cancellationToken)
+    internal async Task<byte[]?> QueryAsync(byte[]? challenge, CancellationToken cancellationToken)
     {
+        if (hasChallenge && (challenge is null || challenge.Length is < 1 or > 4096))
+            throw new ArgumentException("Challenge length must be between 1 and 4096 bytes.", nameof(challenge));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
         var ct = deadline.Token;
@@ -95,38 +98,32 @@ public sealed class RemoteObservationClient
         var options = new SslClientAuthenticationOptions
         {
             TargetHost = name, ClientCertificates = [identity], EnabledSslProtocols = SslProtocols.Tls13,
-            AllowTlsResume = false, AllowRenegotiation = false, ApplicationProtocols = [ObservationSecurity.Protocol],
+            AllowTlsResume = false, AllowRenegotiation = false, ApplicationProtocols = [protocol],
             CertificateRevocationCheckMode = X509RevocationMode.Online,
             CertificateChainPolicy = testPolicy
         };
         await tls.AuthenticateAsClientAsync(options, ct);
-        if (tls.NegotiatedApplicationProtocol != ObservationSecurity.Protocol) throw new AuthenticationException("Observation ALPN required.");
-        await tls.WriteAsync(ObservationSecurity.Marker, ct);
-        byte[] header = new byte[4];
-        await tls.ReadExactlyAsync(header, ct);
-        uint length = BinaryPrimitives.ReadUInt32BigEndian(header);
-        if (length > 4096) throw new InvalidDataException("Observation is too large.");
-        if (length == 0) return null;
-        byte[] result = new byte[length];
-        await tls.ReadExactlyAsync(result, ct);
-        return result;
+        if (tls.NegotiatedApplicationProtocol != protocol) throw new AuthenticationException("Observation ALPN required.");
+        await tls.WriteAsync(marker, ct);
+        if (hasChallenge) await RemoteFraming.WriteAsync(tls, challenge, false, ct);
+        return await RemoteFraming.ReadAsync(tls, true, ct);
     }
 }
 
-public sealed class RemoteObservationPublisher
+internal sealed class RemoteTransportPublisher
 {
     private readonly IPEndPoint endpoint;
     private readonly X509Certificate2 identity;
     private readonly byte[][] pins;
     private readonly int maxClients;
     private readonly TimeSpan timeout;
-    private readonly Func<CancellationToken, Task<byte[]?>> observe;
+    private readonly Func<byte[]?, CancellationToken, Task<byte[]?>> observe;
+    private readonly SslApplicationProtocol protocol;
+    private readonly byte[] marker;
+    private readonly bool hasChallenge;
     private readonly X509ChainPolicy? testPolicy;
 
-    public RemoteObservationPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<CancellationToken, Task<byte[]?>> observe)
-        : this(listenAddress, serverIdentity, allowedClientSha256, maxConcurrentClients, timeout, observe, null) { }
-
-    internal RemoteObservationPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<CancellationToken, Task<byte[]?>> observe, X509ChainPolicy? testPolicy)
+    internal RemoteTransportPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[]?, CancellationToken, Task<byte[]?>> observe, X509ChainPolicy? testPolicy, SslApplicationProtocol protocol, byte[] marker, bool hasChallenge)
     {
         ObservationSecurity.Explicit(listenAddress);
         ObservationSecurity.Identity(serverIdentity, ObservationSecurity.ServerUsage);
@@ -140,9 +137,10 @@ public sealed class RemoteObservationPublisher
         endpoint = new(listenAddress.Address, listenAddress.Port); identity = serverIdentity;
         pins = allowedClientSha256.Select(ObservationSecurity.Pin).ToArray(); maxClients = maxConcurrentClients;
         this.timeout = timeout; this.observe = observe; this.testPolicy = testPolicy;
+        this.protocol = protocol; this.marker = marker; this.hasChallenge = hasChallenge;
     }
 
-    public async Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken)
+    internal async Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(onListening);
         using var listener = new TcpListener(endpoint);
@@ -188,15 +186,16 @@ public sealed class RemoteObservationPublisher
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
                 {
                     ServerCertificate = identity, ClientCertificateRequired = true, EnabledSslProtocols = SslProtocols.Tls13,
-                    AllowTlsResume = false, AllowRenegotiation = false, ApplicationProtocols = [ObservationSecurity.Protocol],
+                    AllowTlsResume = false, AllowRenegotiation = false, ApplicationProtocols = [protocol],
                     CertificateRevocationCheckMode = X509RevocationMode.Online, CertificateChainPolicy = testPolicy
                 }, ct);
-                if (tls.NegotiatedApplicationProtocol != ObservationSecurity.Protocol) throw new AuthenticationException("Observation ALPN required.");
-                byte[] marker = new byte[8];
-                await tls.ReadExactlyAsync(marker, ct);
-                if (!marker.AsSpan().SequenceEqual(ObservationSecurity.Marker)) throw new InvalidDataException("Invalid observation request.");
+                if (tls.NegotiatedApplicationProtocol != protocol) throw new AuthenticationException("Observation ALPN required.");
+                byte[] receivedMarker = new byte[marker.Length];
+                await tls.ReadExactlyAsync(receivedMarker, ct);
+                if (!receivedMarker.AsSpan().SequenceEqual(marker)) throw new InvalidDataException("Invalid request marker.");
+                byte[]? challenge = hasChallenge ? await RemoteFraming.ReadAsync(tls, false, ct) : null;
                 // A callback that ignores cancellation retains its slot until it actually finishes.
-                Task<byte[]?> pending = observe(ct);
+                Task<byte[]?> pending = observe(challenge, ct);
                 byte[]? payload;
                 try { payload = await pending.WaitAsync(ct); }
                 catch (OperationCanceledException) when (!pending.IsCompleted)
@@ -206,11 +205,7 @@ public sealed class RemoteObservationPublisher
                     slots = null!;
                     throw;
                 }
-                if (payload is { Length: 0 or > 4096 }) throw new InvalidDataException("Invalid observation length.");
-                byte[] header = new byte[4];
-                BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(payload?.Length ?? 0));
-                await tls.WriteAsync(header, ct);
-                if (payload is not null) await tls.WriteAsync(payload, ct);
+                await RemoteFraming.WriteAsync(tls, payload, true, ct);
             }
         }
         catch (Exception e) when (e is AuthenticationException or IOException or SocketException or
@@ -222,4 +217,81 @@ public sealed class RemoteObservationPublisher
         }
         finally { slots?.Release(); }
     }
+}
+
+internal static class RemoteFraming
+{
+    internal static async Task<byte[]?> ReadAsync(SslStream tls, bool allowUnknown, CancellationToken ct)
+    {
+        byte[] header = new byte[4];
+        await tls.ReadExactlyAsync(header, ct);
+        uint length = BinaryPrimitives.ReadUInt32BigEndian(header);
+        if (length > 4096 || (length == 0 && !allowUnknown)) throw new InvalidDataException("Invalid frame length.");
+        if (length == 0) return null;
+        byte[] payload = new byte[length];
+        await tls.ReadExactlyAsync(payload, ct);
+        return payload;
+    }
+
+    internal static async Task WriteAsync(SslStream tls, byte[]? payload, bool allowUnknown, CancellationToken ct)
+    {
+        if (payload is { Length: 0 or > 4096 } || (payload is null && !allowUnknown))
+            throw new InvalidDataException("Invalid frame length.");
+        byte[] header = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(payload?.Length ?? 0));
+        await tls.WriteAsync(header, ct);
+        if (payload is not null) await tls.WriteAsync(payload, ct);
+    }
+}
+
+internal static class RoleEvidenceProtocol
+{
+    internal static readonly SslApplicationProtocol Protocol = new("kermaria-ha-role-evidence/1");
+    internal static readonly byte[] Marker = "KHAPRF1!"u8.ToArray();
+}
+
+public sealed class RemoteObservationClient
+{
+    private readonly RemoteTransportClient transport;
+    public RemoteObservationClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout)
+        : this(endpoint, serverName, serverSha256, clientIdentity, timeout, null) { }
+    internal RemoteObservationClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout, X509ChainPolicy? testPolicy)
+        => transport = new(endpoint, serverName, serverSha256, clientIdentity, timeout, testPolicy, ObservationSecurity.Protocol, ObservationSecurity.Marker, false);
+    public Task<byte[]?> QueryAsync(CancellationToken cancellationToken) => transport.QueryAsync(null, cancellationToken);
+}
+
+public sealed class RemoteObservationPublisher
+{
+    private readonly RemoteTransportPublisher transport;
+    public RemoteObservationPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<CancellationToken, Task<byte[]?>> observe)
+        : this(listenAddress, serverIdentity, allowedClientSha256, maxConcurrentClients, timeout, observe, null) { }
+    internal RemoteObservationPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<CancellationToken, Task<byte[]?>> observe, X509ChainPolicy? testPolicy)
+    {
+        ArgumentNullException.ThrowIfNull(observe);
+        transport = new(listenAddress, serverIdentity, allowedClientSha256, maxConcurrentClients, timeout, (_, ct) => observe(ct), testPolicy, ObservationSecurity.Protocol, ObservationSecurity.Marker, false);
+    }
+    public Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken) => transport.RunAsync(onListening, cancellationToken);
+}
+
+public sealed class RemoteRoleEvidenceClient
+{
+    private readonly RemoteTransportClient transport;
+    public RemoteRoleEvidenceClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout)
+        : this(endpoint, serverName, serverSha256, clientIdentity, timeout, null) { }
+    internal RemoteRoleEvidenceClient(IPEndPoint endpoint, string serverName, string serverSha256, X509Certificate2 clientIdentity, TimeSpan timeout, X509ChainPolicy? testPolicy)
+        => transport = new(endpoint, serverName, serverSha256, clientIdentity, timeout, testPolicy, RoleEvidenceProtocol.Protocol, RoleEvidenceProtocol.Marker, true);
+    public Task<byte[]?> QueryAsync(byte[] challenge, CancellationToken cancellationToken) => transport.QueryAsync(challenge, cancellationToken);
+}
+
+public sealed class RemoteRoleEvidencePublisher
+{
+    private readonly RemoteTransportPublisher transport;
+    public RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce)
+        : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, null) { }
+    internal RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce, X509ChainPolicy? testPolicy)
+    {
+        ArgumentNullException.ThrowIfNull(produce);
+        transport = new(listenAddress, serverIdentity, [allowedPeerSha256], maxConcurrentClients, timeout, (challenge, ct) => produce(challenge!, ct), testPolicy, RoleEvidenceProtocol.Protocol, RoleEvidenceProtocol.Marker, true);
+    }
+    public Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken) => transport.RunAsync(onListening, cancellationToken);
 }

@@ -5,11 +5,13 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Kermaria.Configuration;
+using Kermaria.ServerProduction;
 using Kermaria.TcpIngress;
 
 public static class RemoteObservationTransportTests
 {
-    public static async Task TestAsync(CancellationToken cancellationToken)
+    public static async Task TestAsync(CancellationToken cancellationToken, string? authorityFixture = null)
     {
         const string name = "observation.example.test";
         var now = DateTimeOffset.UtcNow;
@@ -36,11 +38,89 @@ public static class RemoteObservationTransportTests
         {
             await TestChannelsAsync(ca, server, client, stranger, revoked, name, cancellationToken);
             await TestMixedRelayAsync(server, client, ca, name, cancellationToken);
+            if (authorityFixture is not null)
+            {
+                const string otherName = "handoff-peer.example.test";
+                using var otherServer = Issue(ca, otherName, true, now, crlUrl);
+                await TestRoleHandoffAsync(authorityFixture, ca, server, client, name,
+                    otherServer, stranger, otherName, cancellationToken);
+            }
         }
         finally
         {
             crlStop.Cancel();
             await crlService;
+        }
+    }
+
+    private static async Task TestRoleHandoffAsync(string root, X509Certificate2 ca, X509Certificate2 serverA,
+        X509Certificate2 clientA, string nameA, X509Certificate2 serverB, X509Certificate2 clientB,
+        string nameB, CancellationToken stop)
+    {
+        const HaExclusiveRole role = HaExclusiveRole.Configuration;
+        var pair = new HaRoleTopology("tls-handoff-fixture", 7, "node-a", "node-b", "node-a", "node-b");
+        root = Path.Combine(Path.GetFullPath(root), "handoff-" + Guid.NewGuid().ToString("N"));
+        StorageSecurity.EnsurePrivateDirectory(root);
+        var folderA = Path.Combine(root, "a");
+        var folderB = Path.Combine(root, "b");
+        StorageSecurity.EnsurePrivateDirectory(folderA);
+        StorageSecurity.EnsurePrivateDirectory(folderB);
+        var a = new HaRoleAuthority(folderA, pair, machineOwned: false);
+        var b = new HaRoleAuthority(folderB, pair with { LocalNode = "node-b", PeerNode = "node-a" }, machineOwned: false);
+        a.Initialize(role);
+        b.Initialize(role);
+
+        var publisherA = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverA, Pin(clientB), 4,
+            TimeSpan.FromSeconds(3), HaRolePeerExchange.ForPublisher(a, candidate => candidate == role), Trust(ca, false));
+        var publisherB = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverB, Pin(clientA), 4,
+            TimeSpan.FromSeconds(3), HaRolePeerExchange.ForPublisher(b, candidate => candidate == role), Trust(ca, false));
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var addressA = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var addressB = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runA = publisherA.RunAsync(endpoint => addressA.SetResult(endpoint), done.Token);
+        var runB = publisherB.RunAsync(endpoint => addressB.SetResult(endpoint), done.Token);
+        try
+        {
+            var endpointA = await addressA.Task.WaitAsync(stop);
+            var endpointB = await addressB.Task.WaitAsync(stop);
+            var toA = new RemoteRoleEvidenceClient(endpointA, nameA, Pin(serverA), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            var toB = new RemoteRoleEvidenceClient(endpointB, nameB, Pin(serverB), clientA,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            using var oldProtocol = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var mistakenChannel = new RemoteObservationClient(endpointA, nameA, Pin(serverA), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            await Reject(() => mistakenChannel.QueryAsync(oldProtocol.Token));
+            Check(await toA.QueryAsync("{}"u8.ToArray(), stop) is null, "malformed authenticated request");
+
+            using var holderA = await HaRolePeerExchange.AcquireAsync(a, role, toB, stop);
+            Check(holderA.State.Epoch == 1 && holderA.State.Holder == "node-a", "initial authority proven by remote node");
+            var pending = holderA.BeginRelease();
+            await RequireRejectedAsync(b, toA);
+            Check(a.CompleteRelease(role, pending.Transfer, () => true).Epoch == 2, "verified fixture effect completed");
+            var wrongIdentity = new RemoteRoleEvidenceClient(endpointA, nameA, Pin(serverA), clientA,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            await RequireRejectedAsync(b, wrongIdentity);
+            using var holderB = await HaRolePeerExchange.AcquireAsync(b, role, toA, stop);
+            Check(holderB.State.Epoch == 2 && holderB.State.Holder == "node-b" &&
+                holderB.State.Transfer == pending.Transfer, "typed proof over distinct mTLS channel transfers authority");
+            var store = new ConfigurationStore(Path.Combine(folderB, "configuration"));
+            var changed = ProductConfiguration.Empty with { Organizations = [new("fixture-org", "Independent test")] };
+            Check(holderB.Execute(() => store.Commit(changed, 0, "test-admin", "guarded role fixture")).Revision == 1,
+                "receiver can commit a real configuration through its live permit");
+            Console.WriteLine("PASS authenticated role exclusion over distinct mTLS channel, guarded real configuration write (fixture exclusion)");
+
+            async Task RequireRejectedAsync(HaRoleAuthority candidate, RemoteRoleEvidenceClient channel)
+            {
+                try { using var unexpected = await HaRolePeerExchange.AcquireAsync(candidate, role, channel, stop); }
+                catch (InvalidOperationException) { return; }
+                throw new InvalidOperationException("Unverified role was accepted.");
+            }
+        }
+        finally
+        {
+            done.Cancel();
+            await Task.WhenAll(runA, runB);
         }
     }
 

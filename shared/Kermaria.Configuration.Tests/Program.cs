@@ -7,6 +7,16 @@ using Kermaria.Configuration;
 int checks=0;
 void Check(bool result){checks++;if(!result)throw new Exception("Commercial empty/configuration invariant failed");}
 void Reject(Action action){try{action();}catch(Exception e)when(e is InvalidDataException or InvalidOperationException or JsonException or IOException){checks++;return;}throw new Exception("Invalid administrative change accepted");}
+if (args is ["--ha-authority", var authorityFixture])
+{
+    await HaAuthorityTests.RunAsync(authorityFixture);
+    return;
+}
+if (args is ["--ha-competing-process", var peerFixture])
+{
+    HaAuthorityTests.CheckCompetingProcess(peerFixture);
+    return;
+}
 if(args.Length==1&&args[0]=="--machine-security-descriptor")
 {
  if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();

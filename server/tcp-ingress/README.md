@@ -34,6 +34,8 @@ Le canal accepte TLS 1.3 avec l'ALPN `kermaria-ingress-observation/1`. Chaque c�
 
 Le service publie l'état observé sur son moteur local et conserve son horodatage d'origine. Le frontal exige la concordance du cluster, du nœud, de la génération configurée et de l'état de la politique. La comparaison de génération agit sur l'éligibilité du backend. Le transfert d'autorité de cluster et le fencing relèvent du journal et des rôles HA.
 
+Le transport mTLS sert aussi de base au canal séparé de preuve d'exclusion des rôles. Le contrat de cession durable et sa recette locale sont décrits dans la [documentation d'autorité HA](../../docs/HA_AUTORITE_V1.md).
+
 ## Enregistrement Windows et maintenance
 
 La console serveur expose les opérations sous `/api/v1/engine-setup/ingress/{role}`, avec `relay` pour le frontal et `observation` pour le service d'observation. Ces routes exigent l'authentification administrative de la console et les contrôles d'origine applicables aux mutations.

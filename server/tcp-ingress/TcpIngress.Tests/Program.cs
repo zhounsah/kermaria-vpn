@@ -5,6 +5,12 @@ using Kermaria.TcpIngress;
 
 if (args.Length != 0)
 {
+    if (args is ["--ha-role-evidence", var authorityFixture])
+    {
+        using var authorityDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        await RemoteObservationTransportTests.TestAsync(authorityDeadline.Token, authorityFixture);
+        return;
+    }
     if (args[0] != "--verify-rust-observation") throw new ArgumentException("Unknown test command.");
     await LocalAdmissionProbeTests.VerifyRustAsync(args);
     return;

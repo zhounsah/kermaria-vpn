@@ -5,5 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../TcpIngress/TcpIngress.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TcpIngress/TcpIngress.csproj" />
+    <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
+    <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
+  </ItemGroup>
 </Project>

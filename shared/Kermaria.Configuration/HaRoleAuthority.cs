@@ -1,0 +1,286 @@
+using System.Security.Cryptography;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+[assembly: InternalsVisibleTo("TcpIngress.Tests")]
+
+namespace Kermaria.Configuration;
+
+public enum HaExclusiveRole { Configuration = 1, IngressVip = 2 }
+public enum HaLocalRolePhase { Initial = 1, Held = 2, Fencing = 3, Released = 4 }
+
+public sealed record HaRoleTopology(string ClusterId, ulong Generation, string LocalNode, string PeerNode,
+    string ConfigurationOwner, string IngressOwner);
+
+public sealed record HaRoleState(string ClusterId, ulong Generation, string LocalNode, string PeerNode,
+    HaExclusiveRole Role, ulong Epoch, string Holder, HaLocalRolePhase Phase, Guid Transfer);
+
+public sealed record HaRoleChallenge(string ClusterId, ulong Generation, HaExclusiveRole Role, ulong Epoch,
+    string Recipient, string Responder, string Nonce);
+
+/// <summary>An exclusion assertion exchanged only through an authenticated channel pinned to the peer node.</summary>
+public sealed record HaRoleExclusion(HaRoleChallenge Challenge, Guid Transfer);
+
+/// <summary>Durable cooperative handoff for two independent roles. An on-disk holder is never a live permit.</summary>
+public sealed class HaRoleAuthority
+{
+    private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false,
+        AllowDuplicateProperties = false,
+        RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+    private readonly string directory;
+    private readonly HaRoleTopology topology;
+    private readonly bool machineOwned;
+
+    public HaRoleAuthority(string directory, HaRoleTopology topology) : this(directory, topology, true) { }
+
+    internal HaRoleAuthority(string directory, HaRoleTopology topology, bool machineOwned)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        if (!Path.IsPathFullyQualified(directory) || !Identifier(topology.ClusterId) || topology.Generation == 0 ||
+            !Identifier(topology.LocalNode) || !Identifier(topology.PeerNode) ||
+            string.Equals(topology.LocalNode, topology.PeerNode, StringComparison.OrdinalIgnoreCase) ||
+            !Member(topology.ConfigurationOwner) || !Member(topology.IngressOwner))
+            throw new ArgumentException("Invalid HA authority identity.");
+        this.directory = directory;
+        this.topology = topology;
+        this.machineOwned = machineOwned;
+
+        bool Member(string value) => value == topology.LocalNode || value == topology.PeerNode;
+    }
+
+    /// <summary>Set an explicit initial designation in a new journal in a pre-protected directory.</summary>
+    public void Initialize(HaExclusiveRole role) =>
+        HaRoleJournal.Initialize(JournalPath(role), Encode(Initial(role)), machineOwned);
+
+    public HaRoleState Read(HaExclusiveRole role)
+    {
+        using var journal = Open(role);
+        return Current(journal, role);
+    }
+
+    /// <summary>
+    /// Obtain a live exclusive permit after a fresh proof from the configured peer.
+    /// The exchange must authenticate that peer before passing the response to this authority.
+    /// </summary>
+    public async Task<HaRoleLease> AcquireAsync(HaExclusiveRole role,
+        Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(exchange);
+        cancellation.ThrowIfCancellationRequested();
+        var permit = LockPermit(role);
+        try
+        {
+            var seen = Read(role);
+            if (seen.Phase == HaLocalRolePhase.Fencing)
+                throw new InvalidOperationException("Pending local fencing must be resolved.");
+            bool resuming = seen.Holder == topology.LocalNode;
+            ulong epoch = resuming ? seen.Epoch : checked(seen.Epoch + 1);
+            var challenge = new HaRoleChallenge(topology.ClusterId, topology.Generation, role, epoch,
+                topology.LocalNode, topology.PeerNode, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            var evidence = await exchange(challenge, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+            timeout.Token.ThrowIfCancellationRequested();
+            if (evidence is null || evidence.Challenge != challenge ||
+                (resuming ? evidence.Transfer != seen.Transfer :
+                    evidence.Transfer == Guid.Empty || evidence.Transfer == seen.Transfer))
+                throw new InvalidOperationException("Peer exclusion for this operation is unverified.");
+
+            using var journal = Open(role);
+            if (Current(journal, role) != seen)
+                throw new InvalidOperationException("Authority advanced while waiting for the peer.");
+            var held = seen with { Epoch = epoch, Holder = topology.LocalNode,
+                Transfer = evidence.Transfer, Phase = HaLocalRolePhase.Held };
+            journal.Append(Encode(held));
+            return new HaRoleLease(this, held, permit);
+        }
+        catch
+        {
+            permit.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Assert local exclusion for a fresh request from the configured authenticated peer.
+    /// The verifier must inspect the actual protected resource, under the same gate as the effect.
+    /// </summary>
+    public HaRoleExclusion ProveExclusion(HaRoleChallenge request, Func<bool> localEffectExcluded)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(localEffectExcluded);
+        if (request.ClusterId != topology.ClusterId || request.Generation != topology.Generation ||
+            request.Recipient != topology.PeerNode || request.Responder != topology.LocalNode ||
+            request.Epoch == 0 || request.Nonce is not { Length: 64 } || !request.Nonce.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Challenge scope is invalid.");
+        using var permit = LockPermit(request.Role);
+        using var journal = Open(request.Role);
+        var current = Current(journal, request.Role);
+        if (current.Epoch != request.Epoch || current.Holder != request.Recipient ||
+            current.Phase is not (HaLocalRolePhase.Initial or HaLocalRolePhase.Released) || !localEffectExcluded())
+            throw new InvalidOperationException("Local exclusion is unverified.");
+        return new HaRoleExclusion(request, current.Transfer);
+    }
+
+    /// <summary>Complete the exact pending handoff only after the local effect is verified absent.</summary>
+    public HaRoleState CompleteRelease(HaExclusiveRole role, Guid transfer, Func<bool> localEffectExcluded)
+    {
+        ArgumentNullException.ThrowIfNull(localEffectExcluded);
+        using var permit = LockPermit(role);
+        using var journal = Open(role);
+        var current = Current(journal, role);
+        if (current.Transfer != transfer ||
+            current.Phase is not (HaLocalRolePhase.Fencing or HaLocalRolePhase.Released) ||
+            !localEffectExcluded())
+            throw new InvalidOperationException("Exact local fencing is unverified.");
+        if (current.Phase == HaLocalRolePhase.Released) return current;
+        var released = current with
+        {
+            Epoch = checked(current.Epoch + 1),
+            Holder = topology.PeerNode,
+            Phase = HaLocalRolePhase.Released
+        };
+        journal.Append(Encode(released));
+        return released;
+    }
+
+    internal T Execute<T>(HaRoleState held, Func<T> action)
+    {
+        using var journal = Open(held.Role);
+        if (Current(journal, held.Role) != held) throw new InvalidOperationException("Live role authority changed.");
+        return action();
+    }
+
+    internal HaRoleState BeginRelease(HaRoleState held)
+    {
+        using var journal = Open(held.Role);
+        if (Current(journal, held.Role) != held || held.Epoch == ulong.MaxValue)
+            throw new InvalidOperationException("Live role cannot advance.");
+        var fencing = held with { Phase = HaLocalRolePhase.Fencing, Transfer = Guid.NewGuid() };
+        journal.Append(Encode(fencing));
+        return fencing;
+    }
+
+    private HaRoleState Initial(HaExclusiveRole role) => new(topology.ClusterId, topology.Generation,
+        topology.LocalNode, topology.PeerNode, role, 1,
+        role switch
+        {
+            HaExclusiveRole.Configuration => topology.ConfigurationOwner,
+            HaExclusiveRole.IngressVip => topology.IngressOwner,
+            _ => throw new ArgumentOutOfRangeException(nameof(role))
+        }, HaLocalRolePhase.Initial, Guid.Empty);
+
+    private HaRoleState Current(HaRoleJournal.Session journal, HaExclusiveRole role)
+    {
+        var current = Initial(role);
+        bool initial = true;
+        foreach (var record in journal.Records)
+        {
+            var next = JsonSerializer.Deserialize<HaRoleState>(record, Wire) ??
+                throw new InvalidDataException("Missing HA authority record.");
+            if (initial ? next != current : !ValidTransition(current, next))
+                throw new InvalidDataException("Invalid HA authority transition.");
+            initial = false;
+            current = next;
+        }
+        return current;
+    }
+
+    private bool ValidTransition(HaRoleState previous, HaRoleState next)
+    {
+        if (next.ClusterId != previous.ClusterId || next.Generation != previous.Generation ||
+            next.LocalNode != previous.LocalNode || next.PeerNode != previous.PeerNode || next.Role != previous.Role)
+            return false;
+        bool advances = previous.Epoch < ulong.MaxValue && next.Epoch == previous.Epoch + 1;
+        return next.Phase switch
+        {
+            HaLocalRolePhase.Held when next.Holder == topology.LocalNode =>
+                previous.Holder == topology.LocalNode
+                    ? previous.Phase is HaLocalRolePhase.Initial or HaLocalRolePhase.Held &&
+                        next.Epoch == previous.Epoch && next.Transfer == previous.Transfer
+                    : previous.Phase is HaLocalRolePhase.Initial or HaLocalRolePhase.Released &&
+                        advances && next.Transfer != Guid.Empty && next.Transfer != previous.Transfer,
+            HaLocalRolePhase.Fencing => previous.Phase == HaLocalRolePhase.Held &&
+                next.Holder == previous.Holder && next.Epoch == previous.Epoch &&
+                next.Transfer != Guid.Empty && next.Transfer != previous.Transfer,
+            HaLocalRolePhase.Released => previous.Phase == HaLocalRolePhase.Fencing &&
+                next.Holder == topology.PeerNode && advances && next.Transfer == previous.Transfer,
+            _ => false
+        };
+    }
+
+    private HaRoleJournal.Session Open(HaExclusiveRole role) => HaRoleJournal.Open(JournalPath(role), machineOwned);
+    private string JournalPath(HaExclusiveRole role) => Path.Combine(directory, RoleName(role) + ".journal");
+    private FileStream LockPermit(HaExclusiveRole role) =>
+        HaRoleJournal.LockPermit(Path.Combine(directory, RoleName(role) + ".permit"), machineOwned);
+
+    private static string RoleName(HaExclusiveRole role) => role switch
+    {
+        HaExclusiveRole.Configuration => "ha-v1-configuration",
+        HaExclusiveRole.IngressVip => "ha-v1-ingress-vip",
+        _ => throw new ArgumentOutOfRangeException(nameof(role))
+    };
+
+    private static byte[] Encode(HaRoleState value) => JsonSerializer.SerializeToUtf8Bytes(value, Wire);
+    private static bool Identifier(string? value) => value is { Length: > 0 and <= 64 } &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+}
+
+/// <summary>A process-bound permit. Disposing it releases the local handle, keeping the durable designation.</summary>
+public sealed class HaRoleLease : IDisposable
+{
+    private readonly object gate = new();
+    private readonly HaRoleAuthority authority;
+    private FileStream? permit;
+    public HaRoleState State { get; }
+
+    internal HaRoleLease(HaRoleAuthority authority, HaRoleState held, FileStream permit)
+    {
+        this.authority = authority;
+        this.permit = permit;
+        State = held;
+    }
+
+    /// <summary>Run a synchronous protected operation while both local authority guards are held.</summary>
+    public T Execute<T>(Func<T> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        // A task would outlive the synchronous guard.
+        if (typeof(Task).IsAssignableFrom(typeof(T)) || typeof(T) == typeof(ValueTask) ||
+            typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ValueTask<>))
+            throw new ArgumentException("A synchronous protected operation is required.", nameof(action));
+        lock (gate)
+        {
+            RequirePermit();
+            return authority.Execute(State, action);
+        }
+    }
+
+    public HaRoleState BeginRelease()
+    {
+        lock (gate)
+        {
+            RequirePermit();
+            try { return authority.BeginRelease(State); }
+            finally { DisposePermit(); }
+        }
+    }
+
+    private void RequirePermit() => ObjectDisposedException.ThrowIf(permit is null, this);
+
+    public void Dispose()
+    {
+        lock (gate) DisposePermit();
+    }
+
+    private void DisposePermit()
+    {
+        permit?.Dispose();
+        permit = null;
+    }
+}
