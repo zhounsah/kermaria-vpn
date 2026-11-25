@@ -7,11 +7,13 @@ param(
     [Parameter(Mandatory)][string]$GatewaySecretPath,
     [Parameter(Mandatory)][string]$ReportPath,
     [guid]$PreviousFailedRunId = [guid]::Empty,
-    [switch]$ProductManagement
+    [switch]$ProductManagement,
+    [switch]$ConfigurationAuthority
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($ConfigurationAuthority) { $ProductManagement = $true }
 if ($RunId -eq [guid]::Empty) { throw 'Run ID required' }
 if ($RunId -eq $PreviousFailedRunId) { throw 'Previous failed run must have a different ID' }
 $reportFile = [IO.Path]::GetFullPath($ReportPath)
@@ -53,7 +55,7 @@ $gateway = [pscredential]::new('.\Administrateur', (ConvertTo-SecureString ([IO.
 $id = $RunId.ToString('D')
 $hostRoot = "C:\LAB_ONLY\KVP-VIP-TRANSFER-$id"
 $result = [ordered]@{ scope='LAB_ONLY_TWO_WINDOWS_GUESTS'; runId=$id; sha256=$FixtureSha256.ToUpperInvariant();
-    mode=$(if ($ProductManagement) { 'product-management-scm' } else { 'component' });
+    mode=$(if ($ConfigurationAuthority) { 'product-configuration-scm' } elseif ($ProductManagement) { 'product-management-scm' } else { 'component' });
     previousFailedRunId=$(if ($PreviousFailedRunId -ne [guid]::Empty) { $PreviousFailedRunId.ToString('D') });
     startedUtc=[DateTimeOffset]::UtcNow.ToString('o'); finishedUtc=$null; status='FAILED'; error=$null; observation=$null }
 $session = $null
@@ -72,7 +74,7 @@ try {
     }
     Copy-Item -LiteralPath $zip.FullName -Destination "$hostRoot\fixture.zip" -ToSession $session
     $runFixture = {
-        param([pscredential]$client,[pscredential]$gateway,[string]$run,[string]$hostRoot,[string]$sha,[guid]$previousRun,[bool]$recoverOnly,[bool]$management)
+        param([pscredential]$client,[pscredential]$gateway,[string]$run,[string]$hostRoot,[string]$sha,[guid]$previousRun,[bool]$recoverOnly,[bool]$management,[bool]$configuration)
         $ErrorActionPreference='Stop'
         $swid=[guid]'610823e6-33aa-49dd-9772-bb9251439b64'
         $root="C:\LAB_ONLY\KVP-VIP-HANDOFF-$run"
@@ -128,7 +130,8 @@ try {
             if ($command -eq 'stop') { $stopRequested[$node]=$true }
             $reply=ReadFixtureFile $node "result-$number.json" | ConvertFrom-Json
             $out.steps+= [pscustomobject]@{node=$node;number=$number;command=$command;result=$reply}
-            if (!$reply.ok) { throw "FIXTURE_STEP_FAILED_$node`_$number" }
+            if (!$reply.ok -or $reply.node -cne $node -or [string]$reply.run -ine $run -or
+                $reply.sequence -ne $number -or $reply.command -cne $command) { throw "FIXTURE_STEP_FAILED_$node`_$number" }
         }
         function ObserveNeighbor($node,$expectedMac) {
             $index=$out.topology[$node].index
@@ -238,7 +241,8 @@ try {
                             if ($previousTask.State -eq 'Running' -or $previousTask.Triggers -or @($previousTask.Actions).Count -ne 1 -or
                                 $previousTask.Actions[0].Execute -ine "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -or
                                 $previousTask.Actions[0].WorkingDirectory -ine $previousDirectory -or
-                                $previousTask.Actions[0].Arguments -cnotin @($expectedArguments,"$expectedArguments -ProductManagement")) { throw 'PREVIOUS_FIXTURE_TASK_OWNERSHIP_DRIFT' }
+                                $previousTask.Actions[0].Arguments -cnotin @($expectedArguments,"$expectedArguments -ProductManagement",
+                                    "$expectedArguments -ConfigurationAuthority", "$expectedArguments -ProductManagement -ConfigurationAuthority")) { throw 'PREVIOUS_FIXTURE_TASK_OWNERSHIP_DRIFT' }
                         }
                         if (@($previousRules | Where-Object { $_.Description -cne $previousId }).Count) { throw 'PREVIOUS_FIXTURE_RULE_OWNERSHIP_DRIFT' }
                         if ($previousTask) { Unregister-ScheduledTask -TaskPath '\' -TaskName $previousTaskName -Confirm:$false }
@@ -255,7 +259,7 @@ try {
                     if (@(Get-NetTCPConnection -State Listen | Where-Object LocalPort -in $ports).Count) {
                         throw 'FIXTURE_PORT_COLLISION'
                     }
-                    [pscustomobject]@{computer=$env:COMPUTERNAME;uuid=$uuid;interface=$interface;index=$adapter[0].ifIndex;alias=$adapter[0].Name;mac=$adapter[0].MacAddress;control=$existingIp;previousFixtureRemoved=$previousFixtureRemoved}
+                    [pscustomobject]@{computer=$env:COMPUTERNAME;uuid=$uuid;guestIdentityVerified=$true;interface=$interface;index=$adapter[0].ifIndex;alias=$adapter[0].Name;mac=$adapter[0].MacAddress;control=$existingIp;previousFixtureRemoved=$previousFixtureRemoved}
                 }
             }
             foreach ($entry in $spec) {
@@ -275,19 +279,20 @@ try {
                 Copy-Item -LiteralPath "$hostRoot\fixture.zip" -Destination "$root\fixture.zip" -ToSession $guest
                 $taskPrepared[$node]=$true
                 $iface=$out.topology[$node]
-                Invoke-Command -Session $guest -ArgumentList $root,$run,$node,$iface.interface,$iface.alias,$entry.ip,$entry.peer,$entry.peerData,$task,$rules[0],$rules[1],$sha,$management -ScriptBlock {
-                    param($directory,$id,$node,$interface,$alias,$control,$peer,$peerData,$task,$proofRule,$relayRule,$digest,[bool]$management)
+                Invoke-Command -Session $guest -ArgumentList $root,$run,$node,$iface.interface,$iface.alias,$entry.ip,$entry.peer,$entry.peerData,$task,$rules[0],$rules[1],$sha,$management,$configuration -ScriptBlock {
+                    param($directory,$id,$node,$interface,$alias,$control,$peer,$peerData,$task,$proofRule,$relayRule,$digest,[bool]$management,[bool]$configuration)
                     $ErrorActionPreference='Stop'
                     if ((Get-FileHash -LiteralPath "$directory\fixture.zip").Hash -ine $digest) { throw 'GUEST_ARCHIVE_HASH_MISMATCH' }
                     Expand-Archive -LiteralPath "$directory\fixture.zip" -DestinationPath $directory
                     if (!(Test-Path -LiteralPath "$directory\VipHandoffLab.exe" -PathType Leaf)) { throw 'FIXTURE_EXE_MISSING' }
                     if ($management -and !(Test-Path -LiteralPath "$directory\app\Kermaria.ControlApi.exe" -PathType Leaf)) { throw 'COMMERCIAL_HOST_EXE_MISSING' }
                     $wrapper=@'
-param([string]$Node,[guid]$RunId,[guid]$Adapter,[switch]$ProductManagement)
+param([string]$Node,[guid]$RunId,[guid]$Adapter,[switch]$ProductManagement,[switch]$ConfigurationAuthority)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $arguments=@('--lab-only','--node',$Node,'--root',('"' + $root + '"'),'--run',$RunId.ToString('D'),'--interface',$Adapter.ToString('D'))
-if ($ProductManagement) { $arguments += '--scm-management' }
+if ($ConfigurationAuthority) { $arguments += '--scm-configuration' }
+elseif ($ProductManagement) { $arguments += '--scm-management' }
 try {
     $process=Start-Process -FilePath (Join-Path $root 'VipHandoffLab.exe') -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $root 'stdout.txt') -RedirectStandardError (Join-Path $root 'stderr.txt')
     $code=$process.ExitCode
@@ -306,9 +311,12 @@ exit $code
                         if ($LASTEXITCODE) { throw 'FIXTURE_OWNER_FAILED' }
                     }
                     New-NetFirewallRule -Name $proofRule -DisplayName $proofRule -Description $id -Direction Inbound -Action Allow -Protocol TCP -LocalPort 49473 -LocalAddress $control -RemoteAddress $peer -InterfaceAlias $alias -Profile Any | Out-Null
-                    New-NetFirewallRule -Name $relayRule -DisplayName $relayRule -Description $id -Direction Inbound -Action Allow -Protocol TCP -LocalPort 49475 -LocalAddress '192.0.2.23' -RemoteAddress $peerData -InterfaceAlias $alias -Profile Any | Out-Null
+                    if (!$configuration) {
+                        New-NetFirewallRule -Name $relayRule -DisplayName $relayRule -Description $id -Direction Inbound -Action Allow -Protocol TCP -LocalPort 49475 -LocalAddress '192.0.2.23' -RemoteAddress $peerData -InterfaceAlias $alias -Profile Any | Out-Null
+                    }
                     $arguments = "-NoProfile -NonInteractive -File `"$directory\run.ps1`" -Node $node -RunId $id -Adapter $interface"
                     if ($management) { $arguments += ' -ProductManagement' }
+                    if ($configuration) { $arguments += ' -ConfigurationAuthority' }
                     $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $arguments -WorkingDirectory $directory
                     $principal=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
                     $settings=New-ScheduledTaskSettingsSet -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
@@ -321,33 +329,72 @@ exit $code
             $publicB=ReadFixtureFile b 'local-public.json'
             WriteFixtureFile a 'peer-public.json' $publicB
             WriteFixtureFile b 'peer-public.json' $publicA
-            $out.readyA=ReadFixtureFile a 'ready.json' | ConvertFrom-Json
-            $out.readyB=ReadFixtureFile b 'ready.json' | ConvertFrom-Json
-            if ($management -and (!($out.readyA.managementPid -gt 0) -or !($out.readyB.managementPid -gt 0) -or
-                $out.readyA.managementPid -eq $out.readyA.fixtureRelayPid -or $out.readyB.managementPid -eq $out.readyB.fixtureRelayPid)) {
-                throw 'SCM_MANAGEMENT_PID_MISSING'
+            $out.readyA=ReadFixtureFile a 'ready.json' 140 | ConvertFrom-Json
+            $out.readyB=ReadFixtureFile b 'ready.json' 140 | ConvertFrom-Json
+            foreach ($node in 'a','b') {
+                $ready=if ($node -eq 'a') { $out.readyA } else { $out.readyB }
+                if (!$ready.ok -or $ready.node -cne $node -or [string]$ready.run -ine $run) { throw 'FIXTURE_READY_MISMATCH' }
+                $runnerPid=if ($configuration) { $ready.fixtureRunnerPid } else { $ready.fixtureRelayPid }
+                if ($management -and (!($ready.managementPid -gt 0) -or !($runnerPid -gt 0) -or
+                    $ready.managementPid -eq $runnerPid)) { throw 'SCM_MANAGEMENT_PID_MISSING' }
             }
-            $out.phase='handoff'
-            Step a 1 'acquire'
-            Step b 1 'expect-refused'
-            Step b 2 'probe-a'
-            $out.neighborBefore=ObserveNeighbor b $out.topology['a'].mac
-            Step a 2 'release'
-            Step b 3 'acquire'
-            Step a 3 'probe-b'
-            $out.neighborAfter=ObserveNeighbor a $out.topology['b'].mac
-            if ($out.steps[0].result.observed.phase -ne 'Held' -or $out.steps[0].result.observed.epoch -ne 1 -or
-                !$out.steps[0].result.observed.localPermit -or !$out.steps[0].result.observed.relayAdmission -or
-                $out.steps[0].result.observed.presence -ne 'Present' -or $out.steps[1].result.observed.localPermit -or
-                $out.steps[1].result.observed.presence -ne 'Absent' -or
-                $out.steps[3].result.observed.phase -ne 'Released' -or $out.steps[3].result.observed.epoch -ne 2 -or
-                $out.steps[3].result.observed.presence -ne 'Absent' -or $out.steps[3].result.observed.relayAdmission -or
-                $out.steps[4].result.observed.phase -ne 'Held' -or $out.steps[4].result.observed.epoch -ne 2 -or
-                !$out.steps[4].result.observed.localPermit -or !$out.steps[4].result.observed.relayAdmission -or
-                $out.steps[4].result.observed.presence -ne 'Present') { throw 'HANDOFF_STATE_MISMATCH' }
-            $out.phase='stop'
-            Step a 4 'stop'
-            Step b 4 'stop'
+            if ($configuration) {
+                # Preserve the raw configuration observations, including a legitimate null.
+                $out.configurationReadiness=[pscustomobject]@{
+                    a=[pscustomobject]@{ Configuration=$(if ($out.readyA.PSObject.Properties['observed']) { $out.readyA.observed }); guestIdentityVerified=$out.topology['a'].guestIdentityVerified }
+                    b=[pscustomobject]@{ Configuration=$(if ($out.readyB.PSObject.Properties['observed']) { $out.readyB.observed }); guestIdentityVerified=$out.topology['b'].guestIdentityVerified }
+                }
+                $out.phase='configuration-handoff'
+                Step a 1 'config-acquire'
+                Step a 2 'config-write-1'
+                Step b 1 'config-await-1'
+                Step a 3 'config-confirm-1'
+                Step a 4 'config-release'
+                Step b 2 'config-acquire'
+                Step a 5 'config-offline'
+                Step b 3 'config-write-2'
+                Step a 6 'config-online'
+                Step a 7 'config-await-2'
+                Step b 4 'config-confirm-2'
+                Step a 8 'config-stale-write'
+                Step b 5 'config-stale-leader'
+                $release=$out.steps[4].result.detail
+                $acquire=$out.steps[5].result.detail
+                if ([guid]$release.transfer -eq [guid]::Empty -or $release.transfer -cne $acquire.transfer) { throw 'CONFIG_TRANSFER_ID_MISMATCH' }
+                $first=$out.steps[3].result.detail.sha256
+                $second=$out.steps[10].result.detail.sha256
+                if ($first -cne $out.steps[2].result.detail.historySha256 -or $second -cne $out.steps[9].result.detail.historySha256 -or
+                    $second -cne $out.steps[11].result.detail.historySha256 -or $second -cne $out.steps[12].result.detail.historySha256 -or
+                    $first -eq $second) { throw 'CONFIG_HISTORY_DIGEST_MISMATCH' }
+                $out.phase='stop'
+                Step a 9 'stop'
+                Step b 6 'stop'
+                if ($out.steps[13].result.observed.historySha256 -cne $second -or $out.steps[14].result.observed.historySha256 -cne $second) {
+                    throw 'CONFIG_STOP_HISTORY_DIGEST_MISMATCH'
+                }
+            } else {
+                $out.phase='handoff'
+                Step a 1 'acquire'
+                Step b 1 'expect-refused'
+                Step b 2 'probe-a'
+                $out.neighborBefore=ObserveNeighbor b $out.topology['a'].mac
+                Step a 2 'release'
+                Step b 3 'acquire'
+                Step a 3 'probe-b'
+                $out.neighborAfter=ObserveNeighbor a $out.topology['b'].mac
+                if ($out.steps[0].result.observed.phase -ne 'Held' -or $out.steps[0].result.observed.epoch -ne 1 -or
+                    !$out.steps[0].result.observed.localPermit -or !$out.steps[0].result.observed.relayAdmission -or
+                    $out.steps[0].result.observed.presence -ne 'Present' -or $out.steps[1].result.observed.localPermit -or
+                    $out.steps[1].result.observed.presence -ne 'Absent' -or
+                    $out.steps[3].result.observed.phase -ne 'Released' -or $out.steps[3].result.observed.epoch -ne 2 -or
+                    $out.steps[3].result.observed.presence -ne 'Absent' -or $out.steps[3].result.observed.relayAdmission -or
+                    $out.steps[4].result.observed.phase -ne 'Held' -or $out.steps[4].result.observed.epoch -ne 2 -or
+                    !$out.steps[4].result.observed.localPermit -or !$out.steps[4].result.observed.relayAdmission -or
+                    $out.steps[4].result.observed.presence -ne 'Present') { throw 'HANDOFF_STATE_MISMATCH' }
+                $out.phase='stop'
+                Step a 4 'stop'
+                Step b 4 'stop'
+            }
             foreach ($entry in $spec) {
                 if ((ReadFixtureFile $entry.node 'exit.txt') -ne '0') { throw 'FIXTURE_EXIT_FAILURE' }
                 Invoke-Command -Session $sessions[$entry.node] -ArgumentList $task -ScriptBlock {
@@ -450,13 +497,13 @@ exit $code
         }
         [pscustomobject]$out
     }
-    $job = Invoke-Command -Session $session -AsJob -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$false,$ProductManagement.IsPresent -ScriptBlock $runFixture
+    $job = Invoke-Command -Session $session -AsJob -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$false,$ProductManagement.IsPresent,$ConfigurationAuthority.IsPresent -ScriptBlock $runFixture
     if (!(Wait-Job $job -Timeout 1200)) {
         $result.status='TIMEOUT'
         Stop-Job $job
         $recovery=New-PSSession -ComputerName 'KERMARIA-SRV-01.home.bzh' -ErrorAction Stop
         try {
-            $result.observation=Invoke-Command -Session $recovery -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$true,$ProductManagement.IsPresent -ScriptBlock $runFixture
+            $result.observation=Invoke-Command -Session $recovery -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$true,$ProductManagement.IsPresent,$ConfigurationAuthority.IsPresent -ScriptBlock $runFixture
         } finally { Remove-PSSession $recovery }
         throw 'LAB_JOB_TIMEOUT'
     }

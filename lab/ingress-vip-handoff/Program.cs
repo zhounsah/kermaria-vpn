@@ -15,7 +15,8 @@ if (args is ["--pki-self-test", var selfTestRoot])
     return;
 }
 
-bool productManagement = args.Length == 10 && args[9] == "--scm-management";
+bool configurationAuthority = args.Length == 10 && args[9] == "--scm-configuration";
+bool productManagement = configurationAuthority || args.Length == 10 && args[9] == "--scm-management";
 if (!OperatingSystem.IsWindows() || (args.Length != 9 && !productManagement) || args[0] != "--lab-only" ||
     args[1] != "--node" || args[2] is not ("a" or "b") || args[3] != "--root" ||
     args[5] != "--run" || !Guid.TryParseExact(args[6], "D", out var run) || run == Guid.Empty ||
@@ -40,10 +41,11 @@ if (adapter.OperationalStatus != OperationalStatus.Up || !adapter.GetIPPropertie
 var fixtureIp = IPAddress.Parse(node == "a" ? "192.0.2.11" : "192.0.2.12");
 var fixture = new CommercialIngressVip(fixtureIp.ToString(), 24, interfaceId);
 var vip = new CommercialIngressVip("192.0.2.23", 24, interfaceId);
-var cluster = "vip-" + run.ToString("N");
+var cluster = (configurationAuthority ? "cfg-" : "vip-") + run.ToString("N");
 HaRoleTopology topology = new(cluster, 1, node, peerNode, "a", "a");
 HaIngressVip? component = null;
 ProductServices? product = null;
+ConfigurationScenario? configuration = null;
 if (!productManagement)
 {
     if (Directory.Exists(roles) || File.Exists(roles)) throw new InvalidOperationException("The role directory must be new for this run.");
@@ -67,13 +69,16 @@ var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsy
 var boundRelay = Channel.CreateUnbounded<IPEndPoint>();
 try
 {
-    if (await WindowsHaAddress.Observe(fixture, startup.Token) != IngressVipPresence.Absent ||
-        await WindowsHaAddress.Observe(vip, startup.Token) != IngressVipPresence.Absent)
-        throw new InvalidOperationException("Fixture and VIP addresses must both be absent before startup.");
-    // The parent reserves this absent address for the run. Compensate even if Windows
-    // issues the assignment but fails before acknowledging it.
-    fixtureAliasReserved = true;
-    await WindowsHaAddress.Assign(fixture, startup.Token);
+    if (!configurationAuthority)
+    {
+        if (await WindowsHaAddress.Observe(fixture, startup.Token) != IngressVipPresence.Absent ||
+            await WindowsHaAddress.Observe(vip, startup.Token) != IngressVipPresence.Absent)
+            throw new InvalidOperationException("Fixture and VIP addresses must both be absent before startup.");
+        // The parent reserves this absent address for the run. Compensate even if Windows
+        // issues the assignment but fails before acknowledging it.
+        fixtureAliasReserved = true;
+        await WindowsHaAddress.Assign(fixture, startup.Token);
+    }
     pki = new LabPki(root, node, run, machineStores: productManagement);
     await pki.WaitForPeerAsync(startup.Token);
     var peer = pki.Client(new IPEndPoint(peerProofIp, 49473));
@@ -89,26 +94,32 @@ try
     {
         var pins = pki.MachinePins();
         product = await ProductServices.StartAsync(root, node, run, interfaceId, proofIp, peerProofIp,
-            pins.LocalServerPin, pins.LocalClientPin, pins.PeerServerPin, pins.PeerClientPin, startup.Token);
+            pins.LocalServerPin, pins.LocalClientPin, pins.PeerServerPin, pins.PeerClientPin, startup.Token, configurationAuthority);
         roles = product.AuthorityDirectory;
-        _ = await ProductTransitionAsync(product, "initialize", startup.Token);
+        if (configurationAuthority) configuration = new ConfigurationScenario(product, node);
+        else _ = await ProductTransitionAsync(product, "initialize", startup.Token);
     }
-    scope = new IngressVipAdmissionScope(roles, cluster, 1, node, vip.IdentitySha256);
-    backend.Start();
-    echoTask = EchoAsync(backend, node == "a" ? (byte)'a' : (byte)'b', lifetime.Token);
-    var target = new Backend("lab-echo", (IPEndPoint)backend.LocalEndpoint);
-    supervisorTask = VipIngressSupervisor.RunAsync(Activation, (activation, ct) =>
+    if (!configurationAuthority)
     {
-        var options = new IngressOptions(new(IPAddress.Parse("192.0.2.23"), 49475), [target], 3,
-            TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(4),
-            AdmissionAllowed: () => Activation() == activation);
-        var ingress = new Ingress(options, () => new("lab-echo", [new("lab-echo", true, DateTimeOffset.UtcNow)]));
-        return ingress.RunAsync(ep => boundRelay.Writer.TryWrite(ep), ct);
-    }, lifetime.Token);
+        scope = new IngressVipAdmissionScope(roles, cluster, 1, node, vip.IdentitySha256);
+        backend.Start();
+        echoTask = EchoAsync(backend, node == "a" ? (byte)'a' : (byte)'b', lifetime.Token);
+        var target = new Backend("lab-echo", (IPEndPoint)backend.LocalEndpoint);
+        supervisorTask = VipIngressSupervisor.RunAsync(Activation, (activation, ct) =>
+        {
+            var options = new IngressOptions(new(IPAddress.Parse("192.0.2.23"), 49475), [target], 3,
+                TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(4),
+                AdmissionAllowed: () => Activation() == activation);
+            var ingress = new Ingress(options, () => new("lab-echo", [new("lab-echo", true, DateTimeOffset.UtcNow)]));
+            return ingress.RunAsync(ep => boundRelay.Writer.TryWrite(ep), ct);
+        }, lifetime.Token);
+    }
     // Peers initialize independently; ready means our authenticated publisher is listening,
     // not that the peer has already completed startup.
-    await WriteJsonAsync(Path.Combine(root, "ready.json"), new { ok = true, node, run, proof = proofIp.ToString(), fixture = fixtureIp.ToString(), port = 49473,
-        managementPid = product?.ManagementPid, fixtureRelayPid = Environment.ProcessId, observed = await SnapshotAsync() });
+    var ready = configuration is null ? await SnapshotAsync() : await configuration.InitializeAsync(startup.Token);
+    await WriteJsonAsync(Path.Combine(root, "ready.json"), new { ok = true, node, run, proof = proofIp.ToString(), fixture = configurationAuthority ? null : fixtureIp.ToString(), port = 49473,
+        managementPid = product?.ManagementPid, managementStartedUtc = product?.ManagementStartedUtc,
+        fixtureRelayPid = configurationAuthority ? (int?)null : Environment.ProcessId, fixtureRunnerPid = Environment.ProcessId, observed = ready });
     using var commands = new CancellationTokenSource(TimeSpan.FromMinutes(5));
     long sequence = 1;
     while (!commands.IsCancellationRequested)
@@ -116,7 +127,7 @@ try
         string path = Path.Combine(root, $"command-{sequence}.txt");
         if (!File.Exists(path))
         {
-            if (publisherTask?.IsCompleted == true || supervisorTask.IsCompleted || echoTask.IsCompleted)
+            if (publisherTask?.IsCompleted == true || supervisorTask?.IsCompleted == true || echoTask?.IsCompleted == true)
                 throw new InvalidOperationException("A required fixture task stopped unexpectedly.");
             try { await Task.Delay(100, commands.Token); } catch (OperationCanceledException) { break; }
             continue;
@@ -127,7 +138,12 @@ try
         string? errorType = null, error = null;
         try
         {
-            switch (command)
+            if (configuration is not null && command != "stop")
+            {
+                detail = await configuration.ExecuteAsync(command, commands.Token);
+                ok = true;
+            }
+            else switch (command)
             {
                 case "acquire":
                     await VerifyPeerAsync(peer, ping, pong, commands.Token);
@@ -193,7 +209,7 @@ try
         }
         object? observed = null;
         string? observationError = null;
-        try { observed = await SnapshotAsync(); }
+        try { if (!configurationAuthority) observed = await SnapshotAsync(); }
         catch (Exception failure) { ok = false; observationError = failure.Message; }
         await WriteJsonAsync(Path.Combine(root, $"result-{sequence}.json"), new { ok, node, run, sequence, command, detail, errorType, error, observed, observationError });
         sequence++;
@@ -231,7 +247,12 @@ finally
         object? observation = null;
         try
         {
-            if (product is null) observation = await SnapshotAsync();
+            if (configurationAuthority && product is not null && cleanupError is null)
+            {
+                var state = new HaRoleAuthority(roles, topology).Read(HaExclusiveRole.Configuration);
+                observation = new { state, managementRegistrationAbsent = ProductServices.ManagementAbsent(), historySha256 = product.PersistedHistorySha256() };
+            }
+            else if (product is null) observation = await SnapshotAsync();
             else if (cleanupError is null)
             {
                 var durable = new HaRoleAuthority(roles, topology).Read(HaExclusiveRole.IngressVip);

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Http.Headers;
@@ -17,15 +18,21 @@ internal sealed class ProductServices : IAsyncDisposable
     private const string ManagementName = "KermariaVpnServerManagement";
     private const string IngressName = "KermariaVpnTcpIngress";
     private const string BaseAddress = "http://127.0.0.1:49477";
-    private const string Route = "/api/v1/ha/ingress-vip";
+    private const string VipRoute = "/api/v1/ha/ingress-vip";
+    private const string ConfigurationRoleRoute = "/api/v1/ha/configuration";
+    private const string ConfigurationRoute = "/api/v1/configuration";
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private readonly Scm management;
     private readonly string command;
+    private readonly string executable;
+    private readonly bool configurationAuthority;
     private readonly HttpClient http;
     private byte[]? token;
     private bool created;
     private bool disposed;
     internal string AuthorityDirectory { get; }
     internal int ManagementPid { get; private set; }
+    internal DateTimeOffset? ManagementStartedUtc { get; private set; }
     internal string DataDirectory { get; }
 
     internal static bool ManagementAbsent()
@@ -34,10 +41,12 @@ internal sealed class ProductServices : IAsyncDisposable
         return !service.Exists();
     }
 
-    private ProductServices(Scm management, string command, string data)
+    private ProductServices(Scm management, string command, string executable, string data, bool configurationAuthority)
     {
         this.management = management;
         this.command = command;
+        this.executable = executable;
+        this.configurationAuthority = configurationAuthority;
         DataDirectory = data;
         AuthorityDirectory = ConfigurationStore.AuthorityDirectory(data);
         http = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
@@ -46,7 +55,7 @@ internal sealed class ProductServices : IAsyncDisposable
 
     internal static async Task<ProductServices> StartAsync(string root, string node, Guid run, Guid interfaceId,
         IPAddress proofIp, IPAddress peerProofIp, string localServerPin, string localClientPin,
-        string peerServerPin, string peerClientPin, CancellationToken stop)
+        string peerServerPin, string peerClientPin, CancellationToken stop, bool configurationAuthority = false)
     {
         if (!OperatingSystem.IsWindows() || node is not ("a" or "b") || run == Guid.Empty || interfaceId == Guid.Empty)
             throw new InvalidOperationException("Invalid LAB_ONLY scope.");
@@ -73,13 +82,14 @@ internal sealed class ProductServices : IAsyncDisposable
         if (Directory.Exists(data) || File.Exists(data)) throw new InvalidOperationException("Product data must be new for this run.");
         var peer = node == "a" ? "b" : "a";
         var config = new CommercialHaConfiguration("kermaria-configuration-ha-v1",
-            new HaRoleTopology("vip-" + run.ToString("N"), 1, node, peer, "a", "a"),
+            new HaRoleTopology((configurationAuthority ? "cfg-" : "vip-") + run.ToString("N"), 1, node, peer, "a", "a"),
             proofIp.ToString(), 49473, peerProofIp.ToString(), 49473, "node-" + peer + ".example.test",
             localServerPin, localClientPin, peerServerPin, peerClientPin, 8, 5000,
-            IngressVip: new CommercialIngressVip("192.0.2.23", 24, interfaceId));
+            ReplicationIntervalMs: configurationAuthority ? 1500 : null,
+            IngressVip: configurationAuthority ? null : new CommercialIngressVip("192.0.2.23", 24, interfaceId));
         config.Validate();
         using var ingress = new Scm(IngressName);
-        if (ingress.Exists()) throw new InvalidOperationException("An ingress service already exists; the product relay must run in process.");
+        if (ingress.Exists()) throw new InvalidOperationException("An ingress service already exists on this guest.");
         var scm = new Scm(ManagementName);
         ProductServices? instance = null;
         bool ownsData = false;
@@ -89,7 +99,7 @@ internal sealed class ProductServices : IAsyncDisposable
             StorageSecurity.EnsurePrivateDirectory(data, machineOwned: true);
             ownsData = true;
             string configPath = Path.Combine(data, "configuration-ha.json");
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(config, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(config, WebJson);
             using (var file = new FileInfo(configPath).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None,
                 4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
             { file.Write(bytes); file.Flush(true); }
@@ -103,33 +113,10 @@ internal sealed class ProductServices : IAsyncDisposable
             if (credential.Length is < 32 or > 256 || credential.Any(b => b < 33 || b > 126))
             { CryptographicOperations.ZeroMemory(credential); throw new InvalidDataException("Invalid generated administrator credential."); }
             string command = $"\"{exe}\" --windows-service true --data-dir \"{data}\" --management-url {BaseAddress}";
-            instance = new ProductServices(scm, command, data) { token = credential };
+            instance = new ProductServices(scm, command, exe, data, configurationAuthority) { token = credential };
             scm.Create(command);
             instance.created = true;
-            scm.AssertCommand(command);
-            scm.Start();
-            instance.ManagementPid = await scm.WaitRunning(deadline.Token);
-            instance.AssertProcess(exe);
-            while (true)
-            {
-                deadline.Token.ThrowIfCancellationRequested();
-                instance.AssertProcess(exe);
-                try
-                {
-                    instance.AssertListener();
-                    using var request = new HttpRequestMessage(HttpMethod.Get, Route);
-                    using var response = await instance.http.SendAsync(request, deadline.Token);
-                    if (response.StatusCode != HttpStatusCode.Unauthorized) throw new InvalidOperationException("Anonymous management request did not return 401.");
-                    instance.AssertListener();
-                    var observed = await instance.SendAsync(HttpMethod.Get, Route, null, deadline.Token);
-                    if (observed.Status == 200 && observed.Body.ValueKind == JsonValueKind.Object &&
-                        observed.Body.TryGetProperty("peerListenerRunning", out var ready) && ready.ValueKind == JsonValueKind.True)
-                        break;
-                }
-                catch (HttpRequestException) { }
-                catch (ListenerNotReadyException) { }
-                await Task.Delay(200, deadline.Token);
-            }
+            await instance.StartAndVerifyAsync(deadline.Token);
             return instance;
         }
         catch (Exception failure)
@@ -148,9 +135,107 @@ internal sealed class ProductServices : IAsyncDisposable
         }
     }
 
-    internal async Task<JsonElement> ObserveAsync(CancellationToken stop)
+    private async Task StartAndVerifyAsync(CancellationToken stop)
     {
-        var result = await SendAsync(HttpMethod.Get, Route, null, stop);
+        management.AssertCommand(command);
+        management.Start();
+        ManagementPid = await management.WaitRunning(stop);
+        using (var process = Process.GetProcessById(ManagementPid))
+            ManagementStartedUtc = new DateTimeOffset(process.StartTime.ToUniversalTime());
+        string route = configurationAuthority ? ConfigurationRoleRoute : VipRoute;
+        while (true)
+        {
+            stop.ThrowIfCancellationRequested();
+            AssertProcess(executable);
+            try
+            {
+                AssertListener();
+                using var request = new HttpRequestMessage(HttpMethod.Get, route);
+                using var response = await http.SendAsync(request, stop);
+                if (response.StatusCode != HttpStatusCode.Unauthorized)
+                    throw new InvalidOperationException("Anonymous management request did not return 401.");
+                AssertListener();
+                var observed = await SendAsync(HttpMethod.Get, route, null, stop);
+                if (observed.Status == 200 && observed.Body.ValueKind == JsonValueKind.Object &&
+                    observed.Body.TryGetProperty("peerListenerRunning", out var ready) && ready.ValueKind == JsonValueKind.True)
+                    return;
+            }
+            catch (HttpRequestException) { }
+            catch (ListenerNotReadyException) { }
+            await Task.Delay(200, stop);
+        }
+    }
+
+    internal async Task StopManagementAsync(CancellationToken stop)
+    {
+        if (!configurationAuthority || !created || disposed || ManagementPid <= 0)
+            throw new InvalidOperationException("A running configuration lab service is required.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(40));
+        management.AssertCommand(command);
+        AssertProcess(executable);
+        using var former = Process.GetProcessById(ManagementPid);
+        await management.StopAndWait(deadline.Token);
+        await former.WaitForExitAsync(deadline.Token);
+        if (FindListeners(49477).Count != 0 || FindListeners(49473).Count != 0)
+            throw new InvalidOperationException("Management or peer port remains open after stopping the management process.");
+        ManagementPid = 0;
+        ManagementStartedUtc = null;
+    }
+
+    internal async Task<int> RestartManagementAsync(CancellationToken stop)
+    {
+        if (!configurationAuthority || !created || disposed || ManagementPid != 0)
+            throw new InvalidOperationException("A stopped configuration lab service is required.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(40));
+        await StartAndVerifyAsync(deadline.Token);
+        return ManagementPid;
+    }
+
+    internal Task<JsonElement> ObserveAsync(CancellationToken stop) => ReadObjectAsync(VipRoute, stop);
+    internal Task<JsonElement> ReadConfigurationAsync(CancellationToken stop) => ReadObjectAsync(ConfigurationRoute, stop);
+
+    internal async Task<JsonElement> ReadConfigurationRoleAsync(CancellationToken stop)
+    {
+        // The replica can briefly hold the journal while applying an image.
+        // This is a read-only retry, and only a later successful observation is accepted.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            while (true)
+            {
+                var result = await SendAsync(HttpMethod.Get, ConfigurationRoleRoute, null, deadline.Token);
+                if (result.Status != 503 ||
+                    result.Body.ValueKind != JsonValueKind.Object ||
+                    !result.Body.TryGetProperty("error", out var error) ||
+                    error.GetString() != "configuration_authority_unverifiable")
+                    return RequireObject(result);
+                await Task.Delay(200, deadline.Token);
+            }
+        }
+        catch (OperationCanceledException error) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new TimeoutException("No verified configuration authority observation before the read deadline.", error);
+        }
+    }
+
+    internal string? PersistedHistorySha256()
+    {
+        if (!configurationAuthority) throw new InvalidOperationException("Configuration lab mode required.");
+        var path = Path.Combine(DataDirectory, "configuration-history.json");
+        if (!File.Exists(path)) return null;
+        StorageSecurity.Verify(path, confidential: true);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    private async Task<JsonElement> ReadObjectAsync(string route, CancellationToken stop) =>
+        RequireObject(await SendAsync(HttpMethod.Get, route, null, stop));
+
+    private static JsonElement RequireObject((int Status, JsonElement Body) result)
+    {
         if (result.Status != 200)
             throw new HttpRequestException($"Management observation returned HTTP {result.Status}.", null, (HttpStatusCode)result.Status);
         if (result.Body.ValueKind != JsonValueKind.Object)
@@ -161,21 +246,37 @@ internal sealed class ProductServices : IAsyncDisposable
     internal Task<(int Status, JsonElement Body)> TransitionAsync(string operation, CancellationToken stop)
     {
         if (operation is not ("initialize" or "acquire" or "release")) throw new ArgumentException("Unknown VIP operation.", nameof(operation));
-        return SendAsync(HttpMethod.Post, Route + "/" + operation, "LAB_ONLY VIP handoff", stop);
+        return SendAsync(HttpMethod.Post, VipRoute + "/" + operation, "LAB_ONLY VIP handoff", stop);
     }
 
-    private async Task<(int Status, JsonElement Body)> SendAsync(HttpMethod method, string route, string? reason, CancellationToken stop)
+    internal Task<(int Status, JsonElement Body)> ConfigurationTransitionAsync(string operation, CancellationToken stop)
+    {
+        if (!configurationAuthority || operation is not ("initialize" or "acquire" or "release" or "confirm-replica"))
+            throw new ArgumentException("Unknown configuration authority operation.", nameof(operation));
+        return SendAsync(HttpMethod.Post, ConfigurationRoleRoute + "/" + operation, "LAB_ONLY configuration authority", stop);
+    }
+
+    internal Task<(int Status, JsonElement Body)> WriteConfigurationAsync(ProductConfiguration configuration, ulong expected, CancellationToken stop)
+    {
+        if (!configurationAuthority) throw new InvalidOperationException("Configuration lab mode required.");
+        return SendAsync(HttpMethod.Put, ConfigurationRoute, "LAB_ONLY configuration authority", stop,
+            JsonSerializer.SerializeToUtf8Bytes(configuration, WebJson), expected);
+    }
+
+    private async Task<(int Status, JsonElement Body)> SendAsync(HttpMethod method, string route, string? reason, CancellationToken stop,
+        byte[]? payload = null, ulong? expected = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         // VIP transitions can run several bounded Windows address commands and a peer proof.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(reason is null ? 22 : 58));
-        try { return await SendWithinDeadlineAsync(method, route, reason, deadline.Token); }
+        try { return await SendWithinDeadlineAsync(method, route, reason, payload, expected, deadline.Token); }
         catch (OperationCanceledException error) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
         { throw new TimeoutException($"Management {method} exceeded the fixture request deadline.", error); }
     }
 
-    private async Task<(int Status, JsonElement Body)> SendWithinDeadlineAsync(HttpMethod method, string route, string? reason, CancellationToken stop)
+    private async Task<(int Status, JsonElement Body)> SendWithinDeadlineAsync(HttpMethod method, string route, string? reason,
+        byte[]? payload, ulong? expected, CancellationToken stop)
     {
         AssertListener();
         using var request = new HttpRequestMessage(method, route);
@@ -184,8 +285,11 @@ internal sealed class ProductServices : IAsyncDisposable
         {
             request.Headers.Add("X-Change-Reason", Uri.EscapeDataString(reason));
             request.Headers.Add("X-Change-Reason-Encoding", "uri-component");
-            request.Content = new ByteArrayContent([]);
+            request.Content = new ByteArrayContent(payload ?? []);
         }
+        if (payload is not null) request.Content!.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        if (expected is { } revision)
+            request.Headers.TryAddWithoutValidation("If-Match", revision.ToString(CultureInfo.InvariantCulture));
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop);
         AssertListener();
         if (response.Content.Headers.ContentLength is > 65536) throw new InvalidDataException("Management response exceeded the fixture limit.");
@@ -213,14 +317,23 @@ internal sealed class ProductServices : IAsyncDisposable
     {
         if (management.RunningPid() != ManagementPid) throw new InvalidOperationException("Management PID changed.");
         using var process = Process.GetProcessById(ManagementPid);
-        if (process.HasExited || !string.Equals(process.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Management executable mismatch.");
+        if (process.HasExited || new DateTimeOffset(process.StartTime.ToUniversalTime()) != ManagementStartedUtc ||
+            !string.Equals(process.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Management process identity mismatch.");
     }
 
     private sealed class ListenerNotReadyException : Exception;
     private void AssertListener()
     {
         if (management.RunningPid() != ManagementPid) throw new InvalidOperationException("Management PID changed.");
+        var matches = FindListeners(49477);
+        if (matches.Count == 0) throw new ListenerNotReadyException();
+        if (matches.Count != 1 || matches[0].LocalAddress != 0x0100007f || matches[0].Pid != (uint)ManagementPid)
+            throw new InvalidOperationException("Management listener is not exclusively owned by the SCM PID.");
+    }
+
+    private static List<TcpRow> FindListeners(int port)
+    {
         int size = 0;
         uint result = GetExtendedTcpTable(IntPtr.Zero, ref size, true, 2, 3, 0);
         if (result != 122 || size <= 0 || size > 16 * 1024 * 1024) throw new InvalidOperationException("TCP listener table unavailable.");
@@ -235,12 +348,10 @@ internal sealed class ProductServices : IAsyncDisposable
             for (int i = 0; i < count; i++)
             {
                 var row = Marshal.PtrToStructure<TcpRow>(IntPtr.Add(table, 4 + i * rowSize));
-                int port = ((int)row.LocalPort & 255) * 256 + (((int)row.LocalPort >> 8) & 255);
-                if (row.State == 2 && port == 49477 && (row.LocalAddress == 0 || row.LocalAddress == 0x0100007f)) matches.Add(row);
+                int localPort = ((int)row.LocalPort & 255) * 256 + (((int)row.LocalPort >> 8) & 255);
+                if (row.State == 2 && localPort == port) matches.Add(row);
             }
-            if (matches.Count == 0) throw new ListenerNotReadyException();
-            if (matches.Count != 1 || matches[0].LocalAddress != 0x0100007f || matches[0].Pid != (uint)ManagementPid)
-                throw new InvalidOperationException("Management listener is not exclusively owned by the SCM PID.");
+            return matches;
         }
         finally { Marshal.FreeHGlobal(table); }
     }

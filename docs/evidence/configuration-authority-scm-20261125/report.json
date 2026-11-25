@@ -1,0 +1,1073 @@
+{
+  "schema": "kermaria-lab-configuration-authority-scm-v1",
+  "status": "PASS",
+  "testedSources": "388f403fe05c7657cca9190450d1ba1751e6f653",
+  "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS_SAME_HYPERV_HOST",
+  "host": {
+    "name": "KERMARIA-SRV-01.home.bzh",
+    "switch": "KVP-SPEED8",
+    "switchType": "Private"
+  },
+  "artifacts": {
+    "managementSha256": "9A95F2495FA0AA936E88DEEB6AB9C3BF38FFB8E47F7C4250A99B457E013F5C68",
+    "runnerSha256": "32E4644510EB49727D86F348A105457F9A822526D03C8CC4FD89A1A31C9AB011",
+    "launcherCheckoutSha256": "BCF686E4B5253B8637D647EF55B7208F90D4BB6EA0DCDDE480601A5DA3D61A72",
+    "zipSha256": "AD46AA0611325DE90E336FE530F4D16DE0D4D9D0E4A57CF97078A4E89B29167E"
+  },
+  "preliminaryAttempt": {
+    "runId": "47c36ca6-3433-4ac8-8619-8ace13798608",
+    "status": "FAILED",
+    "startedUtc": "2026-11-25T04:42:49.3640320+00:00",
+    "finishedUtc": "2026-11-25T04:47:28.8200129+00:00",
+    "phase": "exchange-public",
+    "error": "FIXTURE_WAIT_TIMEOUT_a",
+    "zipSha256": "F8E64EB8C6B9F5CB23F260BE6DFA0BE7A0F000285E4B2D15F53715B7460477EB",
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "Unhandled exception. System.Threading.Tasks.TaskCanceledException: A task was canceled.\r\n   at ProductServices.StartAndVerifyAsync(CancellationToken stop)\r\n   at ProductServices.StartAsync(String root, String node, Guid run, Guid interfaceId, IPAddress proofIp, IPAddress peerProofIp, String localServerPin, String localClientPin, String peerServerPin, String peerClientPin, CancellationToken stop, Boolean configurationAuthority)\r\n   at ProductServices.StartAsync(String root, String node, Guid run, Guid interfaceId, IPAddress proofIp, IPAddress peerProofIp, String localServerPin, String localClientPin, String peerServerPin, String peerClientPin, CancellationToken stop, Boolean configurationAuthority)\r\n   at Program.<Main>$(String[] args)\r\n   at Program.<Main>$(String[] args)\r\n   at Program.<Main>(String[] args)\r\n",
+        "stopError": "FIXTURE_EXITED_EARLY",
+        "error": null
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": false,
+        "rulesRemoved": false,
+        "addressesAbsent": false,
+        "productServicesAbsent": null,
+        "productCredentialsAbsent": null,
+        "runnerError": null,
+        "stopError": "FIXTURE_WAIT_TIMEOUT_a",
+        "error": "FIXTURE_TASK_STILL_RUNNING"
+      }
+    },
+    "lastStep": null
+  },
+  "firstAttemptReadOnlyRecovery": {
+    "guest": "a",
+    "servicePresent": false,
+    "taskState": "Ready",
+    "proofRulePresent": true,
+    "rootCertificates": 0,
+    "leafCertificates": 0,
+    "machineKeys": 0,
+    "tokenPresent": false,
+    "restoredState": "Off",
+    "obsoleteTaskAndRuleRemovedInSecondAttempt": true
+  },
+  "secondAttempt": {
+    "runId": "3edba385-0b91-49ed-90c2-7c4773bc8879",
+    "testedSources": "19151850a7683b6ca94f2556cb35c6577d9c0fab",
+    "startedUtc": "2026-11-25T04:50:47.9870141+00:00",
+    "finishedUtc": "2026-11-25T04:53:57.0704253+00:00",
+    "status": "FAIL",
+    "zipSha256": "6EFA96F58F7DE2C1DAB4305828F8A341FAEC180454B96DCD824E121854B248EE",
+    "phase": "configuration-handoff",
+    "error": "FIXTURE_STEP_FAILED_b_1",
+    "wroteRevision": 1,
+    "observationError": "Management observation returned HTTP 503.",
+    "finalHistoryDigests": [
+      "8b964707efcf763e109e5f1b9ea16c208c31a1967fc1ce885f11e1e8ce91315f",
+      "8b964707efcf763e109e5f1b9ea16c208c31a1967fc1ce885f11e1e8ce91315f"
+    ],
+    "postflight": {
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null
+      },
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null
+      }
+    }
+  },
+  "native": {
+    "runId": "bb7a6352-5cff-4386-a0d7-d64b099531b2",
+    "startedUtc": "2026-11-25T04:54:38.6171626+00:00",
+    "finishedUtc": "2026-11-25T04:57:49.1059853+00:00",
+    "mode": "product-configuration-scm",
+    "phase": "stop",
+    "error": null,
+    "topology": {
+      "b": {
+        "computer": "KVP-WIN-GW",
+        "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+        "guestIdentityVerified": true,
+        "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+        "index": 15,
+        "alias": "Ethernet 3",
+        "mac": "00-15-5D-00-D4-69",
+        "control": "198.18.90.1",
+        "previousFixtureRemoved": null
+      },
+      "a": {
+        "computer": "KVP-SPEED8-CLI",
+        "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "guestIdentityVerified": true,
+        "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+        "index": 11,
+        "alias": "Ethernet 2",
+        "mac": "00-15-5D-77-AA-10",
+        "control": "198.18.90.2",
+        "previousFixtureRemoved": null
+      }
+    },
+    "readiness": {
+      "a": {
+        "Configuration": {
+          "node": "a",
+          "operation": "initialize",
+          "status": 200,
+          "result": {
+            "operationId": "1686ad82-4266-4dfa-b076-c7ed8e4c9662",
+            "state": {
+              "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "role": {
+            "scope": "configuration-history",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "forwardPeerMutations": false,
+            "replicateLocalHubAccounts": false,
+            "replicationIntervalMs": 1500,
+            "localRevision": 0,
+            "periodicReplication": null
+          },
+          "configuration": {
+            "schemaVersion": 1,
+            "revision": 0,
+            "organizations": [],
+            "hubs": [],
+            "addressPools": [],
+            "routes": [],
+            "acl": [],
+            "transports": [],
+            "modules": [],
+            "pkiProviders": [],
+            "trustAnchors": [],
+            "dataConfigured": false
+          }
+        },
+        "guestIdentityVerified": true
+      },
+      "b": {
+        "Configuration": {
+          "node": "b",
+          "operation": "initialize",
+          "status": 200,
+          "result": {
+            "operationId": "c12cb150-9726-4871-b0f6-77510871809e",
+            "state": {
+              "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "role": {
+            "scope": "configuration-history",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "forwardPeerMutations": false,
+            "replicateLocalHubAccounts": false,
+            "replicationIntervalMs": 1500,
+            "localRevision": 0,
+            "periodicReplication": null
+          },
+          "configuration": {
+            "schemaVersion": 1,
+            "revision": 0,
+            "organizations": [],
+            "hubs": [],
+            "addressPools": [],
+            "routes": [],
+            "acl": [],
+            "transports": [],
+            "modules": [],
+            "pkiProviders": [],
+            "trustAnchors": [],
+            "dataConfigured": false
+          }
+        },
+        "guestIdentityVerified": true
+      }
+    },
+    "managementProcesses": {
+      "a": {
+        "pid": 4992,
+        "startedUtc": "2026-11-25T04:57:05.8256116+00:00"
+      },
+      "b": {
+        "pid": 1420,
+        "startedUtc": "2026-11-25T04:57:05.8700533+00:00"
+      }
+    },
+    "steps": [
+      {
+        "node": "a",
+        "sequence": 1,
+        "command": "config-acquire",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": "35a95dcd-c263-47a6-9be9-831d86a04607",
+        "transfer": "00000000-0000-0000-0000-000000000000",
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "transfer": "00000000-0000-0000-0000-000000000000"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 0,
+          "periodicReplication": null
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 2,
+        "command": "config-write-1",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": 1,
+        "configuration": {
+          "revision": 1,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "transfer": "00000000-0000-0000-0000-000000000000"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 0,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "b",
+        "sequence": 1,
+        "command": "config-await-1",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": "9585c29b1724d93be992d893b3721fc7adc4447b00863a8f40d6c80e70660267",
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": {
+          "revision": 1,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "b",
+            "peerNode": "a",
+            "role": 1,
+            "epoch": 1,
+            "holder": "a",
+            "phase": 1,
+            "transfer": "00000000-0000-0000-0000-000000000000"
+          },
+          "localPermit": false,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": {
+            "status": "applied",
+            "confirmedAt": "2026-11-25T04:57:07.950064+00:00",
+            "revision": 1
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 3,
+        "command": "config-confirm-1",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": "cf45ecfc-0ae5-425e-99c8-87dec27bfe4c",
+        "transfer": null,
+        "epoch": 1,
+        "localHistorySha256": null,
+        "reportedHistorySha256": "9585c29b1724d93be992d893b3721fc7adc4447b00863a8f40d6c80e70660267",
+        "peerHistoryConfirmed": true,
+        "confirmedRevision": 1,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "transfer": "00000000-0000-0000-0000-000000000000"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 4,
+        "command": "config-release",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": "a580fb1b-a8a8-43c3-a601-b8f08ba25a07",
+        "transfer": "fbbd08ab-7823-40de-80da-469a789eb756",
+        "epoch": 2,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 4,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": false,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "b",
+        "sequence": 2,
+        "command": "config-acquire",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": "f1d50536-9847-44f6-96df-c200ee8fd998",
+        "transfer": "fbbd08ab-7823-40de-80da-469a789eb756",
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "b",
+            "peerNode": "a",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 2,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": {
+            "status": "current",
+            "confirmedAt": "2026-11-25T04:57:09.2878662+00:00",
+            "revision": 1
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 5,
+        "command": "config-offline",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": null,
+        "oldPid": 4992,
+        "oldStartedUtc": "2026-11-25T04:57:05.8256116+00:00",
+        "managementPid": 0,
+        "managementStartedUtc": null,
+        "portsAbsent": true,
+        "stopped": null
+      },
+      {
+        "node": "b",
+        "sequence": 3,
+        "command": "config-write-2",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": 2,
+        "configuration": {
+          "revision": 2,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            },
+            {
+              "id": "lab-organization-2",
+              "name": "LAB organization 2"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "b",
+            "peerNode": "a",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 2,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 6,
+        "command": "config-online",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 4,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": false,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 1,
+          "periodicReplication": null
+        },
+        "oldPid": 4992,
+        "oldStartedUtc": "2026-11-25T04:57:05.8256116+00:00",
+        "managementPid": 5956,
+        "managementStartedUtc": "2026-11-25T04:57:11.4925696+00:00",
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 7,
+        "command": "config-await-2",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d",
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": {
+          "revision": 2,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            },
+            {
+              "id": "lab-organization-2",
+              "name": "LAB organization 2"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 4,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": false,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 2,
+          "periodicReplication": {
+            "status": "applied",
+            "confirmedAt": "2026-11-25T04:57:13.5065918+00:00",
+            "revision": 2
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "b",
+        "sequence": 4,
+        "command": "config-confirm-2",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 200,
+        "apiError": null,
+        "operationId": "cf489783-316c-481d-80fe-0cd26702d564",
+        "transfer": null,
+        "epoch": 2,
+        "localHistorySha256": null,
+        "reportedHistorySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d",
+        "peerHistoryConfirmed": true,
+        "confirmedRevision": 2,
+        "configuration": null,
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "b",
+            "peerNode": "a",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 2,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 2,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 8,
+        "command": "config-stale-write",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 409,
+        "apiError": "configuration_authority_unavailable",
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d",
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": {
+          "revision": 2,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            },
+            {
+              "id": "lab-organization-2",
+              "name": "LAB organization 2"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "a",
+            "peerNode": "b",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 4,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": false,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 2,
+          "periodicReplication": {
+            "status": "applied",
+            "confirmedAt": "2026-11-25T04:57:13.5065918+00:00",
+            "revision": 2
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "b",
+        "sequence": 5,
+        "command": "config-stale-leader",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": 409,
+        "apiError": "revision_or_module_state_conflict",
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d",
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": {
+          "revision": 2,
+          "organizations": [
+            {
+              "id": "lab-organization-1",
+              "name": "LAB organization 1"
+            },
+            {
+              "id": "lab-organization-2",
+              "name": "LAB organization 2"
+            }
+          ],
+          "dataConfigured": false
+        },
+        "role": {
+          "scope": "configuration-history",
+          "peerListenerRunning": true,
+          "journalInitialized": true,
+          "state": {
+            "clusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "generation": 1,
+            "localNode": "b",
+            "peerNode": "a",
+            "role": 1,
+            "epoch": 2,
+            "holder": "b",
+            "phase": 2,
+            "transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "localPermit": true,
+          "forwardPeerMutations": false,
+          "replicateLocalHubAccounts": false,
+          "replicationIntervalMs": 1500,
+          "localRevision": 2,
+          "periodicReplication": {
+            "status": "not-applicable",
+            "confirmedAt": null,
+            "revision": null
+          }
+        },
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": null
+      },
+      {
+        "node": "a",
+        "sequence": 9,
+        "command": "stop",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": null,
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": {
+          "state": {
+            "ClusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "Generation": 1,
+            "LocalNode": "a",
+            "PeerNode": "b",
+            "Role": 1,
+            "Epoch": 2,
+            "Holder": "b",
+            "Phase": 4,
+            "Transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "managementRegistrationAbsent": true,
+          "historySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d"
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 6,
+        "command": "stop",
+        "ok": true,
+        "error": null,
+        "errorType": null,
+        "httpStatus": null,
+        "apiError": null,
+        "operationId": null,
+        "transfer": null,
+        "epoch": null,
+        "localHistorySha256": null,
+        "reportedHistorySha256": null,
+        "peerHistoryConfirmed": null,
+        "confirmedRevision": null,
+        "configuration": null,
+        "role": null,
+        "oldPid": null,
+        "oldStartedUtc": null,
+        "managementPid": null,
+        "managementStartedUtc": null,
+        "portsAbsent": null,
+        "stopped": {
+          "state": {
+            "ClusterId": "cfg-bb7a63525cff4386a0d7d64b099531b2",
+            "Generation": 1,
+            "LocalNode": "b",
+            "PeerNode": "a",
+            "Role": 1,
+            "Epoch": 2,
+            "Holder": "b",
+            "Phase": 2,
+            "Transfer": "fbbd08ab-7823-40de-80da-469a789eb756"
+          },
+          "managementRegistrationAbsent": true,
+          "historySha256": "af49070b4e30c1f9755ef0b587b41109b066235e2b6a68f345a21485a75ca41d"
+        }
+      }
+    ],
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null
+      }
+    }
+  },
+  "local": {
+    "configurationStore": "PASS",
+    "replication": "PASS",
+    "pkiLoopback": "PASS",
+    "journalGuards": "PASS",
+    "commercialHttpChecksPassed": 176,
+    "freshJournalReadRegression": {
+      "before": "HTTP 503 on missing authority directory",
+      "after": "HTTP 200 uninitialized on valid storage; HTTP 503 on invalid storage",
+      "casesPassed": 5
+    }
+  },
+  "remains": {
+    "sameScenarioWithSignedMsi": "NOT_TESTED",
+    "unplannedHostFailure": "NOT_TESTED",
+    "ambiguousPartition": "NOT_TESTED",
+    "otherStores": "NOT_TESTED",
+    "dedicatedWindowsClientTraffic": "NOT_TESTED"
+  }
+}
