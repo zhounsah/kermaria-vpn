@@ -27,7 +27,7 @@ impl Frame {
         state
             .sessions
             .get(&(bridge.0.clone(), bridge.1.clone(), self.source_port))
-            .is_some_and(|source| source.admitted && source.generation == self.source_generation)
+            .is_some_and(|source| source.is_admitted_now() && source.generation == self.source_generation)
     }
 }
 

@@ -290,7 +290,7 @@ fn authorize(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if !session.admitted || generation != r.generation {
+    if !session.is_admitted_now() || generation != r.generation {
         return Err(refused());
     }
     let binding = state

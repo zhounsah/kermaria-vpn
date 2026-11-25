@@ -100,14 +100,55 @@ public sealed class CommercialDirectoryPipeService(string root, ConfigurationSto
             if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(image),Convert.FromHexString(settings.EngineSha256)))return;
             using var firstByte=CancellationTokenSource.CreateLinkedTokenSource(stop);firstByte.CancelAfter(TimeSpan.FromSeconds(45));
             byte[] size=new byte[4];await pipe.ReadExactlyAsync(size,firstByte.Token);
-            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);deadline.CancelAfter(TimeSpan.FromSeconds(20));
-            uint count=BinaryPrimitives.ReadUInt32BigEndian(size);if(count is <1 or >8192)return;
-            body=new byte[count];await pipe.ReadExactlyAsync(body,deadline.Token);
-            byte[] response=await CommercialDirectoryAuthenticationApi.VerifyPipeRequest(body,product,root,localAccountAuthority);
-            if(response.Length>4096)return;
-            BinaryPrimitives.WriteUInt32BigEndian(size,(uint)response.Length);
-            await pipe.WriteAsync(size,deadline.Token);await pipe.WriteAsync(response,deadline.Token);await pipe.FlushAsync(deadline.Token);
+            uint header=BinaryPrimitives.ReadUInt32BigEndian(size);
+            if ((header & 0x80000000u) == 0)
+            {
+                using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);deadline.CancelAfter(TimeSpan.FromSeconds(20));
+                if(header is <1 or >8192)return;
+                body=new byte[header];await pipe.ReadExactlyAsync(body,deadline.Token);
+                byte[] response=await CommercialDirectoryAuthenticationApi.VerifyPipeRequest(body,product,root,localAccountAuthority);
+                if(response.Length>4096)return;
+                BinaryPrimitives.WriteUInt32BigEndian(size,(uint)response.Length);
+                await pipe.WriteAsync(size,deadline.Token);await pipe.WriteAsync(response,deadline.Token);await pipe.FlushAsync(deadline.Token);
+                return;
+            }
+            await ServeAuthorizationFrames(pipe,header,product,root,localAccountAuthority,firstByte.Token);
+
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or System.ComponentModel.Win32Exception or System.Security.SecurityException or OperationCanceledException or InvalidOperationException){/* Fail closed; never log credential material. */}
         finally{if(body is not null)CryptographicOperations.ZeroMemory(body);pipe.Dispose();clients.Release();}
     }
+    // Identity and image verification must be completed by the caller before entry.
+    internal static async Task ServeAuthorizationFrames(Stream pipe, uint header, ConfigurationStore product,
+        string root, Func<HaRoleLease?>? authority, CancellationToken lifetime)
+    {
+        byte[] size = new byte[4];
+        while (true)
+        {
+            using var frame = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+            frame.CancelAfter(TimeSpan.FromSeconds(20));
+            uint count = header & 0x7fffffffu;
+            if (count is < 1 or > 49152)
+            {
+                byte[] unavailable = CommercialDirectoryAuthenticationApi.UnavailableAuthorization();
+                BinaryPrimitives.WriteUInt32BigEndian(size, (uint)unavailable.Length);
+                await pipe.WriteAsync(size, frame.Token); await pipe.WriteAsync(unavailable, frame.Token); await pipe.FlushAsync(frame.Token);
+                return;
+            }
+            byte[] body = new byte[count];
+            byte[] response;
+            try
+            {
+                await pipe.ReadExactlyAsync(body, frame.Token);
+                response = CommercialDirectoryAuthenticationApi.VerifyAuthorizationRequest(body, product, root, authority);
+            }
+            finally { CryptographicOperations.ZeroMemory(body); }
+            if (response.Length > 4096) return;
+            BinaryPrimitives.WriteUInt32BigEndian(size, (uint)response.Length);
+            await pipe.WriteAsync(size, frame.Token); await pipe.WriteAsync(response, frame.Token); await pipe.FlushAsync(frame.Token);
+            await pipe.ReadExactlyAsync(size, frame.Token);
+            header = BinaryPrimitives.ReadUInt32BigEndian(size);
+            if ((header & 0x80000000u) == 0) return;
+        }
+    }
+
 }

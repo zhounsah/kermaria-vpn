@@ -123,6 +123,18 @@ public sealed class LocalHubAccounts
     }
 
 
+    // This is a revocation filter, never a substitute for signed policy admission.
+    internal static bool AllowsSubject(Snapshot snapshot, string org, string hub, string subject, int layer)
+    {
+        if (layer is not (2 or 3)) return false;
+        var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var account = scope?.Accounts.SingleOrDefault(item => SubjectId(item) == subject);
+        return account is not null && scope is not null &&
+            Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed;
+    }
+
+    internal Snapshot ReadStandaloneSnapshot() => LoadStandalone();
+
     public LocalHubAccountsView Commit(string org, string hub, LocalHubAccountChange input, ulong expected,
         ConfigurationStore product, string actor, string reason)
     {

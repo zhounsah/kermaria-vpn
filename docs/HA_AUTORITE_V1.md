@@ -54,7 +54,13 @@ La publication fait avancer la révision de la configuration et celle des compte
 
 Le pair mTLS doit demander explicitement ces données avec le protocole v2 et le titulaire doit autoriser leur export. Quand l'image contient des comptes, les demandes ordinaires et la version v1 sont refusées. La réception revérifie l'autorisation, la portée et le digest avant publication sous ACL protégées. La copie de rattrapage fait partie de l'historique vérifié avant cession.
 
-Le courtier local requiert un permis vivant pour toute nouvelle authentification avec un compte répliqué. Il vérifie de nouveau l'état du compte et le permis après le calcul du mot de passe. Tant qu'un nœud reste suiveur, le courtier refuse ces authentifications. Après promotion il conserve les identifiants des comptes. Le moteur requiert toujours sa politique signée et sa propre validation des droits applicables. Les paramètres annuaire, le provisionnement sur deux nœuds, l'éligibilité des moteurs suiveurs et la révocation des sessions déjà ouvertes restent à qualifier ou à intégrer.
+Le courtier local requiert un permis vivant pour toute nouvelle authentification avec un compte répliqué. Il vérifie de nouveau l'état du compte et le permis après le calcul du mot de passe. Tant qu'un nœud reste suiveur, le courtier refuse ces authentifications. Après promotion il conserve les identifiants des comptes. Le moteur requiert toujours sa politique signée et sa propre validation des droits applicables. Les paramètres annuaire, le provisionnement sur deux nœuds et l'éligibilité des moteurs suiveurs restent à qualifier ou à intégrer.
+
+#### Autorisation des sessions en cours
+
+Le moteur commercial réévalue environ une fois par seconde les sessions des comptes locaux auprès du courtier authentifié, par lot d'au plus 256 contrôles. Chaque contrôle porte sur l'organisation, le hub, l'identifiant de compte et la couche déjà admise. Le courtier relit le jeton local protégé et les droits courants. En HA, il vérifie le permis vivant du magasin au moment du contrôle. Ce contrôle s'ajoute à la politique signée du moteur. Le canal de renouvellement transporte les identifiants et les décisions d'accès, et le mot de passe sert uniquement à l'authentification initiale.
+
+Un refus explicite ferme la génération contrôlée, retire sa session et purge les entrées MAC apprises sur son port. Une réponse tardive peut renouveler uniquement la génération encore active et encore valide. Lorsque le courtier reste indisponible, la session cesse d'être admissible au plus dix secondes après le début du dernier contrôle réussi. Cette échéance bloque les entrées, les sorties du tunnel et les trames destinées au pont qui attendent encore leur injection. Le moteur journalise l'indisponibilité, le rétablissement, le refus ou l'expiration. Les connexions Active Directory et mTLS continuent d'appliquer leurs propres contrôles. Pour une mise à jour avec des comptes locaux, mettre à niveau le service de gestion avant le moteur. La configuration de la durée par hub reste à intégrer. Les garanties sur un cluster partitionné restent à qualifier.
 
 ## Rattrapage de l'historique
 
@@ -80,10 +86,14 @@ La boucle locale couvre aussi la transmission d'un PUT supérieur à 4 Kio, le r
 
 Pour les comptes locaux, la boucle mTLS couvre le refus lorsqu'un seul nœud active le transfert, la réplication suivie d'une promotion et le refus d'une nouvelle authentification après désactivation du compte. La recette ciblée du courtier appelle son traitement de requête avec un jeton local protégé et des magasins de fixture. Elle couvre le refus du suiveur et la conservation de l'identifiant après promotion. Le canal nommé d'un moteur en service Windows et le trafic VPN restent à qualifier dans cette configuration.
 
+La recette des autorisations renouvelées utilise le traitement du courtier sur un canal nommé isolé. Elle couvre plusieurs requêtes sur la même connexion, le refus du mélange des protocoles, la désactivation et le permis HA. Les tests Rust couvrent le cadrage côté moteur, la fermeture de la génération refusée, le rejet d'une réponse tardive et l'interdiction d'injecter une trame en attente après expiration de l'autorisation. Le couple moteur et courtier en services Windows reste à éprouver avec du trafic L2 et L3.
+
 ```powershell
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-authority <répertoire-fixture-protégé>
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-configuration-store <répertoire-fixture-protégé>
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-replication <répertoire-fixture-protégé>
 dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj --configuration Release -- --ha-role-evidence <répertoire-fixture-protégé>
 dotnet run --project server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj --configuration Release -- --ha-account-broker <répertoire-fixture-protégé>
+dotnet run --project server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj --configuration Release -- --renewed-authorization <répertoire-fixture-protégé>
+cargo test -p kvp-server --lib --release --locked --offline
 ```

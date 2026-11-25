@@ -102,6 +102,39 @@ public static class CommercialDirectoryAuthenticationApi
             }finally{Permits.Release();}
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException){return Denied();}
     }
+    sealed record AuthorizationRequest(string Token, string OrganizationId, AuthorizationCheck[] Checks);
+    sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer);
+    static readonly JsonSerializerOptions AuthorizationJson = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false, NumberHandling = JsonNumberHandling.Strict,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false, MaxDepth = 8
+    };
+    internal static byte[] UnavailableAuthorization() => JsonSerializer.SerializeToUtf8Bytes(new { available = false, allowed = Array.Empty<bool>() });
+
+    internal static byte[] VerifyAuthorizationRequest(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority)
+    {
+        try
+        {
+            if (body.Length is < 1 or > 49152) return UnavailableAuthorization();
+            using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 8 });
+            ConfigurationStore.Unique(doc.RootElement);
+            var request = doc.Deserialize<AuthorizationRequest>(AuthorizationJson) ?? throw new InvalidDataException();
+            if (!ProductConfiguration.Id(request.OrganizationId) || request.Checks is not { Length: >= 1 and <= 256 } ||
+                request.Checks.Any(check => check is null || !ProductConfiguration.Id(check.HubId) ||
+                    !LocalHubAccounts.ValidSubjectId(check.SubjectId) || check.Layer is not (2 or 3)) ||
+                !VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            var checks = request.Checks.Select(check => new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer)).ToArray();
+            var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
+            bool[] allowed = product.CheckLocalAuthorizations(request.OrganizationId, checks, lease, () => VerifyToken(root, request.Token));
+            return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or
+            ArgumentException or System.Security.SecurityException or InvalidOperationException)
+        { return UnavailableAuthorization(); }
+    }
+
     sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null);
     static bool VerifyToken(string root,string? token)
     {

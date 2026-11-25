@@ -182,7 +182,7 @@ fn inspect(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if !session.admitted
+    if !session.is_admitted_now()
         || generation != t.generation
         || !state
             .fabric

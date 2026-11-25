@@ -113,7 +113,7 @@ impl EngineAuthority {
                         .authorize(org, &binding.hub_id, &binding.certificate_der, now)
                         .ok()?;
                     (
-                        if session.admitted {
+                        if session.is_admitted_now() {
                             "admitted"
                         } else {
                             "pending"

@@ -456,7 +456,7 @@ async fn provider_plan_inner(
             input.hub_id.clone(),
             input.port_id,
         ))
-        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .filter(|s| s.is_admitted_now() && s.certificate_sha256.is_some())
         .ok_or(StatusCode::FORBIDDEN)?;
     let generation: String = session
         .generation
@@ -1346,7 +1346,7 @@ async fn listener_status(
     if let Some(entry) = &engine.commercial_listener {
         let spec = &entry.config.listeners[0];
         let counts = entry.metrics.snapshot();
-        let active = engine.sessions.values().filter(|x| x.admitted && x.listener_id == "commercial-tls" && x.transport == "tls_tcp").count();
+        let active = engine.sessions.values().filter(|x| x.is_admitted_now() && x.listener_id == "commercial-tls" && x.transport == "tls_tcp").count();
         let listening = entry.live.load(std::sync::atomic::Ordering::Acquire);
         return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
             "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,
@@ -1362,7 +1362,7 @@ async fn listener_status(
     let runtime = controller.runtime();
     let listeners:Vec<_>=runtime.live.iter().map(|x|(x,"listening")).chain(runtime.draining.iter().map(|x|(x,"draining"))).map(|(entry,state)|{
         let counts=entry.metrics.snapshot();
-        let active=engine.sessions.values().filter(|x|x.admitted&&x.listener_id==entry.instance_id&&x.transport==entry.spec.transport).count();
+        let active=engine.sessions.values().filter(|x|x.is_admitted_now()&&x.listener_id==entry.instance_id&&x.transport==entry.spec.transport).count();
         serde_json::json!({"id":entry.spec.id,"instance_id":entry.instance_id,"type":entry.spec.transport,"bind":entry.spec.bind,"port":entry.spec.port,"state":state,"last_error":null,"active_sessions":active,"frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]})
     }).chain(runtime.config.listeners.iter().filter(|x|!x.enabled).map(|x|serde_json::json!({"id":x.id,"instance_id":format!("disabled-{}",x.id),"type":x.transport,"bind":x.bind,"port":x.port,"state":"disabled","last_error":null,"active_sessions":0,"frames_sent":0,"frames_received":0,"bytes_sent":0,"bytes_received":0}))).collect();
     Ok(Json(
@@ -1457,7 +1457,7 @@ async fn status(
                     binding.hub_id.clone(),
                     binding.port_id,
                 ))
-                .is_some_and(|session| session.admitted);
+                .is_some_and(|session| session.is_admitted_now());
             hubs.entry(binding.hub_id.clone())
                 .or_default()
                 .push(PortStatus {
@@ -1507,7 +1507,7 @@ async fn status(
         .iter()
         .filter(|((organization, _, _), session)| {
             organization == &source.organization_id
-                && session.admitted
+                && session.is_admitted_now()
                 && session.transport != "local_wintun"
         })
         .map(|((_, hub_id, port_id), session)| SessionStatus {
@@ -1523,7 +1523,7 @@ async fn status(
         .iter()
         .filter(|((organization, _, _), session)| {
             organization == &source.organization_id
-                && session.admitted
+                && session.is_admitted_now()
                 && session.transport == "local_wintun"
         })
         .map(|((_, hub_id, port_id), _)| LocalPortStatus {
@@ -1602,7 +1602,7 @@ async fn owned_resources(
             query.hub_id.clone(),
             query.port_id,
         ))
-        .filter(|session| session.admitted && session.certificate_sha256.is_some())
+        .filter(|session| session.is_admitted_now() && session.certificate_sha256.is_some())
         .ok_or(StatusCode::FORBIDDEN)?;
     let certificate = session
         .certificate_sha256
@@ -1671,7 +1671,7 @@ async fn effective_l3(
             query.hub_id.clone(),
             query.port_id,
         ))
-        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .filter(|s| s.is_admitted_now() && s.certificate_sha256.is_some())
         .ok_or(StatusCode::FORBIDDEN)?;
     let certificate = session
         .certificate_sha256
@@ -1783,7 +1783,7 @@ async fn effective_sessions(
     let sessions: Vec<_> = engine.sessions.iter()
         .filter(|(key, session)| {
             key.0 == query.organization
-                && session.admitted
+                && session.is_admitted_now()
                 && (source.mode == "COMMERCIAL" || matches!(&session.identity, crate::SessionIdentity::Certificate))
                 && match &session.identity {
                     crate::SessionIdentity::Certificate | crate::SessionIdentity::CommercialCertificate { .. } => session.certificate_sha256.is_some_and(|hash| {
@@ -1875,7 +1875,7 @@ async fn session_targets(
         .sessions
         .iter()
         .filter(|(key, session)| {
-            key.0 == query.organization && session.admitted && session.transport != "local_wintun"
+            key.0 == query.organization && session.is_admitted_now() && session.transport != "local_wintun"
         })
         .map(|(key, value)| {
             let generation: String = value

@@ -23,6 +23,7 @@ mod control;
 mod ethernet_bridge;
 pub mod directory_broker;
 mod identity_directory;
+mod local_session_access;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod global_resource_owner_lab;
@@ -66,7 +67,7 @@ type Key = (String, String, u32);
 enum SessionIdentity {
     Certificate,
     CommercialCertificate { layer: u8 },
-    Directory { subject_hash: [u8; 32], sid: String, layer: u8 },
+    Directory { subject_hash: [u8; 32], sid: String, layer: u8, local_access_until: Option<Instant> },
     Local,
 }
 struct ActiveSession {
@@ -79,6 +80,19 @@ struct ActiveSession {
     closer: Option<kvp_transport_quic::transport::CloseHandle>,
     transport: &'static str,
     listener_id: String,
+}
+impl ActiveSession {
+    fn access_is_current(&self, now: Instant) -> bool {
+        match &self.identity {
+            SessionIdentity::Directory { sid, local_access_until, .. } if sid.starts_with("local:") =>
+                local_access_until.is_some_and(|until| now < until),
+            _ => true,
+        }
+    }
+
+    fn is_admitted_now(&self) -> bool {
+        self.admitted && self.access_is_current(Instant::now())
+    }
 }
 impl Drop for ActiveSession {
     fn drop(&mut self) {
@@ -981,6 +995,7 @@ impl Server {
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
         }
         let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
+        let local_access = local_session_access::start(self.state.clone(), broker.clone());
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
         // early data/resumption and a fresh session ID; this is not a durable journal.
@@ -993,6 +1008,7 @@ impl Server {
             let result = tokio::select! {
                 _ = &mut shutdown => break,
                 _ = timer.tick() => {
+                    local_session_access::expire(&mut self.state.lock().expect("state lock"), Instant::now());
                     let now = match unix_now() { Some(now) => now, None => break };
                     let next = {
                         let state = self.state.lock().expect("state lock");
@@ -1044,7 +1060,7 @@ impl Server {
                 result = pending.join_next() => result,
             };
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
-            let Some(Ok(Some((request, sid)))) = result else { continue };
+            let Some(Ok(Some((request, sid, local_access_until)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
@@ -1061,7 +1077,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
-                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer },
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, local_access_until },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 state.epoch
@@ -1082,7 +1098,7 @@ impl Server {
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
                     if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
-                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
+                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
                     }
                     operation.as_mut().poll(cx)
@@ -1096,7 +1112,7 @@ impl Server {
                     let mut shared = state.lock().expect("state lock");
                     if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
-                        if active.generation == generation { active.admitted = true; true } else { false }
+                        if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
                     } else { false }
                 };
                 if !current {
@@ -1109,6 +1125,7 @@ impl Server {
                 serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
             });
         }
+        local_access.abort();
         pending.abort_all();
         self.state.lock().expect("state lock").sessions.clear();
     }
@@ -1630,12 +1647,15 @@ mod directory_scope_tests {
     }
 }
 
-fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String)>>,
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<Instant>)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
+        let checked_at = Instant::now();
         let sid = broker.verify(&request.organization_id, &request.hub_id, request.layer, &request.username, request.password.as_bytes()).await.ok()?;
-        Some((request, sid))
+        let local_access_until = sid.starts_with("local:").then(|| checked_at + local_session_access::VALIDITY);
+        if local_access_until.is_some_and(|until| Instant::now() >= until) { return None; }
+        Some((request, sid, local_access_until))
     });
 }
 
@@ -1828,7 +1848,7 @@ fn dispatch_frame(
                     .sessions
                     .get(&(org.to_owned(), hub.clone(), delivery.port))
             {
-                if matches!(audit_mode, AuditMode::Commercial) && !tx.admitted {
+                if matches!(audit_mode, AuditMode::Commercial) && !tx.is_admitted_now() {
                     continue;
                 }
                 // The optional copy is only for the bounded diagnostic trace.
@@ -1878,7 +1898,7 @@ async fn serve_session(
                     || shared
                         .sessions
                         .get(&key)
-                        .is_none_or(|entry| entry.generation != generation || !entry.admitted)
+                        .is_none_or(|entry| entry.generation != generation || !entry.is_admitted_now())
                 {
                     break;
                 }
@@ -1911,7 +1931,7 @@ async fn serve_session(
                         || shared
                             .sessions
                             .get(&key)
-                            .is_none_or(|entry| entry.generation != generation || !entry.admitted)
+                            .is_none_or(|entry| entry.generation != generation || !entry.is_admitted_now())
                     {
                         return std::task::Poll::Ready(Err(
                             kvp_transport_quic::Error::Unauthorized,

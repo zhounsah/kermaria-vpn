@@ -513,6 +513,47 @@ public sealed class ConfigurationStore
             throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
     }
 
+    public sealed record LocalAuthorizationCheck(string HubId, string SubjectId, int Layer);
+
+    // Evaluate all entries against one current snapshot under the same locks as writers.
+    // The caller supplies token validation so it is repeated inside the authority window.
+    public bool[] CheckLocalAuthorizations(string org, LocalAuthorizationCheck[] checks,
+        HaRoleLease? lease, Func<bool> authenticate)
+    {
+        ArgumentNullException.ThrowIfNull(authenticate);
+        bool[] Evaluate(bool ha)
+        {
+            using var scope = new HubIdentityDirectory(directory).LockForScopeChange();
+            using var exclusive = OpenHistoryReadLockOrCreate();
+            if (ha != RequiresAuthority()) throw new ConfigurationAuthorityUnavailableException("Authority changed during authorization.");
+            var accounts = new LocalHubAccounts(directory);
+            var history = History();
+            LocalHubAccounts.Snapshot snapshot;
+            if (ha)
+            {
+                accounts.EnsureNoStandaloneState();
+                ValidateReplicationScope(history);
+                snapshot = history.LocalHubAccounts ?? new LocalHubAccounts.Snapshot(1, 0, []);
+            }
+            else snapshot = accounts.ReadStandaloneSnapshot();
+            var configuration = history.Entries.LastOrDefault()?.Configuration ?? ProductConfiguration.Empty;
+            bool organizationExists = configuration.Organizations.Any(item => item.Id == org);
+            var result = checks.Select(check => organizationExists &&
+                configuration.Hubs.Any(hub => hub.OrganizationId == org && hub.Id == check.HubId) &&
+                LocalHubAccounts.AllowsSubject(snapshot, org, check.HubId, check.SubjectId, check.Layer)).ToArray();
+            if (ha != RequiresAuthority() || !authenticate())
+                throw new ConfigurationAuthorityUnavailableException("Authorization unavailable.");
+            return result;
+        }
+        if (RequiresAuthority())
+        {
+            if (lease is null) throw new ConfigurationAuthorityUnavailableException("Configuration authority is unavailable.");
+            RequireLease(lease);
+            return lease.Execute(() => Evaluate(true));
+        }
+        return Evaluate(false);
+    }
+
     public LocalHubAccountsView CommitHaLocalAccounts(HaRoleLease lease,string org,string hub,LocalHubAccountChange input,ulong expected,string actor,string reason)
     {
         RequireLease(lease);

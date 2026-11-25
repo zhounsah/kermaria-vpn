@@ -5,6 +5,109 @@
 use serde::Deserialize;
 use std::path::PathBuf;
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalAccessCheck {
+    pub hub_id: String,
+    pub subject_id: String,
+    pub layer: u8,
+}
+
+#[cfg(windows)]
+pub(crate) struct AccessChannel {
+    pipe: tokio::net::windows::named_pipe::NamedPipeClient,
+    _guard: windows::Guard,
+    token: Secret,
+    expires: tokio::time::Instant,
+    unusable: bool,
+}
+
+#[cfg(not(windows))]
+pub(crate) struct AccessChannel;
+
+#[cfg(any(windows, test))]
+const ACCESS_MAX_REQUEST: usize = 49_152;
+#[cfg(any(windows, test))]
+const ACCESS_FLAG: u32 = 0x8000_0000;
+
+#[cfg(any(windows, test))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AccessResponse {
+    available: bool,
+    allowed: Vec<bool>,
+}
+
+#[cfg(any(windows, test))]
+fn access_request(token: &str, organization: &str, checks: &[LocalAccessCheck]) -> Result<Secret, ()> {
+    if organization.is_empty() || !(1..=256).contains(&checks.len())
+        || checks.iter().any(|c| c.hub_id.is_empty() || c.subject_id.is_empty() || !matches!(c.layer, 2 | 3))
+    {
+        return Err(());
+    }
+    let mut body = Secret(Vec::new());
+    body.0.extend_from_slice(b"{\"token\":");
+    serde_json::to_writer(&mut body.0, token).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"organizationId\":");
+    serde_json::to_writer(&mut body.0, organization).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"checks\":");
+    serde_json::to_writer(&mut body.0, checks).map_err(|_| ())?;
+    body.0.push(b'}');
+    if body.0.len() > ACCESS_MAX_REQUEST { return Err(()); }
+    Ok(body)
+}
+
+#[cfg(any(windows, test))]
+fn access_response(bytes: &[u8], count: usize) -> Result<Vec<bool>, ()> {
+    if bytes.is_empty() || bytes.len() > 4096 { return Err(()); }
+    let response: AccessResponse = serde_json::from_slice(bytes).map_err(|_| ())?;
+    if !response.available || response.allowed.len() != count { return Err(()); }
+    Ok(response.allowed)
+}
+
+impl AccessChannel {
+    #[cfg(windows)]
+    pub(crate) fn needs_reopen(&self) -> bool {
+        self.unusable || tokio::time::Instant::now() + std::time::Duration::from_secs(2) >= self.expires
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn needs_reopen(&self) -> bool {
+        true
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) async fn check(&mut self, _: &str, _: &[LocalAccessCheck]) -> Result<Vec<bool>, ()> {
+        Err(())
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn check(&mut self, organization: &str, checks: &[LocalAccessCheck]) -> Result<Vec<bool>, ()> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if self.unusable || tokio::time::Instant::now() >= self.expires { return Err(()); }
+        let token = std::str::from_utf8(&self.token.0).map_err(|_| ())?;
+        let body = access_request(token, organization, checks)?;
+        // A cancelled or failed exchange cannot safely reuse a framed stream.
+        self.unusable = true;
+        let deadline = self.expires.min(tokio::time::Instant::now() + std::time::Duration::from_secs(2));
+        let result = tokio::time::timeout_at(deadline, async {
+            let size = ACCESS_FLAG | body.0.len() as u32;
+            self.pipe.write_all(&size.to_be_bytes()).await.map_err(|_| ())?;
+            self.pipe.write_all(&body.0).await.map_err(|_| ())?;
+            self.pipe.flush().await.map_err(|_| ())?;
+            let mut size = [0; 4];
+            self.pipe.read_exact(&mut size).await.map_err(|_| ())?;
+            let size = u32::from_be_bytes(size) as usize;
+            if size == 0 || size > 4096 { return Err(()); }
+            let mut response = vec![0; size];
+            self.pipe.read_exact(&mut response).await.map_err(|_| ())?;
+            access_response(&response, checks.len())
+        }).await.map_err(|_| ())?;
+        if result.is_ok() { self.unusable = false; }
+        result
+    }
+}
+
 #[derive(Clone)]
 pub struct Broker {
     pipe_name: String,
@@ -75,6 +178,28 @@ fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, user
 }
 
 impl Broker {
+    #[cfg(not(windows))]
+    pub(crate) async fn open_access_channel(&self) -> Result<AccessChannel, ()> {
+        Err(())
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn open_access_channel(&self) -> Result<AccessChannel, ()> {
+        use std::os::windows::io::AsRawHandle;
+        let broker = self.clone();
+        // The caller serializes openings; all blocking identity and ACL checks
+        // stay off the async executor. No bearer is sent before verification.
+        tokio::task::spawn_blocking(move || {
+            let pipe = tokio::net::windows::named_pipe::ClientOptions::new()
+                .open(&broker.pipe_name).map_err(|_| ())?;
+            let guard = windows::verify_server(pipe.as_raw_handle(), &broker.executable, &broker.executable_sha256)?;
+            let (token, token_guard) = windows::read_token(&broker.token_file)?;
+            if token.0.len() != 64 || !token.0.iter().all(u8::is_ascii_hexdigit) { return Err(()); }
+            drop(token_guard);
+            Ok(AccessChannel { pipe, _guard: guard, token, expires: tokio::time::Instant::now() + std::time::Duration::from_secs(30), unusable: false })
+        }).await.map_err(|_| ())?
+    }
+
     pub fn new(
         pipe_name: String,
         token_file: PathBuf,
@@ -602,6 +727,51 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn check(hub: &str, subject: &str, layer: u8) -> LocalAccessCheck {
+        LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer }
+    }
+    #[test]
+    fn access_request_format_scope_and_bounds() {
+        let checks = [check("hub", "local:subject", 2), check("other", "local:other", 3)];
+        let body = access_request("token", "org", &checks).unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body.0).unwrap(), serde_json::json!({
+            "token": "token", "organizationId": "org", "checks": [
+                {"hubId": "hub", "subjectId": "local:subject", "layer": 2},
+                {"hubId": "other", "subjectId": "local:other", "layer": 3}
+            ]
+        }));
+        assert_eq!((ACCESS_FLAG | body.0.len() as u32).to_be_bytes()[0] & 0x80, 0x80);
+        assert!(access_request("token", "", &checks).is_err());
+        assert!(access_request("token", "org", &[]).is_err());
+        assert!(access_request("token", "org", &[check("", "subject", 2)]).is_err());
+        assert!(access_request("token", "org", &[check("hub", "", 2)]).is_err());
+        assert!(access_request("token", "org", &[check("hub", "subject", 4)]).is_err());
+        let max: Vec<_> = (0..256).map(|_| check("hub", "subject", 2)).collect();
+        assert!(access_request("token", "org", &max).is_ok());
+        let too_many: Vec<_> = (0..257).map(|_| check("hub", "subject", 2)).collect();
+        assert!(access_request("token", "org", &too_many).is_err());
+        let baseline = access_request("token", "org", &[check("hub", "subject", 2)]).unwrap().0.len();
+        let exact = "x".repeat(ACCESS_MAX_REQUEST - baseline + 3);
+        assert_eq!(access_request("token", "org", &[check(&exact, "subject", 2)]).unwrap().0.len(), ACCESS_MAX_REQUEST);
+        assert!(access_request("token", "org", &[check(&(exact + "x"), "subject", 2)]).is_err());
+    }
+
+    #[test]
+    fn access_response_is_strict_and_fail_closed() {
+        assert_eq!(access_response(br#"{"available":true,"allowed":[true,false]}"#, 2).unwrap(), vec![true, false]);
+        for data in [
+            &br#"{"available":false,"allowed":[true]}"#[..],
+            &br#"{"available":true,"allowed":[]}"#[..],
+            &br#"{"available":true,"allowed":[true],"extra":0}"#[..],
+            &br#"{"available":true,"available":true,"allowed":[true]}"#[..],
+            &br#"{"available":true,"allowed":[true],"allowed":[true]}"#[..],
+            &br#"{"available":true}"#[..],
+            &br#"{"available":true,"allowed":[1]}"#[..],
+            &b""[..],
+        ] { assert!(access_response(data, 1).is_err()); }
+        assert!(access_response(&vec![b' '; 4097], 1).is_err());
+    }
+
     fn response(id: &str) -> Response {
         Response { authenticated: true, principal: Some("principal".into()), subject_id: Some(id.into()) }
     }

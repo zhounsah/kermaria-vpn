@@ -8,6 +8,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--renewed-authorization", var authorizationFixture])
+{
+    await RunRenewedAuthorization(authorizationFixture);
+    return;
+}
+
 if (args is ["--ha-account-broker", var accountBrokerFixture])
 {
     await RunHaAccountBrokerAsync(accountBrokerFixture);
@@ -18,6 +24,93 @@ if (args.Contains("--local-rights-only"))
 {
     RunLocalRightsChecks();
     return;
+}
+
+static async Task RunRenewedAuthorization(string fixture)
+{
+    const string org = "fixture-org", hub = "fixture-hub";
+    string root = Path.Combine(Path.GetFullPath(fixture), "renew-" + Guid.NewGuid().ToString("N"));
+    StorageSecurity.EnsurePrivateDirectory(root);
+    var store = new ConfigurationStore(root);
+    store.Commit(ProductConfiguration.Empty with { Organizations = [new Organization(org, "Fixture")],
+        Hubs = [new Hub(hub, org)] }, 0, "fixture", "scope");
+    var accounts = new LocalHubAccounts(root);
+    var groups = new[] { new LocalHubGroup("grant", "Grant", ["l2", "l3"], []),
+        new LocalHubGroup("deny", "Deny", [], ["l3"]) };
+    var input = new LocalHubAccountInput("fixture", true, ["grant", "deny"], [], [], "Fixture-password-123!");
+    var subject = accounts.Commit(org, hub, new(groups, [input]), 0, store, "fixture", "create").Accounts.Single().SubjectId;
+    byte[] token = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    try
+    {
+        using (var file = DirectoryAuthenticationStore.PrivateFile(Path.Combine(root, "engine-authentication.token"))) { file.Write(token); file.Flush(true); }
+        var method = typeof(CommercialDirectoryAuthenticationApi).GetMethod("VerifyAuthorizationRequest",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        JsonDocument Check(byte[] body) => JsonDocument.Parse((byte[])method.Invoke(null, [body, store, root, null])!);
+        byte[] Request(string supplied, object[] checks) => JsonSerializer.SerializeToUtf8Bytes(new { token = supplied, organizationId = org, checks });
+        string secret = Encoding.ASCII.GetString(token);
+        byte[] body = Request(secret, [new { hubId = hub, subjectId = subject, layer = 2 },
+            new { hubId = hub, subjectId = subject, layer = 3 },
+            new { hubId = "other", subjectId = subject, layer = 2 },
+            new { hubId = hub, subjectId = "local:" + new string('1', 32), layer = 2 }]);
+        using (var response = Check(body))
+        {
+            if (!response.RootElement.GetProperty("available").GetBoolean() ||
+                !response.RootElement.GetProperty("allowed").EnumerateArray().Select(x => x.GetBoolean()).SequenceEqual([true, false, false, false]))
+                throw new InvalidOperationException("Incorrect group, scope or identity filtering.");
+        }
+        accounts.Commit(org, hub, new(groups, [input with { Enabled = false, Password = null }]), 1, store, "fixture", "disable");
+        using (var response = Check(body))
+            if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").EnumerateArray().Any(x => x.GetBoolean()))
+                throw new InvalidOperationException("Disabled account retained access.");
+        var many = Enumerable.Range(0, 256).Select(_ => (object)new { hubId = hub, subjectId = subject, layer = 2 }).ToArray();
+        using (var response = Check(Request(secret, many)))
+            if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").GetArrayLength() != 256)
+                throw new InvalidOperationException("Maximum batch rejected.");
+        accounts.Commit(org, hub, new([], []), 2, store, "fixture", "delete");
+        using (var response = Check(body))
+            if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").EnumerateArray().Any(x => x.GetBoolean()))
+                throw new InvalidOperationException("Deleted account retained access.");
+        foreach (byte[] invalid in new[] { Request(secret, [.. many, many[0]]), Request(new string('0', 64), [new { hubId = hub, subjectId = subject, layer = 2 }]),
+            Encoding.UTF8.GetBytes("{\"token\":\"x\",\"organizationId\":\"fixture-org\",\"checks\":[],\"extra\":1}"),
+            Request(secret, [new { hubId = hub, subjectId = subject, layer = 4 }]),
+            Request(secret, Array.Empty<object>()) })
+        {
+            using var response = Check(invalid);
+            if (response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").GetArrayLength() != 0)
+                throw new InvalidOperationException("Invalid request did not fail closed.");
+        }
+        // Exercise framing on an isolated named pipe; production process/image checks are outside this fixture.
+        string pipeName = "kvp-fixture-" + Guid.NewGuid().ToString("N");
+        using var server = new System.IO.Pipes.NamedPipeServerStream(pipeName, System.IO.Pipes.PipeDirection.InOut, 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+        using var client = new System.IO.Pipes.NamedPipeClientStream(".", pipeName, System.IO.Pipes.PipeDirection.InOut,
+            System.IO.Pipes.PipeOptions.Asynchronous);
+        var accept = server.WaitForConnectionAsync();
+        await client.ConnectAsync(5000); await accept;
+        var frameMethod = typeof(CommercialDirectoryPipeService).GetMethod("ServeAuthorizationFrames",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var serving = (Task)frameMethod.Invoke(null, [server, 0x80000000u | (uint)body.Length, store, root, null, timeout.Token])!;
+        async Task<JsonDocument> Exchange(byte[] bytes, bool first)
+        {
+            byte[] size = new byte[4];
+            if (!first) { System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(size, 0x80000000u | (uint)bytes.Length); await client.WriteAsync(size); }
+            await client.WriteAsync(bytes); await client.FlushAsync();
+            await client.ReadExactlyAsync(size, timeout.Token);
+            uint length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(size);
+            if (length is < 1 or > 4096) throw new InvalidOperationException("Invalid response frame length.");
+            byte[] response = new byte[length]; await client.ReadExactlyAsync(response, timeout.Token);
+            return JsonDocument.Parse(response);
+        }
+        using (var first = await Exchange(body, true))
+            if (!first.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("First frame failed.");
+        using (var second = await Exchange(Request(new string('0', 64), [new { hubId = hub, subjectId = subject, layer = 2 }]), false))
+            if (second.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("Token not checked for second frame.");
+        await client.WriteAsync(new byte[] { 0, 0, 0, 1 }); await client.FlushAsync();
+        await serving.WaitAsync(timeout.Token); // Mixed login frame closes without another response.
+        Console.WriteLine("PASS renewed authorization fixture: groups, disable, malformed, HA-independent framing and mixed protocol");
+    }
+    finally { CryptographicOperations.ZeroMemory(token); }
 }
 
 static async Task RunHaAccountBrokerAsync(string fixture)
@@ -70,7 +163,27 @@ static async Task RunHaAccountBrokerAsync(string fixture)
         if (!accepted.RootElement.GetProperty("authenticated").GetBoolean() ||
             accepted.RootElement.GetProperty("subjectId").GetString() != account.SubjectId)
             throw new InvalidOperationException("Promoted broker failed to authenticate the replicated account.");
-        Console.WriteLine("PASS protected local broker denies follower and authenticates stable subject after promotion");
+        var renewal = typeof(CommercialDirectoryAuthenticationApi).GetMethod("VerifyAuthorizationRequest",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        byte[] renewalBody = JsonSerializer.SerializeToUtf8Bytes(new { token = Encoding.ASCII.GetString(token), organizationId = org,
+            checks = new[] { new { hubId = hub, subjectId = account.SubjectId, layer = 2 } } });
+        JsonDocument Renew(Func<HaRoleLease?> permit) => JsonDocument.Parse((byte[])renewal.Invoke(null, [renewalBody, follower, rootB, permit])!);
+        using (var noLease = Renew(() => null))
+            if (noLease.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("Missing HA lease accepted.");
+        using (var wrongLease = Renew(() => initial))
+            if (wrongLease.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("Wrong HA lease accepted.");
+        using (var liveLease = Renew(() => promoted))
+            if (!liveLease.RootElement.GetProperty("available").GetBoolean() || !liveLease.RootElement.GetProperty("allowed")[0].GetBoolean())
+                throw new InvalidOperationException("Live HA lease failed renewal.");
+        follower.CommitHaLocalAccounts(promoted, org, hub, new LocalHubAccountChange([], [accounts.Accounts[0] with { Enabled = false, Password = null }]), 1, "fixture", "disable");
+        using (var disabled = Renew(() => promoted))
+            if (!disabled.RootElement.GetProperty("available").GetBoolean() || disabled.RootElement.GetProperty("allowed")[0].GetBoolean())
+                throw new InvalidOperationException("HA disabled account retained access.");
+        promoted.Dispose();
+        using (var expired = Renew(() => promoted))
+            if (expired.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("Disposed HA lease accepted.");
+        CryptographicOperations.ZeroMemory(renewalBody);
+        Console.WriteLine("PASS protected local broker and renewed authorization: HA lease and account disable");
     }
     finally
     {
