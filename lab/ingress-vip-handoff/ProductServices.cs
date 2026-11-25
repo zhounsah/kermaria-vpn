@@ -92,7 +92,10 @@ internal sealed class ProductServices : IAsyncDisposable
             IngressVip: configurationAuthority ? null : new CommercialIngressVip("192.0.2.23", 24, interfaceId),
             Coordination: partitionAuthority ? new HaCoordinationSettings("ADAPTIVE", PreferredNode: "a",
                 HeartbeatIntervalMs: 1000, HeartbeatTimeoutMs: 750, EvidenceMaxAgeMs: 5000,
-                AutoResumeLocalAuthorities: true) : null);
+                AutoResumeLocalAuthorities: true) : null,
+            // No token is provisioned. This exercises isolation of an unavailable monitoring source.
+            Zabbix: partitionAuthority ? new CommercialHaZabbixObservation("https://127.0.0.1:49512/api_jsonrpc.php",
+                new string('0', 64), "1", PollIntervalMs: 1000, TimeoutMs: 750, MaxAgeMs: 5000) : null);
         config.Validate();
         using var ingress = new Scm(IngressName);
         if (ingress.Exists()) throw new InvalidOperationException("An ingress service already exists on this guest.");

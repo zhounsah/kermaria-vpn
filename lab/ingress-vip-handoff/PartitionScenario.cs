@@ -208,7 +208,7 @@ internal sealed class PartitionScenario
         {
             var coordination = await product.ReadCoordinationAsync(deadline.Token);
             string status = ValidateCoordination(coordination);
-            if (accept(status)) return coordination;
+            if (accept(status) && SupervisionUnavailable(coordination)) return coordination;
             await Task.Delay(250, deadline.Token);
         }
     }
@@ -222,7 +222,7 @@ internal sealed class PartitionScenario
             var coordination = await product.ReadCoordinationAsync(deadline.Token);
             string status = ValidateCoordination(coordination);
             var attempt = Property(coordination, "lastAutomaticResume");
-            if (status == "reachable" &&
+            if (status == "reachable" && SupervisionUnavailable(coordination) &&
                 Property(Property(coordination, "configuration"), "localPermit").ValueKind == JsonValueKind.True &&
                 Property(Property(coordination, "ingressVip"), "localPermit").ValueKind == JsonValueKind.True &&
                 attempt.ValueKind == JsonValueKind.Object && String(attempt, "outcome") == "reauthorized")
@@ -302,6 +302,17 @@ internal sealed class PartitionScenario
             _ = String(decision, "reason");
         }
         return status;
+    }
+
+    private static bool SupervisionUnavailable(JsonElement coordination)
+    {
+        var monitoring = Property(coordination, "supervision");
+        Require(String(monitoring, "source") == "zabbix-trigger" && Bool(monitoring, "advisoryOnly") &&
+            Property(monitoring, "observedAt").ValueKind == JsonValueKind.Null &&
+            Property(monitoring, "ageMs").ValueKind == JsonValueKind.Null,
+            "An unavailable monitoring source cannot publish a valid sample in this fixture.");
+        return String(monitoring, "status") == "unavailable" &&
+            String(monitoring, "assessment") == "monitoring-unavailable";
     }
 
     private static void AssertCoordinationPermits(JsonElement coordination, bool permit)

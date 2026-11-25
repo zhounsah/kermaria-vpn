@@ -1,0 +1,501 @@
+{
+  "schema": "kermaria-lab-zabbix-advisory-isolation-v1",
+  "status": "PASS",
+  "productCommit": "64c71b0987b617d532a27120a5528cd6f7df9d1c",
+  "artifacts": {
+    "managementSha256": "BA0B102E828B232E09593F8508853369B55D74E47289705C21C7513ADD0BB00C",
+    "runnerSha256": "766B3A813908FB19452A9190EB137A6A8530926DCC44301BADA8227DB06C472B",
+    "launcherSha256": "A4BBCD4635D3094C3F92102DB5DF6CCFE58031078A66672CCDE4988D56C3A9BE",
+    "zipSha256": "E828254E9B8CA3E7BE4800BB7055935AE54B77D86B563D587B6EBB3B17BED841"
+  },
+  "local": {
+    "transportChecks": 35,
+    "transportScope": "mock JSON-RPC and actual refusal of an untrusted local TLS certificate",
+    "coordinationChecks": 64,
+    "controllerAdvisoryRead": "PASS",
+    "commercialHttpChecks": 177,
+    "webTests": 117,
+    "windowsHttpTests": "PASS"
+  },
+  "ui": {
+    "scope": "LOCAL_UI_REPLAY_ONLY",
+    "nativeEvidenceSource": "docs/evidence/ha-adaptive-scm-20261125/report.json",
+    "surfaces": [
+      "in-app browser",
+      "native WPF window"
+    ],
+    "alertWithIndeterminateHeartbeat": "PASS",
+    "unavailableBesideActivePermits": "PASS",
+    "fixtureCoordinationGets": 4,
+    "fixtureAuthorityGets": 4,
+    "fixtureRoleMutations": 0,
+    "fixtureProcessesStopped": true,
+    "tempFixtureCleanup": "BLOCKED_BY_EXECUTION_POLICY"
+  },
+  "native": {
+    "scope": "TWO_WINDOWS_SCM_GUESTS_ON_PRIVATE_SPEED8_SAME_HYPERV",
+    "configuration": "Zabbix enabled with fixture loopback address; token intentionally absent",
+    "runId": "3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+    "phase": "stop",
+    "error": null,
+    "startedUtc": "2026-11-25T06:02:31.8801812+00:00",
+    "finishedUtc": "2026-11-25T06:08:09.2127709+00:00",
+    "durationSeconds": 337.333,
+    "topology": {
+      "b": {
+        "computer": "KVP-WIN-GW",
+        "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+        "guestIdentityVerified": true,
+        "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+        "index": 15,
+        "alias": "Ethernet 3",
+        "mac": "00-15-5D-00-D4-69",
+        "control": "198.18.90.1",
+        "previousFixtureRemoved": null
+      },
+      "a": {
+        "computer": "KVP-SPEED8-CLI",
+        "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "guestIdentityVerified": true,
+        "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+        "index": 11,
+        "alias": "Ethernet 2",
+        "mac": "00-15-5D-77-AA-10",
+        "control": "198.18.90.2",
+        "previousFixtureRemoved": null
+      }
+    },
+    "isolation": {
+      "b": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "description": "3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "description": "3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ],
+      "a": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "description": "3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "description": "3e177eac-9307-4f8d-9d8f-d544c8e7f607",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "node": "a",
+        "number": 1,
+        "command": "partition-acquire-owner",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "number": 1,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "number": 2,
+        "command": "partition-proof-open",
+        "ok": true,
+        "peer": {
+          "status": "reachable",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:05:45.0436571+00:00",
+          "ageMs": 306,
+          "consecutiveSuccesses": 2,
+          "consecutiveFailures": 0
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": true,
+        "vipPermit": true
+      },
+      {
+        "node": "b",
+        "number": 2,
+        "command": "partition-proof-open",
+        "ok": true,
+        "peer": {
+          "status": "reachable",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:05:47.0259867+00:00",
+          "ageMs": 467,
+          "consecutiveSuccesses": 2,
+          "consecutiveFailures": 0
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": false,
+        "vipPermit": false
+      },
+      {
+        "node": "a",
+        "number": 3,
+        "command": "partition-proof-blocked",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "number": 3,
+        "command": "partition-proof-blocked",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "number": 4,
+        "command": "partition-refuse-follower",
+        "ok": true,
+        "peer": {
+          "status": "indeterminate",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:06:08.7577449+00:00",
+          "ageMs": 944,
+          "consecutiveSuccesses": 0,
+          "consecutiveFailures": 3
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": false,
+        "vipPermit": false,
+        "refusals": {
+          "configuration": 409,
+          "vip": 409,
+          "write": 409
+        },
+        "after": {
+          "configurationPermit": false,
+          "vipPermit": false,
+          "vipPresence": "absent"
+        }
+      },
+      {
+        "node": "a",
+        "number": 4,
+        "command": "partition-owner-live",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "number": 5,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "number": 5,
+        "command": "partition-stop-owner",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "number": 6,
+        "command": "partition-start-owner",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "number": 7,
+        "command": "partition-refuse-cold",
+        "ok": true,
+        "peer": {
+          "status": "indeterminate",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:06:46.4085303+00:00",
+          "ageMs": 843,
+          "consecutiveSuccesses": 0,
+          "consecutiveFailures": 3
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": false,
+        "vipPermit": false,
+        "refusals": {
+          "configuration": 409,
+          "vip": 409,
+          "write": 409
+        },
+        "after": {
+          "configurationPermit": false,
+          "vipPermit": false,
+          "vipPresence": "absent"
+        }
+      },
+      {
+        "node": "a",
+        "number": 8,
+        "command": "partition-proof-open",
+        "ok": true,
+        "peer": {
+          "status": "reachable",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:07:05.6761216+00:00",
+          "ageMs": 11,
+          "consecutiveSuccesses": 2,
+          "consecutiveFailures": 0
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": false,
+        "vipPermit": false
+      },
+      {
+        "node": "b",
+        "number": 6,
+        "command": "partition-proof-open",
+        "ok": true,
+        "peer": {
+          "status": "reachable",
+          "source": "authenticated-role-heartbeat",
+          "observedAt": "2026-11-25T06:07:06.0210332+00:00",
+          "ageMs": 989,
+          "consecutiveSuccesses": 2,
+          "consecutiveFailures": 0
+        },
+        "supervision": {
+          "source": "zabbix-trigger",
+          "status": "unavailable",
+          "observedAt": null,
+          "ageMs": null,
+          "advisoryOnly": true,
+          "assessment": "monitoring-unavailable"
+        },
+        "configurationPermit": false,
+        "vipPermit": false
+      },
+      {
+        "node": "a",
+        "number": 9,
+        "command": "partition-acquire-owner",
+        "ok": true,
+        "automaticRecovery": {
+          "manuallyRequested": false,
+          "peer": {
+            "status": "reachable",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T06:07:16.6822356+00:00",
+            "ageMs": 121,
+            "consecutiveSuccesses": 2,
+            "consecutiveFailures": 0
+          },
+          "supervision": {
+            "source": "zabbix-trigger",
+            "status": "unavailable",
+            "observedAt": null,
+            "ageMs": null,
+            "advisoryOnly": true,
+            "assessment": "monitoring-unavailable"
+          },
+          "audit": [
+            {
+              "role": 1,
+              "operationId": "c980df62-a0c0-4e6f-8aa6-48a9670616e8"
+            },
+            {
+              "role": 2,
+              "operationId": "d1df1421-a6c4-456b-8424-216bf01609f1"
+            }
+          ],
+          "lastAutomaticResume": {
+            "operationId": "d1df1421-a6c4-456b-8424-216bf01609f1",
+            "role": 2,
+            "at": "2026-11-25T06:07:16.7070545+00:00",
+            "outcome": "reauthorized",
+            "epoch": 1
+          },
+          "configurationPermit": true,
+          "vipPermit": true,
+          "configurationEpoch": 1,
+          "vipEpoch": 1,
+          "vipPresence": "present"
+        }
+      },
+      {
+        "node": "b",
+        "number": 7,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "number": 10,
+        "command": "stop",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "number": 8,
+        "command": "stop",
+        "ok": true
+      }
+    ],
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "beyondScope": {
+    "actualZabbixInstance": "NOT_TESTED",
+    "validChainNativeTls": "NOT_TESTED",
+    "externalExclusion": "NOT_TESTED",
+    "newOwnerElection": "NOT_TESTED"
+  }
+}
