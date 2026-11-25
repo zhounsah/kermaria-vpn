@@ -28,6 +28,21 @@ internal sealed class AdministrationWindow : Window
     private readonly TextBlock feedback = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock reviewDetails = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas") };
     private readonly WrapPanel facts = new();
+    private readonly ComboBox view = new();
+    private readonly StackPanel viewSelector = new();
+    private readonly StackPanel configurationPanel = new();
+    private readonly StackPanel vipPanel = new();
+    private readonly TextBlock vipObservation = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly WrapPanel vipFacts = new();
+    private readonly Button vipRefresh = new();
+    private readonly ComboBox vipOperations = new() { DisplayMemberPath = nameof(VipChoice.Label) };
+    private readonly TextBox vipReason = new() { MaxLength = 1024 };
+    private readonly Button vipReviewButton = new();
+    private readonly TextBlock vipReviewDetails = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button vipApply = new();
+    private readonly TextBlock vipFeedback = new() { TextWrapping = TextWrapping.Wrap };
+    private IngressVipStatus? vipStatus;
+    private (IngressVipStatus Status, IngressVipOperation Operation, string Reason)? vipReview;
     private ConfigurationHaClient? connection;
     private AdministratorSession? session;
     private ConfigurationHaStatus? status;
@@ -35,6 +50,7 @@ internal sealed class AdministrationWindow : Window
     private bool working;
 
     private sealed record OperationChoice(ConfigurationHaOperation Operation, string Label);
+    private sealed record VipChoice(IngressVipOperation Operation, string Label);
 
     internal AdministrationWindow(bool english, string? initialEndpoint)
     {
@@ -89,13 +105,19 @@ internal sealed class AdministrationWindow : Window
         identity.Margin = new Thickness(0, 8, 0, 0);
         login.Children.Add(identity);
 
-        var authority = Card(canvas, T("Autorité de configuration", "Configuration authority"));
+        canvas.Children.Add(viewSelector);
+        Field(viewSelector, T("Vue d’administration", "Administration view"), view);
+        view.ItemsSource = new[] { T("Configuration", "Configuration"), T("VIP d’entrée", "Ingress VIP") };
+        view.SelectedIndex = 0;
+        canvas.Children.Add(configurationPanel);
+        canvas.Children.Add(vipPanel);
+        var authority = Card(configurationPanel, T("Autorité de configuration", "Configuration authority"));
         observation.Margin = new Thickness(0, 0, 0, 10);
         authority.Children.Add(observation);
         authority.Children.Add(facts);
         authority.Children.Add(refresh);
 
-        var actions = Card(canvas, T("Opérations", "Operations"));
+        var actions = Card(configurationPanel, T("Opérations", "Operations"));
         Field(actions, T("Opération", "Operation"), operations);
         actions.Children.Add(loadReview);
         reviewDetails.Margin = new Thickness(0, 8, 0, 8);
@@ -105,12 +127,35 @@ internal sealed class AdministrationWindow : Window
         feedback.Margin = new Thickness(0, 12, 0, 0);
         actions.Children.Add(feedback);
 
+        var vipAuthority = Card(vipPanel, T("VIP d’entrée", "Ingress VIP"));
+        vipAuthority.Children.Add(vipObservation);
+        vipAuthority.Children.Add(vipFacts);
+        SetButton(vipRefresh, T("Actualiser l’état VIP", "Refresh VIP status"));
+        vipAuthority.Children.Add(vipRefresh);
+        var vipActions = Card(vipPanel, T("Opérations VIP", "VIP operations"));
+        Field(vipActions, T("Opération VIP", "VIP operation"), vipOperations);
+        Field(vipActions, T("Motif du changement VIP", "VIP change reason"), vipReason);
+        SetButton(vipReviewButton, T("Préparer la revue", "Prepare review"));
+        vipActions.Children.Add(vipReviewButton);
+        vipReviewDetails.Margin = new Thickness(0, 8, 0, 8);
+        vipActions.Children.Add(vipReviewDetails);
+        SetButton(vipApply, T("Confirmer l’opération VIP", "Confirm VIP operation"), primary: true);
+        vipActions.Children.Add(vipApply);
+        vipActions.Children.Add(vipFeedback);
+        vipObservation.Text = T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status.");
+
         connect.Click += async (_, _) => await RunAsync(ConnectAsync);
         signOut.Click += async (_, _) => await RunAsync(SignOutAsync);
         refresh.Click += async (_, _) => await RunAsync(ReadStatusAsync);
         loadReview.Click += async (_, _) => await RunAsync(ReadReviewAsync);
         apply.Click += async (_, _) => await RunAsync(ExecuteAsync);
         authentication.SelectionChanged += (_, _) => UpdateControls();
+        view.SelectionChanged += (_, _) => UpdateControls();
+        vipRefresh.Click += async (_, _) => await RunVipAsync(ReadVipStatusAsync);
+        vipReviewButton.Click += (_, _) => PrepareVipReview();
+        vipApply.Click += async (_, _) => await RunVipAsync(ExecuteVipAsync);
+        vipOperations.SelectionChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
+        vipReason.TextChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
         operations.SelectionChanged += (_, _) =>
         {
             reason.Clear();
@@ -240,6 +285,8 @@ internal sealed class AdministrationWindow : Window
             current.Dispose();
             connection = null;
             session = null;
+            SetVipStatus(null, T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status."));
+            vipFeedback.Text = "";
             identity.Text = "";
             credential.Clear();
             SetStatus(null, T("Connectez-vous pour lire l’état du serveur.", "Sign in to read the server status."));
@@ -290,6 +337,100 @@ internal sealed class AdministrationWindow : Window
             feedback.Text = DescribeResult(result) + " " + result.OperationId;
         }
         finally { await ReadStatusAsync(); }
+    }
+
+    private async Task RunVipAsync(Func<Task> action)
+    {
+        if (working) return;
+        working = true;
+        vipFeedback.Text = "";
+        UpdateControls();
+        try { await action(); }
+        catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
+        catch (Exception error) { vipFeedback.Text = Failure(error); }
+        finally { working = false; if (!remaining.IsCancellationRequested) UpdateControls(); }
+    }
+
+    private async Task ReadVipStatusAsync()
+    {
+        if (connection is null || session?.HaAdministrationMode != "configuration-history" || !session.IngressVipAdministrationEnabled) return;
+        try { SetVipStatus(await connection.ReadIngressVipStatusAsync(remaining.Token), ""); }
+        catch (Exception error) when (!remaining.IsCancellationRequested) { SetVipStatus(null, Failure(error)); }
+    }
+
+    private void SetVipStatus(IngressVipStatus? observed, string explanation)
+    {
+        vipStatus = observed;
+        vipReview = null;
+        vipReviewDetails.Text = "";
+        vipObservation.Text = explanation;
+        vipFacts.Children.Clear();
+        vipOperations.ItemsSource = observed is null ? Array.Empty<VipChoice>() :
+            ConfigurationHaClient.AvailableIngressVipOperations(observed).Select(op => new VipChoice(op, VipLabel(op))).ToArray();
+        vipOperations.SelectedIndex = -1;
+        vipReason.Clear();
+        if (observed is not null)
+        {
+            VipFact(T("Adresse de service", "Service address"), $"{observed.ServiceAddress}/{observed.PrefixLength}");
+            VipFact(T("Présence native de l’alias", "Native alias presence"), observed.Presence switch
+            {
+                "present" => T("Présent", "Present"), "absent" => T("Absent", "Absent"),
+                "conflict" => T("Conflit", "Conflict"), _ => T("Indéterminée", "Unknown")
+            });
+            VipFact(T("Autorisation publiée du frontal", "Published relay admission"), observed.RelayAdmissionPublished ? T("Publiée", "Published") : T("Absente", "Absent"));
+            VipFact(T("Permis local", "Local permit"), observed.LocalPermit ? T("Actif", "Active") : T("Absent", "Absent"));
+            VipFact(T("Écoute locale du canal de preuve", "Local evidence listener"), observed.PeerListenerRunning ? T("Active", "Running") : T("Arrêtée", "Stopped"));
+            if (observed.State is { } state)
+            {
+                VipFact(T("Journal", "Journal"), Phase(state.Phase));
+                VipFact(T("Cluster et génération", "Cluster and generation"), $"{state.ClusterId} · {state.Generation}");
+                VipFact(T("Nœud local et pair", "Local node and peer"), $"{state.LocalNode} · {state.PeerNode}");
+                VipFact(T("Titulaire et époque", "Holder and epoch"), $"{state.Holder} · {state.Epoch}");
+                if (state.Phase == 3) VipFact(T("Identifiant de cession", "Release identifier"), state.Transfer?.ToString("D") ?? T("Indisponible", "Unavailable"));
+            }
+            else VipFact(T("Journal", "Journal"), T("À initialiser", "Awaiting initialization"));
+        }
+        UpdateControls();
+    }
+
+    private void VipFact(string label, string value)
+    {
+        var item = new StackPanel { Width = 220, Margin = new Thickness(0, 8, 12, 12) };
+        item.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray });
+        item.Children.Add(new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
+        vipFacts.Children.Add(item);
+    }
+
+    private string VipLabel(IngressVipOperation operation) => operation switch
+    {
+        IngressVipOperation.Initialize => T("Initialiser le journal VIP", "Initialize VIP journal"),
+        IngressVipOperation.Acquire => T("Acquérir la VIP", "Acquire VIP"),
+        IngressVipOperation.Release => T("Céder la VIP au pair", "Release VIP to peer"),
+        IngressVipOperation.FinishRelease => T("Terminer la cession VIP", "Finish VIP release"),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation))
+    };
+
+    private void PrepareVipReview()
+    {
+        if (vipStatus is not { } observed || vipOperations.SelectedItem is not VipChoice choice || string.IsNullOrWhiteSpace(vipReason.Text)) return;
+        string auditReason = vipReason.Text.Trim();
+        vipReview = (observed, choice.Operation, auditReason);
+        string scope = observed.State is { } s ? $"{s.ClusterId} · {s.Generation} · {s.LocalNode} / {s.PeerNode} · {s.Epoch} · {s.Transfer}" : T("Journal absent", "Journal absent");
+        vipReviewDetails.Text = $"{choice.Label}\n{observed.ServiceAddress}/{observed.PrefixLength} · {scope}\n{T("Motif", "Reason")} : {auditReason}";
+        if (choice.Operation is IngressVipOperation.Release or IngressVipOperation.FinishRelease)
+            vipReviewDetails.Text += "\n" + T("La cession ferme les sessions actives.", "Release closes active sessions.");
+        UpdateControls();
+    }
+
+    private async Task ExecuteVipAsync()
+    {
+        if (connection is null || vipReview is not { } reviewed || vipStatus != reviewed.Status) return;
+        try
+        {
+            var result = await connection.ExecuteIngressVipAsync(reviewed.Operation, reviewed.Status, reviewed.Reason, remaining.Token);
+            vipFeedback.Text = T("Transition VIP confirmée par le serveur. ", "VIP transition confirmed by the server. ") + result.OperationId;
+        }
+        finally { await ReadVipStatusAsync(); }
     }
 
     private void SetStatus(ConfigurationHaStatus? observed, string explanation)
@@ -352,6 +493,12 @@ internal sealed class AdministrationWindow : Window
     private void UpdateControls()
     {
         bool signedIn = connection is not null;
+        bool vipAllowed = signedIn && session?.HaAdministrationMode == "configuration-history" && session.IngressVipAdministrationEnabled;
+        viewSelector.Visibility = vipAllowed ? Visibility.Visible : Visibility.Collapsed;
+        view.IsEnabled = !working && vipAllowed;
+        if (!vipAllowed && view.SelectedIndex != 0) view.SelectedIndex = 0;
+        configurationPanel.Visibility = view.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        vipPanel.Visibility = vipAllowed && view.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         bool mayConnect = !working && !signedIn;
         endpoint.IsEnabled = authentication.IsEnabled = credential.IsEnabled = connect.IsEnabled = mayConnect;
         administrator.IsEnabled = mayConnect && authentication.SelectedIndex == 0;
@@ -366,6 +513,11 @@ internal sealed class AdministrationWindow : Window
         apply.Content = Selected?.Label ?? T("Exécuter", "Run");
         apply.IsEnabled = !working && status is not null && Selected is not null &&
             !string.IsNullOrWhiteSpace(reason.Text) && (!migration || review is not null);
+        vipRefresh.IsEnabled = !working && vipAllowed;
+        vipOperations.IsEnabled = !working && vipOperations.Items.Count > 0;
+        vipReason.IsEnabled = !working && vipOperations.SelectedItem is VipChoice;
+        vipReviewButton.IsEnabled = !working && vipStatus is not null && vipOperations.SelectedItem is VipChoice && !string.IsNullOrWhiteSpace(vipReason.Text);
+        vipApply.IsEnabled = !working && vipAllowed && vipReview is not null;
     }
 
     private CultureInfo Culture() => CultureInfo.GetCultureInfo(english ? "en-US" : "fr-FR");
@@ -409,6 +561,8 @@ internal sealed class AdministrationWindow : Window
         "http_401" or "http_403" => T("L’accès administrateur est refusé ou a expiré.", "Administrator access was refused or expired."),
         "configuration_authority_busy" => T("Une opération est en cours. Actualisez l’état.", "An operation is in progress. Refresh the status."),
         "configuration_authority_unverifiable" => T("L’autorité de configuration est invérifiable.", "Configuration authority cannot be verified."),
+        "ingress_vip_transition_refused" => T("Le serveur a refusé la transition VIP. Actualisez l’état avant de réessayer.", "The server refused the VIP transition. Refresh the status before trying again."),
+        "ingress_vip_observation_unavailable" => T("L’observation VIP est indisponible. Actualisez l’état avant toute opération.", "VIP observation is unavailable. Refresh the status before any operation."),
         "configuration_catch_up_refused" => T("Le serveur a refusé le rattrapage.", "The server refused catch-up."),
         "local_accounts_migration_unavailable" => T("La revue de migration est indisponible pour ce nœud.", "The migration review is unavailable on this node."),
         "local_accounts_migration_refused" => T("Le serveur a refusé la migration ou son archivage. Actualisez l’état pour reprendre.",

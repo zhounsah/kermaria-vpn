@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace Kermaria.Server.Admin;
 
-internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode);
+internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode, bool IngressVipAdministrationEnabled = false);
 internal enum ConfigurationHaOperation { Initialize, Acquire, Release, FinishRelease, CatchUp, ConfirmReplica, MigrateAccounts }
 internal sealed record ConfigurationHaState(string ClusterId, ulong Generation, string LocalNode, string PeerNode, int Role, ulong Epoch, string Holder, int Phase, Guid Transfer);
 internal sealed record ConfigurationHaPeriodicReplication(string Status, DateTimeOffset? ConfirmedAt, ulong? Revision);
@@ -21,7 +21,7 @@ internal sealed record HaMigrationPlan(ulong ConfigurationRevision, string Confi
 internal sealed record HaMigrationReview(string ClusterId, ulong Generation, ulong Epoch, string Holder, string Peer, HaMigrationPlan Plan);
 internal sealed record ConfigurationHaResult(ConfigurationHaOperation Operation, Guid OperationId, ConfigurationHaState? State = null, ulong? Revision = null, bool? Applied = null, ulong? ConfigurationRevision = null, ulong? AccountRevision = null, bool? AlreadyCommitted = null, string? Sha256 = null, ulong? Epoch = null, bool? PeerHistoryConfirmed = null, bool? ArchiveRetained = null);
 
-internal sealed class ConfigurationHaClient : IDisposable
+internal sealed partial class ConfigurationHaClient : IDisposable
 {
     private const string Route = "/api/v1/ha/configuration";
     private readonly HttpClient client;
@@ -30,6 +30,7 @@ internal sealed class ConfigurationHaClient : IDisposable
     private bool cookieSession;
     private bool authenticated;
     private string? haAdministrationMode;
+    private bool ingressVipAdministrationEnabled;
 
     internal ConfigurationHaClient(Uri endpoint)
     {
@@ -88,13 +89,14 @@ internal sealed class ConfigurationHaClient : IDisposable
         string? ha = null;
         if (x.TryGetProperty("haAdministrationMode", out var m)) ha = m.ValueKind == JsonValueKind.String && (m.GetString() == "configuration-history" || m.GetString() == "windows-engine") ? m.GetString() : "unavailable";
         haAdministrationMode = ha;
-        return new(Str(x, "administratorId"), ha);
+        ingressVipAdministrationEnabled = x.TryGetProperty("ingressVipAdministrationEnabled", out var vip) && vip.ValueKind == JsonValueKind.True;
+        return new(Str(x, "administratorId"), ha, ingressVipAdministrationEnabled);
     }
 
     internal async Task SignOutAsync(CancellationToken ct)
     {
         try { if (cookieSession) { using var ignored = await Send(HttpMethod.Post, "/api/v1/admin/logout", null, ct); } }
-        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
+        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; ingressVipAdministrationEnabled = false; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
     }
 
     internal async Task<ConfigurationHaStatus> ReadStatusAsync(CancellationToken ct)
@@ -208,7 +210,7 @@ internal sealed class ConfigurationHaClient : IDisposable
     private static string EscapeReason(string value) => Uri.EscapeDataString(value).Replace("%21", "!").Replace("%27", "'").Replace("%28", "(").Replace("%29", ")").Replace("%2A", "*");
     private static bool ValidUnicode(string s) { for (int i = 0; i < s.Length; i++) { if (char.IsHighSurrogate(s[i])) { if (++i >= s.Length || !char.IsLowSurrogate(s[i])) return false; } else if (char.IsLowSurrogate(s[i])) return false; } return true; }
     private void RequireSession() { if (!authenticated || haAdministrationMode != "configuration-history") throw new InvalidOperationException("configuration_ha_session_required"); }
-    public void Dispose() { token = null; authenticated = false; client.Dispose(); }
+    public void Dispose() { token = null; authenticated = false; ingressVipAdministrationEnabled = false; client.Dispose(); }
 
     private static bool Invalid(Exception e) => e is FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException or OverflowException or NullReferenceException;
     private static JsonElement Prop(JsonElement x, string name) { if (x.ValueKind != JsonValueKind.Object || !x.TryGetProperty(name, out var p)) throw new FormatException(); return p; }

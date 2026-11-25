@@ -18,3 +18,9 @@ test("unverified, malformed or mismatched session cannot provide an actor",()=>{
  for(const value of [{...good,authenticated:false},{...good,administratorId:""},{...good,administratorId:"owner\nother"},{...good,role:"auditor"},null])assert.throws(()=>parseCommercialSession(value,"legacy_token"));
  assert.throws(()=>parseCommercialSession(good,"password"));
 });
+
+test("VIP advertisement requires an explicit boolean",()=>{
+ const session={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"password",haAdministrationMode:"configuration-history"};
+ for(const value of [true,false]) assert.equal(parseCommercialSession({...session,ingressVipAdministrationEnabled:value},"password").ingressVipAdministrationEnabled,value);
+ for(const value of ["true",1,null]) assert.equal(parseCommercialSession({...session,ingressVipAdministrationEnabled:value},"password").ingressVipAdministrationEnabled,undefined);
+});

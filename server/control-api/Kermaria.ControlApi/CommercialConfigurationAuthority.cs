@@ -49,6 +49,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         ? live : null;
     internal bool ForwardsPeerMutations => settings.ForwardPeerMutations;
     internal bool ReplicatesLocalHubAccounts => settings.ReplicateLocalHubAccounts;
+    internal bool ManagesIngressVip => ingressVip is not null;
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -407,6 +408,8 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
             {
                 "catch-up" => "configuration_catch_up_refused",
                 "local-accounts-migration" => "local_accounts_migration_refused",
+                "ingress-vip-initialize" or "ingress-vip-acquire" or "ingress-vip-release" or "ingress-vip-finish-release"
+                    => "ingress_vip_transition_refused",
                 _ => "configuration_authority_transition_refused"
             } });
         }
