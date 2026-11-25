@@ -35,7 +35,11 @@ Les commandes administratives utilisent le préfixe `/api/v1/ha/ingress-vip`. Le
 
 La preuve d’exclusion vérifie l’absence de l’adresse dans `ActiveStore` et `PersistentStore` sous les gardes du journal et du permis. Une attribution réussie requiert un alias unique, manuel, `SkipAsSource`, sur l’interface statique et au préfixe configurés, dans l’état `Preferred`. Le retrait cible le même alias, y compris lorsqu’une erreur l’a laissé dans un état inutilisable. Un échec de retrait laisse `Fencing` et bloque la promotion du pair. Une fermeture normale retire l’alias sous le permis local et conserve le titulaire durable. Après un arrêt brutal, le journal ne réactive aucun permis. Une absence de réponse ne prouve pas l’exclusion.
 
-La recette locale vérifie la lecture Windows en mode passif avec une adresse TEST-NET-1. Les effets d’attribution et de retrait du scénario mTLS sont fournis par des fixtures. Le raccordement au cycle de vie du frontal reste à intégrer. Les effets de l’alias réel sur le commutateur Hyper-V, l’annonce ARP et la continuité des connexions restent à qualifier.
+Le frontal de la VIP utilise `vipAuthority` dans sa configuration protégée. Ce bloc contient `authorityDirectory`, `clusterId`, `generation`, `localNode` et `prefixLength`. `authorityDirectory` désigne le répertoire local `configuration-ha-authority`. Le relais écoute sur l’adresse VIP explicite. La préparation, l’enregistrement et le démarrage refusent une écoute couvrant la VIP si sa portée ne correspond pas. L’acquisition vérifie également la configuration et l’attribution de tout relais produit déjà enregistré sur le nœud.
+
+Après attribution et observation de l’alias, le titulaire publie l’autorisation du frontal sous un verrou Windows lié à son processus. L’activation comporte une valeur aléatoire propre à cette acquisition. Le frontal attend en veille tant qu’il ne peut pas vérifier ce verrou et la portée de l’activation. Un service en veille peut être déclaré démarré par SCM. L’écoute TCP effective est observée séparément. Le frontal vérifie l’activation avant la sélection et la connexion du moteur, puis avant le relais des données. La cession ferme l’autorisation avant le retrait de l’adresse. La disparition de l’activation arrête l’écoute et les sessions du frontal VIP concerné. Une activation fraîche permet une nouvelle écoute. Les relais directs configurés hors VIP suivent leur cycle indépendant.
+
+La recette locale vérifie la lecture Windows en mode passif avec une adresse TEST-NET-1. Les effets d’attribution et de retrait du scénario mTLS sont fournis par des fixtures. Le verrou Windows est testé sur deux processus, y compris après arrêt brutal du détenteur. La boucle TCP vérifie la veille, le passage d’octets sous activation, la fermeture à la révocation et la remise en écoute. Les essais utilisent un répertoire de fixture et des sockets de boucle locale. Le service installé, l’alias réel sous Hyper-V, l’annonce ARP et le rétablissement des connexions restent à qualifier.
 
 ## Écritures de la configuration produit
 
@@ -144,4 +148,5 @@ dotnet run --project server/control-api/CommercialPolicyInterop.Tests/Commercial
 dotnet run --project server/production-edition/Admin.Tests/Admin.Tests.csproj --configuration Release
 dotnet publish server/production-edition/Admin/Admin.csproj --configuration Release --runtime win-x64 --self-contained true
 dotnet run --project server/control-api/Kermaria.Commercial.Tests/Tests.csproj --configuration Release -- --observe-ingress-vip-fixture
+dotnet run --project server/production-edition/IngressVipAdmission.Tests/IngressVipAdmission.Tests.csproj --configuration Release -- <répertoire-fixture-neuf>
 ```

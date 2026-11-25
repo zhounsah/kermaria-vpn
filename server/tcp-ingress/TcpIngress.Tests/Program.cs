@@ -9,6 +9,7 @@ if (args.Length != 0)
     {
         using var authorityDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         await RemoteObservationTransportTests.TestAsync(authorityDeadline.Token, authorityFixture);
+        if (OperatingSystem.IsWindows()) await VipIngressSupervisorTests.RunAsync(authorityFixture, authorityDeadline.Token);
         return;
     }
     if (args[0] != "--verify-rust-observation") throw new ArgumentException("Unknown test command.");
@@ -18,6 +19,7 @@ if (args.Length != 0)
 
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
 var ct = deadline.Token;
+await IngressAdmissionGuardTests.RunAsync(ct);
 using var preferred = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 using var fallback = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 preferred.Bind(new IPEndPoint(IPAddress.Loopback, 0));

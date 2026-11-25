@@ -26,6 +26,16 @@ var ingress = new IngressConfiguration("kermaria-tcp-ingress-host-v1", "127.0.0.
 var ingressBytes = JsonSerializer.SerializeToUtf8Bytes(ingress, options);
 _ = IngressConfiguration.Parse(ingressBytes);
 void RejectIngress(IngressConfiguration value) { try { _ = IngressConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(value, options)); } catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException) { return; } throw new Exception("Unexpected ingress acceptance"); }
+var gated = ingress with { ListenAddress = "192.0.2.22",
+    VipAuthority = new IngressVipAuthorityConfig(@"C:\test\configuration-ha-authority", "cluster", 1, "a", 24) };
+var parsedGated = IngressConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(gated, options));
+if (parsedGated.VipAuthority != gated.VipAuthority) throw new Exception("VIP authority not retained");
+try { _ = parsedGated.Create([]); throw new Exception("VIP relay allowed without configured admission guard"); }
+catch (InvalidOperationException error) when (error.Message.Contains("admission gate")) { }
+RejectIngress(gated with { ListenAddress = "0.0.0.0" });
+RejectIngress(gated with { ListenAddress = "192.0.2.255" });
+RejectIngress(gated with { VipAuthority = gated.VipAuthority with { Generation = 0 } });
+RejectIngress(gated with { VipAuthority = gated.VipAuthority with { AuthorityDirectory = @"C:\unscoped" } });
 RejectIngress(ingress with { ListenPort = 0 });
 RejectIngress(ingress with { PreferredBackendId = "missing" });
 RejectIngress(ingress with { Backends = [ingress.Backends[0] with { TokenPath = @"C:\test\NUL.txt" }, ingress.Backends[1]] });

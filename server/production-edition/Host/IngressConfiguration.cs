@@ -15,10 +15,13 @@ public sealed record IngressBackendConfig(string Id, string Address, int Port, b
     int? StatusPort = null, string Organization = "", ulong PolicyRevision = 0, string PolicySha256 = "", string? TokenPath = null, IngressRemoteConfig? Remote = null);
 public sealed record IngressRemoteConfig(string EndpointAddress, int EndpointPort, string ServerName, string ServerSha256, string ClientCertificateSha256, string ClusterId, string NodeId, ulong Generation);
 public sealed record IngressProxyConfig(string[] TrustedSources, int HeaderTimeoutMs);
+public sealed record IngressVipAuthorityConfig(string AuthorityDirectory, string ClusterId, ulong Generation,
+    string LocalNode, int PrefixLength);
 public sealed record IngressConfiguration(string Schema, string ListenAddress, int ListenPort,
     string PreferredBackendId, IngressBackendConfig[] Backends, int MaxConnections, int BufferSize, int Backlog,
     int ConnectTimeoutMs, int? SessionTimeoutMs, int ReadinessMaxAgeMs, int ProbeIntervalMs, int ProbeTimeoutMs,
-    IngressProxyConfig? ProxyProtocolV2)
+    IngressProxyConfig? ProxyProtocolV2,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IngressVipAuthorityConfig? VipAuthority = null)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -135,6 +138,7 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
         var options = new IngressOptions(new IPEndPoint(Ip(ListenAddress), ListenPort), backends, MaxConnections,
             Duration(ConnectTimeoutMs), SessionTimeoutMs is { } session ? Duration(session) : Timeout.InfiniteTimeSpan,
             Duration(ReadinessMaxAgeMs), BufferSize, Backlog, proxy);
+        if (VipAuthority is not null) _ = VipScope();
         if (ProbeIntervalMs is < 1 or > 60000 || ProbeTimeoutMs is < 1 or > 30000 || ReadinessMaxAgeMs <= 1000 || ProbeIntervalMs >= ReadinessMaxAgeMs)
             throw new InvalidDataException("Invalid probe deadlines");
         _ = new Ingress(options, () => new SelectionSnapshot(PreferredBackendId, []));
@@ -144,9 +148,33 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
     internal static bool EngineId(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     internal static bool Digest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
-    public AdmissionIngress Create(List<X509Certificate2> identities)
+    internal IngressVipAdmissionScope? VipScope()
     {
-        var options = Validate();
+        if (VipAuthority is not { } vip) return null;
+        var address = Ip(ListenAddress);
+        if (!LocalFile(vip.AuthorityDirectory) ||
+            !string.Equals(Path.GetFileName(vip.AuthorityDirectory), "configuration-ha-authority", StringComparison.OrdinalIgnoreCase) ||
+            !EngineId(vip.ClusterId) || !EngineId(vip.LocalNode) || vip.Generation == 0 || vip.PrefixLength is < 1 or > 32 ||
+            address.AddressFamily != AddressFamily.InterNetwork || address.ToString() != ListenAddress)
+            throw new InvalidDataException("An exact local ingress VIP authority is required.");
+        var bytes = address.GetAddressBytes();
+        if (bytes[0] is 0 or 127 or >= 224 || bytes[0] == 169 && bytes[1] == 254)
+            throw new InvalidDataException("The gated relay requires a usable IPv4 VIP.");
+        if (vip.PrefixLength <= 30)
+        {
+            uint mask = uint.MaxValue >> vip.PrefixLength;
+            uint value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes) & mask;
+            if (value == 0 || value == mask) throw new InvalidDataException("The VIP cannot be a subnet or broadcast address.");
+        }
+        return new(vip.AuthorityDirectory, vip.ClusterId, vip.Generation, vip.LocalNode,
+            IngressVipAdmission.VipIdentity(ListenAddress, vip.PrefixLength));
+    }
+
+    public AdmissionIngress Create(List<X509Certificate2> identities, Func<bool>? admissionAllowed = null)
+    {
+        if ((VipAuthority is null) != (admissionAllowed is null))
+            throw new InvalidOperationException("The relay must use its configured ingress VIP admission gate.");
+        var options = Validate() with { AdmissionAllowed = admissionAllowed };
         var local = new List<LocalAdmissionSource>();
         var remote = new List<RemoteAdmissionSource>();
         foreach (var b in Backends)

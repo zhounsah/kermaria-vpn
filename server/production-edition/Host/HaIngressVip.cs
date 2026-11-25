@@ -16,7 +16,8 @@ internal enum IngressVipPresence { Absent, Present, Conflict }
 internal sealed record IngressVipEffect(Func<CancellationToken, Task<IngressVipPresence>> Observe,
     Func<CancellationToken, Task> Assign, Func<CancellationToken, Task> Withdraw);
 
-internal sealed record IngressVipObservation(HaRoleState? State, IngressVipPresence? Presence, bool LocalPermit);
+internal sealed record IngressVipObservation(HaRoleState? State, IngressVipPresence? Presence, bool LocalPermit,
+    bool RelayAdmissionPublished = false);
 
 internal sealed class HaIngressVip
 {
@@ -31,6 +32,7 @@ internal sealed class HaIngressVip
     private readonly bool machineOwned;
     private readonly SemaphoreSlim transition = new(1, 1);
     private HaRoleLease? lease;
+    private IngressVipAdmission? admission;
 
     private sealed record VipRequest(HaRoleChallenge Challenge, string VipSha256);
     private sealed record VipEvidence(HaRoleExclusion Exclusion, string VipSha256);
@@ -66,7 +68,8 @@ internal sealed class HaIngressVip
             VerifyBinding();
             var state = authority.Read(Role);
             var presence = await effect.Observe(stop);
-            return new(state, presence, lease is { IsLive: true } && lease.State == state);
+            bool localPermit = lease is { IsLive: true } && lease.State == state;
+            return new(state, presence, localPermit, localPermit && admission is not null && presence == IngressVipPresence.Present);
         }
         finally { transition.Release(); }
     }
@@ -115,13 +118,16 @@ internal sealed class HaIngressVip
                 if (await effect.Observe(stop) != IngressVipPresence.Present || !listenerCurrent())
                     throw new InvalidOperationException("Ingress VIP assignment is not verified.");
                 stop.ThrowIfCancellationRequested();
+                var state = acquired.State;
+                admission = IngressVipAdmission.Publish(new(directory, state.ClusterId, state.Generation, state.LocalNode, identitySha256), machineOwned);
                 lease = acquired;
-                return acquired.State;
+                return state;
             }
             catch
             {
                 try
                 {
+                    CloseAdmission();
                     if (assigning) await effect.Withdraw(CancellationToken.None);
                 }
                 finally { acquired.Dispose(); }
@@ -139,6 +145,7 @@ internal sealed class HaIngressVip
             VerifyBinding();
             var current = lease ?? throw new InvalidOperationException("A live ingress VIP permit is required.");
             stop.ThrowIfCancellationRequested();
+            CloseAdmission();
             var pending = current.BeginRelease();
             lease = null;
             return await CompleteAsync(pending.Transfer, stop);
@@ -162,18 +169,27 @@ internal sealed class HaIngressVip
         await transition.WaitAsync();
         try
         {
-            if (lease is not { } current) return;
+            var current = lease;
             try
             {
+                CloseAdmission();
+                if (current is null) return;
                 VerifyBinding();
                 current.Execute(() => true);
                 await effect.Withdraw(CancellationToken.None);
                 if (await effect.Observe(CancellationToken.None) != IngressVipPresence.Absent)
                     throw new InvalidOperationException("Ingress VIP shutdown withdrawal is unverified.");
             }
-            finally { lease = null; current.Dispose(); }
+            finally { lease = null; current?.Dispose(); }
         }
         finally { transition.Release(); }
+    }
+
+    private void CloseAdmission()
+    {
+        var active = admission;
+        admission = null;
+        active?.Dispose();
     }
 
     private Task<HaRoleState> CompleteAsync(Guid transfer, CancellationToken stop) =>

@@ -179,6 +179,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
                     observed.State,
                     presence = observed.Presence?.ToString().ToLowerInvariant(),
                     observed.LocalPermit,
+                    observed.RelayAdmissionPublished,
                     vipSettings.ServiceAddress,
                     vipSettings.PrefixLength
                 });
@@ -193,8 +194,11 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
                 return vip.InitializeAsync(context.RequestAborted);
             })));
         app.MapPost(route + "/acquire", (Func<HttpContext, Task<IResult>>)(context =>
-            Transition(context, actor, "ingress-vip-acquire", client => vip.AcquireAsync(client,
-                () => Volatile.Read(ref peer) == client, context.RequestAborted))));
+            Transition(context, actor, "ingress-vip-acquire", async client =>
+            {
+                using var relay = EngineProvisionApi.GuardExistingRelayForVip(root);
+                return await vip.AcquireAsync(client, () => Volatile.Read(ref peer) == client, context.RequestAborted);
+            })));
         app.MapPost(route + "/release", (Func<HttpContext, Task<IResult>>)(context =>
             Transition(context, actor, "ingress-vip-release", _ => vip.ReleaseAsync(context.RequestAborted))));
         app.MapPost(route + "/finish-release/{transfer:guid}", (Guid transfer, HttpContext context) =>

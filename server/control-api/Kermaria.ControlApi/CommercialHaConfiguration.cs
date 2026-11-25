@@ -4,7 +4,6 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
@@ -163,8 +162,7 @@ internal sealed record CommercialIngressVip(string ServiceAddress, int PrefixLen
         get
         {
             Validate();
-            return Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(
-                FormattableString.Invariant($"kermaria-ingress-vip-ipv4-v1\n{ServiceAddress}/{PrefixLength}"))));
+            return IngressVipAdmission.VipIdentity(ServiceAddress, PrefixLength);
         }
     }
 

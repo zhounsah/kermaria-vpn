@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Kermaria.ServerProduction;
 
@@ -8,15 +7,34 @@ internal sealed record ObservationConfigurationPath(string Path, string? Sha256)
 internal sealed class IngressService(IngressConfigurationPath path, IHostApplicationLifetime lifetime)
     : ObservationHostedService(lifetime, "Ingress")
 {
-    protected override Task RunAsync(List<X509Certificate2> identities, Action<IPEndPoint> onListening, CancellationToken stop) =>
-        IngressConfiguration.LoadProtected(path.Path, path.Sha256).Create(identities).RunAsync(onListening, stop);
+    protected override Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop)
+    {
+        var configuration = IngressConfiguration.LoadProtected(path.Path, path.Sha256);
+        if (configuration.VipScope() is not { } scope)
+            return configuration.Create(identities).RunAsync(_ => onStarted(), stop);
+
+        // The service can wait on standby before the VIP is present. Actual TCP
+        // readiness is observed separately after the VIP listener binds.
+        onStarted();
+        Guid? ReadActivation() => IngressVipAdmission.ReadActivation(scope);
+        return VipIngressSupervisor.RunAsync(ReadActivation, async (activation, lifetime) =>
+        {
+            var activeIdentities = new List<X509Certificate2>();
+            try
+            {
+                var relay = configuration.Create(activeIdentities, () => ReadActivation() == activation);
+                await relay.RunAsync(_ => Console.WriteLine("Ingress VIP listener bound"), lifetime);
+            }
+            finally { foreach (var identity in activeIdentities) identity.Dispose(); }
+        }, stop);
+    }
 }
 
 internal sealed class ObservationService(ObservationConfigurationPath path, IHostApplicationLifetime lifetime)
     : ObservationHostedService(lifetime, "Observation")
 {
-    protected override Task RunAsync(List<X509Certificate2> identities, Action<IPEndPoint> onListening, CancellationToken stop) =>
-        ObservationConfiguration.LoadProtected(path.Path, path.Sha256).Create(identities).RunAsync(onListening, stop);
+    protected override Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop) =>
+        ObservationConfiguration.LoadProtected(path.Path, path.Sha256).Create(identities).RunAsync(_ => onStarted(), stop);
 }
 
 internal abstract class ObservationHostedService(IHostApplicationLifetime lifetime, string service) : IHostedService
@@ -27,15 +45,15 @@ internal abstract class ObservationHostedService(IHostApplicationLifetime lifeti
     private int stopping;
     private int disposeScheduled;
 
-    protected abstract Task RunAsync(List<X509Certificate2> identities, Action<IPEndPoint> onListening, CancellationToken stop);
+    protected abstract Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop);
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            run = RunAsync(identities, _ => listening.TrySetResult(), stop.Token);
-            var completed = await Task.WhenAny(listening.Task, run).WaitAsync(cancellationToken);
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            run = RunAsync(identities, () => started.TrySetResult(), stop.Token);
+            var completed = await Task.WhenAny(started.Task, run).WaitAsync(cancellationToken);
             if (completed == run)
             {
                 await run;

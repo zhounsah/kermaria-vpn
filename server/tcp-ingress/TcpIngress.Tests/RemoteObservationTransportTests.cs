@@ -45,12 +45,14 @@ public static class RemoteObservationTransportTests
                 using var otherServer = Issue(ca, otherName, true, now, crlUrl);
                 await TestRoleHandoffAsync(authorityFixture, ca, server, client, name,
                     otherServer, stranger, otherName, cancellationToken);
-                await TestIngressVipAuthorityAsync(authorityFixture, ca, server, client, name,
-                    otherServer, stranger, otherName, cancellationToken);
                 if (OperatingSystem.IsWindows())
+                {
+                    await TestIngressVipAuthorityAsync(authorityFixture, ca, server, client, name,
+                        otherServer, stranger, otherName, cancellationToken);
                     foreach (bool interruptArchive in new[] { false, true })
                         await TestLocalAccountMigrationAsync(authorityFixture, ca, server, client, name,
                             otherServer, stranger, otherName, interruptArchive, cancellationToken);
+                }
             }
         }
         finally
@@ -72,6 +74,7 @@ public static class RemoteObservationTransportTests
         Guid interfaceA = Guid.NewGuid(), interfaceB = Guid.NewGuid();
         var effectA = new VipEffectFixture();
         var effectB = new VipEffectFixture();
+        var admissionScopeA = new IngressVipAdmissionScope(pathA, topology.ClusterId, topology.Generation, topology.LocalNode, identity);
         var vipA = new HaIngressVip(a, pathA, identity, interfaceA, effectA.Effect, machineOwned: false);
         var vipB = new HaIngressVip(b, pathB, identity, interfaceB, effectB.Effect, machineOwned: false);
         var otherVip = new HaIngressVip(b, pathB, new string('b', 64), interfaceB, effectB.Effect, machineOwned: false);
@@ -116,10 +119,13 @@ public static class RemoteObservationTransportTests
                 State: { Phase: HaLocalRolePhase.Held, Holder: "a" } }, "an assignment failure compensates without transferring authority");
             effectA.AssignmentFails = false;
             Check(await vipA.AcquireAsync(toB, () => true, stop) is { Epoch: 1, Holder: "a" } &&
-                await vipA.ObserveAsync(stop) is { LocalPermit: true, Presence: IngressVipPresence.Present },
+                await vipA.ObserveAsync(stop) is { LocalPermit: true, Presence: IngressVipPresence.Present, RelayAdmissionPublished: true } &&
+                IngressVipAdmission.ReadActivation(admissionScopeA, machineOwned: false) is not null,
                 "VIP assignment follows authenticated exact peer exclusion");
 
             effectA.WithdrawalFails = true;
+            effectA.BeforeWithdrawal = () => Check(IngressVipAdmission.ReadActivation(admissionScopeA, machineOwned: false) is null,
+                "relay admission closes before the withdrawal effect");
             await RefuseAsync(() => vipA.ReleaseAsync(stop));
             var pending = a.Read(role);
             Check(pending.Phase == HaLocalRolePhase.Fencing && effectA.Presence == IngressVipPresence.Present,
@@ -172,6 +178,7 @@ public static class RemoteObservationTransportTests
         internal IngressVipPresence Presence { get; set; } = IngressVipPresence.Absent;
         internal bool AssignmentFails { get; set; }
         internal bool WithdrawalFails { get; set; }
+        internal Action? BeforeWithdrawal { get; set; }
         internal int Assignments { get; private set; }
         internal int Withdrawals { get; private set; }
         internal IngressVipEffect Effect => new(_ => Task.FromResult(Presence), _ =>
@@ -182,6 +189,7 @@ public static class RemoteObservationTransportTests
             return Task.CompletedTask;
         }, _ =>
         {
+            BeforeWithdrawal?.Invoke();
             Withdrawals++;
             if (WithdrawalFails) throw new InvalidOperationException("Injected withdrawal failure.");
             Presence = IngressVipPresence.Absent;

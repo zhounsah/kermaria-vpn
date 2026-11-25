@@ -242,6 +242,7 @@ public static class CommercialControl
         if (configurationAuthority is not null)
         {
             configurationAuthority.Map(app,()=>administratorId!);
+            EngineProvisionApi.MapIngressProvisioning(app,directory,()=>administratorId!);
             if (configurationAuthority.ReplicatesLocalHubAccounts)
                 app.MapLocalHubAccounts(store, directory, () => administratorId!, configurationAuthority.CommitLocalHubAccounts);
             app.UseDefaultFiles();

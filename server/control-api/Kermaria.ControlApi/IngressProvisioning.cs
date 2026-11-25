@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Runtime.Versioning;
@@ -236,12 +237,76 @@ public static partial class EngineProvisionApi
         return path;
     }
 
-    private static async Task<IResult> PrepareIngress(IngressRole role, IngressInput input)
+    // Inspect the exact administrator-supplied bytes independently of the Host's full validation.
+    // The Host remains responsible for the relay schema and runtime admission enforcement.
+    private static void CheckIngressVipAuthority(string root, IngressRole role, byte[] bytes)
+    {
+        if (role.Id != "relay") return;
+        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
+        ConfigurationStore.Unique(json.RootElement);
+        if (json.RootElement.ValueKind != JsonValueKind.Object ||
+            !json.RootElement.TryGetProperty("listenAddress", out var addressValue) ||
+            addressValue.ValueKind != JsonValueKind.String ||
+            !IPAddress.TryParse(addressValue.GetString(), out var address))
+            throw new Refusal("ingress_config_rejected");
+        bool supplied = json.RootElement.TryGetProperty("vipAuthority", out var authority) &&
+            authority.ValueKind != JsonValueKind.Null;
+        var ha = ConfigurationStore.IsHaManaged(root) ? CommercialHaConfiguration.Load(root) : null;
+        var vip = ha?.IngressVip;
+        bool targetsVip = vip is not null && (address.Equals(IPAddress.Parse(vip.ServiceAddress)) ||
+            address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ||
+            address.IsIPv4MappedToIPv6 && address.MapToIPv4().Equals(IPAddress.Parse(vip.ServiceAddress)));
+        if (!targetsVip && !supplied) return;
+        if (ha is null || vip is null || !address.Equals(IPAddress.Parse(vip.ServiceAddress)) ||
+            !supplied || authority.ValueKind != JsonValueKind.Object)
+            throw new Refusal("ingress_vip_authority_required");
+        if (!authority.TryGetProperty("authorityDirectory", out var directory) || directory.ValueKind != JsonValueKind.String ||
+            !string.Equals(directory.GetString(), ConfigurationStore.AuthorityDirectory(root), StringComparison.OrdinalIgnoreCase) ||
+            !authority.TryGetProperty("clusterId", out var cluster) || cluster.ValueKind != JsonValueKind.String ||
+            cluster.GetString() != ha.Topology.ClusterId ||
+            !authority.TryGetProperty("generation", out var generation) || !generation.TryGetUInt64(out var generationValue) ||
+            generationValue != ha.Topology.Generation ||
+            !authority.TryGetProperty("localNode", out var node) || node.ValueKind != JsonValueKind.String ||
+            node.GetString() != ha.Topology.LocalNode ||
+            !authority.TryGetProperty("prefixLength", out var prefix) || !prefix.TryGetInt32(out var prefixValue) ||
+            prefixValue != vip.PrefixLength)
+            throw new Refusal("ingress_vip_authority_mismatch");
+    }
+
+    internal static IDisposable GuardExistingRelayForVip(string root)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var role = IngressRoles.Single(role => role.Id == "relay");
+        FileStream? guard = null;
+        try
+        {
+            guard = LockIngressRole(root, role);
+            if (Exists(role.Service))
+            {
+                var owner = FindIngressOwner(root, role) ?? throw new Refusal("ingress_ownership_missing");
+                AssertService(owner.Command, role.Service, exact: true);
+                var bytes = Read(IngressConfig(root, role), 65536, true);
+                if (!Equal(Hash(bytes), owner.ConfigSha256)) throw new Refusal("ingress_owned_config_changed");
+                CheckIngressVipAuthority(root, role, bytes);
+            }
+            return guard;
+        }
+        catch (Exception error)
+        {
+            guard?.Dispose();
+            if (error is Refusal) throw new InvalidOperationException("Existing ingress relay is not verified for the VIP.", error);
+            throw;
+        }
+    }
+
+    private static async Task<IResult> PrepareIngress(string root, IngressRole role, IngressInput input)
     {
         if (input.ConfigSha256 is not null || input.ManifestSha256 is not null)
             throw new Refusal("invalid_request");
         var path = ReviewedIngressPath(input);
-        var hash = Hash(Read(path, 65536, true));
+        var bytes = Read(path, 65536, true);
+        var hash = Hash(bytes);
+        CheckIngressVipAuthority(root, role, bytes);
         using var lease = VerifyIngressPayload();
         await CheckIngressConfig(lease.Payload, role, path, hash);
         return Results.Json(new { role = role.Id, configSha256 = hash,
@@ -254,9 +319,11 @@ public static partial class EngineProvisionApi
         var bytes = Read(ReviewedIngressPath(input), 65536, true);
         var hash = Hash(bytes);
         if (!Equal(hash, input.ConfigSha256!)) throw new Refusal("ingress_review_changed");
+        CheckIngressVipAuthority(root, role, bytes);
         using var lease = VerifyIngressPayload();
         var payload = lease.Payload;
         if (!Equal(payload.ManifestHash, input.ManifestSha256!)) throw new Refusal("ingress_review_changed");
+        await CheckIngressConfig(payload, role, ReviewedIngressPath(input), hash);
         var config = IngressConfig(root, role);
         var command = IngressCommand(role, payload.Host, config, hash);
         if (command != IngressCommand(role, IngressHostPath(), config, hash))
@@ -276,8 +343,10 @@ public static partial class EngineProvisionApi
         if (current is null)
             WriteIngressAtomic(IngressMarker(root, role), JsonSerializer.SerializeToUtf8Bytes(owner, IngressJson));
         if (!File.Exists(config) && !installed) WriteIngressAtomic(config, bytes);
-        if (!Equal(Hash(Read(config, 65536, true)), owner.ConfigSha256))
+        var ownedBytes = Read(config, 65536, true);
+        if (!Equal(Hash(ownedBytes), owner.ConfigSha256))
             throw new Refusal("ingress_owned_config_changed");
+        CheckIngressVipAuthority(root, role, ownedBytes);
         if (!installed || rebind)
         {
             await CheckIngressConfig(payload, role, config, owner.ConfigSha256);
@@ -312,6 +381,9 @@ public static partial class EngineProvisionApi
             using var lease = VerifyIngressPayload();
             if (!Equal(lease.Payload.ManifestHash, owner.ManifestSha256))
                 throw new Refusal("ingress_release_changed");
+            var bytes = Read(config, 65536, true);
+            if (!Equal(Hash(bytes), owner.ConfigSha256)) throw new Refusal("ingress_owned_config_changed");
+            CheckIngressVipAuthority(root, role, bytes);
             await CheckIngressConfig(lease.Payload, role, config, owner.ConfigSha256);
             AssertService(owner.Command, role.Service, exact: true);
             using var service = new ServiceController(role.Service);
@@ -345,7 +417,7 @@ public static partial class EngineProvisionApi
             serviceState = action == "remove" ? "Absent" : state.ToString(), runtimeVerified = false, vpnConnected = false });
     }
 
-    private static void MapIngressProvisioning(WebApplication app, string root, Func<string> actor)
+    internal static void MapIngressProvisioning(WebApplication app, string root, Func<string> actor)
     {
         foreach (var role in IngressRoles)
         {
@@ -391,7 +463,7 @@ public static partial class EngineProvisionApi
                         if (!IngressOperationSlots.Wait(0)) throw new Refusal("operation_in_progress");
                         try
                         {
-                            if (action == "prepare") return await PrepareIngress(role, input);
+                            if (action == "prepare") return await PrepareIngress(root, role, input);
                             using var guard = LockIngressRole(root, role);
                             return action == "register" ? await RegisterIngress(root, role, input, actor())
                                 : await ChangeIngress(root, role, action, input, actor());

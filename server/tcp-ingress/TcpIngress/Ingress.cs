@@ -15,7 +15,8 @@ public sealed record ProxyProtocolIngress(IReadOnlyList<IPAddress> TrustedSource
 public sealed record IngressOptions(
     IPEndPoint ListenAddress, IReadOnlyList<Backend> Backends, int MaxConnections,
     TimeSpan ConnectTimeout, TimeSpan SessionTimeout, TimeSpan ReadinessMaxAge,
-    int BufferSize = 16384, int Backlog = 128, ProxyProtocolIngress? ProxyProtocolV2 = null);
+    int BufferSize = 16384, int Backlog = 128, ProxyProtocolIngress? ProxyProtocolV2 = null,
+    Func<bool>? AdmissionAllowed = null);
 
 /// <summary>A passive byte relay. RunAsync is the only entry point that opens a listener.</summary>
 public sealed class Ingress
@@ -123,6 +124,7 @@ public sealed class Ingress
                 session.CancelAfter(options.SessionTimeout);
             try
             {
+                if (!AdmissionAllowed()) return;
                 if (client.RemoteEndPoint is not IPEndPoint source || client.LocalEndPoint is not IPEndPoint destination)
                     return;
                 if (trustedProxySources is not null)
@@ -148,6 +150,7 @@ public sealed class Ingress
                 {
                     if (!readinessByBackend.TryGetValue(backend.Id, out var observation) ||
                         !IsReady(observation) || !IsStillReady(backend.Id)) continue;
+                    if (!AdmissionAllowed()) return;
                     using var target = new Socket(backend.Address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                     using var connect = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                     connect.CancelAfter(options.ConnectTimeout);
@@ -157,6 +160,7 @@ public sealed class Ingress
                     catch (OperationCanceledException) when (!session.IsCancellationRequested) { continue; }
                     // No fallback once a connection has been established or bytes may have moved.
                     if (!IsStillReady(backend.Id)) return;
+                    if (!AdmissionAllowed()) return;
                     if (backend.SendProxyProtocolV2)
                     {
                         using var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
@@ -164,6 +168,7 @@ public sealed class Ingress
                         using var output = new NetworkStream(target, ownsSocket: false);
                         await ProxyProtocolV2.WriteAsync(output, new(source, destination), headerDeadline.Token).ConfigureAwait(false);
                         if (!IsStillReady(backend.Id)) return;
+                        if (!AdmissionAllowed()) return;
                     }
                     using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                     var a = PumpAsync(client, target, relayStop);
@@ -180,6 +185,8 @@ public sealed class Ingress
             finally { slots.Release(); }
         }
     }
+
+    private bool AdmissionAllowed() => options.AdmissionAllowed?.Invoke() ?? true;
 
     private bool IsReady(Readiness observation)
     {
