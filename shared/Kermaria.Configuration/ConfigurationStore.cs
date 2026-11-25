@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -9,6 +11,8 @@ namespace Kermaria.Configuration;
 
 public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration);
 public sealed record ConfigurationHistory(ConfigurationEntry[] Entries);
+public sealed record ConfigurationHistoryImage(ulong Revision,string Sha256,byte[] Payload);
+public sealed record ConfigurationReplicaResult(ulong Revision,string Sha256,bool Applied);
 public sealed class ConfigurationAuthorityUnavailableException : InvalidOperationException
 {
     public ConfigurationAuthorityUnavailableException(string message, Exception? innerException=null) : base(message,innerException) { }
@@ -73,8 +77,135 @@ public sealed class ConfigurationStore
     {
         // A pre-enrolment writer can still hold this lock. Do not attest a snapshot while it is in flight.
         using var existing = Present(lockPath) ? OpenHistoryReadLock() : null;
-        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(History(),Options)));
+        var history=History();
+        if(RequiresAuthority())ValidateReplicationScope(history);
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(history,Options)));
     }
+    private static void ValidateReplicationScope(ProductConfiguration configuration)
+    {
+        if(configuration.Transports.Length!=0||configuration.Modules.Length!=0||configuration.PkiProviders.Length!=0)
+            throw new InvalidDataException("HA replication does not support transports, modules or PKI providers.");
+    }
+    private static void ValidateReplicationScope(ConfigurationHistory history)
+    {
+        foreach(var entry in history.Entries)ValidateReplicationScope(entry.Configuration);
+    }
+    public ConfigurationHistoryImage ExportForReplication(HaRoleLease lease)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        if(!RequiresAuthority()||!lease.IsConfigurationFor(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+        return lease.Execute(()=>
+        {
+            StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
+            if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
+            using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+            var history=History();
+            ValidateReplicationScope(history);
+            byte[] payload=JsonSerializer.SerializeToUtf8Bytes(history,Options);
+            if(payload.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
+            return new ConfigurationHistoryImage(history.Entries.LastOrDefault()?.Configuration.Revision??0,
+                Convert.ToHexStringLower(SHA256.HashData(payload)),payload);
+        });
+    }
+
+    public ConfigurationReplicaResult ApplyReplica(HaRoleAuthority authority,HaRoleState expectedFollower,string expectedLocalSha256,ConfigurationHistoryImage incoming)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        ArgumentNullException.ThrowIfNull(expectedFollower);
+        ArgumentNullException.ThrowIfNull(incoming);
+        if(!IsHaManaged(directory)||!authority.MatchesDirectory(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("An enrolled store and its own configuration authority are required.");
+        if(expectedLocalSha256 is not { Length:64 }||expectedLocalSha256.Any(c=>!char.IsAsciiHexDigitLower(c)) ||
+           incoming.Sha256 is not { Length:64 }||incoming.Sha256.Any(c=>!char.IsAsciiHexDigitLower(c)) ||
+           incoming.Payload is not { Length:>0 and <=16777216 })
+            throw new InvalidDataException("Invalid replication image or digest.");
+        byte[] payload=(byte[])incoming.Payload.Clone();
+        if(Convert.ToHexStringLower(SHA256.HashData(payload))!=incoming.Sha256)
+            throw new InvalidDataException("Replication image digest mismatch.");
+        using var doc=JsonDocument.Parse(payload);Unique(doc.RootElement);
+        var replica=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid replication history.");
+        if(replica.Entries is null || replica.Entries.Any(e=>e is null || e.Configuration is null ||
+            string.IsNullOrWhiteSpace(e.Actor)||e.Actor.Length>256||string.IsNullOrWhiteSpace(e.Reason)||e.Reason.Length>1024))
+            throw new InvalidDataException("Invalid replication history entry.");
+        ulong previous=0;
+        foreach(var entry in replica.Entries)
+        {
+            ProductConfiguration.Validate(entry.Configuration);
+            ValidateReplicationScope(entry.Configuration);
+            if(entry.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity.");
+            previous=entry.Configuration.Revision;
+        }
+        if(previous!=incoming.Revision||!payload.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica,Options)))
+            throw new InvalidDataException("Noncanonical replication history or revision mismatch.");
+        return authority.ApplyOnFollower(expectedFollower,()=>
+        {
+            var identities=new HubIdentityDirectory(directory);
+            using var identityScopeLock=identities.LockForScopeChange();
+            StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
+            if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
+            using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+            var local=History();
+            ValidateReplicationScope(local);
+            byte[] localBytes=JsonSerializer.SerializeToUtf8Bytes(local,Options);
+            string localHash=Convert.ToHexStringLower(SHA256.HashData(localBytes));
+            if(localHash!=expectedLocalSha256)throw new InvalidOperationException("Configuration history conflict.");
+            if(replica.Entries.Length<local.Entries.Length)throw new InvalidOperationException("Configuration history regression.");
+            for(int i=0;i<local.Entries.Length;i++)
+                if(!JsonSerializer.SerializeToUtf8Bytes(local.Entries[i],Options).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica.Entries[i],Options)))
+                    throw new InvalidOperationException("Configuration history divergence.");
+            if(replica.Entries.Length==local.Entries.Length)
+                return new ConfigurationReplicaResult(previous,incoming.Sha256,false);
+            var current=local.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+            var snapshot=identities.Read();
+            var accounts=new LocalHubAccounts(directory);
+            foreach(var entry in replica.Entries.Skip(local.Entries.Length))
+            {
+                var next=entry.Configuration;
+                if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))
+                    throw new InvalidDataException("Established trust cannot be removed or replaced.");
+                HubIdentityDirectory.Validate(snapshot,next);
+                accounts.ValidateScopes(next);
+                current=next;
+            }
+            PublishReplica(payload);
+            return new ConfigurationReplicaResult(previous,incoming.Sha256,true);
+        });
+    }
+    private void PublishReplica(byte[] payload)
+    {
+        var temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");
+        bool created=false;
+        try
+        {
+            using(var file=OpenPrivateFile(temporary))
+            {
+                created=true;
+                file.Write(payload);
+                file.Flush(true);
+            }
+            StorageSecurity.Verify(temporary,true);
+            if(OperatingSystem.IsWindows())
+            {
+                const int replaceExisting=1,writeThrough=8;
+                if(!MoveReplica(temporary,path,replaceExisting|writeThrough))
+                    throw new IOException("Unable to publish the replica durably.",new Win32Exception(Marshal.GetLastWin32Error()));
+            }
+            else File.Move(temporary,path,true);
+            created=false;
+        }
+        finally
+        {
+            if(created)
+            {
+                try { File.Delete(temporary); }
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+    [DllImport("kernel32.dll",EntryPoint="MoveFileExW",SetLastError=true,CharSet=CharSet.Unicode)]
+    [return:MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveReplica(string source,string destination,int flags);
     private FileStream OpenHistoryReadLock()
     {
         StorageSecurity.Verify(lockPath,false);
@@ -175,9 +306,11 @@ public sealed class ConfigurationStore
         if(!haAuthorized&&RequiresAuthority())
             throw new ConfigurationAuthorityUnavailableException("Configuration authority was enabled before the write.");
         var history=History();var current=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+        if(haAuthorized)ValidateReplicationScope(history);
         if(current.Revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
         if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))throw new InvalidDataException("Established trust cannot be removed/replaced by ordinary configuration rollback; an explicit trust-transition provider is required");
         next=next with{Revision=checked(expected+1)};ProductConfiguration.Validate(next);
+        if(haAuthorized)ValidateReplicationScope(next);
         HubIdentityDirectory.Validate(identities.Read(),next);
         new LocalHubAccounts(directory).ValidateScopes(next);
         var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next)]);

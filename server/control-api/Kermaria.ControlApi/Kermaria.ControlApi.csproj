@@ -17,6 +17,7 @@
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <ProjectReference Include="../../tcp-ingress/TcpIngress/TcpIngress.csproj" />
     <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
+    <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />

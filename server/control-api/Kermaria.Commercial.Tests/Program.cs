@@ -26,6 +26,10 @@ try{
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ using(var catchUp=await client.PostAsync("/api/v1/ha/configuration/catch-up",null))
+    Check(catchUp.StatusCode==HttpStatusCode.Unauthorized);
+ using(var confirm=await client.PostAsync("/api/v1/ha/configuration/confirm-replica",null))
+    Check(confirm.StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.PostAsync("/internal/ha/v1/ownership",null)).StatusCode==HttpStatusCode.NotFound);
  foreach (var role in new[] { "relay", "observation" })
  {
@@ -41,6 +45,10 @@ try{
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);
+ using(var catchUp=await client.PostAsync("/api/v1/ha/configuration/catch-up",null))
+    Check(catchUp.StatusCode==HttpStatusCode.NotFound);
+ using(var confirm=await client.PostAsync("/api/v1/ha/configuration/confirm-replica",null))
+    Check(confirm.StatusCode==HttpStatusCode.NotFound);
  foreach (var role in new[] { "relay", "observation" })
  {
     var route = "/api/v1/engine-setup/ingress/" + role;

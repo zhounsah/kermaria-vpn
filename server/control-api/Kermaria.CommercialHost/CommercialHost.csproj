@@ -11,6 +11,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialHaConfiguration.cs" Link="CommercialHaConfiguration.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.cs" Link="CommercialConfigurationAuthority.cs" />
     <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
+    <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIpsecRuntime.cs" Link="CommercialIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />

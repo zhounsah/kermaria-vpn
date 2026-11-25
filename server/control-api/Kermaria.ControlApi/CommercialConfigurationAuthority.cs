@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Security.Authentication;
+using System.Net.Sockets;
 using System.Text.Json;
 using Kermaria.Configuration;
 using Kermaria.ServerProduction;
@@ -24,7 +26,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             settings.PeerServerSha256, clientIdentity, settings.Timeout);
         var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
             settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
-                () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true }));
+                () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
+                () => Lease), HaConfigurationReplication.MaxReplyBytes);
         try
         {
             await publisher.RunAsync(_ => Volatile.Write(ref peer, client), stop);
@@ -75,6 +78,24 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             Transition(context, actor, "release", client => ReleaseAsync(client, context.RequestAborted))));
         app.MapPost(route + "/finish-release/{operation:guid}", (Guid operation, HttpContext context) =>
             Transition(context, actor, "finish-release", _ => Task.FromResult(FinishPendingRelease(operation))));
+        app.MapPost(route + "/catch-up", (Func<HttpContext, Task<IResult>>)(context =>
+            AuditedOperation(context, actor, "catch-up", async (client, id) =>
+            {
+                var replica = await HaConfigurationReplication.CatchUpAsync(authority, client, store, context.RequestAborted);
+                return Results.Json(new { operationId = id, replica.Revision, replica.Sha256, replica.Applied });
+            })));
+        app.MapPost(route + "/confirm-replica", (Func<HttpContext, Task<IResult>>)(context =>
+            AuditedOperation(context, actor, "confirm-replica", async (client, id) =>
+            {
+                var current = Lease ?? throw new InvalidOperationException("A live configuration permit is required.");
+                var (revision, digest, _) = store.ExportForReplication(current);
+                if (!await HaRolePeerExchange.ConfirmConfigurationAsync(current.State, client, digest,
+                        context.RequestAborted) ||
+                    !current.Execute(() => Volatile.Read(ref peer) == client && store.HistorySha256() == digest))
+                    throw new InvalidOperationException("The peer history is unverified.");
+                return Results.Json(new { operationId = id, current.State.Epoch, revision,
+                    sha256 = digest, peerHistoryConfirmed = true });
+            })));
     }
 
     private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop)
@@ -127,8 +148,13 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private async Task<IResult> Transition(HttpContext context, Func<string> actor, string operation,
-        Func<RemoteRoleEvidenceClient, Task<HaRoleState>> action)
+    private Task<IResult> Transition(HttpContext context, Func<string> actor, string operation,
+        Func<RemoteRoleEvidenceClient, Task<HaRoleState>> action) =>
+        AuditedOperation(context, actor, operation, async (client, id) =>
+            Results.Json(new { operationId = id, state = await action(client) }));
+
+    private async Task<IResult> AuditedOperation(HttpContext context, Func<string> actor, string operation,
+        Func<RemoteRoleEvidenceClient, Guid, Task<IResult>> action)
     {
         if (!await transition.WaitAsync(0, context.RequestAborted))
             return Results.Conflict(new { error = "configuration_authority_busy" });
@@ -142,19 +168,20 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             string who = actor();
             Guid id = Guid.NewGuid();
             EngineProvisionApi.AuditConfigurationAuthority(root, id, operation + "-prepared", who, reason);
-            var state = await action(client);
+            var response = await action(client, id);
             EngineProvisionApi.AuditConfigurationAuthority(root, id, operation + "-completed", who, reason);
-            return Results.Json(new { operationId = id, state });
+            return response;
         }
         catch (Exception error) when (IsRefusal(error))
         {
-            return Results.Conflict(new { error = "configuration_authority_transition_refused" });
+            return Results.Conflict(new { error = operation == "catch-up"
+                ? "configuration_catch_up_refused" : "configuration_authority_transition_refused" });
         }
         finally { transition.Release(); }
     }
 
     private static bool IsRefusal(Exception error) => error is InvalidOperationException or
         IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
-        ArgumentException or OperationCanceledException or CryptographicException or
+        ArgumentException or OperationCanceledException or CryptographicException or SocketException or AuthenticationException or
         System.Security.SecurityException;
 }

@@ -77,10 +77,24 @@ public static class RemoteObservationTransportTests
         var storeA = new ConfigurationStore(folderA, () => Volatile.Read(ref liveA));
         var storeB = new ConfigurationStore(folderB, () => Volatile.Read(ref liveB));
 
+        var produceA = HaRolePeerExchange.ForConfigurationPublisher(a, storeA,
+            () => Volatile.Read(ref liveA) is null, () => Volatile.Read(ref liveA));
+        byte[]? previousFrame = null;
+        int replay = 0;
         var publisherA = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverA, Pin(clientB), 4,
-            TimeSpan.FromSeconds(3), HaRolePeerExchange.ForConfigurationPublisher(a, storeA, () => Volatile.Read(ref liveA) is null), Trust(ca, false));
+            TimeSpan.FromSeconds(3), async (body, cancellation) =>
+            {
+                if (!HaConfigurationReplication.IsPull(body)) return await produceA(body, cancellation);
+                if (Volatile.Read(ref replay) == 1) return Volatile.Read(ref previousFrame);
+                var frame = await produceA(body, cancellation);
+                Volatile.Write(ref previousFrame, frame);
+                return frame;
+            },
+            HaConfigurationReplication.MaxReplyBytes, Trust(ca, false));
         var publisherB = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverB, Pin(clientA), 4,
-            TimeSpan.FromSeconds(3), HaRolePeerExchange.ForConfigurationPublisher(b, storeB, () => Volatile.Read(ref liveB) is null), Trust(ca, false));
+            TimeSpan.FromSeconds(3), HaRolePeerExchange.ForConfigurationPublisher(b, storeB,
+                () => Volatile.Read(ref liveB) is null, () => Volatile.Read(ref liveB)),
+            HaConfigurationReplication.MaxReplyBytes, Trust(ca, false));
         using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var addressA = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
         var addressB = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -103,14 +117,36 @@ public static class RemoteObservationTransportTests
             using var holderA = await HaRolePeerExchange.AcquireConfigurationAsync(a, toB, storeA.HistorySha256(), stop);
             Volatile.Write(ref liveA, holderA);
             Check(holderA.State.Epoch == 1 && holderA.State.Holder == "node-a", "initial authority proven by remote node");
-            var changed = ProductConfiguration.Empty with { Organizations = [new("fixture-org", "Independent test")] };
+            var changed = ProductConfiguration.Empty with
+            {
+                Organizations = Enumerable.Range(1, 64)
+                    .Select(number => new Organization($"fixture-org-{number}", new string('x', 100))).ToArray()
+            };
             Check(storeA.Commit(changed, 0, "test-admin", "source guarded write").Revision == 1, "initial writer executes");
             var firstDigest = storeA.HistorySha256();
             Check(!await HaRolePeerExchange.ConfirmConfigurationAsync(holderA.State, toB, firstDigest, stop),
                 "release preflight refuses a stale peer");
-            CopyReplicatedFixture();
+            Check(storeA.ExportForReplication(holderA).Payload.Length > 4096, "fixture exceeds ordinary evidence frame");
+            var oldClientRequest = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                operation = "pull-history-v1", clusterId = pair.ClusterId, generation = pair.Generation, epoch = 1,
+                leader = "node-a", follower = "node-b", nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32))
+            });
+            bool oldClientBound = false;
+            try { _ = await toA.QueryAsync(oldClientRequest, stop); }
+            catch (InvalidDataException) { oldClientBound = true; }
+            Check(oldClientBound, "ordinary evidence client retains the 4 KiB limit");
+            var copied = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop);
+            Check(copied is { Applied: true, Revision: 1 } && copied.Sha256 == firstDigest,
+                "replica persists a large snapshot over mTLS");
+            Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop) is { Applied: false, Revision: 1 },
+                "duplicate pull leaves revision unchanged");
+            Volatile.Write(ref replay, 1);
+            await RequireCatchUpRefusedAsync();
+            Volatile.Write(ref replay, 0);
+            Check(storeB.HistorySha256() == firstDigest, "captured reply from prior challenge did not change the replica");
             Check(await HaRolePeerExchange.ConfirmConfigurationAsync(holderA.State, toB, firstDigest, stop),
-                "release preflight accepts matching durable history");
+                "release preflight accepts replicated durable history");
             var savedOlderReplica = File.ReadAllBytes(Path.Combine(folderB, "configuration-history.json"));
             Check(storeA.Commit(changed, 1, "test-admin", "source concurrent revision").Revision == 2, "history advances after review");
             try
@@ -119,7 +155,8 @@ public static class RemoteObservationTransportTests
                 throw new Exception("Release accepted an outdated review.");
             }
             catch (InvalidOperationException) { Check(holderA.IsLive, "failed review preserves the live writer"); }
-            CopyReplicatedFixture();
+            Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop) is { Applied: true, Revision: 2 },
+                "replica catches up after source advances");
             var reviewed = storeA.HistorySha256();
             Check(await HaRolePeerExchange.ConfirmConfigurationAsync(holderA.State, toB, reviewed, stop),
                 "fresh review matches");
@@ -127,28 +164,37 @@ public static class RemoteObservationTransportTests
             Volatile.Write(ref liveA, null);
             await RequireRejectedAsync(b, toA);
             Check(a.CompleteRelease(role, pending.Transfer, () => true).Epoch == 2, "verified fixture effect completed");
+            await RequireCatchUpRefusedAsync();
             var wrongIdentity = new RemoteRoleEvidenceClient(endpointA, nameA, Pin(serverA), clientA,
                 TimeSpan.FromSeconds(3), Trust(ca, true));
             await RequireRejectedAsync(b, wrongIdentity);
+            var knownReplica = File.ReadAllBytes(Path.Combine(folderB, "configuration-history.json"));
             File.WriteAllBytes(Path.Combine(folderB, "configuration-history.json"), savedOlderReplica);
             await RequireRejectedAsync(b, toA);
-            CopyReplicatedFixture();
+            File.WriteAllBytes(Path.Combine(folderB, "configuration-history.json"), knownReplica);
             using var holderB = await HaRolePeerExchange.AcquireConfigurationAsync(b, toA, storeB.HistorySha256(), stop);
             Volatile.Write(ref liveB, holderB);
             Check(holderB.State.Epoch == 2 && holderB.State.Holder == "node-b" &&
                 holderB.State.Transfer == pending.Transfer, "typed proof over distinct mTLS channel transfers authority");
             Check(storeB.Commit(changed, 2, "test-admin", "receiver guarded write").Revision == 3,
                 "receiver can commit a real configuration through its live permit");
-            Console.WriteLine("PASS guarded configuration transfer over mTLS, stale replica and stale release review refused");
-
-            void CopyReplicatedFixture() => File.Copy(Path.Combine(folderA, "configuration-history.json"),
-                Path.Combine(folderB, "configuration-history.json"), overwrite: true);
+            var reversed = await HaConfigurationReplication.CatchUpAsync(a, toB, storeA, stop);
+            Check(reversed is { Applied: true, Revision: 3 } && reversed.Sha256 == storeB.HistorySha256(),
+                "replication direction follows the new writer");
+            Console.WriteLine("PASS durable configuration catch-up over mTLS in both directions; idempotence and authority transfer verified");
 
             async Task RequireRejectedAsync(HaRoleAuthority candidate, RemoteRoleEvidenceClient channel)
             {
                 try { using var unexpected = await HaRolePeerExchange.AcquireConfigurationAsync(candidate, channel, storeB.HistorySha256(), stop); }
                 catch (InvalidOperationException) { return; }
                 throw new InvalidOperationException("Unverified role was accepted.");
+            }
+
+            async Task RequireCatchUpRefusedAsync()
+            {
+                try { _ = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidOperationException("Unverified history was accepted.");
             }
         }
         finally
