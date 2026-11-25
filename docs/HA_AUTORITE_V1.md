@@ -45,6 +45,16 @@ La recette locale vérifie la lecture Windows en mode passif avec une adresse TE
 
 Le 25 novembre, une recette de composant a exercé l’alias réellement attribué sur l’unique carte Hyper‑V du client Speed8. La fixture `lab/ingress-vip-native` compile les sources utilisées par le produit pour l’alias Windows, l’admission et le frontal. Elle a observé l’absence initiale, attribué l’IPv4 TEST-NET-1, relayé un aller-retour TCP dans le même invité, puis fermé la session à la révocation pendant que l’alias restait présent. Après retrait, les magasins actif et persistant contenaient zéro occurrence de cette adresse. Ce scénario utilise un seul invité Windows et un frontal de fixture. La cession entre services, la convergence ARP entre invités et le trafic VPN restent à qualifier. [Preuve native](evidence/vip-native-speed8-20261125/report.json)
 
+## Préférence locale du frontal TCP
+
+La configuration du frontal peut activer `dynamicPreference: true`. Dans ce mode, le service exige le SHA-256 de sa configuration et charge une préférence protégée dans le répertoire de cette configuration. L’administrateur doit enregistrer une préférence avant les premières nouvelles connexions. Une configuration avec le réglage désactivé conserve `preferredBackendId` comme préférence statique.
+
+L’API administrateur `GET /api/v1/engine-setup/ingress/relay/preference` retourne la préférence enregistrée, sa révision, le périmètre de l’enregistrement du frontal et les identifiants de moteurs autorisés. Le `PUT` sur cette route attend `baseRevision`, `preferredBackendId`, une clé UUID `key`, `expectedScope` et le motif `X-Change-Reason`. La première révision est attendue depuis une lecture à la révision zéro. La répétition exacte de la dernière commande peut récupérer le résultat enregistré. Les conflits de révision, de clé ou de périmètre arrêtent la commande.
+
+Le service relit la préférence à l’intervalle de ses sondes. Une préférence absente, invalide ou devenue trop ancienne en mémoire ferme les nouvelles admissions. Une préférence valide ordonne les moteurs qui satisfont les contrôles d’éligibilité et de fraîcheur. Le repli utilise un autre moteur éligible en cas d’indisponibilité du préféré. Une connexion déjà établie continue sur le moteur qu’elle a rejoint.
+
+La préférence est locale à l’enregistrement du frontal. Le fichier est distinct pour chaque digest de configuration, et les journaux d’opération conservent l’acteur et le motif. L’API confirme l’enregistrement. L’observation du routage effectif se vérifie séparément sur le frontal qui reçoit le trafic.
+
 ## Drainage du moteur commercial
 
 L’API administrateur `GET /api/v1/engine-setup/admission-maintenance` lit l’état du moteur SCM détenu par la console du nœud. Elle renvoie le mode `open` ou `draining`, sa révision et les compteurs observés des sessions actives et des admissions en attente de confirmation. Les négociations qui n’ont encore réservé aucune session peuvent être en cours. En mode `draining`, elles ne peuvent pas acquérir de session. Une réponse indisponible empêche de conclure au drainage.

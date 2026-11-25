@@ -21,7 +21,8 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
     string PreferredBackendId, IngressBackendConfig[] Backends, int MaxConnections, int BufferSize, int Backlog,
     int ConnectTimeoutMs, int? SessionTimeoutMs, int ReadinessMaxAgeMs, int ProbeIntervalMs, int ProbeTimeoutMs,
     IngressProxyConfig? ProxyProtocolV2,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IngressVipAuthorityConfig? VipAuthority = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IngressVipAuthorityConfig? VipAuthority = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DynamicPreference = false)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -170,8 +171,11 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
             IngressVipAdmission.VipIdentity(ListenAddress, vip.PrefixLength));
     }
 
-    public AdmissionIngress Create(List<X509Certificate2> identities, Func<bool>? admissionAllowed = null)
+    public AdmissionIngress Create(List<X509Certificate2> identities, Func<bool>? admissionAllowed = null,
+        Func<string?>? readPreference = null)
     {
+        if (DynamicPreference != (readPreference is not null))
+            throw new InvalidOperationException("Dynamic preference requires an explicit reader.");
         if ((VipAuthority is null) != (admissionAllowed is null))
             throw new InvalidOperationException("The relay must use its configured ingress VIP admission gate.");
         var options = Validate() with { AdmissionAllowed = admissionAllowed };
@@ -188,7 +192,7 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
                 remote.Add(new RemoteAdmissionSource(b.Id, b.Organization, b.PolicyRevision, b.PolicySha256, new ObservationMember(r.ClusterId, r.NodeId, r.Generation), client));
             }
         }
-        return new AdmissionIngress(options, local, remote, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs));
+        return new AdmissionIngress(options, local, remote, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs), readPreference: readPreference);
     }
 
     internal static void VerifyFile(string path)
@@ -221,16 +225,18 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
     {
         var bytes = ReadProtected(path);
         var c = sha256 is null ? Parse(bytes) : Parse(bytes, sha256);
+        if (c.DynamicPreference && sha256 is null)
+            throw new InvalidDataException("Dynamic preference requires a configuration digest.");
         foreach (var backend in c.Backends.Where(b => b.Remote is null)) { var token = ReadToken(backend.TokenPath!); CryptographicOperations.ZeroMemory(token); }
         return c;
     }
 
-    internal static byte[] ReadProtected(string path)
+    internal static byte[] ReadProtected(string path, FileShare share = FileShare.Read, int maxBytes = 65536)
     {
         VerifyFile(path);
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, share);
         VerifyFile(path);
-        if (file.Length is < 2 or > 65536) throw new InvalidDataException("Invalid configuration size");
+        if (file.Length < 2 || file.Length > maxBytes) throw new InvalidDataException("Invalid configuration size");
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
         if (file.ReadByte() != -1) throw new InvalidDataException("Invalid configuration size");

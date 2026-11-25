@@ -44,6 +44,7 @@ internal static class LocalAdmissionProbeTests
         Check(await Observe(Encoding.UTF8.GetBytes("{\"version\":1,\"version\":1," + Encoding.UTF8.GetString(body)[1..]), ResponseProof) is null);
         Console.WriteLine("PASS local admission observation authenticated, expired or wrong backend/policy rejected");
         await RelayAsync(digest, stop);
+        await DynamicRelayAsync(digest, stop);
 
         async Task<Readiness?> Observe(byte[] json, Func<byte[], byte[], byte[]> sign)
         {
@@ -51,6 +52,104 @@ internal static class LocalAdmissionProbeTests
             var observed = await probe.ReadAsync(stop);
             await fixture;
             return observed;
+        }
+    }
+
+    private static async Task DynamicRelayAsync(string digest, CancellationToken stop)
+    {
+        using var first = new TcpListener(IPAddress.Loopback, 0);
+        using var second = new TcpListener(IPAddress.Loopback, 0);
+        using var firstStatus = new TcpListener(IPAddress.Loopback, 0);
+        using var secondStatus = new TcpListener(IPAddress.Loopback, 0);
+        foreach (var listener in new[] { first, second, firstStatus, secondStatus }) listener.Start();
+        var firstEndpoint = (IPEndPoint)first.LocalEndpoint;
+        var secondEndpoint = (IPEndPoint)second.LocalEndpoint;
+        var sources = new LocalAdmissionSource[] {
+            new("first", ((IPEndPoint)firstStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey),
+            new("second", ((IPEndPoint)secondStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey)
+        };
+        string? desired = "first";
+        int secondReady = 1;
+        int blockReader = 0;
+        using var releaseReader = new ManualResetEventSlim(false);
+        var enteredReader = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new AdmissionIngress(new(new(IPAddress.Loopback, 0),
+            [new("first", firstEndpoint), new("second", secondEndpoint)], 8,
+            TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(4)),
+            sources, [], "first", TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1),
+            readPreference: () =>
+            {
+                if (Volatile.Read(ref blockReader) == 1) { enteredReader.TrySetResult(); releaseReader.Wait(); }
+                var value = Volatile.Read(ref desired);
+                if (value == "corrupt") throw new InvalidDataException();
+                return value;
+            });
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var p1 = PublishAsync(firstStatus, firstEndpoint, digest, () => true, done.Token);
+        var p2 = PublishAsync(secondStatus, secondEndpoint, digest, () => Volatile.Read(ref secondReady) == 1, done.Token);
+        var listening = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var relay = runtime.RunAsync(ep => listening.SetResult(ep), done.Token);
+        try
+        {
+            var endpoint = await listening.Task.WaitAsync(stop);
+            await WaitAsync(s => s.PreferredBackendId == "first" && s.Readiness.Count == 2);
+            using var old = new TcpClient();
+            await old.ConnectAsync(endpoint, stop);
+            using var oldBackend = await first.AcceptTcpClientAsync(stop);
+            await Exchange(old, oldBackend, 1);
+            Volatile.Write(ref desired, "second");
+            await WaitAsync(s => s.PreferredBackendId == "second");
+            using var current = new TcpClient();
+            await current.ConnectAsync(endpoint, stop);
+            using var currentBackend = await second.AcceptTcpClientAsync(stop);
+            await Exchange(current, currentBackend, 2);
+            await Exchange(old, oldBackend, 3);
+            Volatile.Write(ref secondReady, 0);
+            await WaitAsync(s => s.PreferredBackendId == "second" && !s.Readiness.Any(r => r.BackendId == "second"));
+            using var fallback = new TcpClient();
+            await fallback.ConnectAsync(endpoint, stop);
+            using var fallbackBackend = await first.AcceptTcpClientAsync(stop);
+            await Exchange(fallback, fallbackBackend, 4);
+            Volatile.Write(ref desired, null);
+            await WaitAsync(s => s.PreferredBackendId == "");
+            using var denied = new TcpClient();
+            await denied.ConnectAsync(endpoint, stop);
+            Check(await denied.GetStream().ReadAsync(new byte[1], stop) == 0);
+            await Exchange(old, oldBackend, 5);
+            Volatile.Write(ref desired, "corrupt");
+            await Task.Delay(100, stop);
+            Check(runtime.ReadSnapshot().PreferredBackendId == "");
+            Volatile.Write(ref desired, "unknown");
+            await WaitAsync(s => s.PreferredBackendId == "unknown");
+            using var conflict = new TcpClient();
+            await conflict.ConnectAsync(endpoint, stop);
+            Check(await conflict.GetStream().ReadAsync(new byte[1], stop) == 0);
+            Volatile.Write(ref desired, "first");
+            await WaitAsync(s => s.PreferredBackendId == "first");
+            Volatile.Write(ref blockReader, 1);
+            await enteredReader.Task.WaitAsync(stop);
+            await WaitAsync(s => s.PreferredBackendId == "");
+            using var expired = new TcpClient();
+            await expired.ConnectAsync(endpoint, stop);
+            Check(await expired.GetStream().ReadAsync(new byte[1], stop) == 0);
+            await Exchange(old, oldBackend, 6);
+            Console.WriteLine("PASS dynamic preference changes new sockets only, respects authenticated readiness and denies missing state");
+        }
+        finally { releaseReader.Set(); done.Cancel(); await Task.WhenAll(relay, p1, p2); }
+
+        async Task WaitAsync(Func<SelectionSnapshot, bool> condition)
+        {
+            while (!condition(runtime.ReadSnapshot())) await Task.Delay(20, stop);
+        }
+        async Task Exchange(TcpClient client, TcpClient backend, byte value)
+        {
+            await client.GetStream().WriteAsync(new byte[] { value }, stop);
+            var data = new byte[1];
+            await backend.GetStream().ReadExactlyAsync(data, stop);
+            Check(data[0] == value);
+            await backend.GetStream().WriteAsync(data, stop);
+            await client.GetStream().ReadExactlyAsync(data, stop);
+            Check(data[0] == value);
         }
     }
 

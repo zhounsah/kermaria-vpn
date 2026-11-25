@@ -7,6 +7,39 @@ using Kermaria.Configuration;
 int checks=0;
 void Check(bool result){checks++;if(!result)throw new Exception("Commercial empty/configuration invariant failed");}
 void Reject(Action action){try{action();}catch(Exception e)when(e is InvalidDataException or InvalidOperationException or JsonException or IOException){checks++;return;}throw new Exception("Invalid administrative change accepted");}
+if (args is ["--ingress-preference"])
+{
+    string digest = new('a', 64), otherDigest = new('b', 64);
+    string[] backends = ["relay-a", "relay-b"];
+    var id = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+    var expected = new IngressPreferenceState(IngressPreferenceState.Schema, digest, 1, backends[1], id, otherDigest);
+    byte[] bytes = expected.Serialize();
+    Check(IngressPreferenceState.Parse(bytes, digest.ToUpperInvariant(), backends) == expected);
+    Check(IngressPreferenceState.Parse((expected with { Revision = 2, PreferredBackendId = backends[0] }).Serialize(),
+        digest, backends).PreferredBackendId == backends[0]);
+    string preferenceConfigPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "config.json"));
+    Check(Path.GetFileName(IngressPreferenceState.PathFor(preferenceConfigPath, digest.ToUpperInvariant())) == $"preference-{digest}.json");
+    Check(IngressPreferenceState.PathFor(preferenceConfigPath, digest) != IngressPreferenceState.PathFor(preferenceConfigPath, otherDigest));
+    Reject(() => IngressPreferenceState.PathFor("config.json", digest));
+    Reject(() => IngressPreferenceState.PathFor(preferenceConfigPath, "missing"));
+    Reject(() => IngressPreferenceState.Parse(bytes, otherDigest, backends));
+    Reject(() => IngressPreferenceState.Parse(bytes, digest, ["relay-a", "RELAY-B"]));
+    Reject(() => IngressPreferenceState.Parse(new byte[4097], digest, backends));
+    Reject(() => IngressPreferenceState.Parse([], digest, backends));
+    Reject(() => (expected with { Revision = 0 }).Serialize());
+    Reject(() => (expected with { OperationId = Guid.Empty }).Serialize());
+    Reject(() => (expected with { PreferredBackendId = "relay\n" }).Serialize());
+    Reject(() => (expected with { RequestSha256 = otherDigest.ToUpperInvariant() }).Serialize());
+    string json = System.Text.Encoding.UTF8.GetString(bytes);
+    foreach (string malformed in new[]
+    {
+        json[..^1] + ",\"revision\":9}", json[..^1] + ",\"unrecognized\":true}",
+        json.Replace(id.ToString("D"), id.ToString("D").ToUpperInvariant()), "{}"
+    })
+        Reject(() => IngressPreferenceState.Parse(System.Text.Encoding.UTF8.GetBytes(malformed), digest, backends));
+    Console.WriteLine($"PASS {checks} ingress preference format checks; exact configuration scope and allowed backend IDs.");
+    return;
+}
 if (args is ["--ha-replication", var replicationFixture])
 {
     await HaReplicationTests.RunAsync(replicationFixture);

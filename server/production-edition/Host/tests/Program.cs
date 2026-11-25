@@ -25,6 +25,13 @@ var ingress = new IngressConfiguration("kermaria-tcp-ingress-host-v1", "127.0.0.
     10, 4096, 10, 1000, 10000, 5000, 1000, 500, null);
 var ingressBytes = JsonSerializer.SerializeToUtf8Bytes(ingress, options);
 _ = IngressConfiguration.Parse(ingressBytes);
+if (System.Text.Encoding.UTF8.GetString(ingressBytes).Contains("dynamicPreference")) throw new Exception("Default preference must be omitted");
+var dynamicIngress = ingress with { DynamicPreference = true };
+var dynamicBytes = JsonSerializer.SerializeToUtf8Bytes(dynamicIngress, options);
+if (!IngressConfiguration.Parse(dynamicBytes).DynamicPreference || !System.Text.Encoding.UTF8.GetString(dynamicBytes).Contains("\"dynamicPreference\":true"))
+    throw new Exception("Dynamic preference opt-in not retained");
+try { _ = dynamicIngress.Create([]); throw new Exception("Dynamic preference without reader accepted"); }
+catch (InvalidOperationException error) when (error.Message.Contains("explicit reader")) { }
 void RejectIngress(IngressConfiguration value) { try { _ = IngressConfiguration.Parse(JsonSerializer.SerializeToUtf8Bytes(value, options)); } catch (Exception e) when (e is InvalidDataException or ArgumentException or JsonException) { return; } throw new Exception("Unexpected ingress acceptance"); }
 var gated = ingress with { ListenAddress = "192.0.2.22",
     VipAuthority = new IngressVipAuthorityConfig(@"C:\test\configuration-ha-authority", "cluster", 1, "a", 24) };

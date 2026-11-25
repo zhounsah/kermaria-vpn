@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Kermaria.ServerProduction;
+using Kermaria.Configuration;
 
 internal sealed record IngressConfigurationPath(string Path, string? Sha256);
 internal sealed record ObservationConfigurationPath(string Path, string? Sha256);
@@ -10,8 +11,18 @@ internal sealed class IngressService(IngressConfigurationPath path, IHostApplica
     protected override Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop)
     {
         var configuration = IngressConfiguration.LoadProtected(path.Path, path.Sha256);
+        Func<string?>? readPreference = null;
+        if (configuration.DynamicPreference)
+        {
+            if (path.Sha256 is not { } digest) throw new InvalidDataException("Dynamic preference requires a configuration digest.");
+            var preferencePath = IngressPreferenceState.PathFor(path.Path, digest);
+            var backendIds = configuration.Backends.Select(b => b.Id).ToArray();
+            readPreference = () => IngressPreferenceState.Parse(
+                IngressConfiguration.ReadProtected(preferencePath, FileShare.Read | FileShare.Delete, IngressPreferenceState.MaxBytes),
+                digest, backendIds).PreferredBackendId;
+        }
         if (configuration.VipScope() is not { } scope)
-            return configuration.Create(identities).RunAsync(_ => onStarted(), stop);
+            return configuration.Create(identities, readPreference: readPreference).RunAsync(_ => onStarted(), stop);
 
         // The service can wait on standby before the VIP is present. Actual TCP
         // readiness is observed separately after the VIP listener binds.
@@ -22,7 +33,7 @@ internal sealed class IngressService(IngressConfigurationPath path, IHostApplica
             var activeIdentities = new List<X509Certificate2>();
             try
             {
-                var relay = configuration.Create(activeIdentities, () => ReadActivation() == activation);
+                var relay = configuration.Create(activeIdentities, () => ReadActivation() == activation, readPreference);
                 await relay.RunAsync(_ => Console.WriteLine("Ingress VIP listener bound"), lifetime);
             }
             finally { foreach (var identity in activeIdentities) identity.Dispose(); }

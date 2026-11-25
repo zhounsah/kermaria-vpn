@@ -34,6 +34,40 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
 {
  var type = typeof(EngineProvisionApi);
+ const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic;
+ var contextType = type.GetNestedType("PreferenceContext", flags)!;
+ var requestType = type.GetNestedType("PreferenceRequest", flags)!;
+ var plan = type.GetMethod("PlanPreference", flags | System.Reflection.BindingFlags.Static)!;
+ string digest = new('a', 64), scope = new('b', 64);
+ string[] allowed = ["one", "two"];
+ var context = Activator.CreateInstance(contextType, [digest, scope, allowed, "fixture-path"])!;
+ var key1 = Guid.Parse("10000000-0000-4000-8000-000000000001");
+ var key2 = Guid.Parse("10000000-0000-4000-8000-000000000002");
+ object Request(ulong revision, string backend, Guid key, string reviewedScope) =>
+    Activator.CreateInstance(requestType, [revision, backend, key, reviewedScope])!;
+ IngressPreferenceState Plan(object request, IngressPreferenceState? state, string reason = "reviewed", string actor = "fixture") =>
+    (IngressPreferenceState)plan.Invoke(null, [context, request, state, actor, reason])!;
+ bool Refused(object request, IngressPreferenceState? state, string result, string reason = "reviewed", string actor = "fixture")
+ {
+    try { _ = Plan(request, state, reason, actor); return false; }
+    catch (System.Reflection.TargetInvocationException e) { return e.InnerException?.Message == result; }
+ }
+ var initial = Request(0, "one", key1, scope);
+ var first = Plan(initial, null);
+ Check(first.Revision == 1 && first.PreferredBackendId == "one" && first.OperationId == key1);
+ Check(ReferenceEquals(Plan(initial, first), first));
+ Check(Refused(initial, first, "operation_key_conflict", reason: "changed"));
+ Check(Refused(initial, first, "operation_key_conflict", actor: "other"));
+ Check(Refused(Request(0, "two", key2, scope), first, "revision_conflict"));
+ Check(Refused(Request(1, "two", key2, new string('c', 64)), first, "stale_scope"));
+ Check(Refused(Request(1, "ONE", key2, scope), first, "backend_not_allowed"));
+ var second = Plan(Request(1, "two", key2, scope), first);
+ Check(second.Revision == 2 && second.PreferredBackendId == "two" && second.RequestSha256 != first.RequestSha256);
+ Check(Refused(initial, second, "revision_conflict"));
+ Check(Refused(Request(ulong.MaxValue, "two", key2, scope), first with { Revision = ulong.MaxValue }, "revision_exhausted"));
+}
+{
+ var type = typeof(EngineProvisionApi);
  const System.Reflection.BindingFlags methods = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
  var derive = type.GetMethod("AdmissionScope", methods)!;
  var require = type.GetMethod("RequireAdmissionScope", methods)!;
@@ -131,6 +165,11 @@ try{
     Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);
  using(var maintenance=await client.PutAsync(maintenanceRoute,null))
     Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);
+ const string preferenceRoute = "/api/v1/engine-setup/ingress/relay/preference";
+ using(var preference=await client.GetAsync(preferenceRoute))
+    Check(preference.StatusCode==HttpStatusCode.Unauthorized);
+ using(var preference=await client.PutAsync(preferenceRoute,null))
+    Check(preference.StatusCode==HttpStatusCode.Unauthorized);
  using(var vipStatus=await client.GetAsync("/api/v1/ha/ingress-vip"))
     Check(vipStatus.StatusCode==HttpStatusCode.Unauthorized);
  const string migrationRoute = "/api/v1/ha/configuration/local-accounts-migration";
@@ -156,6 +195,29 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ if (OperatingSystem.IsWindows())
+ {
+    using (var response = await client.GetAsync(preferenceRoute))
+    {
+        using var status = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Check(response.StatusCode == HttpStatusCode.Conflict &&
+            status.RootElement.GetProperty("reason").GetString() == "ingress_ownership_missing" &&
+            !Directory.Exists(Path.Combine(directory, "ingress-provision")));
+    }
+    foreach (string body in new[] {
+        "{}",
+        "{\"baseRevision\":0,\"preferredBackendId\":\"fixture\",\"key\":\"00112233-4455-6677-8899-AABBCCDDEEFF\",\"expectedScope\":\"" + new string('a',64) + "\"}",
+        "{\"baseRevision\":0,\"preferredBackendId\":\"fixture\",\"key\":\"00112233-4455-6677-8899-aabbccddeeff\",\"expectedScope\":\"" + new string('A',64) + "\"}"
+    })
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, preferenceRoute);
+        request.Headers.Add("X-Change-Reason", "fixture");
+        request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        using var response = await client.SendAsync(request);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Check(response.StatusCode == HttpStatusCode.Conflict && result.RootElement.GetProperty("reason").GetString() == "invalid_request");
+    }
+ }
  using(var maintenance=await client.GetAsync(maintenanceRoute))
  {
     using var result = JsonDocument.Parse(await maintenance.Content.ReadAsStringAsync());

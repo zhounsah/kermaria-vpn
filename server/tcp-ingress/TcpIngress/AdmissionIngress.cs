@@ -12,11 +12,15 @@ public sealed class AdmissionIngress
     private readonly TimeSpan probeInterval;
     private readonly TimeSpan probeTimeout;
     private readonly string preferredBackendId;
+    private readonly Func<string?>? readPreference;
+    private readonly TimeSpan preferenceMaxAge;
+    private sealed record Preference(string Id, long ObservedAt);
+    private Preference? preference;
     private int running;
 
     public AdmissionIngress(IngressOptions options, IReadOnlyList<LocalAdmissionSource> localSources,
         IReadOnlyList<RemoteAdmissionSource> remoteSources, string preferredBackendId,
-        TimeSpan probeInterval, TimeSpan probeTimeout, TimeProvider? clock = null)
+        TimeSpan probeInterval, TimeSpan probeTimeout, TimeProvider? clock = null, Func<string?>? readPreference = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(localSources);
@@ -30,6 +34,8 @@ public sealed class AdmissionIngress
         this.probeInterval = probeInterval;
         this.probeTimeout = probeTimeout;
         this.preferredBackendId = preferredBackendId;
+        this.readPreference = readPreference;
+        preferenceMaxAge = options.ReadinessMaxAge;
         ingress = new Ingress(options, ReadSnapshot, this.clock);
 
         if (localSources.Count + remoteSources.Count != options.Backends.Count ||
@@ -63,7 +69,10 @@ public sealed class AdmissionIngress
         {
             if (Volatile.Read(ref readiness[index]) is { } observation) observations.Add(observation);
         }
-        return new SelectionSnapshot(preferredBackendId, observations);
+        var current = Volatile.Read(ref preference);
+        var selected = readPreference is null ? preferredBackendId :
+            current is not null && clock.GetElapsedTime(current.ObservedAt) < preferenceMaxAge ? current.Id : "";
+        return new SelectionSnapshot(selected, observations);
     }
 
     public async Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken)
@@ -75,10 +84,12 @@ public sealed class AdmissionIngress
         {
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var relay = ingress.RunAsync(onListening, stop.Token);
-            var tasks = new Task[probes.Length + 1];
+            var tasks = new Task[probes.Length + 1 + (readPreference is null ? 0 : 1)];
             tasks[0] = relay;
             for (var index = 0; index < probes.Length; index++)
                 tasks[index + 1] = PollAsync(index, stop.Token);
+            if (readPreference is not null)
+                tasks[^1] = Task.Run(() => PollPreferenceAsync(stop.Token), CancellationToken.None);
             try
             {
                 var first = await Task.WhenAny(tasks).ConfigureAwait(false);
@@ -94,8 +105,28 @@ public sealed class AdmissionIngress
         finally
         {
             Array.Clear(readiness);
+            Volatile.Write(ref preference, null);
             Volatile.Write(ref running, 0);
         }
+    }
+
+    private async Task PollPreferenceAsync(CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                // Timestamp before the read: a delayed read must never refresh stale state.
+                var started = clock.GetTimestamp();
+                string? id;
+                try { id = readPreference!(); }
+                catch (Exception) { id = null; }
+                Volatile.Write(ref preference, string.IsNullOrWhiteSpace(id) ? null : new Preference(id, started));
+                await Task.Delay(probeInterval, clock, stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally { Volatile.Write(ref preference, null); }
     }
 
     private async Task PollAsync(int index, CancellationToken stop)

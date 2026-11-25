@@ -419,6 +419,7 @@ public static partial class EngineProvisionApi
 
     internal static void MapIngressProvisioning(WebApplication app, string root, Func<string> actor)
     {
+        MapIngressPreference(app, root, actor);
         foreach (var role in IngressRoles)
         {
             string route = "/api/v1/engine-setup/ingress/" + role.Id;
