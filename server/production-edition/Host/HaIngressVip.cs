@@ -111,8 +111,19 @@ internal sealed class HaIngressVip
         finally { transition.Release(); }
     }
 
-    internal async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient peer, Func<bool> listenerCurrent,
-        CancellationToken stop, HaRoleState? expectedCurrent = null)
+    internal Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient peer, Func<bool> listenerCurrent,
+        CancellationToken stop, HaRoleState? expectedCurrent = null) =>
+        AcquireCoreAsync((_, cancellation) => authority.AcquireAsync(Role, (challenge, proofCancellation) =>
+            QueryAsync(peer, challenge, proofCancellation), cancellation, expectedCurrent), listenerCurrent, stop);
+
+    internal Task<HaRoleState> AcquireAfterExternalExclusionAsync(HaRoleState expected, ReadOnlyMemory<byte> signingKey,
+        Func<HaExternalExclusionChallenge, CancellationToken, Task<HaExternalExclusionEnvelope?>> request,
+        Action<HaExternalExclusionReceipt> auditVerified, Func<bool> listenerCurrent, CancellationToken stop) =>
+        AcquireCoreAsync((_, cancellation) => authority.AcquireAfterExternalExclusionAsync(expected, identitySha256,
+            signingKey, request, auditVerified, cancellation), listenerCurrent, stop);
+
+    private async Task<HaRoleState> AcquireCoreAsync(Func<HaRoleState, CancellationToken, Task<HaRoleLease>> acquire,
+        Func<bool> listenerCurrent, CancellationToken stop)
     {
         await EnterAsync(stop);
         try
@@ -124,8 +135,7 @@ internal sealed class HaIngressVip
             if (presence != IngressVipPresence.Absent && !(presence == IngressVipPresence.Present &&
                 previous is { Phase: HaLocalRolePhase.Held } && previous.Holder == previous.LocalNode))
                 throw new InvalidOperationException("Local VIP presence does not match the durable authority.");
-            var acquired = await authority.AcquireAsync(Role, (challenge, cancellation) =>
-                QueryAsync(peer, challenge, cancellation), stop, expectedCurrent);
+            var acquired = await acquire(previous, stop);
             bool assigning = false;
             try
             {

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 using Kermaria.Configuration;
@@ -21,6 +22,7 @@ internal static class HaConfigurationReadRegression
         {
             var assembly = typeof(CommercialControl).Assembly;
             var settingsType = assembly.GetType("CommercialHaConfiguration", true)!;
+            using var testSigner = RSA.Create(3072);
             byte[] settingsJson = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 schema = "kermaria-configuration-ha-v1",
@@ -30,7 +32,11 @@ internal static class HaConfigurationReadRegression
                 clientCertificateSha256 = new string('b', 64), peerServerSha256 = new string('c', 64),
                 peerClientSha256 = new string('d', 64), maxConcurrentClients = 4, timeoutMs = 3000,
                 coordination = new { profile = "ADAPTIVE", preferredNode = "a", autoResumeLocalAuthorities = true },
-                zabbix = new { apiUrl = "https://monitor.example.test/api_jsonrpc.php", certificateSha256 = new string('e', 64), triggerId = "112" }
+                zabbix = new { apiUrl = "https://monitor.example.test/api_jsonrpc.php", certificateSha256 = new string('e', 64), triggerId = "112" },
+                ingressVip = new { serviceAddress = "192.0.2.23", prefixLength = 24, interfaceId = Guid.NewGuid() },
+                externalExclusion = new { apiUrl = "https://exclusion.example.test/receipt",
+                    serverCertificateSha256 = new string('f', 64), clientCertificateSha256 = new string('1', 64),
+                    signingKeySpki = Convert.ToBase64String(testSigner.ExportSubjectPublicKeyInfo()) }
             });
             var settings = settingsType.GetMethod("Parse", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [settingsJson])!;
             var authorityType = assembly.GetType("CommercialConfigurationAuthority", true)!;
@@ -119,6 +125,15 @@ internal static class HaConfigurationReadRegression
                             !role.GetProperty("localPermit").GetBoolean() && role.GetProperty("decision").GetProperty("action").GetString() == "wait";
                         Console.WriteLine($"{(advisoryOnly ? "PASS" : "FAIL")} Zabbix alert is visible without changing the role decision");
                         if (!advisoryOnly) failures.Add("Zabbix advisory view");
+                        foreach (string path in new[] { "/api/v1/ha/configuration/acquire-after-exclusion", "/api/v1/ha/ingress-vip/acquire-after-exclusion" })
+                        {
+                            using var denied = await http.PostAsync(path, null);
+                            using var denial = JsonDocument.Parse(await denied.Content.ReadAsStringAsync());
+                            bool unavailable = denied.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                                denial.RootElement.GetProperty("error").GetString() == "configuration_peer_listener_unavailable";
+                            Console.WriteLine($"{(unavailable ? "PASS" : "FAIL")} configured external route requires a local authority listener");
+                            if (!unavailable) failures.Add("external exclusion route");
+                        }
                     }
                 }
                 finally { await app.StopAsync(); }

@@ -76,6 +76,19 @@ public static partial class EngineProvisionApi
     {
         if (phase is not ("observed" or "prepared" or "outcome")) throw new ArgumentException("Invalid coordination audit phase.", nameof(phase));
         string path = Path.Combine(root, $"configuration-ha-coordination-{id:N}-{phase}.json");
+        WriteAuditRecord(path, record);
+    }
+
+    internal static void AuditExternalExclusion(string root, Guid id, string phase, object record)
+    {
+        if (phase is not ("prepared" or "verified" or "outcome"))
+            throw new ArgumentException("Invalid external exclusion audit phase.", nameof(phase));
+        WriteAuditRecord(Path.Combine(root, $"configuration-ha-external-{id:N}-{phase}.json"),
+            new { operationId = id, phase, at = DateTimeOffset.UtcNow, record });
+    }
+
+    private static void WriteAuditRecord(string path, object record)
+    {
         string pending = path + $".{Guid.NewGuid():N}.pending";
         try
         {

@@ -15,7 +15,7 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
     string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
     bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false,
     CommercialIngressVip? IngressVip = null, HaCoordinationSettings? Coordination = null,
-    CommercialHaZabbixObservation? Zabbix = null)
+    CommercialHaZabbixObservation? Zabbix = null, CommercialHaExternalExclusionSettings? ExternalExclusion = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -118,6 +118,23 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
         {
             if (Coordination is null) throw new InvalidDataException("Zabbix supervision requires explicit HA coordination.");
             Zabbix.Validate();
+        }
+        if (ExternalExclusion is { } external)
+        {
+            external.Validate();
+            var externalHost = new Uri(external.ApiUrl).IdnHost.TrimEnd('.');
+            string[] rolePins = [ServerCertificateSha256, ClientCertificateSha256, PeerServerSha256, PeerClientSha256];
+            if (string.Equals(externalHost, PeerServerName.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) ||
+                (IPAddress.TryParse(externalHost, out var externalAddress) &&
+                    (externalAddress.MapToIPv6().Equals(listen.Address.MapToIPv6()) ||
+                     externalAddress.MapToIPv6().Equals(peer.Address.MapToIPv6()))) ||
+                rolePins.Contains(external.ServerCertificateSha256, StringComparer.OrdinalIgnoreCase) ||
+                rolePins.Contains(external.ClientCertificateSha256, StringComparer.OrdinalIgnoreCase) ||
+                string.Equals(external.ServerCertificateSha256, external.ClientCertificateSha256, StringComparison.OrdinalIgnoreCase) ||
+                Zabbix is { } monitoring &&
+                    (string.Equals(externalHost, new Uri(monitoring.ApiUrl).IdnHost.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(external.ServerCertificateSha256, monitoring.CertificateSha256, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("External exclusion requires an independent endpoint and dedicated identities.");
         }
     }
 

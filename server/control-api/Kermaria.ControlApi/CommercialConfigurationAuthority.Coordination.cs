@@ -138,7 +138,7 @@ internal sealed partial class CommercialConfigurationAuthority
         {
             if (!reconciledAudit)
             {
-                coordinationAuditLock ??= LockCoordinationAudit();
+                coordinationAuditLock ??= LockAuthorityAudit("configuration-ha-coordination.lock");
                 ReconcileInterruptedAudits();
                 reconciledAudit = true;
             }
@@ -230,11 +230,11 @@ internal sealed partial class CommercialConfigurationAuthority
     internal static TimeSpan ResumeDelay(int failures) => TimeSpan.FromSeconds(
         Math.Min(900, 5 * (1 << (Math.Clamp(failures, 1, 9) - 1))));
 
-    private FileStream LockCoordinationAudit()
+    private FileStream LockAuthorityAudit(string name)
     {
         if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Machine audit requires Windows.");
         StorageSecurity.Verify(root, false);
-        string path = Path.Combine(root, "configuration-ha-coordination.lock");
+        string path = Path.Combine(root, name);
         StorageSecurity.VerifyFileIfPresent(path, confidential: true);
         var stream = new FileInfo(path).Create(FileMode.OpenOrCreate, FileSystemRights.FullControl,
             FileShare.None, 4096, FileOptions.None, StorageSecurity.CreateMachineCredentialSecurity());

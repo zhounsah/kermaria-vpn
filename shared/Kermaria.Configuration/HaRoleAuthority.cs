@@ -102,9 +102,49 @@ public sealed class HaRoleAuthority
         AcquireAsync(role, exchange, cancellation, expectedCurrent: null);
 
     /// <summary>Obtain a fresh permit only if the specified durable state is still current.</summary>
-    public async Task<HaRoleLease> AcquireAsync(HaExclusiveRole role,
+    public Task<HaRoleLease> AcquireAsync(HaExclusiveRole role,
         Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation,
-        HaRoleState? expectedCurrent)
+        HaRoleState? expectedCurrent) =>
+        AcquireCoreAsync(role, exchange, cancellation, expectedCurrent, proofCurrent: null, beforeCommit: null);
+
+    /// <summary>Acquire with a receipt from the independently pinned authority that maintains the named peer's exclusion.</summary>
+    public Task<HaRoleLease> AcquireAfterExternalExclusionAsync(HaRoleState expected, string resourceSha256,
+        ReadOnlyMemory<byte> signingKey, Func<HaExternalExclusionChallenge, CancellationToken, Task<HaExternalExclusionEnvelope?>> request,
+        Action<HaExternalExclusionReceipt> auditVerified, CancellationToken stop, TimeProvider? time = null)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(auditVerified);
+        stop.ThrowIfCancellationRequested();
+        if (expected.ClusterId != topology.ClusterId || expected.Generation != topology.Generation ||
+            expected.LocalNode != topology.LocalNode || expected.PeerNode != topology.PeerNode ||
+            !(expected.Holder == topology.LocalNode && expected.Phase == HaLocalRolePhase.Held ||
+                expected.Holder == topology.PeerNode && expected.Phase is HaLocalRolePhase.Initial or HaLocalRolePhase.Released) ||
+            resourceSha256 is not { Length: 64 } || !resourceSha256.All(char.IsAsciiHexDigitLower))
+            throw new InvalidOperationException("The current authority is not eligible for external exclusion.");
+        HaExternalExclusionVerifier.ValidateSigningKey(signingKey.Span);
+        byte[] pinnedKey = signingKey.ToArray();
+        var clock = time ?? TimeProvider.System;
+        HaExternalExclusionReceipt? verified = null;
+        bool resuming = expected.Holder == topology.LocalNode;
+        return AcquireCoreAsync(expected.Role, async (proof, cancellation) =>
+        {
+            var challenge = new HaExternalExclusionChallenge(proof.ClusterId, proof.Generation, proof.Role, proof.Recipient,
+                expected.Holder, proof.Responder, expected.Epoch, expected.Transfer, proof.Epoch, proof.Nonce, resourceSha256);
+            var envelope = await request(challenge, cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            if (envelope is null) return null;
+            var receipt = HaExternalExclusionVerifier.Verify(envelope, challenge, pinnedKey, clock.GetUtcNow());
+            verified = receipt;
+            return new HaRoleExclusion(proof, resuming ? expected.Transfer : receipt.OperationId);
+        }, stop, expected,
+            () => verified is not null && HaExternalExclusionVerifier.IsCurrent(verified, clock.GetUtcNow()),
+            () => auditVerified(verified ?? throw new InvalidOperationException("Verified exclusion is missing.")));
+    }
+
+    private async Task<HaRoleLease> AcquireCoreAsync(HaExclusiveRole role,
+        Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation,
+        HaRoleState? expectedCurrent, Func<bool>? proofCurrent, Action? beforeCommit)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         cancellation.ThrowIfCancellationRequested();
@@ -129,9 +169,16 @@ public sealed class HaRoleAuthority
                     evidence.Transfer == Guid.Empty || evidence.Transfer == seen.Transfer))
                 throw new InvalidOperationException("Peer exclusion for this operation is unverified.");
 
+            timeout.Token.ThrowIfCancellationRequested();
+            if (proofCurrent is not null && !proofCurrent())
+                throw new InvalidOperationException("Independent exclusion expired before the authority changed.");
+            beforeCommit?.Invoke();
             using var journal = Open(role);
             if (Current(journal, role) != seen)
                 throw new InvalidOperationException("Authority advanced while waiting for the peer.");
+            timeout.Token.ThrowIfCancellationRequested();
+            if (proofCurrent is not null && !proofCurrent())
+                throw new InvalidOperationException("Independent exclusion expired before the authority changed.");
             var held = seen with { Epoch = epoch, Holder = topology.LocalNode,
                 Transfer = evidence.Transfer, Phase = HaLocalRolePhase.Held };
             journal.Append(Encode(held));

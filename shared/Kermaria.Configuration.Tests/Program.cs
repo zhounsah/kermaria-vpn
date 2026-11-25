@@ -5,6 +5,11 @@ using System.Runtime.Versioning;
 using System.Reflection;
 using Kermaria.Configuration;
 int checks=0;
+if (args is ["--ha-external-exclusion", var exclusionFixture])
+{
+    await HaExternalExclusionTests.RunAsync(exclusionFixture);
+    return;
+}
 if (args is ["--ha-coordination"])
 {
     HaCoordinationTests.Run();

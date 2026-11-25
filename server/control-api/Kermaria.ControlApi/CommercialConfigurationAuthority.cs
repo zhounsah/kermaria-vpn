@@ -110,6 +110,7 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
     internal void Map(WebApplication app, Func<string> actor)
     {
         app.MapGet("/api/v1/ha/coordination", (CancellationToken stop) => ReadCoordinationAsync(stop));
+        MapExternalExclusion(app, actor);
         const string route = "/api/v1/ha/configuration";
         app.MapGet(route, () =>
         {
@@ -127,6 +128,7 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
                     journalInitialized = state is not null,
                     state,
                     localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state,
+                    externalExclusionConfigured = settings.ExternalExclusion is not null,
                     forwardPeerMutations = settings.ForwardPeerMutations,
                     replicateLocalHubAccounts = settings.ReplicateLocalHubAccounts,
                     replicationIntervalMs = settings.ReplicationIntervalMs,
@@ -195,6 +197,7 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
                     presence = observed.Presence?.ToString().ToLowerInvariant(),
                     observed.LocalPermit,
                     observed.RelayAdmissionPublished,
+                    externalExclusionConfigured = settings.ExternalExclusion is not null,
                     vipSettings.ServiceAddress,
                     vipSettings.PrefixLength
                 });
@@ -338,14 +341,19 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
         finally { transition.Release(); }
     }
 
-    private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop,
-        HaRoleState? expectedCurrent = null)
+    private Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop,
+        HaRoleState? expectedCurrent = null) =>
+        AcquireConfigurationCoreAsync(client, (digest, cancellation) =>
+            HaRolePeerExchange.AcquireConfigurationAsync(authority, client, digest, cancellation, expectedCurrent), stop);
+
+    private async Task<HaRoleState> AcquireConfigurationCoreAsync(RemoteRoleEvidenceClient client,
+        Func<string, CancellationToken, Task<HaRoleLease>> acquire, CancellationToken stop)
     {
         if (Volatile.Read(ref lease) is { IsLive: true })
             throw new InvalidOperationException("The local permit is already held.");
         Interlocked.Exchange(ref lease, null)?.Dispose();
         string reviewed = store.HistorySha256();
-        var acquired = await HaRolePeerExchange.AcquireConfigurationAsync(authority, client, reviewed, stop, expectedCurrent);
+        var acquired = await acquire(reviewed, stop);
         try
         {
             if (Volatile.Read(ref peer) != client || store.HistorySha256() != reviewed || stop.IsCancellationRequested)

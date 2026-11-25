@@ -13,6 +13,9 @@
     <Compile Include="../Kermaria.ControlApi/CommercialHaZabbixClient.cs" Link="CommercialHaZabbixClient.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.cs" Link="CommercialConfigurationAuthority.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.Coordination.cs" Link="CommercialConfigurationAuthority.Coordination.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.ExternalExclusion.cs" Link="CommercialConfigurationAuthority.ExternalExclusion.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialHaExternalExclusionSettings.cs" Link="CommercialHaExternalExclusionSettings.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialHaExternalExclusionClient.cs" Link="CommercialHaExternalExclusionClient.cs" />
     <Compile Include="../Kermaria.ControlApi/HaPeerHeartbeat.cs" Link="HaPeerHeartbeat.cs" />
     <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />

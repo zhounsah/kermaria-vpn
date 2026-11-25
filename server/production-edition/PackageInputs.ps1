@@ -15,6 +15,9 @@ function Get-ServerBuildSourcePaths {
  @(
    'crates/kvp-ipsec',
    'server/control-api/Kermaria.ControlApi/CommercialConfigurationAuthority.Coordination.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialConfigurationAuthority.ExternalExclusion.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialHaExternalExclusionSettings.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialHaExternalExclusionClient.cs',
    'server/control-api/Kermaria.ControlApi/HaPeerHeartbeat.cs',
    'server/control-api/Kermaria.ControlApi/CommercialHaZabbixObservation.cs',
    'server/control-api/Kermaria.ControlApi/CommercialHaZabbixClient.cs',
