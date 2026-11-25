@@ -16,17 +16,24 @@ internal static class DirectEthernetSession
     internal static async Task<DirectServerIdentity> ReviewAsync(DirectEthernetConnection request, CancellationToken stop)
     {
         request.Validate(connecting: false);
-        using var tls = await OpenAsync(request, stop);
+        var primary = await ReviewEndpointAsync(request, new(request.Server, request.Port), stop);
+        var fallback = request.Fallback is { } endpoint ? await ReviewEndpointAsync(request, endpoint, stop) : null;
+        return new(primary.Server, primary.Port, primary.Subject, primary.CertificateSha256, fallback);
+    }
+
+    private static async Task<DirectServerIdentityEndpoint> ReviewEndpointAsync(DirectEthernetConnection request,
+        DirectEthernetEndpoint endpoint, CancellationToken stop)
+    {
+        using var tls = await OpenAsync(request, endpoint, stop);
         using var leaf = new X509Certificate2(tls.RemoteCertificate!);
-        return new(request.Server, request.Port, leaf.GetNameInfo(X509NameType.SimpleName, false),
+        return new(endpoint.Server, endpoint.Port, leaf.GetNameInfo(X509NameType.SimpleName, false),
             leaf.GetCertHashString(HashAlgorithmName.SHA256));
     }
 
     internal static async Task RunAsync(DirectEthernetConnection request, DirectoryCredential credentials, Action<bool> ready,
         Action<string?> transportStatus, Action<QuicAdmissionV3Lab> admitted, CancellationToken stop)
     {
-        request.Validate(connecting: true);
-        var tls = await OpenAsync(request, stop);
+        var tls = await OpenPreferredAsync(request, (endpoint, cancellation) => OpenAsync(request, endpoint, cancellation), stop);
         DirectTransport transport;
         try
         {
@@ -43,6 +50,20 @@ internal static class DirectEthernetSession
             var tap = SelectTap(TapWindows6NativeDevice.Discover(), request.Adapter, transport.Admission.Mac.Span);
             admitted(transport.Admission);
             await ActiveEthernetSession.RunDirectTapAsync(request.Hub, tap, transport, ready, transportStatus, stop);
+        }
+    }
+
+    internal static async Task<T> OpenPreferredAsync<T>(DirectEthernetConnection request,
+        Func<DirectEthernetEndpoint, CancellationToken, Task<T>> open, CancellationToken stop)
+    {
+        request.Validate(connecting: true);
+        stop.ThrowIfCancellationRequested();
+        var primary = new DirectEthernetEndpoint(request.Server, request.Port, request.CertificateSha256);
+        try { return await open(primary, stop); }
+        catch (ActiveConnectivityException) when (request.Fallback is not null && !stop.IsCancellationRequested)
+        {
+            stop.ThrowIfCancellationRequested();
+            return await open(request.Fallback, stop);
         }
     }
 
@@ -92,7 +113,7 @@ internal static class DirectEthernetSession
             SHA256.HashData(certificate.GetRawCertData()), Convert.FromHexString(pin));
     }
 
-    private static async Task<SslStream> OpenAsync(DirectEthernetConnection request, CancellationToken stop)
+    private static async Task<SslStream> OpenAsync(DirectEthernetConnection request, DirectEthernetEndpoint target, CancellationToken stop)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
@@ -112,9 +133,9 @@ internal static class DirectEthernetSession
         int? selectedIndex = selected?.GetIPProperties().GetIPv4Properties()?.Index;
         if (selected is not null && selectedIndex is not > 0)
             throw new InvalidDataException("L’interface de transport sélectionnée ne dispose pas d’IPv4.");
-        var addresses = await Dns.GetHostAddressesAsync(request.Server, AddressFamily.InterNetwork, token);
+        var addresses = await Dns.GetHostAddressesAsync(target.Server, AddressFamily.InterNetwork, token);
         if (addresses.Length > 32) throw new InvalidDataException("Trop d’adresses pour le serveur.");
-        SocketException? last = null;
+        ActiveConnectivityException? last = null;
         foreach (var remote in addresses.Where(ValidAddress).Distinct())
         {
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
@@ -124,7 +145,7 @@ internal static class DirectEthernetSession
             {
                 // The UDP route lookup transmits no datagram.
                 using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                var endpoint = new IPEndPoint(remote, request.Port);
+                var endpoint = new IPEndPoint(remote, target.Port);
                 if (selectedIndex is { } index)
                     ManagedNativeNetwork.BindSocketToInterface(route, (uint)index);
                 route.Connect(endpoint);
@@ -149,24 +170,28 @@ internal static class DirectEthernetSession
                     ManagedNativeNetwork.BindSocketToRoute(socket, selectedRoute.InterfaceIndex, source, remote);
                 }
                 socket.Bind(new IPEndPoint(source, 0));
-                await socket.ConnectAsync(endpoint, token);
+                try { await ConnectTcpAsync(socket, endpoint, stop, token); }
+                catch (ActiveConnectivityException error) when (!token.IsCancellationRequested)
+                {
+                    last = error;
+                    continue;
+                }
                 tls = new SslStream(new NetworkStream(socket, ownsSocket: true));
                 await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                 {
-                    TargetHost = request.Server,
+                    TargetHost = target.Server,
                     EnabledSslProtocols = SslProtocols.Tls13,
                     AllowTlsResume = false,
                     ApplicationProtocols = [Protocol],
                     CertificateChainPolicy = PublicServerPolicy(),
                     RemoteCertificateValidationCallback = (_, cert, chain, errors) =>
-                        AcceptCertificate(cert, chain, errors, request.CertificateSha256)
+                        AcceptCertificate(cert, chain, errors, target.CertificateSha256)
                 }, token);
                 if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != Protocol || tls.RemoteCertificate is null)
                     throw new AuthenticationException("Le serveur ne prend pas en charge l’accès Kermaria par compte.");
                 transferred = true;
                 return tls;
             }
-            catch (SocketException e) when (tls is null && !token.IsCancellationRequested) { last = e; }
             finally
             {
                 if (!transferred)
@@ -176,7 +201,23 @@ internal static class DirectEthernetSession
                 }
             }
         }
-        throw new IOException("Serveur VPN inaccessible en IPv4.", last);
+        stop.ThrowIfCancellationRequested();
+        if (last is not null) throw last;
+        throw new InvalidDataException("Le serveur VPN ne dispose pas d’adresse IPv4 utilisable.");
+    }
+
+    internal static async Task ConnectTcpAsync(Socket socket, IPEndPoint endpoint, CancellationToken stop, CancellationToken deadline)
+    {
+        try { await socket.ConnectAsync(endpoint, deadline); }
+        catch (OperationCanceledException error) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new ActiveConnectivityException("Délai de connexion TCP dépassé.", error);
+        }
+        catch (SocketException error) when (!stop.IsCancellationRequested && error.SocketErrorCode is
+            SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.ConnectionRefused or SocketError.TimedOut)
+        {
+            throw new ActiveConnectivityException("Connexion TCP indisponible.", error);
+        }
     }
 
     private sealed class DirectTransport : IActiveTransport, IPeriodicRevocationTransport

@@ -11,6 +11,8 @@ internal static class DirectEthernetUiTests
     {
         var card = new EthernetAdapter(Guid.NewGuid(), 12, "LAB_ONLY", "tap");
         string newPin = new('B', 64);
+        string backupPin = new('C', 64);
+        string responseMode = "normal";
         var calls = new List<string>();
         var targets = new List<DirectEthernetConnection>();
         var dialog = new DirectEthernetWindow((operation, request) =>
@@ -22,7 +24,10 @@ internal static class DirectEthernetUiTests
             {
                 targets.Add(request);
                 return Task.FromResult(new Response(1, "ACTIVE_CANDIDATE", "Idle", "accepted", null,
-                    DirectServer: new(request.Server, request.Port, "LAB_ONLY", newPin)));
+                    DirectServer: new(request.Server, request.Port, "LAB_ONLY", newPin,
+                        request.Fallback is null || responseMode == "missing" ? null :
+                        new DirectServerIdentityEndpoint(responseMode == "mismatch" ? "wrong.example.test" : request.Fallback.Server,
+                            request.Fallback.Port, responseMode == "subject" ? "\n" : "LAB_ONLY backup", backupPin))));
             }
             throw new Exception("La revue a tenté une opération inattendue.");
         }) { Owner = owner, Title = "LAB_ONLY — Revue de connexion directe" };
@@ -77,12 +82,62 @@ internal static class DirectEthernetUiTests
                 ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
                 if (targets[^1].TransportInterface is not null)
                     throw new Exception("Une interface choisie ne doit pas être héritée par une autre connexion.");
+                typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
+                var withBackup = automatic with { Id = Guid.NewGuid(), Endpoint = automatic.Endpoint with {
+                    CertificateSha256 = newPin, Fallback = new DirectEthernetEndpoint("backup.example.test", 9443, new string('D', 64)) } };
+                saved.ItemsSource = new[] { withBackup }; saved.SelectedItem = withBackup;
+                if (Field<CheckBox>("useFallback").IsChecked != true || Field<TextBox>("fallbackServer").Text != "backup.example.test")
+                    throw new Exception("Le secours enregistré doit être chargé explicitement.");
+                ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                if (targets[^1].Fallback is not { CertificateSha256: null } || Field<CheckBox>("approve").IsChecked != false ||
+                    !Field<TextBlock>("identity").Text.Contains(newPin) || !Field<TextBlock>("identity").Text.Contains(backupPin) ||
+                    !Field<TextBlock>("status").Text.Contains("a changé"))
+                    throw new Exception("La revue doit afficher les deux empreintes et signaler le changement du secours.");
+                typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
+                foreach (var mode in new[] { "missing", "mismatch", "subject" })
+                {
+                    responseMode = mode;
+                    ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                    if (Field<StackPanel>("reviewPanel").IsVisible || Field<DirectServerIdentity?>("reviewed") is not null)
+                        throw new Exception("Une identité de secours absente ou invalide doit être refusée : " + mode);
+                }
+                responseMode = "normal";
+                int beforeOffline = calls.Count;
+                typeof(DirectEthernetWindow).GetMethod("ReviewSavedOffline", flags)!.Invoke(dialog, null);
+                if (calls.Count != beforeOffline || Field<CheckBox>("approve").IsChecked != false ||
+                    Field<Button>("connect").IsEnabled || !Field<TextBlock>("identity").Text.Contains(newPin) ||
+                    !Field<TextBlock>("identity").Text.Contains(new string('D', 64)) ||
+                    !Field<TextBlock>("status").Text.Contains("aucune vérification réseau"))
+                    throw new Exception("Le choix hors ligne exige une confirmation et affiche les deux empreintes enregistrées sans appel.");
+                Field<CheckBox>("approve").IsChecked = true;
+                if (!Field<Button>("connect").IsEnabled) throw new Exception("La confirmation doit autoriser la suite.");
+                Exception? promptFailure = null;
+                dialog.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    var prompt = dialog.OwnedWindows.OfType<DirectoryCredentialWindow>().SingleOrDefault();
+                    try
+                    {
+                        if (prompt?.Content is not StackPanel panel ||
+                            !panel.Children.OfType<TextBlock>().Any(text =>
+                                text.Text.Contains("vpn.example.test:443") && text.Text.Contains("backup.example.test:9443")))
+                            throw new Exception("Le dialogue de compte doit indiquer les deux destinataires possibles.");
+                    }
+                    catch (Exception error) { promptFailure = error; }
+                    finally { if (prompt is not null) prompt.DialogResult = false; }
+                }));
+                ((Task)typeof(DirectEthernetWindow).GetMethod("ConnectAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                if (promptFailure is not null) throw promptFailure;
+                typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
+                Field<TextBox>("fallbackPort").Text = "9444";
+                typeof(DirectEthernetWindow).GetMethod("ReviewSavedOffline", flags)!.Invoke(dialog, null);
+                if (calls.Count != beforeOffline || Field<DirectServerIdentity?>("reviewed") is not null)
+                    throw new Exception("Le choix hors ligne doit refuser un profil modifié.");
             }
             catch (Exception error) { failure = error; }
             finally { dialog.DialogResult = false; }
         }));
         dialog.ShowDialog();
         if (failure is not null) throw failure;
-        Console.WriteLine("PASS WPF Ethernet direct : mode simple automatique, association avancée au hub et nouvelle approbation si le certificat change.");
+        Console.WriteLine("PASS WPF Ethernet direct : association TAP, revue des deux empreintes, refus d’un secours invalide, profil enregistré inchangé et destinations du dialogue de compte. Fixture uniquement.");
     }
 }

@@ -2,7 +2,7 @@ using System.Net;
 using Kermaria.Agent;
 if (args.Contains("--direct-ethernet"))
 {
-    DirectEthernetContractTests.Run();
+    await DirectEthernetContractTests.Run();
     return;
 }
 if (args.Contains("--commercial-profile-import-native"))

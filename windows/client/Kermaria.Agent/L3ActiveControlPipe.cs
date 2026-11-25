@@ -277,7 +277,7 @@ internal static class L3ActiveControlPipe
                                 !L3ActiveMaintenance.IsBlocked();
                             if (permitted && operation == "ReviewDirectEthernetServer" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted)
                             {
-                                deadline.CancelAfter(TimeSpan.FromSeconds(15));
+                                deadline.CancelAfter(TimeSpan.FromSeconds(request.Direct!.Fallback is null ? 15 : 20));
                                 try
                                 {
                                     server = await DirectEthernetSession.ReviewAsync(request.Direct!, deadline.Token);

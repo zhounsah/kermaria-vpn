@@ -107,7 +107,11 @@ internal static class ActiveProtocol
         if ((result.DirectServer is not null) != (directReview && result.Result == "accepted") ||
             (!directReview && result.Result is "direct_server_untrusted" or "direct_server_unavailable") ||
             (result.DirectServer is { } identity && (!ValidText(identity.Server, 253) || identity.Port == 0 ||
-                !ValidText(identity.Subject, 2048) || !ValidHash(identity.CertificateSha256))))
+                !ValidText(identity.Subject, 2048) || !ValidHash(identity.CertificateSha256) ||
+                (identity.Fallback is { } fallback && (!ValidText(fallback.Server, 253) || fallback.Port == 0 ||
+                    !ValidText(fallback.Subject, 2048) || !ValidHash(fallback.CertificateSha256) ||
+                    (identity.Port == fallback.Port && string.Equals(identity.Server.TrimEnd('.'),
+                        fallback.Server.TrimEnd('.'), StringComparison.OrdinalIgnoreCase)))))))
             throw new InvalidDataException("Identité du serveur inattendue ou invalide.");
         if (operation is "ReviewCommercialProfile" or "ImportCommercialProfile")
         {

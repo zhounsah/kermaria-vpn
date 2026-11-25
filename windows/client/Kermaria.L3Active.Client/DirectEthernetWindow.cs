@@ -19,6 +19,10 @@ internal sealed class DirectEthernetWindow : Window
     private readonly TextBox server = new() { MaxLength = 253, Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBox name = new() { MaxLength = 100, Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBox port = new() { Text = "443", MaxLength = 5, Margin = new Thickness(0, 4, 0, 12) };
+    private readonly CheckBox useFallback = new() { Content = "Configurer un serveur de secours" };
+    private readonly TextBox fallbackServer = new() { MaxLength = 253, Margin = new Thickness(0, 4, 0, 12) };
+    private readonly TextBox fallbackPort = new() { Text = "9443", MaxLength = 5, Margin = new Thickness(0, 4, 0, 12) };
+    private readonly StackPanel fallbackFields = new() { Visibility = Visibility.Collapsed };
     private readonly TextBox hub = new() { MaxLength = 64, Margin = new Thickness(0, 4, 0, 12) };
     private readonly ComboBox adapters = new() { Margin = new Thickness(0, 4, 0, 8), DisplayMemberPath = "Label" };
     private readonly ComboBox transport = new() { Margin = new Thickness(0, 4, 0, 12), DisplayMemberPath = nameof(TransportChoice.Label) };
@@ -31,9 +35,10 @@ internal sealed class DirectEthernetWindow : Window
     private readonly CheckBox remember = new() { Content = "Mémoriser la connexion et le nom du compte", IsChecked = true };
     private readonly StackPanel reviewPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 16, 0, 0) };
     private readonly TextBlock identity = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly CheckBox approve = new() { Content = "Je confirme l’identité de ce serveur.", Margin = new Thickness(0, 12, 0, 0) };
+    private readonly CheckBox approve = new() { Content = "Je confirme les identités et empreintes affichées.", Margin = new Thickness(0, 12, 0, 0) };
     private readonly Button refresh = new() { Content = "Actualiser les cartes", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button verify = new() { Content = "Vérifier le serveur", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
+    private readonly Button offline = new() { Content = "Utiliser les identités enregistrées", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button modify = new() { Content = "Modifier", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button connect = new() { Content = "Continuer", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button cancel = new() { Content = "Annuler", IsCancel = true, Padding = new Thickness(12, 6, 12, 6) };
@@ -52,7 +57,7 @@ internal sealed class DirectEthernetWindow : Window
         var root = new DockPanel { Margin = new Thickness(20) }; Content = root;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
-        buttons.Children.Add(cancel); buttons.Children.Add(modify); buttons.Children.Add(verify); buttons.Children.Add(connect);
+        buttons.Children.Add(cancel); buttons.Children.Add(modify); buttons.Children.Add(verify); buttons.Children.Add(offline); buttons.Children.Add(connect);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         root.Children.Add(scroll);
         var panel = new StackPanel(); scroll.Content = panel;
@@ -64,6 +69,15 @@ internal sealed class DirectEthernetWindow : Window
         form.Children.Add(new TextBlock { Text = "Nom de la connexion" }); form.Children.Add(name);
         form.Children.Add(new TextBlock { Text = "Serveur DNS ou adresse IP" }); form.Children.Add(server);
         form.Children.Add(new TextBlock { Text = "Port" }); form.Children.Add(port);
+        form.Children.Add(useFallback);
+        fallbackFields.Children.Add(new TextBlock { Text = "Serveur de secours DNS ou adresse IP" }); fallbackFields.Children.Add(fallbackServer);
+        fallbackFields.Children.Add(new TextBlock { Text = "Port du serveur de secours" }); fallbackFields.Children.Add(fallbackPort);
+        form.Children.Add(fallbackFields);
+        AutomationProperties.SetName(server, "Serveur principal DNS ou adresse IP");
+        AutomationProperties.SetName(port, "Port du serveur principal");
+        AutomationProperties.SetName(fallbackServer, "Serveur de secours DNS ou adresse IP");
+        AutomationProperties.SetName(fallbackPort, "Port du serveur de secours");
+        AutomationProperties.SetName(identity, "Identités et empreintes des serveurs");
         form.Children.Add(new TextBlock { Text = "Hub" }); form.Children.Add(hub);
         form.Children.Add(new TextBlock { Text = "Interface de transport vers le serveur" }); form.Children.Add(transport);
         AutomationProperties.SetName(transport, "Interface de transport vers le serveur");
@@ -93,17 +107,26 @@ internal sealed class DirectEthernetWindow : Window
             previous = profile;
             name.Text = profile.Name;
             server.Text = profile.Endpoint.Server; port.Text = profile.Endpoint.Port.ToString(); hub.Text = profile.Endpoint.Hub;
+            useFallback.IsChecked = profile.Endpoint.Fallback is not null;
+            fallbackServer.Text = profile.Endpoint.Fallback?.Server ?? "";
+            fallbackPort.Text = profile.Endpoint.Fallback?.Port.ToString() ?? "9443";
             advanced.IsChecked = profile.Endpoint.Adapter is not null;
             adapters.SelectedItem = adapters.Items.OfType<EthernetAdapter>().FirstOrDefault(card => card.InterfaceGuid == profile.Endpoint.Adapter);
             LoadTransportInterfaces(profile.Endpoint.TransportInterface);
+            UpdateControls();
         };
         startNew.Click += (_, _) =>
         {
             saved.SelectedIndex = -1; previous = null; name.Clear(); server.Clear(); hub.Clear(); port.Text = "443";
+            useFallback.IsChecked = false; fallbackServer.Clear(); fallbackPort.Text = "9443";
             advanced.IsChecked = false;
             adapters.SelectedIndex = adapters.Items.Count == 1 ? 0 : -1;
             LoadTransportInterfaces(null);
+            UpdateControls();
         };
+        useFallback.Checked += (_, _) => fallbackFields.Visibility = Visibility.Visible;
+        useFallback.Unchecked += (_, _) => fallbackFields.Visibility = Visibility.Collapsed;
+        offline.Click += (_, _) => ReviewSavedOffline();
         advanced.Checked += (_, _) => UpdateAdapterControls();
         advanced.Unchecked += (_, _) => UpdateAdapterControls();
         refresh.Click += async (_, _) => await LoadAdaptersAsync();
@@ -158,51 +181,106 @@ internal sealed class DirectEthernetWindow : Window
         transport.SelectedItem = current;
     }
 
+    private DirectEthernetConnection? CreateCandidate()
+    {
+        if (!ushort.TryParse(port.Text, out ushort portNumber)) { status.Text = "Port invalide."; return null; }
+        if (adapters.Items.Count == 0) { status.Text = "Aucune carte TAP détectée. Actualisez les cartes après avoir vérifié leur installation."; return null; }
+        var adapter = advanced.IsChecked == true ? adapters.SelectedItem as EthernetAdapter : null;
+        if (advanced.IsChecked == true && adapter is null) { status.Text = "Choisissez la carte TAP à associer à ce hub."; return null; }
+        DirectEthernetEndpoint? backup = null;
+        if (useFallback.IsChecked == true)
+        {
+            if (!ushort.TryParse(fallbackPort.Text, out ushort backupPort)) { status.Text = "Port du serveur de secours invalide."; return null; }
+            backup = new DirectEthernetEndpoint(fallbackServer.Text.Trim(), backupPort);
+        }
+        var candidate = new DirectEthernetConnection(server.Text.Trim(), portNumber, hub.Text.Trim(), adapter?.InterfaceGuid,
+            TransportInterface: (transport.SelectedItem as TransportChoice)?.InterfaceId, Fallback: backup);
+        try { candidate.Validate(false); return candidate; }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException) { status.Text = e.Message; return null; }
+    }
+
+    private static bool ValidPin(string? pin) => pin is { Length: 64 } && pin.All(Uri.IsHexDigit);
+    private static bool ValidSubject(string? subject) => !string.IsNullOrWhiteSpace(subject) && !subject.Any(char.IsControl);
+    private static bool SameHost(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool SameTarget(DirectEthernetConnection a, DirectEthernetConnection b) =>
+        SameHost(a.Server, b.Server) && a.Port == b.Port && a.Hub == b.Hub && a.Adapter == b.Adapter &&
+        a.TransportInterface == b.TransportInterface &&
+        (a.Fallback is null && b.Fallback is null || a.Fallback is not null && b.Fallback is not null &&
+         SameHost(a.Fallback.Server, b.Fallback.Server) && a.Fallback.Port == b.Fallback.Port);
+    private static bool SamePin(string? a, string? b) => ValidPin(a) && ValidPin(b) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
     private async Task ReviewAsync()
     {
         if (busy || reviewed is not null) return;
-        if (!ushort.TryParse(port.Text, out ushort portNumber)) { status.Text = "Port invalide."; return; }
-        if (adapters.Items.Count == 0) { status.Text = "Aucune carte TAP détectée. Actualisez les cartes après avoir vérifié leur installation."; return; }
-        var adapter = advanced.IsChecked == true ? adapters.SelectedItem as EthernetAdapter : null;
-        if (advanced.IsChecked == true && adapter is null) { status.Text = "Choisissez la carte TAP à associer à ce hub."; return; }
-        var chosenTransport = (transport.SelectedItem as TransportChoice)?.InterfaceId;
-        var candidate = new DirectEthernetConnection(server.Text.Trim(), portNumber, hub.Text.Trim(), adapter?.InterfaceGuid,
-            TransportInterface: chosenTransport);
-        try { candidate.Validate(false); }
-        catch (Exception e) when (e is InvalidDataException or ArgumentException) { status.Text = e.Message; return; }
-        busy = true; status.Text = "Vérification du certificat du serveur…"; UpdateControls();
+        var candidate = CreateCandidate();
+        if (candidate is null) return;
+        busy = true; status.Text = "Vérification des certificats des serveurs…"; UpdateControls();
         try
         {
             var response = await inspect("ReviewDirectEthernetServer", candidate);
             var result = response.DirectServer;
-            if (result is null) { status.Text = ActiveProtocol.ResultLabel(response.Result); return; }
-            if (!string.Equals(result.Server, candidate.Server, StringComparison.OrdinalIgnoreCase) || result.Port != candidate.Port ||
-                string.IsNullOrWhiteSpace(result.Subject) || result.Subject.Any(char.IsControl) ||
-                result.CertificateSha256 is not { Length: 64 } || !result.CertificateSha256.All(Uri.IsHexDigit))
-                throw new InvalidDataException("Identité du serveur invalide.");
+            if (response.Result != "accepted" || result is null) { status.Text = ActiveProtocol.ResultLabel(response.Result); return; }
+            if (!SameHost(result.Server, candidate.Server) || result.Port != candidate.Port ||
+                !ValidSubject(result.Subject) || !ValidPin(result.CertificateSha256) ||
+                (candidate.Fallback is null) != (result.Fallback is null) ||
+                (candidate.Fallback is not null && (result.Fallback is null ||
+                    !SameHost(result.Fallback.Server, candidate.Fallback.Server) || result.Fallback.Port != candidate.Fallback.Port ||
+                    !ValidSubject(result.Fallback.Subject) || !ValidPin(result.Fallback.CertificateSha256))))
+                throw new InvalidDataException("Identité des serveurs invalide ou secours demandé absent.");
             request = candidate; reviewed = result;
-            bool sameTarget = previous?.Endpoint is { } savedEndpoint &&
-                candidate.Server.Equals(savedEndpoint.Server, StringComparison.OrdinalIgnoreCase) &&
-                candidate.Port == savedEndpoint.Port && candidate.Hub == savedEndpoint.Hub;
-            bool known = sameTarget && string.Equals(result.CertificateSha256, previous!.Endpoint.CertificateSha256, StringComparison.OrdinalIgnoreCase);
-            approve.IsChecked = known;
-            identity.Text = $"Serveur : {result.Server}:{result.Port}\nSujet : {result.Subject}\nEmpreinte SHA-256 : {result.CertificateSha256}";
-            status.Text = known ? "Certificat vérifié et conforme à la connexion enregistrée." :
-                sameTarget ? "Le certificat du serveur a changé. Confirmez sa nouvelle identité pour continuer." :
-                    "Certificat vérifié. Confirmez l’identité du serveur pour continuer.";
+            var old = previous?.Endpoint;
+            bool primaryChanged = old is not null && SameHost(old.Server, candidate.Server) && old.Port == candidate.Port &&
+                ValidPin(old.CertificateSha256) && !SamePin(result.CertificateSha256, old.CertificateSha256);
+            bool backupChanged = old?.Fallback is not null && candidate.Fallback is not null && result.Fallback is not null &&
+                SameHost(old.Fallback.Server, candidate.Fallback.Server) && old.Fallback.Port == candidate.Fallback.Port &&
+                ValidPin(old.Fallback.CertificateSha256) && !SamePin(result.Fallback.CertificateSha256, old.Fallback.CertificateSha256);
+            bool known = old is not null && SameTarget(candidate, old) && SamePin(result.CertificateSha256, old.CertificateSha256) &&
+                (candidate.Fallback is null || SamePin(result.Fallback?.CertificateSha256, old.Fallback?.CertificateSha256));
+            approve.IsChecked = known && candidate.Fallback is null;
+            identity.Text = $"Serveur principal : {result.Server}:{result.Port}\nSujet : {result.Subject}\nEmpreinte SHA-256 : {result.CertificateSha256}" +
+                (result.Fallback is null ? "" : $"\n\nServeur de secours : {result.Fallback.Server}:{result.Fallback.Port}\nSujet : {result.Fallback.Subject}\nEmpreinte SHA-256 : {result.Fallback.CertificateSha256}");
+            status.Text = primaryChanged || backupChanged ? "Le certificat d’un serveur a changé. Confirmez sa nouvelle identité pour continuer." :
+                known ? "Certificats vérifiés et conformes à la connexion enregistrée." : "Certificats vérifiés. Confirmez les identités pour continuer.";
         }
         catch (Exception e) { status.Text = e.Message; }
         finally { busy = false; UpdateControls(); }
     }
 
+    private void ReviewSavedOffline()
+    {
+        if (busy || reviewed is not null) return;
+        var candidate = CreateCandidate();
+        if (candidate is null) return;
+        if (saved.SelectedItem is not SavedEthernetConnection selected || previous != selected ||
+            !SameTarget(candidate, selected.Endpoint) || selected.Endpoint.Fallback is not { } backup ||
+            !ValidPin(selected.Endpoint.CertificateSha256) || !ValidPin(backup.CertificateSha256))
+        {
+            status.Text = "Sélectionnez un profil enregistré inchangé, avec un secours et deux empreintes valides.";
+            return;
+        }
+        request = candidate;
+        reviewed = new DirectServerIdentity(selected.Endpoint.Server, selected.Endpoint.Port, "Identité enregistrée", selected.Endpoint.CertificateSha256!,
+            Fallback: new DirectServerIdentityEndpoint(backup.Server, backup.Port, "Identité enregistrée", backup.CertificateSha256!));
+        approve.IsChecked = false;
+        identity.Text = $"Serveur principal : {selected.Endpoint.Server}:{selected.Endpoint.Port}\nEmpreinte enregistrée SHA-256 : {selected.Endpoint.CertificateSha256}\n\nServeur de secours : {backup.Server}:{backup.Port}\nEmpreinte enregistrée SHA-256 : {backup.CertificateSha256}";
+        status.Text = "Identités enregistrées choisies explicitement : aucune vérification réseau effectuée. Confirmez les deux empreintes pour continuer.";
+        UpdateControls();
+    }
+
     private async Task ConnectAsync()
     {
         if (busy || request is null || reviewed is null || approve.IsChecked != true) return;
-        var candidate = request with { CertificateSha256 = reviewed.CertificateSha256 };
+        var candidate = request with { CertificateSha256 = reviewed.CertificateSha256,
+            Fallback = request.Fallback is null ? null : request.Fallback with { CertificateSha256 = reviewed.Fallback!.CertificateSha256 } };
         try { candidate.Validate(true); }
         catch (Exception e) when (e is InvalidDataException or ArgumentException) { status.Text = e.Message; return; }
-        bool exactSavedTarget = previous?.Endpoint == candidate;
-        var profile = new ClientProfile("direct", "Connexion Ethernet directe", $"{candidate.Server}:{candidate.Port}", null, null, Array.Empty<string>(), "DirectoryPassword", Hub: candidate.Hub);
+        bool exactSavedTarget = previous?.Endpoint is { } old && SameTarget(old, candidate) &&
+            SamePin(old.CertificateSha256, candidate.CertificateSha256) &&
+            (candidate.Fallback is null || SamePin(old.Fallback?.CertificateSha256, candidate.Fallback.CertificateSha256));
+        string destination = $"{candidate.Server}:{candidate.Port}";
+        if (candidate.Fallback is { } fallback) destination += $"\nSecours : {fallback.Server}:{fallback.Port}";
+        var profile = new ClientProfile("direct", "Connexion Ethernet directe", destination, null, null,
+            Array.Empty<string>(), "DirectoryPassword", Hub: candidate.Hub);
         var credentials = new DirectoryCredentialWindow(profile, exactSavedTarget ? previous!.Username : "") { Owner = this };
         if (credentials.ShowDialog() != true || credentials.ProtectedPassword is not byte[] secret) return;
         busy = true; status.Text = "Envoi de la demande de connexion…"; UpdateControls();
@@ -240,6 +318,9 @@ internal sealed class DirectEthernetWindow : Window
         bool hasReview = reviewed is not null;
         form.IsEnabled = !busy && !hasReview;
         verify.Visibility = hasReview ? Visibility.Collapsed : Visibility.Visible; verify.IsEnabled = !busy;
+        offline.Visibility = !hasReview && saved.SelectedItem is SavedEthernetConnection { Endpoint.Fallback: not null }
+            ? Visibility.Visible : Visibility.Collapsed;
+        offline.IsEnabled = !busy;
         modify.Visibility = hasReview ? Visibility.Visible : Visibility.Collapsed; modify.IsEnabled = !busy;
         connect.Visibility = hasReview ? Visibility.Visible : Visibility.Collapsed; connect.IsEnabled = !busy && approve.IsChecked == true;
         approve.IsEnabled = !busy; cancel.IsEnabled = !busy;
