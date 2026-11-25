@@ -2449,6 +2449,7 @@ mod tests {
             revoked_subjects: vec![],
             router: None,
             ethernet_segments: Vec::new(),
+            local_account_freshness: Vec::new(),
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![

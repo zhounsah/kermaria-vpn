@@ -28,8 +28,31 @@ var policy=new Policy(2,false,"fixture-org",1,now,now+604800,1,1,[],[],[],null,[
 var hashed=await Run(new{action="hash_policy",policy});
 using var hashResult=hashed.Result??throw new InvalidOperationException("Typed policy rejected by Rust");
 string policyHash=hashResult.RootElement.GetProperty("policySha256").GetString()!;
+if(policyHash!=Hash(JsonSerializer.SerializeToUtf8Bytes(policy,json)))throw new InvalidOperationException("Legacy policy hash mismatch");
+var freshPolicy=policy with { LocalAccountFreshness=[new("unbound-hub",1),new("another-unbound-hub",10)] };
+var freshHash=await Run(new { action="hash_policy",policy=freshPolicy });
+using var freshResult=freshHash.Result??throw new InvalidOperationException("Freshness policy rejected by Rust");
+string freshDigest=freshResult.RootElement.GetProperty("policySha256").GetString()!;
+// The signer serializes base policy fields before the draft's subject bindings.
+using var freshWire=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(freshPolicy,json));
+var freshnessFields=freshWire.RootElement.EnumerateObject().Where(field=>field.Name!="subject_bindings")
+    .Append(freshWire.RootElement.EnumerateObject().Single(field=>field.Name=="subject_bindings"))
+    .ToDictionary(field=>field.Name,field=>field.Value);
+if(freshDigest!=Hash(JsonSerializer.SerializeToUtf8Bytes(freshnessFields,json))||freshDigest==policyHash)throw new InvalidOperationException("Freshness policy hash mismatch");
 var approval=new Approval(3,"PRODUCTION_NEW_INSTALLATION","CREATE_ISSUER","fixture-authority","fixture-org","fixture-owner","fixture-custodian",now,now+14400,policyHash,new string('a',64),null,null,new string('b',64),[],[],now+604800);
 var request=new IssuerRequest(policy,approval,Path.Combine(root,"issuer.dpapi"),Path.Combine(root,"issuer.pub"));
+var freshPreparation=await Run(new { action="prepare_create_issuer",request=request with { Policy=freshPolicy,Approval=approval with { PolicySha256=freshDigest } } });
+using var freshPrepared=freshPreparation.Result??throw new InvalidOperationException("Freshness policy preparation rejected");
+if(freshPrepared.RootElement.GetProperty("policySha256").GetString()!=freshDigest)throw new InvalidOperationException("Freshness preparation hash mismatch");
+foreach(ushort seconds in new ushort[]{0,11})
+{
+    var invalidPolicy=policy with { LocalAccountFreshness=[new("unbound-hub",seconds)] };
+    var invalidHash=await Run(new { action="hash_policy",policy=invalidPolicy });
+    using var invalidHashResult=invalidHash.Result??throw new InvalidOperationException("Invalid freshness hash request rejected before validation");
+    var invalidPreparation=await Run(new { action="prepare_create_issuer",request=request with { Policy=invalidPolicy,Approval=approval with { PolicySha256=invalidHashResult.RootElement.GetProperty("policySha256").GetString()! } } });
+    invalidPreparation.Result?.Dispose();
+    if(invalidPreparation.Exit==0)throw new InvalidOperationException("Invalid freshness accepted");
+}
 var first=await Run(new{action="prepare_create_issuer",request});
 using var prepared=first.Result??throw new InvalidOperationException("Typed v3 approval rejected by Rust");
 if(prepared.RootElement.GetProperty("policySha256").GetString()!=policyHash||prepared.RootElement.GetProperty("approvalSha256").GetString()!=Hash(JsonSerializer.SerializeToUtf8Bytes(approval,json)))throw new InvalidOperationException("Cross-language approval bytes mismatch");
@@ -68,5 +91,6 @@ if(await PrepareBridge(bridgedPolicy)!=0)throw new InvalidOperationException("Ty
 if(await PrepareBridge(bridgedPolicy with { EthernetSegments=[new("fixture-hub",7,new(1,Guid.Empty.ToString()))] })==0)
     throw new InvalidOperationException("Invalid Ethernet bridge accepted");
 if(Directory.EnumerateFileSystemEntries(root).Any())throw new InvalidOperationException("Preparation created custody material");
+Console.WriteLine("PASS .NET to Rust per-hub local-account freshness hash, validated preparation and invalid interval refusals");
 Console.WriteLine("PASS .NET to Rust bridge policy preparation and refusal of an invalid bridge");
 Console.WriteLine("PASS .NET to Rust typed v3 seven-day preparation, exact approval hash, stable review digest, four invalid approvals, legacy v2 byte hash; no key or trust created");

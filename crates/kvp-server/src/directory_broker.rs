@@ -227,20 +227,24 @@ impl Broker {
         })
     }
 
+    pub async fn verify(&self, organization: &str, hub: &str, layer: u8, username: &str, password: &[u8]) -> Result<String, ()> {
+        self.verify_with_time(organization, hub, layer, username, password).await.map(|(subject, _)| subject)
+    }
+
     #[cfg(not(windows))]
-    pub async fn verify(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<String, ()> {
+    pub(crate) async fn verify_with_time(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<(String, std::time::Instant), ()> {
         Err(())
     }
 
     #[cfg(windows)]
-    pub async fn verify(
+    pub(crate) async fn verify_with_time(
         &self,
         organization: &str,
         hub: &str,
         layer: u8,
         username: &str,
         password: &[u8],
-    ) -> Result<String, ()> {
+    ) -> Result<(String, std::time::Instant), ()> {
         use std::os::windows::io::AsRawHandle;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut pipe = tokio::net::windows::named_pipe::ClientOptions::new()
@@ -260,6 +264,7 @@ impl Broker {
         let password = std::str::from_utf8(password).map_err(|_| ())?;
         let token_text = std::str::from_utf8(&token.0).map_err(|_| ())?;
         let body = request_body(token_text, organization, hub, layer, username, password)?;
+        let checked_at = std::time::Instant::now();
         let result = tokio::time::timeout(std::time::Duration::from_secs(20), async {
             pipe.write_all(&(body.0.len() as u32).to_be_bytes())
                 .await
@@ -280,7 +285,7 @@ impl Broker {
         .await
         .map_err(|_| ())?;
         drop(guard);
-        result
+        result.map(|subject| (subject, checked_at))
     }
 }
 

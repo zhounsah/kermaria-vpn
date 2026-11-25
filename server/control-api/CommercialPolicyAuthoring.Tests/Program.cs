@@ -104,16 +104,38 @@ foreach(var invalid in new[]{
 }
 var expiredPolicy=new CommercialPolicyAuthoringApi.Policy(2,false,Organization,4,100,200,8,8,[],[],[new string('a',64)],null,[],
     EthernetSegments:[new("fixture-hub",7,new(9,"fixture-interface"))],
-    IpsecTunnels:[new("fixture-tunnel", new string('b', 64))]);
+    IpsecTunnels:[new("fixture-tunnel", new string('b', 64))],LocalAccountFreshness:[new("unbound-hub",5)]);
+var webJson=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+var snakeJson=new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower };
+foreach(var options in new[]{webJson,snakeJson})
+{
+    string field=options==webJson?"localAccountFreshness":"local_account_freshness";
+    string hub=options==webJson?"hubId":"hub_id";
+    string seconds=options==webJson?"maxStaleSeconds":"max_stale_seconds";
+    using var doc=JsonDocument.Parse(JsonSerializer.Serialize(expiredPolicy,options));
+    var entry=doc.RootElement.GetProperty(field)[0];
+    if(entry.GetProperty(hub).GetString()!="unbound-hub"||entry.GetProperty(seconds).GetUInt16()!=5)throw new Exception("freshness DTO wire mismatch");
+    var roundtrip=JsonSerializer.Deserialize<CommercialPolicyAuthoringApi.Policy>(doc.RootElement.GetRawText(),options)!;
+    if(roundtrip.LocalAccountFreshness is not [{ HubId:"unbound-hub", MaxStaleSeconds:5 }])throw new Exception("freshness DTO roundtrip failed");
+    using var legacy=JsonDocument.Parse(JsonSerializer.Serialize(expiredPolicy with { LocalAccountFreshness=null },options));
+    if(legacy.RootElement.TryGetProperty(field,out _))throw new Exception("absent freshness emitted");
+    checks++;
+}
 var recoveredPolicy=expiredPolicy with { Revision=5,IssuedAt=200,ExpiresAt=400 };
 CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,recoveredPolicy);checks++;
 foreach(var invalid in new[]{recoveredPolicy with { Revision=6 },recoveredPolicy with { IssuedAt=199 },
     recoveredPolicy with { RevokedSubjects=[] },recoveredPolicy with { EthernetSegments=[] },
-    recoveredPolicy with { IpsecTunnels=[] },recoveredPolicy with { MaxSessions=9 }})
+    recoveredPolicy with { IpsecTunnels=[] },recoveredPolicy with { MaxSessions=9 },
+    recoveredPolicy with { LocalAccountFreshness=null },recoveredPolicy with { LocalAccountFreshness=[] },
+    recoveredPolicy with { LocalAccountFreshness=[new("unbound-hub",6)] },recoveredPolicy with { LocalAccountFreshness=[new("another-hub",5)] }})
 {
     try { CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(expiredPolicy,invalid); throw new Exception("unsafe expired recovery accepted"); }
     catch(InvalidDataException){ checks++; }
 }
+var legacyExpired=expiredPolicy with { LocalAccountFreshness=null };
+CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(legacyExpired,legacyExpired with { Revision=5,IssuedAt=200,ExpiresAt=400 });checks++;
+try { CommercialPolicyAuthoringApi.ValidateExpiredRecoveryPolicy(legacyExpired,recoveredPolicy);throw new Exception("freshness added during recovery"); }
+catch(InvalidDataException){ checks++; }
 Console.WriteLine($"{checks} pure transition and recovery checks passed; no SCM or service operation.");
 await SiteToSiteApiTests.Run();
 WindowsLocalIpsecTests.Run();

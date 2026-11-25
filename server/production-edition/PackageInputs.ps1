@@ -16,6 +16,8 @@ function Get-ServerBuildSourcePaths {
    'crates/kvp-ipsec',
    'server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs',
    'server/control-api/Kermaria.ControlApi/CommercialDirectoryPipeService.cs',
-   'server/control-api/Kermaria.ControlApi/CommercialIdentityApi.cs'
+   'server/control-api/Kermaria.ControlApi/CommercialIdentityApi.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialLocalRightsPublication.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs'
  )
 }

@@ -8,7 +8,50 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) const VALIDITY: Duration = Duration::from_secs(10);
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy)]
+pub(super) struct AuthorizationWindow {
+    duration: Duration,
+    expires_at: Instant,
+}
+
+impl AuthorizationWindow {
+    pub(super) fn new(checked_at: Instant, seconds: u16) -> Self {
+        let duration = Duration::from_secs(u64::from(seconds));
+        Self {
+            duration,
+            expires_at: checked_at + duration,
+        }
+    }
+
+    pub(super) fn is_current(self, now: Instant) -> bool {
+        now < self.expires_at
+    }
+
+    fn renew(&mut self, checked_at: Instant, now: Instant) {
+        let expires_at = checked_at + self.duration;
+        if expires_at > now {
+            self.expires_at = expires_at;
+        }
+    }
+}
+
+fn poll_interval(state: &State) -> Duration {
+    state
+        .verified_policy
+        .as_ref()
+        .and_then(|policy| {
+            policy
+                .local_account_freshness()
+                .iter()
+                .map(|entry| entry.max_stale_seconds)
+                .min()
+        })
+        .map_or(DEFAULT_POLL_INTERVAL, |seconds| {
+            DEFAULT_POLL_INTERVAL.min(Duration::from_secs(u64::from(seconds)) / 3)
+        })
+}
 
 struct Observation {
     key: Key,
@@ -45,13 +88,16 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
 
 pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut cadence = tokio::time::interval(Duration::from_secs(1));
-        cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut next_poll = tokio::time::Instant::now();
         let mut channel: Option<AccessChannel> = None;
         let mut unavailable = false;
         loop {
-            cadence.tick().await;
-            let observations = observe(&state.lock().expect("state lock"), Instant::now());
+            tokio::time::sleep_until(next_poll).await;
+            let (observations, interval) = {
+                let state = state.lock().expect("state lock");
+                (observe(&state, Instant::now()), poll_interval(&state))
+            };
+            next_poll = tokio::time::Instant::now() + interval;
             let Some(first) = observations.first() else {
                 channel = None;
                 unavailable = false;
@@ -102,6 +148,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                 }
                 _ => {
                     channel = None;
+                    next_poll = tokio::time::Instant::now() + DEFAULT_POLL_INTERVAL;
                     if !unavailable {
                         event(
                             AuditMode::Commercial,
@@ -128,7 +175,6 @@ fn reconcile(
     if observations.len() != allowed.len() {
         return;
     }
-    let renewed_until = checked_at + VALIDITY;
     for (item, &allowed) in observations.iter().zip(allowed) {
         let Some(session) = state.sessions.get_mut(&item.key) else {
             continue;
@@ -150,12 +196,13 @@ fn reconcile(
                 item.generation,
                 "local_account_access_revoked",
             );
-        } else if renewed_until > now {
+        } else {
             if let SessionIdentity::Directory {
-                local_access_until, ..
+                local_access: Some(window),
+                ..
             } = &mut session.identity
             {
-                *local_access_until = Some(renewed_until);
+                window.renew(checked_at, now);
             }
         }
     }
@@ -195,18 +242,19 @@ mod tests {
     use serde_json::json;
     use tokio::sync::mpsc;
 
-    fn server() -> Server {
+    fn server(freshness: Option<serde_json::Value>) -> Server {
         let signer = Ed25519KeyPair::from_seed_unchecked(&[61; 32]).unwrap();
         let bindings = [1, 2, 3].map(|port| {
             json!({"certificate_der":[port],"organization_id":"org",
             "hub_id":"hub","port_id":port,"vlan_id":7,"source_mac":[2,0,0,0,0,port]})
         });
-        let bytes = serde_json::to_vec(
-            &json!({"version":2,"lab_only":false,"organization_id":"org",
+        let mut document = json!({"version":2,"lab_only":false,"organization_id":"org",
             "revision":1,"issued_at":10,"expires_at":100,"max_sessions":8,"queue_capacity":8,
-            "revoked_subjects":[],"bindings":bindings,"rules":[]}),
-        )
-        .unwrap();
+            "revoked_subjects":[],"bindings":bindings,"rules":[]});
+        if let Some(freshness) = freshness {
+            document["local_account_freshness"] = freshness;
+        }
+        let bytes = serde_json::to_vec(&document).unwrap();
         let policy = VerifiedPolicy::verify_active_candidate_readonly(
             &bytes,
             signer.sign(&bytes).as_ref(),
@@ -225,14 +273,14 @@ mod tests {
 
     fn session(
         state: &mut State,
-        port: u32,
+        key: Key,
         generation: u8,
         sid: &str,
-        until: Option<Instant>,
+        local_access: Option<AuthorizationWindow>,
     ) -> mpsc::Receiver<Vec<u8>> {
         let (sender, receiver) = mpsc::channel(2);
         state.sessions.insert(
-            key(port),
+            key,
             ActiveSession {
                 sender,
                 generation: [generation; 16],
@@ -241,7 +289,7 @@ mod tests {
                     subject_hash: [0; 32],
                     sid: sid.into(),
                     layer: 2,
-                    local_access_until: until,
+                    local_access,
                 },
                 admitted: true,
                 closer: None,
@@ -256,24 +304,24 @@ mod tests {
 
     #[test]
     fn denial_closes_only_the_exact_generation_and_refresh_retains_other_access() {
-        let server = server();
+        let server = server(None);
         let mut state = server.state.lock().unwrap();
         let now = Instant::now();
         let mut denied = session(
             &mut state,
-            1,
+            key(1),
             1,
             ACCOUNT,
-            Some(now + Duration::from_secs(2)),
+            Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)),
         );
         let _allowed = session(
             &mut state,
-            2,
+            key(2),
             2,
             ACCOUNT,
-            Some(now + Duration::from_secs(2)),
+            Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)),
         );
-        let _ad = session(&mut state, 3, 3, "S-1-5-21-100", None);
+        let _ad = session(&mut state, key(3), 3, "S-1-5-21-100", None);
         let observations = observe(&state, now);
         assert_eq!(observations.len(), 2);
 
@@ -285,10 +333,16 @@ mod tests {
         );
         assert!(state.sessions[&key(2)].access_is_current(now + Duration::from_secs(3)));
 
-        let _replacement = session(&mut state, 1, 4, ACCOUNT, Some(now + VALIDITY));
+        let _replacement = session(
+            &mut state,
+            key(1),
+            4,
+            ACCOUNT,
+            Some(AuthorizationWindow::new(now, 10)),
+        );
         reconcile(&mut state, &observations, &[false, true], now, now);
         assert_eq!(state.sessions[&key(1)].generation, [4; 16]);
-        expire(&mut state, now + VALIDITY);
+        expire(&mut state, now + Duration::from_secs(10));
         assert_eq!(
             state.sessions.keys().cloned().collect::<Vec<_>>(),
             vec![key(3)]
@@ -297,10 +351,16 @@ mod tests {
 
     #[test]
     fn expired_access_blocks_queued_ethernet_and_late_positive_cannot_restore_it() {
-        let server = server();
+        let server = server(None);
         let mut state = server.state.lock().unwrap();
         let now = Instant::now();
-        let _session = session(&mut state, 1, 1, ACCOUNT, Some(now));
+        let _session = session(
+            &mut state,
+            key(1),
+            1,
+            ACCOUNT,
+            Some(AuthorizationWindow::new(now - Duration::from_secs(10), 10)),
+        );
         let frame = Frame {
             source_port: 1,
             source_generation: [1; 16],
@@ -314,5 +374,49 @@ mod tests {
         assert_eq!(observations.len(), 1);
         reconcile(&mut state, &observations, &[true], now, now);
         assert!(!state.sessions.contains_key(&key(1)));
+    }
+
+    #[test]
+    fn one_broker_batch_renews_each_hub_only_for_its_signed_window() {
+        let server = server(Some(json!([{"hub_id":"hub","max_stale_seconds":1}])));
+        let mut state = server.state.lock().unwrap();
+        let verified = state.verified_policy.as_ref().unwrap();
+        let short_seconds = verified.local_account_max_stale_seconds("hub");
+        let default_seconds = verified.local_account_max_stale_seconds("other-hub");
+        assert_eq!((short_seconds, default_seconds), (1, 10));
+        assert_eq!(poll_interval(&state), Duration::from_secs(1) / 3);
+        let checked_at = Instant::now();
+        let short = key(1);
+        let default = ("org".into(), "other-hub".into(), 2);
+        let _short = session(
+            &mut state,
+            short.clone(),
+            1,
+            ACCOUNT,
+            Some(AuthorizationWindow::new(checked_at, short_seconds)),
+        );
+        let _default = session(
+            &mut state,
+            default.clone(),
+            2,
+            ACCOUNT,
+            Some(AuthorizationWindow::new(checked_at, default_seconds)),
+        );
+
+        let renewed_at = checked_at + Duration::from_millis(400);
+        let observations = observe(&state, renewed_at);
+        assert_eq!(observations.len(), 2);
+        reconcile(
+            &mut state,
+            &observations,
+            &[true, true],
+            renewed_at,
+            renewed_at + Duration::from_millis(100),
+        );
+        expire(&mut state, renewed_at + Duration::from_secs(1));
+        assert!(!state.sessions.contains_key(&short));
+        assert!(state.sessions.contains_key(&default));
+        expire(&mut state, renewed_at + Duration::from_secs(10));
+        assert!(state.sessions.is_empty());
     }
 }

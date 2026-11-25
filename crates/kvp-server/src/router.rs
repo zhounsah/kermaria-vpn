@@ -431,6 +431,7 @@ mod tests {
                 revoked_subjects: vec![],
                 router: Some(config),
                 ethernet_segments: Vec::new(),
+                local_account_freshness: Vec::new(),
             },
             mac_a,
             mac_b,

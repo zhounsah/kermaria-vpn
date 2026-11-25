@@ -21,6 +21,7 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes);
     public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
     public sealed record IpsecTunnelGrant(string TunnelId, string ConfigurationSha256);
+    public sealed record LocalAccountFreshness(string HubId,ushort MaxStaleSeconds);
     public sealed record EthernetBridge(uint PortId,string InterfaceId);
     public sealed record EthernetSegment(string HubId,ushort VlanId,EthernetBridge? Bridge);
     public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
@@ -35,7 +36,8 @@ public static partial class CommercialPolicyAuthoringApi
         int MaxSessions,int QueueCapacity,Binding[] Bindings,Rule[] Rules,string[] RevokedSubjects,Router? Router,SubjectBinding[] SubjectBindings,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] CertificateModeGrant[]? CertificateModeGrants=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] EthernetSegment[]? EthernetSegments=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpsecTunnelGrant[]? IpsecTunnels=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpsecTunnelGrant[]? IpsecTunnels=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountFreshness[]? LocalAccountFreshness=null);
     public sealed record Checkpoint(ulong Revision,string PublicationSha256);
     public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
         ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,

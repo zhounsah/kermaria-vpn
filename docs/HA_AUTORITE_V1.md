@@ -58,9 +58,13 @@ Le courtier local requiert un permis vivant pour toute nouvelle authentification
 
 #### Autorisation des sessions en cours
 
-Le moteur commercial réévalue environ une fois par seconde les sessions des comptes locaux auprès du courtier authentifié, par lot d'au plus 256 contrôles. Chaque contrôle porte sur l'organisation, le hub, l'identifiant de compte et la couche déjà admise. Le courtier relit le jeton local protégé et les droits courants. En HA, il vérifie le permis vivant du magasin au moment du contrôle. Ce contrôle s'ajoute à la politique signée du moteur. Le canal de renouvellement transporte les identifiants et les décisions d'accès, et le mot de passe sert uniquement à l'authentification initiale.
+Le moteur commercial réévalue les sessions des comptes locaux auprès du courtier authentifié, par lot d'au plus 256 contrôles. Chaque contrôle porte sur l'organisation, le hub, l'identifiant de compte et la couche déjà admise. Le courtier relit le jeton local protégé et les droits courants. En HA, il vérifie le permis vivant du magasin au moment du contrôle. Ce contrôle s'ajoute à la politique signée du moteur. Le canal de renouvellement transporte les identifiants et les décisions d'accès. Le mot de passe sert uniquement à l'authentification initiale.
 
-Un refus explicite ferme la génération contrôlée, retire sa session et purge les entrées MAC apprises sur son port. Une réponse tardive peut renouveler uniquement la génération encore active et encore valide. Lorsque le courtier reste indisponible, la session cesse d'être admissible au plus dix secondes après le début du dernier contrôle réussi. Cette échéance bloque les entrées, les sorties du tunnel et les trames destinées au pont qui attendent encore leur injection. Le moteur journalise l'indisponibilité, le rétablissement, le refus ou l'expiration. Les connexions Active Directory et mTLS continuent d'appliquer leurs propres contrôles. Pour une mise à jour avec des comptes locaux, mettre à niveau le service de gestion avant le moteur. La configuration de la durée par hub reste à intégrer. Les garanties sur un cluster partitionné restent à qualifier.
+Un refus explicite ferme la génération contrôlée, retire sa session et purge les entrées MAC apprises sur son port. Une réponse tardive peut renouveler uniquement la génération encore active et encore valide. Lorsque le courtier reste indisponible, la session cesse d'être admissible à l'échéance du dernier contrôle réussi. L'échéance court depuis l'envoi de la demande au courtier. Elle bloque les entrées, les sorties du tunnel et les trames destinées au pont qui attendent encore leur injection. Le moteur journalise l'indisponibilité, le rétablissement, le refus ou l'expiration. Les connexions Active Directory et mTLS continuent d'appliquer leurs propres contrôles.
+
+Le champ commercial signé `local_account_freshness` associe `hub_id` et `max_stale_seconds`. Il borne chaque droit local de **1 à 10 secondes**. Un hub sans entrée conserve **10 secondes**. Le moteur interroge normalement le courtier chaque seconde et raccourcit cet intervalle jusqu'au tiers de la durée signée la plus courte. Les limites s'appliquent séparément à chaque hub au sein d'un même lot. Une échéance courte peut suspendre la session si le courtier ne répond pas à temps.
+
+Dans la console de politiques signées, l'action « Modifier le délai maximal des droits locaux » affiche l'ancienne et la nouvelle valeur dans la revue `ADVANCE`. Le renouvellement et la reprise après expiration conservent les limites existantes. Le champ s'inscrit dans la politique de l'organisation et peut préparer le délai d'un hub avant l'ajout d'une liaison. Il ne crée aucun hub et n'accorde aucun accès. Les lecteurs stricts des versions précédentes rejettent une politique contenant le champ. Mettre à niveau le service de gestion puis le moteur sur les nœuds concernés avant la première publication qui le contient. Les garanties sur un cluster partitionné restent à qualifier.
 
 ## Rattrapage de l'historique
 
@@ -88,6 +92,8 @@ Pour les comptes locaux, la boucle mTLS couvre le refus lorsqu'un seul nœud act
 
 La recette des autorisations renouvelées utilise le traitement du courtier sur un canal nommé isolé. Elle couvre plusieurs requêtes sur la même connexion, le refus du mélange des protocoles, la désactivation et le permis HA. Les tests Rust couvrent le cadrage côté moteur, la fermeture de la génération refusée, le rejet d'une réponse tardive et l'interdiction d'injecter une trame en attente après expiration de l'autorisation. Le couple moteur et courtier en services Windows reste à éprouver avec du trafic L2 et L3.
 
+Le test moteur applique des échéances distinctes à deux hubs renouvelés dans le même lot. Les tests de politique vérifient la signature, la plage des valeurs, la conservation du champ lors des transitions et son intégrité lors d'une reprise après expiration. La recette d'interopérabilité compare les empreintes préparées par la CLI Rust à partir du modèle .NET. Les tests Web exercent la préparation de la revue avec les réponses de fixture.
+
 ```powershell
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-authority <répertoire-fixture-protégé>
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-configuration-store <répertoire-fixture-protégé>
@@ -95,5 +101,8 @@ dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configur
 dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj --configuration Release -- --ha-role-evidence <répertoire-fixture-protégé>
 dotnet run --project server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj --configuration Release -- --ha-account-broker <répertoire-fixture-protégé>
 dotnet run --project server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj --configuration Release -- --renewed-authorization <répertoire-fixture-protégé>
-cargo test -p kvp-server --lib --release --locked --offline
+cargo test -p kvp-policy --tests --release --locked --offline
+cargo test -p kvp-server --lib --bin kvp-commercial-authority --release --locked --offline
+cargo build -p kvp-server --bin kvp-server-production --bin kvp-commercial-authority --release --locked --offline
+dotnet run --project server/control-api/CommercialPolicyInterop.Tests/CommercialPolicyInterop.Tests.csproj --configuration Release -- <kvp-commercial-authority.exe> <répertoire-fixture-neuf>
 ```

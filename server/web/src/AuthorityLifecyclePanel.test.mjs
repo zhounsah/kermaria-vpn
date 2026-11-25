@@ -49,3 +49,28 @@ test("recovery rejects valid, unverified and mismatched checkpoint histories",as
   await assert.rejects(buildAdvanceReview({current,action:"recover",minutes:60,custodian:"custodian",scope:"review",owner:"owner",organizationName:"Organization",now,request:h.request,t:translate}));assert.equal(h.calls.length,0);
  }
 });
+
+test("freshness ADVANCE updates only the chosen hub and reviews effective before and after",async()=>{
+ const current=fixture(),before=structuredClone(current),h=harness();
+ current.latestPublication.policy.localAccountFreshness=[{hubId:"other",maxStaleSeconds:3},{hubId:"hub",maxStaleSeconds:7}];
+ const prior=structuredClone(current.latestPublication.policy);
+ const args={current,action:"freshness",freshnessEdit:{hubId:"hub",maxStaleSeconds:1},minutes:60,custodian:"custodian",scope:"review",owner:"owner",organizationName:"Organization",now,request:h.request,t:translate};
+ const review=await buildAdvanceReview(args),policy=review.request.publication.policy;
+ assert.deepEqual(policy,{...prior,revision:3,issuedAt:now,expiresAt:now+3600,localAccountFreshness:[{hubId:"other",maxStaleSeconds:3},{hubId:"hub",maxStaleSeconds:1}]});
+ assert.equal(review.request.publication.approval.operation,"ADVANCE");assert.match(review.summary,/7 s → 1 s/);assert.match(review.summary,/nouveaux droits ajoutés: 0/);
+ assert.deepEqual(h.calls.map(c=>c.path),["revocation-review/hash","hash","prepare"]);assert.deepEqual(h.calls[1].body,policy);assert.deepEqual(current.latestPublication.policy,prior);
+ assert.equal(before.latestPublication.policy.localAccountFreshness,undefined);
+});
+test("first freshness setting uses configured organization hub or existing bindings and default 10",async()=>{
+ for(const [hubId,configuredHubs] of [["new",[{id:"new",organizationId:"org"},{id:"foreign",organizationId:"other"}]],["hub",[]]]){
+  const current=fixture(),h=harness(),prior=structuredClone(current.latestPublication.policy);
+  const review=await buildAdvanceReview({current,action:"freshness",freshnessEdit:{hubId,maxStaleSeconds:10},configuredHubs,minutes:60,custodian:"c",scope:"s",owner:"o",organizationName:"Org",now,request:h.request,t:translate});
+  assert.deepEqual(review.request.publication.policy,{...prior,revision:3,issuedAt:now,expiresAt:now+3600,localAccountFreshness:[{hubId,maxStaleSeconds:10}]});assert.match(review.summary,/10 s → 10 s/);
+ }
+});
+test("freshness rejects invalid values, foreign hub, expired policy and edits on recovery before requests",async()=>{
+ for(const [hubId,value,action,expired] of [["hub",0,"freshness",false],["hub",11,"freshness",false],["hub",1.5,"freshness",false],["foreign",2,"freshness",false],["hub",2,"freshness",true],["hub",2,"recover",true]]){
+  const current=fixture(),h=harness();if(expired){current.latestPublication.expiresAt=900;current.latestPublication.policy.expiresAt=900;current.independentTrust.expired=true;}
+  await assert.rejects(buildAdvanceReview({current,action,freshnessEdit:{hubId,maxStaleSeconds:value},configuredHubs:[{id:"foreign",organizationId:"other"}],minutes:60,custodian:"c",scope:"s",owner:"o",organizationName:"Org",now,request:h.request,t:translate}));assert.equal(h.calls.length,0);
+ }
+});

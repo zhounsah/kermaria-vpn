@@ -150,6 +150,7 @@ pub fn prepare_publication(request: &GenesisRequest, now: u64) -> Result<Prepare
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kvp_policy::LocalAccountFreshness;
     use kvp_policy::production::Operation;
     use serde_json::json;
 
@@ -186,6 +187,29 @@ mod tests {
             issuer_path: dir.join("issuer"),
             public_key_path: dir.join("issuer.pub"),
         }
+    }
+
+    #[test]
+    fn freshness_draft_roundtrip_and_review_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut request = request(dir.path());
+        assert!(serde_json::to_value(&request.policy).unwrap().get("local_account_freshness").is_none());
+        request.policy.policy.local_account_freshness.push(LocalAccountFreshness {
+            hub_id: "future-hub".into(), max_stale_seconds: 3,
+        });
+        let bytes = serde_json::to_vec(&request.policy).unwrap();
+        let expected = br#"{"version":2,"lab_only":false,"organization_id":"fixture-org","revision":1,"issued_at":100,"expires_at":180,"max_sessions":4,"queue_capacity":4,"bindings":[],"rules":[],"revoked_subjects":[],"router":null,"local_account_freshness":[{"hub_id":"future-hub","max_stale_seconds":3}],"subject_bindings":[]}"#;
+        assert_eq!(bytes, expected);
+        let roundtrip: PolicyDraft = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(roundtrip.policy.local_account_freshness, request.policy.policy.local_account_freshness);
+        assert!(prepare(&request, 120).is_err());
+        request.approval.policy_sha256 = fingerprint(&bytes);
+        let reviewed = prepare(&request, 120).unwrap();
+        assert_eq!(reviewed.policy_sha256, fingerprint(expected));
+        request.policy.policy.local_account_freshness[0].max_stale_seconds = 4;
+        assert!(prepare(&request, 120).is_err());
+        request.approval.policy_sha256 = fingerprint(&serde_json::to_vec(&request.policy).unwrap());
+        assert_ne!(reviewed.confirmation_sha256, prepare(&request, 120).unwrap().confirmation_sha256);
     }
 
     #[test]
@@ -358,6 +382,9 @@ mod tests {
                 certificate_sha256: fingerprint(&certificate),
                 allowed_modes: vec![kvp_policy::SubjectMode::L2],
             });
+        base.policy.policy.local_account_freshness.push(LocalAccountFreshness {
+            hub_id: "future-hub".into(), max_stale_seconds: 3,
+        });
         base.approval.policy_sha256 = fingerprint(&serde_json::to_vec(&base.policy).unwrap());
         std::fs::write(&base.issuer_path, b"LAB_ONLY dummy: never a real key").unwrap();
         std::fs::write(&base.public_key_path, key.public_key().as_ref()).unwrap();
@@ -379,6 +406,12 @@ mod tests {
             sign(&key)
         })
         .unwrap();
+        let statement: kvp_policy::production::Statement = serde_json::from_slice(&first.document).unwrap();
+        assert_eq!(prepared.policy_sha256, fingerprint(&document));
+        assert_eq!(req.approval.policy_sha256, fingerprint(&statement.policy_document));
+        assert_eq!(statement.policy_document, document);
+        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key.public_key().as_ref())
+            .verify(&statement.policy_document, &statement.policy_signature).unwrap();
         let trust =
             genesis_trust(&prepared.approved, &first, key.public_key().as_ref(), 120).unwrap();
         let floor = first.checkpoint().unwrap();
@@ -410,7 +443,7 @@ mod tests {
         )
         .unwrap();
         let verified = verify_chain(
-            &[first, second.clone()],
+            &[first.clone(), second.clone()],
             &trust,
             &second.checkpoint().unwrap(),
             &req.approval.profile_sha256,
@@ -418,6 +451,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(verified.policy().revision, 2);
+        assert_eq!(verified.local_account_max_stale_seconds("future-hub"), 3);
         assert!(verified
             .authorize_commercial_certificate(
                 "fixture-org",
@@ -436,6 +470,44 @@ mod tests {
                 120
             )
             .is_err());
+        // An expired recovery may change only the revision and validity interval.
+        let advance_base = req.approval.base_checkpoint.clone();
+        req.approval.operation = Operation::RecoverExpired;
+        req.approval.version = 3;
+        req.approval.base_checkpoint = Some(second.checkpoint().unwrap());
+        req.approval.approved_at = 180;
+        req.approval.expires_at = 220;
+        req.approval.policy_expires_at = Some(240);
+        req.policy.policy.revision = 3;
+        req.policy.policy.issued_at = 180;
+        req.policy.policy.expires_at = 240;
+        req.policy.policy.local_account_freshness[0].max_stale_seconds = 4;
+        let changed = serde_json::to_vec(&req.policy).unwrap();
+        req.approval.policy_sha256 = fingerprint(&changed);
+        let record = serde_json::to_vec(&req.approval).unwrap();
+        let approved = ApprovedAction::parse(&record, &fingerprint(&record), Operation::RecoverExpired, 180).unwrap();
+        assert!(matches!(issue(&approved, &changed, &[first.clone(), second.clone()], Some(&trust), 180, |_, sign| sign(&key)), Err(Error::RecoveryScope)));
+        req.policy.policy.local_account_freshness[0].max_stale_seconds = 3;
+        let recovered_document = serde_json::to_vec(&req.policy).unwrap();
+        req.approval.policy_sha256 = fingerprint(&recovered_document);
+        let record = serde_json::to_vec(&req.approval).unwrap();
+        let approved = ApprovedAction::parse(&record, &fingerprint(&record), Operation::RecoverExpired, 180).unwrap();
+        let recovered = issue(&approved, &recovered_document, &[first.clone(), second.clone()], Some(&trust), 180, |_, sign| sign(&key)).unwrap();
+        let active = verify_chain(&[first, second, recovered.clone()], &trust, &recovered.checkpoint().unwrap(), &req.approval.profile_sha256, 180).unwrap();
+        assert_eq!(active.document(), recovered_document);
+        assert_eq!(active.local_account_freshness(), req.policy.policy.local_account_freshness);
+        assert_eq!(active.local_account_max_stale_seconds("future-hub"), 3);
+        // Restore the advance request for the review-binding checks below.
+        req.approval.operation = Operation::Advance;
+        req.approval.version = 2;
+        req.approval.base_checkpoint = advance_base;
+        req.approval.approved_at = 100;
+        req.approval.expires_at = 200;
+        req.approval.policy_expires_at = None;
+        req.policy.policy.revision = 2;
+        req.policy.policy.issued_at = 101;
+        req.policy.policy.expires_at = 180;
+        req.approval.policy_sha256 = fingerprint(&serde_json::to_vec(&req.policy).unwrap());
         let digest = second_prepared.confirmation_sha256;
         req.trust_anchor_sha256 = Some("c".repeat(64));
         assert_ne!(

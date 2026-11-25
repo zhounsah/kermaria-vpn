@@ -67,7 +67,7 @@ type Key = (String, String, u32);
 enum SessionIdentity {
     Certificate,
     CommercialCertificate { layer: u8 },
-    Directory { subject_hash: [u8; 32], sid: String, layer: u8, local_access_until: Option<Instant> },
+    Directory { subject_hash: [u8; 32], sid: String, layer: u8, local_access: Option<local_session_access::AuthorizationWindow> },
     Local,
 }
 struct ActiveSession {
@@ -84,8 +84,8 @@ struct ActiveSession {
 impl ActiveSession {
     fn access_is_current(&self, now: Instant) -> bool {
         match &self.identity {
-            SessionIdentity::Directory { sid, local_access_until, .. } if sid.starts_with("local:") =>
-                local_access_until.is_some_and(|until| now < until),
+            SessionIdentity::Directory { sid, local_access, .. } if sid.starts_with("local:") =>
+                local_access.is_some_and(|window| window.is_current(now)),
             _ => true,
         }
     }
@@ -995,7 +995,7 @@ impl Server {
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
         }
         let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
-        let local_access = local_session_access::start(self.state.clone(), broker.clone());
+        let local_recheck_task = local_session_access::start(self.state.clone(), broker.clone());
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
         // early data/resumption and a fresh session ID; this is not a durable journal.
@@ -1060,11 +1060,14 @@ impl Server {
                 result = pending.join_next() => result,
             };
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
-            let Some(Ok(Some((request, sid, local_access_until)))) = result else { continue };
+            let Some(Ok(Some((request, sid, checked_at)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
             let binding = binding.clone();
+            let local_access = sid.starts_with("local:").then(|| local_session_access::AuthorizationWindow::new(
+                checked_at, self.policy.local_account_max_stale_seconds(&binding.hub_id)));
+            if local_access.is_some_and(|window| !window.is_current(Instant::now())) { continue; }
             let Ok(subject_hash) = kvp_policy::subject_hash(&binding.organization_id, &sid) else { continue };
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
             let mut generation = [0; 16];
@@ -1077,7 +1080,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
-                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, local_access_until },
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, local_access },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 state.epoch
@@ -1125,7 +1128,7 @@ impl Server {
                 serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
             });
         }
-        local_access.abort();
+        local_recheck_task.abort();
         pending.abort_all();
         self.state.lock().expect("state lock").sessions.clear();
     }
@@ -1647,15 +1650,13 @@ mod directory_scope_tests {
     }
 }
 
-fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<Instant>)>>,
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Instant)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
-        let checked_at = Instant::now();
-        let sid = broker.verify(&request.organization_id, &request.hub_id, request.layer, &request.username, request.password.as_bytes()).await.ok()?;
-        let local_access_until = sid.starts_with("local:").then(|| checked_at + local_session_access::VALIDITY);
-        if local_access_until.is_some_and(|until| Instant::now() >= until) { return None; }
-        Some((request, sid, local_access_until))
+        let (sid, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
+            &request.username, request.password.as_bytes()).await.ok()?;
+        Some((request, sid, checked_at))
     });
 }
 

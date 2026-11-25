@@ -79,6 +79,7 @@ impl Fixture {
             revoked_subjects: vec![],
             router: None,
             ethernet_segments: Vec::new(),
+            local_account_freshness: Vec::new(),
             max_sessions: 4,
             queue_capacity: 4,
             bindings: vec![

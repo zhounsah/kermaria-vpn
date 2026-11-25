@@ -102,6 +102,16 @@ pub struct Policy {
     pub router: Option<RouterConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ethernet_segments: Vec<EthernetSegment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_account_freshness: Vec<LocalAccountFreshness>,
+}
+
+/// Signed per-hub limit for the age of local-account authentication data.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LocalAccountFreshness {
+    pub hub_id: String,
+    pub max_stale_seconds: u16,
 }
 
 /// Opt-in Ethernet forwarding for admitted L2 sessions on one hub segment.
@@ -231,6 +241,8 @@ struct SignedPolicyDocument {
     certificate_mode_grants: Vec<CertificateModeGrant>,
     #[serde(default)]
     ipsec_tunnels: Vec<IpsecTunnelGrant>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    local_account_freshness: Vec<LocalAccountFreshness>,
     #[serde(default)]
     ethernet_segments: Vec<EthernetSegment>,
 }
@@ -251,6 +263,7 @@ impl SignedPolicyDocument {
                 revoked_subjects: self.revoked_subjects,
                 router: self.router,
                 ethernet_segments: self.ethernet_segments,
+                local_account_freshness: self.local_account_freshness,
             },
             self.provider_grants,
             self.openvpn_tunnels,
@@ -611,6 +624,78 @@ mod enrollment_proposal_tests {
     use super::*;
 
     #[test]
+    fn local_account_freshness_is_signed_scoped_and_validated() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use serde_json::json;
+        let key = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let mut p = policy().0;
+        p.lab_only = false;
+        let mut document = serde_json::to_value(&p).unwrap();
+        let verify = |bytes: &[u8], lab: bool| {
+            let signature = key.sign(bytes);
+            VerifiedPolicy::verify_and_commit_for_mode(bytes, signature.as_ref(), key.public_key().as_ref(), "org-a", 20, None, lab, |_, _| Ok(()))
+        };
+        let legacy = serde_json::to_vec(&document).unwrap();
+        assert_eq!(verify(&legacy, false).unwrap().local_account_max_stale_seconds("hub"), 10);
+        document["local_account_freshness"] = json!([
+            {"hub_id":"hub", "max_stale_seconds":1},
+            {"hub_id":"future-hub", "max_stale_seconds":7},
+            {"hub_id":"upper-bound", "max_stale_seconds":10}
+        ]);
+        let bytes = serde_json::to_vec(&document).unwrap();
+        let verified = verify(&bytes, false).unwrap();
+        assert_eq!(verified.local_account_max_stale_seconds("hub"), 1);
+        assert_eq!(verified.local_account_max_stale_seconds("future-hub"), 7);
+        assert_eq!(verified.local_account_max_stale_seconds("upper-bound"), 10);
+        assert_eq!(verified.local_account_max_stale_seconds("other"), 10);
+        assert_eq!(verified.local_account_freshness().len(), 3);
+        let changed = propose_port_change(&verified, "org-a", "hub", 1, &fingerprint(&[1]),
+            verified.policy().revision, &fingerprint(verified.document()),
+            PortChange::RevokeCertificate, 20, 90).unwrap();
+        assert_eq!(changed.local_account_freshness, verified.local_account_freshness());
+        let thumbprint = fingerprint(&[2]);
+        let enrollment = EnrollmentProposal {
+            organization: "org-a", hub_id: "hub", port_id: 2, vlan_id: 10,
+            client_id: "client", mac: [2, 0, 0, 0, 0, 2], certificate_der: &[2],
+            certificate_thumbprint: &thumbprint, acl: &[(1, 2)],
+        };
+        let enrolled = propose_enrollment(&verified, &enrollment, 20, 90).unwrap();
+        assert_eq!(enrolled.local_account_freshness, verified.local_account_freshness());
+        assert!(verified.authorize_subject("org-a", "future-hub", "LOCAL:test", SubjectMode::L2, 20).is_err());
+        let signature = key.sign(&bytes);
+        let mut altered = document.clone();
+        altered["local_account_freshness"][0]["max_stale_seconds"] = json!(2);
+        let altered = serde_json::to_vec(&altered).unwrap();
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&altered, signature.as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(())).is_err());
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&bytes, signature.as_ref(), key.public_key().as_ref(), "other-org", 20, |_| Ok(())).is_err());
+
+        for bad in [json!([{ "hub_id":"hub", "max_stale_seconds":0 }]),
+                    json!([{ "hub_id":"hub", "max_stale_seconds":11 }]),
+                    json!([{ "hub_id":"hub", "max_stale_seconds":-1 }]),
+                    json!([{ "hub_id":"hub", "max_stale_seconds":1.5 }]),
+                    json!([{ "hub_id":"bad id", "max_stale_seconds":1 }]),
+                    json!([{ "hub_id":"", "max_stale_seconds":1 }]),
+                    json!([{ "hub_id":"hub", "max_stale_seconds":1, "extra":true }]),
+                    json!([{ "hub_id":"hub", "max_stale_seconds":1 }, { "hub_id":"hub", "max_stale_seconds":2 }]),
+                    json!(null)] {
+            let mut bad_document = document.clone();
+            bad_document["local_account_freshness"] = bad;
+            assert!(verify(&serde_json::to_vec(&bad_document).unwrap(), false).is_err());
+        }
+        let duplicate_entry = String::from_utf8(bytes.clone()).unwrap().replace("\"max_stale_seconds\":1", "\"max_stale_seconds\":1,\"max_stale_seconds\":2");
+        assert!(verify(duplicate_entry.as_bytes(), false).is_err());
+        let duplicate_field = String::from_utf8(bytes.clone()).unwrap().replacen("\"local_account_freshness\":", "\"local_account_freshness\":[],\"local_account_freshness\":", 1);
+        assert!(verify(duplicate_field.as_bytes(), false).is_err());
+        let mut unknown = document.clone();
+        unknown["unknown"] = json!(true);
+        assert!(verify(&serde_json::to_vec(&unknown).unwrap(), false).is_err());
+        document["lab_only"] = json!(true);
+        assert!(verify(&serde_json::to_vec(&document).unwrap(), true).is_err());
+        document["local_account_freshness"] = json!([]);
+        assert!(verify(&serde_json::to_vec(&document).unwrap(), true).is_ok());
+    }
+
+    #[test]
     fn commercial_certificate_requires_exact_signed_mode_and_fresh_policy() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
         let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
@@ -926,6 +1011,7 @@ mod enrollment_proposal_tests {
                 revoked_subjects: vec![],
                 router: None,
                 ethernet_segments: Vec::new(),
+                local_account_freshness: Vec::new(),
             },
             Vec::new(),
             Vec::new(),
@@ -1544,6 +1630,17 @@ fn validate_document(
     }
     let signed: SignedPolicyDocument =
         serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+    let mut freshness_hubs = BTreeSet::new();
+    if signed.local_account_freshness.len() > 256
+        || (expected_lab && !signed.local_account_freshness.is_empty())
+        || signed.local_account_freshness.iter().any(|entry| {
+            !valid_id(&entry.hub_id)
+                || !(1..=10).contains(&entry.max_stale_seconds)
+                || !freshness_hubs.insert(&entry.hub_id)
+        })
+    {
+        return Err(Error::Invalid);
+    }
     let certificate_modes = signed.certificate_mode_grants.clone();
     let mut tunnel_ids = BTreeSet::new();
     if signed.ipsec_tunnels.len() > 256
@@ -1897,6 +1994,14 @@ impl VerifiedPolicy {
 
     /// Subject bindings authenticated by the policy signature.
     pub fn subject_bindings(&self) -> &[SubjectBinding] { &self.5 }
+
+    /// Signed entries; an absent hub uses the ten-second default.
+    pub fn local_account_freshness(&self) -> &[LocalAccountFreshness] { &self.0.local_account_freshness }
+
+    pub fn local_account_max_stale_seconds(&self, hub: &str) -> u16 {
+        self.0.local_account_freshness.iter().find(|entry| entry.hub_id == hub)
+            .map_or(10, |entry| entry.max_stale_seconds)
+    }
 
     /// Legacy certificate bindings do not implicitly grant a commercial mode.
     pub fn authorize_commercial_certificate(&self, organization: &str, hub: &str, certificate: &[u8], mode: SubjectMode, now: u64) -> Result<&Binding, Error> {
