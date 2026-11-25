@@ -55,9 +55,11 @@ internal sealed class ProductServices : IAsyncDisposable
 
     internal static async Task<ProductServices> StartAsync(string root, string node, Guid run, Guid interfaceId,
         IPAddress proofIp, IPAddress peerProofIp, string localServerPin, string localClientPin,
-        string peerServerPin, string peerClientPin, CancellationToken stop, bool configurationAuthority = false)
+        string peerServerPin, string peerClientPin, CancellationToken stop,
+        bool configurationAuthority = false, bool partitionAuthority = false)
     {
-        if (!OperatingSystem.IsWindows() || node is not ("a" or "b") || run == Guid.Empty || interfaceId == Guid.Empty)
+        if (!OperatingSystem.IsWindows() || node is not ("a" or "b") || run == Guid.Empty || interfaceId == Guid.Empty ||
+            configurationAuthority && partitionAuthority)
             throw new InvalidOperationException("Invalid LAB_ONLY scope.");
         using var identity = WindowsIdentity.GetCurrent();
         var fullRoot = Path.GetFullPath(root);
@@ -113,7 +115,7 @@ internal sealed class ProductServices : IAsyncDisposable
             if (credential.Length is < 32 or > 256 || credential.Any(b => b < 33 || b > 126))
             { CryptographicOperations.ZeroMemory(credential); throw new InvalidDataException("Invalid generated administrator credential."); }
             string command = $"\"{exe}\" --windows-service true --data-dir \"{data}\" --management-url {BaseAddress}";
-            instance = new ProductServices(scm, command, exe, data, configurationAuthority) { token = credential };
+            instance = new ProductServices(scm, command, exe, data, configurationAuthority || partitionAuthority) { token = credential };
             scm.Create(command);
             instance.created = true;
             await instance.StartAndVerifyAsync(deadline.Token);

@@ -1,0 +1,236 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Configuration;
+using Kermaria.TcpIngress;
+
+// LAB ONLY. The caller controls the partition and owns the separate relay test.
+internal sealed class PartitionScenario
+{
+    private readonly ProductServices product;
+    private readonly string node;
+    private readonly RemoteRoleEvidenceClient peer;
+    private readonly IPAddress localProofIp;
+    private readonly IPAddress peerProofIp;
+    private bool initialized;
+    private bool acquired;
+    private bool cold;
+    private bool proofBlocked;
+    private int? stoppedPid;
+    private DateTimeOffset? stoppedStartedUtc;
+
+    internal PartitionScenario(ProductServices product, string node, RemoteRoleEvidenceClient peer,
+        IPAddress localProofIp, IPAddress peerProofIp)
+    {
+        this.product = product ?? throw new ArgumentNullException(nameof(product));
+        this.node = node is "a" or "b" ? node : throw new ArgumentException("Expected lab node a or b.", nameof(node));
+        this.peer = peer ?? throw new ArgumentNullException(nameof(peer));
+        this.localProofIp = localProofIp ?? throw new ArgumentNullException(nameof(localProofIp));
+        this.peerProofIp = peerProofIp ?? throw new ArgumentNullException(nameof(peerProofIp));
+    }
+
+    internal async Task<object> InitializeAsync(CancellationToken ct)
+    {
+        Require(!initialized && !cold, "This scenario is already initialized or cold.");
+        var before = await ObserveAsync(ct);
+        Require(!Bool(before.config, "journalInitialized") && !Bool(before.vip, "journalInitialized") &&
+            !Bool(before.config, "localPermit") && !Bool(before.vip, "localPermit") &&
+            Property(before.vip, "presence").ValueKind == JsonValueKind.Null,
+            "Expected fresh journals with no permits or VIP observation.");
+        var configResult = await product.ConfigurationTransitionAsync("initialize", ct);
+        RequireSuccess(configResult, 1, 1);
+        var vipResult = await product.TransitionAsync("initialize", ct);
+        RequireSuccess(vipResult, 2, 1);
+        var after = await ObserveAsync(ct);
+        AssertBoth(after, 1, false, "absent");
+        initialized = true;
+        return new { command = "partition-initialize", node, configurationTransition = configResult.Body,
+            vipTransition = vipResult.Body, configuration = after.config, vip = after.vip };
+    }
+
+    internal async Task<object> ExecuteAsync(string command, CancellationToken ct)
+    {
+        Require(initialized, "Initialize the scenario first.");
+        switch (command)
+        {
+            case "partition-acquire-owner":
+            {
+                Guard("a");
+                bool recovering = cold && stoppedPid.HasValue && product.ManagementPid > 0;
+                Require((!acquired || recovering) && !proofBlocked,
+                    "Acquire only on initial startup or after restoring the cold owner's proof channel.");
+                var before = await ObserveAsync(ct);
+                AssertBoth(before, recovering ? 2 : 1, false, "absent");
+                var configResult = await product.ConfigurationTransitionAsync("acquire", ct);
+                RequireSuccess(configResult, 1, 2);
+                var vipResult = await product.TransitionAsync("acquire", ct);
+                RequireSuccess(vipResult, 2, 2);
+                var after = await ObserveAsync(ct);
+                AssertBoth(after, 2, true, "present");
+                acquired = true;
+                cold = false;
+                return new { command, node, recovering, configurationStatus = configResult.Status,
+                    configurationResult = configResult.Body, vipStatus = vipResult.Status, vipResult = vipResult.Body,
+                    configuration = after.config, vip = after.vip };
+            }
+            case "partition-proof-open":
+            {
+                byte[]? response = await peer.QueryAsync(Encoding.UTF8.GetBytes("{}"), ct);
+                Require(response is null, "The authenticated unknown frame must return null.");
+                proofBlocked = false;
+                return new { command, node, peerProofIp = peerProofIp.ToString(), port = 49473, authenticatedQueryCompleted = true,
+                    unknownFrameResponse = (string?)null };
+            }
+            case "partition-proof-blocked":
+                return await CheckProofBlockedAsync(ct);
+            case "partition-refuse-follower":
+                Guard("b");
+                Require(proofBlocked, "Observe blocked TCP proof before testing follower refusal.");
+                return await RefuseAsync(command, 1, null, ct);
+            case "partition-owner-live":
+            {
+                Guard("a");
+                Require(acquired && !cold, "Expected the live owner acquired in this scenario.");
+                var observation = await ObserveAsync(ct);
+                AssertBoth(observation, 2, true, "present");
+                return new { command, node, configuration = observation.config, vip = observation.vip };
+            }
+            case "partition-stop-owner":
+            {
+                Guard("a");
+                Require(acquired && !cold, "Expected the live owner acquired in this scenario.");
+                var before = await ObserveAsync(ct);
+                AssertBoth(before, 2, true, "present");
+                int pid = product.ManagementPid;
+                var started = product.ManagementStartedUtc;
+                Require(pid > 0 && started.HasValue, "Management process identity is required.");
+                // Mark cold before the stop: a failed or ambiguous stop must not enable re-acquisition.
+                cold = true;
+                await product.StopManagementAsync(ct);
+                Require(product.ManagementPid == 0 && product.ManagementStartedUtc is null, "Management identity not cleared.");
+                stoppedPid = pid;
+                stoppedStartedUtc = started;
+                return new { command, node, stoppedPid = pid, stoppedStartedUtc = started,
+                    managementStopped = true, managementAndProofPortsAbsent = true,
+                    configurationBefore = before.config, vipBefore = before.vip };
+            }
+            case "partition-start-owner":
+            {
+                Guard("a");
+                Require(cold && stoppedPid.HasValue && stoppedStartedUtc.HasValue && product.ManagementPid == 0,
+                    "A confirmed stopped owner is required.");
+                int pid = await product.RestartManagementAsync(ct);
+                var started = product.ManagementStartedUtc;
+                Require(pid > 0 && pid == product.ManagementPid && started.HasValue &&
+                    (pid != stoppedPid || started != stoppedStartedUtc), "Restart did not produce a new process identity.");
+                var after = await ObserveAsync(ct);
+                AssertBoth(after, 2, false, "absent");
+                return new { command, node, stoppedPid, stoppedStartedUtc, managementPid = pid,
+                    managementStartedUtc = started, configuration = after.config, vip = after.vip };
+            }
+            case "partition-refuse-cold":
+                Guard("a");
+                Require(cold && stoppedPid.HasValue && product.ManagementPid > 0 && proofBlocked,
+                    "Restart the cold owner and observe blocked TCP proof first.");
+                return await RefuseAsync(command, 2, await CheckProofBlockedAsync(ct), ct);
+            default: throw new ArgumentException("Unknown partition scenario command.", nameof(command));
+        }
+    }
+
+    private async Task<object> CheckProofBlockedAsync(CancellationToken ct)
+    {
+        proofBlocked = false;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        using var socket = new Socket(peerProofIp.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(localProofIp, 0));
+        string reason;
+        int? socketError = null;
+        try
+        {
+            await socket.ConnectAsync(new IPEndPoint(peerProofIp, 49473), timeout.Token);
+            throw new InvalidOperationException("Peer proof TCP connection succeeded; the partition is not demonstrated.");
+        }
+        catch (SocketException error) when (error.SocketErrorCode == SocketError.TimedOut)
+        { reason = "socket_timeout"; socketError = (int)error.SocketErrorCode; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
+        { reason = "timeout"; }
+        ct.ThrowIfCancellationRequested();
+        proofBlocked = true;
+        return new { node, localProofIp = localProofIp.ToString(), peerProofIp = peerProofIp.ToString(), port = 49473,
+            tcpConnected = false, reason, socketError, timeoutSeconds = 4, authenticationObserved = false };
+    }
+
+    private async Task<object> RefuseAsync(string command, int phase, object? coldProof, CancellationToken ct)
+    {
+        var before = await ObserveAsync(ct);
+        AssertBoth(before, phase, false, "absent");
+        var configResult = await product.ConfigurationTransitionAsync("acquire", ct);
+        RequireRefusal(configResult, "configuration_authority_transition_refused");
+        var vipResult = await product.TransitionAsync("acquire", ct);
+        RequireRefusal(vipResult, "ingress_vip_transition_refused");
+        // Single harmless empty payload; an ambiguous mutation is never retried.
+        var write = await product.WriteConfigurationAsync(ProductConfiguration.Empty, 0, ct);
+        RequireRefusal(write, "configuration_authority_unavailable");
+        var after = await ObserveAsync(ct);
+        AssertBoth(after, phase, false, "absent");
+        Require(Number(before.config, "localRevision") == 0 && Number(after.config, "localRevision") == 0,
+            "The refused write must leave the storage at revision zero.");
+        return new { command, node, configurationBefore = before.config, vipBefore = before.vip,
+            configurationStatus = configResult.Status, configurationResult = configResult.Body,
+            vipStatus = vipResult.Status, vipResult = vipResult.Body, writeStatus = write.Status,
+            writeResult = write.Body, configurationAfter = after.config, vipAfter = after.vip, coldProof };
+    }
+
+    private async Task<(JsonElement config, JsonElement vip)> ObserveAsync(CancellationToken ct)
+    {
+        var config = await product.ReadConfigurationRoleAsync(ct);
+        var vip = await product.ObserveAsync(ct);
+        Require(String(config, "scope") == "configuration-history" && String(vip, "scope") == "ingress-vip" &&
+            Bool(config, "peerListenerRunning") && Bool(vip, "peerListenerRunning"), "Both local management roles and their listener are required.");
+        Require(Property(config, "replicationIntervalMs").ValueKind == JsonValueKind.Null,
+            "This partition profile requires periodic catch-up to be disabled.");
+        return (config, vip);
+    }
+
+    private void AssertBoth((JsonElement config, JsonElement vip) observation, int phase, bool permit, string presence)
+    {
+        AssertRole(observation.config, 1, phase, permit);
+        AssertRole(observation.vip, 2, phase, permit);
+        Require(String(observation.vip, "presence") == presence, "Unexpected VIP presence.");
+        Require(Bool(observation.vip, "relayAdmissionPublished") == permit, "Unexpected VIP relay admission.");
+    }
+
+    private void AssertRole(JsonElement role, int roleNumber, int phase, bool permit)
+    {
+        Require(Bool(role, "journalInitialized") && Bool(role, "localPermit") == permit, "Unexpected journal or local permit.");
+        AssertState(Property(role, "state"), roleNumber, phase);
+    }
+
+    private void AssertState(JsonElement state, int roleNumber, int phase)
+    {
+        Require(Number(state, "role") == (ulong)roleNumber && Number(state, "epoch") == 1 &&
+            Number(state, "phase") == (ulong)phase && String(state, "holder") == "a" &&
+            String(state, "localNode") == node && String(state, "peerNode") == (node == "a" ? "b" : "a") &&
+            Number(state, "generation") == 1 && Guid.TryParse(String(state, "transfer"), out var transfer) && transfer == Guid.Empty,
+            "Unexpected role, epoch, phase, holder, topology or transfer.");
+    }
+
+    private void RequireSuccess((int Status, JsonElement Body) result, int role, int phase)
+    {
+        Require(result.Status == 200, $"Role transition returned HTTP {result.Status}: {result.Body}");
+        AssertState(Property(result.Body, "state"), role, phase);
+    }
+
+    private static void RequireRefusal((int Status, JsonElement Body) result, string error) =>
+        Require(result.Status == 409 && String(result.Body, "error") == error,
+            $"Expected HTTP 409 {error}; received HTTP {result.Status}: {result.Body}");
+    private void Guard(string expected) => Require(node == expected, $"Command requires node {expected}.");
+    private static JsonElement Property(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var result) ? result : throw new InvalidDataException($"Missing {name}.");
+    private static string String(JsonElement value, string name) => Property(value, name).GetString() ?? throw new InvalidDataException($"Missing string {name}.");
+    private static ulong Number(JsonElement value, string name) => Property(value, name).GetUInt64();
+    private static bool Bool(JsonElement value, string name) => Property(value, name).GetBoolean();
+    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+}

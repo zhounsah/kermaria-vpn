@@ -16,7 +16,8 @@ if (args is ["--pki-self-test", var selfTestRoot])
 }
 
 bool configurationAuthority = args.Length == 10 && args[9] == "--scm-configuration";
-bool productManagement = configurationAuthority || args.Length == 10 && args[9] == "--scm-management";
+bool partitionAuthority = args.Length == 10 && args[9] == "--scm-partition";
+bool productManagement = configurationAuthority || partitionAuthority || args.Length == 10 && args[9] == "--scm-management";
 if (!OperatingSystem.IsWindows() || (args.Length != 9 && !productManagement) || args[0] != "--lab-only" ||
     args[1] != "--node" || args[2] is not ("a" or "b") || args[3] != "--root" ||
     args[5] != "--run" || !Guid.TryParseExact(args[6], "D", out var run) || run == Guid.Empty ||
@@ -46,6 +47,7 @@ HaRoleTopology topology = new(cluster, 1, node, peerNode, "a", "a");
 HaIngressVip? component = null;
 ProductServices? product = null;
 ConfigurationScenario? configuration = null;
+PartitionScenario? partition = null;
 if (!productManagement)
 {
     if (Directory.Exists(roles) || File.Exists(roles)) throw new InvalidOperationException("The role directory must be new for this run.");
@@ -94,9 +96,11 @@ try
     {
         var pins = pki.MachinePins();
         product = await ProductServices.StartAsync(root, node, run, interfaceId, proofIp, peerProofIp,
-            pins.LocalServerPin, pins.LocalClientPin, pins.PeerServerPin, pins.PeerClientPin, startup.Token, configurationAuthority);
+            pins.LocalServerPin, pins.LocalClientPin, pins.PeerServerPin, pins.PeerClientPin, startup.Token,
+            configurationAuthority, partitionAuthority);
         roles = product.AuthorityDirectory;
         if (configurationAuthority) configuration = new ConfigurationScenario(product, node);
+        else if (partitionAuthority) partition = new PartitionScenario(product, node, peer, proofIp, peerProofIp);
         else _ = await ProductTransitionAsync(product, "initialize", startup.Token);
     }
     if (!configurationAuthority)
@@ -116,7 +120,8 @@ try
     }
     // Peers initialize independently; ready means our authenticated publisher is listening,
     // not that the peer has already completed startup.
-    var ready = configuration is null ? await SnapshotAsync() : await configuration.InitializeAsync(startup.Token);
+    var ready = partition is not null ? await partition.InitializeAsync(startup.Token) :
+        configuration is not null ? await configuration.InitializeAsync(startup.Token) : await SnapshotAsync();
     await WriteJsonAsync(Path.Combine(root, "ready.json"), new { ok = true, node, run, proof = proofIp.ToString(), fixture = configurationAuthority ? null : fixtureIp.ToString(), port = 49473,
         managementPid = product?.ManagementPid, managementStartedUtc = product?.ManagementStartedUtc,
         fixtureRelayPid = configurationAuthority ? (int?)null : Environment.ProcessId, fixtureRunnerPid = Environment.ProcessId, observed = ready });
@@ -141,6 +146,16 @@ try
             if (configuration is not null && command != "stop")
             {
                 detail = await configuration.ExecuteAsync(command, commands.Token);
+                ok = true;
+            }
+            else if (partition is not null && command.StartsWith("partition-", StringComparison.Ordinal))
+            {
+                detail = await partition.ExecuteAsync(command, commands.Token);
+                if (command == "partition-acquire-owner")
+                    _ = await boundRelay.Reader.ReadAsync(commands.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(12), commands.Token);
+                if (command == "partition-stop-owner" &&
+                    (await WindowsHaAddress.Observe(vip, commands.Token) != IngressVipPresence.Absent || Activation() is not null))
+                    throw new InvalidOperationException("VIP or relay admission remained active during the SCM stop.");
                 ok = true;
             }
             else switch (command)
@@ -209,7 +224,7 @@ try
         }
         object? observed = null;
         string? observationError = null;
-        try { if (!configurationAuthority) observed = await SnapshotAsync(); }
+        try { if (!configurationAuthority && command != "partition-stop-owner") observed = await SnapshotAsync(); }
         catch (Exception failure) { ok = false; observationError = failure.Message; }
         await WriteJsonAsync(Path.Combine(root, $"result-{sequence}.json"), new { ok, node, run, sequence, command, detail, errorType, error, observed, observationError });
         sequence++;

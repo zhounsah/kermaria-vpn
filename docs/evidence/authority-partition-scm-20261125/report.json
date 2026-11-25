@@ -1,0 +1,827 @@
+{
+  "schema": "kermaria-lab-authority-partition-scm-v1",
+  "status": "PASS",
+  "testedProductSources": "e67cb32e41e8a8b295008e435d8d469316a0e229",
+  "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS_SAME_HYPERV_HOST",
+  "host": {
+    "name": "KERMARIA-SRV-01.home.bzh",
+    "switch": "KVP-SPEED8",
+    "switchType": "Private",
+    "switchId": "610823e6-33aa-49dd-9772-bb9251439b64"
+  },
+  "artifacts": {
+    "managementSha256": "83D33A6B5E9192E35BCCE9B342B2B0AD041C7DFA979088D763FCBE59538A8791",
+    "runnerSha256": "D384DB8157A372FFB2992D3E39C883E078280ECFCFA1E90762C835AD9E35B59D",
+    "zipSha256": "496E1CA048DA3A9099324DE9D8F346B16CDB7CF29CC62F35A2EAD6CA56269E44",
+    "executedLauncherSha256": "2094936D850BA6ADFCBE0B85FA7D40B4A0607C8F0FD79A76B5ECDCA46442B7ED",
+    "repositoryLauncherSha256": "A4BBCD4635D3094C3F92102DB5DF6CCFE58031078A66672CCDE4988D56C3A9BE",
+    "launcherDifference": "per-node exception isolation in emergency recovery, exercised with local mocks"
+  },
+  "local": {
+    "labPkiLoopback": "PASS",
+    "authorityJournal": "PASS",
+    "mtlsRoleAndIngress": "PASS",
+    "firewallScopeMock": "PASS",
+    "watchdogBootContinuationMock": "PASS",
+    "guestConnectionRetryMock": "PASS"
+  },
+  "firstRun": {
+    "runId": "cc7d5f08-6fba-4247-bf57-2c614bb29e59",
+    "status": "PASS",
+    "zipSha256": "65ACC0F2A88EEB64DF2971EBBF989E290CF36FB9AB49190E6AF4093F756EE24D",
+    "durationSeconds": 332.481,
+    "steps": 18,
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "preflightAttempt": {
+    "runId": "e1d0a007-08b1-4d70-8328-1fd9b9959d64",
+    "status": "FAIL",
+    "phase": "guest-preflight",
+    "error": "Une erreur s’est produite et Windows PowerShell n’est pas en mesure de la gérer. Une session à distance a peut-être pris fin.",
+    "startedUtc": "2026-11-25T05:08:40.0817033+00:00",
+    "finishedUtc": "2026-11-25T05:09:59.9897213+00:00",
+    "isolation": {
+      "b": [
+        {
+          "operation": "not-created",
+          "removed": true,
+          "creationAttempted": false
+        }
+      ],
+      "a": [
+        {
+          "operation": "not-created",
+          "removed": true,
+          "creationAttempted": false
+        }
+      ]
+    },
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": false,
+        "rulesRemoved": false,
+        "addressesAbsent": false,
+        "productServicesAbsent": null,
+        "productCredentialsAbsent": null,
+        "runnerError": null,
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": false,
+        "rulesRemoved": false,
+        "addressesAbsent": false,
+        "productServicesAbsent": null,
+        "productCredentialsAbsent": null,
+        "runnerError": null,
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "native": {
+    "runId": "3f62e8ac-90f4-4319-9775-37bf784eea31",
+    "startedUtc": "2026-11-25T05:10:38.4823878+00:00",
+    "finishedUtc": "2026-11-25T05:16:05.8109782+00:00",
+    "durationSeconds": 327.329,
+    "mode": "product-authority-partition-scm",
+    "phase": "stop",
+    "error": null,
+    "topology": {
+      "b": {
+        "computer": "KVP-WIN-GW",
+        "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+        "guestIdentityVerified": true,
+        "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+        "index": 15,
+        "alias": "Ethernet 3",
+        "mac": "00-15-5D-00-D4-69",
+        "control": "198.18.90.1",
+        "previousFixtureRemoved": null
+      },
+      "a": {
+        "computer": "KVP-SPEED8-CLI",
+        "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "guestIdentityVerified": true,
+        "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+        "index": 11,
+        "alias": "Ethernet 2",
+        "mac": "00-15-5D-77-AA-10",
+        "control": "198.18.90.2",
+        "previousFixtureRemoved": null
+      }
+    },
+    "readiness": {
+      "a": {
+        "managementPid": 5180,
+        "fixtureRelayPid": 1664
+      },
+      "b": {
+        "managementPid": 3864,
+        "fixtureRelayPid": 3416
+      }
+    },
+    "isolation": {
+      "b": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "description": "3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "description": "3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ],
+      "a": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "description": "3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "description": "3f62e8ac-90f4-4319-9775-37bf784eea31",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ]
+    },
+    "guestConnectErrors": [],
+    "proofListeners": [
+      {
+        "phase": "blocked",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5180,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:13:55.5331156+00:00"
+        }
+      },
+      {
+        "phase": "blocked",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3864,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:13:55.7898605+00:00"
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5180,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:07.1703219+00:00"
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3864,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:07.3767616+00:00"
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 1484,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:39.5405850+00:00"
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3864,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:39.7423007+00:00"
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 1484,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:57.6769585+00:00"
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3864,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:14:57.8794261+00:00"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "node": "a",
+        "sequence": 1,
+        "command": "partition-acquire-owner",
+        "ok": true,
+        "recovering": false,
+        "statuses": {
+          "configuration": 200,
+          "vip": 200
+        },
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": "present",
+            "relayAdmission": true,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 1,
+        "command": "probe-a",
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 2,
+        "command": "partition-proof-open",
+        "ok": true,
+        "proof": {
+          "command": "partition-proof-open",
+          "node": "a",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "authenticatedQueryCompleted": true,
+          "unknownFrameResponse": null
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 2,
+        "command": "partition-proof-open",
+        "ok": true,
+        "proof": {
+          "command": "partition-proof-open",
+          "node": "b",
+          "peerProofIp": "198.18.90.2",
+          "port": 49473,
+          "authenticatedQueryCompleted": true,
+          "unknownFrameResponse": null
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 3,
+        "command": "partition-proof-blocked",
+        "ok": true,
+        "proof": {
+          "node": "a",
+          "localProofIp": "198.18.90.2",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 3,
+        "command": "partition-proof-blocked",
+        "ok": true,
+        "proof": {
+          "node": "b",
+          "localProofIp": "198.18.90.1",
+          "peerProofIp": "198.18.90.2",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 4,
+        "command": "partition-refuse-follower",
+        "ok": true,
+        "refusals": {
+          "configuration": {
+            "status": 409,
+            "code": "configuration_authority_transition_refused"
+          },
+          "vip": {
+            "status": 409,
+            "code": "ingress_vip_transition_refused"
+          },
+          "write": {
+            "status": 409,
+            "code": "configuration_authority_unavailable"
+          }
+        },
+        "before": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 1,
+            "livePermit": false,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 1,
+            "livePermit": false,
+            "vipPresence": "absent",
+            "relayAdmission": false,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        },
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 1,
+            "livePermit": false,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 1,
+            "livePermit": false,
+            "vipPresence": "absent",
+            "relayAdmission": false,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 4,
+        "command": "partition-owner-live",
+        "ok": true,
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": "present",
+            "relayAdmission": true,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 5,
+        "command": "probe-a",
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 5,
+        "command": "partition-stop-owner",
+        "ok": true,
+        "process": {
+          "pid": 5180,
+          "startedUtc": "2026-11-25T05:13:22.005121+00:00",
+          "stopped": true,
+          "portsAbsent": true
+        },
+        "before": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": "present",
+            "relayAdmission": true,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 6,
+        "command": "partition-start-owner",
+        "ok": true,
+        "process": {
+          "pid": 1484,
+          "startedUtc": "2026-11-25T05:14:33.8623295+00:00"
+        },
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": "absent",
+            "relayAdmission": false,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 7,
+        "command": "partition-refuse-cold",
+        "ok": true,
+        "refusals": {
+          "configuration": {
+            "status": 409,
+            "code": "configuration_authority_transition_refused"
+          },
+          "vip": {
+            "status": 409,
+            "code": "ingress_vip_transition_refused"
+          },
+          "write": {
+            "status": 409,
+            "code": "configuration_authority_unavailable"
+          }
+        },
+        "before": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": "absent",
+            "relayAdmission": false,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        },
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": false,
+            "vipPresence": "absent",
+            "relayAdmission": false,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        },
+        "coldProof": {
+          "node": "a",
+          "localProofIp": "198.18.90.2",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 8,
+        "command": "partition-proof-open",
+        "ok": true,
+        "proof": {
+          "command": "partition-proof-open",
+          "node": "a",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "authenticatedQueryCompleted": true,
+          "unknownFrameResponse": null
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 6,
+        "command": "partition-proof-open",
+        "ok": true,
+        "proof": {
+          "command": "partition-proof-open",
+          "node": "b",
+          "peerProofIp": "198.18.90.2",
+          "port": 49473,
+          "authenticatedQueryCompleted": true,
+          "unknownFrameResponse": null
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 9,
+        "command": "partition-acquire-owner",
+        "ok": true,
+        "recovering": true,
+        "statuses": {
+          "configuration": 200,
+          "vip": 200
+        },
+        "after": {
+          "configuration": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": null,
+            "relayAdmission": null,
+            "revision": 0,
+            "localProofListenerRunning": true
+          },
+          "vip": {
+            "epoch": 1,
+            "holder": "a",
+            "phase": 2,
+            "livePermit": true,
+            "vipPresence": "present",
+            "relayAdmission": true,
+            "revision": null,
+            "localProofListenerRunning": true
+          }
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 7,
+        "command": "probe-a",
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 10,
+        "command": "stop",
+        "ok": true,
+        "detail": {
+          "cleanupComplete": true
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 8,
+        "command": "stop",
+        "ok": true,
+        "detail": {
+          "cleanupComplete": true
+        }
+      }
+    ],
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "beyondScope": {
+    "independentHypervisorFailure": "NOT_TESTED",
+    "deployedConfigurableAdaptiveProfile": "NOT_TESTED",
+    "nativeExternalFencing": "NOT_TESTED",
+    "signedMsiAndInstalledRelay": "NOT_TESTED",
+    "vpnL2L3Payload": "NOT_TESTED",
+    "forcedWatchdogRecovery": "NOT_TESTED"
+  }
+}
