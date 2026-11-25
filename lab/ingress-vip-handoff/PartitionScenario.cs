@@ -183,6 +183,8 @@ internal sealed class PartitionScenario
         AssertCoordinationPermits(coordination, false);
         var before = await ObserveAsync(ct);
         AssertBoth(before, phase, false, "absent");
+        var externalConfiguration = await ExpectExternalRefusalAsync(HaExclusiveRole.Configuration, ct);
+        var externalVip = await ExpectExternalRefusalAsync(HaExclusiveRole.IngressVip, ct);
         var configResult = await product.ConfigurationTransitionAsync("acquire", ct);
         RequireRefusal(configResult, "configuration_authority_transition_refused");
         var vipResult = await product.TransitionAsync("acquire", ct);
@@ -197,7 +199,26 @@ internal sealed class PartitionScenario
         return new { command, node, configurationBefore = before.config, vipBefore = before.vip,
             configurationStatus = configResult.Status, configurationResult = configResult.Body,
             vipStatus = vipResult.Status, vipResult = vipResult.Body, writeStatus = write.Status,
-            writeResult = write.Body, configurationAfter = after.config, vipAfter = after.vip, coldProof, coordination };
+            writeResult = write.Body, configurationAfter = after.config, vipAfter = after.vip, coldProof, coordination,
+            externalConfiguration, externalVip };
+    }
+
+    private async Task<object> ExpectExternalRefusalAsync(HaExclusiveRole role, CancellationToken ct)
+    {
+        var result = await product.RequestExternalExclusionAsync(role, ct);
+        RequireRefusal(result, "external_exclusion_acquisition_refused");
+        Guid operation = Property(result.Body, "operationId").GetGuid();
+        Require(operation != Guid.Empty, "Missing external refusal operation identity.");
+        string path = Path.Combine(product.DataDirectory, $"configuration-ha-external-{operation:N}");
+        var prepared = ReadAudit(path + "-prepared.json");
+        var outcome = ReadAudit(path + "-outcome.json");
+        var record = Property(outcome, "record");
+        Require(Property(prepared, "operationId").GetGuid() == operation &&
+            Property(outcome, "operationId").GetGuid() == operation &&
+            Number(record, "role") == (ulong)role && String(record, "outcome") == "rejected-before-acquisition" &&
+            !Bool(record, "receiptVerified") && !File.Exists(path + "-verified.json"),
+            "Missing identity must be rejected before any independent receipt or grant.");
+        return new { role, status = result.Status, operation, outcome = String(record, "outcome"), receiptVerified = false };
     }
 
     private async Task<JsonElement> WaitForCoordinationAsync(Func<string, bool> accept, CancellationToken ct)

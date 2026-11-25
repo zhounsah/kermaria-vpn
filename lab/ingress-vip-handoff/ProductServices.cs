@@ -84,6 +84,7 @@ internal sealed class ProductServices : IAsyncDisposable
         string data = Path.Combine(fullRoot, "product-data");
         if (Directory.Exists(data) || File.Exists(data)) throw new InvalidOperationException("Product data must be new for this run.");
         var peer = node == "a" ? "b" : "a";
+        using var fixtureSigner = partitionAuthority ? RSA.Create(3072) : null;
         var config = new CommercialHaConfiguration("kermaria-configuration-ha-v1",
             new HaRoleTopology((configurationAuthority ? "cfg-" : "vip-") + run.ToString("N"), 1, node, peer, "a", "a"),
             proofIp.ToString(), 49473, peerProofIp.ToString(), 49473, "node-" + peer + ".example.test",
@@ -95,7 +96,10 @@ internal sealed class ProductServices : IAsyncDisposable
                 AutoResumeLocalAuthorities: true) : null,
             // No token is provisioned. This exercises isolation of an unavailable monitoring source.
             Zabbix: partitionAuthority ? new CommercialHaZabbixObservation("https://127.0.0.1:49512/api_jsonrpc.php",
-                new string('0', 64), "1", PollIntervalMs: 1000, TimeoutMs: 750, MaxAgeMs: 5000) : null);
+                new string('0', 64), "1", PollIntervalMs: 1000, TimeoutMs: 750, MaxAgeMs: 5000) : null,
+            // Only the public fixture key is configured. There is no client identity or exclusion server.
+            ExternalExclusion: fixtureSigner is not null ? new CommercialHaExternalExclusionSettings("https://127.0.0.2:49513/receipt",
+                new string('1', 64), new string('2', 64), Convert.ToBase64String(fixtureSigner.ExportSubjectPublicKeyInfo())) : null);
         config.Validate();
         using var ingress = new Scm(IngressName);
         if (ingress.Exists()) throw new InvalidOperationException("An ingress service already exists on this guest.");
@@ -202,32 +206,47 @@ internal sealed class ProductServices : IAsyncDisposable
         return ManagementPid;
     }
 
-    internal Task<JsonElement> ObserveAsync(CancellationToken stop) => ReadObjectAsync(VipRoute, stop);
+    internal Task<JsonElement> ObserveAsync(CancellationToken stop) =>
+        ReadAuthorityObservationAsync(VipRoute, "ingress_vip_observation_unavailable", stop);
     internal Task<JsonElement> ReadCoordinationAsync(CancellationToken stop) => ReadObjectAsync(CoordinationRoute, stop);
+
+    internal Task<(int Status, JsonElement Body)> RequestExternalExclusionAsync(HaExclusiveRole role, CancellationToken stop)
+    {
+        string route = role switch
+        {
+            HaExclusiveRole.Configuration => ConfigurationRoleRoute,
+            HaExclusiveRole.IngressVip => VipRoute,
+            _ => throw new ArgumentOutOfRangeException(nameof(role))
+        };
+        return SendAsync(HttpMethod.Post, route + "/acquire-after-exclusion", "LAB_ONLY missing independent proof identity", stop);
+    }
     internal Task<JsonElement> ReadConfigurationAsync(CancellationToken stop) => ReadObjectAsync(ConfigurationRoute, stop);
 
-    internal async Task<JsonElement> ReadConfigurationRoleAsync(CancellationToken stop)
+    internal Task<JsonElement> ReadConfigurationRoleAsync(CancellationToken stop) =>
+        ReadAuthorityObservationAsync(ConfigurationRoleRoute, "configuration_authority_unverifiable", stop);
+
+    private async Task<JsonElement> ReadAuthorityObservationAsync(string route, string unavailable, CancellationToken stop)
     {
-        // The replica can briefly hold the journal while applying an image.
-        // This is a read-only retry, and only a later successful observation is accepted.
+        // Proof and replica work can briefly hold the observation guards.
+        // Retry only the exact temporary read refusal, and require a successful later observation.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
             while (true)
             {
-                var result = await SendAsync(HttpMethod.Get, ConfigurationRoleRoute, null, deadline.Token);
+                var result = await SendAsync(HttpMethod.Get, route, null, deadline.Token);
                 if (result.Status != 503 ||
                     result.Body.ValueKind != JsonValueKind.Object ||
                     !result.Body.TryGetProperty("error", out var error) ||
-                    error.GetString() != "configuration_authority_unverifiable")
+                    error.GetString() != unavailable)
                     return RequireObject(result);
                 await Task.Delay(200, deadline.Token);
             }
         }
         catch (OperationCanceledException error) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            throw new TimeoutException("No verified configuration authority observation before the read deadline.", error);
+            throw new TimeoutException("No verified authority observation before the read deadline.", error);
         }
     }
 

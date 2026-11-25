@@ -1,0 +1,323 @@
+{
+  "schema": "kermaria-external-exclusion-verification-v1",
+  "status": "PASS",
+  "productCommit": "c2579a537ebf961183fc41b0e28eb7e0ea28990a",
+  "artifacts": {
+    "managementSha256": "D93C9D662249B774D756989676BB5D9725F927AB2013F1ADAB2893110EA042DA",
+    "runnerSha256": "9608C59C2B7FC96A3B7175343A8BF0CDD3234D59AEFF0A2DE6EE79BA56BCD7B5",
+    "launcherSha256": "A4BBCD4635D3094C3F92102DB5DF6CCFE58031078A66672CCDE4988D56C3A9BE",
+    "zipSha256": "7F222E18C88E0489C0955A1504391B68EF16C8AE08478511520F9DD64DA5C685"
+  },
+  "local": {
+    "signedTakeoverForBothRoles": "PASS_JOURNAL_FIXTURES",
+    "reauthorizationSameEpoch": "PASS_JOURNAL_FIXTURES",
+    "formerEpochCooperativeRefusal": "PASS_JOURNAL_FIXTURES",
+    "expiredBeforeAppendAndAuditGate": "PASS_JOURNAL_FIXTURES",
+    "replayKeyNonceScopeChecks": "PASS_JOURNAL_FIXTURES",
+    "transportChecks": 26,
+    "pinnedUntrustedLoopbackTlsRefused": "PASS",
+    "httpAndWindowsHaChecks": 179
+  },
+  "preliminaryRun": {
+    "runId": "53dcb7f0-54da-4fbc-bf10-d43fa21ebfe2",
+    "status": "FAIL",
+    "phase": "partition-restored",
+    "error": "FIXTURE_STEP_FAILED_b_6",
+    "observationError": "Management observation returned HTTP 503.",
+    "refusalCount": 4,
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    },
+    "adjustment": "Bounded GET-only retry for the exact temporary VIP observation refusal; acquisition calls are not retried"
+  },
+  "native": {
+    "scope": "TWO_SCM_GUESTS_PRIVATE_SPEED8_SAME_HYPERV",
+    "fixture": "Optional external provider on loopback; dedicated client identity intentionally absent; neither an external receipt nor a fencing action is supplied",
+    "runId": "9accb28f-970f-4622-a3ce-c23162cd7002",
+    "phase": "stop",
+    "error": null,
+    "startedUtc": "2026-11-25T06:27:22.1173867+00:00",
+    "finishedUtc": "2026-11-25T06:33:01.8311066+00:00",
+    "durationSeconds": 339.714,
+    "topology": {
+      "b": {
+        "computer": "KVP-WIN-GW",
+        "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+        "guestIdentityVerified": true,
+        "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+        "index": 15,
+        "alias": "Ethernet 3",
+        "mac": "00-15-5D-00-D4-69",
+        "control": "198.18.90.1",
+        "previousFixtureRemoved": null
+      },
+      "a": {
+        "computer": "KVP-SPEED8-CLI",
+        "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "guestIdentityVerified": true,
+        "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+        "index": 11,
+        "alias": "Ethernet 2",
+        "mac": "00-15-5D-77-AA-10",
+        "control": "198.18.90.2",
+        "previousFixtureRemoved": null
+      }
+    },
+    "steps": [
+      {
+        "node": "a",
+        "sequence": 1,
+        "command": "partition-acquire-owner",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 1,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 2,
+        "command": "partition-proof-open",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 2,
+        "command": "partition-proof-open",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "sequence": 3,
+        "command": "partition-proof-blocked",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 3,
+        "command": "partition-proof-blocked",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 4,
+        "command": "partition-refuse-follower",
+        "ok": true,
+        "externalRefusals": [
+          {
+            "role": 1,
+            "status": 409,
+            "operation": "79119c6c-19ed-4bb3-bb6e-624c453daba9",
+            "outcome": "rejected-before-acquisition",
+            "receiptVerified": false
+          },
+          {
+            "role": 2,
+            "status": 409,
+            "operation": "3c7875e2-8516-4a51-9b44-93e556463f6f",
+            "outcome": "rejected-before-acquisition",
+            "receiptVerified": false
+          }
+        ],
+        "standardRefusal": {
+          "configuration": 409,
+          "vip": 409,
+          "write": 409
+        },
+        "after": {
+          "configurationPermit": false,
+          "vipPermit": false,
+          "vipPresence": "absent"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 4,
+        "command": "partition-owner-live",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 5,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 5,
+        "command": "partition-stop-owner",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "sequence": 6,
+        "command": "partition-start-owner",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "sequence": 7,
+        "command": "partition-refuse-cold",
+        "ok": true,
+        "externalRefusals": [
+          {
+            "role": 1,
+            "status": 409,
+            "operation": "ae831abc-ad44-4272-8f07-d06c4aba6692",
+            "outcome": "rejected-before-acquisition",
+            "receiptVerified": false
+          },
+          {
+            "role": 2,
+            "status": 409,
+            "operation": "171ea9dc-308e-45ea-9d8c-22f3da143e16",
+            "outcome": "rejected-before-acquisition",
+            "receiptVerified": false
+          }
+        ],
+        "standardRefusal": {
+          "configuration": 409,
+          "vip": 409,
+          "write": 409
+        },
+        "after": {
+          "configurationPermit": false,
+          "vipPermit": false,
+          "vipPresence": "absent"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 8,
+        "command": "partition-proof-open",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 6,
+        "command": "partition-proof-open",
+        "ok": true
+      },
+      {
+        "node": "a",
+        "sequence": 9,
+        "command": "partition-acquire-owner",
+        "ok": true,
+        "cooperativeResume": {
+          "configEpoch": 1,
+          "vipEpoch": 1,
+          "configPermit": true,
+          "vipPermit": true,
+          "supervision": {
+            "source": "zabbix-trigger",
+            "status": "unavailable",
+            "observedAt": null,
+            "ageMs": null,
+            "advisoryOnly": true,
+            "assessment": "monitoring-unavailable"
+          },
+          "audits": [
+            {
+              "role": 1,
+              "operationId": "666ecbc8-c9f2-494b-8b25-4274b5650262"
+            },
+            {
+              "role": 2,
+              "operationId": "92266c7b-c97e-4881-bf0e-51848d5ecdc4"
+            }
+          ]
+        }
+      },
+      {
+        "node": "b",
+        "sequence": 7,
+        "command": "probe-a",
+        "ok": true,
+        "relay": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "sequence": 10,
+        "command": "stop",
+        "ok": true
+      },
+      {
+        "node": "b",
+        "sequence": 8,
+        "command": "stop",
+        "ok": true
+      }
+    ],
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "beyondScope": {
+    "trustedPhysicalExclusionProvider": "NOT_TESTED",
+    "nativePositiveExternalAcquire": "NOT_TESTED",
+    "formerPeerReconciliationAndReadmission": "NOT_TESTED",
+    "remoteFencingCommands": "OUTSIDE_AUTHORIZED_SCOPE"
+  }
+}

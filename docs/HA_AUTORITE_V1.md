@@ -219,7 +219,31 @@ La réplication des autres magasins métier et la qualification des mutations tr
 
 ## Limites de qualification et reprise
 
-La perte du pair empêche une acquisition ou une reprise froide. Un ancien état local restauré échoue si l'autre nœud a conservé une époque plus récente. La protection contre la restauration simultanée d'anciens préfixes nécessite un point de contrôle monotone indépendant, ou un fencing externe vérifié. Une chaîne de hachage locale détecte les ruptures de journal et les transitions invalides, avec les protections de stockage comme frontière de confiance.
+En mode coopératif, la perte du pair empêche une acquisition ou une reprise froide. Un ancien état local restauré échoue si l'autre nœud a conservé une époque plus récente. La protection contre la restauration simultanée d'anciens préfixes nécessite un point de contrôle monotone indépendant, ou un fencing externe vérifié. Une chaîne de hachage locale détecte les ruptures de journal et les transitions invalides, avec les protections de stockage comme frontière de confiance.
+
+### Acquisition sur reçu d’exclusion externe
+
+L’administrateur peut déclarer `externalExclusion` dans `configuration-ha.json`. Le bloc contient `apiUrl` en HTTPS, `serverCertificateSha256`, `clientCertificateSha256`, `signingKeySpki` en base64 et `timeoutMs` facultatif, réglé à 5 000 ms par défaut. L’extrémité et ses identités sont distinctes de celles du pair coopératif. Le certificat HTTPS de la source est distinct de celui de Zabbix et répond aux contrôles de confiance système, de révocation et d’épinglage. Le certificat client dédié provient de `LocalMachine/My`. La clé publique RSA du signataire indépendant est provisionnée par l’administrateur.
+
+Les API administrateur `POST /api/v1/ha/configuration/acquire-after-exclusion` et `POST /api/v1/ha/ingress-vip/acquire-after-exclusion` exigent un rôle enrôlé, l’écoute locale et un motif `X-Change-Reason`. Le client consulte le service d’exclusion à propos d’un embargo déjà effectif et maintenu. Celui-ci doit contrôler indépendamment le titulaire, l’époque et le transfert de référence et maintenir l’exclusion jusqu’à réconciliation. La restauration de la capacité de l’ancien nœud dépend de cette réconciliation. Un état d’alimentation ou une alerte de supervision appartient au diagnostic.
+
+Le POST vers le service externe contient le cluster, la génération, le rôle, le candidat, le titulaire du journal local, le pair exclu, les deux époques, le transfert précédent, un nonce et une empreinte de ressource. Pour Configuration, l’empreinte correspond à l’historique local complet. L’autorité externe doit l’attester par rapport à l’historique durable de référence. Pour la VIP, l’empreinte identifie l’adresse et le préfixe. Le service retourne l’enveloppe JSON `payload` et `signature` en base64, signée RSA-PSS/SHA-256 sur les octets exacts du payload. Le payload `kermaria-ha-external-exclusion-v1` porte le défi complet, une opération distincte, le résultat `fenced-until-reconciled` et deux dates UTC. Le reçu a une durée de validité maximale de 60 secondes. Cette durée délimite la fenêtre de validation du reçu. L’embargo du pair demeure applicable jusqu’à réconciliation.
+
+Le défi utilise les champs `clusterId`, `generation`, `role` (1 pour Configuration, 2 pour VIP), `candidate`, `previousHolder`, `excludedNode`, `previousEpoch`, `previousTransfer`, `epoch`, `nonce` et `resourceSha256`. Les champs du payload signé sont `schema`, `challenge`, `operationId`, `outcome`, `issuedAt` et `expiresAt`. Le nonce est hexadécimal majuscule et l’empreinte hexadécimale minuscule. Un fournisseur qui ne dispose pas d’un reçu pour le défi exact peut répondre `404` ou `409`.
+
+Le service vérifie le reçu sous le verrou de permis, journalise la preuve exacte, puis relit l’état attendu et la validité avant l’écriture durable. Un suiveur promu avance d’une époque. Une réautorisation du titulaire déjà enregistré conserve l’époque et le transfert. Les contrôles habituels du magasin Configuration et de l’alias Windows restent en vigueur. Les résultats d’activation et leurs observations durables sont stockés séparément. La prochaine demande rapproche les audits interrompus avec un état `interrupted-unknown`.
+
+Les GET de statut publient `externalExclusionConfigured`. Une acquisition refusée renvoie `409 external_exclusion_acquisition_refused` avec son identifiant et l’état durable observé si le journal est lisible. Après une activation réussie, `auditOutcomeRecorded` indique si l’issue a été enregistrée. Le reçu vérifié et sa signature sont archivés avec la clé publique et l’empreinte du signataire.
+
+Les tests locaux vérifient les deux rôles avec de vraies signatures et un journal protégé de fixture. Speed8 vérifie les quatre refus avec l’identité TLS cliente du fournisseur volontairement absente, puis la reprise coopérative. L’acquisition externe positive sous SCM, le déploiement d’un émetteur d’exclusion indépendant et le retour du pair après réconciliation restent à qualifier. [Rapport exclusion](evidence/ha-external-exclusion-20261125/report.json)
+
+Depuis la racine du dépôt, exécuter les deux suites avec un répertoire de fixture neuf pour la suite de journal.
+
+```powershell
+$fixture = Join-Path (Get-Location).Path (".tmp/external-exclusion-" + [guid]::NewGuid().ToString("N"))
+dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj -- --ha-external-exclusion $fixture
+dotnet run --project server/control-api/Kermaria.Commercial.Tests/Tests.csproj -- --ha-external-exclusion
+```
 
 La recette locale du journal de configuration éprouve les fichiers et leur contention entre processus Windows, le retour coopératif de l'époque 1 à 2 puis 3, un redémarrage avec transfert en attente, des écritures réelles de fixture et le canal mTLS sur boucle locale. Le rattrapage vérifie l'application d'une image supérieure à 4 Kio, la direction inversée après cession, le rejet d'une réponse antérieure et les refus de divergence, de régression et d'autorité avancée. La même recette couvre le repli v1, la réponse v2 sans corps, le rattrapage auprès du titulaire à froid et son réarmement après preuve. Le test de la console vérifie séparément la validation de l'intervalle, la sérialisation des cycles du minuteur et son arrêt sur annulation. La recette physique avec la PKI de déploiement, deux hôtes et un paquet signé reste ouverte.
 
