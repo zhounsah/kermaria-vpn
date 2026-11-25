@@ -12,7 +12,7 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
     string ListenAddress, int ListenPort, string PeerAddress, int PeerPort, string PeerServerName,
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
     string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
-    bool ForwardPeerMutations = false)
+    bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

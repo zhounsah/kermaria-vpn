@@ -80,6 +80,9 @@ public static class RemoteObservationTransportTests
 
         var produceA = HaRolePeerExchange.ForConfigurationPublisher(a, storeA,
             () => Volatile.Read(ref liveA) is null, () => Volatile.Read(ref liveA));
+        var produceAWithAccounts = HaRolePeerExchange.ForConfigurationPublisher(a, storeA,
+            () => Volatile.Read(ref liveA) is null, () => Volatile.Read(ref liveA), allowLocalHubAccounts: true);
+        bool publishLocalAccounts = false;
         byte[]? previousFrame = null;
         int replay = 0;
         int legacyOnly = 0;
@@ -92,7 +95,8 @@ public static class RemoteObservationTransportTests
                     request.RootElement.GetProperty("operation").GetString() == "pull-history-v2")
                     return null;
                 if (Volatile.Read(ref replay) == 1) return Volatile.Read(ref previousFrame);
-                var frame = await produceA(body, cancellation);
+                var producer = Volatile.Read(ref publishLocalAccounts) ? produceAWithAccounts : produceA;
+                var frame = await producer(body, cancellation);
                 Volatile.Write(ref previousFrame, frame);
                 return frame;
             },
@@ -280,6 +284,45 @@ public static class RemoteObservationTransportTests
                 storeA.Read().Revision == 5, "replicated idempotency survives promotion without rewinding history");
             Console.WriteLine("PASS mTLS follower mutations, opt-in, lost acknowledgement, retries and rollback across promotion");
 
+            Volatile.Write(ref liveA, returnedA);
+            var accountProduct = storeA.Read();
+            string org = accountProduct.Organizations[0].Id;
+            const string hub = "fixture-account-hub", user = "fixture-account";
+            string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+            Check(storeA.Commit(accountProduct with { Hubs = [new Hub(hub, org)] }, 5, administrator,
+                "fixture account scope").Revision == 6, "configured hub before account mutation");
+            var offer = new LocalHubAccountChange([new LocalHubGroup("fixture-group", "Fixture group", ["l2"], [])],
+                [new LocalHubAccountInput(user, true, ["fixture-group"], [], [], password)]);
+            var desired = storeA.CommitHaLocalAccounts(returnedA, org, hub, offer, 0, administrator, "fixture account creation");
+            Check(storeA.Read().Revision == 7 && desired is { Revision: "1", Accounts.Length: 1 }, "account and product revisions advance atomically");
+            string subject = desired.Accounts[0].SubjectId;
+            Check(storeA.VerifyHaLocalAccount(returnedA, org, hub, user, password, "l2") == subject,
+                "active holder verifies the local password and inherited grants");
+            await RequireCatchUpRefusedAsync(includeAccounts: true);
+            Volatile.Write(ref publishLocalAccounts, true);
+            await RequireCatchUpRefusedAsync();
+            Check(storeB.Read().Revision == 5, "account history stays private unless both ends opt in");
+            Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop, includeLocalHubAccounts: true)
+                is { Revision: 7, Applied: true }, "authenticated opted-in peer catches up account state");
+            Check(new LocalHubAccounts(folderB).Read(org, hub).Accounts.Single().SubjectId == subject &&
+                new LocalHubAccounts(folderB).Verify(org, hub, user, password, "l2") is null,
+                "follower can show the account but cannot authenticate it");
+
+            var accountDigest = storeA.HistorySha256();
+            Check(await HaRolePeerExchange.ConfirmConfigurationAsync(returnedA.State, toB, accountDigest, stop),
+                "configuration authority proof covers the full account state before release");
+            var accountRelease = returnedA.BeginRelease(() => storeA.HistorySha256() == accountDigest);
+            Volatile.Write(ref liveA, null);
+            Check(a.CompleteRelease(role, accountRelease.Transfer, () => true).Epoch == 4, "verified fixture effect releases account writer");
+            using var promotedAccounts = await HaRolePeerExchange.AcquireConfigurationAsync(b, toA, storeB.HistorySha256(), stop);
+            Check(storeB.VerifyHaLocalAccount(promotedAccounts, org, hub, user, password, "l2") == subject,
+                "promoted writer preserves the subject and verifies the existing password");
+            var disabled = offer with { Accounts = [offer.Accounts[0] with { Enabled = false, Password = null }] };
+            _ = storeB.CommitHaLocalAccounts(promotedAccounts, org, hub, disabled, 1, administrator, "fixture account disabled");
+            Check(storeB.VerifyHaLocalAccount(promotedAccounts, org, hub, user, password, "l2") is null,
+                "disabled account is denied after the configuration commit");
+            Console.WriteLine("PASS mTLS local accounts opt-in, persisted authentication after promotion and immediate disable");
+
             async Task RequireRejectedAsync(HaRoleAuthority candidate, RemoteRoleEvidenceClient channel)
             {
                 try { using var unexpected = await HaRolePeerExchange.AcquireConfigurationAsync(candidate, channel, storeB.HistorySha256(), stop); }
@@ -287,9 +330,9 @@ public static class RemoteObservationTransportTests
                 throw new InvalidOperationException("Unverified role was accepted.");
             }
 
-            async Task RequireCatchUpRefusedAsync()
+            async Task RequireCatchUpRefusedAsync(bool includeAccounts = false)
             {
-                try { _ = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop); }
+                try { _ = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop, includeLocalHubAccounts: includeAccounts); }
                 catch (InvalidDataException) { return; }
                 throw new InvalidOperationException("Unverified history was accepted.");
             }

@@ -11,6 +11,7 @@ internal static class HaReplicationTests
     {
         root = Path.GetFullPath(root);
         StorageSecurity.EnsurePrivateDirectory(root);
+        await LocalAccountsAsync(root);
         string fixture = Path.Combine(root, "replication-" + Guid.NewGuid().ToString("N"));
         StorageSecurity.EnsurePrivateDirectory(fixture);
         string sourcePath = Path.Combine(fixture, "source"), targetPath = Path.Combine(fixture, "target"), divergentPath = Path.Combine(fixture, "divergent");
@@ -159,6 +160,79 @@ internal static class HaReplicationTests
         Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, held, later.Sha256, later.Revision), "cold holder cannot confirm replica");
         Check(target.HistorySha256() == later.Sha256, "promotion refusals preserve history");
         Console.WriteLine("PASS HA replication: history, CAS, divergence, tampering, authority and REP-01 local-history restrictions (local fixtures)");
+    }
+
+    private static async Task LocalAccountsAsync(string root)
+    {
+        string fixture=Path.Combine(Path.GetFullPath(root),"accounts-"+Guid.NewGuid().ToString("N"));
+        StorageSecurity.EnsurePrivateDirectory(fixture);
+        string sourcePath=Path.Combine(fixture,"source"),targetPath=Path.Combine(fixture,"target");
+        var source=new ConfigurationStore(sourcePath);var target=new ConfigurationStore(targetPath);
+        var config=ProductConfiguration.Empty with { Organizations=[new("tenant","Tenant")], Hubs=[new("hub","tenant","L3")] };
+        source.Commit(config,0,"fixture","hub setup");
+        var a=Enroll(sourcePath,Topology);var b=Enroll(targetPath,Topology with { LocalNode="b",PeerNode="a" });
+        using var writer=await a.AcquireAsync(Role,(challenge,_)=>Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(challenge,()=>true)),CancellationToken.None);
+        var initial=source.ExportForReplication(writer);
+        Check(!initial.ContainsLocalHubAccounts,"old image has no account snapshot");
+        target.ApplyReplica(b,b.Read(Role),target.HistorySha256(),initial);
+        var change=new LocalHubAccountChange([], [new("alice",true,[],["l3"],[],"first-password-123")]);
+        var view=source.CommitHaLocalAccounts(writer,"tenant","hub",change,0,"admin","create account");
+        Check(view.Revision=="1" && source.Read().Revision==2,"account and product revisions advance together");
+        Check(source.VerifyHaLocalAccount(writer,"tenant","hub","alice","first-password-123","l3") is not null,"valid account authenticates");
+        Check(source.VerifyHaLocalAccount(writer,"tenant","hub","alice","wrong-password","l3") is null &&
+            source.VerifyHaLocalAccount(writer,"tenant","hub","alice","first-password-123","l2") is null,"bad password and ungranted mode denied");
+        Refuse<InvalidOperationException>(()=>source.CommitHaLocalAccounts(writer,"tenant","hub",change,0,"admin","stale"),"account CAS");
+        Refuse<InvalidDataException>(()=>source.CommitHaMutation(writer,Guid.NewGuid(),2,"admin","remove active hub",config with { Hubs=[] },null),"in-use hub cannot be removed");
+        Refuse<InvalidOperationException>(()=>source.ExportLegacyHistory(2,"admin","legacy"),"legacy export cannot discard accounts");
+        var image=source.ExportForReplication(writer);
+        Check(image.ContainsLocalHubAccounts,"account snapshot advertised");
+        Refuse<InvalidDataException>(()=>target.ApplyReplica(b,b.Read(Role),initial.Sha256,image),"default replication refuses accounts");
+        Check(target.HistorySha256()==initial.Sha256,"rejected image leaves history intact");
+        foreach(var mutation in new Action<System.Text.Json.Nodes.JsonObject>[]
+        {
+            node=>node["localHubAccounts"]=null,
+            node=>node["localHubAccounts"]!["revision"]=2,
+            node=>node["entries"]![1]!["localHubAccounts"]!["sha256"]=new string('a',64),
+            node=>node["entries"]![1]!["localHubAccounts"]!["revision"]=2,
+            node=>node["entries"]![1]!["localHubAccounts"]=null,
+            node=>node["localHubAccounts"]!["hubs"]![0]!["hubId"]="other"
+        })
+        {
+            var node=System.Text.Json.Nodes.JsonNode.Parse(image.Payload)!.AsObject();mutation(node);
+            byte[] invalid=JsonSerializer.SerializeToUtf8Bytes(node,new JsonSerializerOptions { WriteIndented=true });
+            Refuse<InvalidDataException>(()=>target.ApplyReplica(b,b.Read(Role),initial.Sha256,Image(image.Revision,invalid),true),"reject invalid account metadata or snapshot");
+        }
+        Check(target.ApplyReplica(b,b.Read(Role),initial.Sha256,image,true).Applied,"opt-in replication succeeds");
+        string historyPath=Path.Combine(sourcePath,"configuration-history.json");
+        string oldVerifier;
+        using(var doc=JsonDocument.Parse(File.ReadAllBytes(historyPath)))
+            oldVerifier=doc.RootElement.GetProperty("localHubAccounts").GetProperty("hubs")[0].GetProperty("accounts")[0].GetProperty("passwordHash").GetString()!;
+        source.CommitHaLocalAccounts(writer,"tenant","hub",new([], [new("alice",true,[],["l3"],[],"second-password-123")]),1,"admin","rotate password");
+        string history=File.ReadAllText(historyPath);
+        Check(!history.Contains("first-password-123") && !history.Contains("second-password-123") && !history.Contains(oldVerifier),"history contains neither plaintext nor obsolete verifier");
+        var rotated=source.ExportForReplication(writer);
+        File.WriteAllText(Path.Combine(targetPath,"local-hub-accounts.json"),"{}");
+        Refuse<InvalidDataException>(()=>target.ApplyReplica(b,b.Read(Role),image.Sha256,rotated,true),"standalone conflict blocks apply");
+        Refuse<InvalidDataException>(()=>target.ConfirmReplica(b,b.Read(Role),image.Sha256,image.Revision),"standalone conflict blocks confirmation");
+        File.Delete(Path.Combine(targetPath,"local-hub-accounts.json"));
+        Check(target.ApplyReplica(b,b.Read(Role),image.Sha256,rotated,true).Applied,"replicate rotated account");
+        var pending=writer.BeginRelease();a.CompleteRelease(Role,pending.Transfer,()=>true);
+        using var promoted=await b.AcquireAsync(Role,(challenge,_)=>Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge,()=>true)),CancellationToken.None);
+        Check(target.VerifyHaLocalAccount(promoted,"tenant","hub","alice","first-password-123","l3") is null &&
+            target.VerifyHaLocalAccount(promoted,"tenant","hub","alice","second-password-123","l3") is not null,"promoted node uses current verifier");
+        target.CommitHaMutation(promoted,Guid.NewGuid(),3,"admin","rollback product",null,1);
+        Check(target.VerifyHaLocalAccount(promoted,"tenant","hub","alice","second-password-123","l3") is not null,"product rollback preserves account policy");
+        var concurrent=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>Task.Run(()=>
+        {
+            try { target.CommitHaLocalAccounts(promoted,"tenant","hub",new([], [new("alice",true,[],["l3"],[])]),2,"admin","concurrent");return true; }
+            catch(InvalidOperationException) { return false; }
+        })));
+        Check(concurrent.Count(success=>success)==1,"concurrent account CAS publishes once");
+        File.WriteAllText(Path.Combine(targetPath,"local-hub-accounts.json"),"{}");
+        Refuse<InvalidDataException>(()=>target.HistorySha256(),"standalone conflict blocks proof");
+        Refuse<InvalidDataException>(()=>target.ExportForReplication(promoted),"standalone conflict blocks export");
+        Refuse<InvalidDataException>(()=>target.CommitHaLocalAccounts(promoted,"tenant","hub",change,2,"admin","conflict"),"standalone conflict blocks mutation");
+        Refuse<InvalidDataException>(()=>target.VerifyHaLocalAccount(promoted,"tenant","hub","alice","second-password-123","l3"),"standalone conflict blocks authentication");
     }
 
     private static async Task CheckHistoricalScopeAsync(string root, string label, ProductConfiguration local)

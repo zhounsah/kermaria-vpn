@@ -43,7 +43,11 @@ public static class CommercialDirectoryAuthenticationApi
         });
         // No HTTP password endpoint: the authenticated named pipe is the only broker transport.
     }
-    public static async Task<byte[]> VerifyPipeRequest(byte[] body,ConfigurationStore product,string dataRoot)
+    public static Task<byte[]> VerifyPipeRequest(byte[] body,ConfigurationStore product,string dataRoot) =>
+        VerifyPipeRequest(body, product, dataRoot, null);
+
+    internal static async Task<byte[]> VerifyPipeRequest(byte[] body, ConfigurationStore product, string dataRoot,
+        Func<HaRoleLease?>? localAccountAuthority)
     {
         static byte[] Denied()=>JsonSerializer.SerializeToUtf8Bytes(new{authenticated=false});
         try {
@@ -55,6 +59,9 @@ public static class CommercialDirectoryAuthenticationApi
             var configuration = product.Read();
             if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
             bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
+            bool haManaged = product.RequiresAuthority();
+            var accountLease = haManaged && local ? localAccountAuthority?.Invoke() : null;
+            if (haManaged && accountLease is null) return Denied();
             string localName = local ? login.Username[6..] : "";
             if (local && (!LocalHubAccounts.ValidUsername(localName) || login.Layer is not (2 or 3) ||
                 !configuration.Hubs.Any(hub => hub.Id == login.HubId && hub.OrganizationId == login.OrganizationId)))
@@ -76,17 +83,24 @@ public static class CommercialDirectoryAuthenticationApi
             try{
                 if (local)
                 {
-                    string? subject = await Task.Run(() => new LocalHubAccounts(dataRoot).Verify(
-                        login.OrganizationId, login.HubId!, localName, login.Password, login.Layer == 2 ? "l2" : "l3"));
+                    string mode = login.Layer == 2 ? "l2" : "l3";
+                    string? subject = await Task.Run(() =>
+                    {
+                        if (!product.RequiresAuthority())
+                            return new LocalHubAccounts(dataRoot).Verify(login.OrganizationId, login.HubId!, localName,
+                                login.Password, mode);
+                        return accountLease is null ? null : product.VerifyHaLocalAccount(accountLease, login.OrganizationId,
+                            login.HubId!, localName, login.Password, mode);
+                    });
                     return subject is null ? Denied() : JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         authenticated = true, principal = login.Username, subjectId = subject
                     });
                 }
                 var identity=await Task.Run(()=>Authenticate(config!,login.Username,login.Password));
-                return identity is null?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
+                return identity is null || product.RequiresAuthority()?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
             }finally{Permits.Release();}
-        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException){return Denied();}
+        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException){return Denied();}
     }
     sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null);
     static bool VerifyToken(string root,string? token)

@@ -22,6 +22,7 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
     internal HaRoleLease? Lease => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is { IsLive: true } live
         ? live : null;
     internal bool ForwardsPeerMutations => settings.ForwardPeerMutations;
+    internal bool ReplicatesLocalHubAccounts => settings.ReplicateLocalHubAccounts;
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -32,7 +33,7 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
             settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
                 () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
-                () => Lease), HaConfigurationReplication.MaxReplyBytes,
+                () => Lease, allowLocalHubAccounts: settings.ReplicateLocalHubAccounts), HaConfigurationReplication.MaxReplyBytes,
             configurationMutation: settings.ForwardPeerMutations ? AcceptMutationAsync : null);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -77,6 +78,7 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                     state,
                     localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state,
                     forwardPeerMutations = settings.ForwardPeerMutations,
+                    replicateLocalHubAccounts = settings.ReplicateLocalHubAccounts,
                     periodicReplication = Volatile.Read(ref periodicReplication)
                 });
             }
@@ -102,7 +104,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         app.MapPost(route + "/catch-up", (Func<HttpContext, Task<IResult>>)(context =>
             AuditedOperation(context, actor, "catch-up", async (client, id) =>
             {
-                var replica = await HaConfigurationReplication.CatchUpAsync(authority, client, store, context.RequestAborted);
+                var replica = await HaConfigurationReplication.CatchUpAsync(authority, client, store, context.RequestAborted,
+                    includeLocalHubAccounts: settings.ReplicateLocalHubAccounts);
                 return Results.Json(new { operationId = id, replica.Revision, replica.Sha256, replica.Applied });
             })));
         app.MapPost(route + "/confirm-replica", (Func<HttpContext, Task<IResult>>)(context =>
@@ -144,6 +147,19 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         finally { transition.Release(); }
     }
 
+    internal LocalHubAccountsView CommitLocalHubAccounts(string org, string hub, LocalHubAccountChange input,
+        ulong expected, string actor, string reason)
+    {
+        if (!settings.ReplicateLocalHubAccounts || !transition.Wait(0))
+            throw new ConfigurationAuthorityUnavailableException("Local hub account mutation is busy or disabled.");
+        try
+        {
+            var current = Lease ?? throw new ConfigurationAuthorityUnavailableException("A live configuration permit is required.");
+            return store.CommitHaLocalAccounts(current, org, hub, input, expected, actor, reason);
+        }
+        finally { transition.Release(); }
+    }
+
     private async Task PollAfterListeningAsync(Task listening, TimeSpan interval, RemoteRoleEvidenceClient client,
         CancellationToken stop)
     {
@@ -176,7 +192,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                 Volatile.Write(ref periodicReplication, new("not-applicable"));
                 return;
             }
-            var result = await HaConfigurationReplication.CatchUpAsync(authority, client, store, stop);
+            var result = await HaConfigurationReplication.CatchUpAsync(authority, client, store, stop,
+                includeLocalHubAccounts: settings.ReplicateLocalHubAccounts);
             Volatile.Write(ref periodicReplication, new(result.Applied ? "applied" : "current",
                 DateTimeOffset.UtcNow, result.Revision));
         }

@@ -13,7 +13,11 @@ public static class CommercialIdentityApi
     };
     const int MaxLocalRequest = 256 * 1024;
 
-    public static void MapLocalHubAccounts(this WebApplication app, ConfigurationStore product, string root, Func<string> actor)
+    public static void MapLocalHubAccounts(this WebApplication app, ConfigurationStore product, string root,
+        Func<string> actor) => MapLocalHubAccounts(app, product, root, actor, null);
+
+    internal static void MapLocalHubAccounts(this WebApplication app, ConfigurationStore product, string root,
+        Func<string> actor, Func<string, string, LocalHubAccountChange, ulong, string, string, LocalHubAccountsView>? haCommit)
     {
         var directory = new LocalHubAccounts(root);
         const string route = "/api/v1/local-hub-accounts/{org}/{hub}";
@@ -56,7 +60,14 @@ public static class CommercialIdentityApi
                 using var json = JsonDocument.Parse(bytes.AsMemory());
                 ConfigurationStore.Unique(json.RootElement);
                 var input = json.Deserialize<LocalHubAccountChange>(LocalJson) ?? throw new InvalidDataException("Local account request required");
-                return Results.Json(directory.Commit(org, hub, input, revision, product, actor(), reason));
+                string administrator = actor();
+                if (haCommit is not null)
+                {
+                    var committed = haCommit(org, hub, input, revision, administrator, reason);
+                    context.Response.Headers["X-Configuration-Durability"] = "leader-local";
+                    return Results.Json(committed);
+                }
+                return Results.Json(directory.Commit(org, hub, input, revision, product, administrator, reason));
             }
             finally
             {

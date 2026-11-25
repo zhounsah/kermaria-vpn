@@ -18,7 +18,8 @@ internal static class HaConfigurationReplication
 
     private sealed record PullRequest(string Operation, string ClusterId, ulong Generation, ulong Epoch,
         string Leader, string Follower, string Nonce,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocalSha256 = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocalSha256 = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IncludeLocalHubAccounts = false);
 
     private sealed record PullHeader(PullRequest Request, ulong Revision, string Sha256,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Unchanged = false);
@@ -41,14 +42,15 @@ internal static class HaConfigurationReplication
     }
 
     internal static byte[]? Export(byte[] body, HaRoleAuthority authority, ConfigurationStore store,
-        HaRoleLease? leader, CancellationToken stop)
+        HaRoleLease? leader, CancellationToken stop, bool allowLocalHubAccounts)
     {
         var request = JsonSerializer.Deserialize<PullRequest>(body, Json);
         var state = leader?.State ?? authority.Read(HaExclusiveRole.Configuration);
         if (request is null || state is not { Role: HaExclusiveRole.Configuration,
                 Phase: HaLocalRolePhase.Held } || state.Holder != state.LocalNode ||
             request.Operation is not (Operation or ConditionalOperation) ||
-            (request.Operation == Operation ? request.LocalSha256 is not null : !Digest(request.LocalSha256)) ||
+            (request.Operation == Operation ? request.LocalSha256 is not null || request.IncludeLocalHubAccounts
+                : !Digest(request.LocalSha256)) || (request.IncludeLocalHubAccounts && !allowLocalHubAccounts) ||
             request.ClusterId != state.ClusterId ||
             request.Generation != state.Generation || request.Epoch != state.Epoch ||
             request.Leader != state.LocalNode || request.Follower != state.PeerNode ||
@@ -57,6 +59,7 @@ internal static class HaConfigurationReplication
 
         stop.ThrowIfCancellationRequested();
         var history = leader is null ? store.ExportRetainedHistory(authority, state) : store.ExportForReplication(leader);
+        if (history.ContainsLocalHubAccounts && !request.IncludeLocalHubAccounts) return null;
         stop.ThrowIfCancellationRequested();
         bool unchanged = request.Operation == ConditionalOperation && request.LocalSha256 == history.Sha256;
         var header = JsonSerializer.SerializeToUtf8Bytes(new PullHeader(request, history.Revision, history.Sha256, unchanged), Json);
@@ -71,7 +74,7 @@ internal static class HaConfigurationReplication
     }
 
     internal static async Task<ConfigurationReplicaResult> CatchUpAsync(HaRoleAuthority authority,
-        RemoteRoleEvidenceClient peer, ConfigurationStore store, CancellationToken stop)
+        RemoteRoleEvidenceClient peer, ConfigurationStore store, CancellationToken stop, bool includeLocalHubAccounts = false)
     {
         var state = authority.Read(HaExclusiveRole.Configuration);
         if (state.Phase is not (HaLocalRolePhase.Initial or HaLocalRolePhase.Released) ||
@@ -80,10 +83,10 @@ internal static class HaConfigurationReplication
 
         string expectedLocal = store.HistorySha256();
         var request = new PullRequest(ConditionalOperation, state.ClusterId, state.Generation, state.Epoch,
-            state.PeerNode, state.LocalNode, NewNonce(), expectedLocal);
+            state.PeerNode, state.LocalNode, NewNonce(), expectedLocal, includeLocalHubAccounts);
         var frame = await QueryAsync(peer, request, stop).ConfigureAwait(false);
         // A v1 peer refuses the v2 request. A malformed or mismatched reply is never retried as v1.
-        if (frame is null)
+        if (frame is null && !includeLocalHubAccounts)
         {
             request = request with { Operation = Operation, Nonce = NewNonce(), LocalSha256 = null };
             frame = await QueryAsync(peer, request, stop).ConfigureAwait(false);
@@ -115,7 +118,8 @@ internal static class HaConfigurationReplication
         }
         if (bodyLength is < 1 or > SnapshotLimit) throw new InvalidDataException("Invalid configuration image length.");
         return store.ApplyReplica(authority, state, expectedLocal,
-            new ConfigurationHistoryImage(header.Revision, header.Sha256, frame[(sizeof(int) + length)..]));
+            new ConfigurationHistoryImage(header.Revision, header.Sha256, frame[(sizeof(int) + length)..]),
+            allowLocalHubAccounts: request.IncludeLocalHubAccounts);
     }
 
     private static string NewNonce() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

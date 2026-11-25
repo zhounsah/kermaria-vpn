@@ -102,7 +102,7 @@ internal static class HaRolePeerExchange
 
     internal static Func<byte[], CancellationToken, Task<byte[]?>> ForConfigurationPublisher(
         HaRoleAuthority authority, ConfigurationStore store, Func<bool> verifyLocalExclusion,
-        Func<HaRoleLease?>? localLeader = null)
+        Func<HaRoleLease?>? localLeader = null, bool allowLocalHubAccounts = false)
     {
         return (body, stop) =>
         {
@@ -110,7 +110,7 @@ internal static class HaRolePeerExchange
             try
             {
                 if (localLeader is not null && HaConfigurationReplication.IsPull(body))
-                    return Task.FromResult(HaConfigurationReplication.Export(body, authority, store, localLeader(), stop));
+                    return Task.FromResult(HaConfigurationReplication.Export(body, authority, store, localLeader(), stop, allowLocalHubAccounts));
                 var request = JsonSerializer.Deserialize<ConfigurationRequest>(body, Json);
                 if (request?.Challenge is not { Role: HaExclusiveRole.Configuration } challenge ||
                     !Digest(request.HistorySha256)) return Task.FromResult<byte[]?>(null);

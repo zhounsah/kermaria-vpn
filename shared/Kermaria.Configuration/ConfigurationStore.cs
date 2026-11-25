@@ -10,11 +10,20 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Configuration;
 
 public sealed record ConfigurationOperation(Guid Id,string Sha256);
+public sealed record LocalAccountsPublication(ulong Revision,string Sha256);
 public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration,
-    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ConfigurationOperation? Operation=null);
-public sealed record ConfigurationHistory(ConfigurationEntry[] Entries);
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ConfigurationOperation? Operation=null,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountsPublication? LocalHubAccounts=null);
+public sealed record ConfigurationHistory(ConfigurationEntry[] Entries)
+{
+    [JsonInclude, JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal LocalHubAccounts.Snapshot? LocalHubAccounts { get; init; }
+}
 public sealed record ConfigurationMutationResult(ProductConfiguration Configuration,bool Applied);
-public sealed record ConfigurationHistoryImage(ulong Revision,string Sha256,byte[] Payload);
+public sealed record ConfigurationHistoryImage(ulong Revision,string Sha256,byte[] Payload)
+{
+    public bool ContainsLocalHubAccounts { get; init; }
+}
 public sealed record ConfigurationReplicaResult(ulong Revision,string Sha256,bool Applied);
 public sealed class ConfigurationAuthorityUnavailableException : InvalidOperationException
 {
@@ -83,26 +92,53 @@ public sealed class ConfigurationStore
             throw new InvalidDataException("Invalid history entry.");
         if(root.TryGetProperty("entries",out var entries) && entries.ValueKind==JsonValueKind.Array)
             foreach(var entry in entries.EnumerateArray())
+            {
                 if(entry.ValueKind==JsonValueKind.Object && entry.TryGetProperty("operation",out var operation) && operation.ValueKind!=JsonValueKind.Object)
                     throw new InvalidDataException("Invalid operation metadata.");
-        var ids=new HashSet<Guid>();ulong previous=0;
+                if(entry.ValueKind==JsonValueKind.Object && entry.TryGetProperty("localHubAccounts",out var publication) && publication.ValueKind!=JsonValueKind.Object)
+                    throw new InvalidDataException("Invalid local accounts metadata.");
+            }
+        if(root.TryGetProperty("localHubAccounts",out var snapshotField) && snapshotField.ValueKind!=JsonValueKind.Object)
+            throw new InvalidDataException("Invalid local accounts snapshot.");
+        var ids=new HashSet<Guid>();ulong previous=0, accountRevision=0;
+        LocalAccountsPublication? lastAccounts=null;
         foreach(var entry in history.Entries)
         {
             ProductConfiguration.Validate(entry.Configuration);
             if(entry.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity");
             previous=entry.Configuration.Revision;
+            if(entry.LocalHubAccounts is { } publication)
+            {
+                if(publication.Revision!=checked(accountRevision+1) || publication.Sha256 is not { Length:64 } ||
+                    !publication.Sha256.All(char.IsAsciiHexDigitLower))
+                    throw new InvalidDataException("Invalid local accounts publication.");
+                accountRevision=publication.Revision;
+                lastAccounts=publication;
+            }
             if(entry.Operation is { } op && (op.Id==Guid.Empty || op.Sha256 is not { Length:64 } ||
                 !op.Sha256.All(char.IsAsciiHexDigitLower) || !ids.Add(op.Id)))
                 throw new InvalidDataException("Invalid or duplicate operation metadata.");
         }
+        if(history.LocalHubAccounts is { } accounts)
+        {
+            if(lastAccounts is null || accounts.Revision!=accountRevision ||
+                LocalHubAccounts.SnapshotSha256(accounts)!=lastAccounts.Sha256)
+                throw new InvalidDataException("Local accounts publication does not match snapshot.");
+            LocalHubAccounts.ValidateSnapshot(accounts,history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty);
+        }
+        else if(lastAccounts is not null) throw new InvalidDataException("Local accounts snapshot missing.");
     }
     public ProductConfiguration Read()=>History().Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
     public string HistorySha256()
     {
         // A pre-enrolment writer can still hold this lock. Do not attest a snapshot while it is in flight.
+        bool ha=RequiresAuthority();
+        using var scope = ha ? new HubIdentityDirectory(directory).LockForScopeChange() : null;
         using var existing = Present(lockPath) ? OpenHistoryReadLock() : null;
+        if(!ha && RequiresAuthority())throw new ConfigurationAuthorityUnavailableException("HA authority was enabled during history attestation.");
+        if(ha)new LocalHubAccounts(directory).EnsureNoStandaloneState();
         var history=History();
-        if(RequiresAuthority())ValidateReplicationScope(history);
+        if(ha)ValidateReplicationScope(history);
         return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(history,Options)));
     }
     private static void ValidateReplicationScope(ProductConfiguration configuration)
@@ -133,16 +169,18 @@ public sealed class ConfigurationStore
 
     private ConfigurationHistoryImage ReadReplicationImage()
     {
+        using var scope = new HubIdentityDirectory(directory).LockForScopeChange();
         StorageSecurity.Verify(directory, false);
         StorageSecurity.VerifyFileIfPresent(lockPath);
         if (machineOwned) StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
         using var exclusive = OpenStoreFile(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileOptions.None);
+        new LocalHubAccounts(directory).EnsureNoStandaloneState();
         var history = History();
         ValidateReplicationScope(history);
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(history, Options);
         if (payload.Length > 16777216) throw new InvalidDataException("Configuration history bound exceeded");
         return new ConfigurationHistoryImage(history.Entries.LastOrDefault()?.Configuration.Revision ?? 0,
-            Convert.ToHexStringLower(SHA256.HashData(payload)), payload);
+            Convert.ToHexStringLower(SHA256.HashData(payload)), payload) { ContainsLocalHubAccounts=history.LocalHubAccounts is not null };
     }
 
     public ConfigurationReplicaResult ConfirmReplica(HaRoleAuthority authority, HaRoleState expectedFollower,
@@ -164,6 +202,9 @@ public sealed class ConfigurationStore
     }
 
     public ConfigurationReplicaResult ApplyReplica(HaRoleAuthority authority,HaRoleState expectedFollower,string expectedLocalSha256,ConfigurationHistoryImage incoming)
+        => ApplyReplica(authority,expectedFollower,expectedLocalSha256,incoming,false);
+
+    public ConfigurationReplicaResult ApplyReplica(HaRoleAuthority authority,HaRoleState expectedFollower,string expectedLocalSha256,ConfigurationHistoryImage incoming,bool allowLocalHubAccounts)
     {
         ArgumentNullException.ThrowIfNull(authority);
         ArgumentNullException.ThrowIfNull(expectedFollower);
@@ -180,6 +221,8 @@ public sealed class ConfigurationStore
         using var doc=JsonDocument.Parse(payload);Unique(doc.RootElement);
         var replica=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid replication history.");
         ValidateHistory(replica,doc.RootElement);
+        if(replica.LocalHubAccounts is not null && !allowLocalHubAccounts)
+            throw new InvalidDataException("Replication of local accounts requires explicit authorization.");
         ValidateReplicationScope(replica);
         ulong revision=replica.Entries.LastOrDefault()?.Configuration.Revision??0;
         if(revision!=incoming.Revision||!payload.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica,Options)))
@@ -191,6 +234,8 @@ public sealed class ConfigurationStore
             StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
             if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
             using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+            var accounts=new LocalHubAccounts(directory);
+            accounts.EnsureNoStandaloneState();
             var local=History();
             ValidateReplicationScope(local);
             byte[] localBytes=JsonSerializer.SerializeToUtf8Bytes(local,Options);
@@ -201,17 +246,28 @@ public sealed class ConfigurationStore
                 if(!JsonSerializer.SerializeToUtf8Bytes(local.Entries[i],Options).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica.Entries[i],Options)))
                     throw new InvalidOperationException("Configuration history divergence.");
             if(replica.Entries.Length==local.Entries.Length)
+            {
+                if(!localBytes.AsSpan().SequenceEqual(payload))throw new InvalidOperationException("Configuration history divergence.");
                 return new ConfigurationReplicaResult(revision,incoming.Sha256,false);
+            }
+            if(local.LocalHubAccounts is { } localAccounts)
+            {
+                var prefixPublication=replica.Entries.Take(local.Entries.Length).LastOrDefault(e=>e.LocalHubAccounts is not null)?.LocalHubAccounts;
+                if(prefixPublication is null || prefixPublication.Revision!=localAccounts.Revision ||
+                    prefixPublication.Sha256!=LocalHubAccounts.SnapshotSha256(localAccounts))
+                    throw new InvalidOperationException("Local accounts history divergence.");
+            }
             var current=local.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
             var snapshot=identities.Read();
-            var accounts=new LocalHubAccounts(directory);
+            var activeAccounts=local.LocalHubAccounts;
             foreach(var entry in replica.Entries.Skip(local.Entries.Length))
             {
                 var next=entry.Configuration;
+                if(entry.LocalHubAccounts is not null) activeAccounts=null;
+                if(activeAccounts is not null)LocalHubAccounts.ValidateSnapshot(activeAccounts,next);
                 if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))
                     throw new InvalidDataException("Established trust cannot be removed or replaced.");
                 HubIdentityDirectory.Validate(snapshot,next);
-                accounts.ValidateScopes(next);
                 current=next;
             }
             PublishHistory(payload);
@@ -264,12 +320,16 @@ public sealed class ConfigurationStore
     public object ExportLegacyHistory(ulong expected,string actor,string reason)
     {
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
+        using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
         StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
         if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
         using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+        if(RequiresAuthority())new LocalHubAccounts(directory).EnsureNoStandaloneState();
         var history=History();
         ulong revision=history.Entries.LastOrDefault()?.Configuration.Revision??0;
         if(revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        if(history.LocalHubAccounts is not null || history.Entries.Any(entry=>entry.LocalHubAccounts is not null))
+            throw new InvalidOperationException("Legacy export cannot preserve local accounts.");
         if(history.Entries.Any(entry=>entry.Operation is not null))
             throw new InvalidOperationException("Legacy export cannot preserve HA mutation receipts.");
         if(history.Entries.Any(entry=>entry.Configuration.Hubs.Any(h=>h.Layer=="client_selected")||entry.Configuration.Transports.Any(t=>t.PkiProviderId is null)))
@@ -388,6 +448,7 @@ public sealed class ConfigurationStore
         using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
         if(!haAuthorized&&RequiresAuthority())
             throw new ConfigurationAuthorityUnavailableException("Configuration authority was enabled before the write.");
+        if(haAuthorized)new LocalHubAccounts(directory).EnsureNoStandaloneState();
         var history=History();var current=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
         if(haAuthorized)ValidateReplicationScope(history);
         ConfigurationOperation? operation=null;
@@ -410,8 +471,16 @@ public sealed class ConfigurationStore
         next=next with{Revision=checked(expected+1)};ProductConfiguration.Validate(next);
         if(haAuthorized)ValidateReplicationScope(next);
         HubIdentityDirectory.Validate(identities.Read(),next);
-        new LocalHubAccounts(directory).ValidateScopes(next);
-        var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next,operation)]);
+        if(haAuthorized)
+        {
+            if(history.LocalHubAccounts is { } accountSnapshot)LocalHubAccounts.ValidateSnapshot(accountSnapshot,next);
+        }
+        else
+        {
+            if(history.LocalHubAccounts is not null)throw new InvalidOperationException("HA local accounts require configuration authority.");
+            new LocalHubAccounts(directory).ValidateScopes(next);
+        }
+        var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next,operation)]) { LocalHubAccounts=history.LocalHubAccounts };
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
         if(haAuthorized)PublishHistory(bytes);
         else
@@ -422,6 +491,70 @@ public sealed class ConfigurationStore
         }
         return new(next,true);
     }
+    internal LocalHubAccounts.Snapshot ReadReplicatedLocalAccounts()
+    {
+        using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
+        using var exclusive=OpenHistoryReadLockOrCreate();
+        new LocalHubAccounts(directory).EnsureNoStandaloneState();
+        return History().LocalHubAccounts ?? new LocalHubAccounts.Snapshot(1,0,[]);
+    }
+
+    private FileStream OpenHistoryReadLockOrCreate()
+    {
+        StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
+        if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
+        return OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+    }
+
+    private void RequireLease(HaRoleLease lease)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        if(!RequiresAuthority() || !lease.IsConfigurationFor(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+    }
+
+    public LocalHubAccountsView CommitHaLocalAccounts(HaRoleLease lease,string org,string hub,LocalHubAccountChange input,ulong expected,string actor,string reason)
+    {
+        RequireLease(lease);
+        if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||actor.Any(char.IsControl)||
+            string.IsNullOrWhiteSpace(reason)||reason.Length>1024||reason.Any(char.IsControl))
+            throw new InvalidDataException("Administrator and change reason required.");
+        return lease.Execute(()=>
+        {
+            using var scope=new HubIdentityDirectory(directory).LockForScopeChange();
+            using var exclusive=OpenHistoryReadLockOrCreate();
+            var accounts=new LocalHubAccounts(directory);
+            accounts.EnsureNoStandaloneState();
+            var history=History();ValidateReplicationScope(history);
+            var product=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+            var current=history.LocalHubAccounts??new LocalHubAccounts.Snapshot(1,0,[]);
+            var next=accounts.BuildChange(current,org,hub,input,expected,product);
+            if(next.Revision!=checked(current.Revision+1))throw new InvalidDataException("Invalid local accounts revision.");
+            LocalHubAccounts.ValidateSnapshot(next,product);
+            var updatedProduct=product with { Revision=checked(product.Revision+1) };
+            var publication=new LocalAccountsPublication(next.Revision,LocalHubAccounts.SnapshotSha256(next));
+            var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,updatedProduct,null,publication)]) { LocalHubAccounts=next };
+            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);
+            if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded.");
+            PublishHistory(bytes);
+            return LocalHubAccounts.View(next,org,hub);
+        });
+    }
+
+    public string? VerifyHaLocalAccount(HaRoleLease lease,string org,string hub,string username,string password,string mode)
+    {
+        RequireLease(lease);
+        var snapshot=lease.Execute(ReadReplicatedLocalAccounts);
+        var subject=LocalHubAccounts.VerifySnapshot(snapshot,org,hub,username,password,mode);
+        return lease.Execute(()=>
+        {
+            var current=ReadReplicatedLocalAccounts();
+            if(current.Revision!=snapshot.Revision || LocalHubAccounts.SnapshotSha256(current)!=LocalHubAccounts.SnapshotSha256(snapshot))
+                throw new InvalidOperationException("Local account revision changed during authentication.");
+            return subject;
+        });
+    }
+
     private FileStream OpenStoreFile(string filePath,FileMode mode,FileAccess access,FileOptions options)
     {
         if(machineOwned&&OperatingSystem.IsWindows())

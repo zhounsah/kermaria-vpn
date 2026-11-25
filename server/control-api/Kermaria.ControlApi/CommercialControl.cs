@@ -132,6 +132,8 @@ public static class CommercialControl
             builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store));
             builder.Services.AddHostedService(_ => windowsHa);
         }
+        if (configurationAuthority is { ReplicatesLocalHubAccounts: true } localAccountAuthority)
+            builder.Services.AddHostedService(_ => new CommercialDirectoryPipeService(directory, store, () => localAccountAuthority.Lease));
         var app=builder.Build();
         var sessions=new Dictionary<string,DateTimeOffset>();
         var attempts=new Queue<DateTimeOffset>();
@@ -232,6 +234,8 @@ public static class CommercialControl
         if (configurationAuthority is not null)
         {
             configurationAuthority.Map(app,()=>administratorId!);
+            if (configurationAuthority.ReplicatesLocalHubAccounts)
+                app.MapLocalHubAccounts(store, directory, () => administratorId!, configurationAuthority.CommitLocalHubAccounts);
             app.UseDefaultFiles();
             app.UseStaticFiles();
             return app;

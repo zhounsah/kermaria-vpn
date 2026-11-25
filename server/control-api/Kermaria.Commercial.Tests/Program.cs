@@ -24,6 +24,7 @@ try{
  string address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();using var client=new HttpClient{BaseAddress=new Uri(address)};
  using(var response=await client.GetAsync("/api/v1/product")){var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&!data.RootElement.GetProperty("networkObjectsCreatedAutomatically").GetBoolean()&&data.RootElement.GetProperty("dataAdmission").GetString()=="denied_until_independently_authorized_policy");}
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  using(var catchUp=await client.PostAsync("/api/v1/ha/configuration/catch-up",null))
@@ -129,8 +130,11 @@ var validHa = JsonSerializer.Serialize(new
 });
 var parsedHa = parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa)])!;
 var forwarding = parsedHa.GetType().GetProperty("ForwardPeerMutations")!;
+var localAccounts = parsedHa.GetType().GetProperty("ReplicateLocalHubAccounts")!;
 Check(forwarding.GetValue(parsedHa) is false);
 Check(forwarding.GetValue(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"forwardPeerMutations\":true}")])) is true);
+Check(localAccounts.GetValue(parsedHa) is false);
+Check(localAccounts.GetValue(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicateLocalHubAccounts\":true}")])) is true);
 foreach (var interval in new[] { "null", "250", "60000" })
     Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicationIntervalMs\":" + interval + "}")]) is not null);
 foreach (var invalid in new[]
@@ -146,7 +150,8 @@ foreach (var invalid in new[]
     validHa[..^1] + ",\"replicationIntervalMs\":\"250\"}",
     validHa[..^1] + ",\"replicationIntervalMs\":250,\"replicationIntervalMs\":500}",
     validHa[..^1] + ",\"forwardPeerMutations\":\"true\"}",
-    validHa[..^1] + ",\"forwardPeerMutations\":true,\"ForwardPeerMutations\":false}"
+    validHa[..^1] + ",\"forwardPeerMutations\":true,\"ForwardPeerMutations\":false}",
+    validHa[..^1] + ",\"replicateLocalHubAccounts\":\"true\"}"
 })
 {
     bool refused = false;

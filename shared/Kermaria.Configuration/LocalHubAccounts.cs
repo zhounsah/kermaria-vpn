@@ -23,10 +23,10 @@ public sealed class LocalHubAccounts
         RespectRequiredConstructorParameters = true
     };
     static readonly string[] Modes = ["l2", "l3"];
-    sealed record Account(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
+    internal sealed record Account(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
         Guid Id, byte[] Salt, byte[] PasswordHash);
-    sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
-    sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
+    internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
+    internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
 
     public LocalHubAccounts(string root)
     {
@@ -81,7 +81,9 @@ public sealed class LocalHubAccounts
         var gate = new HubIdentityDirectory(root).LockForScopeChange();
         try
         {
-            if (Read(org, hub).Revision != expectedRevision || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+            if (product.RequiresAuthority() || ConfigurationStore.IsHaManaged(root))
+                throw new ConfigurationAuthorityUnavailableException("Standalone publication is unavailable for HA-managed stores.");
+            if (View(LoadStandalone(), org, hub).Revision != expectedRevision || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
                 throw new InvalidOperationException("Local account scope or revision changed");
             return gate;
         }
@@ -97,11 +99,19 @@ public sealed class LocalHubAccounts
 
     public string? Verify(string org, string hub, string username, string password, string mode)
     {
+        if (ConfigurationStore.IsHaManaged(root)) return null;
+        var snapshot = LoadStandalone();
+        var result = VerifySnapshot(snapshot, org, hub, username, password, mode);
+        return result is not null && LoadStandalone().Revision == snapshot.Revision &&
+            !ConfigurationStore.IsHaManaged(root) ? result : null;
+    }
+
+    internal static string? VerifySnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
+    {
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
-        var scope = Load().Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
-        // Spend the same KDF work for a missing user. The fallback has no
-        // corresponding account or grant and can never authenticate.
+        // Missing users incur the same KDF work and cannot authenticate.
         byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, entry?.Salt ?? new byte[32], WorkFactor, HashAlgorithmName.SHA256, 32);
         try
         {
@@ -119,40 +129,15 @@ public sealed class LocalHubAccounts
         if (string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || actor.Any(char.IsControl) ||
             string.IsNullOrWhiteSpace(reason) || reason.Length > 1024 || reason.Any(char.IsControl))
             throw new InvalidDataException("Administrator and change reason required");
-        if (input.Groups is not { Length: <= 128 } || input.Accounts is not { Length: <= 128 } ||
-            input.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
-                (account.Password is not null && (account.Password.Length is < 12 or > 128 || account.Password.Any(char.IsControl)))) ||
-            input.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Accounts.Length ||
-            input.Accounts.Count(account => account.Password is not null) > 8)
-            throw new InvalidDataException("Invalid local account configuration");
-        ValidateGroups(input.Groups);
-        var groupIds = input.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var account in input.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, groupIds);
-
         using var gate = new HubIdentityDirectory(root).LockForScopeChange();
-        var current = Load();
-        if (current.Revision != expected) throw new InvalidOperationException("Local account revision conflict");
+        if (product.RequiresAuthority() || ConfigurationStore.IsHaManaged(root))
+            throw new ConfigurationAuthorityUnavailableException("Standalone local account changes are unavailable for HA-managed stores.");
+        var current = LoadStandalone();
         var configuration = product.Read();
-        if (!configuration.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
-            throw new InvalidDataException("Configured hub required");
-
-        var prior = current.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
-        var existing = (prior?.Accounts ?? []).ToDictionary(account => account.Username, StringComparer.OrdinalIgnoreCase);
-        var accounts = input.Accounts.Select(next =>
-        {
-            existing.TryGetValue(next.Username, out var old);
-            if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
-            byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
-            byte[] hash = next.Password is null ? old!.PasswordHash :
-                Rfc2898DeriveBytes.Pbkdf2(next.Password, salt, WorkFactor, HashAlgorithmName.SHA256, 32);
-            return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash);
-        }).ToArray();
-        var hubs = current.Hubs.Where(item => item.Organization != org || item.HubId != hub).ToList();
-        if (accounts.Length > 0 || input.Groups.Length > 0) hubs.Add(new Hub(org, hub, input.Groups, accounts));
-        var next = new Snapshot(1, checked(expected + 1), [.. hubs]);
-        ValidateShape(next);
+        var next = BuildChange(current, org, hub, input, expected, configuration);
+        if (product.RequiresAuthority() || ConfigurationStore.IsHaManaged(root))
+            throw new ConfigurationAuthorityUnavailableException("Standalone local account changes are unavailable for HA-managed stores.");
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("Local account document exceeds limit");
         ValidateFile(path);
         string change = Guid.NewGuid().ToString("N");
         string audit = Path.Combine(root, $"local-hub-accounts-{change}.intent.json");
@@ -177,14 +162,83 @@ public sealed class LocalHubAccounts
         return View(next, org, hub);
     }
 
+    internal Snapshot BuildChange(Snapshot current, string org, string hub, LocalHubAccountChange input, ulong expected,
+        ProductConfiguration product)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Groups is not { Length: <= 128 } || input.Accounts is not { Length: <= 128 } ||
+            input.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
+                (account.Password is not null && (account.Password.Length is < 12 or > 128 || account.Password.Any(char.IsControl)))) ||
+            input.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != input.Accounts.Length ||
+            input.Accounts.Count(account => account.Password is not null) > 8)
+            throw new InvalidDataException("Invalid local account configuration");
+        ValidateGroups(input.Groups);
+        var groupIds = input.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var account in input.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, groupIds);
+
+        if (current.Revision != expected) throw new InvalidOperationException("Local account revision conflict");
+        if (!product.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+            throw new InvalidDataException("Configured hub required");
+
+        var prior = current.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var existing = (prior?.Accounts ?? []).ToDictionary(account => account.Username, StringComparer.OrdinalIgnoreCase);
+        var accounts = input.Accounts.Select(next =>
+        {
+            existing.TryGetValue(next.Username, out var old);
+            if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
+            byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
+            byte[] hash = next.Password is null ? old!.PasswordHash :
+                Rfc2898DeriveBytes.Pbkdf2(next.Password, salt, WorkFactor, HashAlgorithmName.SHA256, 32);
+            return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash);
+        }).ToArray();
+        var hubs = current.Hubs.Where(item => item.Organization != org || item.HubId != hub).ToList();
+        if (accounts.Length > 0 || input.Groups.Length > 0) hubs.Add(new Hub(org, hub, input.Groups, accounts));
+        var next = new Snapshot(1, checked(expected + 1), [.. hubs]);
+        ValidateSnapshot(next, product);
+        return next;
+    }
+
+    internal void EnsureNoStandaloneState()
+    {
+        try { _ = File.GetAttributes(path); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        throw new InvalidDataException("Standalone local account state exists; explicit handling is required.");
+    }
+
+    internal static void ValidateSnapshot(Snapshot snapshot, ProductConfiguration product)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(product);
+        ValidateShape(snapshot);
+        var hubs = product.Hubs.Select(hub => (hub.OrganizationId, hub.Id)).ToHashSet();
+        if (snapshot.Hubs.Any(scope => !hubs.Contains((scope.Organization, scope.HubId))))
+            throw new InvalidDataException("Remove local accounts and groups before removing their hub");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, Json);
+        try
+        {
+            if (bytes.Length > MaxBytes) throw new InvalidDataException("Local account document exceeds limit");
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    internal static string SnapshotSha256(Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, Json);
+        try { return Convert.ToHexStringLower(SHA256.HashData(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     internal void ValidateScopes(ProductConfiguration product)
     {
         var hubs = product.Hubs.Select(hub => (hub.OrganizationId, hub.Id)).ToHashSet();
-        if (Load().Hubs.Any(scope => !hubs.Contains((scope.Organization, scope.HubId))))
+        if (LoadStandalone().Hubs.Any(scope => !hubs.Contains((scope.Organization, scope.HubId))))
             throw new InvalidDataException("Remove local accounts and groups before removing their hub");
     }
 
-    static LocalHubAccountsView View(Snapshot snapshot, string org, string hub)
+    internal static LocalHubAccountsView View(Snapshot snapshot, string org, string hub)
     {
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
@@ -193,7 +247,11 @@ public sealed class LocalHubAccounts
         return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
     }
 
-    Snapshot Load()
+    Snapshot Load() => ConfigurationStore.IsHaManaged(root)
+        ? new ConfigurationStore(root).ReadReplicatedLocalAccounts()
+        : LoadStandalone();
+
+    Snapshot LoadStandalone()
     {
         StorageSecurity.Verify(root, false);
         if (!File.Exists(path)) return new Snapshot(1, 0, []);

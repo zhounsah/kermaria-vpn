@@ -8,10 +8,87 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--ha-account-broker", var accountBrokerFixture])
+{
+    await RunHaAccountBrokerAsync(accountBrokerFixture);
+    return;
+}
+
 if (args.Contains("--local-rights-only"))
 {
     RunLocalRightsChecks();
     return;
+}
+
+static async Task RunHaAccountBrokerAsync(string fixture)
+{
+    const string org = "fixture-broker-org", hub = "fixture-broker-hub", username = "fixture-account";
+    var run = Path.Combine(Path.GetFullPath(fixture), "broker-" + Guid.NewGuid().ToString("N"));
+    var rootA = Path.Combine(run, "leader");
+    var rootB = Path.Combine(run, "follower");
+    var topology = new HaRoleTopology("fixture-broker-cluster", 1, "a", "b", "a", "b");
+    var a = Enroll(rootA, topology);
+    var b = Enroll(rootB, topology with { LocalNode = "b", PeerNode = "a" });
+    HaRoleLease? currentA = null;
+    var leader = new ConfigurationStore(rootA, () => currentA);
+    var follower = new ConfigurationStore(rootB);
+    const HaExclusiveRole role = HaExclusiveRole.Configuration;
+    using var initial = await a.AcquireAsync(role, (challenge, _) =>
+        Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(challenge, () => true)), CancellationToken.None);
+    currentA = initial;
+    var configuration = ProductConfiguration.Empty with { Organizations = [new Organization(org, "Fixture")], Hubs = [new Hub(hub, org)] };
+    _ = leader.Commit(configuration, 0, "fixture-admin", "fixture broker scope");
+    string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+    var accounts = new LocalHubAccountChange([], [new LocalHubAccountInput(username, true, [], ["l2"], [], password)]);
+    var account = leader.CommitHaLocalAccounts(initial, org, hub, accounts, 0, "fixture-admin", "fixture account").Accounts.Single();
+    _ = follower.ApplyReplica(b, b.Read(role), follower.HistorySha256(), leader.ExportForReplication(initial), allowLocalHubAccounts: true);
+
+    byte[] token = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    byte[]? body = null;
+    try
+    {
+        using (var file = DirectoryAuthenticationStore.PrivateFile(Path.Combine(rootB, "engine-authentication.token")))
+        {
+            file.Write(token);
+            file.Flush(true);
+        }
+        body = JsonSerializer.SerializeToUtf8Bytes(new { token = Encoding.ASCII.GetString(token), organizationId = org,
+            hubId = hub, layer = 2, username = "local\\" + username, password });
+        var verify = typeof(CommercialDirectoryAuthenticationApi).GetMethod("VerifyPipeRequest",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        async Task<JsonDocument> BrokerAsync(Func<HaRoleLease?> permit) => JsonDocument.Parse(await
+            (Task<byte[]>)verify.Invoke(null, [body, follower, rootB, permit])!);
+        using var denied = await BrokerAsync(() => null);
+        if (denied.RootElement.GetProperty("authenticated").GetBoolean())
+            throw new InvalidOperationException("A follower authenticated from its replicated account snapshot.");
+
+        var transfer = initial.BeginRelease();
+        a.CompleteRelease(role, transfer.Transfer, () => true);
+        using var promoted = await b.AcquireAsync(role, (challenge, _) =>
+            Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge, () => true)), CancellationToken.None);
+        using var accepted = await BrokerAsync(() => promoted);
+        if (!accepted.RootElement.GetProperty("authenticated").GetBoolean() ||
+            accepted.RootElement.GetProperty("subjectId").GetString() != account.SubjectId)
+            throw new InvalidOperationException("Promoted broker failed to authenticate the replicated account.");
+        Console.WriteLine("PASS protected local broker denies follower and authenticates stable subject after promotion");
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(token);
+        if (body is not null) CryptographicOperations.ZeroMemory(body);
+    }
+
+    static HaRoleAuthority Enroll(string root, HaRoleTopology topology)
+    {
+        string authority = ConfigurationStore.AuthorityDirectory(root);
+        StorageSecurity.EnsurePrivateDirectory(root);
+        StorageSecurity.EnsurePrivateDirectory(authority);
+        var result = (HaRoleAuthority)Activator.CreateInstance(typeof(HaRoleAuthority),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, binder: null,
+            args: [authority, topology, false], culture: null)!;
+        result.Initialize(HaExclusiveRole.Configuration);
+        return result;
+    }
 }
 
 static void RunLocalRightsChecks()

@@ -46,6 +46,16 @@ Le client peut fournir un `Idempotency-Key` au format UUID canonique. La console
 
 Une réponse HTTP réussie avec `X-Configuration-Durability: leader-local` confirme la persistance sur le titulaire. Le rattrapage du suiveur et la confirmation explicite du réplica établissent la convergence. Une mutation dont le titulaire disparaît avant le rattrapage peut être perdue. Les anciennes versions du lecteur strict ne comprennent pas la métadonnée d'opération. Les historiques sans cette métadonnée conservent leur encodage. Dès la première mutation qui l'enregistre, l'historique requiert un lecteur compatible. L'export vers un ancien format refuse de retirer ces reçus.
 
+### Comptes et groupes locaux de hub
+
+L'option `replicateLocalHubAccounts` est désactivée par défaut. Après mise à jour des deux binaires, l'administrateur l'active sur les deux nœuds pour répliquer ces données. Les routes `/api/v1/local-hub-accounts/{org}/{hub}` sont alors disponibles. La lecture reflète le dernier état local. Le PUT exige un administrateur authentifié, la révision des comptes dans `If-Match`, un motif et le permis d'écriture du nœud qui reçoit la requête. Les mutations de comptes sont saisies sur le titulaire. La réponse `leader-local` confirme la persistance sur ce nœud. Le transfert des mutations produit reste indépendant.
+
+La publication fait avancer la révision de la configuration et celle des comptes dans une seule écriture atomique. Elle conserve l'état courant des groupes, des droits, des identifiants, des sels et des vérificateurs. Le journal conserve l'acteur, le motif, la révision et le digest de chaque publication. Les mots de passe et les anciens vérificateurs sont absents de l'historique courant. Le rollback produit conserve les droits en vigueur et refuse de retirer un hub encore référencé. La présence du fichier de comptes autonome `local-hub-accounts.json` bloque les opérations concernées en mode HA. Ces comptes exigent une migration explicite. Les anciens lecteurs requièrent un historique antérieur à l'introduction du format répliqué des comptes.
+
+Le pair mTLS doit demander explicitement ces données avec le protocole v2 et le titulaire doit autoriser leur export. Quand l'image contient des comptes, les demandes ordinaires et la version v1 sont refusées. La réception revérifie l'autorisation, la portée et le digest avant publication sous ACL protégées. La copie de rattrapage fait partie de l'historique vérifié avant cession.
+
+Le courtier local requiert un permis vivant pour toute nouvelle authentification avec un compte répliqué. Il vérifie de nouveau l'état du compte et le permis après le calcul du mot de passe. Tant qu'un nœud reste suiveur, le courtier refuse ces authentifications. Après promotion il conserve les identifiants des comptes. Le moteur requiert toujours sa politique signée et sa propre validation des droits applicables. Les paramètres annuaire, le provisionnement sur deux nœuds, l'éligibilité des moteurs suiveurs et la révocation des sessions déjà ouvertes restent à qualifier ou à intégrer.
+
 ## Rattrapage de l'historique
 
 Le rattrapage est disponible sur commande administrative. Le champ facultatif `replicationIntervalMs` dans `configuration-ha.json` permet de l'exécuter périodiquement, de 250 à 60 000 ms. Un champ absent ou `null` laisse la commande manuelle disponible. Le cycle périodique démarre après l'écoute mTLS. Il traite uniquement un suiveur dont le journal désigne le pair comme titulaire et partage le verrou des transitions administratives. L'API expose le résultat du dernier cycle. La date et la révision apparaissent lorsqu'un cycle a appliqué ou confirmé l'historique local.
@@ -58,7 +68,7 @@ Le suiveur vérifie à nouveau son rôle durable et le digest local sous verrou.
 
 Les données répliquées couvrent l'historique partagé de la configuration produit. Les révisions contenant des transports, des modules ou des fournisseurs PKI sont refusées en mode HA à cause des bindings locaux, chemins et paramètres opaques que ces collections peuvent porter. La séparation de ces paramètres en magasins locaux typés reste à intégrer. Le mode autonome conserve ses catégories de configuration.
 
-La réplication des autres magasins métier et la qualification des mutations transmises et du cycle périodique sur deux machines restent ouvertes.
+La réplication des autres magasins métier et la qualification des mutations transmises, des comptes et du cycle périodique sur deux machines restent ouvertes.
 
 ## Limites de qualification et reprise
 
@@ -68,9 +78,12 @@ La recette éprouve les fichiers et leur contention entre processus Windows, le 
 
 La boucle locale couvre aussi la transmission d'un PUT supérieur à 4 Kio, le refus sur un port sans transfert, le pin client, le refus d'une époque ancienne, la perte d'une réponse après commit, le rejeu d'un accusé, le rollback à une nouvelle révision et l'idempotence après promotion du réplica. La suite de magasin couvre la contention et la validité des reçus dans l'historique. La liaison de cette chaîne aux routes d'administration sur deux services Windows reste à qualifier.
 
+Pour les comptes locaux, la boucle mTLS couvre le refus lorsqu'un seul nœud active le transfert, la réplication suivie d'une promotion et le refus d'une nouvelle authentification après désactivation du compte. La recette ciblée du courtier appelle son traitement de requête avec un jeton local protégé et des magasins de fixture. Elle couvre le refus du suiveur et la conservation de l'identifiant après promotion. Le canal nommé d'un moteur en service Windows et le trafic VPN restent à qualifier dans cette configuration.
+
 ```powershell
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-authority <répertoire-fixture-protégé>
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-configuration-store <répertoire-fixture-protégé>
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-replication <répertoire-fixture-protégé>
 dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj --configuration Release -- --ha-role-evidence <répertoire-fixture-protégé>
+dotnet run --project server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj --configuration Release -- --ha-account-broker <répertoire-fixture-protégé>
 ```
