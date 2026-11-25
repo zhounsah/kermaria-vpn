@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.14" />
+    <ProjectReference Include="../../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
   </ItemGroup>
 </Project>

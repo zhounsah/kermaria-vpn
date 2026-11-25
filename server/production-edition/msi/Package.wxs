@@ -1,10 +1,11 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
-    <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." Schedule="afterInstallInitialize" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." Schedule="afterInstallExecute" />
     <Property Id="SERVERFOLDER" Secure="yes" />
     <Property Id="KERMARIA_SERVER_BUILD" Secure="yes"><RegistrySearch Id="ServerBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" /></Property>
     <Launch Condition="VersionNT64 AND MsiNTProductType &lt;&gt; 1 AND KERMARIA_SERVER_BUILD &gt;= 26100" Message="Windows Server 2025 x64 ou supérieur est requis." />
     <Launch Condition="NOT PATCH AND NOT MSIPATCHREMOVE AND NOT TRANSFORMS" Message="Correctifs et transformations non pris en charge." />
+    <Launch Condition="NOT RollbackDisabled OR REMOVE~=&quot;ALL&quot; OR NOT (Installed OR WIX_UPGRADE_DETECTED)" Message="La mise à niveau des services Kermaria requiert le retour arrière de Windows Installer." />
     <SetProperty Id="SERVERFOLDER" Value="[ProgramFiles64Folder]Kermaria VPN\Server\" Before="AppSearch" Sequence="both" Condition="NOT Installed AND NOT SERVERFOLDER" />
     <Property Id="KERMARIA_SERVER_DIRECTORY_EXISTS" Secure="yes"><DirectorySearch Id="ServerDirectory" Path="[SERVERFOLDER]" Depth="0" AssignToProperty="yes" /></Property>
     <Property Id="KERMARIA_SERVER_SERVICE_EXISTS" Secure="yes"><RegistrySearch Id="ServerService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnServerManagement" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
@@ -20,13 +21,28 @@
                   ExeCommand="preflight &quot;[SERVERFOLDER].&quot;" Return="check" />
     <CustomAction Id="CheckExplicitServicesForUninstall" BinaryRef="ServerMsiMaintenance"
                   ExeCommand="uninstall &quot;[SERVERFOLDER].&quot;" Return="check" />
+    <CustomAction Id="RestoreKermariaServerServices" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="restore-services &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="StopKermariaServerServices" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="stop-services &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="ClearServerServiceJournal" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="clear-service-journal &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="commit" Impersonate="no" Return="ignore" />
     <CustomAction Id="VerifyInstalledServerFiles" BinaryRef="ServerMsiMaintenance"
                   ExeCommand="verify &quot;[SERVERFOLDER].&quot; $(var.ManifestSha256) $(var.ManifestSignatureSha256)"
                   Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="CheckServerFilesReady" Before="InstallValidate" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
       <Custom Action="CheckExplicitServicesForUninstall" Before="InstallValidate" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <!-- Execute the service stop transaction before removing the old package.
+           ProcessComponents and InstallFiles still run after old package removal. -->
+      <Custom Action="RestoreKermariaServerServices" Sequence="1530" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND (Installed OR WIX_UPGRADE_DETECTED)" />
+      <Custom Action="StopKermariaServerServices" Sequence="1540" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND (Installed OR WIX_UPGRADE_DETECTED)" />
+      <InstallExecute Sequence="1550" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND (Installed OR WIX_UPGRADE_DETECTED)" />
       <Custom Action="VerifyInstalledServerFiles" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="ClearServerServiceJournal" After="VerifyInstalledServerFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND (Installed OR WIX_UPGRADE_DETECTED)" />
     </InstallExecuteSequence>
     <ui:WixUI Id="WixUI_Minimal" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Configurer le port, créer mon accès et ouvrir la console" />

@@ -14,7 +14,17 @@ try
         throw new ArgumentException("A directory on a fixed local drive is required.");
 
     if (args is ["preflight", _])
+        CheckFileReplacementState(root);
+    else if (args is ["stop-services", _, var stopProduct] && Guid.TryParseExact(stopProduct, "B", out var stopId))
+    {
+        CheckFileReplacementState(root);
+        UpgradeServiceStop.Stop(root, stopId);
         CheckFilesReady(root);
+    }
+    else if (args is ["restore-services", _, var restoreProduct] && Guid.TryParseExact(restoreProduct, "B", out var restoreId))
+        UpgradeServiceStop.Restore(root, restoreId);
+    else if (args is ["clear-service-journal", _, var clearProduct] && Guid.TryParseExact(clearProduct, "B", out var clearId))
+        UpgradeServiceStop.Clear(root, clearId);
     else if (args is ["uninstall", _])
         ExplicitServiceGuard.Check(root, uninstall: true);
     else if (args is ["verify", _, var expectedManifest, var expectedSignature])
@@ -44,6 +54,11 @@ static void CheckFilesReady(string root)
         // A clean installation has no engine service.
     }
 
+    CheckFileReplacementState(root);
+}
+
+static void CheckFileReplacementState(string root)
+{
     using var registry = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
     using var sessionManager = registry.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager")
         ?? throw new InvalidOperationException("Windows file replacement state could not be read.");

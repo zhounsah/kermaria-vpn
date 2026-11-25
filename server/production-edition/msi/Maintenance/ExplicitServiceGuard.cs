@@ -1,48 +1,21 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-// Read-only SCM inspection. No service control or configuration changes are made.
+// Prove ownership from SCM before the installer can control a service.
 internal static class ExplicitServiceGuard
 {
     private static readonly string[] Names = ["KermariaVpnTcpIngress", "KermariaVpnIngressObservation"];
+    private const string Engine = "KermariaVpnServerEngine";
+    private const string Management = "KermariaVpnServerManagement";
+    internal sealed record OwnedService(string Name, string CommandSha256, uint State);
 
     internal static void Check(string root, bool uninstall)
     {
-        string expected = Path.Combine(root, "host", "Kermaria.ServerProduction.Host.exe");
-        IntPtr manager = OpenSCManager(null, null, 1);
-        if (manager == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
-        try
-        {
-            foreach (string name in Names)
-            {
-                IntPtr service = OpenService(manager, name, 1 | 4); // QUERY_CONFIG | QUERY_STATUS
-                if (service == IntPtr.Zero)
-                {
-                    int error = Marshal.GetLastWin32Error();
-                    if (error == 1060) continue;
-                    throw new Win32Exception(error);
-                }
-                try
-                {
-                    string executable = ParseExecutable(ReadCommand(service));
-                    bool owned = SamePath(executable, expected);
-                    if (!owned)
-                    {
-                        // Canonical spelling alone cannot exclude junctions, short names or hard links.
-                        // Compare the actual files; missing/inaccessible files are an ambiguous identity.
-                        owned = SameFile(executable, expected);
-                    }
-                    if (!owned) continue;
-                    if (uninstall)
-                        Enforce(name, uninstall, 1);
-                    if (!QueryServiceStatus(service, out var status)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                    Enforce(name, uninstall, status.CurrentState);
-                }
-                finally { CloseServiceHandle(service); }
-            }
-        }
-        finally { CloseServiceHandle(manager); }
+        foreach (var service in ReadOwned(root, Names))
+            Enforce(service.Name, uninstall, service.State);
     }
 
     internal static void Enforce(string name, bool uninstall, uint state)
@@ -79,6 +52,49 @@ internal static class ExplicitServiceGuard
 
     internal static bool SamePath(string left, string right) =>
         string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+
+    internal static IReadOnlyList<OwnedService> ForUpgrade(string root) =>
+        ReadOwned(root, Names.Concat([Engine, Management]));
+
+    private static IReadOnlyList<OwnedService> ReadOwned(string root, IEnumerable<string> names)
+    {
+        IntPtr manager = OpenSCManager(null, null, 1);
+        if (manager == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            var owned = new List<OwnedService>();
+            foreach (string name in names)
+            {
+                IntPtr service = OpenService(manager, name, 1 | 4);
+                if (service == IntPtr.Zero)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == 1060) continue;
+                    throw new Win32Exception(error);
+                }
+                try
+                {
+                    string expected = name == Management
+                        ? Path.Combine(root, "api", "Kermaria.ControlApi.exe")
+                        : Path.Combine(root, "host", "Kermaria.ServerProduction.Host.exe");
+                    string command = ReadCommand(service);
+                    string executable = ParseExecutable(command);
+                    if (!SamePath(executable, expected) && !(File.Exists(expected) && SameFile(executable, expected)))
+                    {
+                        if (name is Engine or Management)
+                            throw new InvalidOperationException($"Windows service {name} belongs to another installation.");
+                        continue;
+                    }
+
+                    if (!QueryServiceStatus(service, out var status)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    owned.Add(new OwnedService(name, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command))), status.CurrentState));
+                }
+                finally { CloseServiceHandle(service); }
+            }
+            return owned;
+        }
+        finally { CloseServiceHandle(manager); }
+    }
 
     private static bool SameFile(string left, string right)
     {

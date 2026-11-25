@@ -4,7 +4,7 @@
 
 `ReleaseRoot` désigne le dossier `Releases` de la racine officielle. Les paquets du couple conservent leurs octets, leurs signatures et le statut de qualification `PRODUCTION_NO_GO`.
 
-Pour mettre à niveau le serveur Windows, arrêtez le moteur Kermaria avant d’exécuter le MSI. Le programme d’installation vérifie son arrêt et l’absence de remplacements Windows en attente dans le dossier cible. Avant de valider l’installation, il contrôle les empreintes du manifeste et de ses fichiers sur disque. Rouvrez ensuite la console et utilisez la commande de démarrage du moteur. Elle vérifie le nouveau paquet signé, met à jour les empreintes de l’installation attribuée si nécessaire, puis démarre le moteur avec la politique existante. La validité de cette politique continue de déterminer l’admission VPN.
+À partir du MSI serveur 1.0.33, Windows Installer arrête les services Kermaria rattachés à l’installation avant de retirer l’ancienne version. Il contrôle les remplacements Windows en attente et les empreintes des fichiers copiés. En cas de retour arrière, il tente de redémarrer les services qui étaient actifs avec les fichiers restaurés. Après une mise à niveau réussie, rouvrez la console et utilisez la commande de démarrage du moteur. Elle vérifie le paquet signé, actualise les empreintes de l’installation attribuée si nécessaire, puis démarre le moteur avec la politique existante.
 
 En maintenance hors ligne avec les deux services Kermaria arrêtés, le binaire de gestion signé prend également en charge `--refresh-engine-package "<motif>"` sous LocalSystem. Cette opération journalisée prépare le démarrage et conserve les clés, politiques et journaux anti-rejeu existants.
 

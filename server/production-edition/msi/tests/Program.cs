@@ -20,6 +20,20 @@ var uninstall = sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute
 Assert((string?)uninstall.Attribute("Before") == "InstallValidate" && (string?)uninstall.Attribute("Condition") == "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "uninstall sequence");
 var preflight = sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == "CheckServerFilesReady");
 Assert((string?)preflight.Attribute("Before") == "InstallValidate" && (string?)preflight.Attribute("Condition") == "NOT (REMOVE~=\"ALL\")", "preflight sequence");
+XElement Action(string name) => xml.Descendants(w + "CustomAction").Single(e => (string?)e.Attribute("Id") == name);
+XElement Schedule(string name) => sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == name);
+const string maintenance = "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)";
+foreach (var (name, phase) in new[] { ("RestoreKermariaServerServices", "rollback"), ("StopKermariaServerServices", "deferred"), ("ClearServerServiceJournal", "commit") })
+{
+    Assert((string?)Action(name).Attribute("Execute") == phase && (string?)Action(name).Attribute("Impersonate") == "no", name + " phase");
+    Assert((string?)Schedule(name).Attribute("Condition") == maintenance, name + " applies only to existing installations");
+}
+var flush = sequence.Element(w + "InstallExecute")!;
+Assert((string?)flush.Attribute("Condition") == maintenance, "early script runs only for maintenance");
+Assert((int)Schedule("RestoreKermariaServerServices").Attribute("Sequence")! < (int)Schedule("StopKermariaServerServices").Attribute("Sequence")! &&
+    (int)Schedule("StopKermariaServerServices").Attribute("Sequence")! < (int)flush.Attribute("Sequence")!, "rollback and stop precede script execution");
+Assert((string?)xml.Descendants(w + "MajorUpgrade").Single().Attribute("Schedule") == "afterInstallExecute", "old package removed after stop script");
+Assert((string?)Schedule("VerifyInstalledServerFiles").Attribute("After") == "InstallFiles", "file integrity checked after installation");
 Assert(!xml.Descendants(w + "ServiceInstall").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service installation");
 Assert(!xml.Descendants(w + "ServiceControl").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service control");
 Console.WriteLine($"{checks} guard and WiX assertions passed");
