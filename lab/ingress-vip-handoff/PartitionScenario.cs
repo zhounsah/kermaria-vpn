@@ -60,8 +60,21 @@ internal sealed class PartitionScenario
                 bool recovering = cold && stoppedPid.HasValue && product.ManagementPid > 0;
                 Require((!acquired || recovering) && !proofBlocked,
                     "Acquire only on initial startup or after restoring the cold owner's proof channel.");
+                if (recovering)
+                {
+                    // The product may already have resumed while proof-open was waiting for heartbeat hysteresis.
+                    var (observation, coordination) = await WaitForAutomaticResumeAsync(ct);
+                    AssertBoth(observation, 2, true, "present");
+                    acquired = true;
+                    cold = false;
+                    return new { command, node, recovering, configurationStatus = (int?)null,
+                        configurationResult = (JsonElement?)null, vipStatus = (int?)null, vipResult = (JsonElement?)null,
+                        configuration = observation.config, vip = observation.vip, managementPid = product.ManagementPid,
+                        automaticRecovery = new { coordination, lastAutomaticResume = Property(coordination, "lastAutomaticResume"),
+                            audit = VerifyAutomaticResumeAudit(Property(coordination, "lastAutomaticResume")) } };
+                }
                 var before = await ObserveAsync(ct);
-                AssertBoth(before, recovering ? 2 : 1, false, "absent");
+                AssertBoth(before, 1, false, "absent");
                 var configResult = await product.ConfigurationTransitionAsync("acquire", ct);
                 RequireSuccess(configResult, 1, 2);
                 var vipResult = await product.TransitionAsync("acquire", ct);
@@ -72,15 +85,17 @@ internal sealed class PartitionScenario
                 cold = false;
                 return new { command, node, recovering, configurationStatus = configResult.Status,
                     configurationResult = configResult.Body, vipStatus = vipResult.Status, vipResult = vipResult.Body,
-                    configuration = after.config, vip = after.vip };
+                    configuration = after.config, vip = after.vip, managementPid = product.ManagementPid,
+                    automaticRecovery = (object?)null };
             }
             case "partition-proof-open":
             {
                 byte[]? response = await peer.QueryAsync(Encoding.UTF8.GetBytes("{}"), ct);
                 Require(response is null, "The authenticated unknown frame must return null.");
                 proofBlocked = false;
+                var coordination = await WaitForCoordinationAsync(s => s == "reachable", ct);
                 return new { command, node, peerProofIp = peerProofIp.ToString(), port = 49473, authenticatedQueryCompleted = true,
-                    unknownFrameResponse = (string?)null };
+                    unknownFrameResponse = (string?)null, coordination };
             }
             case "partition-proof-blocked":
                 return await CheckProofBlockedAsync(ct);
@@ -164,6 +179,8 @@ internal sealed class PartitionScenario
 
     private async Task<object> RefuseAsync(string command, int phase, object? coldProof, CancellationToken ct)
     {
+        var coordination = await WaitForCoordinationAsync(s => s is "indeterminate" or "stale", ct);
+        AssertCoordinationPermits(coordination, false);
         var before = await ObserveAsync(ct);
         AssertBoth(before, phase, false, "absent");
         var configResult = await product.ConfigurationTransitionAsync("acquire", ct);
@@ -180,7 +197,118 @@ internal sealed class PartitionScenario
         return new { command, node, configurationBefore = before.config, vipBefore = before.vip,
             configurationStatus = configResult.Status, configurationResult = configResult.Body,
             vipStatus = vipResult.Status, vipResult = vipResult.Body, writeStatus = write.Status,
-            writeResult = write.Body, configurationAfter = after.config, vipAfter = after.vip, coldProof };
+            writeResult = write.Body, configurationAfter = after.config, vipAfter = after.vip, coldProof, coordination };
+    }
+
+    private async Task<JsonElement> WaitForCoordinationAsync(Func<string, bool> accept, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            var coordination = await product.ReadCoordinationAsync(deadline.Token);
+            string status = ValidateCoordination(coordination);
+            if (accept(status)) return coordination;
+            await Task.Delay(250, deadline.Token);
+        }
+    }
+
+    private async Task<((JsonElement config, JsonElement vip) observation, JsonElement coordination)> WaitForAutomaticResumeAsync(CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(35));
+        while (true)
+        {
+            var coordination = await product.ReadCoordinationAsync(deadline.Token);
+            string status = ValidateCoordination(coordination);
+            var attempt = Property(coordination, "lastAutomaticResume");
+            if (status == "reachable" &&
+                Property(Property(coordination, "configuration"), "localPermit").ValueKind == JsonValueKind.True &&
+                Property(Property(coordination, "ingressVip"), "localPermit").ValueKind == JsonValueKind.True &&
+                attempt.ValueKind == JsonValueKind.Object && String(attempt, "outcome") == "reauthorized")
+            {
+                Require(Guid.TryParse(String(attempt, "operationId"), out var operation) && operation != Guid.Empty &&
+                    Number(attempt, "epoch") == 1 && Number(attempt, "role") is 1 or 2,
+                    "The automatic resume must identify a successful role operation at the original epoch.");
+                AssertCoordinationPermits(coordination, true);
+                var observation = await ObserveAsync(deadline.Token);
+                AssertBoth(observation, 2, true, "present");
+                return (observation, coordination);
+            }
+            await Task.Delay(250, deadline.Token);
+        }
+    }
+
+    private object[] VerifyAutomaticResumeAudit(JsonElement latest)
+    {
+        string directory = product.DataDirectory;
+        string[] paths = Directory.EnumerateFiles(directory, "configuration-ha-coordination-*-outcome.json").Take(65).ToArray();
+        Require(paths.Length <= 64, "Unexpected volume of automatic resume outcomes.");
+        var verified = new Dictionary<ulong, Guid>();
+        foreach (string path in paths)
+        {
+            var outcome = ReadAudit(path);
+            var decision = Property(outcome, "decision");
+            if (String(decision, "outcome") != "reauthorized") continue;
+            ulong role = Number(decision, "role");
+            Require(role is 1 or 2 && String(outcome, "localNode") == node, "Unexpected automatic resume scope.");
+            Guid id = Property(outcome, "operationId").GetGuid();
+            Require(id != Guid.Empty && Path.GetFileName(path) == $"configuration-ha-coordination-{id:N}-outcome.json",
+                "Automatic resume outcome has no exact audit identity.");
+            AssertState(Property(decision, "before"), (int)role, 2);
+            AssertState(Property(decision, "after"), (int)role, 2);
+            var prepared = ReadAudit(Path.Combine(directory, $"configuration-ha-coordination-{id:N}-prepared.json"));
+            Require(Property(prepared, "operationId").GetGuid() == id && String(prepared, "phase") == "prepared" &&
+                Number(Property(prepared, "decision"), "role") == role &&
+                String(Property(Property(prepared, "decision"), "evidence"), "status") == "reachable",
+                "Automatic resume is missing a matching prepared decision with fresh peer evidence.");
+            verified.Add(role, id);
+        }
+        Require(verified.Count == 2 && verified.TryGetValue(Number(latest, "role"), out Guid latestId) &&
+            latestId == Property(latest, "operationId").GetGuid(), "Both unique automatic resume audits must match the live API.");
+        return verified.OrderBy(item => item.Key).Select(item => (object)new { role = item.Key, operationId = item.Value }).ToArray();
+    }
+
+    private static JsonElement ReadAudit(string path)
+    {
+        StorageSecurity.Verify(path, confidential: true);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Require(stream.Length is > 0 and <= 16384, "Unexpected automatic resume audit size.");
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.Clone();
+    }
+
+    private string ValidateCoordination(JsonElement coordination)
+    {
+        Require(String(coordination, "scope") == "authority-coordination" && Bool(coordination, "enabled") &&
+            String(coordination, "profile") == "ADAPTIVE" && Bool(coordination, "autoResumeLocalAuthorities") &&
+            Bool(coordination, "localProofListenerRunning"), "Expected the active ADAPTIVE local coordination service.");
+        var evidence = Property(coordination, "peer");
+        string status = String(evidence, "status");
+        Require(status is "waiting" or "recovering" or "reachable" or "suspected" or "indeterminate" or "stale" &&
+            String(evidence, "source") == "authenticated-role-heartbeat", "Invalid peer heartbeat evidence.");
+        if (status == "reachable")
+            Require(Number(evidence, "consecutiveSuccesses") >= 2 && Number(evidence, "consecutiveFailures") == 0 &&
+                Number(evidence, "ageMs") <= 5000 && Property(evidence, "observedAt").ValueKind == JsonValueKind.String,
+                "Reachable requires fresh authenticated heartbeat evidence and recovery hysteresis.");
+        foreach (string name in new[] { "configuration", "ingressVip" })
+        {
+            var role = Property(coordination, name);
+            var permit = Property(role, "localPermit");
+            Require(permit.ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null,
+                "Invalid coordination local permit.");
+            var decision = Property(role, "decision");
+            _ = String(decision, "action");
+            _ = String(decision, "reason");
+        }
+        return status;
+    }
+
+    private static void AssertCoordinationPermits(JsonElement coordination, bool permit)
+    {
+        Require(Bool(Property(coordination, "configuration"), "localPermit") == permit &&
+            Bool(Property(coordination, "ingressVip"), "localPermit") == permit,
+            "Unexpected coordination permits.");
     }
 
     private async Task<(JsonElement config, JsonElement vip)> ObserveAsync(CancellationToken ct)

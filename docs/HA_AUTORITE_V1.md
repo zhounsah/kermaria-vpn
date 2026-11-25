@@ -127,6 +127,37 @@ La console Windows **Kermaria VPN Server** utilise le même contrat `configurati
 
 Après avoir installé des binaires compatibles sur les deux nœuds, l'administrateur peut définir `forwardPeerMutations` à `true` dans leurs fichiers `configuration-ha.json`. L'option est désactivée par défaut. Elle couvre `PUT /api/v1/configuration` et `POST /api/v1/configuration/rollback/{revision}`. La console qui reçoit la requête vérifie l'authentification et l'autorisation de l'administrateur. Le nœud titulaire autorise le pair mTLS configuré à transmettre l'identité de l'administrateur, son motif et la révision `If-Match`. La requête lie le cluster, les nœuds, la génération, l'époque et un nonce frais. Seul le titulaire du permis exact valide la mutation. Le canal utilise le marqueur `KHAMUT1!`, une enveloppe limitée à 2 Mio et un corps de configuration limité à 1 Mio. Les trames de lecture de la preuve restent limitées à 4 Kio.
 
+### Coordination du heartbeat et reprise locale
+
+Le bloc facultatif `coordination` de `configuration-ha.json` se charge au démarrage du service. Son absence conserve les opérations coopératives manuelles et désactive les sondes périodiques. Les nœuds qui utilisent le bloc émettent un défi par le canal de preuve mTLS. La réponse doit correspondre au cluster, à la génération, aux deux nœuds et au nonce. L’âge de la dernière observation est mesuré avec une horloge monotone. Le service expose séparément son écoute locale, la réponse du pair et le permis de chaque rôle dans `GET /api/v1/ha/coordination`.
+
+| Profil | Comportement de reprise disponible |
+| --- | --- |
+| `STRICT` | Reprise manuelle avec preuve d’exclusion fraîche. |
+| `ADAPTIVE` | Avec `autoResumeLocalAuthorities: true`, le coordinateur peut demander la réautorisation d’un rôle dont le journal local indique déjà `Held`. Le seuil de succès doit être atteint. En cas d’incertitude, le suiveur attend. |
+| `AVAILABILITY_FIRST` | L’administrateur doit définir `acceptAvailabilityTradeoff: true`. Avec l’option de reprise automatique, la VIP déjà détenue durablement peut tenter la réautorisation au premier heartbeat authentifié frais. L’écriture suit le seuil normal. Chaque réautorisation reste soumise à la preuve d’exclusion du rôle. |
+
+Les profils `ADAPTIVE` et `AVAILABILITY_FIRST` exigent un `preferredNode` qui correspond exactement à l’un des deux nœuds. La préférence explique l’abstention en cas d’incertitude. Le registre conserve l’état durable et l’éligibilité de chaque rôle. Un heartbeat frais permet de planifier une tentative. Le permis exige ensuite la preuve d’exclusion indépendante et la relecture du même état durable sous verrou. Une reprise automatique conserve l’époque. Un journal initial, une cession en attente et un rôle détenu par le pair restent hors du périmètre de cette automatisation.
+
+Exemple d’un bloc explicite pour un banc à deux nœuds.
+
+```json
+{
+  "profile": "ADAPTIVE",
+  "preferredNode": "node-a",
+  "heartbeatIntervalMs": 1000,
+  "heartbeatTimeoutMs": 750,
+  "failureThreshold": 3,
+  "recoveryThreshold": 2,
+  "evidenceMaxAgeMs": 5000,
+  "autoResumeLocalAuthorities": true
+}
+```
+
+Les décisions d’observation qui changent et les tentatives automatiques sont journalisées dans le stockage protégé de gestion. Une tentative exige l’enregistrement préalable de sa décision. Un résultat en attente suspend les nouvelles reprises automatiques jusqu’à son enregistrement. Après un redémarrage, une décision préparée dont le résultat manque ou est illisible est clôturée avec l’état `interrupted-unknown`. Les refus répétés rallongent le délai de 5 s jusqu’à 15 min par rôle. Le modèle actuel utilise le canal de preuve du pair et son journal local. La combinaison de sources externes, l’élection après exclusion externe et la qualification sur hôtes distincts restent des travaux ouverts.
+
+Sur Speed8, le service de gestion redémarré sous SCM a exposé `indeterminate` tant que le canal était inaccessible, avec les deux permis absents. Après le retour des réponses mTLS, il a retrouvé automatiquement les deux permis à l’époque 1. Le runner a rapproché les deux audits préparés et finalisés des permis vivants et du trafic d’écho sur la VIP. [Rapport SCM ADAPTIVE](evidence/ha-adaptive-scm-20261125/report.json)
+
 Le client peut fournir un `Idempotency-Key` au format UUID canonique. La console Web réemploie cette clé pendant la session pour une nouvelle tentative sur le même brouillon, avec la même révision de base et le même motif. Le serveur renvoie la clé utilisée. La révision, l'identifiant et l'empreinte du changement sont publiés atomiquement dans le même historique. La répétition d'une demande identique renvoie sa révision historique et `X-Configuration-Operation-Applied: false`. Réutiliser une clé pour une demande différente retourne un conflit. Après un HTTP 503 `configuration_forwarding_unconfirmed`, la même clé permet de retrouver l'issue d'une demande dont l'accusé s'est perdu.
 
 Une réponse HTTP réussie avec `X-Configuration-Durability: leader-local` confirme la persistance sur le titulaire. Le rattrapage du suiveur et la confirmation explicite du réplica établissent la convergence. Une mutation dont le titulaire disparaît avant le rattrapage peut être perdue. Les anciennes versions du lecteur strict ne comprennent pas la métadonnée d'opération. Les historiques sans cette métadonnée conservent leur encodage. Dès la première mutation qui l'enregistre, l'historique requiert un lecteur compatible. L'export vers un ancien format refuse de retirer ces reçus.

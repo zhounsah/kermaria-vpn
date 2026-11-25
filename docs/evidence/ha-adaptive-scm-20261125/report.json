@@ -1,0 +1,1078 @@
+{
+  "schema": "kermaria-lab-adaptive-automatic-reauthorization-v1",
+  "status": "PASS",
+  "productCommit": "46263415ab3cc6c4dcd28edc37c704b0dc7ee7ee",
+  "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS_SAME_HYPERV_HOST",
+  "host": {
+    "name": "KERMARIA-SRV-01.home.bzh",
+    "switch": "KVP-SPEED8",
+    "switchType": "Private"
+  },
+  "fixtureSettings": {
+    "profile": "ADAPTIVE",
+    "preferredNode": "a",
+    "heartbeatIntervalMs": 1000,
+    "heartbeatTimeoutMs": 750,
+    "failureThreshold": 3,
+    "recoveryThreshold": 2,
+    "evidenceMaxAgeMs": 5000,
+    "autoResumeLocalAuthorities": true
+  },
+  "artifacts": {
+    "managementSha256": "76127FD3688F3A3BF2352580BAA1A9A093D62FD4FE2531E2CBD1E54DBF48B4FC",
+    "runnerSha256": "8C62BD88A2B6005FCC1393E6AC2DA800AB1E151CAF571ECFD3A3B384D3D00619",
+    "fixtureZipSha256": "354383DCE021E2C8466339C7ABD050B04508D06CB8B9A57B204437A04998960D",
+    "launcherSha256": "A4BBCD4635D3094C3F92102DB5DF6CCFE58031078A66672CCDE4988D56C3A9BE"
+  },
+  "local": {
+    "policyAssertions": 55,
+    "guardAssertions": "PASS",
+    "configuredHttpAndGuardChecks": 177,
+    "heartbeatActualLoopbackMtls": "PASS",
+    "auditCodecAndRetryBackoff": "PASS"
+  },
+  "native": {
+    "runId": "8a41c059-dd7f-41de-bb59-e489e415335a",
+    "mode": "product-authority-partition-scm",
+    "startedUtc": "2026-11-25T05:28:29.8432233+00:00",
+    "finishedUtc": "2026-11-25T05:34:04.4765496+00:00",
+    "durationSeconds": 334.633,
+    "phase": "stop",
+    "error": null,
+    "topology": {
+      "b": {
+        "computer": "KVP-WIN-GW",
+        "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+        "guestIdentityVerified": true,
+        "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+        "index": 15,
+        "alias": "Ethernet 3",
+        "mac": "00-15-5D-00-D4-69",
+        "control": "198.18.90.1",
+        "previousFixtureRemoved": null
+      },
+      "a": {
+        "computer": "KVP-SPEED8-CLI",
+        "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "guestIdentityVerified": true,
+        "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+        "index": 11,
+        "alias": "Ethernet 2",
+        "mac": "00-15-5D-77-AA-10",
+        "control": "198.18.90.2",
+        "previousFixtureRemoved": null
+      }
+    },
+    "isolation": {
+      "b": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-8a41c059-dd7f-41de-bb59-e489e415335a",
+          "description": "8a41c059-dd7f-41de-bb59-e489e415335a",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-8a41c059-dd7f-41de-bb59-e489e415335a",
+          "description": "8a41c059-dd7f-41de-bb59-e489e415335a",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.1",
+          "remoteAddress": "198.18.90.2",
+          "interfaceAlias": "Ethernet 3",
+          "interfaceGuid": "{E0FA665B-FCE7-4151-A8B0-29774761A1E1}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ],
+      "a": [
+        {
+          "operation": "check",
+          "absent": true
+        },
+        {
+          "operation": "create",
+          "name": "KVP-VipIsolation-8a41c059-dd7f-41de-bb59-e489e415335a",
+          "description": "8a41c059-dd7f-41de-bb59-e489e415335a",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "verify",
+          "name": "KVP-VipIsolation-8a41c059-dd7f-41de-bb59-e489e415335a",
+          "description": "8a41c059-dd7f-41de-bb59-e489e415335a",
+          "direction": "Inbound",
+          "action": "Block",
+          "enabled": "True",
+          "profile": "Any",
+          "protocol": "TCP",
+          "localPort": "49473",
+          "localAddress": "198.18.90.2",
+          "remoteAddress": "198.18.90.1",
+          "interfaceAlias": "Ethernet 2",
+          "interfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "persistentPresent": true,
+          "activePresent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        },
+        {
+          "operation": "remove",
+          "removed": true,
+          "persistentAbsent": true,
+          "activeAbsent": true
+        }
+      ]
+    },
+    "proofListeners": [
+      {
+        "phase": "blocked",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 3664,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:31:57.5794582+00:00"
+        }
+      },
+      {
+        "phase": "blocked",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 2380,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:31:57.8723540+00:00"
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 3664,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:09.2842175+00:00"
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 2380,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:09.5218490+00:00"
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5316,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:41.2133720+00:00"
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 2380,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:41.4455099+00:00"
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5316,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:59.3932184+00:00"
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 2380,
+          "state": "Listen",
+          "observedUtc": "2026-11-25T05:32:59.6208006+00:00"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "node": "a",
+        "command": "partition-acquire-owner",
+        "sequence": 1,
+        "ok": true,
+        "targetedManualAcquisition": true,
+        "configurationStatus": 200,
+        "vipStatus": 200,
+        "after": {
+          "configuration": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": true,
+            "presence": null,
+            "relayAdmission": null,
+            "localRevision": 0
+          },
+          "vip": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": true,
+            "presence": "present",
+            "relayAdmission": true,
+            "localRevision": null
+          }
+        }
+      },
+      {
+        "node": "b",
+        "command": "probe-a",
+        "sequence": 1,
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-proof-open",
+        "sequence": 2,
+        "ok": true,
+        "authenticatedQueryCompleted": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "reachable",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:31:45.7567816+00:00",
+            "ageMs": 392,
+            "consecutiveSuccesses": 2,
+            "consecutiveFailures": 0
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": true,
+            "decision": {
+              "action": "retain",
+              "reason": "live-local-permit"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": true,
+            "decision": {
+              "action": "retain",
+              "reason": "live-local-permit"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        }
+      },
+      {
+        "node": "b",
+        "command": "partition-proof-open",
+        "sequence": 2,
+        "ok": true,
+        "authenticatedQueryCompleted": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "reachable",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:31:47.9068913+00:00",
+            "ageMs": 339,
+            "consecutiveSuccesses": 2,
+            "consecutiveFailures": 0
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "follower"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "follower"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-proof-blocked",
+        "sequence": 3,
+        "ok": true,
+        "detail": {
+          "node": "a",
+          "localProofIp": "198.18.90.2",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "b",
+        "command": "partition-proof-blocked",
+        "sequence": 3,
+        "ok": true,
+        "detail": {
+          "node": "b",
+          "localProofIp": "198.18.90.1",
+          "peerProofIp": "198.18.90.2",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "b",
+        "command": "partition-refuse-follower",
+        "sequence": 4,
+        "ok": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "indeterminate",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:32:08.6440704+00:00",
+            "ageMs": 950,
+            "consecutiveSuccesses": 0,
+            "consecutiveFailures": 3
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "preferred-peer-in-ambiguity"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "preferred-peer-in-ambiguity"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        },
+        "configurationRefusal": {
+          "status": 409,
+          "code": "configuration_authority_transition_refused"
+        },
+        "vipRefusal": {
+          "status": 409,
+          "code": "ingress_vip_transition_refused"
+        },
+        "writeRefusal": {
+          "status": 409,
+          "code": "configuration_authority_unavailable"
+        },
+        "after": {
+          "configuration": {
+            "phase": 1,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": null,
+            "relayAdmission": null,
+            "localRevision": 0
+          },
+          "vip": {
+            "phase": 1,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": "absent",
+            "relayAdmission": false,
+            "localRevision": null
+          }
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-owner-live",
+        "sequence": 4,
+        "ok": true,
+        "detail": {
+          "command": "partition-owner-live",
+          "node": "a",
+          "configuration": {
+            "scope": "configuration-history",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": true,
+            "forwardPeerMutations": false,
+            "replicateLocalHubAccounts": false,
+            "replicationIntervalMs": null,
+            "localRevision": 0,
+            "periodicReplication": null
+          },
+          "vip": {
+            "scope": "ingress-vip",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "presence": "present",
+            "localPermit": true,
+            "relayAdmissionPublished": true,
+            "serviceAddress": "192.0.2.23",
+            "prefixLength": 24
+          }
+        }
+      },
+      {
+        "node": "b",
+        "command": "probe-a",
+        "sequence": 5,
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-stop-owner",
+        "sequence": 5,
+        "ok": true,
+        "detail": {
+          "command": "partition-stop-owner",
+          "node": "a",
+          "stoppedPid": 3664,
+          "stoppedStartedUtc": "2026-11-25T05:31:23.2801161+00:00",
+          "managementStopped": true,
+          "managementAndProofPortsAbsent": true,
+          "configurationBefore": {
+            "scope": "configuration-history",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": true,
+            "forwardPeerMutations": false,
+            "replicateLocalHubAccounts": false,
+            "replicationIntervalMs": null,
+            "localRevision": 0,
+            "periodicReplication": null
+          },
+          "vipBefore": {
+            "scope": "ingress-vip",
+            "peerListenerRunning": true,
+            "journalInitialized": true,
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "presence": "present",
+            "localPermit": true,
+            "relayAdmissionPublished": true,
+            "serviceAddress": "192.0.2.23",
+            "prefixLength": 24
+          }
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-start-owner",
+        "sequence": 6,
+        "ok": true,
+        "managementPid": 5316,
+        "managementStartedUtc": "2026-11-25T05:32:35.4104344+00:00",
+        "after": {
+          "configuration": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": null,
+            "relayAdmission": null,
+            "localRevision": 0
+          },
+          "vip": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": "absent",
+            "relayAdmission": false,
+            "localRevision": null
+          }
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-refuse-cold",
+        "sequence": 7,
+        "ok": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "indeterminate",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:32:44.6085387+00:00",
+            "ageMs": 869,
+            "consecutiveSuccesses": 0,
+            "consecutiveFailures": 3
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "peer-proof-refused-or-elapsed"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "peer-proof-refused-or-elapsed"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        },
+        "configurationRefusal": {
+          "status": 409,
+          "code": "configuration_authority_transition_refused"
+        },
+        "vipRefusal": {
+          "status": 409,
+          "code": "ingress_vip_transition_refused"
+        },
+        "writeRefusal": {
+          "status": 409,
+          "code": "configuration_authority_unavailable"
+        },
+        "after": {
+          "configuration": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": null,
+            "relayAdmission": null,
+            "localRevision": 0
+          },
+          "vip": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": false,
+            "presence": "absent",
+            "relayAdmission": false,
+            "localRevision": null
+          }
+        },
+        "coldProof": {
+          "node": "a",
+          "localProofIp": "198.18.90.2",
+          "peerProofIp": "198.18.90.1",
+          "port": 49473,
+          "tcpConnected": false,
+          "reason": "timeout",
+          "socketError": null,
+          "timeoutSeconds": 4,
+          "authenticationObserved": false
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-proof-open",
+        "sequence": 8,
+        "ok": true,
+        "authenticatedQueryCompleted": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "reachable",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:33:03.8923669+00:00",
+            "ageMs": 257,
+            "consecutiveSuccesses": 2,
+            "consecutiveFailures": 0
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "try-reauthorize-local",
+              "reason": "fresh-peer-reachable-exclusion-proof-still-required"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "a",
+              "peerNode": "b",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 2,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "try-reauthorize-local",
+              "reason": "fresh-peer-reachable-exclusion-proof-still-required"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        }
+      },
+      {
+        "node": "b",
+        "command": "partition-proof-open",
+        "sequence": 6,
+        "ok": true,
+        "authenticatedQueryCompleted": true,
+        "coordination": {
+          "profile": "ADAPTIVE",
+          "enabled": true,
+          "autoResume": true,
+          "localProofListenerRunning": true,
+          "peer": {
+            "status": "reachable",
+            "source": "authenticated-role-heartbeat",
+            "observedAt": "2026-11-25T05:33:04.9197946+00:00",
+            "ageMs": 283,
+            "consecutiveSuccesses": 2,
+            "consecutiveFailures": 0
+          },
+          "configuration": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 1,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "follower"
+            }
+          },
+          "ingressVip": {
+            "state": {
+              "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+              "generation": 1,
+              "localNode": "b",
+              "peerNode": "a",
+              "role": 2,
+              "epoch": 1,
+              "holder": "a",
+              "phase": 1,
+              "transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "localPermit": false,
+            "decision": {
+              "action": "wait",
+              "reason": "follower"
+            }
+          },
+          "auditStatus": "recorded",
+          "lastAutomaticResume": null
+        }
+      },
+      {
+        "node": "a",
+        "command": "partition-acquire-owner",
+        "sequence": 9,
+        "ok": true,
+        "targetedManualAcquisition": false,
+        "configurationStatus": null,
+        "vipStatus": null,
+        "after": {
+          "configuration": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": true,
+            "presence": null,
+            "relayAdmission": null,
+            "localRevision": 0
+          },
+          "vip": {
+            "phase": 2,
+            "holder": "a",
+            "epoch": 1,
+            "livePermit": true,
+            "presence": "present",
+            "relayAdmission": true,
+            "localRevision": null
+          }
+        },
+        "automaticRecovery": {
+          "coordination": {
+            "profile": "ADAPTIVE",
+            "enabled": true,
+            "autoResume": true,
+            "localProofListenerRunning": true,
+            "peer": {
+              "status": "reachable",
+              "source": "authenticated-role-heartbeat",
+              "observedAt": "2026-11-25T05:33:15.8794361+00:00",
+              "ageMs": 85,
+              "consecutiveSuccesses": 2,
+              "consecutiveFailures": 0
+            },
+            "configuration": {
+              "state": {
+                "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+                "generation": 1,
+                "localNode": "a",
+                "peerNode": "b",
+                "role": 1,
+                "epoch": 1,
+                "holder": "a",
+                "phase": 2,
+                "transfer": "00000000-0000-0000-0000-000000000000"
+              },
+              "localPermit": true,
+              "decision": {
+                "action": "retain",
+                "reason": "live-local-permit"
+              }
+            },
+            "ingressVip": {
+              "state": {
+                "clusterId": "vip-8a41c059dd7f41debb59e489e415335a",
+                "generation": 1,
+                "localNode": "a",
+                "peerNode": "b",
+                "role": 2,
+                "epoch": 1,
+                "holder": "a",
+                "phase": 2,
+                "transfer": "00000000-0000-0000-0000-000000000000"
+              },
+              "localPermit": true,
+              "decision": {
+                "action": "retain",
+                "reason": "live-local-permit"
+              }
+            },
+            "auditStatus": "recorded",
+            "lastAutomaticResume": {
+              "operationId": "10929f8f-59df-47d6-9d22-399a67ffcae0",
+              "role": 2,
+              "at": "2026-11-25T05:33:15.9245991+00:00",
+              "outcome": "reauthorized",
+              "epoch": 1
+            }
+          },
+          "preparedAndOutcomeAudits": [
+            {
+              "role": 1,
+              "operationId": "b6769a7a-c73c-41f6-a244-66154ae83b23"
+            },
+            {
+              "role": 2,
+              "operationId": "10929f8f-59df-47d6-9d22-399a67ffcae0"
+            }
+          ]
+        }
+      },
+      {
+        "node": "b",
+        "command": "probe-a",
+        "sequence": 7,
+        "ok": true,
+        "detail": {
+          "source": "192.0.2.12",
+          "reply": "a",
+          "expected": "a"
+        }
+      },
+      {
+        "node": "a",
+        "command": "stop",
+        "sequence": 10,
+        "ok": true,
+        "detail": {
+          "cleanupComplete": true
+        }
+      },
+      {
+        "node": "b",
+        "command": "stop",
+        "sequence": 8,
+        "ok": true,
+        "detail": {
+          "cleanupComplete": true
+        }
+      }
+    ],
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "beyondScope": {
+    "crossHypervisorFailure": "NOT_TESTED",
+    "externalEvidenceAndFencing": "NOT_TESTED",
+    "newOwnerElection": "NOT_TESTED",
+    "unfencedVip": "NOT_TESTED",
+    "availabilityFirstNativeTiming": "NOT_TESTED",
+    "automaticAuditFaultRecoveryInGuest": "NOT_TESTED",
+    "signedPackage": "NOT_TESTED"
+  }
+}

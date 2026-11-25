@@ -20,6 +20,7 @@ internal sealed class ProductServices : IAsyncDisposable
     private const string BaseAddress = "http://127.0.0.1:49477";
     private const string VipRoute = "/api/v1/ha/ingress-vip";
     private const string ConfigurationRoleRoute = "/api/v1/ha/configuration";
+    private const string CoordinationRoute = "/api/v1/ha/coordination";
     private const string ConfigurationRoute = "/api/v1/configuration";
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private readonly Scm management;
@@ -88,7 +89,10 @@ internal sealed class ProductServices : IAsyncDisposable
             proofIp.ToString(), 49473, peerProofIp.ToString(), 49473, "node-" + peer + ".example.test",
             localServerPin, localClientPin, peerServerPin, peerClientPin, 8, 5000,
             ReplicationIntervalMs: configurationAuthority ? 1500 : null,
-            IngressVip: configurationAuthority ? null : new CommercialIngressVip("192.0.2.23", 24, interfaceId));
+            IngressVip: configurationAuthority ? null : new CommercialIngressVip("192.0.2.23", 24, interfaceId),
+            Coordination: partitionAuthority ? new HaCoordinationSettings("ADAPTIVE", PreferredNode: "a",
+                HeartbeatIntervalMs: 1000, HeartbeatTimeoutMs: 750, EvidenceMaxAgeMs: 5000,
+                AutoResumeLocalAuthorities: true) : null);
         config.Validate();
         using var ingress = new Scm(IngressName);
         if (ingress.Exists()) throw new InvalidOperationException("An ingress service already exists on this guest.");
@@ -196,6 +200,7 @@ internal sealed class ProductServices : IAsyncDisposable
     }
 
     internal Task<JsonElement> ObserveAsync(CancellationToken stop) => ReadObjectAsync(VipRoute, stop);
+    internal Task<JsonElement> ReadCoordinationAsync(CancellationToken stop) => ReadObjectAsync(CoordinationRoute, stop);
     internal Task<JsonElement> ReadConfigurationAsync(CancellationToken stop) => ReadObjectAsync(ConfigurationRoute, stop);
 
     internal async Task<JsonElement> ReadConfigurationRoleAsync(CancellationToken stop)
