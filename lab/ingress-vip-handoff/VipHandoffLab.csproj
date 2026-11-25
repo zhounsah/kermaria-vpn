@@ -13,5 +13,6 @@
     <Compile Include="../../server/production-edition/Host/HaIngressVip.cs" Link="HaIngressVip.cs" />
     <Compile Include="../../server/production-edition/Host/IngressVipAdmission.cs" Link="IngressVipAdmission.cs" />
     <Compile Include="../../server/production-edition/Host/VipIngressSupervisor.cs" Link="VipIngressSupervisor.cs" />
+    <Compile Include="../ingress-runtime-scm/Scm.cs" Link="Scm.cs" />
   </ItemGroup>
 </Project>

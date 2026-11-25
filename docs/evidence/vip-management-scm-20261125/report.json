@@ -1,0 +1,460 @@
+{
+  "schema": "kermaria-lab-vip-management-scm-v1",
+  "status": "PASS",
+  "testedProductSources": "81542b3e5199e8d8c631218730f95b2fe30fc91c",
+  "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS_SAME_HYPERV_HOST",
+  "topology": {
+    "host": "KERMARIA-SRV-01.home.bzh",
+    "switch": "KVP-SPEED8",
+    "type": "Private",
+    "aVm": "KVP-SPEED8-CLIENT-20261110",
+    "bVm": "KVP-NATIVE-WIN-GW-20261110"
+  },
+  "artifacts": {
+    "commercialManagementSha256": "34BC050B9B7481938AFA858924ED7EEB0E0C618B661E95FE9C4FD8B75299F30F",
+    "runnerSha256": "FE2EF13319553CEC4DD60B1DFC2790B13CD8C21678B676496C1597A8B0EDC5E0",
+    "launcherCheckoutSha256": "888C3A7E511C62E353EF519E4CC9EBC3212E470736C758E21B5236BDE96291E7",
+    "kind": "self-contained win-x64 Release, dedicated lab SCM registration"
+  },
+  "actualProductPaths": {
+    "windowsService": "KermariaVpnServerManagement",
+    "management": "loopback HTTP, 401 anonymous, bearer credential and X-Change-Reason",
+    "proof": "product TLS 1.3 mTLS, certificate pins, Schannel and online CRLs",
+    "relay": "component fixture process reading the product admission lock, TCP echo backend"
+  },
+  "local": {
+    "commercialHttpAndHaGuardChecksPassed": 176,
+    "componentPkiLoopback": "PASS",
+    "roleTransportAndIngressGateChecksPassed": 9,
+    "oldScmRunnerBuild": "PASS"
+  },
+  "firstAttempt": {
+    "runId": "3d6df727-d77d-4311-b027-ef56db86c716",
+    "startedUtc": "2026-11-25T04:28:12.7039685+00:00",
+    "finishedUtc": "2026-11-25T04:32:07.8593575+00:00",
+    "zipSha256": "FE281BF707ECD96D722B70134E70BB0E978BC830D5B42CC5B1E63D7D65E420AF",
+    "status": "FAIL",
+    "readyA": {
+      "ok": true,
+      "node": "a",
+      "run": "3d6df727-d77d-4311-b027-ef56db86c716",
+      "proof": "198.18.90.2",
+      "fixture": "192.0.2.11",
+      "port": 49473,
+      "managementPid": 4600,
+      "observed": {
+        "phase": "Initial",
+        "epoch": 1,
+        "holder": "a",
+        "localPermit": false,
+        "presence": "Absent",
+        "relayAdmission": false
+      }
+    },
+    "readyB": {
+      "ok": true,
+      "node": "b",
+      "run": "3d6df727-d77d-4311-b027-ef56db86c716",
+      "proof": "198.18.90.1",
+      "fixture": "192.0.2.12",
+      "port": 49473,
+      "managementPid": 4092,
+      "observed": {
+        "phase": "Initial",
+        "epoch": 1,
+        "holder": "a",
+        "localPermit": false,
+        "presence": "Absent",
+        "relayAdmission": false
+      }
+    },
+    "error": "FIXTURE_EXITED_EARLY",
+    "postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "Unhandled exception. System.Threading.Tasks.TaskCanceledException: The request was canceled due to the configured HttpClient.Timeout of 10 seconds elapsing.",
+        "stopError": "FIXTURE_EXITED_EARLY",
+        "error": null
+      }
+    }
+  },
+  "correctedAttempt": {
+    "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS",
+    "runId": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+    "sha256": "84E93D1E10715AD4BB658D3F76DA1996DA85CE891303821C4500496B7CFF734C",
+    "mode": "product-management-scm",
+    "previousFailedRunId": null,
+    "startedUtc": "2026-11-25T04:33:00.1900425+00:00",
+    "finishedUtc": "2026-11-25T04:37:10.6754709+00:00",
+    "status": "PASS",
+    "error": null,
+    "observation": {
+      "phase": "stop",
+      "success": true,
+      "error": null,
+      "topology": {
+        "b": {
+          "computer": "KVP-WIN-GW",
+          "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+          "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+          "index": 15,
+          "alias": "Ethernet 3",
+          "mac": "00-15-5D-00-D4-69",
+          "control": "198.18.90.1",
+          "previousFixtureRemoved": null
+        },
+        "a": {
+          "computer": "KVP-SPEED8-CLI",
+          "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+          "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+          "index": 11,
+          "alias": "Ethernet 2",
+          "mac": "00-15-5D-77-AA-10",
+          "control": "198.18.90.2",
+          "previousFixtureRemoved": null
+        }
+      },
+      "steps": [
+        {
+          "node": "a",
+          "number": 1,
+          "command": "acquire",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 1,
+            "command": "acquire",
+            "detail": {
+              "operationId": "9f50f583-c599-48aa-b0f8-c7aad034ad46",
+              "state": {
+                "clusterId": "vip-4ef92d36e2a34ba4b4d4d46596540c59",
+                "generation": 1,
+                "localNode": "a",
+                "peerNode": "b",
+                "role": 2,
+                "epoch": 1,
+                "holder": "a",
+                "phase": 2,
+                "transfer": "00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": true,
+              "presence": "Present",
+              "relayAdmission": true
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "b",
+          "number": 1,
+          "command": "expect-refused",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 1,
+            "command": "expect-refused",
+            "detail": {
+              "status": 409,
+              "error": "ingress_vip_transition_refused",
+              "authenticatedPeerBeforeAndAfter": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Initial",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "b",
+          "number": 2,
+          "command": "probe-a",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 2,
+            "command": "probe-a",
+            "detail": {
+              "source": "192.0.2.12",
+              "reply": "a",
+              "expected": "a"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Initial",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "a",
+          "number": 2,
+          "command": "release",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 2,
+            "command": "release",
+            "detail": {
+              "operationId": "841c85d4-bd62-4fd8-a83d-d81a8b5cc5a8",
+              "state": {
+                "clusterId": "vip-4ef92d36e2a34ba4b4d4d46596540c59",
+                "generation": 1,
+                "localNode": "a",
+                "peerNode": "b",
+                "role": 2,
+                "epoch": 2,
+                "holder": "b",
+                "phase": 4,
+                "transfer": "741ff2eb-e463-4d58-b0bf-4a7bfe0eee18"
+              }
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "b",
+          "number": 3,
+          "command": "acquire",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 3,
+            "command": "acquire",
+            "detail": {
+              "operationId": "6cf65d6d-7af2-436a-b49a-ed73e96810a4",
+              "state": {
+                "clusterId": "vip-4ef92d36e2a34ba4b4d4d46596540c59",
+                "generation": 1,
+                "localNode": "b",
+                "peerNode": "a",
+                "role": 2,
+                "epoch": 2,
+                "holder": "b",
+                "phase": 2,
+                "transfer": "741ff2eb-e463-4d58-b0bf-4a7bfe0eee18"
+              }
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": true,
+              "presence": "Present",
+              "relayAdmission": true
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "a",
+          "number": 3,
+          "command": "probe-b",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 3,
+            "command": "probe-b",
+            "detail": {
+              "source": "192.0.2.11",
+              "reply": "b",
+              "expected": "b"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            },
+            "observationError": null
+          }
+        },
+        {
+          "node": "a",
+          "number": 4,
+          "command": "stop",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 4,
+            "command": "stop",
+            "detail": {
+              "cleanupComplete": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "b",
+          "number": 4,
+          "command": "stop",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+            "sequence": 4,
+            "command": "stop",
+            "detail": {
+              "cleanupComplete": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        }
+      ],
+      "postflight": {
+        "b": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "productServicesAbsent": true,
+          "productCredentialsAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        },
+        "a": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "productServicesAbsent": true,
+          "productCredentialsAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        }
+      },
+      "readyA": {
+        "ok": true,
+        "node": "a",
+        "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+        "proof": "198.18.90.2",
+        "fixture": "192.0.2.11",
+        "port": 49473,
+        "managementPid": 6132,
+        "fixtureRelayPid": 1504,
+        "observed": {
+          "phase": "Initial",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "readyB": {
+        "ok": true,
+        "node": "b",
+        "run": "4ef92d36-e2a3-4ba4-b4d4-d46596540c59",
+        "proof": "198.18.90.1",
+        "fixture": "192.0.2.12",
+        "port": 49473,
+        "managementPid": 3704,
+        "fixtureRelayPid": 3440,
+        "observed": {
+          "phase": "Initial",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "neighborBefore": {
+        "IPAddress": "192.0.2.23",
+        "LinkLayerAddress": "00-15-5D-77-AA-10",
+        "State": "Reachable"
+      },
+      "neighborAfter": {
+        "IPAddress": "192.0.2.23",
+        "LinkLayerAddress": "00-15-5D-00-D4-69",
+        "State": "Reachable"
+      }
+    }
+  },
+  "followUp": {
+    "signedMsi": "NOT_TESTED",
+    "productIngressServicePair": "NOT_TESTED",
+    "independentWindowsClient": "NOT_TESTED",
+    "vpnDataL2L3": "NOT_TESTED",
+    "hypervisorFailover": "NOT_TESTED",
+    "forcedManagementShutdownRecovery": "NOT_TESTED"
+  }
+}

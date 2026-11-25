@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$ClientCredentialPath,
     [Parameter(Mandatory)][string]$GatewaySecretPath,
     [Parameter(Mandatory)][string]$ReportPath,
-    [guid]$PreviousFailedRunId = [guid]::Empty
+    [guid]$PreviousFailedRunId = [guid]::Empty,
+    [switch]$ProductManagement
 )
 
 Set-StrictMode -Version Latest
@@ -19,11 +20,17 @@ $zip = Get-Item -LiteralPath $FixtureZip
 if ($zip.PSIsContainer -or $zip.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or $zip.Length -gt 128MB -or
     (Get-FileHash -LiteralPath $zip.FullName).Hash -ine $FixtureSha256) { throw 'Invalid fixture archive' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+$expectedEntries = @('VipHandoffLab.exe')
+if ($ProductManagement) { $expectedEntries += 'app/Kermaria.ControlApi.exe' }
 $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
 try {
-    if ($archive.Entries.Count -ne 1 -or $archive.Entries[0].FullName -cne 'VipHandoffLab.exe' -or
-        $archive.Entries[0].Length -gt 160MB -or (($archive.Entries[0].ExternalAttributes -shr 16 -band 0xF000) -eq 0xA000)) {
-        throw 'Expected one bounded, regular fixture executable'
+    if ($archive.Entries.Count -ne $expectedEntries.Count) { throw 'Unexpected fixture archive membership' }
+    foreach ($expected in $expectedEntries) {
+        $entries=@($archive.Entries | Where-Object FullName -CEQ $expected)
+        if ($entries.Count -ne 1 -or $entries[0].Length -lt 1 -or $entries[0].Length -gt 160MB -or
+            (($entries[0].ExternalAttributes -shr 16 -band 0xF000) -eq 0xA000)) {
+            throw 'Expected bounded, regular fixture executables'
+        }
     }
 } finally { $archive.Dispose() }
 
@@ -46,6 +53,7 @@ $gateway = [pscredential]::new('.\Administrateur', (ConvertTo-SecureString ([IO.
 $id = $RunId.ToString('D')
 $hostRoot = "C:\LAB_ONLY\KVP-VIP-TRANSFER-$id"
 $result = [ordered]@{ scope='LAB_ONLY_TWO_WINDOWS_GUESTS'; runId=$id; sha256=$FixtureSha256.ToUpperInvariant();
+    mode=$(if ($ProductManagement) { 'product-management-scm' } else { 'component' });
     previousFailedRunId=$(if ($PreviousFailedRunId -ne [guid]::Empty) { $PreviousFailedRunId.ToString('D') });
     startedUtc=[DateTimeOffset]::UtcNow.ToString('o'); finishedUtc=$null; status='FAILED'; error=$null; observation=$null }
 $session = $null
@@ -64,7 +72,7 @@ try {
     }
     Copy-Item -LiteralPath $zip.FullName -Destination "$hostRoot\fixture.zip" -ToSession $session
     $runFixture = {
-        param([pscredential]$client,[pscredential]$gateway,[string]$run,[string]$hostRoot,[string]$sha,[guid]$previousRun,[bool]$recoverOnly)
+        param([pscredential]$client,[pscredential]$gateway,[string]$run,[string]$hostRoot,[string]$sha,[guid]$previousRun,[bool]$recoverOnly,[bool]$management)
         $ErrorActionPreference='Stop'
         $swid=[guid]'610823e6-33aa-49dd-9772-bb9251439b64'
         $root="C:\LAB_ONLY\KVP-VIP-HANDOFF-$run"
@@ -200,8 +208,8 @@ try {
                 if ($vm.State -ne 'Running' -or [string]$vm.Heartbeat -notlike 'Ok*') { throw 'HEARTBEAT_TIMEOUT' }
                 $guest=New-PSSession -VMId $vm.Id -Credential $entry.credential -ErrorAction Stop
                 $sessions[$entry.node]=$guest
-                $out.topology[$entry.node]=Invoke-Command -Session $guest -ArgumentList $entry.computer,$entry.uuid,$entry.ip,$root,$task,$rules[0],$rules[1],$previousRun,$entry.node -ScriptBlock {
-                    param($name,$uuid,$existingIp,$directory,$task,$proofRule,$relayRule,[guid]$previousRun,$node)
+                $out.topology[$entry.node]=Invoke-Command -Session $guest -ArgumentList $entry.computer,$entry.uuid,$entry.ip,$root,$task,$rules[0],$rules[1],$previousRun,$entry.node,$management -ScriptBlock {
+                    param($name,$uuid,$existingIp,$directory,$task,$proofRule,$relayRule,[guid]$previousRun,$node,[bool]$management)
                     $ErrorActionPreference='Stop'
                     if ($env:COMPUTERNAME -cne $name -or [guid](Get-CimInstance Win32_ComputerSystemProduct).UUID -ne [guid]$uuid) { throw 'GUEST_MISMATCH' }
                     $adapter=@(Get-NetAdapter -Physical)
@@ -230,7 +238,7 @@ try {
                             if ($previousTask.State -eq 'Running' -or $previousTask.Triggers -or @($previousTask.Actions).Count -ne 1 -or
                                 $previousTask.Actions[0].Execute -ine "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -or
                                 $previousTask.Actions[0].WorkingDirectory -ine $previousDirectory -or
-                                $previousTask.Actions[0].Arguments -cne $expectedArguments) { throw 'PREVIOUS_FIXTURE_TASK_OWNERSHIP_DRIFT' }
+                                $previousTask.Actions[0].Arguments -cnotin @($expectedArguments,"$expectedArguments -ProductManagement")) { throw 'PREVIOUS_FIXTURE_TASK_OWNERSHIP_DRIFT' }
                         }
                         if (@($previousRules | Where-Object { $_.Description -cne $previousId }).Count) { throw 'PREVIOUS_FIXTURE_RULE_OWNERSHIP_DRIFT' }
                         if ($previousTask) { Unregister-ScheduledTask -TaskPath '\' -TaskName $previousTaskName -Confirm:$false }
@@ -238,6 +246,14 @@ try {
                         if ((Get-ScheduledTask -TaskPath '\' -TaskName $previousTaskName -ErrorAction SilentlyContinue) -or
                             (Get-NetFirewallRule -Name $previousRuleNames -ErrorAction SilentlyContinue)) { throw 'PREVIOUS_FIXTURE_CLEANUP_FAILED' }
                         $previousFixtureRemoved=$true
+                    }
+                    if ($management -and (Get-Service -Name 'KermariaVpnServerManagement','KermariaVpnTcpIngress' -ErrorAction SilentlyContinue)) {
+                        throw 'PRODUCT_SERVICE_COLLISION'
+                    }
+                    $ports=@(49473,49475,49476)
+                    if ($management) { $ports+=49477 }
+                    if (@(Get-NetTCPConnection -State Listen | Where-Object LocalPort -in $ports).Count) {
+                        throw 'FIXTURE_PORT_COLLISION'
                     }
                     [pscustomobject]@{computer=$env:COMPUTERNAME;uuid=$uuid;interface=$interface;index=$adapter[0].ifIndex;alias=$adapter[0].Name;mac=$adapter[0].MacAddress;control=$existingIp;previousFixtureRemoved=$previousFixtureRemoved}
                 }
@@ -259,17 +275,19 @@ try {
                 Copy-Item -LiteralPath "$hostRoot\fixture.zip" -Destination "$root\fixture.zip" -ToSession $guest
                 $taskPrepared[$node]=$true
                 $iface=$out.topology[$node]
-                Invoke-Command -Session $guest -ArgumentList $root,$run,$node,$iface.interface,$iface.alias,$entry.ip,$entry.peer,$entry.peerData,$task,$rules[0],$rules[1],$sha -ScriptBlock {
-                    param($directory,$id,$node,$interface,$alias,$control,$peer,$peerData,$task,$proofRule,$relayRule,$digest)
+                Invoke-Command -Session $guest -ArgumentList $root,$run,$node,$iface.interface,$iface.alias,$entry.ip,$entry.peer,$entry.peerData,$task,$rules[0],$rules[1],$sha,$management -ScriptBlock {
+                    param($directory,$id,$node,$interface,$alias,$control,$peer,$peerData,$task,$proofRule,$relayRule,$digest,[bool]$management)
                     $ErrorActionPreference='Stop'
                     if ((Get-FileHash -LiteralPath "$directory\fixture.zip").Hash -ine $digest) { throw 'GUEST_ARCHIVE_HASH_MISMATCH' }
                     Expand-Archive -LiteralPath "$directory\fixture.zip" -DestinationPath $directory
                     if (!(Test-Path -LiteralPath "$directory\VipHandoffLab.exe" -PathType Leaf)) { throw 'FIXTURE_EXE_MISSING' }
+                    if ($management -and !(Test-Path -LiteralPath "$directory\app\Kermaria.ControlApi.exe" -PathType Leaf)) { throw 'COMMERCIAL_HOST_EXE_MISSING' }
                     $wrapper=@'
-param([string]$Node,[guid]$RunId,[guid]$Adapter)
+param([string]$Node,[guid]$RunId,[guid]$Adapter,[switch]$ProductManagement)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $arguments=@('--lab-only','--node',$Node,'--root',('"' + $root + '"'),'--run',$RunId.ToString('D'),'--interface',$Adapter.ToString('D'))
+if ($ProductManagement) { $arguments += '--scm-management' }
 try {
     $process=Start-Process -FilePath (Join-Path $root 'VipHandoffLab.exe') -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $root 'stdout.txt') -RedirectStandardError (Join-Path $root 'stderr.txt')
     $code=$process.ExitCode
@@ -282,7 +300,7 @@ try {
 exit $code
 '@
                     [IO.File]::WriteAllText("$directory\run.ps1",$wrapper,[Text.UTF8Encoding]::new($false))
-                    foreach ($item in @(Get-Item -LiteralPath $directory) + @(Get-ChildItem -LiteralPath $directory -Force)) {
+                    foreach ($item in @(Get-Item -LiteralPath $directory) + @(Get-ChildItem -LiteralPath $directory -Force -Recurse)) {
                         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'REDIRECTED_FIXTURE' }
                         & icacls.exe $item.FullName /setowner '*S-1-5-32-544' | Out-Null
                         if ($LASTEXITCODE) { throw 'FIXTURE_OWNER_FAILED' }
@@ -290,6 +308,7 @@ exit $code
                     New-NetFirewallRule -Name $proofRule -DisplayName $proofRule -Description $id -Direction Inbound -Action Allow -Protocol TCP -LocalPort 49473 -LocalAddress $control -RemoteAddress $peer -InterfaceAlias $alias -Profile Any | Out-Null
                     New-NetFirewallRule -Name $relayRule -DisplayName $relayRule -Description $id -Direction Inbound -Action Allow -Protocol TCP -LocalPort 49475 -LocalAddress '192.0.2.23' -RemoteAddress $peerData -InterfaceAlias $alias -Profile Any | Out-Null
                     $arguments = "-NoProfile -NonInteractive -File `"$directory\run.ps1`" -Node $node -RunId $id -Adapter $interface"
+                    if ($management) { $arguments += ' -ProductManagement' }
                     $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $arguments -WorkingDirectory $directory
                     $principal=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
                     $settings=New-ScheduledTaskSettingsSet -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
@@ -304,6 +323,10 @@ exit $code
             WriteFixtureFile b 'peer-public.json' $publicA
             $out.readyA=ReadFixtureFile a 'ready.json' | ConvertFrom-Json
             $out.readyB=ReadFixtureFile b 'ready.json' | ConvertFrom-Json
+            if ($management -and (!($out.readyA.managementPid -gt 0) -or !($out.readyB.managementPid -gt 0) -or
+                $out.readyA.managementPid -eq $out.readyA.fixtureRelayPid -or $out.readyB.managementPid -eq $out.readyB.fixtureRelayPid)) {
+                throw 'SCM_MANAGEMENT_PID_MISSING'
+            }
             $out.phase='handoff'
             Step a 1 'acquire'
             Step b 1 'expect-refused'
@@ -342,7 +365,7 @@ exit $code
         finally {
             foreach ($entry in $spec) {
                 $node=$entry.node
-                $final=[ordered]@{state='Unknown';taskRemoved=$false;rulesRemoved=$false;addressesAbsent=$false;runnerError=$null;stopError=$null;error=$null}
+                $final=[ordered]@{state='Unknown';taskRemoved=$false;rulesRemoved=$false;addressesAbsent=$false;productServicesAbsent=$null;productCredentialsAbsent=$null;runnerError=$null;stopError=$null;error=$null}
                 try {
                     $guest=$sessions[$node]
                     if ($guest -and $taskPrepared[$node]) {
@@ -353,8 +376,8 @@ exit $code
                                 $null=ReadFixtureFile $node 'exit.txt' 10
                             } catch { $final.stopError=$_.Exception.Message }
                         }
-                        $cleanup=Invoke-Command -Session $guest -ArgumentList $root,$run,$task,$rules[0],$rules[1] -ScriptBlock {
-                            param($directory,$id,$task,$proofRule,$relayRule)
+                        $cleanup=Invoke-Command -Session $guest -ArgumentList $root,$run,$task,$rules[0],$rules[1],$management -ScriptBlock {
+                            param($directory,$id,$task,$proofRule,$relayRule,[bool]$management)
                             $ErrorActionPreference='Stop'
                             $ruleNames=@($proofRule,$relayRule)
                             $taskInfo=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
@@ -382,9 +405,25 @@ exit $code
                             })
                             $errorPath=Join-Path $directory 'stderr.txt'
                             $runnerError=if ((Test-Path -LiteralPath $errorPath -PathType Leaf) -and (Get-Item -LiteralPath $errorPath).Length -le 16384) { [IO.File]::ReadAllText($errorPath) } else { $null }
-                            [pscustomobject]@{taskRemoved=!(Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue);rulesRemoved=!(Get-NetFirewallRule -Name $ruleNames -ErrorAction SilentlyContinue);addressesAbsent=$addresses.Count -eq 0;runnerError=$runnerError}
+                            $servicesAbsent=if ($management) { !(Get-Service -Name 'KermariaVpnServerManagement','KermariaVpnTcpIngress' -ErrorAction SilentlyContinue) }
+                            $credentialsAbsent=if ($management) {
+                                $short=$id.Replace('-','')
+                                $subjects=@("CN=Lab CA $short-a","CN=Lab CA $short-b")
+                                $roots=@(Get-ChildItem -LiteralPath Cert:\LocalMachine\Root | Where-Object Subject -in $subjects)
+                                $leaves=@(Get-ChildItem -LiteralPath Cert:\LocalMachine\My | Where-Object Issuer -in $subjects)
+                                $keys=@(foreach ($side in 'a','b') {
+                                    foreach ($role in 'server','client') {
+                                        $keyName="KVP-VIP-HANDOFF-$short-$side-$role"
+                                        if ([Security.Cryptography.CngKey]::Exists($keyName,[Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider,
+                                            [Security.Cryptography.CngKeyOpenOptions]::MachineKey)) { $keyName }
+                                    }
+                                })
+                                !$roots.Count -and !$leaves.Count -and !$keys.Count -and !(Test-Path -LiteralPath "$directory\product-data\administrator.token")
+                            }
+                            [pscustomobject]@{taskRemoved=!(Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue);rulesRemoved=!(Get-NetFirewallRule -Name $ruleNames -ErrorAction SilentlyContinue);addressesAbsent=$addresses.Count -eq 0;productServicesAbsent=$servicesAbsent;productCredentialsAbsent=$credentialsAbsent;runnerError=$runnerError}
                         }
-                        $final.taskRemoved=$cleanup.taskRemoved; $final.rulesRemoved=$cleanup.rulesRemoved; $final.addressesAbsent=$cleanup.addressesAbsent; $final.runnerError=$cleanup.runnerError
+                        $final.taskRemoved=$cleanup.taskRemoved; $final.rulesRemoved=$cleanup.rulesRemoved; $final.addressesAbsent=$cleanup.addressesAbsent
+                        $final.productServicesAbsent=$cleanup.productServicesAbsent; $final.productCredentialsAbsent=$cleanup.productCredentialsAbsent; $final.runnerError=$cleanup.runnerError
                     }
                 } catch { $final.error=$_.Exception.Message }
                 finally { if ($sessions[$node]) { Remove-PSSession $sessions[$node] -ErrorAction SilentlyContinue } }
@@ -399,23 +438,25 @@ exit $code
                         }
                     }
                     $final.state=(VmFor $entry).State.ToString()
-                    if ($booted[$node] -and $final.state -eq 'Off' -and $final.taskRemoved -and $final.rulesRemoved -and $final.addressesAbsent) {
+                    if ($booted[$node] -and $final.state -eq 'Off' -and $final.taskRemoved -and $final.rulesRemoved -and $final.addressesAbsent -and
+                        (!$management -or ($final.productServicesAbsent -and $final.productCredentialsAbsent))) {
                         [IO.File]::WriteAllText("$hostRoot\restored-$node",(Get-Date).ToUniversalTime().ToString('o'))
                     }
                 } catch { $final.error=$_.Exception.Message }
                 $out.postflight[$node]=$final
-                if ($final.state -ne 'Off' -or !$final.taskRemoved -or !$final.rulesRemoved -or !$final.addressesAbsent -or $final.error) { $out.success=$false }
+                if ($final.state -ne 'Off' -or !$final.taskRemoved -or !$final.rulesRemoved -or !$final.addressesAbsent -or
+                    ($management -and (!$final.productServicesAbsent -or !$final.productCredentialsAbsent)) -or $final.error) { $out.success=$false }
             }
         }
         [pscustomobject]$out
     }
-    $job = Invoke-Command -Session $session -AsJob -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$false -ScriptBlock $runFixture
+    $job = Invoke-Command -Session $session -AsJob -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$false,$ProductManagement.IsPresent -ScriptBlock $runFixture
     if (!(Wait-Job $job -Timeout 1200)) {
         $result.status='TIMEOUT'
         Stop-Job $job
         $recovery=New-PSSession -ComputerName 'KERMARIA-SRV-01.home.bzh' -ErrorAction Stop
         try {
-            $result.observation=Invoke-Command -Session $recovery -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$true -ScriptBlock $runFixture
+            $result.observation=Invoke-Command -Session $recovery -ArgumentList $client,$gateway,$id,$hostRoot,$FixtureSha256,$PreviousFailedRunId,$true,$ProductManagement.IsPresent -ScriptBlock $runFixture
         } finally { Remove-PSSession $recovery }
         throw 'LAB_JOB_TIMEOUT'
     }

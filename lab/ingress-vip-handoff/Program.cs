@@ -15,7 +15,8 @@ if (args is ["--pki-self-test", var selfTestRoot])
     return;
 }
 
-if (!OperatingSystem.IsWindows() || args.Length != 9 || args[0] != "--lab-only" ||
+bool productManagement = args.Length == 10 && args[9] == "--scm-management";
+if (!OperatingSystem.IsWindows() || (args.Length != 9 && !productManagement) || args[0] != "--lab-only" ||
     args[1] != "--node" || args[2] is not ("a" or "b") || args[3] != "--root" ||
     args[5] != "--run" || !Guid.TryParseExact(args[6], "D", out var run) || run == Guid.Empty ||
     args[7] != "--interface" || !Guid.TryParseExact(args[8], "D", out var interfaceId) || interfaceId == Guid.Empty)
@@ -30,8 +31,6 @@ if (Environment.MachineName != expectedMachine || identity.User?.IsWellKnown(Wel
     throw new InvalidOperationException("Incorrect lab guest, LocalSystem identity, or prepared run root.");
 string roles = Path.Combine(root, "roles");
 StorageSecurity.Verify(root, false);
-if (Directory.Exists(roles) || File.Exists(roles)) throw new InvalidOperationException("The role directory must be new for this run.");
-StorageSecurity.EnsurePrivateDirectory(roles, machineOwned: true);
 var adapter = NetworkInterface.GetAllNetworkInterfaces().Single(x => Guid.TryParse(x.Id, out var id) && id == interfaceId);
 var proofIp = IPAddress.Parse(node == "a" ? "198.18.90.2" : "198.18.90.1");
 var peerProofIp = IPAddress.Parse(node == "a" ? "198.18.90.1" : "198.18.90.2");
@@ -42,13 +41,21 @@ var fixtureIp = IPAddress.Parse(node == "a" ? "192.0.2.11" : "192.0.2.12");
 var fixture = new CommercialIngressVip(fixtureIp.ToString(), 24, interfaceId);
 var vip = new CommercialIngressVip("192.0.2.23", 24, interfaceId);
 var cluster = "vip-" + run.ToString("N");
-var authority = new HaRoleAuthority(roles, new(cluster, 1, node, peerNode, "a", "a"));
-var service = new HaIngressVip(authority, roles, vip.IdentitySha256, interfaceId,
-    new(ct => WindowsHaAddress.Observe(vip, ct), ct => WindowsHaAddress.Assign(vip, ct), ct => WindowsHaAddress.Withdraw(vip, ct)));
-var scope = new IngressVipAdmissionScope(roles, cluster, 1, node, vip.IdentitySha256);
-Guid? Activation() => IngressVipAdmission.ReadActivation(scope);
-var ping = Encoding.ASCII.GetBytes("KVP-VIP-HANDOFF-PING-v1");
-var pong = Encoding.ASCII.GetBytes("KVP-VIP-HANDOFF-PONG-v1");
+HaRoleTopology topology = new(cluster, 1, node, peerNode, "a", "a");
+HaIngressVip? component = null;
+ProductServices? product = null;
+if (!productManagement)
+{
+    if (Directory.Exists(roles) || File.Exists(roles)) throw new InvalidOperationException("The role directory must be new for this run.");
+    StorageSecurity.EnsurePrivateDirectory(roles, machineOwned: true);
+    var authority = new HaRoleAuthority(roles, topology);
+    component = new HaIngressVip(authority, roles, vip.IdentitySha256, interfaceId,
+        new(ct => WindowsHaAddress.Observe(vip, ct), ct => WindowsHaAddress.Assign(vip, ct), ct => WindowsHaAddress.Withdraw(vip, ct)));
+}
+IngressVipAdmissionScope? scope = null;
+Guid? Activation() => scope is { } current ? IngressVipAdmission.ReadActivation(current) : null;
+var ping = Encoding.ASCII.GetBytes(productManagement ? "{}" : "KVP-VIP-HANDOFF-PING-v1");
+var pong = productManagement ? null : Encoding.ASCII.GetBytes("KVP-VIP-HANDOFF-PONG-v1");
 using var startup = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 using var lifetime = new CancellationTokenSource();
 bool fixtureAliasReserved = false;
@@ -67,14 +74,26 @@ try
     // issues the assignment but fails before acknowledging it.
     fixtureAliasReserved = true;
     await WindowsHaAddress.Assign(fixture, startup.Token);
-    pki = new LabPki(root, node, run);
-    await service.InitializeAsync(startup.Token);
+    pki = new LabPki(root, node, run, machineStores: productManagement);
     await pki.WaitForPeerAsync(startup.Token);
     var peer = pki.Client(new IPEndPoint(peerProofIp, 49473));
-    var publisher = pki.Publisher(new IPEndPoint(proofIp, 49473), (frame, ct) =>
-        frame.AsSpan().SequenceEqual(ping) ? Task.FromResult<byte[]?>(pong) : service.PublishProofAsync(frame, ct));
-    publisherTask = publisher.RunAsync(_ => listening.TrySetResult(), lifetime.Token);
-    await listening.Task.WaitAsync(startup.Token);
+    if (component is not null)
+    {
+        await component.InitializeAsync(startup.Token);
+        var publisher = pki.Publisher(new IPEndPoint(proofIp, 49473), (frame, ct) =>
+            frame.AsSpan().SequenceEqual(ping) ? Task.FromResult(pong) : component.PublishProofAsync(frame, ct));
+        publisherTask = publisher.RunAsync(_ => listening.TrySetResult(), lifetime.Token);
+        await listening.Task.WaitAsync(startup.Token);
+    }
+    else
+    {
+        var pins = pki.MachinePins();
+        product = await ProductServices.StartAsync(root, node, run, interfaceId, proofIp, peerProofIp,
+            pins.LocalServerPin, pins.LocalClientPin, pins.PeerServerPin, pins.PeerClientPin, startup.Token);
+        roles = product.AuthorityDirectory;
+        _ = await ProductTransitionAsync(product, "initialize", startup.Token);
+    }
+    scope = new IngressVipAdmissionScope(roles, cluster, 1, node, vip.IdentitySha256);
     backend.Start();
     echoTask = EchoAsync(backend, node == "a" ? (byte)'a' : (byte)'b', lifetime.Token);
     var target = new Backend("lab-echo", (IPEndPoint)backend.LocalEndpoint);
@@ -88,7 +107,8 @@ try
     }, lifetime.Token);
     // Peers initialize independently; ready means our authenticated publisher is listening,
     // not that the peer has already completed startup.
-    await WriteJsonAsync(Path.Combine(root, "ready.json"), new { ok = true, node, run, proof = proofIp.ToString(), fixture = fixtureIp.ToString(), port = 49473, observed = await SnapshotAsync() });
+    await WriteJsonAsync(Path.Combine(root, "ready.json"), new { ok = true, node, run, proof = proofIp.ToString(), fixture = fixtureIp.ToString(), port = 49473,
+        managementPid = product?.ManagementPid, fixtureRelayPid = Environment.ProcessId, observed = await SnapshotAsync() });
     using var commands = new CancellationTokenSource(TimeSpan.FromMinutes(5));
     long sequence = 1;
     while (!commands.IsCancellationRequested)
@@ -96,7 +116,7 @@ try
         string path = Path.Combine(root, $"command-{sequence}.txt");
         if (!File.Exists(path))
         {
-            if (publisherTask.IsCompleted || supervisorTask.IsCompleted || echoTask.IsCompleted)
+            if (publisherTask?.IsCompleted == true || supervisorTask.IsCompleted || echoTask.IsCompleted)
                 throw new InvalidOperationException("A required fixture task stopped unexpectedly.");
             try { await Task.Delay(100, commands.Token); } catch (OperationCanceledException) { break; }
             continue;
@@ -111,14 +131,26 @@ try
             {
                 case "acquire":
                     await VerifyPeerAsync(peer, ping, pong, commands.Token);
-                    detail = await service.AcquireAsync(peer, () => !publisherTask.IsCompleted, commands.Token);
+                    detail = product is null
+                        ? await component!.AcquireAsync(peer, () => publisherTask?.IsCompleted == false, commands.Token)
+                        : await ProductTransitionAsync(product, "acquire", commands.Token);
                     _ = await boundRelay.Reader.ReadAsync(commands.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(12), commands.Token);
                     ok = true;
                     break;
                 case "expect-refused":
                     if (node != "b") throw new InvalidOperationException("expect-refused is only valid on node b.");
                     await VerifyPeerAsync(peer, ping, pong, commands.Token);
-                    try { await service.AcquireAsync(peer, () => !publisherTask.IsCompleted, commands.Token); }
+                    if (product is not null)
+                    {
+                        var (status, body) = await product.TransitionAsync("acquire", commands.Token);
+                        if (status != 409 || body.GetProperty("error").GetString() != "ingress_vip_transition_refused")
+                            throw new InvalidOperationException("The product API did not return an acquisition refusal.");
+                        await VerifyPeerAsync(peer, ping, pong, commands.Token);
+                        detail = new { status, error = "ingress_vip_transition_refused", authenticatedPeerBeforeAndAfter = true };
+                        ok = true;
+                        break;
+                    }
+                    try { await component!.AcquireAsync(peer, () => publisherTask?.IsCompleted == false, commands.Token); }
                     catch (InvalidOperationException refusal) when (refusal.Message == "Peer exclusion for this operation is unverified.")
                     {
                         await VerifyPeerAsync(peer, ping, pong, commands.Token);
@@ -127,7 +159,11 @@ try
                         break;
                     }
                     throw new InvalidOperationException("Acquire unexpectedly succeeded; the permit remains active until release or shutdown.");
-                case "release": detail = await service.ReleaseAsync(commands.Token); ok = true; break;
+                case "release":
+                    detail = product is null ? await component!.ReleaseAsync(commands.Token) :
+                        await ProductTransitionAsync(product, "release", commands.Token);
+                    ok = true;
+                    break;
                 case "probe-a": case "probe-b":
                     char expected = command[^1];
                     if (expected == node[0]) throw new InvalidOperationException("A probe must originate on the opposite node.");
@@ -155,21 +191,24 @@ try
             stopSequence = sequence;
             break;
         }
-        await WriteJsonAsync(Path.Combine(root, $"result-{sequence}.json"), new { ok, node, run, sequence, command, detail, errorType, error, observed = await SnapshotAsync() });
+        object? observed = null;
+        string? observationError = null;
+        try { observed = await SnapshotAsync(); }
+        catch (Exception failure) { ok = false; observationError = failure.Message; }
+        await WriteJsonAsync(Path.Combine(root, $"result-{sequence}.json"), new { ok, node, run, sequence, command, detail, errorType, error, observed, observationError });
         sequence++;
-    }
-    async Task<object> SnapshotAsync()
-    {
-        var observation = await service.ObserveAsync(CancellationToken.None);
-        return new { phase = observation.State?.Phase.ToString(), epoch = observation.State?.Epoch, holder = observation.State?.Holder,
-            localPermit = observation.LocalPermit, presence = observation.Presence?.ToString(), relayAdmission = observation.RelayAdmissionPublished };
     }
 }
 finally
 {
     // Preserve the stop result until all effects, including the owned fixture alias, have been withdrawn.
     Exception? cleanupError = null;
-    try { await service.StopAsync(); } catch (Exception ex) { cleanupError = ex; }
+    try
+    {
+        if (product is not null) await product.DisposeAsync();
+        if (component is not null) await component.StopAsync();
+    }
+    catch (Exception ex) { cleanupError = ex; }
     lifetime.Cancel();
     backend.Stop();
     foreach (var task in new[] { publisherTask, supervisorTask, echoTask })
@@ -178,21 +217,73 @@ finally
         try { using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(25)); await WindowsHaAddress.Withdraw(fixture, cleanup.Token); }
         catch (Exception ex) { cleanupError ??= ex; }
     if (pki is not null)
-        try { await pki.DisposeAsync(); } catch (Exception ex) { cleanupError ??= ex; }
+    {
+        try
+        {
+            if (productManagement && !ProductServices.ManagementAbsent())
+                throw new InvalidOperationException("The management service is still registered; retain its machine PKI for scoped recovery.");
+            await pki.DisposeAsync();
+        }
+        catch (Exception ex) { cleanupError = cleanupError is null ? ex : new AggregateException(cleanupError, ex); }
+    }
     if (stopSequence is { } seq)
     {
-        IngressVipObservation? observation = null;
-        try { observation = await service.ObserveAsync(CancellationToken.None); } catch (Exception ex) { cleanupError ??= ex; }
+        object? observation = null;
+        try
+        {
+            if (product is null) observation = await SnapshotAsync();
+            else if (cleanupError is null)
+            {
+                var durable = new HaRoleAuthority(roles, topology).Read(HaExclusiveRole.IngressVip);
+                var presence = await WindowsHaAddress.Observe(vip, CancellationToken.None);
+                if (presence != IngressVipPresence.Absent || Activation() is not null)
+                    throw new InvalidOperationException("VIP presence or admission remained active after management stopped.");
+                observation = Snapshot(durable.Phase, durable.Epoch, durable.Holder, false, presence, false);
+            }
+        }
+        catch (Exception ex) { cleanupError ??= ex; }
         await WriteJsonAsync(Path.Combine(root, $"result-{seq}.json"), new { ok = cleanupError is null, node, run, sequence = seq, command = "stop", detail = new { cleanupComplete = cleanupError is null }, errorType = cleanupError?.GetType().FullName, error = cleanupError?.Message,
-            observed = observation is null ? null : new { phase = observation.State?.Phase.ToString(), epoch = observation.State?.Epoch, holder = observation.State?.Holder, localPermit = observation.LocalPermit, presence = observation.Presence?.ToString(), relayAdmission = observation.RelayAdmissionPublished } });
+            observed = observation });
     }
     if (cleanupError is not null) throw new InvalidOperationException("Fixture shutdown failed.", cleanupError);
 }
 
-static async Task VerifyPeerAsync(RemoteRoleEvidenceClient peer, byte[] ping, byte[] pong, CancellationToken ct)
+async Task<object> SnapshotAsync()
+{
+    if (product is null)
+    {
+        var observed = await component!.ObserveAsync(CancellationToken.None);
+        return Snapshot(observed.State?.Phase, observed.State?.Epoch, observed.State?.Holder,
+            observed.LocalPermit, observed.Presence, observed.RelayAdmissionPublished);
+    }
+    var body = await product.ObserveAsync(CancellationToken.None);
+    var state = body.GetProperty("state");
+    if (!body.GetProperty("journalInitialized").GetBoolean() || !body.GetProperty("peerListenerRunning").GetBoolean())
+        throw new InvalidOperationException("The product authority or its peer listener is unavailable.");
+    return Snapshot((HaLocalRolePhase)state.GetProperty("phase").GetInt32(), state.GetProperty("epoch").GetUInt64(),
+        state.GetProperty("holder").GetString(), body.GetProperty("localPermit").GetBoolean(),
+        Enum.Parse<IngressVipPresence>(body.GetProperty("presence").GetString()!, ignoreCase: true),
+        body.GetProperty("relayAdmissionPublished").GetBoolean());
+}
+
+static object Snapshot(HaLocalRolePhase? phase, ulong? epoch, string? holder, bool localPermit,
+    IngressVipPresence? presence, bool relayAdmission) => new
+{
+    phase = phase?.ToString(), epoch, holder, localPermit, presence = presence?.ToString(), relayAdmission
+};
+
+static async Task<JsonElement> ProductTransitionAsync(ProductServices product, string operation, CancellationToken ct)
+{
+    var (status, body) = await product.TransitionAsync(operation, ct);
+    if (status != 200) throw new InvalidOperationException($"Product VIP {operation} returned HTTP {status}.");
+    return body;
+}
+
+static async Task VerifyPeerAsync(RemoteRoleEvidenceClient peer, byte[] ping, byte[]? pong, CancellationToken ct)
 {
     var reply = await peer.QueryAsync(ping, ct);
-    if (reply is null || !reply.AsSpan().SequenceEqual(pong)) throw new InvalidDataException("Authenticated peer proof endpoint did not answer the fixture challenge.");
+    if (pong is null ? reply is not null : reply is null || !reply.AsSpan().SequenceEqual(pong))
+        throw new InvalidDataException("Authenticated peer proof endpoint did not answer the fixture challenge.");
 }
 static async Task EchoAsync(TcpListener listener, byte marker, CancellationToken ct)
 {

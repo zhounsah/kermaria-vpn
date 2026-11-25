@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -18,6 +19,9 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
     private static readonly TimeSpan TransportTimeout = TimeSpan.FromSeconds(10);
     private readonly string root, node, peerNode;
     private readonly Guid runId;
+    private readonly bool machineStores;
+    private readonly List<CngKey> machineKeys = [];
+    private readonly List<(StoreName Store, byte[] Der)> ownedCertificates = [];
     private readonly X509Certificate2 ca, server, client;
     private readonly byte[] localCrl;
     private readonly CancellationTokenSource stop = new();
@@ -38,7 +42,7 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
         MaxDepth = 4
     };
 
-    internal LabPki(string root, string node, Guid runId)
+    internal LabPki(string root, string node, Guid runId, bool machineStores = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (node is not ("a" or "b")) throw new ArgumentException("Node must be a or b.", nameof(node));
@@ -47,6 +51,8 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
         this.node = node;
         peerNode = node == "a" ? "b" : "a";
         this.runId = runId;
+        this.machineStores = machineStores;
+        if (machineStores) CheckMachineScope(this.root, node, runId);
         Directory.CreateDirectory(this.root);
         var now = DateTimeOffset.UtcNow;
         using var key = RSA.Create(2048);
@@ -64,6 +70,12 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
             {
                 localCrl = new CertificateRevocationListBuilder().Build(ca, 1, now.AddDays(1),
                     HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now.AddMinutes(-1));
+                if (machineStores)
+                {
+                    AddOwned(StoreName.Root, ca);
+                    AddOwned(StoreName.My, server);
+                    AddOwned(StoreName.My, client);
+                }
                 var bundle = new Bundle(runId, node, Encode(ca), Convert.ToBase64String(localCrl),
                     Encode(server), Pin(server), Encode(client), Pin(client));
                 string published = Path.Combine(this.root, "local-public.json");
@@ -80,7 +92,13 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
             }
             catch { client.Dispose(); server.Dispose(); throw; }
         }
-        catch { ca.Dispose(); throw; }
+        catch (Exception failure)
+        {
+            ca.Dispose();
+            try { if (machineStores) CleanupMachine(); }
+            catch (Exception cleanup) { throw new AggregateException("PKI initialization and cleanup failed.", failure, cleanup); }
+            throw;
+        }
     }
 
     internal async Task WaitForPeerAsync(CancellationToken ct)
@@ -136,6 +154,7 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
             {
                 ValidateChain(peerServer, candidateCa, true);
                 ValidateChain(peerClient, candidateCa, false);
+                if (machineStores) AddOwned(StoreName.Root, candidateCa);
                 peerCa = X509CertificateLoader.LoadCertificate(candidateCa.RawData);
                 peer = b;
             }
@@ -147,12 +166,27 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
                 throw;
             }
         }
+        catch (Exception failure)
+        {
+            try { if (machineStores) await DisposeAsync().ConfigureAwait(false); }
+            catch (Exception cleanup) { throw new AggregateException("Peer setup and cleanup failed.", failure, cleanup); }
+            throw;
+        }
         finally { peerGate.Release(); }
+    }
+
+    internal (string LocalServerPin, string LocalClientPin, string PeerServerPin, string PeerClientPin) MachinePins()
+    {
+        if (!machineStores) throw new InvalidOperationException("Machine stores are not enabled.");
+        var (b, _) = Peer();
+        return (Pin(server), Pin(client), b.ServerPin, b.ClientPin);
     }
 
     internal RemoteRoleEvidenceClient Client(IPEndPoint endpoint)
     {
         var (b, authority) = Peer();
+        if (machineStores)
+            return new RemoteRoleEvidenceClient(endpoint, $"node-{peerNode}.example.test", b.ServerPin, client, TransportTimeout);
         return Construct<RemoteRoleEvidenceClient>([typeof(IPEndPoint), typeof(string), typeof(string), typeof(X509Certificate2), typeof(TimeSpan), typeof(X509ChainPolicy)],
             [endpoint, $"node-{peerNode}.example.test", b.ServerPin, client, TransportTimeout, Trust(authority, true)]);
     }
@@ -224,7 +258,7 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
 
     private X509Certificate2 Issue(X509Certificate2 issuer, string name, bool serverRole, DateTimeOffset now, string crlUrl)
     {
-        using var key = RSA.Create(2048);
+        using RSA key = machineStores ? CreateMachineKey(serverRole) : RSA.Create(2048);
         var req = new CertificateRequest($"CN=node-{name}.example.test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
@@ -233,13 +267,113 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
         req.CertificateExtensions.Add(san.Build());
         req.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([crlUrl]));
         using var leaf = req.Create(issuer, now.AddMinutes(-1), now.AddDays(1), RandomNumberGenerator.GetBytes(16));
-        if (!OperatingSystem.IsWindows()) return leaf.CopyWithPrivateKey(key);
+        if (machineStores || !OperatingSystem.IsWindows()) return leaf.CopyWithPrivateKey(key);
         // Give Schannel a Windows-backed key for the lifetime of the returned certificate.
         using var keyed = leaf.CopyWithPrivateKey(key);
         string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         byte[] pfx = keyed.Export(X509ContentType.Pkcs12, password);
         try { return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.UserKeySet); }
         finally { CryptographicOperations.ZeroMemory(pfx); }
+    }
+
+    private static void CheckMachineScope(string root, string node, Guid runId)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Machine stores require Windows.");
+        using var identity = WindowsIdentity.GetCurrent();
+        string expectedRoot = Path.Combine(@"C:\LAB_ONLY", "KVP-VIP-HANDOFF-" + runId.ToString("D"));
+        string expectedMachine = node == "a" ? "KVP-SPEED8-CLI" : "KVP-WIN-GW";
+        if (Environment.MachineName != expectedMachine ||
+            identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true ||
+            !string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(root))
+            throw new InvalidOperationException("Machine stores require the prepared LocalSystem LAB guest and run root.");
+    }
+
+    private RSA CreateMachineKey(bool serverRole)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        string name = $"KVP-VIP-HANDOFF-{runId:N}-{node}-{(serverRole ? "server" : "client")}";
+        var parameters = new CngKeyCreationParameters
+        {
+            Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
+            KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+            ExportPolicy = CngExportPolicies.None,
+            KeyUsage = CngKeyUsages.Signing
+        };
+        parameters.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
+        // No overwrite: an existing run's key is never adopted or deleted.
+        var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
+        machineKeys.Add(key);
+        return new RSACng(key);
+    }
+
+    private void AddOwned(StoreName name, X509Certificate2 certificate)
+    {
+        using var store = new X509Store(name, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadWrite | OpenFlags.OpenExistingOnly);
+        var matches = store.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false);
+        try
+        {
+            if (matches.Count != 0) throw new InvalidOperationException("Certificate store collision; existing certificate is not owned by this run.");
+        }
+        finally { foreach (var match in matches) match.Dispose(); }
+        // Retain the exact DER before Add, so even a partially successful Add can be rolled back.
+        ownedCertificates.Add((name, certificate.RawData));
+        using var publicOnly = name == StoreName.Root ? X509CertificateLoader.LoadCertificate(certificate.RawData) : null;
+        store.Add(publicOnly ?? certificate);
+        var added = store.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false);
+        try
+        {
+            if (added.Count != 1 || !added[0].RawData.AsSpan().SequenceEqual(certificate.RawData) ||
+                (name == StoreName.My && !added[0].HasPrivateKey))
+                throw new CryptographicException("Machine certificate association could not be verified.");
+        }
+        finally { foreach (var cert in added) cert.Dispose(); }
+    }
+
+    private void CleanupMachine()
+    {
+        List<Exception> errors = [];
+        for (int i = ownedCertificates.Count - 1; i >= 0; --i)
+        {
+            var owned = ownedCertificates[i];
+            try
+            {
+                using var exact = X509CertificateLoader.LoadCertificate(owned.Der);
+                using var store = new X509Store(owned.Store, StoreLocation.LocalMachine);
+                store.Open(OpenFlags.ReadWrite | OpenFlags.OpenExistingOnly);
+                var matches = store.Certificates.Find(X509FindType.FindByThumbprint, exact.Thumbprint, false);
+                try
+                {
+                    foreach (var match in matches)
+                        if (match.RawData.AsSpan().SequenceEqual(owned.Der)) store.Remove(match);
+                }
+                finally { foreach (var match in matches) match.Dispose(); }
+                var remaining = store.Certificates.Find(X509FindType.FindByThumbprint, exact.Thumbprint, false);
+                try
+                {
+                    if (remaining.Cast<X509Certificate2>().Any(cert => cert.RawData.AsSpan().SequenceEqual(owned.Der)))
+                        throw new CryptographicException("Temporary machine certificate removal is unconfirmed.");
+                }
+                finally { foreach (var cert in remaining) cert.Dispose(); }
+                ownedCertificates.RemoveAt(i);
+            }
+            catch (Exception e) { errors.Add(e); }
+        }
+        for (int i = machineKeys.Count - 1; i >= 0; --i)
+        {
+            try
+            {
+                var key = machineKeys[i];
+                string name = key.KeyName ?? throw new CryptographicException("Temporary machine key name is unavailable.");
+                key.Delete();
+                key.Dispose();
+                machineKeys.RemoveAt(i);
+                if (CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
+                    throw new CryptographicException("Temporary machine key removal is unconfirmed.");
+            }
+            catch (Exception e) { errors.Add(e); }
+        }
+        if (errors.Count != 0) throw new AggregateException("Machine PKI cleanup failed; manual inspection is required.", errors);
     }
 
     private void CheckLeaf(X509Certificate2 leaf, string name, string eku)
@@ -328,6 +462,7 @@ internal sealed class LabPki : IDisposable, IAsyncDisposable
         disposed = true; stop.Cancel(); listener?.Stop();
         if (service is not null) try { await service.ConfigureAwait(false); } catch (SocketException) { }
         peerCa?.Dispose(); client.Dispose(); server.Dispose(); ca.Dispose();
-        stop.Dispose();
+        try { if (machineStores) CleanupMachine(); }
+        finally { stop.Dispose(); }
     }
 }

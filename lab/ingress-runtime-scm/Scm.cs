@@ -3,10 +3,10 @@ using System.Runtime.InteropServices;
 
 internal sealed class Scm : IDisposable
 {
-    private const string Name = "KermariaVpnTcpIngress";
+    private readonly string Name;
     private readonly IntPtr manager;
     private IntPtr service;
-    public Scm() { manager = OpenSCManager(null, null, 0x0003); Check(manager); }
+    public Scm(string name = "KermariaVpnTcpIngress") { Name = name; manager = OpenSCManager(null, null, 0x0003); Check(manager); }
     public bool Exists()
     {
         IntPtr found = OpenService(manager, Name, 0x0001);

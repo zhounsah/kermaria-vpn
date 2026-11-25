@@ -19,3 +19,15 @@ L’autotest vérifie le transport de preuve en boucle locale avec deux CA disti
 Préparer une archive ZIP contenant uniquement `VipHandoffLab.exe`. Le lanceur `Invoke-Speed8VipHandoff.ps1` reçoit son chemin, son SHA-256, un UUID inédit, les chemins des deux identifiants protégés du banc et un chemin de rapport inédit. Il contrôle le commutateur, l’état de départ, les UUID invités, la carte, les routes et l’adresse de contrôle. Il confine les règles temporaires aux ports et adresses de recette et vérifie leur retrait. Les dossiers isolés conservent les résultats et diagnostics. Le verdict couvre le déroulé, l’absence des alias temporaires et le retour des deux invités à `Off`.
 
 L’option `PreviousFailedRunId` réconcilie les tâches arrêtées et les règles du passage désigné après vérification de leur appartenance. En cas de délai dépassé côté hôte, une nouvelle session tente l’arrêt et le nettoyage des invités démarrés pour ce passage. Le rapport conserve les vérifications obtenues et le verdict `TIMEOUT`.
+
+## Autorité du produit sous SCM
+
+Avec `-ProductManagement`, ajouter à l’archive le véritable binaire commercial au chemin exact `app/Kermaria.ControlApi.exe`. Publier le projet de gestion en Release autonome `win-x64` pour ce scénario de laboratoire.
+
+```powershell
+dotnet publish server/control-api/Kermaria.CommercialHost/CommercialHost.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o (Join-Path $banc "app")
+```
+
+Chaque invité enregistre un service de gestion temporaire sous LocalSystem, avec une racine de données neuve et protégée. L’API est liée à sa seule écoute IPv4 de boucle locale et au PID SCM du produit. Le runner vérifie le refus anonyme, initialise le rôle et envoie les transitions avec le jeton d’administration local et un motif. Les deux identités locales sont créées dans le fournisseur CNG de la VM. Les deux CA du passage sont ajoutées temporairement au magasin de confiance de chaque invité. Le canal de preuve du produit vérifie la révocation avec les CRL publiées en boucle locale.
+
+Le relais TCP et l’écho restent les composants de recette. Le mode exige l’absence du relais SCM et refuse un service de gestion préexistant. L’arrêt retire le service du passage, le jeton administratif, les certificats et les clés CNG. Le lanceur contrôle l’absence des services, du jeton et des certificats du passage avant l’arrêt des VM. L’enregistrement du frontal signé et l’installation MSI font l’objet d’une recette distincte.
