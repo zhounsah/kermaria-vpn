@@ -80,6 +80,9 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             {
                 var state = ReadOrMissing();
                 var local = Lease;
+                ulong? localRevision;
+                try { localRevision = store.Read().Revision; }
+                catch (Exception error) when (IsRefusal(error)) { localRevision = null; }
                 return Results.Json(new
                 {
                     scope = "configuration-history",
@@ -89,6 +92,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                     localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state,
                     forwardPeerMutations = settings.ForwardPeerMutations,
                     replicateLocalHubAccounts = settings.ReplicateLocalHubAccounts,
+                    replicationIntervalMs = settings.ReplicationIntervalMs,
+                    localRevision,
                     periodicReplication = Volatile.Read(ref periodicReplication)
                 });
             }

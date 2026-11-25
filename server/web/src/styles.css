@@ -79,6 +79,13 @@
 .commercial-facts div{border-left:3px solid #dae6f3;padding-left:14px;min-width:0}
 .commercial-facts dt{color:#536780;font-size:13px;line-height:1.5}
 .commercial-facts dd{font-size:25px;font-weight:600;margin:8px 0 0;color:#17395b}
+.configuration-ha-panel .commercial-facts dd{font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.configuration-ha-panel form{margin:0 22px 20px}
+.configuration-ha-panel fieldset{min-width:0;display:grid;gap:12px;padding:16px;margin:0;border:1px solid var(--console-border);border-radius:6px}
+.configuration-ha-panel fieldset label{display:grid;gap:6px;font-size:14px}
+.configuration-ha-panel fieldset button{justify-self:start}
+.configuration-ha-panel fieldset .ha-review{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.configuration-ha-panel code{overflow-wrap:anywhere;font-size:13px}
 .commercial-steps{margin:0;padding:0 30px 22px 44px;color:#405670;line-height:1.7;font-size:14px}
 .commercial-steps li+li{margin-top:8px}
 .commercial-draft{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:24px;padding:18px 20px;background:#fff;border:1px solid var(--console-border);border-radius:7px}

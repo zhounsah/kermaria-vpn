@@ -208,7 +208,15 @@ public static class CommercialControl
             catch(OperationCanceledException) when(!context.RequestAborted.IsCancellationRequested){return Results.StatusCode(StatusCodes.Status408RequestTimeout);}
             catch(JsonException){return Results.BadRequest();}
         });
-        app.MapGet("/api/v1/admin/session",()=>Results.Json(new{authenticated=true,administratorId,role="admin",authenticationMode=access is not null?"password":"legacy_token"}));
+        app.MapGet("/api/v1/admin/session",()=>Results.Json(new
+        {
+            authenticated = true,
+            administratorId,
+            role = "admin",
+            authenticationMode = access is not null ? "password" : "legacy_token",
+            haAdministrationMode = configurationAuthority is not null ? "configuration-history" :
+                windowsHa is not null ? "windows-engine" : "unavailable"
+        }));
         app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue(cookieName,out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete(cookieName,new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
         app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false,standaloneIpsec});
         if (ipsecConsole is not null)

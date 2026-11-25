@@ -2,6 +2,14 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {parseCommercialSession} from "./commercialSession.ts";
 
+test("session selects HA only from the authenticated mode advertisement",()=>{
+ const session={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"password"};
+ for(const mode of ["configuration-history","windows-engine","unavailable"])
+  assert.equal(parseCommercialSession({...session,haAdministrationMode:mode},"password").haAdministrationMode,mode);
+ assert.equal(parseCommercialSession({...session,haAdministrationMode:"future-mode"},"password").haAdministrationMode,"unavailable");
+ assert.equal(parseCommercialSession(session,"password").haAdministrationMode,undefined);
+});
+
 test("authenticated password and legacy sessions return the server actor",()=>{
  for(const authenticationMode of ["password","legacy_token"]){const session={authenticated:true,administratorId:"server.owner-1",role:"admin",authenticationMode};assert.deepEqual(parseCommercialSession(session,authenticationMode),session);}
 });

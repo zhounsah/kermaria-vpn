@@ -12,12 +12,13 @@ import WindowsHaPanel from "./WindowsHaPanel";
 import BridgeStatus from "./BridgeStatus";
 import CommercialUpdates from "./CommercialUpdates";
 import type { LocalHubScope } from "./localHubAccountApi";
-import { parseCommercialSession } from "./commercialSession";
+import { parseCommercialSession, type CommercialSession } from "./commercialSession";
 import CommercialOverview from "./CommercialOverview";
 import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
 
 const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
+const ConfigurationHaPanel = lazy(() => import("./ConfigurationHaPanel"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean;standaloneIpsec?:boolean };
@@ -53,7 +54,9 @@ export default function CommercialApp() {
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
   const [legacyInput,setLegacyInput] = useState(""), [legacyToken,setLegacyToken] = useState("");
-  const [administrator,setAdministrator] = useState("");
+  const [adminSession, setAdminSession] = useState<CommercialSession | null>(null);
+  const administrator = adminSession?.administratorId ?? "";
+  const haAdministrationMode = adminSession ? adminSession.haAdministrationMode ?? "windows-engine" : "unavailable";
   const [config,setConfig] = useState<Configuration|null>(null), [editor,setEditor] = useState("");
   const pendingSave = useRef<ConfigurationSave | null>(null);
   const [notice,setNotice] = useState(""), [busy,setBusy] = useState(false), [formOpen,setFormOpen] = useState(false);
@@ -93,12 +96,12 @@ export default function CommercialApp() {
     window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);
   },[dirty]);
   async function loadConfiguration(token=legacyToken) {
-    setAdministrator("");
+    setAdminSession(null);
     let session;
     try {session=parseCommercialSession(await request("/api/v1/admin/session","GET",undefined,token),token?"legacy_token":"password");}
     catch {throw new Error(t("Impossible de vérifier la session administrateur.","Unable to verify the administrator session."));}
     const current=await request("/api/v1/configuration","GET",undefined,token) as Configuration;
-    setAdministrator(session.administratorId);setConfig(current);setEditor(JSON.stringify(editableConfiguration(current),null,2));
+    setAdminSession(session);setConfig(current);setEditor(JSON.stringify(editableConfiguration(current),null,2));
     if (product?.standaloneIpsec) return;
     try { setModules(await request("/api/v1/modules","GET",undefined,token));setModulesAvailable(true); }
     catch { setModules([]);setModulesAvailable(false); }
@@ -121,7 +124,7 @@ export default function CommercialApp() {
   async function logout() {
     if((dirty||formOpen)&&!window.confirm(t("Fermer la session et abandonner les modifications non enregistrées ?","Sign out and discard unsaved changes?")))return;
     setBusy(true);
-    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");pendingSave.current=null;setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
+    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");pendingSave.current=null;setLegacyToken("");setLegacyInput("");setAdminSession(null);setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
@@ -165,7 +168,19 @@ export default function CommercialApp() {
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
       {config&&page!=="bridges"&&page!=="ha"&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={navigate}/>}
-      {config&&page==="ha"&&<WindowsHaPanel token={legacyToken}/>}
+      {config && page === "ha" && (
+        haAdministrationMode === "windows-engine" ? <WindowsHaPanel token={legacyToken}/> :
+        haAdministrationMode === "configuration-history" ? (
+          <Suspense fallback={<p role="status">{t("Lecture de l’état de haute disponibilité…", "Reading high availability status…")}</p>}>
+            <ConfigurationHaPanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}
+              onConfigurationChanged={async () => {
+                const latest = await request("/api/v1/configuration") as Configuration;
+                setConfig(latest);
+                setEditor(JSON.stringify(editableConfiguration(latest), null, 2));
+              }}/>
+          </Suspense>
+        ) : <p role="status">{t("L’administration HA est indisponible dans ce mode.", "HA administration is unavailable in this mode.")}</p>
+      )}
       {config&&page==="updates"&&<CommercialUpdates organizations={config.organizations} revision={config.revision} token={legacyToken} disabled={busy||dirty||formOpen}/>}
       {config&&administrator&&page==="site-to-site"&&<Suspense fallback={<p role="status">{t("Chargement des tunnels…", "Loading tunnels…")}</p>}>
         <SiteToSiteSection token={legacyToken} organizations={config.organizations} networks={config.addressPools}
