@@ -14,7 +14,7 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
     string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
     bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false,
-    CommercialIngressVip? IngressVip = null)
+    CommercialIngressVip? IngressVip = null, HaCoordinationSettings? Coordination = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -112,6 +112,7 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
                 (peer.Address.IsIPv4MappedToIPv6 && address.Equals(peer.Address.MapToIPv4())))
                 throw new InvalidDataException("Ingress VIP must be distinct from HA endpoints.");
         }
+        Coordination?.Validate(t);
     }
 
     private static bool Identifier(string? value) => value is { Length: > 0 and <= 64 } &&

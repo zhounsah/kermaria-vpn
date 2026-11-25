@@ -63,11 +63,11 @@ internal static class HaRolePeerExchange
     }
 
     internal static Task<HaRoleLease> AcquireConfigurationAsync(HaRoleAuthority authority,
-        RemoteRoleEvidenceClient peer, string historySha256, CancellationToken stop)
+        RemoteRoleEvidenceClient peer, string historySha256, CancellationToken stop, HaRoleState? expectedCurrent = null)
     {
         if (!Digest(historySha256)) throw new ArgumentException("Invalid configuration digest.", nameof(historySha256));
         return authority.AcquireAsync(HaExclusiveRole.Configuration,
-            (challenge, cancellation) => QueryConfigurationAsync(peer, challenge, historySha256, cancellation), stop);
+            (challenge, cancellation) => QueryConfigurationAsync(peer, challenge, historySha256, cancellation), stop, expectedCurrent);
     }
 
     internal static async Task<bool> ConfirmConfigurationAsync(HaRoleState holder, RemoteRoleEvidenceClient peer,

@@ -5,6 +5,12 @@ using Kermaria.TcpIngress;
 
 if (args.Length != 0)
 {
+    if (args is ["--ha-heartbeat"])
+    {
+        using var heartbeatDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        await RemoteObservationTransportTests.TestAsync(heartbeatDeadline.Token, heartbeatOnly: true);
+        return;
+    }
     if (args is ["--ha-role-evidence", var authorityFixture])
     {
         using var authorityDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));

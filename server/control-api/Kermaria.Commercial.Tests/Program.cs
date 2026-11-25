@@ -206,6 +206,7 @@ try{
  Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ Check((await client.GetAsync("/api/v1/ha/coordination")).StatusCode==HttpStatusCode.Unauthorized);
  const string maintenanceRoute = "/api/v1/engine-setup/admission-maintenance";
  using(var maintenance=await client.GetAsync(maintenanceRoute))
     Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);

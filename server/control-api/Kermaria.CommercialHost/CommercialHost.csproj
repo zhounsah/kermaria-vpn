@@ -10,6 +10,8 @@
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialHaConfiguration.cs" Link="CommercialHaConfiguration.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.cs" Link="CommercialConfigurationAuthority.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.Coordination.cs" Link="CommercialConfigurationAuthority.Coordination.cs" />
+    <Compile Include="../Kermaria.ControlApi/HaPeerHeartbeat.cs" Link="HaPeerHeartbeat.cs" />
     <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationMutation.cs" Link="HaConfigurationMutation.cs" />

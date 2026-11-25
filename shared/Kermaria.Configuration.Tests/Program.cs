@@ -5,6 +5,11 @@ using System.Runtime.Versioning;
 using System.Reflection;
 using Kermaria.Configuration;
 int checks=0;
+if (args is ["--ha-coordination"])
+{
+    HaCoordinationTests.Run();
+    return;
+}
 void Check(bool result){checks++;if(!result)throw new Exception("Commercial empty/configuration invariant failed");}
 void Reject(Action action){try{action();}catch(Exception e)when(e is InvalidDataException or InvalidOperationException or JsonException or IOException){checks++;return;}throw new Exception("Invalid administrative change accepted");}
 if (args is ["--ingress-runtime-protocol"])

@@ -36,6 +36,15 @@ internal static class HaAuthorityTests
         Refuse(() => a.Initialize(Config));
         var epochOnePath = Path.Combine(folderA, "ha-v1-configuration.journal");
         var savedOldPrefix = File.ReadAllBytes(epochOnePath);
+        var current = a.Read(Config);
+        bool exchanged = false;
+        await RefuseAsync(() => a.AcquireAsync(Config, (_, _) =>
+        {
+            exchanged = true;
+            return Task.FromResult<HaRoleExclusion?>(null);
+        }, stop, current with { Epoch = current.Epoch + 1 }));
+        Check(!exchanged && a.Read(Config) == current && savedOldPrefix.SequenceEqual(File.ReadAllBytes(epochOnePath)),
+            "stale expected authority is refused before exchange without journal mutation");
         var storeA = new ConfigurationStore(Path.Combine(folderA, "settings"));
         var storeB = new ConfigurationStore(Path.Combine(folderB, "settings"));
         var approved = ProductConfiguration.Empty with

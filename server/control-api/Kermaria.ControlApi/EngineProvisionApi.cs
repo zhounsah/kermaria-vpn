@@ -72,6 +72,18 @@ public static partial class EngineProvisionApi
     }
     internal static void AuditConfigurationAuthority(string root,Guid op,string phase,string actor,string reason)=>
         Audit(root,op.ToString("N"),"configuration-ha-"+phase,actor,reason);
+    internal static void AuditHaCoordination(string root, Guid id, string phase, object record)
+    {
+        if (phase is not ("observed" or "prepared" or "outcome")) throw new ArgumentException("Invalid coordination audit phase.", nameof(phase));
+        string path = Path.Combine(root, $"configuration-ha-coordination-{id:N}-{phase}.json");
+        string pending = path + $".{Guid.NewGuid():N}.pending";
+        try
+        {
+            Write(pending, JsonSerializer.SerializeToUtf8Bytes(record, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            File.Move(pending, path);
+        }
+        finally { if (File.Exists(pending)) File.Delete(pending); }
+    }
     private static string Reason(Input input)
     {
         if(string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl))throw new Refusal("reason_required");

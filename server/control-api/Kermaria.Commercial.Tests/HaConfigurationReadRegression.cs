@@ -28,11 +28,29 @@ internal static class HaConfigurationReadRegression
                 listenAddress = "127.0.0.1", listenPort = 19443, peerAddress = "127.0.0.2", peerPort = 19443,
                 peerServerName = "node.example.test", serverCertificateSha256 = new string('a', 64),
                 clientCertificateSha256 = new string('b', 64), peerServerSha256 = new string('c', 64),
-                peerClientSha256 = new string('d', 64), maxConcurrentClients = 4, timeoutMs = 3000
+                peerClientSha256 = new string('d', 64), maxConcurrentClients = 4, timeoutMs = 3000,
+                coordination = new { profile = "ADAPTIVE", preferredNode = "a", autoResumeLocalAuthorities = true }
             });
             var settings = settingsType.GetMethod("Parse", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [settingsJson])!;
             var authorityType = assembly.GetType("CommercialConfigurationAuthority", true)!;
             var failures = new List<string>();
+            var resumeDelay = authorityType.GetMethod("ResumeDelay", BindingFlags.NonPublic | BindingFlags.Static)!;
+            int[] delays = [5, 10, 20, 40, 80, 160, 320, 640, 900, 900];
+            if (!delays.Select((seconds, index) => (TimeSpan)resumeDelay.Invoke(null, [index + 1])! == TimeSpan.FromSeconds(seconds)).All(match => match))
+                failures.Add("automatic resume backoff");
+            var readAudit = authorityType.GetMethod("ReadAuditDecision", BindingFlags.NonPublic | BindingFlags.Static)!;
+            string auditPath = Path.Combine(root, "audit-shape.json");
+            var operationId = Guid.NewGuid();
+            try
+            {
+                File.WriteAllText(auditPath, JsonSerializer.Serialize(new { operationId, phase = "outcome", decision = new { outcome = "reauthorized" } }));
+                var outcome = (JsonElement)readAudit.Invoke(null, [auditPath, operationId, "outcome"])!;
+                if (outcome.GetProperty("outcome").GetString() != "reauthorized") failures.Add("audit outcome parsing");
+                File.WriteAllText(auditPath, "{\"operationId\":");
+                try { _ = readAudit.Invoke(null, [auditPath, operationId, "outcome"]); failures.Add("truncated audit was accepted"); }
+                catch (TargetInvocationException error) when (error.InnerException is JsonException) { }
+            }
+            finally { File.Delete(auditPath); }
             foreach (string fixture in fixtures)
             {
                 string data = Path.Combine(root, fixture);
@@ -75,6 +93,19 @@ internal static class HaConfigurationReadRegression
                     if (fixture == "missing" && Path.Exists(journalDirectory)) failures.Add("GET created journal directory");
                     if (fixture == "empty" && Directory.EnumerateFileSystemEntries(journalDirectory).Any())
                         failures.Add("GET created or changed journal contents");
+                    if (fixture == "missing")
+                    {
+                        using var coordinationResponse = await http.GetAsync("/api/v1/ha/coordination");
+                        using var coordination = JsonDocument.Parse(await coordinationResponse.Content.ReadAsStringAsync());
+                        var view = coordination.RootElement;
+                        bool validCoordination = coordinationResponse.IsSuccessStatusCode &&
+                            view.GetProperty("profile").GetString() == "ADAPTIVE" && view.GetProperty("autoResumeLocalAuthorities").GetBoolean() &&
+                            !view.GetProperty("localProofListenerRunning").GetBoolean() &&
+                            view.GetProperty("peer").GetProperty("status").GetString() == "waiting" &&
+                            view.GetProperty("configuration").GetProperty("decision").GetProperty("action").GetString() == "wait";
+                        Console.WriteLine($"{(validCoordination ? "PASS" : "FAIL")} coordination view with local listener stopped");
+                        if (!validCoordination) failures.Add("coordination view");
+                    }
                 }
                 finally { await app.StopAsync(); }
             }

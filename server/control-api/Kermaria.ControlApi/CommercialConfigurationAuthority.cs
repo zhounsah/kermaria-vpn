@@ -7,7 +7,7 @@ using Kermaria.Configuration;
 using Kermaria.ServerProduction;
 using Kermaria.TcpIngress;
 
-internal sealed class CommercialConfigurationAuthority : BackgroundService
+internal sealed partial class CommercialConfigurationAuthority : BackgroundService
 {
     private const HaExclusiveRole Role = HaExclusiveRole.Configuration;
     private static readonly JsonSerializerOptions MigrationJson = new(JsonSerializerDefaults.Web)
@@ -40,6 +40,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         this.store = store;
         journalDirectory = ConfigurationStore.AuthorityDirectory(root);
         authority = new HaRoleAuthority(journalDirectory, settings.Topology);
+        heartbeat = settings.Coordination is { } coordination ? new HaPeerEvidenceMonitor(coordination) : null;
         if (settings.IngressVip is { } vip)
             ingressVip = new HaIngressVip(authority, journalDirectory, vip.IdentitySha256, vip.InterfaceId,
                 new(stop => WindowsHaAddress.Observe(vip, stop), stop => WindowsHaAddress.Assign(vip, stop),
@@ -61,9 +62,10 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         var configurationPublisher = HaRolePeerExchange.ForConfigurationPublisher(authority, store,
             () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
             () => Lease, allowLocalHubAccounts: settings.ReplicateLocalHubAccounts);
+        var rolePublisher = ingressVip?.WithConfigurationPublisher(configurationPublisher) ?? configurationPublisher;
         var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
             settings.MaxConcurrentClients, settings.Timeout,
-            ingressVip?.WithConfigurationPublisher(configurationPublisher) ?? configurationPublisher, HaConfigurationReplication.MaxReplyBytes,
+            HaPeerHeartbeat.Wrap(settings.Topology, rolePublisher), HaConfigurationReplication.MaxReplyBytes,
             configurationMutation: settings.ForwardPeerMutations ? AcceptMutationAsync : null);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -75,12 +77,18 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         Task poll = settings.ReplicationIntervalMs is int interval
             ? PollAfterListeningAsync(listening.Task, TimeSpan.FromMilliseconds(interval), client, lifetime.Token)
             : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
+        Task coordinationPoll = heartbeat is not null
+            ? CoordinateAfterListeningAsync(listening.Task, client, lifetime.Token)
+            : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
+        Task heartbeatPoll = heartbeat is not null
+            ? ProbePeerAfterListeningAsync(listening.Task, client, lifetime.Token)
+            : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
         try
         {
-            await Task.WhenAny(listener, poll);
+            await Task.WhenAny(listener, poll, coordinationPoll, heartbeatPoll);
             Volatile.Write(ref peer, null);
             lifetime.Cancel();
-            try { await Task.WhenAll(listener, poll); }
+            try { await Task.WhenAll(listener, poll, coordinationPoll, heartbeatPoll); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         }
         finally
@@ -97,6 +105,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
 
     internal void Map(WebApplication app, Func<string> actor)
     {
+        app.MapGet("/api/v1/ha/coordination", (CancellationToken stop) => ReadCoordinationAsync(stop));
         const string route = "/api/v1/ha/configuration";
         app.MapGet(route, () =>
         {
@@ -196,11 +205,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
                 return vip.InitializeAsync(context.RequestAborted);
             })));
         app.MapPost(route + "/acquire", (Func<HttpContext, Task<IResult>>)(context =>
-            Transition(context, actor, "ingress-vip-acquire", async client =>
-            {
-                using var relay = EngineProvisionApi.GuardExistingRelayForVip(root);
-                return await vip.AcquireAsync(client, () => Volatile.Read(ref peer) == client, context.RequestAborted);
-            })));
+            Transition(context, actor, "ingress-vip-acquire", client => AcquireVipAsync(client, context.RequestAborted))));
         app.MapPost(route + "/release", (Func<HttpContext, Task<IResult>>)(context =>
             Transition(context, actor, "ingress-vip-release", _ => vip.ReleaseAsync(context.RequestAborted))));
         app.MapPost(route + "/finish-release/{transfer:guid}", (Guid transfer, HttpContext context) =>
@@ -329,13 +334,14 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         finally { transition.Release(); }
     }
 
-    private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop)
+    private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop,
+        HaRoleState? expectedCurrent = null)
     {
         if (Volatile.Read(ref lease) is { IsLive: true })
             throw new InvalidOperationException("The local permit is already held.");
         Interlocked.Exchange(ref lease, null)?.Dispose();
         string reviewed = store.HistorySha256();
-        var acquired = await HaRolePeerExchange.AcquireConfigurationAsync(authority, client, reviewed, stop);
+        var acquired = await HaRolePeerExchange.AcquireConfigurationAsync(authority, client, reviewed, stop, expectedCurrent);
         try
         {
             if (Volatile.Read(ref peer) != client || store.HistorySha256() != reviewed || stop.IsCancellationRequested)
@@ -348,6 +354,14 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
             acquired.Dispose();
             throw;
         }
+    }
+
+    private async Task<HaRoleState> AcquireVipAsync(RemoteRoleEvidenceClient client, CancellationToken stop,
+        HaRoleState? expectedCurrent = null)
+    {
+        var vip = ingressVip ?? throw new InvalidOperationException("Ingress VIP is not configured.");
+        using var relay = EngineProvisionApi.GuardExistingRelayForVip(root);
+        return await vip.AcquireAsync(client, () => Volatile.Read(ref peer) == client, stop, expectedCurrent);
     }
 
     private async Task<HaRoleState> ReleaseAsync(RemoteRoleEvidenceClient client, CancellationToken stop)

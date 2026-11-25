@@ -12,7 +12,7 @@ using Kermaria.TcpIngress;
 
 public static class RemoteObservationTransportTests
 {
-    public static async Task TestAsync(CancellationToken cancellationToken, string? authorityFixture = null)
+    public static async Task TestAsync(CancellationToken cancellationToken, string? authorityFixture = null, bool heartbeatOnly = false)
     {
         const string name = "observation.example.test";
         var now = DateTimeOffset.UtcNow;
@@ -37,6 +37,8 @@ public static class RemoteObservationTransportTests
         var crlService = ServeCrlAsync(crlListener, crlPath, crl, crlStop.Token);
         try
         {
+            await TestHeartbeatAsync(ca, server, client, stranger, name, cancellationToken);
+            if (heartbeatOnly) return;
             await TestChannelsAsync(ca, server, client, stranger, revoked, name, cancellationToken);
             await TestMixedRelayAsync(server, client, ca, name, cancellationToken);
             if (authorityFixture is not null)
@@ -59,6 +61,61 @@ public static class RemoteObservationTransportTests
         {
             crlStop.Cancel();
             await crlService;
+        }
+    }
+
+    private static async Task TestHeartbeatAsync(X509Certificate2 ca, X509Certificate2 server,
+        X509Certificate2 client, X509Certificate2 stranger, string name, CancellationToken stop)
+    {
+        var receiver = new HaRoleTopology("heartbeat-fixture", 7, "node-b", "node-a", "node-a", "node-b");
+        var sender = receiver with { LocalNode = "node-a", PeerNode = "node-b" };
+        byte[] ordinary = "ordinary-role-request"u8.ToArray();
+        byte[] ordinaryReply = "ordinary-role-response"u8.ToArray();
+        int forwarded = 0;
+        Task<byte[]?> Next(byte[] request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref forwarded);
+            return Task.FromResult<byte[]?>(request.SequenceEqual(ordinary) ? ordinaryReply : null);
+        }
+
+        var wrapped = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), server, Pin(client), 4,
+            TimeSpan.FromSeconds(3), HaPeerHeartbeat.Wrap(receiver, Next), Trust(ca, false));
+        var legacy = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), server, Pin(client), 4,
+            TimeSpan.FromSeconds(3), (_, _) => Task.FromResult<byte[]?>(null), Trust(ca, false));
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var address = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var legacyAddress = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = wrapped.RunAsync(ep => address.SetResult(ep), done.Token);
+        var legacyRun = legacy.RunAsync(ep => legacyAddress.SetResult(ep), done.Token);
+        try
+        {
+            var endpoint = await address.Task.WaitAsync(stop);
+            RemoteRoleEvidenceClient Create(IPEndPoint ep, X509Certificate2 identity, string pin) =>
+                new(ep, name, pin, identity, TimeSpan.FromSeconds(3), Trust(ca, true));
+            var peer = Create(endpoint, client, Pin(server));
+            async Task<bool> Probe(HaRoleTopology topology, RemoteRoleEvidenceClient target) =>
+                await HaPeerHeartbeat.ProbeAsync(topology, target, TimeSpan.FromSeconds(3), stop);
+
+            Check(await Probe(sender, peer), "matching heartbeat reaches peer over pinned mTLS");
+            Check(!await Probe(sender with { ClusterId = "other-cluster" }, peer), "heartbeat rejects different cluster");
+            Check(!await Probe(sender with { Generation = sender.Generation + 1 }, peer), "heartbeat rejects different generation");
+            Check(!await Probe(sender with { LocalNode = "other-node" }, peer), "heartbeat rejects different source node");
+            Check(!await Probe(sender with { PeerNode = "other-node" }, peer), "heartbeat rejects different destination node");
+            Check(!await Probe(sender, Create(endpoint, stranger, Pin(server))), "heartbeat rejects unauthorized client identity");
+            Check(!await Probe(sender, Create(endpoint, client, new string('0', 64))), "heartbeat rejects incorrect server pin");
+            Check(Volatile.Read(ref forwarded) == 0, "heartbeat frames are not forwarded to legacy handler");
+            var response = await peer.QueryAsync(ordinary, stop);
+            Check(response is not null && response.SequenceEqual(ordinaryReply) && Volatile.Read(ref forwarded) == 1,
+                "ordinary request and response pass unchanged through wrapper");
+            var oldPeer = Create(await legacyAddress.Task.WaitAsync(stop), client, Pin(server));
+            Check(!await Probe(sender, oldPeer), "legacy null response does not establish reachability");
+            Console.WriteLine("PASS heartbeat pinned mTLS: matching topology, mismatches, identity and pin refusal, legacy null, ordinary passthrough");
+        }
+        finally
+        {
+            done.Cancel();
+            await Task.WhenAll(run, legacyRun);
         }
     }
 

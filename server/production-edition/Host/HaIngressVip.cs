@@ -64,14 +64,33 @@ internal sealed class HaIngressVip
         await EnterAsync(stop);
         try
         {
-            if (!HaRoleAuthority.JournalExists(directory, Role)) return new(null, null, false);
-            VerifyBinding();
-            var state = authority.Read(Role);
+            var state = ReadStateUnderGate();
+            if (state is null) return new(null, null, false);
             var presence = await effect.Observe(stop);
-            bool localPermit = lease is { IsLive: true } && lease.State == state;
+            bool localPermit = OwnsPermit(state);
             return new(state, presence, localPermit, localPermit && admission is not null && presence == IngressVipPresence.Present);
         }
         finally { transition.Release(); }
+    }
+
+    internal async Task<(HaRoleState? State, bool LocalPermit)> ObservePermitAsync(CancellationToken stop)
+    {
+        await EnterAsync(stop);
+        try
+        {
+            var state = ReadStateUnderGate();
+            return (state, state is not null && OwnsPermit(state));
+        }
+        finally { transition.Release(); }
+    }
+
+    private bool OwnsPermit(HaRoleState state) => lease is { IsLive: true } && lease.State == state;
+
+    private HaRoleState? ReadStateUnderGate()
+    {
+        if (!HaRoleAuthority.JournalExists(directory, Role)) return null;
+        VerifyBinding();
+        return authority.Read(Role);
     }
 
     internal async Task<HaRoleState> InitializeAsync(CancellationToken stop)
@@ -93,7 +112,7 @@ internal sealed class HaIngressVip
     }
 
     internal async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient peer, Func<bool> listenerCurrent,
-        CancellationToken stop)
+        CancellationToken stop, HaRoleState? expectedCurrent = null)
     {
         await EnterAsync(stop);
         try
@@ -106,7 +125,7 @@ internal sealed class HaIngressVip
                 previous is { Phase: HaLocalRolePhase.Held } && previous.Holder == previous.LocalNode))
                 throw new InvalidOperationException("Local VIP presence does not match the durable authority.");
             var acquired = await authority.AcquireAsync(Role, (challenge, cancellation) =>
-                QueryAsync(peer, challenge, cancellation), stop);
+                QueryAsync(peer, challenge, cancellation), stop, expectedCurrent);
             bool assigning = false;
             try
             {

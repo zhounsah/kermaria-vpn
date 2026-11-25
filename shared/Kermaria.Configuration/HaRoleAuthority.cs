@@ -97,8 +97,14 @@ public sealed class HaRoleAuthority
     /// Obtain a live exclusive permit after a fresh proof from the configured peer.
     /// The exchange must authenticate that peer before passing the response to this authority.
     /// </summary>
+    public Task<HaRoleLease> AcquireAsync(HaExclusiveRole role,
+        Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation) =>
+        AcquireAsync(role, exchange, cancellation, expectedCurrent: null);
+
+    /// <summary>Obtain a fresh permit only if the specified durable state is still current.</summary>
     public async Task<HaRoleLease> AcquireAsync(HaExclusiveRole role,
-        Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation)
+        Func<HaRoleChallenge, CancellationToken, Task<HaRoleExclusion?>> exchange, CancellationToken cancellation,
+        HaRoleState? expectedCurrent)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         cancellation.ThrowIfCancellationRequested();
@@ -106,6 +112,8 @@ public sealed class HaRoleAuthority
         try
         {
             var seen = Read(role);
+            if (expectedCurrent is not null && seen != expectedCurrent)
+                throw new InvalidOperationException("The expected authority changed before acquisition.");
             if (seen.Phase == HaLocalRolePhase.Fencing)
                 throw new InvalidOperationException("Pending local fencing must be resolved.");
             bool resuming = seen.Holder == topology.LocalNode;
