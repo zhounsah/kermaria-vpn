@@ -394,14 +394,18 @@ public static partial class CommercialPolicyAuthoringApi
             profileSha256=statement.GetProperty("profile_sha256").GetString(),profileSha256Meaning="authority_deployment_binding",expiresAt=statement.GetProperty("expires_at").GetUInt64(),
             trustReviewPath=trustPath,trustReviewSha256=Hash(trust),checkpointReviewPath=checkpointPath,checkpointReviewSha256=Hash(checkpoint),chainVerified=false};
     }
-    static async Task<bool> VerifyIndependent(string root,TrustSelection selection,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    static string RegisteredHistoryPath(string root, TrustSelection selection, ulong revision)
     {
-        var (floor,_)=CheckTrust(root,selection);ulong revision=floor.GetProperty("revision").GetUInt64();
         string dir=PublicationDirectory(AuthorityDirectory(root,selection.AuthorityId));
         string history=Path.Combine(dir,$"{selection.AuthorityId}-revision-{revision:00000000000000000000}.json");
         string legacy=Path.Combine(dir,$"revision-{revision:00000000000000000000}.json");
         if(File.Exists(history)&&File.Exists(legacy))throw new InvalidDataException("ambiguous publication revision");
-        if(!File.Exists(history))history=legacy;
+        return File.Exists(history) ? history : legacy;
+    }
+    static async Task<bool> VerifyIndependent(string root,TrustSelection selection,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
+    {
+        var (floor,_)=CheckTrust(root,selection);ulong revision=floor.GetProperty("revision").GetUInt64();
+        string history = RegisteredHistoryPath(root, selection, revision);
         var entries=ReadUniqueJson(PublicFile(history,16*1024*1024));
         if(entries.ValueKind!=JsonValueKind.Array||entries.GetArrayLength() is <1 or >256)throw new InvalidDataException("invalid history");
         var statement=ReadUniqueJson(JsonOctets(entries[entries.GetArrayLength()-1].GetProperty("document"),8*1024*1024));
@@ -415,6 +419,45 @@ public static partial class CommercialPolicyAuthoringApi
             result.GetProperty("policySha256").GetString()!=Hash(JsonOctets(statement.GetProperty("policy_document"),1048576))||
             (expired&&result.GetProperty("expiresAt").GetUInt64()!=expiresAt))throw new InvalidDataException("independent verification failed");
         return expired;
+    }
+
+    static async Task<IResult> ReadRegisteredPublicationAudit(string root, string authorityId,
+        Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
+    {
+        if (!Id(authorityId)) return Results.BadRequest(new { error = "invalid_authority" });
+        var catalog = Catalog(root, authorityId);
+        string directory = AuthorityDirectory(root, authorityId);
+        string lockPath = Path.Combine(PublicationDirectory(directory), "issuer.lock");
+        StorageSecurity.Verify(lockPath, false);
+        using var publisher = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var registration = LatestRegistration(directory);
+        if (registration is null ||
+            registration.Version != "kermaria-independent-trust-registration-v1" ||
+            registration.Selection.AuthorityId != authorityId || registration.Selection.OrganizationId != catalog.OrganizationId)
+            return Results.Conflict(new { error = "policy_audit_trust_unavailable" });
+
+        var (floor, _) = CheckTrust(root, registration.Selection);
+        ulong revision = floor.GetProperty("revision").GetUInt64();
+        string history = RegisteredHistoryPath(root, registration.Selection, revision);
+        byte[] snapshot = PublicFile(history, 16 * 1024 * 1024);
+        bool expired = await VerifyIndependent(root, registration.Selection, runner, stop);
+        if (!snapshot.AsSpan().SequenceEqual(PublicFile(history, 16 * 1024 * 1024)))
+            return Results.Conflict(new { error = "policy_audit_history_changed" });
+        var entries = ReadUniqueJson(snapshot);
+        var publications = entries.EnumerateArray().Select(entry =>
+        {
+            var statement = ReadUniqueJson(JsonOctets(entry.GetProperty("document"), 8 * 1024 * 1024));
+            return new
+            {
+                revision = statement.GetProperty("revision").GetUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                issuedAt = statement.GetProperty("issued_at").GetUInt64(),
+                expiresAt = statement.GetProperty("expires_at").GetUInt64(),
+                owner = statement.GetProperty("owner").GetString(),
+                custodian = statement.GetProperty("custodian").GetString(),
+                policySha256 = Hash(JsonOctets(statement.GetProperty("policy_document"), 1048576)),
+            };
+        }).Reverse().ToArray();
+        return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, chainVerified = true, expired, publications });
     }
     static async Task<PlacementPlan> PlanPlacement(string root,PlaceTrustRequest request,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
@@ -750,6 +793,14 @@ public static partial class CommercialPolicyAuthoringApi
                 catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){unavailable.Add(id);}
             }
             return Results.Ok(new{authorities=states,unavailable,advanceAvailable=true,advanceReason=(string?)null,advanceAppliesEngine=false,engineTransitionRequiresReview=true,localRightsPublicationAvailable=true,localNewBindingsAvailable=true});
+        });
+        app.MapGet("/api/v1/policy-authoring/authorities/{authorityId}/history", async (string authorityId, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            try { return await ReadRegisteredPublicationAudit(authorityRoot, authorityId, runAuthority, context.RequestAborted); }
+            catch (Exception error) when (error is IOException or InvalidDataException or JsonException or
+                UnauthorizedAccessException or InvalidOperationException or ArgumentException or KeyNotFoundException)
+            { return Results.Conflict(new { error = "policy_audit_unavailable" }); }
         });
         app.MapPost("/api/v1/policy-authoring/trust/place/prepare",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var request=await Read<PlaceTrustRequest>(c);

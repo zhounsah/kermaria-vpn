@@ -760,6 +760,107 @@ fn publish(f: &Fixture, p: &Policy, valid_signature: bool) {
     std::fs::write(&f.paths[4], sig).unwrap();
     std::fs::write(&f.paths[3], bytes).unwrap();
 }
+
+// This observes the same engine state used by admission and forwarding, over
+// the real authenticated loopback status endpoint. All files and keys are LAB fixtures.
+async fn observed_policy(addr: std::net::SocketAddr, token: &str) -> serde_json::Value {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stream.write_all(format!(
+        "GET /internal/v1/provider-planning-evidence?organization=org-a HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+    ).as_bytes()).await.unwrap();
+    let mut reply = Vec::new();
+    tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut reply))
+        .await.unwrap().unwrap();
+    let reply = String::from_utf8(reply).unwrap();
+    let (headers, body) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+    serde_json::from_str(body).unwrap()
+}
+
+#[tokio::test]
+async fn published_signed_policy_is_observed_and_changes_tls_traffic_rights() {
+    let f = Fixture::new();
+    let initial_document = std::fs::read(&f.paths[3]).unwrap();
+    let (source, policy) = kvp_server::PolicySource::open(
+        f.paths[3].clone().into(), f.paths[4].clone().into(),
+        f.signing.public_key().as_ref().to_vec(), "org-a".into(),
+        f._dir.path().join("reload-revisions"), &[7; 32],
+    ).unwrap();
+    let (mut server, addr) = start_server(&f, policy).await;
+    server.set_policy_source(source);
+    let control_token = "b".repeat(32);
+    let journal = f._dir.path().join("fixture-control-journal");
+    std::fs::File::create(&journal).unwrap();
+    server.enable_control(kvp_server::ControlConfig {
+        organization_id: "org-a".into(), token: control_token.clone(), journal_path: journal,
+    }).unwrap();
+    let status = server.status_service(kvp_server::StatusConfig {
+        organization_id: "org-a".into(), token: "a".repeat(32), port: 0,
+    }).unwrap();
+    let status_listener = status.bind().await.unwrap();
+    let status_addr = status_listener.local_addr().unwrap();
+    let status_task = tokio::spawn(status.serve(status_listener));
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async { let _ = shutdown.await; }));
+
+    let initial = observed_policy(status_addr, &control_token).await;
+    assert_eq!(initial["source"], "engine");
+    assert_eq!(initial["policyRevision"], "1");
+    assert_eq!(initial["policySha256"], kvp_policy::fingerprint(&initial_document));
+    let (mut a_tx, _) = peer(&f, addr, 6, "lab").await.split();
+    let (_, mut b_rx) = peer(&f, addr, 8, "lab").await.split();
+    let (mut c_tx, mut c_rx) = peer(&f, addr, 10, "lab").await.split();
+    let ab = ethernet(1, 2, 0xa1);
+    a_tx.send_frame(&ab).await.unwrap();
+    receive(&mut b_rx, &ab).await;
+    c_tx.send_frame(&ethernet(3, 1, 0xc1)).await.unwrap();
+    a_tx.send_frame(&ethernet(1, 3, 0xa3)).await.unwrap();
+    no_frame(&mut c_rx).await;
+
+    // Publish a new signed policy with the opposite 1->2 and 1->3 rights.
+    let mut next = f.policy.clone();
+    next.revision = 2;
+    next.rules.retain(|r| !(r.from_port == 1 && r.to_port == 2));
+    next.rules.push(Rule { organization_id: "org-a".into(), hub_id: "lab".into(), from_port: 1, to_port: 3 });
+    let next_document = serde_json::to_vec(&next).unwrap();
+    let expected_hash = kvp_policy::fingerprint(&next_document);
+    assert_ne!(expected_hash, kvp_policy::fingerprint(&initial_document));
+    publish(&f, &next, true);
+    assert_eq!(std::fs::read(&f.paths[3]).unwrap(), next_document);
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let observed = observed_policy(status_addr, &control_token).await;
+            if observed["policyRevision"] == "2" {
+                assert_eq!(observed["source"], "engine");
+                assert_eq!(observed["policySha256"], expected_hash);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }).await.expect("published policy was not loaded");
+
+    // Fresh KVP3 admission independently reports the loaded revision.
+    let mut proof = TlsV3::connect(&f, addr, 6).await;
+    proof.request("org-a", "lab", [31; 16]).await;
+    proof.admitted(&f, 6, [31; 16], 2).await;
+    drop(proof);
+    let (mut a_tx, _) = peer(&f, addr, 6, "lab").await.split();
+    let (mut b_tx, mut b_rx) = peer(&f, addr, 8, "lab").await.split();
+    let (mut c_tx, mut c_rx) = peer(&f, addr, 10, "lab").await.split();
+    b_tx.send_frame(&ethernet(2, 1, 0xb1)).await.unwrap();
+    c_tx.send_frame(&ethernet(3, 1, 0xc2)).await.unwrap();
+    a_tx.send_frame(&ab).await.unwrap();
+    no_frame(&mut b_rx).await;
+    let ac = ethernet(1, 3, 0xa4);
+    a_tx.send_frame(&ac).await.unwrap();
+    receive(&mut c_rx, &ac).await;
+
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task).await.unwrap().unwrap();
+    status_task.abort();
+    let _ = status_task.await;
+}
 #[tokio::test]
 async fn tls_v3_reload_rejects_bad_signature_and_replay_then_revokes() {
     let f = Fixture::new();

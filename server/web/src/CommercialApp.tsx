@@ -11,7 +11,6 @@ import CommercialOperations from "./CommercialOperations";
 import WindowsHaPanel from "./WindowsHaPanel";
 import BridgeStatus from "./BridgeStatus";
 import CommercialUpdates from "./CommercialUpdates";
-import type { LocalHubScope } from "./localHubAccountApi";
 import { parseCommercialSession, type CommercialSession } from "./commercialSession";
 import CommercialOverview from "./CommercialOverview";
 import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
@@ -33,7 +32,7 @@ const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
   {id:"networks",fr:"Hubs — réseaux Ethernet virtuels",en:"Hubs — virtual Ethernet networks",icon:Network},
   {id:"access",fr:"Utilisateurs et accès",en:"Users and access",icon:Users},
-  {id:"policies",fr:"Politiques signées",en:"Signed policies",icon:FileCheck},
+  {id:"policies",fr:"Politiques signées — avancé",en:"Signed policies — advanced",icon:FileCheck},
   {id:"connections",fr:"Sessions et connexions",en:"Sessions and connections",icon:Activity},
   {id:"incoming",fr:"Connexions entrantes",en:"Incoming connections",icon:ArrowDownToLine},
   {id:"protocols",fr:"Protocoles",en:"Protocols",icon:Radio},
@@ -53,7 +52,6 @@ const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
 export default function CommercialApp() {
   const {language,setLanguage,t} = useLanguage();
   const [page,setPage] = useState<Page>("overview");
-  const [localPolicyScope,setLocalPolicyScope] = useState<LocalHubScope>();
   const [ipsecPolicyScope,setIpsecPolicyScope] = useState<{organizationId:string;tunnelId?:string}>();
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
@@ -77,16 +75,10 @@ export default function CommercialApp() {
   const savedEditor = config ? JSON.stringify(editableConfiguration(config),null,2) : "";
   const dirty = !!config && editor !== savedEditor;
   const navigationLocked = busy || formOpen || pickerEditing || securityOpen;
-  function navigate(next: Page) { if (next !== page) { setLocalPolicyScope(undefined); setIpsecPolicyScope(undefined); setPage(next); } }
-  function reviewLocalPolicy(scope: LocalHubScope) {
-    if (navigationLocked || dirty || !administrator || !config?.hubs.some(hub => hub.id === scope.hubId && hub.organizationId === scope.organizationId)) return;
-    setLocalPolicyScope(scope);
-    setIpsecPolicyScope(undefined);
-    setPage("policies");
-  }
+  function navigate(next: Page) { if (next !== page) { setIpsecPolicyScope(undefined); setPage(next); } }
   function reviewIpsecPolicy(organizationId:string, tunnelId?:string) {
     if (navigationLocked || dirty || !administrator || !config?.organizations.some(org => org.id === organizationId)) return;
-    setLocalPolicyScope(undefined); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
+    setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
   }
   async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console"),save?: ConfigurationSave) {
     const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...(save?.key?{"Idempotency-Key":save.key}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
@@ -172,7 +164,7 @@ export default function CommercialApp() {
         {config?<CommercialOverview organizations={config.organizations} token={legacyToken}/>:<section className="panel"><h2>{t("Observations par organisation","Observations by organization")}</h2><p>{t("Connectez-vous pour lire les observations du moteur.","Sign in to read engine observations.")}</p></section>}
         <section className="panel"><div className="panel-heading"><h2>{t("Prochaines étapes","Next steps")}</h2></div><ol className="commercial-steps"><li>{t("Créer une organisation et un réseau VPN dans Réseaux VPN.","Create an organization and a VPN network under VPN networks.")}</li><li>{t("Consulter les certificats et vérifier le raccordement du moteur.","Review certificates and verify the engine connection setup.")}</li><li>{t("Configurer les accès et les connexions entrantes selon vos besoins.","Configure access and incoming connections for your needs.")}</li><li>{t("Enregistrer le brouillon, puis qualifier séparément le trafic réel.","Save the draft, then separately qualify real traffic.")}</li></ol></section></>}
       {!config&&page!=="overview"&&<p className="panel-note">{t("Connectez-vous pour administrer cette section.","Sign in to administer this section.")}</p>}
-      {config&&managerPage&&<ServerManager key={`${config.revision}:${managerPage}`} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} onReviewPolicy={administrator ? reviewLocalPolicy : undefined} />}
+      {config&&managerPage&&<ServerManager key={`${config.revision}:${managerPage}`} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
@@ -199,9 +191,9 @@ export default function CommercialApp() {
       </Suspense>}
       {config && page === "policies" && (administrator ?
         <Suspense fallback={<p role="status">{t("Chargement des politiques signées…", "Loading signed policies…")}</p>}>
-          <PolicyAuthoringPanel key={JSON.stringify([administrator, localPolicyScope, ipsecPolicyScope])} organizations={config.organizations}
+          <PolicyAuthoringPanel key={JSON.stringify([administrator, ipsecPolicyScope])} organizations={config.organizations}
             hubs={config.hubs} token={legacyToken} disabled={busy || dirty || formOpen}
-            administrator={administrator} localHubScope={localPolicyScope} ipsecPolicyScope={ipsecPolicyScope}/>
+            administrator={administrator} ipsecPolicyScope={ipsecPolicyScope}/>
         </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
       {config&&page==="logs"&&<section className="panel"><div className="panel-heading"><h2>{t("Journal d’administration","Administration log")}</h2></div><p className="panel-note">{t("Les modifications sont journalisées par le serveur. La lecture des journaux n’est pas exposée par cette API ; aucun événement n’est inventé dans la console.","Changes are audited by the server. This API does not expose log reading; no event is invented in the console.")}</p></section>}

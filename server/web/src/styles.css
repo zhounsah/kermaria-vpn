@@ -124,3 +124,12 @@
 .commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset > button.primary { grid-column:1 / -1; }
 .commercial-observed-at { font-size:18px !important; line-height:1.4; overflow-wrap:anywhere; }
 @media(max-width:700px) { .commercial-main > .panel:has(> form > fieldset > label > input[max="240"]) > form > fieldset { grid-template-columns:minmax(0,1fr); padding:14px; } }
+
+.policy-authority, .policy-history { padding: 16px 20px; }
+.policy-authority > h2 { margin-top: 0; }
+.policy-authority > label { display: inline-flex; align-items: center; gap: 8px; margin: 8px 12px; }
+.policy-authority summary, .policy-history > summary { cursor: pointer; }
+.policy-authority code { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .policy-authority, .policy-history { padding: 12px; }
+}

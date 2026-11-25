@@ -9,9 +9,10 @@ public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null);
+    sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
-        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request);
+        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision);
     internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
     internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
     internal sealed record NewLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinEthernetSegment,
@@ -222,10 +223,26 @@ public static partial class CommercialPolicyAuthoringApi
         var directory = new LocalHubAccounts(root);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
 
-        app.MapPost(route + "/prepare", async (HttpContext context) =>
+        app.MapGet("/api/v1/policy-authoring/authorities/{authorityId}/engine-policy", async (string authorityId, HttpContext context) =>
         {
-            string who = actor(), session = Session(context, who);
-            var selection = await Read<LocalRightsSelection>(context);
+            _ = Session(context, actor());
+            if (!Id(authorityId)) return Results.BadRequest(new { error = "invalid_authority" });
+            AuthorityCatalog catalog;
+            try { catalog = Catalog(authorityRoot, authorityId); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            { return Results.NotFound(); }
+            if (EngineProvisionApi.InstalledCatalogAuthority(root, catalog.OrganizationId) != authorityId)
+                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false });
+            var observation = await CommercialSessionsApi.ReadLocalPolicy(root, catalog.OrganizationId, null, context.RequestAborted);
+            if (observation is null)
+                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false });
+            return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = true,
+                observation.PolicyRevision, observation.PolicySha256, observedAt = DateTimeOffset.UtcNow });
+        });
+
+        async Task<IResult> Prepare(HttpContext context, string who, string session, LocalRightsSelection selection,
+            AuthorityState? observedAuthority = null, string? observedRevision = null)
+        {
             if (!Id(selection.OrganizationId) || !Id(selection.HubId) || !Id(selection.AuthorityId) ||
                 !IsPolicyDigest(selection.BasePolicySha256) || !Text(selection.Custodian, 256) || !Text(selection.RevocationScope, 512))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
@@ -237,7 +254,7 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.Conflict(new { error = "local_rights_revision_changed" });
 
             var stop = context.RequestAborted;
-            var state = await InspectAuthority(authorityRoot, selection.AuthorityId, runAuthority, stop);
+            var state = observedAuthority ?? await InspectAuthority(authorityRoot, selection.AuthorityId, runAuthority, stop);
             Dictionary<string, string> files;
             try { files = ResolveEnginePolicySnapshot(state, selection.OrganizationId, selection.AuthorityId); }
             catch (InvalidDataException) { return Results.Conflict(new { error = "local_rights_trust_unavailable" }); }
@@ -287,10 +304,55 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules,
-                review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation } });
+                review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
+                    state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
+        }
+        app.MapPost(route + "/prepare", async (HttpContext context) =>
+        {
+            string who = actor(), session = Session(context, who);
+            return await Prepare(context, who, session, await Read<LocalRightsSelection>(context));
+        });
+        app.MapPost(route + "/prepare-current", async (HttpContext context) =>
+        {
+            string who = actor(), session = Session(context, who);
+            var input = await Read<LocalRightsCurrentSelection>(context);
+            if (!Id(input.OrganizationId) || !Id(input.HubId))
+                return Results.BadRequest(new { error = "invalid_local_rights_selection" });
+            PendingLocalRights.TryRemove(session, out _);
+            if (!product.Read().Hubs.Any(hub => hub.Id == input.HubId && hub.OrganizationId == input.OrganizationId))
+                return Results.NotFound();
+            var stop = context.RequestAborted;
+            var observed = await CommercialSessionsApi.ReadLocalPolicy(root, input.OrganizationId, input.HubId, stop);
+            if (observed is null) return Results.Conflict(new { error = "local_rights_engine_unavailable" });
+            string? authorityId = EngineProvisionApi.InstalledCatalogAuthority(root, input.OrganizationId);
+            if (authorityId is null) return Results.Conflict(new { error = "local_rights_authority_unavailable" });
+            AuthorityState state;
+            string custodian;
+            try
+            {
+                state = await InspectAuthority(authorityRoot, authorityId, runAuthority, stop);
+                var pinned = ResolveEnginePolicySnapshot(state, input.OrganizationId, authorityId);
+                var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
+                if (latest.GetProperty("policySha256").GetString() != observed.PolicySha256 ||
+                    latest.GetProperty("revision").GetUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture) != observed.PolicyRevision)
+                    return Results.Conflict(new { error = "local_rights_policy_changed" });
+                byte[] history = PublicFile(pinned["history"], 16 * 1024 * 1024);
+                if (Hash(history) != latest.GetProperty("historySha256").GetString())
+                    throw new InvalidDataException("verified policy history changed");
+                var entries = ReadUniqueJson(history);
+                var statement = ReadUniqueJson(JsonOctets(entries[entries.GetArrayLength() - 1].GetProperty("document"), 8 * 1024 * 1024));
+                if (statement.GetProperty("owner").GetString() != who)
+                    return Results.Conflict(new { error = "local_rights_authority_owner_required" });
+                custodian = statement.GetProperty("custodian").GetString() ?? throw new InvalidDataException("verified custodian missing");
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
+                KeyNotFoundException or FormatException or InvalidOperationException)
+            { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
+            return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
+                authorityId, observed.PolicySha256, custodian, "Saved local access for hub " + input.HubId), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>
@@ -302,16 +364,29 @@ public static partial class CommercialPolicyAuthoringApi
                 !PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
                 return Results.Conflict(new { error = "review_expired_or_changed" });
 
-            var selection = pending.Selection;
-            IDisposable gate;
-            try { gate = directory.LockForRevision(selection.OrganizationId, selection.HubId, selection.AccountRevision, product); }
-            catch (Exception error) when (error is IOException or InvalidOperationException)
-            { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
-            using (gate)
+            async Task<IResult> Publish()
             {
-                byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
-                return Results.Bytes(publication, "application/json");
+                var selection = pending.Selection;
+                if (pending.ObservedRevision is not null)
+                {
+                    var observed = await CommercialSessionsApi.ReadLocalPolicy(root, selection.OrganizationId, selection.HubId, context.RequestAborted);
+                    if (observed is null || observed.PolicyRevision != pending.ObservedRevision ||
+                        observed.PolicySha256 != selection.BasePolicySha256 ||
+                        EngineProvisionApi.InstalledCatalogAuthority(root, selection.OrganizationId) != selection.AuthorityId)
+                        return Results.Conflict(new { error = "local_rights_policy_changed" });
+                }
+                IDisposable gate;
+                try { gate = directory.LockForRevision(selection.OrganizationId, selection.HubId, selection.AccountRevision, product); }
+                catch (Exception error) when (error is IOException or InvalidOperationException)
+                { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
+                using (gate)
+                {
+                    byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
+                    return Results.Bytes(publication, "application/json");
+                }
             }
+            return pending.ObservedRevision is null ? await Publish() :
+                await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted);
         });
     }
 }

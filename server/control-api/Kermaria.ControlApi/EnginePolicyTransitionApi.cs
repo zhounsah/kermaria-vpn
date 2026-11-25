@@ -35,6 +35,35 @@ public static partial class EngineProvisionApi
             if(File.Exists(Path.Combine(directory,"pending.json"))&&!File.Exists(Path.Combine(directory,"resolved.json")))throw new Refusal("policy_transition_recovery_required");
         }
     }
+    internal static string? InstalledCatalogAuthority(string root, string organization)
+    {
+        try
+        {
+            var owner = Owner(root);
+            byte[] configuration = Read(EngineConfig(root), 65536, true);
+            if (!Equal(Hash(configuration), owner.EngineConfigSha256)) return null;
+            using var json = JsonDocument.Parse(configuration);
+            ConfigurationStore.Unique(json.RootElement);
+            if (json.RootElement.GetProperty("policy_organization").GetString() != organization) return null;
+            string? history = json.RootElement.GetProperty("production_authority").GetProperty("history").GetString();
+            return CatalogAuthorityForHistory(root, history);
+        }
+        catch (Exception error) when (Known(error) || error is FormatException) { return null; }
+    }
+    private static string? CatalogAuthorityForHistory(string root, string? history)
+    {
+        if (!Local(history)) return null;
+        string catalog = Path.Combine(root, "policy-authority", "authorities");
+        var parts = Path.GetRelativePath(catalog, history!).Split(Path.DirectorySeparatorChar);
+        return (parts is [_, "publications", _] or [_, "custody", "publications", _]) && ProductConfiguration.Id(parts[0])
+            ? parts[0] : null;
+    }
+    internal static async Task<IResult> WithEnginePolicyGate(Func<Task<IResult>> operation, CancellationToken stop)
+    {
+        if (!await Gate.WaitAsync(0, stop)) return Results.Conflict(new { error = "operation_in_progress" });
+        try { return await operation(); }
+        finally { Gate.Release(); }
+    }
     static void CheckPolicyLifetime(byte[] candidate){
         using var config=JsonDocument.Parse(candidate);
         using var policy=JsonDocument.Parse(Read(config.RootElement.GetProperty("policy_document").GetString()!,1048576,false));

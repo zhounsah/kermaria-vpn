@@ -146,7 +146,7 @@ public static class CommercialSessionsApi
             return value;
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
-    internal static async Task<EngineLocalPolicy?> ReadLocalPolicy(string root, string org, string hub, CancellationToken cancellation)
+    internal static async Task<EngineLocalPolicy?> ReadLocalPolicy(string root, string org, string? hub, CancellationToken cancellation)
     {
         try
         {

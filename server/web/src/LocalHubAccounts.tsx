@@ -128,8 +128,8 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
     <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger", "Reload")}</button>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {snapshot && !uncertain && <section aria-label={t("Application des droits", "Policy application")}>
-      <p role="status"><strong>{confirmed?.state === "applied" ? t("Appliqué par le moteur", "Applied by the engine") :
-          t("Modification en attente", "Change pending")}</strong></p>
+      <p role="status"><strong>{confirmed?.state === "applied" ? t("Appliqué par le moteur", "Applied by the engine") : confirmed?.state === "pending" ?
+          t("Modification en attente", "Change pending") : t("État du moteur non confirmé", "Engine state unconfirmed")}</strong></p>
       {onReviewPolicy && <button type="button" disabled={disabled || busy || dirty}
         onClick={() => onReviewPolicy({ organizationId, hubId, revision: snapshot.revision })}>
         {t("Examiner la politique signée du hub", "Review the hub's signed policy")}
@@ -152,7 +152,7 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
           </li>)}</ul>}
       </details>
     </section>}
-    {snapshot && draft && <form onSubmit={apply}><p>{t("Révision chargée :", "Loaded revision:")} {snapshot.revision}</p><fieldset disabled={disabled || busy || uncertain}>
+    {snapshot && draft && <form onSubmit={apply}><fieldset disabled={disabled || busy || uncertain}>
       <h4>{t("Groupes locaux", "Local groups")}</h4>
       {draft.groups.map((group, i) => <fieldset key={i}><legend>{t("Groupe", "Group")} {i + 1}</legend>
         <label>{t("Identifiant", "ID")}<input required maxLength={64} value={group.id} onChange={e => change({ ...draft, groups: draft.groups.map((g, n) => n === i ? { ...g, id: e.target.value } : g), accounts: draft.accounts.map(a => ({ ...a, groupIds: a.groupIds.map(id => id === group.id ? e.target.value : id) })) })} /></label>
@@ -173,6 +173,6 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
       <button type="button" onClick={() => change({ ...draft, accounts: [...draft.accounts, { username: "", enabled: true, groupIds: [], allowModes: [], denyModes: [], password: "", isNew: true }] })}>{t("Ajouter un compte local", "Add local account")}</button>
       <button type="submit" disabled={!dirty}>{t("Appliquer", "Apply")}</button>
     </fieldset></form>}
-    {snapshot && <section><h4>{t("Droits effectifs retournés par le serveur", "Effective permissions returned by the server")}</h4><p>{t("Instantané de la dernière lecture ; les modifications du brouillon ne sont pas reflétées. Identifiant stable utilisable pour la sélection d’une politique signée.", "Last-read snapshot; draft changes are not reflected. Stable subject ID can be used for signed policy selection.")}</p>{snapshot.accounts.map((a, i) => <div key={i}><strong>{a.username}</strong> — {t("Identifiant du sujet", "Subject ID")}: <code>{a.subjectId}</code>{a.effective.map((entry, n) => <p key={n}>{entry.mode.toUpperCase()}: {entry.allowed ? t("Autorisé", "Allowed") : t("Refusé", "Denied")} — {t("Sources", "Sources")}: {entry.sources.map(sourceLabel).join(", ") || t("Aucune", "None")}</p>)}</div>)}</section>}
+    {snapshot && <section><h4>{t("Droits effectifs retournés par le serveur", "Effective permissions returned by the server")}</h4><p>{t("Instantané de la dernière lecture ; les modifications du brouillon ne sont pas reflétées.", "Last-read snapshot; draft changes are not reflected.")}</p>{snapshot.accounts.map((a, i) => <div key={i}><strong>{a.username}</strong><details><summary>{t("Identifiant technique", "Technical identifier")}</summary><code>{a.subjectId}</code></details>{a.effective.map((entry, n) => <p key={n}>{entry.mode.toUpperCase()}: {entry.allowed ? t("Autorisé", "Allowed") : t("Refusé", "Denied")} — {t("Sources", "Sources")}: {entry.sources.map(sourceLabel).join(", ") || t("Aucune", "None")}</p>)}</div>)}</section>}
   </section>;
 }

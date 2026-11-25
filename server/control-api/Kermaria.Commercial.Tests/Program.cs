@@ -47,6 +47,17 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+{
+    var catalog = typeof(EngineProvisionApi).GetMethod("CatalogAuthorityForHistory",
+        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    string root = Path.Combine(Path.GetTempPath(), "policy-catalog-fixture");
+    string authority = Path.Combine(root, "policy-authority", "authorities", "fixture-owner");
+    object? Find(string path) => catalog.Invoke(null, [root, path]);
+    Check((string?)Find(Path.Combine(authority, "custody", "publications", "revision.json")) == "fixture-owner");
+    Check((string?)Find(Path.Combine(authority, "publications", "revision.json")) == "fixture-owner");
+    Check(Find(Path.Combine(authority, "export", "publications", "revision.json")) is null);
+    Check(Find(Path.Combine(root, "independent", "publications", "revision.json")) is null);
+}
 if (OperatingSystem.IsWindows())
 {
  var read = typeof(EngineProvisionApi).GetMethod("ReadIngressRuntimeFrame",
@@ -267,6 +278,12 @@ try{
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/admin/session")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
+ using(var managedReview=await client.PostAsync("/api/v1/policy-authoring/local-rights/prepare-current",null))
+    Check(managedReview.StatusCode==HttpStatusCode.Unauthorized);
+ using(var engineEvidence=await client.GetAsync("/api/v1/policy-authoring/authorities/fixture/engine-policy"))
+    Check(engineEvidence.StatusCode==HttpStatusCode.Unauthorized);
+ using(var audit=await client.GetAsync("/api/v1/policy-authoring/authorities/fixture/history"))
+    Check(audit.StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/coordination")).StatusCode==HttpStatusCode.Unauthorized);
@@ -312,6 +329,11 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ using(var audit=await client.GetAsync("/api/v1/policy-authoring/authorities/fixture/history"))
+ {
+    using var state = JsonDocument.Parse(await audit.Content.ReadAsStringAsync());
+    Check(audit.StatusCode==HttpStatusCode.Conflict && !state.RootElement.TryGetProperty("publications",out _));
+ }
  var filesBeforeRuntime = Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
     .ToDictionary(path => path, path => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
  using(var runtime=await client.GetAsync(runtimeRoute))
@@ -408,6 +430,17 @@ try{
  Check((await Put("0","https://different.example")).StatusCode==HttpStatusCode.Forbidden);
  Check((await Put("0",address)).IsSuccessStatusCode);
  Check((await Put("0")).StatusCode==HttpStatusCode.Conflict);
+ const string managedReviewRoute = "/api/v1/policy-authoring/local-rights/prepare-current";
+ using(var review=await client.PostAsync(managedReviewRoute,new StringContent(
+     """{"organizationId":"fixture","hubId":"fixture-hub","accountRevision":"0"}""",System.Text.Encoding.UTF8,"application/json")))
+ {
+    using var body=JsonDocument.Parse(await review.Content.ReadAsStringAsync());
+    Check(review.StatusCode==HttpStatusCode.Conflict &&
+        body.RootElement.GetProperty("error").GetString()=="local_rights_engine_unavailable");
+ }
+ using(var review=await client.PostAsync(managedReviewRoute,new StringContent(
+     """{"organizationId":"foreign","hubId":"fixture-hub","accountRevision":"0"}""",System.Text.Encoding.UTF8,"application/json")))
+     Check(review.StatusCode==HttpStatusCode.NotFound);
  Check(File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("fixture-admin")&&!File.ReadAllText(Path.Combine(directory,"configuration-history.json")).Contains("spoofed-untrusted-actor"));
  Check((await client.PostAsync("/api/v1/modules/unknown/activate",null)).StatusCode==HttpStatusCode.BadRequest);
  Check((await client.DeleteAsync("/api/v1/modules/unknown/package")).StatusCode==HttpStatusCode.BadRequest);

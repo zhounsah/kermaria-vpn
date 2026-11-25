@@ -16,7 +16,7 @@ export type LocalRightsPreview = {
   removedRules: Rule[];
   addedRules: Rule[];
   addedBindings: Attachment[];
-  review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string } | null;
+  review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string; authorityId?: string; trustSha256?: string } | null;
 };
 
 const hex = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
@@ -50,35 +50,36 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
   return { ...value, addedRules, addedBindings } as LocalRightsPreview;
 }
 
-export default function LocalRightsPublicationReview({ preview }: { preview: LocalRightsPreview }) {
+export default function LocalRightsPublicationReview({ preview, simple = false }: { preview: LocalRightsPreview; simple?: boolean }) {
   const { t, language } = useLanguage();
   const displayModes = (values: LocalMode[]) => values.length ? values.join(" / ").toUpperCase() : t("aucun", "none");
   const attachments = new Map(preview.addedBindings.map(binding => [binding.subjectId, binding]));
   return <section aria-label={t("Revue des droits locaux", "Local rights review")}>
-    <h3>{t("Droits locaux du hub", "Local rights for the hub")} · {preview.hubId}</h3>
-    <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>
+    <h3>{t("Droits locaux du hub", "Local rights for the hub")}{!simple && <> · {preview.hubId}</>}</h3>
+    {!simple && <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>}
     {preview.changes.length === 0 ? <p>{t("Aucune modification de liaison locale à publier.", "There are no local binding changes to publish.")}</p> :
       <ul>{preview.changes.map(change => {
         const binding = attachments.get(change.subjectId);
         return <li key={change.subjectId}>
-          {change.username ?? change.subjectId} · {t("port", "port")} {change.portId} · {displayModes(change.previousModes)} → {displayModes(change.nextModes)}
-          {binding && <div>VLAN {binding.vlanId} · MAC {binding.sourceMac}
+          {change.username ?? (simple ? t("Compte sans nom disponible", "Account name unavailable") : change.subjectId)}{!simple && <> · {t("port", "port")} {change.portId}</>} · {displayModes(change.previousModes)} → {displayModes(change.nextModes)}
+          {binding && !simple && <div>VLAN {binding.vlanId} · MAC {binding.sourceMac}
             {binding.joinsEthernetSegment && <> · {t("segment Ethernet existant", "existing Ethernet segment")}</>}
             {binding.routerPortId !== null && <> · {t("port de routage", "routing port")} {binding.routerPortId} · IPv4 {binding.neighborAddress}</>}
           </div>}
         </li>;
       })}</ul>}
-    {preview.addedRules.length > 0 && <details open><summary>{t("Règles ajoutées", "Added rules")} ({preview.addedRules.length})</summary>
+    {!simple && preview.addedRules.length > 0 && <details open><summary>{t("Règles ajoutées", "Added rules")} ({preview.addedRules.length})</summary>
       <ul>{preview.addedRules.map(rule => <li key={`${rule.fromPort}:${rule.toPort}`}>{rule.fromPort} → {rule.toPort}</li>)}</ul>
     </details>}
-    {preview.removedRules.length > 0 && <details><summary>{t("Règles retirées avec les liaisons", "Rules removed with the bindings")} ({preview.removedRules.length})</summary>
+    {simple && preview.removedRules.length > 0 && <p>{t("Des règles de trafic seront retirées avec les liaisons concernées.", "Traffic rules will be removed with the affected bindings.")}</p>}
+    {!simple && preview.removedRules.length > 0 && <details><summary>{t("Règles retirées avec les liaisons", "Rules removed with the bindings")} ({preview.removedRules.length})</summary>
       <ul>{preview.removedRules.map(rule => <li key={`${rule.fromPort}:${rule.toPort}`}>{rule.fromPort} → {rule.toPort}</li>)}</ul>
     </details>}
     {preview.blockers.length > 0 && <><p>{t("Droits qui resteront en attente", "Permissions that will remain pending")}</p>
       <ul>{preview.blockers.map(entry => <li key={entry.subjectId}>
         {entry.username} · {displayModes(entry.modes)} · {entry.reason === "binding_missing" ? t("Liaison réseau à définir", "Network binding required") : t("Identité révoquée", "Revoked identity")}
       </li>)}</ul></>}
-    {preview.review && <><p>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · {t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
-      <p>{t("Empreinte de politique", "Policy fingerprint")} <code>{preview.review.policySha256}</code></p></>}
+    {preview.review && <><p>{!simple && <>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · </>}{t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
+      {!simple && <p>{t("Empreinte de politique", "Policy fingerprint")} <code>{preview.review.policySha256}</code></p>}</>}
   </section>;
 }
