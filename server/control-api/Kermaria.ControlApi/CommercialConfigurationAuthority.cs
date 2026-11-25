@@ -372,14 +372,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         return authority.CompleteRelease(Role, operation, () => Volatile.Read(ref lease) is null);
     }
 
-    private HaRoleState? ReadOrMissing()
-    {
-        // A fresh enrollment may have no directory yet, or only the independent VIP journal.
-        if (HaRoleAuthority.JournalExists(journalDirectory, Role)) return authority.Read(Role);
-        if (Directory.Exists(journalDirectory)) StorageSecurity.Verify(journalDirectory, false);
-        else if (Path.Exists(journalDirectory)) throw new InvalidDataException("The configuration authority path is not a directory.");
-        return null;
-    }
+    private HaRoleState? ReadOrMissing() => authority.ReadIfInitialized(Role);
 
     private Task<IResult> Transition(HttpContext context, Func<string> actor, string operation,
         Func<RemoteRoleEvidenceClient, Task<HaRoleState>> action) =>

@@ -56,7 +56,7 @@ internal static class HaRoleJournal
         catch { file.Dispose(); throw; }
     }
 
-    private static void VerifyDirectory(string path, bool machineOwned)
+    internal static void VerifyDirectory(string path, bool machineOwned)
     {
         if (!Path.IsPathFullyQualified(path)) throw new InvalidDataException("Absolute journal path required");
         string directory = Path.GetDirectoryName(path) ?? throw new InvalidDataException("Journal directory required");

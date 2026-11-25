@@ -63,6 +63,24 @@ public sealed class HaRoleAuthority
         return Current(journal, role);
     }
 
+    /// <summary>Read the role or confirm that its journal has not been initialized in valid storage.</summary>
+    public HaRoleState? ReadIfInitialized(HaExclusiveRole role)
+    {
+        if (JournalExists(directory, role)) return Read(role);
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(directory); }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            string parent = Path.GetDirectoryName(directory) ?? throw new InvalidDataException("Journal parent required.");
+            StorageSecurity.Verify(parent, false);
+            return null;
+        }
+        if (!attributes.HasFlag(FileAttributes.Directory))
+            throw new InvalidDataException("The authority path is not a directory.");
+        HaRoleJournal.VerifyDirectory(JournalPath(role), machineOwned);
+        return null;
+    }
+
     /// <summary>Return whether an entry exists at the role journal path; this does not validate the journal or acquire a lock.
     /// Missing paths return false; access and other filesystem errors propagate. A directory or link at the path counts as present.</summary>
     public static bool JournalExists(string directory, HaExclusiveRole role)

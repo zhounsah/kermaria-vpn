@@ -1,5 +1,7 @@
 using System.Net;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using Kermaria.Configuration;
 using Microsoft.AspNetCore.Builder;
@@ -14,7 +16,7 @@ internal static class HaConfigurationReadRegression
     {
         string root = Path.Combine(Directory.GetCurrentDirectory(), ".kermaria-ha-read-" + Guid.NewGuid().ToString("N"));
         StorageSecurity.EnsurePrivateDirectory(root);
-        string[] fixtures = ["missing", "empty", "untrusted", "file-at-directory"];
+        string[] fixtures = ["missing", "empty", "untrusted", "file-at-directory", "missing-data-root"];
         try
         {
             var assembly = typeof(CommercialControl).Assembly;
@@ -43,6 +45,14 @@ internal static class HaConfigurationReadRegression
                         File.WriteAllText(Path.Combine(journalDirectory, "ha-v1-configuration.journal"), "invalid journal\n");
                 }
                 else if (fixture == "file-at-directory") File.WriteAllText(journalDirectory, "invalid authority path\n");
+                else if (fixture == "missing-data-root") Directory.Delete(data);
+                bool emptyWithUntrustedOwner = false;
+                if (fixture == "empty" && OperatingSystem.IsWindows())
+                {
+                    var owner = new DirectoryInfo(journalDirectory).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+                    emptyWithUntrustedOwner = owner is not SecurityIdentifier sid ||
+                        (!sid.IsWellKnown(WellKnownSidType.LocalSystemSid) && !sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid));
+                }
                 var authority = Activator.CreateInstance(authorityType, BindingFlags.Instance | BindingFlags.NonPublic,
                     null, [data, settings, store], null)!;
                 var builder = WebApplication.CreateBuilder();
@@ -57,7 +67,7 @@ internal static class HaConfigurationReadRegression
                     using var http = new HttpClient { BaseAddress = new Uri(address) };
                     using var response = await http.GetAsync("/api/v1/ha/configuration");
                     using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                    bool valid = fixture is "untrusted" or "file-at-directory"
+                    bool valid = fixture is "untrusted" or "file-at-directory" or "missing-data-root" || emptyWithUntrustedOwner
                         ? response.StatusCode == HttpStatusCode.ServiceUnavailable && body.RootElement.GetProperty("error").GetString() == "configuration_authority_unverifiable" && !body.RootElement.GetProperty("localPermit").GetBoolean()
                         : response.StatusCode == HttpStatusCode.OK && !body.RootElement.GetProperty("journalInitialized").GetBoolean() && !body.RootElement.GetProperty("localPermit").GetBoolean();
                     Console.WriteLine($"{(valid ? "PASS" : "FAIL")} {fixture}: HTTP {(int)response.StatusCode}, {body.RootElement}");
