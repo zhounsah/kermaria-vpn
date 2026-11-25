@@ -24,6 +24,20 @@ test("the local-rights review displays new attachments and rejects malformed or 
  assert.throws(()=>localRightsPreview({...review,addedRules:[{hubId:"other",fromPort:61,toPort:80}]},"hub","3",2),/invalid_review/);
  assert.throws(()=>localRightsPreview({...review,addedBindings:[{...review.addedBindings[0],vlanId:4095}]},"hub","3",2),/invalid_review/);
 });
+test("managed attachment, VLAN and IP ACL changes permit a review without local rights changes",()=>{
+ const base={hubId:"hub",accountRevision:"3",baseRevision:2,changes:[],blockers:[],removedRules:[],addedRules:[],addedBindings:[],review:{revision:3,expiresAt:2000,policySha256:hash("a"),confirmationSha256:hash("b")}};
+ const unchanged={bindingsChanged:0,bindingsRemoved:0,vlanSegmentsChanged:false,ipAclChanged:false};
+ for(const change of [{bindingsChanged:1},{bindingsRemoved:2},{vlanSegmentsChanged:true},{ipAclChanged:true}]){
+  const input={...base,managedChanges:{...unchanged,...change}};
+  assert.deepEqual(localRightsPreview(input,"hub","3",2),input);
+  assert.throws(()=>localRightsPreview({...input,review:null},"hub","3",2),/invalid_review/);
+ }
+ assert.throws(()=>localRightsPreview({...base,managedChanges:unchanged},"hub","3",2),/invalid_review/);
+ for(const change of [{bindingsChanged:-1},{bindingsRemoved:1.2},{bindingsChanged:"1"},{ipAclChanged:"true"},{vlanSegmentsChanged:null}])
+  assert.throws(()=>localRightsPreview({...base,managedChanges:{...unchanged,...change}},"hub","3",2),/invalid_review/);
+ assert.throws(()=>localRightsPreview({...base,managedChanges:{...unchanged,ipAclChanged:true},review:{...base.review,policySha256:"invalid"}},"hub","3",2),/invalid_review/);
+ assert.equal(localRightsPreview({...base,managedChanges:null,review:null},"hub","3",2).review,null);
+});
 function fixture(){return {authorityId:"auth",organizationId:"org",issuerPath:"C:\\issuer",publicKeyPath:"C:\\public",publicKeySha256:hash("a"),trustState:"registered",latestPublication:{historyPath:"C:\\history",revision:2,expiresAt:2000,policyAvailable:true,profileSha256:hash("b"),policySha256:hash("c"),chainVerified:false,policy:{version:2,labOnly:false,organizationId:"org",revision:2,issuedAt:900,expiresAt:2000,maxSessions:8,queueCapacity:8,bindings:[{certificateDer:[1],hubId:"hub",portId:1},{certificateDer:[2],hubId:"hub",portId:2}],subjectBindings:[{subjectSid:"S-1-5-21-1",hubId:"hub",portId:3}],rules:[{fromPort:1,toPort:3}],revokedSubjects:[],router:{interfaces:[{id:"route"}],permits:[],clientNetworks:[{certificateSha256:hash("d")},{certificateSha256:hash("e")}]},certificateModeGrants:[{hubId:"hub",certificateSha256:hash("d"),allowedModes:["l2"]}]}},independentTrust:{trustPath:"C:\\anchor",trustSha256:hash("f"),checkpoint:{revision:2,publicationSha256:hash("1")},publicKeySha256:hash("a"),pinsVerified:true,chainVerified:true,excludedAuthoritySha256:[],requiredRevokedSubjects:[]}};}
 function harness(){const calls=[];return {calls,request:async(path,body)=>{calls.push({path,body});if(path==="revocation-review/hash")return {reviewSha256:hash("2"),completenessVerified:false};if(path==="hash")return {policySha256:hash("3")};if(path==="prepare")return {policySha256:hash("3"),confirmationSha256:hash("4")};throw new Error("unexpected_call");}};}
 const translate=(fr)=>fr;

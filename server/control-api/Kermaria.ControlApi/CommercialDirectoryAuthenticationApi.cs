@@ -3,6 +3,7 @@ using System.DirectoryServices.Protocols;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -29,6 +30,18 @@ public static class CommercialDirectoryAuthenticationApi
             try{
                 var users=await Task.Run(()=>LookupUsers(configured,query.Trim()),CancellationToken.None);
                 return Results.Json(new{available=true,source="active_directory",organizationId=org,users,authorizationCreated=false});
+            }catch(Exception e)when(e is LdapException or DirectoryOperationException or InvalidDataException or System.Security.SecurityException or ArgumentException){return Results.Json(new{available=false,reason="directory_lookup_unavailable"},statusCode:503);}
+            finally{Permits.Release();}
+        });
+        app.MapGet("/api/v1/directory-authentication/{org}/groups",async(string org,string? query,HttpContext context)=>{
+            if(!product.Read().Organizations.Any(o=>o.Id==org))return Results.NotFound();
+            if(string.IsNullOrWhiteSpace(query)||query.Length is <2 or >128||query.Any(char.IsControl))return Results.BadRequest(new{error="bounded_directory_query_required"});
+            var configured=store.Read(org);
+            if(!configured.Enabled||!OperatingSystem.IsWindows())return Results.Json(new{available=false,reason="directory_unconfigured"},statusCode:503);
+            if(!await Permits.WaitAsync(0,context.RequestAborted))return Results.StatusCode(429);
+            try{
+                var groups=await Task.Run(()=>LookupGroups(configured,query.Trim()),CancellationToken.None);
+                return Results.Json(new{available=true,source="active_directory",organizationId=org,authorizationCreated=false,groups});
             }catch(Exception e)when(e is LdapException or DirectoryOperationException or InvalidDataException or System.Security.SecurityException or ArgumentException){return Results.Json(new{available=false,reason="directory_lookup_unavailable"},statusCode:503);}
             finally{Permits.Release();}
         });
@@ -103,7 +116,7 @@ public static class CommercialDirectoryAuthenticationApi
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException){return Denied();}
     }
     sealed record AuthorizationRequest(string Token, string OrganizationId, AuthorizationCheck[] Checks);
-    sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer);
+    sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer, string? RequiredGroupSid = null);
     static readonly JsonSerializerOptions AuthorizationJson = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false, NumberHandling = JsonNumberHandling.Strict,
@@ -123,13 +136,61 @@ public static class CommercialDirectoryAuthenticationApi
             var request = doc.Deserialize<AuthorizationRequest>(AuthorizationJson) ?? throw new InvalidDataException();
             if (!ProductConfiguration.Id(request.OrganizationId) || request.Checks is not { Length: >= 1 and <= 256 } ||
                 request.Checks.Any(check => check is null || !ProductConfiguration.Id(check.HubId) ||
-                    !LocalHubAccounts.ValidSubjectId(check.SubjectId) || check.Layer is not (2 or 3)) ||
+                    !LocalHubAccounts.ValidSubjectId(check.SubjectId) || check.Layer is not (2 or 3) || check.RequiredGroupSid is not null) ||
                 !VerifyToken(root, request.Token)) return UnavailableAuthorization();
             var checks = request.Checks.Select(check => new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer)).ToArray();
             var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
             bool[] allowed = product.CheckLocalAuthorizations(request.OrganizationId, checks, lease, () => VerifyToken(root, request.Token));
             return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or
+            ArgumentException or System.Security.SecurityException or InvalidOperationException)
+        { return UnavailableAuthorization(); }
+    }
+
+    internal static async Task<byte[]> VerifyAuthorizationRequestAsync(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority, CancellationToken cancellation)
+    {
+        try
+        {
+            if (body.Length is < 1 or > 49152) return UnavailableAuthorization();
+            using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 8 });
+            ConfigurationStore.Unique(doc.RootElement);
+            var request = doc.Deserialize<AuthorizationRequest>(AuthorizationJson) ?? throw new InvalidDataException();
+            if (!ProductConfiguration.Id(request.OrganizationId) || request.Checks is not { Length: >= 1 and <= 256 } ||
+                request.Checks.Any(check => check is null || !ProductConfiguration.Id(check.HubId) || check.Layer is not (2 or 3)) ||
+                !VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            // Preserve the original local-only behavior and lease handling exactly.
+            if (request.Checks.All(check => check.RequiredGroupSid is null))
+                return VerifyAuthorizationRequest(body, product, root, authority);
+            var config = product.Read();
+            if (!config.Organizations.Any(org => org.Id == request.OrganizationId) ||
+                request.Checks.Any(check => !config.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
+                return UnavailableAuthorization();
+            var allowed = new bool[request.Checks.Length];
+            for (int i = 0; i < request.Checks.Length; i++)
+            {
+                var check = request.Checks[i];
+                if (check.RequiredGroupSid is null)
+                {
+                    if (!LocalHubAccounts.ValidSubjectId(check.SubjectId)) return UnavailableAuthorization();
+                    var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
+                    allowed[i] = product.CheckLocalAuthorizations(request.OrganizationId,
+                        [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer)],
+                        lease, () => VerifyToken(root, request.Token))[0];
+                }
+                else
+                {
+                    var decision = await CommercialAdPolicyMembershipCore.ResolveAsync(request.OrganizationId,
+                        check.SubjectId, check.RequiredGroupSid, product, root, cancellation);
+                    if (decision == CommercialAdPolicyMembershipCore.Decision.Unavailable) return UnavailableAuthorization();
+                    allowed[i] = decision == CommercialAdPolicyMembershipCore.Decision.Allowed;
+                }
+            }
+            if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or
             ArgumentException or System.Security.SecurityException or InvalidOperationException)
         { return UnavailableAuthorization(); }
@@ -164,6 +225,33 @@ public static class CommercialDirectoryAuthenticationApi
         }
         return users.ToArray();
     }
+    static object[] LookupGroups(DirectoryAuthentication config,string query)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+        using var ldap=new LdapConnection(new LdapDirectoryIdentifier(config.Host,config.Port,true,false)){AuthType=AuthType.Negotiate,Timeout=TimeSpan.FromSeconds(5),AutoBind=false};
+        ldap.SessionOptions.ProtocolVersion=3;ldap.SessionOptions.SecureSocketLayer=true;ldap.SessionOptions.ReferralChasing=ReferralChasingOptions.None;
+        ldap.Bind();
+        static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
+        string prefix=Escape(query)+"*";
+        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=group)(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(displayName="+prefix+")(sAMAccountName="+prefix+")(name="+prefix+")))",SearchScope.Subtree,"objectSid","displayName","sAMAccountName","name","groupType"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+        var response=(SearchResponse)ldap.SendRequest(request);
+        if(response.ResultCode!=ResultCode.Success||response.References.Count!=0)throw new InvalidDataException("Incomplete directory response");
+        var groups=new List<object>();var seen=new HashSet<string>(StringComparer.Ordinal);
+        foreach(SearchResultEntry entry in response.Entries){
+            if(entry.Attributes["objectSid"]?.Count!=1||entry.Attributes["objectSid"][0] is not byte[] bytes||
+               entry.Attributes["groupType"]?.Count!=1||entry.Attributes["groupType"][0] is not string flags||
+               !int.TryParse(flags,out int kind)||(unchecked((uint)kind)&0x80000000u)==0)continue;
+            var sid=new SecurityIdentifier(bytes,0);
+            // The managed membership resolver accepts canonical domain-account SIDs only.
+            if(sid.AccountDomainSid is null||sid.Value.Split('-').Length!=8||!seen.Add(sid.Value))continue;
+            string? name=entry.Attributes["displayName"]?.Count==1?entry.Attributes["displayName"][0] as string:null;
+            if(string.IsNullOrWhiteSpace(name))name=entry.Attributes["sAMAccountName"]?.Count==1?entry.Attributes["sAMAccountName"][0] as string:null;
+            if(string.IsNullOrWhiteSpace(name))name=entry.Attributes["name"]?.Count==1?entry.Attributes["name"][0] as string:null;
+            if(string.IsNullOrWhiteSpace(name)||name.Length>256||name.Any(char.IsControl))continue;
+            groups.Add(new{groupSid=sid.Value,displayName=name});
+        }
+        return groups.ToArray();
+    }
     static (string Principal,string Sid)? Authenticate(DirectoryAuthentication config,string username,string password)
     {
         if(!OperatingSystem.IsWindows())return null;
@@ -194,4 +282,139 @@ public static class CommercialDirectoryAuthenticationApi
         try{int count;while((count=await context.Request.Body.ReadAsync(buffer,deadline.Token))!=0){if(memory.Length+count>maximum)throw new InvalidDataException();memory.Write(buffer,0,count);}return memory.ToArray();}
         finally{CryptographicOperations.ZeroMemory(buffer);if(memory.TryGetBuffer(out var segment))CryptographicOperations.ZeroMemory(segment.AsSpan());}
     }
+}
+
+// Membership is evidence for a policy compiler, not a policy grant.
+public static class CommercialAdPolicyMembershipCore
+{
+    public enum Decision { Denied, Allowed, Unavailable }
+    public delegate Task<Decision> DirectoryQuery(DirectoryAuthentication configuration, string userSid,
+        string groupSid, CancellationToken cancellation);
+    static readonly SemaphoreSlim Permits = new(8, 8);
+    static readonly TimeSpan Budget = TimeSpan.FromSeconds(15);
+
+    // The injected query is a test seam; production callers use the overload below.
+    public static async Task<Decision> ResolveAsync(string organizationId, string userSid, string groupSid,
+        Func<string, bool> organizationExists, Func<string, DirectoryAuthentication> readConfiguration,
+        DirectoryQuery query, CancellationToken cancellation)
+    {
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!OperatingSystem.IsWindows() || !ProductConfiguration.Id(organizationId) ||
+                !ValidPair(userSid, groupSid) || !organizationExists(organizationId)) return Decision.Denied;
+            var config = readConfiguration(organizationId);
+            DirectoryAuthentication.Validate(config);
+            if (!config.Enabled || config.OrganizationId != organizationId) return Decision.Denied;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(Budget);
+            var result = await query(config, userSid, groupSid, deadline.Token).WaitAsync(deadline.Token);
+            if (!organizationExists(organizationId) || readConfiguration(organizationId) != config)
+                return Decision.Unavailable;
+            return result is Decision.Allowed or Decision.Denied ? result : Decision.Unavailable;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
+        { return Decision.Unavailable; }
+    }
+
+    public static Task<Decision> ResolveAsync(string organizationId, string userSid, string groupSid,
+        ConfigurationStore product, string dataRoot, CancellationToken cancellation) =>
+        ResolveAsync(organizationId, userSid, groupSid,
+            org => product.Read().Organizations.Any(item => item.Id == org),
+            org => new DirectoryAuthenticationStore(dataRoot).Read(org), QueryAsync, cancellation);
+
+    [SupportedOSPlatform("windows")]
+    static bool ValidPair(string user, string group)
+    {
+        try
+        {
+            var u = new SecurityIdentifier(user); var g = new SecurityIdentifier(group);
+            return u.Value == user && g.Value == group && u.Value.Split('-').Length == 8 &&
+                g.Value.Split('-').Length == 8 && u.AccountDomainSid is not null &&
+                g.AccountDomainSid is not null && u.AccountDomainSid.Equals(g.AccountDomainSid) && !u.Equals(g);
+        }
+        catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
+    }
+
+    static async Task<Decision> QueryAsync(DirectoryAuthentication config, string user, string group, CancellationToken cancellation)
+    {
+        if (!OperatingSystem.IsWindows()) return Decision.Unavailable;
+        if (!await Permits.WaitAsync(0, cancellation)) return Decision.Unavailable;
+        // Keep the permit until the synchronous LDAP operation actually terminates, even on cancellation.
+        return await Task.Run(() =>
+        {
+            try { return OperatingSystem.IsWindows() ? Query(config, user, group, cancellation) : Decision.Unavailable; }
+            finally { Permits.Release(); }
+        }, CancellationToken.None);
+    }
+
+    [SupportedOSPlatform("windows")]
+    static Decision Query(DirectoryAuthentication config, string user, string group, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        using var ldap = new LdapConnection(new LdapDirectoryIdentifier(config.Host, config.Port, true, false))
+            { AuthType = AuthType.Negotiate, Timeout = TimeSpan.FromSeconds(4), AutoBind = false };
+        ldap.SessionOptions.ProtocolVersion = 3;
+        ldap.SessionOptions.SecureSocketLayer = true;
+        ldap.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+        ldap.Bind(); // Windows service identity; default OS TLS validation, no credentials or callback.
+        string userFilter = "(objectSid=" + SidFilter(user) + ")";
+        string groupFilter = "(objectSid=" + SidFilter(group) + ")";
+        var groups = Search(ldap, config.SearchBase, groupFilter, cancellation, "objectSid", "objectCategory", "groupType");
+        if (groups.Entries.Count != 1) return Decision.Denied;
+        var entry = groups.Entries[0];
+        if (!MatchesSid(entry, group) || entry.Attributes["groupType"]?.Count != 1 ||
+            entry.Attributes["groupType"][0] is not string groupType || !int.TryParse(groupType, out int kind) ||
+            (unchecked((uint)kind) & 0x80000000u) == 0 ||
+            string.IsNullOrWhiteSpace(entry.DistinguishedName) || entry.DistinguishedName.Length > 2048)
+            return Decision.Denied;
+        string filter = "(&(objectCategory=person)(objectClass=user)" + userFilter + ")";
+        var users = Search(ldap, config.SearchBase, userFilter, cancellation, "objectSid", "objectClass", "objectCategory", "userPrincipalName", "userAccountControl");
+        if (users.Entries.Count != 1) return Decision.Denied;
+        var person = users.Entries[0];
+        if (!MatchesSid(person, user) || person.Attributes["userPrincipalName"]?.Count != 1 ||
+            person.Attributes["userPrincipalName"][0] is not string upn ||
+            upn.Count(c => c == '@') != 1 || !upn.EndsWith("@" + config.Domain, StringComparison.OrdinalIgnoreCase) ||
+            person.Attributes["userAccountControl"]?.Count != 1 ||
+            person.Attributes["userAccountControl"][0] is not string flags ||
+            !int.TryParse(flags, out int control) || (control & 2) != 0) return Decision.Denied;
+        // AD's matching-rule-in-chain covers nested memberOf links. Primary-group membership
+        // is not represented by memberOf and is deliberately denied by this contract.
+        string nested = "(&" + filter + "(memberOf:1.2.840.113556.1.4.1941:=" + Escape(entry.DistinguishedName) + "))";
+        var members = Search(ldap, config.SearchBase, nested, cancellation, "objectSid", "userAccountControl", "userPrincipalName");
+        if (members.Entries.Count != 1 || !MatchesSid(members.Entries[0], user)) return Decision.Denied;
+        var member = members.Entries[0];
+        return member.Attributes["userAccountControl"]?.Count == 1 &&
+            member.Attributes["userAccountControl"][0] is string currentFlags && int.TryParse(currentFlags, out int currentControl) &&
+            (currentControl & 2) == 0 && member.Attributes["userPrincipalName"]?.Count == 1 &&
+            member.Attributes["userPrincipalName"][0] is string currentUpn && currentUpn.Equals(upn, StringComparison.OrdinalIgnoreCase)
+            ? Decision.Allowed : Decision.Denied;
+    }
+
+    static SearchResponse Search(LdapConnection ldap, string root, string filter, CancellationToken cancellation, params string[] attributes)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var request = new SearchRequest(root, filter, SearchScope.Subtree, attributes)
+            { SizeLimit = 2, TimeLimit = TimeSpan.FromSeconds(4) };
+        var response = (SearchResponse)ldap.SendRequest(request, TimeSpan.FromSeconds(4));
+        cancellation.ThrowIfCancellationRequested();
+        if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
+            throw new InvalidDataException("Incomplete directory response");
+        return response;
+    }
+
+    [SupportedOSPlatform("windows")]
+    static bool MatchesSid(SearchResultEntry entry, string expected) =>
+        entry.Attributes["objectSid"]?.Count == 1 && entry.Attributes["objectSid"][0] is byte[] bytes &&
+        new SecurityIdentifier(bytes, 0).Value == expected;
+    [SupportedOSPlatform("windows")]
+    static string SidFilter(string value)
+    {
+        var sid = new SecurityIdentifier(value); var bytes = new byte[sid.BinaryLength]; sid.GetBinaryForm(bytes, 0);
+        return string.Concat(bytes.Select(b => $"\\{b:X2}"));
+    }
+    static string Escape(string value) => value.Replace("\\", "\\5c", StringComparison.Ordinal)
+        .Replace("*", "\\2a", StringComparison.Ordinal).Replace("(", "\\28", StringComparison.Ordinal)
+        .Replace(")", "\\29", StringComparison.Ordinal).Replace("\0", "\\00", StringComparison.Ordinal);
 }

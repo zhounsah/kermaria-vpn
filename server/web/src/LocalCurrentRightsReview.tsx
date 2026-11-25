@@ -57,16 +57,16 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
       published = true;
       if (applyOnServer && review.authorityId && review.trustSha256) {
         await applyPublishedPolicy({ organizationId: scope.organizationId, authorityId: review.authorityId, revision: review.revision, policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Local hub rights publication", post);
-        setNotice(t("Droits appliqués et vérifiés auprès du moteur.", "Rights applied and verified with the engine."));
-      } else setNotice(t("Droits publiés. L’application au moteur n’est pas confirmée : relisez son état depuis les comptes du hub.", "Rights published. Engine application is not confirmed: check its state from the hub accounts."));
+        setNotice(t("Politique appliquée et vérifiée auprès du moteur.", "Policy applied and verified with the engine."));
+      } else setNotice(t("Politique publiée. L’application au moteur n’est pas confirmée : relisez son état depuis les comptes du hub.", "Policy published. Engine application is not confirmed: check its state from the hub accounts."));
       setUncertain(true);
     } catch (error) {
       setUncertain(true);
-      setNotice(published ? t("Droits publiés ; application au moteur non confirmée. Vérifiez le moteur et le point de contrôle avant toute reprise.", "Rights published; engine application unconfirmed. Check the engine and checkpoint before resuming.") : t("Publication non confirmée. Vérifiez l’inventaire et l’état du moteur avant toute nouvelle revue.", "Publication unconfirmed. Check the inventory and engine state before another review."));
+      setNotice(published ? t("Politique publiée ; application au moteur non confirmée. Vérifiez le moteur et le point de contrôle avant toute reprise.", "Policy published; engine application unconfirmed. Check the engine and checkpoint before resuming.") : t("Publication non confirmée. Vérifiez l’inventaire et l’état du moteur avant toute nouvelle revue.", "Publication unconfirmed. Check the inventory and engine state before another review."));
     } finally { setBusy(false); }
   }
-  return <section aria-label={t("Publication des droits locaux", "Local rights publication")}>
-    <p>{t("Préparez la revue à partir de la politique observée et des droits enregistrés pour ce hub.", "Prepare the review from the observed policy and saved rights for this hub.")}</p>
+  return <section aria-label={t("Publication des accès du hub", "Hub access publication")}>
+    <p>{t("Préparez la revue des droits locaux, des liaisons et des règles réseau à partir de la politique observée et de la configuration enregistrée.", "Review local rights, attachments and network rules using the observed policy and saved configuration.")}</p>
     {notice && <p role="status">{notice}</p>}
     {!preview && <button type="button" disabled={disabled || busy || uncertain} onClick={() => void prepare()}>{t("Préparer la revue des droits", "Prepare rights review")}</button>}
     {preview && <><LocalRightsPublicationReview preview={preview} simple/>{preview.review && <><p>{t("La revue expire après deux minutes et nécessite une confirmation explicite.", "The review expires after two minutes and requires explicit confirmation.")}</p><label><input type="checkbox" checked={applyOnServer} disabled={disabled || busy} onChange={event => setApplyOnServer(event.target.checked)}/>{t("Appliquer aussi au moteur. J’autorise la garde du point de contrôle sur ce serveur et le démarrage ou redémarrage éventuel du moteur.", "Also apply to the engine. I authorize storing the checkpoint on this server and starting or restarting the engine if necessary.")}</label><button type="button" className="primary" disabled={disabled || busy} onClick={() => void confirm()}>{applyOnServer ? t("Confirmer et appliquer", "Confirm and apply") : t("Confirmer la publication", "Confirm publication")}</button></>}<button type="button" disabled={busy} onClick={() => { setPreview(null); setApplyOnServer(false); }}>{t("Annuler la revue", "Cancel review")}</button></>}

@@ -18,13 +18,16 @@ using Kermaria.Configuration;
 public static partial class CommercialPolicyAuthoringApi
 {
     public sealed record Binding(int[] CertificateDer,string OrganizationId,string HubId,uint PortId,ushort VlanId,int[] SourceMac,uint? MaxUnicastFramesPerSecond=null);
-    public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes);
+    public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RequiredGroupSid=null);
     public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
     public sealed record IpsecTunnelGrant(string TunnelId, string ConfigurationSha256);
     public sealed record LocalAccountFreshness(string HubId,ushort MaxStaleSeconds);
     public sealed record EthernetBridge(uint PortId,string InterfaceId);
     public sealed record EthernetSegment(string HubId,ushort VlanId,EthernetBridge? Bridge);
     public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
+    public sealed record IpAccessRule(string HubId,string Action,string Protocol,string Source,string Destination,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? Port);
     public sealed record Neighbor(string Address,int[] Mac);
     public sealed record RouterInterface(string Id,string HubId,uint PortId,ushort VlanId,string Address,string Network,byte Prefix,int[] Mac,ushort Mtu,Neighbor[] Neighbors);
     public sealed record Permit(string From,string To);
@@ -37,7 +40,8 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] CertificateModeGrant[]? CertificateModeGrants=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] EthernetSegment[]? EthernetSegments=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpsecTunnelGrant[]? IpsecTunnels=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountFreshness[]? LocalAccountFreshness=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountFreshness[]? LocalAccountFreshness=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpAccessRule[]? IpAccessRules=null);
     public sealed record Checkpoint(ulong Revision,string PublicationSha256);
     public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
         ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,

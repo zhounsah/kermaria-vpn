@@ -84,6 +84,45 @@ fn policy() -> Value {
           "provider_id":"wg-lab","protocol":"quic","layer":"l3","routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],
           "dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}],"policy_revision":2,"policy_expires_at":100}]})
 }
+
+#[test]
+fn signed_ip_acl_strict_validation_and_legacy_serialization() {
+    let legacy = policy();
+    let mut fixture = Fixture::new();
+    let verified = fixture.verify(&legacy).unwrap();
+    assert!(verified.policy().ip_access_rules.is_none());
+    assert!(!serde_json::to_string(verified.policy()).unwrap().contains("ip_access_rules"));
+
+    let base = json!({"hub_id":"hub-a","action":"allow","protocol":"tcp",
+        "source":"10.1.0.0/24","destination":"10.2.0.0/24","port":443});
+    let mut doc = legacy.clone();
+    doc["ip_access_rules"] = json!([base.clone()]);
+    let mut fixture = Fixture::new();
+    let checked = fixture.verify(&doc).unwrap();
+    assert_eq!(checked.policy().ip_access_rules.as_ref().unwrap().len(), 1);
+    assert_ne!(fingerprint(checked.document()), fingerprint(verified.document()));
+    let bytes = serde_json::to_vec(&doc).unwrap();
+    let signature = fixture.signer.sign(&bytes);
+    let mut changed = doc.clone(); changed["ip_access_rules"][0]["action"] = json!("deny");
+    let changed_bytes = serde_json::to_vec(&changed).unwrap();
+    let mut independent = Fixture::new();
+    assert!(VerifiedPolicy::verify_and_commit(&changed_bytes, signature.as_ref(),
+        fixture.signer.public_key().as_ref(), "org-a", 20, &mut independent.store).is_err());
+
+    let mut invalid = vec![];
+    for (key, value) in [("action", json!("ALLOW")), ("protocol", json!("sctp")),
+        ("source", json!("10.1.0.1/24")), ("destination", json!("2001:db8::/32")),
+        ("port", json!(0)), ("port", Value::Null), ("hub_id", json!("bad hub")),
+        ("unexpected", json!(true))] {
+        let mut item = base.clone(); item[key] = value; invalid.push(json!([item]));
+    }
+    let mut bad_port = base.clone(); bad_port["protocol"] = json!("icmp"); invalid.push(json!([bad_port]));
+    invalid.push(Value::Null);
+    for rules in invalid {
+        let mut doc = legacy.clone(); doc["ip_access_rules"] = rules;
+        assert!(Fixture::new().verify(&doc).is_err(), "accepted {doc}");
+    }
+}
 fn request<'a>(routes: &'a [ClientRoute], dns: &'a [ClientDns]) -> ProviderRequest<'a> {
     ProviderRequest {
         organization_id: "org-a",

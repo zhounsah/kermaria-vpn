@@ -12,7 +12,7 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
-        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision);
+        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed);
     internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
     internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
     internal sealed record NewLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinEthernetSegment,
@@ -39,10 +39,12 @@ public static partial class CommercialPolicyAuthoringApi
         return Hash(Encoding.ASCII.GetBytes("KERMARIA-REVOCATION-REVIEW-V1\0").Concat(bytes).ToArray());
     }
 
-    static string LocalSubjectDigest(string organization, string subject)
+    static string LocalSubjectDigest(string organization, string subject) =>
+        SignedSubjectDigest(organization, subject, "KERMARIA-LOCAL-SUBJECT-V1\0"u8);
+
+    static string SignedSubjectDigest(string organization, string subject, ReadOnlySpan<byte> domain)
     {
         // Wire representation shared with kvp_policy::subject_hash.
-        ReadOnlySpan<byte> domain = "KERMARIA-LOCAL-SUBJECT-V1\0"u8;
         Span<byte> identity = stackalloc byte[domain.Length + 4 + organization.Length + subject.Length];
         domain.CopyTo(identity);
         Span<byte> organizationField = identity[domain.Length..];
@@ -55,7 +57,7 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     // Call only with a verified policy and the selected hub's persisted snapshot.
-    internal static LocalBindingPlan PlanLocalBindings(Policy previous, string hub, LocalHubAccountsView desired)
+    internal static LocalBindingPlan PlanLocalBindings(Policy previous, string hub, LocalHubAccountsView desired, IReadOnlySet<uint>? managedPorts = null)
     {
         var accounts = desired.Accounts.ToDictionary(account => account.SubjectId, StringComparer.Ordinal);
         var modes = accounts.Values.ToDictionary(account => account.SubjectId,
@@ -77,6 +79,11 @@ public static partial class CommercialPolicyAuthoringApi
             }
 
             known.Add(binding.SubjectSid);
+            if (managedPorts?.Contains(binding.PortId) == true)
+            {
+                bindings.Add(binding);
+                continue;
+            }
             var account = accounts.GetValueOrDefault(binding.SubjectSid);
             string[] wanted = modes.GetValueOrDefault(binding.SubjectSid) ?? [];
             if (wanted.Length > 0 && revoked.Contains(LocalSubjectDigest(previous.OrganizationId, binding.SubjectSid)))
@@ -221,6 +228,7 @@ public static partial class CommercialPolicyAuthoringApi
         const string route = "/api/v1/policy-authoring/local-rights";
         string authorityRoot = Path.Combine(root, "policy-authority");
         var directory = new LocalHubAccounts(root);
+        MapManagedAttachments(app, product, root, actor);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
 
         app.MapGet("/api/v1/policy-authoring/authorities/{authorityId}/engine-policy", async (string authorityId, HttpContext context) =>
@@ -269,12 +277,38 @@ public static partial class CommercialPolicyAuthoringApi
                 previous.ExpiresAt <= now + 180 || previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64())
                 return Results.Conflict(new { error = "local_rights_policy_unavailable" });
 
-            var plan = PlanLocalBindings(previous, selection.HubId, desired);
+            ManagedInputs? managed = null;
+            ManagedPolicyChanges? managedChanges = null;
+            HashSet<uint>? managedPorts = null;
+            if (observedRevision is not null)
+            {
+                try
+                {
+                    managed = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, stop);
+                    managedPorts = ManagedPorts(selection.OrganizationId, selection.HubId, managed.Attachments).Keys.ToHashSet();
+                }
+                catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
+            }
+            var plan = PlanLocalBindings(previous, selection.HubId, desired, managedPorts);
             try { plan = AddLocalBindings(previous, selection.HubId, plan, selection.NewBindings ?? []); }
             catch (LocalBindingRefused error) { return Results.BadRequest(new { error = error.Message }); }
-            if (plan.Changes.Length == 0)
+            if (managed is not null)
+            {
+                try
+                {
+                    var output = CompileManagedPolicy(plan.Policy, selection.HubId, managed.Attachments, desired,
+                        managed.Identities, managed.Config, managed.VerifiedMembers);
+                    managedChanges = output.Changes;
+                    var managedIds = managed.Attachments.Attachments.Where(item => item.Kind == "local").Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
+                    plan = plan with { Policy = output.Policy,
+                        Blockers = plan.Blockers.Where(blocker => blocker.Reason != "binding_missing" || !managedIds.Contains(blocker.SubjectId)).ToArray() };
+                }
+                catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
+                catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+            }
+            if (plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                    plan.RemovedRules, plan.AddedBindings, plan.AddedRules, review = (object?)null });
+                    plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, review = (object?)null });
 
             var policy = plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now };
             var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
@@ -304,9 +338,9 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                plan.RemovedRules, plan.AddedBindings, plan.AddedRules,
+                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
                     state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
         }
@@ -381,6 +415,17 @@ public static partial class CommercialPolicyAuthoringApi
                 { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
                 using (gate)
                 {
+                    if (pending.Managed is { } previous)
+                    {
+                        try
+                        {
+                            var current = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, context.RequestAborted);
+                            if (current.Config.Revision != previous.Config.Revision || current.Attachments.Revision != previous.Attachments.Revision ||
+                                current.Identities.Revision != previous.Identities.Revision || !current.VerifiedMembers.SetEquals(previous.VerifiedMembers))
+                                return Results.Conflict(new { error = "managed_policy_inputs_changed" });
+                        }
+                        catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
+                    }
                     byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
                     return Results.Bytes(publication, "application/json");
                 }

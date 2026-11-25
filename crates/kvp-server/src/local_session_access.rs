@@ -9,6 +9,21 @@ use std::{
 };
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
+// Independently bounded from local-account freshness; the broker must keep
+// confirming a signed AD group requirement at least every ten seconds.
+pub(super) const AD_GROUP_MAX_STALE_SECONDS: u16 = 10;
+
+pub(super) async fn initial_group_check<F, C>(organization: &str, hub: &str, sid: &str, layer: u8, group: &str, check: C) -> Result<Instant, ()>
+where C: FnOnce(LocalAccessCheck) -> F, F: std::future::Future<Output = Result<Vec<bool>, ()>> {
+    if hub.is_empty() || !matches!(layer, 2 | 3)
+        || kvp_policy::ad_subject_hash(organization, sid).is_err()
+        || kvp_policy::ad_subject_hash(organization, group).is_err() { return Err(()); }
+    let request = LocalAccessCheck { hub_id: hub.into(), subject_id: sid.into(), layer, required_group_sid: Some(group.into()) };
+    let started = Instant::now();
+    let allowed = tokio::time::timeout(Duration::from_secs(3), check(request)).await.map_err(|_| ())??;
+    if allowed.as_slice() != [true] { return Err(()); }
+    Ok(started)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct AuthorizationWindow {
@@ -64,10 +79,10 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
         .sessions
         .iter()
         .filter_map(|(key, session)| {
-            let SessionIdentity::Directory { sid, layer, .. } = &session.identity else {
+            let SessionIdentity::Directory { sid, layer, required_group_sid, .. } = &session.identity else {
                 return None;
             };
-            if !sid.starts_with("local:")
+            if (!sid.starts_with("local:") && required_group_sid.is_none())
                 || key.0 != state.policy.organization_id
                 || !session.access_is_current(now)
             {
@@ -80,6 +95,7 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
                     hub_id: key.1.clone(),
                     subject_id: sid.clone(),
                     layer: *layer,
+                    required_group_sid: required_group_sid.clone(),
                 },
             })
         })
@@ -104,6 +120,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                 continue;
             };
             let organization = &first.key.0;
+            let group_checks = observations.iter().any(|o| o.check.required_group_sid.is_some());
             if channel
                 .as_ref()
                 .is_none_or(|connection| connection.needs_reopen())
@@ -120,6 +137,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                             hub_id: item.check.hub_id.clone(),
                             subject_id: item.check.subject_id.clone(),
                             layer: item.check.layer,
+                            required_group_sid: item.check.required_group_sid.clone(),
                         })
                         .collect::<Vec<_>>();
                     connection.check(organization, &checks).await
@@ -131,7 +149,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                     if unavailable {
                         event(
                             AuditMode::Commercial,
-                            "local_account_authority_restored",
+                            if group_checks { "directory_access_authority_restored" } else { "local_account_authority_restored" },
                             organization,
                             "",
                             0,
@@ -152,7 +170,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                     if !unavailable {
                         event(
                             AuditMode::Commercial,
-                            "local_account_authority_unavailable",
+                            if group_checks { "directory_access_authority_unavailable" } else { "local_account_authority_unavailable" },
                             organization,
                             "",
                             0,
@@ -182,19 +200,20 @@ fn reconcile(
         if session.generation != item.generation {
             continue;
         }
+        let group = item.check.required_group_sid.is_some();
         if !session.access_is_current(now) {
             remove(
                 state,
                 &item.key,
                 item.generation,
-                "local_account_access_expired",
+                if group { "ad_group_access_expired" } else { "local_account_access_expired" },
             );
         } else if !allowed {
             remove(
                 state,
                 &item.key,
                 item.generation,
-                "local_account_access_revoked",
+                if group { "ad_group_access_revoked" } else { "local_account_access_revoked" },
             );
         } else {
             if let SessionIdentity::Directory {
@@ -213,11 +232,12 @@ pub(super) fn expire(state: &mut State, now: Instant) {
         .sessions
         .iter()
         .filter_map(|(key, session)| {
-            (!session.access_is_current(now)).then(|| (key.clone(), session.generation))
+            let group = matches!(&session.identity, SessionIdentity::Directory { required_group_sid: Some(_), .. });
+            (!session.access_is_current(now)).then(|| (key.clone(), session.generation, group))
         })
         .collect();
-    for (key, generation) in expired {
-        remove(state, &key, generation, "local_account_access_expired");
+    for (key, generation, group) in expired {
+        remove(state, &key, generation, if group { "ad_group_access_expired" } else { "local_account_access_expired" });
     }
 }
 
@@ -289,6 +309,7 @@ mod tests {
                     subject_hash: [0; 32],
                     sid: sid.into(),
                     layer: 2,
+                    required_group_sid: None,
                     local_access,
                 },
                 admitted: true,
@@ -301,6 +322,56 @@ mod tests {
     }
 
     const ACCOUNT: &str = "local:abcdef0123456789abcdef0123456789";
+    const AD: &str = "S-1-5-21-1-2-3-1001";
+    const GROUP: &str = "S-1-5-21-1-2-3-1234";
+
+    #[tokio::test]
+    async fn initial_group_check_requires_one_positive_for_exact_scope() {
+        let check = |item: LocalAccessCheck| async move {
+            assert_eq!((item.hub_id.as_str(), item.subject_id.as_str(), item.layer, item.required_group_sid.as_deref()),
+                ("hub", AD, 3, Some(GROUP)));
+            Ok(vec![true])
+        };
+        assert!(initial_group_check("org", "hub", AD, 3, GROUP, check).await.is_ok());
+        for answer in [Ok(vec![false]), Ok(vec![]), Ok(vec![true, true]), Err(())] {
+            assert!(initial_group_check("org", "hub", AD, 3, GROUP, |_| async { answer }).await.is_err());
+        }
+        assert!(initial_group_check("org", "hub", ACCOUNT, 2, GROUP, |_| async { Ok(vec![true]) }).await.is_err());
+        assert!(initial_group_check("org", "hub", AD, 2, GROUP, |_| std::future::pending()).await.is_err());
+    }
+
+    #[test]
+    fn ad_group_renewal_is_bounded_scoped_and_fail_closed() {
+        let server = server(None);
+        let mut state = server.state.lock().unwrap();
+        let now = Instant::now();
+        let mut receiver = session(&mut state, key(1), 1, AD, Some(AuthorizationWindow::new(now, AD_GROUP_MAX_STALE_SECONDS)));
+        if let SessionIdentity::Directory { required_group_sid, .. } = &mut state.sessions.get_mut(&key(1)).unwrap().identity {
+            *required_group_sid = Some(GROUP.into());
+        } else { panic!("directory fixture"); }
+        let _legacy = session(&mut state, key(2), 2, AD, None);
+        let observations = observe(&state, now + Duration::from_secs(1));
+        assert_eq!(observations.len(), 1);
+        assert_eq!(observations[0].check.required_group_sid.as_deref(), Some(GROUP));
+        assert_eq!(observations[0].check.subject_id, AD);
+        reconcile(&mut state, &observations, &[true], now + Duration::from_secs(1), now + Duration::from_secs(2));
+        assert!(state.sessions[&key(1)].access_is_current(now + Duration::from_secs(10)));
+        // Unavailability does not renew: the session expires exactly at its deadline.
+        expire(&mut state, now + Duration::from_secs(11));
+        assert!(!state.sessions.contains_key(&key(1)));
+        assert_eq!(receiver.try_recv(), Err(mpsc::error::TryRecvError::Disconnected));
+        assert!(state.sessions.contains_key(&key(2)));
+        // A stale positive reply must never revive an expired or replaced session.
+        reconcile(&mut state, &observations, &[true], now + Duration::from_secs(1), now + Duration::from_secs(11));
+        assert!(!state.sessions.contains_key(&key(1)));
+        let _new = session(&mut state, key(1), 3, AD, Some(AuthorizationWindow::new(now + Duration::from_secs(11), 10)));
+        if let SessionIdentity::Directory { required_group_sid, .. } = &mut state.sessions.get_mut(&key(1)).unwrap().identity { *required_group_sid = Some(GROUP.into()); }
+        reconcile(&mut state, &observations, &[false], now + Duration::from_secs(11), now + Duration::from_secs(11));
+        assert_eq!(state.sessions[&key(1)].generation, [3; 16]);
+        let fresh = observe(&state, now + Duration::from_secs(11));
+        reconcile(&mut state, &fresh, &[false], now + Duration::from_secs(11), now + Duration::from_secs(11));
+        assert!(!state.sessions.contains_key(&key(1)));
+    }
 
     #[test]
     fn denial_closes_only_the_exact_generation_and_refresh_retains_other_access() {

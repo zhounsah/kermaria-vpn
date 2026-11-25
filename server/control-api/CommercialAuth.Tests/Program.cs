@@ -8,6 +8,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--ad-membership"])
+{
+    await AdMembershipFixture.Run();
+    Console.WriteLine("PASS injected AD membership verification fixture");
+    return;
+}
 if (args is ["--renewed-authorization", var authorizationFixture])
 {
     await RunRenewedAuthorization(authorizationFixture);

@@ -67,7 +67,7 @@ type Key = (String, String, u32);
 enum SessionIdentity {
     Certificate,
     CommercialCertificate { layer: u8 },
-    Directory { subject_hash: [u8; 32], sid: String, layer: u8, local_access: Option<local_session_access::AuthorizationWindow> },
+    Directory { subject_hash: [u8; 32], sid: String, layer: u8, required_group_sid: Option<String>, local_access: Option<local_session_access::AuthorizationWindow> },
     Local,
 }
 struct ActiveSession {
@@ -84,7 +84,7 @@ struct ActiveSession {
 impl ActiveSession {
     fn access_is_current(&self, now: Instant) -> bool {
         match &self.identity {
-            SessionIdentity::Directory { sid, local_access, .. } if sid.starts_with("local:") =>
+            SessionIdentity::Directory { sid, required_group_sid, local_access, .. } if sid.starts_with("local:") || required_group_sid.is_some() =>
                 local_access.is_some_and(|window| window.is_current(now)),
             _ => true,
         }
@@ -1005,7 +1005,7 @@ impl Server {
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
-            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
         }
         let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         let local_recheck_task = local_session_access::start(self.state.clone(), broker.clone());
@@ -1072,14 +1072,15 @@ impl Server {
                 },
                 result = pending.join_next() => result,
             };
-            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone());
-            let Some(Ok(Some((request, sid, checked_at)))) = result else { continue };
+            spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
+            let Some(Ok(Some((request, sid, checked_at, group_check)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
             let binding = binding.clone();
-            let local_access = sid.starts_with("local:").then(|| local_session_access::AuthorizationWindow::new(
-                checked_at, self.policy.local_account_max_stale_seconds(&binding.hub_id)));
+            let local_access = if sid.starts_with("local:") {
+                Some(local_session_access::AuthorizationWindow::new(checked_at, self.policy.local_account_max_stale_seconds(&binding.hub_id)))
+            } else { group_check.as_ref().map(|g| local_session_access::AuthorizationWindow::new(g.2, local_session_access::AD_GROUP_MAX_STALE_SECONDS)) };
             if local_access.is_some_and(|window| !window.is_current(Instant::now())) { continue; }
             let Ok(subject_hash) = kvp_policy::subject_hash(&binding.organization_id, &sid) else { continue };
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1091,10 +1092,11 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                if !group_check_current(binding.required_group_sid.as_deref(), group_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
-                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, local_access },
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), local_access },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
@@ -1605,7 +1607,67 @@ fn scoped_directory_organization(configured: Option<String>, source: &str, activ
 
 #[cfg(test)]
 mod directory_scope_tests {
-    use super::scoped_directory_organization;
+    use super::{group_check_current, scoped_directory_organization};
+    #[test]
+    fn group_check_must_match_policy_and_epoch_at_admission() {
+        let check = ("S-1-5-21-1-2-3-1234".to_string(), 42, std::time::Instant::now());
+        assert!(group_check_current(Some(&check.0), Some(&check), 42));
+        assert!(!group_check_current(Some(&check.0), Some(&check), 43));
+        assert!(!group_check_current(Some("S-1-5-21-1-2-3-5678"), Some(&check), 42));
+        assert!(!group_check_current(Some(&check.0), None, 42));
+        assert!(!group_check_current(None, Some(&check), 42));
+        assert!(group_check_current(None, None, 42));
+    }
+    #[test]
+    fn signed_ad_group_is_scoped_and_cannot_be_attached_to_local_or_certificate() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[43; 32]).unwrap();
+        let mut document = serde_json::json!({
+            "version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":10,"expires_at":100,"max_sessions":4,"queue_capacity":4,
+            "bindings":[],"rules":[],"revoked_subjects":[],
+            "subject_bindings":[{"organization_id":"org-a","hub_id":"hub-a",
+                "subject_sid":"S-1-5-21-1-2-3-1001","port_id":1,"vlan_id":2,
+                "source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"],
+                "required_group_sid":"S-1-5-21-1-2-3-1234"}]
+        });
+        let verify = |value: &serde_json::Value| {
+            let doc = serde_json::to_vec(value).unwrap();
+            kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(&doc, signer.sign(&doc).as_ref(),
+                signer.public_key().as_ref(), "org-a", 20, |_| Ok(()))
+        };
+        let verified = verify(&document).unwrap();
+        assert_eq!(verified.subject_bindings()[0].required_group_sid.as_deref(), Some("S-1-5-21-1-2-3-1234"));
+        let signed = serde_json::to_vec(&document).unwrap();
+        let signature = signer.sign(&signed);
+        let mut tampered = document.clone();
+        tampered["subject_bindings"][0]["required_group_sid"] = "S-1-5-21-1-2-3-5678".into();
+        assert!(kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(&serde_json::to_vec(&tampered).unwrap(),
+            signature.as_ref(), signer.public_key().as_ref(), "org-a", 20, |_| Ok(())).is_err());
+        let mut legacy = document.clone();
+        legacy["subject_bindings"][0].as_object_mut().unwrap().remove("required_group_sid");
+        let old_binding: kvp_policy::SubjectBinding = serde_json::from_value(legacy["subject_bindings"][0].clone()).unwrap();
+        assert!(old_binding.required_group_sid.is_none());
+        assert_eq!(serde_json::to_value(&old_binding).unwrap(), legacy["subject_bindings"][0]);
+        let old_bytes = br#"{"organization_id":"org-a","subject_sid":"S-1-5-21-1-2-3-1001","hub_id":"hub-a","port_id":1,"vlan_id":2,"source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"]}"#;
+        let from_legacy: kvp_policy::SubjectBinding = serde_json::from_slice(old_bytes).unwrap();
+        assert_eq!(serde_json::to_vec(&from_legacy).unwrap(), old_bytes);
+        assert!(verify(&legacy).is_ok());
+        for invalid in ["local:0123456789abcdef0123456789abcdef", "S-1-5-021-1-2", "bad"] {
+            document["subject_bindings"][0]["required_group_sid"] = invalid.into();
+            assert!(verify(&document).is_err());
+        }
+        document["subject_bindings"][0]["required_group_sid"] = serde_json::Value::Null;
+        assert!(verify(&document).is_err());
+        document["subject_bindings"][0]["required_group_sid"] = "S-1-5-21-1-2-3-1234".into();
+        document["subject_bindings"][0]["subject_sid"] = "local:0123456789abcdef0123456789abcdef".into();
+        assert!(verify(&document).is_err());
+        document["subject_bindings"] = serde_json::json!([]);
+        document["bindings"] = serde_json::json!([{"organization_id":"org-a","hub_id":"hub-a",
+            "certificate_der":[1],"port_id":1,"vlan_id":2,"source_mac":[2,0,0,0,0,1],
+            "required_group_sid":"S-1-5-21-1-2-3-1234"}]);
+        assert!(verify(&document).is_err());
+    }
     #[test]
     fn signed_subject_remains_bound_to_organization_hub_and_mode() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -1669,13 +1731,35 @@ mod directory_scope_tests {
     }
 }
 
-fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Instant)>>,
-    endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>) {
+type GroupCheck = (String, u64, Instant);
+fn group_check_current(required: Option<&str>, checked: Option<&GroupCheck>, epoch: u64) -> bool {
+    match (required, checked) {
+        (None, None) => true,
+        (Some(required), Some((actual, checked_epoch, _))) => required == actual && *checked_epoch == epoch,
+        _ => false,
+    }
+}
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Instant, Option<GroupCheck>)>>,
+    endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>, state: Arc<Mutex<State>>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
         let (sid, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
             &request.username, request.password.as_bytes()).await.ok()?;
-        Some((request, sid, checked_at))
+        let (required_group, epoch) = {
+            let shared = state.lock().ok()?;
+            let policy = shared.verified_policy.as_ref()?;
+            let mode = match request.layer { 2 => kvp_policy::SubjectMode::L2, 3 => kvp_policy::SubjectMode::L3, _ => return None };
+            let binding = policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, unix_now()?).ok()?;
+            (binding.required_group_sid.clone(), shared.epoch)
+        };
+        let group_check = if let Some(group) = required_group {
+            let started = local_session_access::initial_group_check(&request.organization_id, &request.hub_id, &sid, request.layer, &group, |check| async {
+                let mut channel = broker.open_access_channel().await?;
+                channel.check(&request.organization_id, &[check]).await
+            }).await.ok()?;
+            Some((group, epoch, started))
+        } else { None };
+        Some((request, sid, checked_at, group_check))
     });
 }
 
@@ -1825,6 +1909,18 @@ fn dispatch_frame(
             break;
         }
         budget -= 1;
+        // Apply the signed ACL at every hub ingress, including physical bridge
+        // ingress and router reinjection on the destination hub.
+        if shared.policy.ip_access_rules.as_ref().is_some_and(|rules| rules.iter().any(|r| r.hub_id == hub)) {
+            let allowed = kvp_switch::parse_frame(&frame).ok().is_some_and(|info| {
+                let offset = if info.vlan.is_some() { 18 } else { 14 };
+                kvp_policy::ip_access::permits(shared.policy.ip_access_rules.as_deref(), &hub, info.ether_type, &frame[offset..])
+            });
+            if !allowed {
+                event(audit_mode, "ip_acl_refused", org, &hub, port);
+                continue;
+            }
+        }
         let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
             .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
@@ -1989,6 +2085,50 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn signed_ip_acl_filters_both_bridge_directions() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let doc = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org",
+            "revision":1,"issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":8,
+            "revoked_subjects":[],"bindings":[{"certificate_der":[1],"organization_id":"org",
+                "hub_id":"hub","port_id":1,"vlan_id":7,"source_mac":[2,0,0,0,0,1]}],
+            "rules":[], "ethernet_segments":[{"hub_id":"hub","vlan_id":7,"bridge":{
+                "port_id":9,"interface_id":"b9612b15-de1c-47b3-9334-fdf681f7e2d0"}}],
+            "ip_access_rules":[{"hub_id":"hub","action":"allow","protocol":"icmp",
+                "source":"10.0.0.0/24","destination":"10.1.0.0/24"}]})).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&doc, signer.sign(&doc).as_ref(),
+            signer.public_key().as_ref(), "org", 20, |_| Ok(())).unwrap();
+        let server = Server::new_commercial(verified).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let (client_tx, mut client_rx) = mpsc::channel(8);
+        state.sessions.insert(("org".into(), "hub".into(), 1), ActiveSession {
+            sender:client_tx, generation:[1;16], certificate_sha256:None,
+            identity:SessionIdentity::CommercialCertificate { layer:2 }, admitted:true,
+            closer:None, transport:"tls_tcp", listener_id:"listener".into(),
+        });
+        let (bridge_tx, mut bridge_rx) = mpsc::channel(8);
+        state.bridge_senders.insert(("org".into(), "hub".into(), 9), bridge_tx);
+        let frame = |from_bridge: bool, permitted: bool| {
+            let mut f = vec![0u8; 60];
+            if from_bridge { f[..6].copy_from_slice(&[2,0,0,0,0,1]); f[6..12].copy_from_slice(&[2,0,0,0,0,99]); }
+            else { f[..6].fill(255); f[6..12].copy_from_slice(&[2,0,0,0,0,1]); }
+            f[12..14].copy_from_slice(&[8,0]); f[14] = 0x45; f[16..18].copy_from_slice(&28u16.to_be_bytes());
+            f[23] = 1; f[26..30].copy_from_slice(&[if permitted {10} else {11},0,0,1]);
+            f[30..34].copy_from_slice(&[10,1,0,2]);
+            let mut sum = f[14..34].chunks_exact(2).fold(0u32, |s,b| s + u32::from(u16::from_be_bytes([b[0],b[1]])));
+            while sum >> 16 != 0 { sum = (sum & 0xffff) + (sum >> 16); }
+            f[24..26].copy_from_slice(&(!(sum as u16)).to_be_bytes()); f
+        };
+        for allowed in [false, true] {
+            let packet = frame(false, allowed);
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], packet.clone(), 1, "tls_tcp");
+            if allowed { assert_eq!(bridge_rx.try_recv().unwrap().bytes, packet); } else { assert!(bridge_rx.try_recv().is_err()); }
+            let packet = frame(true, allowed);
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16], packet.clone(), 2, "physical_ethernet");
+            if allowed { assert_eq!(client_rx.try_recv().unwrap(), packet); } else { assert!(client_rx.try_recv().is_err()); }
+        }
+    }
     #[test]
     fn signed_ethernet_segment_forwards_to_bridge_and_only_admitted_l2_peers() {
         use ring::signature::{Ed25519KeyPair, KeyPair};

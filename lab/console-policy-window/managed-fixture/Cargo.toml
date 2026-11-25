@@ -1,0 +1,26 @@
+[package]
+name = "kermaria-managed-policy-fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+kvp-server = { path = "../../../crates/kvp-server" }
+kvp-policy = { path = "../../../crates/kvp-policy" }
+kvp-protocol = { path = "../../../crates/kvp-protocol" }
+kvp-transport-quic = { path = "../../../crates/kvp-transport-quic" }
+ring = "0.17"
+rcgen = "0.13"
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[[test]]
+name = "managed_tls"
+path = ".generated/managed_tls.rs"

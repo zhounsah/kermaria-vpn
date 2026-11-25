@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachment } from "./managedAttachments.ts";
+
+const local = { kind: "local", identityId: `local:${"1".repeat(32)}`, vlanId: 21, sourceMac: "02:00:00:00:00:01", allowedModes: ["l2"] };
+const ad = { kind: "ad", identityId: "S-1-5-21-123-1001", groupSid: "S-1-5-21-123-2001", vlanId: 21, sourceMac: "02:00:00:00:00:02", allowedModes: ["l2", "l3"], neighborAddress: "192.0.2.10", joinedEthernet: true };
+const certificate = { kind: "certificate", identityId: "identity-1", certificateDerBase64: "MAE=", vlanId: 21, sourceMac: "02:00:00:00:00:03", allowedModes: ["l2"] };
+test("accepts the three scoped attachment kinds and preserves the revision", () => {
+  const value = { revision: "12", attachments: [local, ad, certificate] };
+  assert.deepEqual(readAttachmentSnapshot(value), value);
+  assert.equal(attachmentPath("org name", "hub/1"), "/api/v1/policy-authoring/managed-attachments/org%20name/hub%2F1");
+});
+test("rejects invalid fields and prevents an unsafe whole-list rewrite", () => {
+  for (const row of [{ ...ad, groupSid: "" }, { ...ad, neighborAddress: "999.0.0.1" }, { ...local, sourceMac: "01:00:00:00:00:01" }, { ...local, vlanId: 4095 }, { ...certificate, certificateDerBase64: "bad!" }, { ...local, portId: 3 }, { ...local, allowedModes: ["l2", "l2"] }]) assert.equal(validAttachment(row), false);
+  assert.throws(() => readAttachmentSnapshot({ revision: "1", attachments: [{ ...local, unknown: true }] }));
+});
+test("readback comparison accepts ordering only and catches changed rights", () => {
+  assert.equal(sameAttachments([local, ad], [{ ...ad, allowedModes: ["l3", "l2"] }, { ...local, sourceMac: local.sourceMac.toUpperCase(), joinedEthernet: false }]), true);
+  assert.equal(sameAttachments([local], [{ ...local, vlanId: 22 }]), false);
+});

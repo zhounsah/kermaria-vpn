@@ -23,9 +23,11 @@ function Get-ServerBuildSourcePaths {
    'server/control-api/Kermaria.ControlApi/CommercialHaZabbixClient.cs',
    'server/control-api/Kermaria.ControlApi/WindowsHaObservations.cs',
    'server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialAdPolicyMembership.cs',
    'server/control-api/Kermaria.ControlApi/CommercialDirectoryPipeService.cs',
    'server/control-api/Kermaria.ControlApi/CommercialIdentityApi.cs',
    'server/control-api/Kermaria.ControlApi/CommercialLocalRightsPublication.cs',
+   'server/control-api/Kermaria.ControlApi/CommercialManagedPolicy.cs',
    'server/control-api/Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs'
    'server/control-api/Kermaria.ControlApi/EnginePackageRefresh.cs'
  )

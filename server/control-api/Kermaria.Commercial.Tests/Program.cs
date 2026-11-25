@@ -5,6 +5,11 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+if (args is ["--compile-managed-console-fixture", var baselinePolicy, var fixtureOutput])
+{
+    await ManagedPolicyConsoleFixture.Export(Path.GetFullPath(baselinePolicy), Path.GetFullPath(fixtureOutput));
+    return;
+}
 if (args is ["--ha-external-exclusion"])
 {
     await CommercialHaExternalExclusionTests.RunAsync();
@@ -47,6 +52,7 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+ManagedPolicyCompilationTests.Run(Check);
 {
     var catalog = typeof(EngineProvisionApi).GetMethod("CatalogAuthorityForHistory",
         System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
@@ -282,6 +288,8 @@ try{
     Check(managedReview.StatusCode==HttpStatusCode.Unauthorized);
  using(var engineEvidence=await client.GetAsync("/api/v1/policy-authoring/authorities/fixture/engine-policy"))
     Check(engineEvidence.StatusCode==HttpStatusCode.Unauthorized);
+ using(var attachments=await client.GetAsync("/api/v1/policy-authoring/managed-attachments/fixture/fixture-hub"))
+    Check(attachments.StatusCode==HttpStatusCode.Unauthorized);
  using(var audit=await client.GetAsync("/api/v1/policy-authoring/authorities/fixture/history"))
     Check(audit.StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
@@ -430,6 +438,30 @@ try{
  Check((await Put("0","https://different.example")).StatusCode==HttpStatusCode.Forbidden);
  Check((await Put("0",address)).IsSuccessStatusCode);
  Check((await Put("0")).StatusCode==HttpStatusCode.Conflict);
+ const string managedAttachmentsRoute = "/api/v1/policy-authoring/managed-attachments/fixture/fixture-hub";
+ using(var initial = JsonDocument.Parse(await client.GetStringAsync(managedAttachmentsRoute)))
+    Check(initial.RootElement.GetProperty("revision").GetString()=="0" &&
+        initial.RootElement.GetProperty("attachments").GetArrayLength()==0);
+ async Task<HttpResponseMessage> SaveAttachments(string revision, object[] attachments)
+ {
+    using var request=new HttpRequestMessage(HttpMethod.Put,managedAttachmentsRoute);
+    request.Headers.Add("X-Change-Reason","managed access fixture");
+    request.Content=new StringContent(JsonSerializer.Serialize(new { expectedRevision=revision, attachments }),
+        System.Text.Encoding.UTF8,"application/json");
+    return await client.SendAsync(request);
+ }
+ var adAttachment = new { kind="ad", identityId="S-1-5-21-1-2-3-1001",groupSid="S-1-5-21-1-2-3-1201",
+     vlanId=44,sourceMac="02:00:00:00:00:02",allowedModes=new[] { "l2" },joinedEthernet=true };
+ using(var edited=await SaveAttachments("0",[adAttachment]))
+ {
+    using var state=JsonDocument.Parse(await edited.Content.ReadAsStringAsync());
+    Check(edited.IsSuccessStatusCode && state.RootElement.GetProperty("revision").GetString()=="1" &&
+        state.RootElement.GetProperty("attachments")[0].GetProperty("groupSid").GetString()==adAttachment.groupSid);
+ }
+ using(var stale = await SaveAttachments("0",[])) Check(stale.StatusCode==HttpStatusCode.Conflict);
+ using(var removedAttachment = await SaveAttachments("1",[])) Check(removedAttachment.IsSuccessStatusCode);
+ using(var saved = JsonDocument.Parse(await client.GetStringAsync(managedAttachmentsRoute)))
+    Check(saved.RootElement.GetProperty("revision").GetString()=="2" && saved.RootElement.GetProperty("attachments").GetArrayLength()==0);
  const string managedReviewRoute = "/api/v1/policy-authoring/local-rights/prepare-current";
  using(var review=await client.PostAsync(managedReviewRoute,new StringContent(
      """{"organizationId":"fixture","hubId":"fixture-hub","accountRevision":"0"}""",System.Text.Encoding.UTF8,"application/json")))

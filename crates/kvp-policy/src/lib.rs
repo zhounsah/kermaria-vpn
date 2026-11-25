@@ -104,7 +104,12 @@ pub struct Policy {
     pub ethernet_segments: Vec<EthernetSegment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_account_freshness: Vec<LocalAccountFreshness>,
+    /// Administrator-supplied IP ACL, part of the signed policy bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub ip_access_rules: Option<Vec<ip_access::IpAccessRule>>,
 }
+
+pub mod ip_access;
 
 /// Signed per-hub limit for the age of local-account authentication data.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -141,6 +146,9 @@ pub struct SubjectBinding {
     pub vlan_id: u16,
     pub source_mac: [u8; 6],
     pub allowed_modes: Vec<SubjectMode>,
+    /// When present, AD group membership must be checked by the broker.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub required_group_sid: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -245,6 +253,8 @@ struct SignedPolicyDocument {
     local_account_freshness: Vec<LocalAccountFreshness>,
     #[serde(default)]
     ethernet_segments: Vec<EthernetSegment>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    ip_access_rules: Option<Vec<ip_access::IpAccessRule>>,
 }
 impl SignedPolicyDocument {
     fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>) {
@@ -264,6 +274,7 @@ impl SignedPolicyDocument {
                 router: self.router,
                 ethernet_segments: self.ethernet_segments,
                 local_account_freshness: self.local_account_freshness,
+                ip_access_rules: self.ip_access_rules,
             },
             self.provider_grants,
             self.openvpn_tunnels,
@@ -1012,6 +1023,7 @@ mod enrollment_proposal_tests {
                 router: None,
                 ethernet_segments: Vec::new(),
                 local_account_freshness: Vec::new(),
+                ip_access_rules: None,
             },
             Vec::new(),
             Vec::new(),
@@ -1654,6 +1666,11 @@ fn validate_document(
         return Err(Error::Invalid);
     }
     let (p, provider_grants, openvpn_tunnels, subject_bindings) = signed.split();
+    if p.ip_access_rules.as_ref().is_some_and(|rules| {
+        rules.len() > 4096 || rules.iter().any(|rule| !valid_id(&rule.hub_id) || !rule.valid())
+    }) {
+        return Err(Error::Invalid);
+    }
     if p.version != 2
         || p.lab_only != expected_lab
         || !valid_id(&p.organization_id)
@@ -1700,6 +1717,9 @@ fn validate_document(
         let mut modes = BTreeSet::new();
         if b.organization_id != p.organization_id
             || subject_hash(&b.organization_id, &b.subject_sid).is_err()
+            || b.required_group_sid.as_ref().is_some_and(|group|
+                ad_subject_hash(&b.organization_id, &b.subject_sid).is_err()
+                    || ad_subject_hash(&b.organization_id, group).is_err())
             || !valid_id(&b.hub_id) || b.port_id == 0
             || !(1..=4094).contains(&b.vlan_id)
             || b.source_mac == [0; 6] || b.source_mac[0] & 1 != 0

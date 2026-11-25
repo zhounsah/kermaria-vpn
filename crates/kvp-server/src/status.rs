@@ -2597,6 +2597,7 @@ mod tests {
             router: None,
             ethernet_segments: Vec::new(),
             local_account_freshness: Vec::new(),
+            ip_access_rules: None,
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![

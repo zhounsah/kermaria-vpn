@@ -432,6 +432,7 @@ mod tests {
                 router: Some(config),
                 ethernet_segments: Vec::new(),
                 local_account_freshness: Vec::new(),
+                ip_access_rules: None,
             },
             mac_a,
             mac_b,

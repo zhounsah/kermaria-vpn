@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { auditHeaders } from "./auditReason";
+import { certificateFingerprint } from "./authorityPolicy";
+import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalAccount, type LocalHubScope } from "./localHubAccountApi";
+import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachment, type ManagedAttachment, type AttachmentSnapshot } from "./managedAttachments";
+import { useLanguage } from "./i18n";
+import AdAttachmentSelector from "./AdAttachmentSelector";
+
+type Identity = { id: string; displayName: string; certificateSha256: string; enabled: boolean };
+const blank = (): ManagedAttachment => ({ kind: "local", identityId: "", vlanId: 0, sourceMac: "", allowedModes: [], joinedEthernet: false });
+
+export default function ManagedAttachmentsPanel({ organizationId, hubId, token, disabled, onEditingChange, onReviewPolicy }: {
+  organizationId: string; hubId: string; token: string; disabled: boolean; onEditingChange: (editing: boolean) => void; onReviewPolicy?: (scope: LocalHubScope) => void;
+}) {
+  const { t } = useLanguage();
+  const [rowGeneration, setRowGeneration] = useState(0);
+  const [snapshot, setSnapshot] = useState<AttachmentSnapshot | null>(null);
+  const [draft, setDraft] = useState<ManagedAttachment[]>([]);
+  const [accounts, setAccounts] = useState<LocalAccount[] | null>(null);
+  const [identities, setIdentities] = useState<Identity[] | null>(null);
+  const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const path = attachmentPath(organizationId, hubId);
+  useEffect(() => { onEditingChange(dirty || busy || uncertain); return () => onEditingChange(false); }, [dirty, busy, uncertain, onEditingChange]);
+  const read = useCallback(async (signal?: AbortSignal) => {
+    const response = await fetch(path, { credentials: "same-origin", cache: "no-store", signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return readAttachmentSnapshot(await response.json());
+  }, [path, token]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSnapshot(null); setDraft([]); setDirty(false); setUncertain(false); setError(""); setNotice("");
+    void read(controller.signal).then(value => { if (!controller.signal.aborted) { setSnapshot(value); setDraft(value.attachments); } }).catch(() => { if (!controller.signal.aborted) setError(t("Liaisons indisponibles ou contrat non reconnu. Aucun enregistrement possible.", "Attachments unavailable or contract unrecognized. Saving is unavailable.")); });
+    void readLocalHubAccounts(localHubAccountsPath(organizationId, hubId), token, controller.signal).then(value => { if (!controller.signal.aborted) setAccounts(value.accounts); }).catch(() => { if (!controller.signal.aborted) setAccounts(null); });
+    void fetch("/api/v1/identities", { credentials: "same-origin", cache: "no-store", signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} }).then(async response => {
+      if (!response.ok) throw new Error(); const data: unknown = await response.json();
+      if (!isObject(data) || !Array.isArray(data.users) || !data.users.every((row: unknown) => isObject(row) && typeof row.id === "string" && typeof row.organizationId === "string" && typeof row.hubId === "string" && typeof row.displayName === "string" && typeof row.certificateSha256 === "string" && /^[a-fA-F0-9]{64}$/.test(row.certificateSha256) && typeof row.enabled === "boolean")) throw new Error();
+      return data.users.filter((row: Record<string, unknown>) => row.organizationId === organizationId && row.hubId === hubId) as Identity[];
+    }).then(value => { if (!controller.signal.aborted) setIdentities(value); }).catch(() => { if (!controller.signal.aborted) setIdentities(null); });
+    return () => controller.abort();
+  }, [read, organizationId, hubId, token, t]);
+  function update(index: number, changes: Partial<ManagedAttachment>) { setDraft(rows => rows.map((row, i) => i === index ? { ...row, ...changes } : row)); setDirty(true); setNotice(""); }
+  async function setCertificate(index: number, file: File | undefined) {
+    if (!file) { update(index, { certificateDerBase64: null }); return; }
+    if (file.size < 1 || file.size > 8192) { update(index, { certificateDerBase64: null }); setError(t("Le certificat public doit contenir entre 1 et 8192 octets.", "The public certificate must contain 1–8192 bytes.")); return; }
+    setBusy(true);
+    try { const bytes = new Uint8Array(await file.arrayBuffer()); update(index, { certificateDerBase64: btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")) }); setError(""); }
+    catch { update(index, { certificateDerBase64: null }); setError(t("Lecture du certificat impossible.", "Unable to read the certificate.")); }
+    finally { setBusy(false); }
+  }
+  async function reload() {
+    if (busy || dirty && !window.confirm(t("Abandonner les modifications non enregistrées ?", "Discard unsaved changes?"))) return;
+    setBusy(true); setError(""); try { const value = await read(); setSnapshot(value); setDraft(value.attachments); setRowGeneration(v => v + 1); setDirty(false); setUncertain(false); setNotice(""); }
+    catch { setError(t("Relecture impossible ; la saisie est conservée.", "Unable to reload; your input is preserved.")); } finally { setBusy(false); }
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (!snapshot || disabled || busy || uncertain || !dirty) return;
+    if (!draft.every(validAttachment) || new Set(draft.map(row => `${row.kind}:${row.identityId}`)).size !== draft.length) { setError(t("Vérifiez les identités, VLAN, MAC unicast, modes et IPv4 ; chaque identité doit être unique par type.", "Check identities, VLAN, unicast MAC, modes and IPv4; each identity must be unique per kind.")); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      for (const row of draft) {
+        if (row.kind === "local" && !accounts?.some(a => a.subjectId === row.identityId && a.enabled)) throw new Error("local_identity_unavailable");
+        if (row.kind === "certificate") {
+          const identity = identities?.find(a => a.id === row.identityId && a.enabled);
+          if (!identity || !row.certificateDerBase64 || (await certificateFingerprint(row.certificateDerBase64)) !== identity.certificateSha256.toLowerCase()) throw new Error("certificate_mismatch");
+        }
+      }
+      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders("Modification des liaisons VPN du hub"), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft }) });
+      if (!response.ok) { if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true); throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused"); }
+      setUncertain(true);
+      const value = await read(); if (!sameAttachments(draft, value.attachments)) throw new Error("readback_mismatch");
+      setSnapshot(value); setDraft(value.attachments); setDirty(false); setUncertain(false);
+      setNotice(t("Liaisons enregistrées. Leur publication et leur application restent à vérifier séparément.", "Attachments saved. Publication and application still require separate verification."));
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "error";
+      if (!["local_identity_unavailable", "certificate_mismatch", "save_refused", "revision_changed"].includes(code)) setUncertain(true);
+      setError(code === "local_identity_unavailable" ? t("Compte local indisponible ou désactivé.", "Local account unavailable or disabled.") : code === "certificate_mismatch" ? t("Le certificat public ne correspond pas à l’identité choisie, ou celle-ci est indisponible.", "The public certificate does not match the selected identity, or the identity is unavailable.") : code === "revision_changed" ? t("Les liaisons ont changé. Rechargez avant de recommencer.", "Attachments changed. Reload before retrying.") : t("Enregistrement refusé ou résultat inconnu. Vérifiez et rechargez les liaisons avant de reprendre.", "Save refused or outcome unknown. Check and reload the attachments before continuing."));
+    } finally { setBusy(false); }
+  }
+  async function review() {
+    if (!onReviewPolicy || disabled || busy || dirty || uncertain) return;
+    setBusy(true); setError(""); try { const value = await readLocalHubAccounts(localHubAccountsPath(organizationId, hubId), token); onReviewPolicy({ organizationId, hubId, revision: value.revision }); }
+    catch { setError(t("Comptes locaux indisponibles : la revue existante ne peut pas être ouverte.", "Local accounts unavailable: the existing review cannot be opened.")); } finally { setBusy(false); }
+  }
+  return <section className="panel ham" aria-label={t("Liaisons VPN par utilisateur", "VPN user attachments")}>
+    <h3>{t("Liaisons VPN par utilisateur", "VPN user attachments")}</h3>
+    <p>{t("Enregistrez les liaisons pour ce hub. Leur enregistrement ne publie pas de politique et ne prouve pas l’accès au moteur.", "Save attachments for this hub. Saving does not publish a policy or prove engine access.")}</p>
+    <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation existante, sous réserve des ACL IP. Sans raccordement au segment, les permissions entre ports restent explicites.", "Joining the Ethernet segment permits exchange with its members using existing switching, subject to IP ACLs. Without joining the segment, inter-port permissions remain explicit.")}</p><p>{t("L’admission de nouveaux ports sur un pont physique procédural est refusée. La gestion du pont physique est traitée séparément.", "Admission of new ports to a procedural physical bridge is refused. Physical bridge management is handled separately.")}</p>
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {!snapshot && !error && <p role="status">{t("Chargement des liaisons…", "Loading attachments…")}</p>}
+    <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger les liaisons", "Reload attachments")}</button>
+    {snapshot && <form onSubmit={event => void save(event)}><fieldset disabled={disabled || busy || uncertain}>
+      {draft.map((row, index) => <fieldset key={`${rowGeneration}:${index}`}><legend>{t("Liaison", "Attachment")} {index + 1}</legend>
+        <label>{t("Type d’identité", "Identity type")}<select value={row.kind} onChange={e => update(index, { ...blank(), kind: e.target.value as ManagedAttachment["kind"] })}><option value="local">{t("Compte local", "Local account")}</option><option value="ad">Active Directory</option><option value="certificate">{t("Certificat", "Certificate")}</option></select></label>
+        {row.kind === "local" ? <label>{t("Compte local", "Local account")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{accounts ? t("Choisir…", "Choose…") : t("Comptes indisponibles", "Accounts unavailable")}</option>{accounts?.filter(a => a.enabled).map(a => <option key={a.subjectId} value={a.subjectId}>{a.username}</option>)}{row.identityId && !accounts?.some(a => a.enabled && a.subjectId === row.identityId) && <option value={row.identityId}>{t("Compte enregistré indisponible", "Saved account unavailable")}</option>}</select></label> : row.kind === "ad" ? <AdAttachmentSelector organizationId={organizationId} token={token} userSid={row.identityId} groupSid={row.groupSid ?? ""} onUserChange={identityId => update(index, { identityId })} onGroupChange={groupSid => update(index, { groupSid })}/> : <><label>{t("Identité certifiée", "Certificate identity")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{identities ? t("Choisir…", "Choose…") : t("Identités indisponibles", "Identities unavailable")}</option>{identities?.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.displayName}</option>)}{row.identityId && !identities?.some(a => a.enabled && a.id === row.identityId) && <option value={row.identityId}>{t("Identité enregistrée indisponible", "Saved identity unavailable")}</option>}</select></label><label>{t("Certificat public DER", "Public DER certificate")}<input type="file" accept=".cer,.der,application/pkix-cert" onChange={e => void setCertificate(index, e.target.files?.[0])}/></label>{row.certificateDerBase64 && <p>{t("Certificat public présent ; sa correspondance sera vérifiée à l’enregistrement.", "Public certificate present; its match will be checked on save.")}</p>}</>}
+        <label>VLAN<input type="number" min="1" max="4094" value={row.vlanId || ""} onChange={e => update(index, { vlanId: Number(e.target.value) })}/></label>
+        <label>{t("Adresse MAC source", "Source MAC address")}<input value={row.sourceMac} onChange={e => update(index, { sourceMac: e.target.value })}/></label>
+        {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => update(index, { allowedModes: e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode), ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}) })}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
+        {row.allowedModes.includes("l3") && <label>{t("IPv4 voisine", "Neighbor IPv4")}<input value={row.neighborAddress ?? ""} onChange={e => update(index, { neighborAddress: e.target.value })}/></label>}
+        <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>
+        <button type="button" onClick={() => { setDraft(rows => rows.filter((_, i) => i !== index)); setRowGeneration(v => v + 1); setDirty(true); }}>{t("Retirer la liaison", "Remove attachment")}</button>
+      </fieldset>)}
+      <button type="button" onClick={() => { setDraft(rows => [...rows, blank()]); setDirty(true); }}>{t("Ajouter une liaison", "Add attachment")}</button> <button type="submit" className="primary" disabled={!dirty}>{t("Enregistrer les liaisons", "Save attachments")}</button>
+    </fieldset></form>}
+    {onReviewPolicy && <><p>{t("La revue présente les droits locaux, les liaisons et les changements VLAN et ACL IP avant toute confirmation.", "The review presents local rights, attachments, VLAN and IP ACL changes before confirmation.")}</p><button type="button" disabled={!snapshot || disabled || busy || dirty || uncertain} onClick={() => void review()}>{t("Ouvrir la revue des accès du hub", "Open hub access review")}</button></>}
+  </section>;
+}

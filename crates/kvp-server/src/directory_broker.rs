@@ -11,6 +11,8 @@ pub(crate) struct LocalAccessCheck {
     pub hub_id: String,
     pub subject_id: String,
     pub layer: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required_group_sid: Option<String>,
 }
 
 #[cfg(windows)]
@@ -41,7 +43,10 @@ struct AccessResponse {
 #[cfg(any(windows, test))]
 fn access_request(token: &str, organization: &str, checks: &[LocalAccessCheck]) -> Result<Secret, ()> {
     if organization.is_empty() || !(1..=256).contains(&checks.len())
-        || checks.iter().any(|c| c.hub_id.is_empty() || c.subject_id.is_empty() || !matches!(c.layer, 2 | 3))
+        || checks.iter().any(|c| c.hub_id.is_empty() || c.subject_id.is_empty() || !matches!(c.layer, 2 | 3)
+            || c.required_group_sid.as_ref().is_some_and(|group|
+                kvp_policy::ad_subject_hash(organization, &c.subject_id).is_err()
+                    || kvp_policy::ad_subject_hash(organization, group).is_err()))
     {
         return Err(());
     }
@@ -733,7 +738,7 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
 mod tests {
     use super::*;
     fn check(hub: &str, subject: &str, layer: u8) -> LocalAccessCheck {
-        LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer }
+        LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer, required_group_sid: None }
     }
     #[test]
     fn access_request_format_scope_and_bounds() {
@@ -759,6 +764,22 @@ mod tests {
         let exact = "x".repeat(ACCESS_MAX_REQUEST - baseline + 3);
         assert_eq!(access_request("token", "org", &[check(&exact, "subject", 2)]).unwrap().0.len(), ACCESS_MAX_REQUEST);
         assert!(access_request("token", "org", &[check(&(exact + "x"), "subject", 2)]).is_err());
+    }
+
+    #[test]
+    fn ad_group_request_is_exact_and_never_sent_for_local_identity() {
+        let mut ad = check("hub", "S-1-5-21-1-2-3-1001", 2);
+        ad.required_group_sid = Some("S-1-5-21-1-2-3-1234".into());
+        let body = access_request("token", "org", &[ad]).unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body.0).unwrap(), serde_json::json!({
+            "token":"token","organizationId":"org","checks":[{"hubId":"hub",
+                "subjectId":"S-1-5-21-1-2-3-1001","layer":2,"requiredGroupSid":"S-1-5-21-1-2-3-1234"}]}));
+        let mut local = check("hub", "local:0123456789abcdef0123456789abcdef", 2);
+        local.required_group_sid = Some("S-1-5-21-1-2-3-1234".into());
+        assert!(access_request("token", "org", &[local]).is_err());
+        let mut invalid = check("hub", "S-1-5-21-1-2-3-1001", 2);
+        invalid.required_group_sid = Some("S-1-5-021-1".into());
+        assert!(access_request("token", "org", &[invalid]).is_err());
     }
 
     #[test]

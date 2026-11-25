@@ -80,6 +80,7 @@ impl Fixture {
             router: None,
             ethernet_segments: Vec::new(),
             local_account_freshness: Vec::new(),
+            ip_access_rules: None,
             max_sessions: 4,
             queue_capacity: 4,
             bindings: vec![
@@ -333,6 +334,62 @@ async fn tls_tcp_signed_fabric_forwards_and_isolates() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn signed_ip_acl_is_enforced_on_real_tls_fabric() {
+    use kvp_policy::ip_access::{Action, IpAccessRule, Protocol};
+    let mut f = Fixture::new();
+    // Broad allow plus a later, more specific deny exercises denial precedence.
+    f.policy.ip_access_rules = Some(vec![
+        IpAccessRule { hub_id: "lab".into(), action: Action::Allow, protocol: Protocol::Udp,
+            source: "10.0.0.0/24".into(), destination: "10.1.0.0/24".into(), port: None },
+        IpAccessRule { hub_id: "lab".into(), action: Action::Deny, protocol: Protocol::Udp,
+            source: "10.0.0.0/24".into(), destination: "10.1.0.0/24".into(), port: Some(53) },
+    ]);
+    publish(&f, &f.policy, true);
+    let document = std::fs::read(&f.paths[3]).unwrap();
+    let policy = verified(&f);
+    assert_eq!(policy.document(), document);
+    assert_eq!(policy.policy().ip_access_rules, f.policy.ip_access_rules);
+    let (server, addr) = start_server(&f, policy).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async { let _ = shutdown.await; }));
+    let (mut a, mut a_rx) = peer(&f, addr, 6, "lab").await.split();
+    let (mut b, mut b_rx) = peer(&f, addr, 8, "lab").await.split();
+    // Non-IP traffic remains under existing Ethernet ACLs and also learns B's MAC.
+    let non_ip = ethernet(2, 1, 0xb1);
+    b.send_frame(&non_ip).await.unwrap();
+    receive(&mut a_rx, &non_ip).await;
+    let mut udp = ethernet(1, 2, 0);
+    udp[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+    udp[14] = 0x45;
+    udp[16..18].copy_from_slice(&28u16.to_be_bytes());
+    udp[23] = 17;
+    udp[26..30].copy_from_slice(&[10, 0, 0, 1]);
+    udp[30..34].copy_from_slice(&[10, 1, 0, 2]);
+    udp[36..38].copy_from_slice(&443u16.to_be_bytes());
+    udp[38..40].copy_from_slice(&8u16.to_be_bytes());
+    let sum = checksum(&udp[14..34]); udp[24..26].copy_from_slice(&sum.to_be_bytes());
+    a.send_frame(&udp).await.unwrap();
+    receive(&mut b_rx, &udp).await;
+    let mut denied = udp.clone();
+    denied[36..38].copy_from_slice(&53u16.to_be_bytes());
+    a.send_frame(&denied).await.unwrap();
+    no_frame(&mut b_rx).await;
+    let mut unmatched = udp.clone(); unmatched[30] = 11;
+    unmatched[24..26].fill(0); let sum = checksum(&unmatched[14..34]); unmatched[24..26].copy_from_slice(&sum.to_be_bytes());
+    a.send_frame(&unmatched).await.unwrap();
+    no_frame(&mut b_rx).await;
+    let mut fragment = udp.clone(); fragment[20] = 0x20;
+    fragment[24..26].fill(0); let sum = checksum(&fragment[14..34]); fragment[24..26].copy_from_slice(&sum.to_be_bytes());
+    a.send_frame(&fragment).await.unwrap();
+    no_frame(&mut b_rx).await;
+    // Positive control ensures the lack of data above was not a broken session.
+    a.send_frame(&udp).await.unwrap();
+    receive(&mut b_rx, &udp).await;
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task).await.unwrap().unwrap();
+}
+
 fn checksum(bytes: &[u8]) -> u16 {
     let mut sum = 0u32;
     for pair in bytes.chunks(2) {
@@ -406,12 +463,21 @@ fn assert_routed(
 #[tokio::test]
 async fn tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl() {
     use kvp_policy::{RouterConfig, RouterInterface, RouterNeighbor, RouterPermit};
+    use kvp_policy::ip_access::{Action, IpAccessRule, Protocol};
     use std::net::Ipv4Addr;
     let f = Fixture::new();
     let mut policy = f.policy.clone();
     policy.bindings[1].hub_id = "remote".into();
     // Only the two participating clients are needed; avoid unrelated hubs in this case.
     policy.bindings.truncate(2);
+    policy.ip_access_rules = Some(vec![
+        IpAccessRule { hub_id:"lab".into(), action:Action::Allow, protocol:Protocol::Any,
+            source:"0.0.0.0/0".into(), destination:"0.0.0.0/0".into(), port:None },
+        IpAccessRule { hub_id:"remote".into(), action:Action::Allow, protocol:Protocol::Icmp,
+            source:"0.0.0.0/0".into(), destination:"0.0.0.0/0".into(), port:None },
+        IpAccessRule { hub_id:"remote".into(), action:Action::Deny, protocol:Protocol::Tcp,
+            source:"0.0.0.0/0".into(), destination:"0.0.0.0/0".into(), port:None },
+    ]);
     policy.rules = [
         ("lab", 1, 100),
         ("lab", 100, 1),
@@ -510,6 +576,17 @@ async fn tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_t
     assert_eq!(checksum(&error[14..34]), 0);
     assert_eq!(checksum(&error[34..70]), 0);
     no_frame(&mut b_rx).await;
+    // TCP is allowed into the source hub but denied at the destination hub
+    // after router reinjection. ICMP continues to pass on the same route.
+    let mut tcp = ipv4_echo(a, ra, ipa, ipb, false, 64);
+    tcp[16..18].copy_from_slice(&40u16.to_be_bytes());
+    tcp[23] = 6; tcp[24..26].fill(0);
+    let sum = checksum(&tcp[14..34]); tcp[24..26].copy_from_slice(&sum.to_be_bytes());
+    tcp[46] = 0x50;
+    a_tx.send_frame(&tcp).await.unwrap();
+    no_frame(&mut b_rx).await;
+    a_tx.send_frame(&ipv4_echo(a, ra, ipa, ipb, false, 64)).await.unwrap();
+    assert_routed(&next_frame(&mut b_rx).await, rb, b, ipa, ipb, 8);
     stop.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(3), task)
         .await

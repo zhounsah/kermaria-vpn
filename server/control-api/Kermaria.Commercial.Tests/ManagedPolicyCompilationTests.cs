@@ -1,0 +1,78 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Kermaria.Configuration;
+using PolicyAuthoring = CommercialPolicyAuthoringApi;
+
+internal static class ManagedPolicyCompilationTests
+{
+    internal static void Run(Action<bool> check)
+    {
+        const string org = "fixture", hub = "fixture-hub", other = "other-hub";
+        const string local = "local:11111111111111111111111111111111";
+        const string ad = "S-1-5-21-1-2-3-1001", group = "S-1-5-21-1-2-3-1201";
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=managed-fixture", key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        string thumb = Convert.ToHexStringLower(SHA256.HashData(cert.RawData));
+        var localItem = new PolicyAuthoring.ManagedAttachment("local", local, 55, "02:00:00:00:00:01", ["l2"], JoinedEthernet: true);
+        var adItem = new PolicyAuthoring.ManagedAttachment("ad", ad, 55, "02:00:00:00:00:02", ["l2"], GroupSid: group, JoinedEthernet: true);
+        var certItem = new PolicyAuthoring.ManagedAttachment("certificate", "certificate-fixture", 55, "02:00:00:00:00:03", ["l2"],
+            CertificateDerBase64: Convert.ToBase64String(cert.RawData), JoinedEthernet: true);
+        var placements = new PolicyAuthoring.ManagedAttachments("1", [localItem, adItem, certItem], []);
+        var accounts = new LocalHubAccountsView("1", [],
+            [new("local-user", true, [], ["l2"], [], local, [new("l2", true, ["account:allow"])])]);
+        var identities = new HubIdentitySnapshot(1, 1, [new("cert-group", org, hub, "Fixture", true)],
+            [new("certificate-fixture", org, hub, "Certificate fixture", thumb, ["cert-group"], true)]);
+        var config = ProductConfiguration.Empty with
+        {
+            Organizations = [new(org, "Test organization")], Hubs = [new(hub, org), new(other, org)],
+            Acl = [new("allow-https", org, hub, "allow", "tcp", "192.0.2.0/24", "192.0.2.64/26", 443),
+                new("deny-host", org, hub, "deny", "any", "192.0.2.10/32", "192.0.2.0/24", null)]
+        };
+        var priorOtherAcl = new PolicyAuthoring.IpAccessRule(other, "deny", "any", "::/0", "::/0", null);
+        var previous = new PolicyAuthoring.Policy(2, false, org, 1, 10, 100, 8, 8,
+            [], [], [], null, [], IpAccessRules: [priorOtherAcl]);
+        var members = new HashSet<(string User, string Group)> { (ad, group) };
+        var first = PolicyAuthoring.CompileManagedPolicy(previous, hub, placements, accounts, identities, config, members);
+        check(first.Policy.SubjectBindings.Length == 2 && first.Policy.Bindings.Length == 1);
+        var signedAd = first.Policy.SubjectBindings.Single(item => item.SubjectSid == ad);
+        check(signedAd.RequiredGroupSid == group && signedAd.VlanId == 55);
+        check(first.Policy.CertificateModeGrants!.Single().CertificateSha256 == thumb);
+        check(first.Policy.EthernetSegments!.Single() == new PolicyAuthoring.EthernetSegment(hub, 55, null));
+        check(first.Policy.IpAccessRules is { Length: 3 } rules && rules[0] == priorOtherAcl && rules[1].Port == 443 && rules[2].Action == "deny");
+        check(first.Changes.BindingsChanged == 3 && first.Changes.VlanSegmentsChanged && first.Changes.IpAclChanged);
+        var repeated = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, identities, config, members);
+        check(repeated.Changes == new PolicyAuthoring.ManagedPolicyChanges(0, 0, false, false));
+        check(repeated.Policy.SubjectBindings.Single(item => item.SubjectSid == ad).PortId == signedAd.PortId);
+
+        var groupDisabled = identities with { Groups = [identities.Groups[0] with { Enabled = false }] };
+        var emptyMembers = new HashSet<(string, string)>();
+        var disabled = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, groupDisabled,
+            config with { Acl = [] }, emptyMembers);
+        check(disabled.Policy.SubjectBindings.Single().SubjectSid == local && disabled.Policy.Bindings.Length == 0);
+        check(disabled.Changes.BindingsRemoved == 2 && disabled.Policy.IpAccessRules!.Where(rule => rule.HubId == hub).All(rule => rule.Action == "deny"));
+
+        var retired = new PolicyAuthoring.ManagedAttachments("2", [],
+            [new("local", local), new("ad", ad), new("certificate", "certificate-fixture", thumb)]);
+        var closed = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, retired, accounts, identities, config, members);
+        check(closed.Changes.BindingsRemoved == 3 && closed.Changes.VlanSegmentsChanged && closed.Policy.EthernetSegments!.Length == 0);
+
+        try
+        {
+            var bridged = previous with { EthernetSegments = [new(hub, 55, new(11, Guid.NewGuid().ToString("D")))] };
+            _ = PolicyAuthoring.CompileManagedPolicy(bridged, hub, placements, accounts, identities, config, members);
+            check(false);
+        }
+        catch (Exception error) { check(error.Message == "managed_physical_bridge_requires_explicit_policy"); }
+
+        try
+        {
+            var wrong = placements with { Attachments = [localItem with { JoinedEthernet = false }, adItem] };
+            _ = PolicyAuthoring.CompileManagedPolicy(previous, hub, wrong, accounts, identities, config, members);
+            check(false);
+        }
+        catch (Exception error) { check(error.Message == "managed_vlan_join_requires_explicit_selection"); }
+        Console.WriteLine("PASS compiled local, AD and certificate attachments, scoped VLAN and IP ACL, including revocation");
+    }
+}

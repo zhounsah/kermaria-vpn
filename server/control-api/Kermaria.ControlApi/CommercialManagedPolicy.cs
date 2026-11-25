@@ -1,0 +1,414 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Configuration;
+
+public static partial class CommercialPolicyAuthoringApi
+{
+    public sealed record ManagedAttachment(string Kind, string IdentityId, ushort VlanId, string SourceMac, string[] AllowedModes,
+        string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false);
+    public sealed record ManagedIdentity(string Kind, string IdentityId, string? CertificateSha256 = null);
+    public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired);
+    sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments);
+    sealed record ManagedAttachmentFile(string OrganizationId, string HubId, ManagedAttachments State, string Actor, string Reason, DateTimeOffset At);
+    public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged)
+    {
+        internal bool Any => BindingsChanged > 0 || BindingsRemoved > 0 || VlanSegmentsChanged || IpAclChanged;
+    }
+    public sealed record ManagedPolicyPlan(Policy Policy, ManagedPolicyChanges Changes);
+    sealed record ManagedInputs(ProductConfiguration Config, ManagedAttachments Attachments, HubIdentitySnapshot Identities,
+        IReadOnlySet<(string User, string Group)> VerifiedMembers);
+    sealed class ManagedPolicyRefused(string code) : Exception(code);
+
+    static bool ValidAdSid(string? value) => value is { Length: > 10 and <= 120 } && value.StartsWith("S-1-5-21-", StringComparison.Ordinal) &&
+        value[9..].Split('-') is { Length: 4 } parts && parts.All(part => uint.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out uint number) &&
+            number.ToString(CultureInfo.InvariantCulture) == part);
+
+    static bool ValidManagedIdentity(ManagedIdentity identity) => identity.Kind switch
+    {
+        "local" => LocalHubAccounts.ValidSubjectId(identity.IdentityId) && identity.CertificateSha256 is null,
+        "ad" => ValidAdSid(identity.IdentityId) && identity.CertificateSha256 is null,
+        "certificate" => Id(identity.IdentityId) && IsPolicyDigest(identity.CertificateSha256),
+        _ => false
+    };
+
+    static ManagedIdentity Identity(ManagedAttachment attachment)
+    {
+        if (attachment.Kind != "certificate") return new(attachment.Kind, attachment.IdentityId);
+        if (attachment.CertificateDerBase64 is not { Length: > 0 and <= 10924 })
+            throw new InvalidDataException("invalid_managed_certificate");
+        try { return new(attachment.Kind, attachment.IdentityId, Hash(Convert.FromBase64String(attachment.CertificateDerBase64))); }
+        catch (FormatException) { throw new InvalidDataException("invalid_managed_certificate"); }
+    }
+
+    static void ValidateManagedAttachments(ManagedAttachments snapshot)
+    {
+        if (!ulong.TryParse(snapshot.Revision, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
+            snapshot.Attachments is not { Length: <= 128 } || snapshot.Retired is not { Length: <= 512 })
+            throw new InvalidDataException("invalid_managed_attachments");
+
+        var identities = new HashSet<ManagedIdentity>();
+        foreach (var entry in snapshot.Attachments)
+        {
+            if (entry is null || !ValidManagedIdentity(Identity(entry)) || !identities.Add(Identity(entry)) ||
+                entry.VlanId is < 1 or > 4094 || entry.SourceMac is not { Length: 17 } ||
+                entry.SourceMac.Split(':') is not { Length: 6 } octets || octets.Any(octet => octet.Length != 2) ||
+                !Mac(string.Concat(octets)) || entry.AllowedModes is not { Length: > 0 and <= 2 } ||
+                entry.AllowedModes.Any(mode => mode is not ("l2" or "l3")) ||
+                entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
+                entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
+                (entry.Kind == "ad" ? !ValidAdSid(entry.GroupSid) : entry.GroupSid is not null) ||
+                (entry.Kind == "certificate" ? entry.CertificateDerBase64 is not { Length: > 0 and <= 10924 } : entry.CertificateDerBase64 is not null) ||
+                entry.AllowedModes.Contains("l3") != (entry.NeighborAddress is not null))
+                throw new InvalidDataException("invalid_managed_attachment");
+            if (entry.NeighborAddress is not null) _ = Ip(entry.NeighborAddress);
+        }
+        if (snapshot.Retired.Any(entry => entry is null || !ValidManagedIdentity(entry) || !identities.Add(entry)))
+            throw new InvalidDataException("invalid_managed_attachment_history");
+    }
+
+    static string ManagedAttachmentPath(string root, string org, string hub) =>
+        Path.Combine(root, "vpn-policy-attachments-" + Hash(Encoding.UTF8.GetBytes(org + "\0" + hub)) + ".json");
+
+    internal static ManagedAttachments ReadManagedAttachments(string root, string org, string hub)
+    {
+        if (!Id(org) || !Id(hub)) throw new InvalidDataException("invalid_managed_hub");
+        string path = ManagedAttachmentPath(root, org, hub);
+        if (!File.Exists(path)) return new("0", [], []);
+        var doc = ReadUniqueJson(PublicFile(path, 2 * 1024 * 1024));
+        var value = doc.Deserialize<ManagedAttachmentFile>(InputJson) ?? throw new InvalidDataException("invalid_managed_attachments");
+        if (value.OrganizationId != org || value.HubId != hub) throw new InvalidDataException("invalid_managed_hub");
+        ValidateManagedAttachments(value.State);
+        return value.State;
+    }
+
+    static ManagedAttachments SaveAttachments(string root, string org, string hub, ManagedAttachments previous,
+        ManagedAttachment[] requested, string actor, string reason)
+    {
+        if (requested is null || requested.Any(item => item is null)) throw new InvalidDataException("invalid_managed_attachments");
+        var currentKeys = requested.Select(Identity).ToHashSet();
+        var retired = previous.Retired.Concat(previous.Attachments.Select(Identity))
+            .Where(key => !currentKeys.Contains(key)).Distinct().ToArray();
+        ulong revision = checked(ulong.Parse(previous.Revision, CultureInfo.InvariantCulture) + 1);
+        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), requested, retired);
+        ValidateManagedAttachments(next);
+        string target = ManagedAttachmentPath(root, org, hub);
+        string temp = target + "." + Guid.NewGuid().ToString("N") + ".pending";
+        try
+        {
+            using (var output = DirectoryAuthenticationStore.PrivateFile(temp))
+            {
+                JsonSerializer.Serialize(output, new ManagedAttachmentFile(org, hub, next, actor, reason, DateTimeOffset.UtcNow), InputJson);
+                output.Flush(true);
+            }
+            File.Move(temp, target, overwrite: true);
+            return next;
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    internal static uint ManagedPort(string org, string hub, ManagedIdentity identity)
+    {
+        byte[] material = Encoding.UTF8.GetBytes("KERMARIA-MANAGED-PORT-V1\0" + org + "\0" + hub + "\0" + identity.Kind + "\0" +
+            identity.IdentityId + "\0" + identity.CertificateSha256);
+        return BinaryPrimitives.ReadUInt32BigEndian(System.Security.Cryptography.SHA256.HashData(material)) | 0x8000_0000u;
+    }
+
+    static int[] CertificateBytes(ManagedAttachment attachment)
+    {
+        var (certificate, der) = ChooseCertificate(null, attachment.CertificateDerBase64, true);
+        if (certificate is null || certificate.CertificateAuthority || der.Length > 8192)
+            throw new InvalidDataException("invalid_managed_certificate");
+        return der.Select(octet => (int)octet).ToArray();
+    }
+
+    static async Task<ManagedInputs> CaptureManagedInputs(string root, string org, string hub,
+        ConfigurationStore product, CancellationToken stop)
+    {
+        var config = product.Read();
+        var attachments = ReadManagedAttachments(root, org, hub);
+        var identities = new HubIdentityDirectory(root).Read();
+        var members = new HashSet<(string User, string Group)>();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        try
+        {
+            foreach (var batch in attachments.Attachments.Where(item => item.Kind == "ad").Chunk(8))
+            {
+                var verdicts = await Task.WhenAll(batch.Select(item => CommercialAdPolicyMembership.ResolveAsync(
+                    org, item.IdentityId, item.GroupSid!, product, root, deadline.Token)));
+                for (int i = 0; i < batch.Length; i++)
+                {
+                    if (verdicts[i] == CommercialAdPolicyMembershipCore.Decision.Unavailable)
+                        throw new ManagedPolicyRefused("managed_directory_unavailable");
+                    if (verdicts[i] == CommercialAdPolicyMembershipCore.Decision.Allowed) members.Add((batch[i].IdentityId, batch[i].GroupSid!));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        { throw new ManagedPolicyRefused("managed_directory_unavailable"); }
+        return new(config, attachments, identities, members);
+    }
+
+    static void MapManagedAttachments(WebApplication app, ConfigurationStore product, string root, Func<string> actor)
+    {
+        const string route = "/api/v1/policy-authoring/managed-attachments/{org}/{hub}";
+        bool Exists(string org, string hub) => Id(org) && Id(hub) &&
+            product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub);
+
+        app.MapGet(route, (string org, string hub, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            if (!Exists(org, hub)) return Results.NotFound();
+            var state = ReadManagedAttachments(root, org, hub);
+            return Results.Ok(new { state.Revision, state.Attachments });
+        });
+
+        app.MapPut(route, async (string org, string hub, HttpContext context) =>
+        {
+            string who = actor();
+            _ = Session(context, who);
+            if (!Exists(org, hub)) return Results.NotFound();
+            var input = await Read<SaveManagedAttachments>(context);
+            string reason = CommercialAuditReason.Read(context);
+            var directory = new LocalHubAccounts(root);
+            try
+            {
+                var accounts = directory.Read(org, hub);
+                using var gate = directory.LockForRevision(org, hub, accounts.Revision, product);
+                var previous = ReadManagedAttachments(root, org, hub);
+                if (previous.Revision != input.ExpectedRevision)
+                    return Results.Conflict(new { error = "managed_attachments_changed" });
+                ValidateManagedAttachments(new(previous.Revision, input.Attachments, []));
+                var identities = new HubIdentityDirectory(root).Read();
+                foreach (var item in input.Attachments)
+                {
+                    if (item.Kind == "local" && !accounts.Accounts.Any(user => user.SubjectId == item.IdentityId))
+                        return Results.BadRequest(new { error = "managed_local_identity_unavailable" });
+                    if (item.Kind != "certificate") continue;
+                    int[] certificate = CertificateBytes(item);
+                    string fingerprint = Hash(certificate.Select(value => (byte)value).ToArray());
+                    if (!identities.Users.Any(user => user.OrganizationId == org && user.HubId == hub && user.Id == item.IdentityId &&
+                        string.Equals(user.CertificateSha256, fingerprint, StringComparison.OrdinalIgnoreCase)))
+                        return Results.BadRequest(new { error = "managed_certificate_identity_mismatch" });
+                }
+                var next = SaveAttachments(root, org, hub, previous, input.Attachments, who, reason);
+                return Results.Ok(new { next.Revision, next.Attachments });
+            }
+            catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+            catch (Exception error) when (error is IOException or InvalidOperationException)
+            { return Results.Conflict(new { error = "managed_attachments_unavailable" }); }
+        });
+    }
+
+    static IReadOnlyDictionary<uint, ManagedIdentity> ManagedPorts(string org, string hub, ManagedAttachments desired)
+    {
+        var ports = new Dictionary<uint, ManagedIdentity>();
+        foreach (var identity in desired.Attachments.Select(Identity).Concat(desired.Retired))
+            if (!ports.TryAdd(ManagedPort(org, hub, identity), identity))
+                throw new ManagedPolicyRefused("managed_port_collision");
+        return ports;
+    }
+
+    // Projects a candidate only. The host verifies the source revisions,
+    // independent trust, signature and checkpoint before applying this result.
+    public static ManagedPolicyPlan CompileManagedPolicy(Policy previous, string hub, ManagedAttachments desired,
+        LocalHubAccountsView accounts, HubIdentitySnapshot identities, ProductConfiguration config,
+        IReadOnlySet<(string User, string Group)> verifiedMembers)
+    {
+        ValidateManagedAttachments(desired);
+        string org = previous.OrganizationId;
+        if (!config.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+            throw new ManagedPolicyRefused("managed_hub_unavailable");
+        var ports = ManagedPorts(org, hub, desired);
+        var certificates = previous.Bindings.ToList();
+        var subjects = previous.SubjectBindings.ToList();
+        var modes = (previous.CertificateModeGrants ?? []).ToList();
+        var segments = (previous.EthernetSegments ?? []).ToList();
+        var routes = previous.Router?.Interfaces.ToArray() ?? [];
+        var rules = previous.Rules.ToList();
+        var priorCertificates = new Dictionary<uint, Binding>();
+        var priorSubjects = new Dictionary<uint, SubjectBinding>();
+        var priorModes = new Dictionary<uint, string[]>();
+        int changed = 0, removed = 0;
+        bool vlanChanged = false;
+
+        foreach (var (port, identity) in ports)
+        {
+            var subject = subjects.SingleOrDefault(item => item.HubId == hub && item.PortId == port);
+            var cert = certificates.SingleOrDefault(item => item.HubId == hub && item.PortId == port);
+            if (routes.Any(item => item.HubId == hub && item.PortId == port) ||
+                segments.Any(item => item.HubId == hub && item.Bridge?.PortId == port) ||
+                subject is not null && (identity.Kind == "certificate" || subject.OrganizationId != org || subject.SubjectSid != identity.IdentityId) ||
+                cert is not null && (identity.Kind != "certificate" || cert.OrganizationId != org ||
+                    Hash(cert.CertificateDer.Select(value => (byte)value).ToArray()) != identity.CertificateSha256))
+                throw new ManagedPolicyRefused("managed_port_collision");
+
+            if (subject is not null)
+            {
+                priorSubjects.Add(port, subject);
+                subjects.Remove(subject);
+            }
+            if (cert is not null)
+            {
+                priorCertificates.Add(port, cert);
+                priorModes.Add(port, modes.SingleOrDefault(item => item.HubId == hub && item.CertificateSha256 == identity.CertificateSha256)?.AllowedModes ?? []);
+                certificates.Remove(cert);
+                modes.RemoveAll(item => item.HubId == hub && item.CertificateSha256 == identity.CertificateSha256);
+            }
+        }
+
+        var active = new HashSet<uint>();
+        var resetPorts = new HashSet<uint>();
+        foreach (var item in desired.Attachments)
+        {
+            var identity = Identity(item);
+            uint port = ManagedPort(org, hub, identity);
+            string[] enabled = item.AllowedModes;
+            if (identity.Kind == "local")
+            {
+                var account = accounts.Accounts.SingleOrDefault(account => account.SubjectId == identity.IdentityId);
+                enabled = account is { Enabled: true } ? item.AllowedModes.Where(mode =>
+                    account.Effective.Any(grant => grant.Mode == mode && grant.Allowed)).ToArray() : [];
+            }
+            else if (identity.Kind == "ad" && !verifiedMembers.Contains((identity.IdentityId, item.GroupSid!))) enabled = [];
+            else if (identity.Kind == "certificate")
+            {
+                var user = identities.Users.SingleOrDefault(user => user.OrganizationId == org && user.HubId == hub && user.Id == identity.IdentityId);
+                if (user is not { Enabled: true } || !string.Equals(user.CertificateSha256, identity.CertificateSha256, StringComparison.OrdinalIgnoreCase) ||
+                    user.GroupIds.Any(groupId => !identities.Groups.Any(group => group.OrganizationId == org && group.HubId == hub && group.Id == groupId && group.Enabled)))
+                    enabled = [];
+            }
+            string? revoked = identity.Kind == "local" ? LocalSubjectDigest(org, identity.IdentityId) :
+                identity.Kind == "certificate" ? identity.CertificateSha256 :
+                SignedSubjectDigest(org, identity.IdentityId, "KERMARIA-AD-SUBJECT-V1\0"u8);
+            if (enabled.Length == 0 || previous.RevokedSubjects.Contains(revoked, StringComparer.Ordinal)) continue;
+
+            var sourceMac = Convert.FromHexString(item.SourceMac.Replace(":", "", StringComparison.Ordinal)).Select(value => (int)value).ToArray();
+            if (subjects.Any(candidate => candidate.HubId == hub && candidate.SubjectSid == identity.IdentityId) ||
+                identity.CertificateSha256 is not null && certificates.Any(candidate => candidate.HubId == hub &&
+                    Hash(candidate.CertificateDer.Select(value => (byte)value).ToArray()) == identity.CertificateSha256))
+                throw new ManagedPolicyRefused("managed_identity_has_existing_binding");
+            if (subjects.Any(candidate => candidate.HubId == hub && candidate.VlanId == item.VlanId && candidate.SourceMac.SequenceEqual(sourceMac)) ||
+                certificates.Any(candidate => candidate.HubId == hub && candidate.VlanId == item.VlanId && candidate.SourceMac.SequenceEqual(sourceMac)) ||
+                routes.Any(candidate => candidate.HubId == hub && candidate.VlanId == item.VlanId && candidate.Mac.SequenceEqual(sourceMac)))
+                throw new ManagedPolicyRefused("managed_mac_in_use");
+
+            var oldSubject = priorSubjects.GetValueOrDefault(port);
+            var oldCertificate = priorCertificates.GetValueOrDefault(port);
+            ushort? oldVlan = oldSubject?.VlanId ?? oldCertificate?.VlanId;
+            int[]? oldMac = oldSubject?.SourceMac ?? oldCertificate?.SourceMac;
+            string[] oldModes = oldSubject?.AllowedModes ?? priorModes.GetValueOrDefault(port) ?? [];
+            bool coordinatesChanged = oldVlan != item.VlanId || oldMac is null || !oldMac.SequenceEqual(sourceMac);
+            if (enabled.Contains("l2") && segments.Any(segment => segment.HubId == hub && segment.VlanId == item.VlanId && segment.Bridge is not null) &&
+                (coordinatesChanged || !oldModes.Contains("l2")))
+                throw new ManagedPolicyRefused("managed_physical_bridge_requires_explicit_policy");
+            bool neighborChanged = false;
+            if (enabled.Contains("l3"))
+            {
+                int position = Array.FindIndex(routes, itemRoute => itemRoute.HubId == hub && itemRoute.VlanId == item.VlanId);
+                if (position < 0) throw new ManagedPolicyRefused("managed_router_required");
+                var target = routes[position];
+                var old = target.Neighbors.SingleOrDefault(neighbor => neighbor.Mac.SequenceEqual(sourceMac));
+                neighborChanged = old?.Address != item.NeighborAddress;
+                if (neighborChanged && old is not null && oldMac is not null && oldMac.SequenceEqual(sourceMac) && oldVlan == item.VlanId)
+                    target = target with { Neighbors = target.Neighbors.Where(neighbor => !neighbor.Mac.SequenceEqual(sourceMac)).ToArray() };
+                routes[position] = AddLocalNeighbor(target, item.NeighborAddress, sourceMac);
+            }
+
+            if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || oldSubject?.RequiredGroupSid != item.GroupSid)
+            {
+                changed++;
+                resetPorts.Add(port);
+            }
+            if (identity.Kind == "certificate")
+            {
+                int[] der = CertificateBytes(item);
+                certificates.Add(new(der, org, hub, port, item.VlanId, sourceMac, oldCertificate?.MaxUnicastFramesPerSecond));
+                modes.Add(new(hub, identity.CertificateSha256!, enabled));
+            }
+            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid));
+            active.Add(port);
+        }
+
+        foreach (uint port in priorSubjects.Keys.Concat(priorCertificates.Keys))
+        {
+            var priorSubject = priorSubjects.GetValueOrDefault(port);
+            var priorCertificate = priorCertificates.GetValueOrDefault(port);
+            var previousMac = priorSubject?.SourceMac ?? priorCertificate!.SourceMac;
+            ushort previousVlan = priorSubject?.VlanId ?? priorCertificate!.VlanId;
+            var actual = subjects.Where(item => item.HubId == hub && item.PortId == port).Select(item => (item.VlanId, item.SourceMac, item.AllowedModes))
+                .Concat(certificates.Where(item => item.HubId == hub && item.PortId == port).Select(item => (item.VlanId, item.SourceMac,
+                    modes.Single(grant => grant.HubId == hub && grant.CertificateSha256 == ports[port].CertificateSha256).AllowedModes))).ToArray();
+            if (!active.Contains(port)) { removed++; resetPorts.Add(port); }
+            if (actual.Length > 0 && actual[0].VlanId == previousVlan && actual[0].SourceMac.SequenceEqual(previousMac) &&
+                actual[0].AllowedModes.Contains("l3")) continue;
+            for (int i = 0; i < routes.Length; i++)
+                if (routes[i].HubId == hub && routes[i].VlanId == previousVlan)
+                    routes[i] = routes[i] with { Neighbors = routes[i].Neighbors.Where(neighbor => !neighbor.Mac.SequenceEqual(previousMac)).ToArray() };
+        }
+        rules.RemoveAll(rule => rule.HubId == hub && (resetPorts.Contains(rule.FromPort) || resetPorts.Contains(rule.ToPort)));
+        foreach (var subject in subjects.Where(item => item.HubId == hub && active.Contains(item.PortId) && item.AllowedModes.Contains("l3")))
+            AddRouterRules(subject.PortId, subject.VlanId);
+        foreach (var cert in certificates.Where(item => item.HubId == hub && active.Contains(item.PortId) &&
+            modes.Any(grant => grant.HubId == hub && grant.CertificateSha256 == ports[item.PortId].CertificateSha256 && grant.AllowedModes.Contains("l3"))))
+            AddRouterRules(cert.PortId, cert.VlanId);
+
+        void AddRouterRules(uint port, ushort vlan)
+        {
+            uint router = routes.Single(item => item.HubId == hub && item.VlanId == vlan).PortId;
+            foreach (Rule rule in new[] { new Rule(org, hub, port, router), new Rule(org, hub, router, port) })
+                if (!rules.Contains(rule)) rules.Add(rule);
+        }
+
+        var ethernet = desired.Attachments.Where(item => active.Contains(ManagedPort(org, hub, Identity(item)))).ToArray();
+        int cleared = segments.RemoveAll(segment =>
+        {
+            if (segment.HubId != hub || segment.Bridge is not null || ethernet.Any(item => item.VlanId == segment.VlanId && item.JoinedEthernet))
+                return false;
+            var oldPorts = previous.SubjectBindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId).Select(item => item.PortId)
+                .Concat(previous.Bindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId).Select(item => item.PortId)).ToArray();
+            return oldPorts.Length != 0 && oldPorts.All(ports.ContainsKey);
+        });
+        vlanChanged |= cleared != 0;
+        foreach (var vlan in ethernet.Where(item => item.JoinedEthernet).Select(item => item.VlanId).Distinct())
+        {
+            if (segments.Any(segment => segment.HubId == hub && segment.VlanId == vlan)) continue;
+            if (previous.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan && !ports.ContainsKey(item.PortId)) ||
+                previous.Bindings.Any(item => item.HubId == hub && item.VlanId == vlan && !ports.ContainsKey(item.PortId)))
+                throw new ManagedPolicyRefused("managed_vlan_has_existing_ports");
+            segments.Add(new(hub, vlan, null));
+            vlanChanged = true;
+        }
+        foreach (var item in ethernet)
+        {
+            uint port = ManagedPort(org, hub, Identity(item));
+            bool l2 = subjects.Any(binding => binding.HubId == hub && binding.PortId == port && binding.AllowedModes.Contains("l2")) ||
+                modes.Any(grant => grant.HubId == hub && grant.CertificateSha256 == ports[port].CertificateSha256 && grant.AllowedModes.Contains("l2"));
+            if (l2 && item.JoinedEthernet != segments.Any(segment => segment.HubId == hub && segment.VlanId == item.VlanId))
+                throw new ManagedPolicyRefused("managed_vlan_join_requires_explicit_selection");
+        }
+
+        var oldAcl = previous.IpAccessRules ?? [];
+        var scope = config.Acl.Where(rule => rule.HubId == hub && rule.OrganizationId == org).ToArray();
+        if (scope.Any(rule => rule.Port is not null && rule.Protocol is not ("tcp" or "udp") ||
+            IPNetwork.Parse(rule.Source).BaseAddress.AddressFamily != IPNetwork.Parse(rule.Destination).BaseAddress.AddressFamily))
+            throw new ManagedPolicyRefused("managed_ip_acl_incompatible");
+        var scopedAcl = scope.Select(rule => new IpAccessRule(hub, rule.Action, rule.Protocol,
+            IPNetwork.Parse(rule.Source).ToString(), IPNetwork.Parse(rule.Destination).ToString(), rule.Port)).Distinct().ToArray();
+        if (scopedAcl.Length == 0 && oldAcl.Any(rule => rule.HubId == hub))
+            scopedAcl = [new(hub, "deny", "any", "0.0.0.0/0", "0.0.0.0/0", null), new(hub, "deny", "any", "::/0", "::/0", null)];
+        bool aclChanged = !oldAcl.Where(rule => rule.HubId == hub).SequenceEqual(scopedAcl);
+        var acl = oldAcl.Where(rule => rule.HubId != hub).Concat(scopedAcl).ToArray();
+        return new(previous with
+        {
+            SubjectBindings = subjects.ToArray(), Bindings = certificates.ToArray(), Rules = rules.ToArray(),
+            CertificateModeGrants = modes.Count == 0 ? previous.CertificateModeGrants is null ? null : [] : modes.ToArray(),
+            EthernetSegments = segments.Count == 0 && previous.EthernetSegments is null ? null : segments.ToArray(),
+            Router = previous.Router is null ? null : previous.Router with { Interfaces = routes },
+            IpAccessRules = acl.Length == 0 ? previous.IpAccessRules : acl,
+        }, new(changed, removed, vlanChanged, aclChanged));
+    }
+}

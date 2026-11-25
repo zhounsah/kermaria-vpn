@@ -139,7 +139,7 @@ public sealed class CommercialDirectoryPipeService(string root, ConfigurationSto
             try
             {
                 await pipe.ReadExactlyAsync(body, frame.Token);
-                response = CommercialDirectoryAuthenticationApi.VerifyAuthorizationRequest(body, product, root, authority);
+                response = await CommercialDirectoryAuthenticationApi.VerifyAuthorizationRequestAsync(body, product, root, authority, frame.Token);
             }
             finally { CryptographicOperations.ZeroMemory(body); }
             if (response.Length > 4096) return;

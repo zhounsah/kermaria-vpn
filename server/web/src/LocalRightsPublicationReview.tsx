@@ -7,6 +7,7 @@ type Blocker = { subjectId: string; username: string; modes: LocalMode[]; reason
 type Rule = { fromPort: number; toPort: number };
 type Attachment = { subjectId: string; portId: number; vlanId: number; sourceMac: string; joinsEthernetSegment: boolean;
   routerPortId: number | null; neighborAddress: string | null };
+export type ManagedChanges = { bindingsChanged: number; bindingsRemoved: number; vlanSegmentsChanged: boolean; ipAclChanged: boolean };
 export type LocalRightsPreview = {
   hubId: string;
   accountRevision: string;
@@ -16,6 +17,7 @@ export type LocalRightsPreview = {
   removedRules: Rule[];
   addedRules: Rule[];
   addedBindings: Attachment[];
+  managedChanges?: ManagedChanges | null;
   review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string; authorityId?: string; trustSha256?: string } | null;
 };
 
@@ -43,8 +45,13 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
       && typeof item.joinsEthernetSegment === "boolean" && (item.routerPortId === null ? item.neighborAddress === null
         : port(item.routerPortId) && typeof item.neighborAddress === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(item.neighborAddress))))
     throw new Error("invalid_review");
+  const managedChanges = value.managedChanges;
+  if (managedChanges != null && (!isObject(managedChanges) || !Number.isSafeInteger(managedChanges.bindingsChanged) || Number(managedChanges.bindingsChanged) < 0 ||
+      !Number.isSafeInteger(managedChanges.bindingsRemoved) || Number(managedChanges.bindingsRemoved) < 0 ||
+      typeof managedChanges.vlanSegmentsChanged !== "boolean" || typeof managedChanges.ipAclChanged !== "boolean")) throw new Error("invalid_review");
+  const managedChanged = isObject(managedChanges) && (Number(managedChanges.bindingsChanged) > 0 || Number(managedChanges.bindingsRemoved) > 0 || managedChanges.vlanSegmentsChanged === true || managedChanges.ipAclChanged === true);
   const review = value.review;
-  if (value.changes.length === 0 ? review !== null || value.removedRules.length > 0 || addedRules.length > 0 || addedBindings.length > 0 :
+  if (value.changes.length === 0 && !managedChanged ? review !== null || value.removedRules.length > 0 || addedRules.length > 0 || addedBindings.length > 0 :
     !isObject(review) || !positive(review.revision) || review.revision !== baseRevision + 1 || !positive(review.expiresAt) ||
     review.expiresAt > 253402300799 || !hex(review.policySha256) || !hex(review.confirmationSha256)) throw new Error("invalid_review");
   return { ...value, addedRules, addedBindings } as LocalRightsPreview;
@@ -57,7 +64,7 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
   return <section aria-label={t("Revue des droits locaux", "Local rights review")}>
     <h3>{t("Droits locaux du hub", "Local rights for the hub")}{!simple && <> · {preview.hubId}</>}</h3>
     {!simple && <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>}
-    {preview.changes.length === 0 ? <p>{t("Aucune modification de liaison locale à publier.", "There are no local binding changes to publish.")}</p> :
+    {preview.changes.length === 0 ? <p>{t("Aucun changement de droits locaux.", "No local rights changes.")}</p> :
       <ul>{preview.changes.map(change => {
         const binding = attachments.get(change.subjectId);
         return <li key={change.subjectId}>
@@ -68,6 +75,15 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
           </div>}
         </li>;
       })}</ul>}
+    {preview.managedChanges && <section aria-label={t("Résumé des changements réseau", "Network changes summary")}>
+      <h4>{t("Changements réseau proposés", "Proposed network changes")}</h4>
+      <ul>
+        <li>{t("Liaisons ajoutées ou modifiées", "Attachments added or changed")} : {preview.managedChanges.bindingsChanged}</li>
+        <li>{t("Liaisons retirées", "Attachments removed")} : {preview.managedChanges.bindingsRemoved}</li>
+        <li>{t("Segments VLAN", "VLAN segments")} : {preview.managedChanges.vlanSegmentsChanged ? t("modifiés", "changed") : t("inchangés", "unchanged")}</li>
+        <li>{t("Règles ACL IP des hubs", "Hub IP ACL rules")} : {preview.managedChanges.ipAclChanged ? t("modifiées", "changed") : t("inchangées", "unchanged")}</li>
+      </ul>
+    </section>}
     {!simple && preview.addedRules.length > 0 && <details open><summary>{t("Règles ajoutées", "Added rules")} ({preview.addedRules.length})</summary>
       <ul>{preview.addedRules.map(rule => <li key={`${rule.fromPort}:${rule.toPort}`}>{rule.fromPort} → {rule.toPort}</li>)}</ul>
     </details>}
