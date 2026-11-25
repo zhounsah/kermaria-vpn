@@ -58,11 +58,11 @@ $env:DOTNET_CLI_HOME=Join-Path $work 'dotnet-home';$env:TEMP=Join-Path $work 'tm
 New-Item -ItemType Directory -Force $env:TEMP,$env:DOTNET_CLI_HOME|Out-Null
 $payload=Join-Path $work 'payload';New-Item -ItemType Directory $payload|Out-Null
 # The immutable ZIP supplies unchanged CRL/guard assets. Rebuild engine, API, Web and
-# setup and the service host from main; do not ship its old manifest over modified payload files.
+# setup, admin and the service host from main; do not ship its old manifest over modified payload files.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::OpenRead($Bundle)
 try{foreach($entry in $archive.Entries){
- if($entry.FullName.EndsWith('/') -or $entry.FullName -in @('manifest.json','manifest.p7s') -or $entry.FullName.StartsWith('install/') -or $entry.FullName.StartsWith('api/wwwroot/') -or $entry.FullName.StartsWith('native-gateway/',[StringComparison]::OrdinalIgnoreCase)){continue}
+ if($entry.FullName.EndsWith('/') -or $entry.FullName -in @('manifest.json','manifest.p7s') -or $entry.FullName.StartsWith('install/') -or $entry.FullName.StartsWith('api/wwwroot/') -or $entry.FullName.StartsWith('admin/',[StringComparison]::OrdinalIgnoreCase) -or $entry.FullName.StartsWith('native-gateway/',[StringComparison]::OrdinalIgnoreCase)){continue}
  $target=[IO.Path]::GetFullPath((Join-Path $payload $entry.FullName))
  if(-not $target.StartsWith($payload+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Archive path escapes payload'}
  New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($target))|Out-Null
@@ -87,6 +87,7 @@ Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-commercial-
 $projects=@(
  @('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),
  @('server/production-edition/Setup/Setup.csproj','setup'),
+ @('server/production-edition/Admin/Admin.csproj','admin'),
  @('server/production-edition/Host/ProductionHost.csproj','host'),
  @('windows/server/Kermaria.NativeGateway.Host/Kermaria.NativeGateway.Host.csproj','native-gateway'),
  @('windows/server/Kermaria.NativeGateway.Transport/Probe/Transport.NativeProbe.csproj','native-gateway/probe')
@@ -96,6 +97,8 @@ foreach($item in $projects){
  & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path $artifacts -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
  if($LASTEXITCODE){throw "Server publication failed for $($item[1])"}
 }
+$adminExe=Join-Path $payload 'admin/Kermaria.Server.Admin.exe'
+if(-not (Test-Path -LiteralPath $adminExe -PathType Leaf)){throw 'Missing server admin executable'}
 $nativeGateway=Join-Path $payload 'native-gateway'
 foreach($moduleFile in @('Kermaria.NativeGateway.Host.exe','Kermaria.NativeGateway.Policy.dll',
  'Kermaria.NativeGateway.Transport.dll','Kermaria.NativeGateway.WireGuard.dll','probe/Transport.NativeProbe.exe')){
@@ -118,7 +121,7 @@ try{
  if($LASTEXITCODE){throw 'Server Web publication failed'}
 }finally{Pop-Location}
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
-$owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
+$owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'admin'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
  Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll')})
 $resign=@()
 if($basePublisher -ine $publisher){

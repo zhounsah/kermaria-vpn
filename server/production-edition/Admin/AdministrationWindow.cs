@@ -1,0 +1,420 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace Kermaria.Server.Admin;
+
+internal sealed class AdministrationWindow : Window
+{
+    private readonly bool english;
+    private readonly CancellationTokenSource remaining = new();
+    private readonly TextBox endpoint = new();
+    private readonly TextBox administrator = new();
+    private readonly PasswordBox credential = new() { MaxLength = 256 };
+    private readonly ComboBox authentication = new();
+    private readonly Button connect = new();
+    private readonly Button signOut = new();
+    private readonly Button refresh = new();
+    private readonly ComboBox operations = new() { DisplayMemberPath = nameof(OperationChoice.Label) };
+    private readonly TextBox reason = new() { MaxLength = 1024 };
+    private readonly Button loadReview = new();
+    private readonly Button apply = new();
+    private readonly TextBlock identity = new();
+    private readonly TextBlock observation = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock feedback = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock reviewDetails = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas") };
+    private readonly WrapPanel facts = new();
+    private ConfigurationHaClient? connection;
+    private AdministratorSession? session;
+    private ConfigurationHaStatus? status;
+    private HaMigrationReview? review;
+    private bool working;
+
+    private sealed record OperationChoice(ConfigurationHaOperation Operation, string Label);
+
+    internal AdministrationWindow(bool english, string? initialEndpoint)
+    {
+        this.english = english;
+        Title = T("Kermaria VPN — Administration serveur", "Kermaria VPN — Server administration");
+        Width = 1000;
+        Height = 770;
+        MinWidth = 600;
+        MinHeight = 500;
+        FontFamily = new FontFamily("Segoe UI");
+        FontSize = 14;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = new SolidColorBrush(Color.FromRgb(242, 247, 252));
+
+        endpoint.Text = initialEndpoint ?? "";
+        authentication.ItemsSource = new[] { T("Mot de passe", "Password"), T("Jeton administrateur historique", "Legacy administrator token") };
+        authentication.SelectedIndex = 0;
+        SetButton(connect, T("Se connecter", "Sign in"), primary: true);
+        SetButton(signOut, T("Se déconnecter", "Sign out"));
+        SetButton(refresh, T("Actualiser l’état", "Refresh status"));
+        SetButton(loadReview, T("Lire la revue de migration", "Load migration review"));
+        SetButton(apply, T("Exécuter", "Run"), primary: true);
+
+        var canvas = new StackPanel { Margin = new Thickness(24) };
+        Content = new ScrollViewer { Content = canvas, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        canvas.Children.Add(new TextBlock
+        {
+            Text = T("Administration serveur", "Server administration"),
+            FontSize = 27,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 16)
+        });
+
+        var login = Card(canvas, T("Connexion au serveur", "Server connection"));
+        login.Children.Add(new TextBlock
+        {
+            Text = T("Saisissez l’adresse de gestion HTTPS, ou l’adresse HTTP 127.0.0.1 de ce poste.",
+                "Enter the HTTPS management address, or this computer’s 127.0.0.1 HTTP address."),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+        var loginFields = new UniformGrid { Columns = 2 };
+        login.Children.Add(loginFields);
+        Field(loginFields, T("Adresse de gestion", "Management address"), endpoint);
+        Field(loginFields, T("Authentification", "Authentication"), authentication);
+        Field(loginFields, T("Nom d’administrateur", "Administrator name"), administrator);
+        Field(loginFields, T("Mot de passe ou jeton", "Password or token"), credential);
+        var loginButtons = new WrapPanel();
+        loginButtons.Children.Add(connect);
+        loginButtons.Children.Add(signOut);
+        login.Children.Add(loginButtons);
+        identity.Margin = new Thickness(0, 8, 0, 0);
+        login.Children.Add(identity);
+
+        var authority = Card(canvas, T("Autorité de configuration", "Configuration authority"));
+        observation.Margin = new Thickness(0, 0, 0, 10);
+        authority.Children.Add(observation);
+        authority.Children.Add(facts);
+        authority.Children.Add(refresh);
+
+        var actions = Card(canvas, T("Opérations", "Operations"));
+        Field(actions, T("Opération", "Operation"), operations);
+        actions.Children.Add(loadReview);
+        reviewDetails.Margin = new Thickness(0, 8, 0, 8);
+        actions.Children.Add(reviewDetails);
+        Field(actions, T("Motif du changement", "Change reason"), reason);
+        actions.Children.Add(apply);
+        feedback.Margin = new Thickness(0, 12, 0, 0);
+        actions.Children.Add(feedback);
+
+        connect.Click += async (_, _) => await RunAsync(ConnectAsync);
+        signOut.Click += async (_, _) => await RunAsync(SignOutAsync);
+        refresh.Click += async (_, _) => await RunAsync(ReadStatusAsync);
+        loadReview.Click += async (_, _) => await RunAsync(ReadReviewAsync);
+        apply.Click += async (_, _) => await RunAsync(ExecuteAsync);
+        authentication.SelectionChanged += (_, _) => UpdateControls();
+        operations.SelectionChanged += (_, _) =>
+        {
+            reason.Clear();
+            review = null;
+            reviewDetails.Text = "";
+            UpdateControls();
+        };
+        reason.TextChanged += (_, _) => UpdateControls();
+        Closed += (_, _) =>
+        {
+            remaining.Cancel();
+            connection?.Dispose();
+            remaining.Dispose();
+        };
+        SetStatus(null, T("Connectez-vous pour lire l’état du serveur.", "Sign in to read the server status."));
+    }
+
+    private string T(string french, string other) => english ? other : french;
+    private OperationChoice? Selected => operations.SelectedItem as OperationChoice;
+
+    private static StackPanel Card(Panel root, string title)
+    {
+        var content = new StackPanel();
+        content.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 12) });
+        root.Children.Add(new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(212, 224, 237)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(18),
+            Margin = new Thickness(0, 0, 0, 14),
+            Child = content
+        });
+        return content;
+    }
+
+    private static void Field(Panel panel, string label, Control input)
+    {
+        var field = new StackPanel { Margin = new Thickness(0, 0, 12, 10) };
+        field.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
+        input.Padding = new Thickness(8, 6, 8, 6);
+        AutomationProperties.SetName(input, label);
+        field.Children.Add(input);
+        panel.Children.Add(field);
+    }
+
+    private static void SetButton(Button button, string label, bool primary = false)
+    {
+        button.Content = label;
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.MinHeight = 34;
+        button.Padding = new Thickness(12, 6, 12, 6);
+        button.Margin = new Thickness(0, 0, 8, 4);
+        if (primary)
+        {
+            button.Background = new SolidColorBrush(Color.FromRgb(8, 102, 191));
+            button.Foreground = Brushes.White;
+        }
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (working) return;
+        working = true;
+        feedback.Text = "";
+        UpdateControls();
+        try { await action(); }
+        catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
+        catch (Exception error) { feedback.Text = Failure(error); }
+        finally
+        {
+            working = false;
+            if (!remaining.IsCancellationRequested) UpdateControls();
+        }
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (connection is not null) return;
+        Uri address;
+        try { address = ConfigurationHaClient.ParseEndpoint(endpoint.Text.Trim()); }
+        catch (Exception error) when (error is ArgumentException or FormatException)
+        {
+            feedback.Text = T("Adresse invalide. Saisissez une adresse HTTPS de gestion ou une adresse locale HTTP avec un port.",
+                "Invalid address. Enter an HTTPS management address or a local HTTP address with a port.");
+            return;
+        }
+        string secret = credential.Password;
+        string name = administrator.Text.Trim();
+        bool useToken = authentication.SelectedIndex == 1;
+        if (secret.Length == 0 || (!useToken && name.Length == 0))
+        {
+            feedback.Text = T("Renseignez les informations de connexion.", "Enter the sign-in details.");
+            return;
+        }
+        credential.Clear();
+        var candidate = new ConfigurationHaClient(address);
+        try
+        {
+            session = useToken
+                ? await candidate.SignInWithTokenAsync(secret, remaining.Token)
+                : await candidate.SignInAsync(name, secret, remaining.Token);
+        }
+        catch { candidate.Dispose(); throw; }
+        if (remaining.IsCancellationRequested) { candidate.Dispose(); return; }
+        connection = candidate;
+        identity.Text = T($"Session administrateur · {session.AdministratorId}", $"Administrator session · {session.AdministratorId}");
+        if (session.HaAdministrationMode != "configuration-history")
+        {
+            SetStatus(null, T("Le serveur ne publie pas d’autorité de configuration pour cette session.",
+                "The server does not expose configuration authority for this session."));
+            return;
+        }
+        await ReadStatusAsync();
+    }
+
+    private async Task SignOutAsync()
+    {
+        var current = connection;
+        if (current is null) return;
+        status = null;
+        try { await current.SignOutAsync(remaining.Token); }
+        finally
+        {
+            current.Dispose();
+            connection = null;
+            session = null;
+            identity.Text = "";
+            credential.Clear();
+            SetStatus(null, T("Connectez-vous pour lire l’état du serveur.", "Sign in to read the server status."));
+        }
+    }
+
+    private async Task ReadStatusAsync()
+    {
+        var current = connection;
+        if (current is null || remaining.IsCancellationRequested || session?.HaAdministrationMode != "configuration-history") return;
+        try { SetStatus(await current.ReadStatusAsync(remaining.Token), ""); }
+        catch (Exception error) when (!remaining.IsCancellationRequested)
+        { SetStatus(null, Failure(error)); }
+    }
+
+    private async Task ReadReviewAsync()
+    {
+        var current = connection;
+        var observed = status;
+        if (current is null || observed is null || Selected?.Operation != ConfigurationHaOperation.MigrateAccounts) return;
+        review = null;
+        reviewDetails.Text = "";
+        var candidate = await current.ReadMigrationReviewAsync(remaining.Token);
+        if (!ConfigurationHaClient.MatchesMigrationReview(observed, candidate))
+        {
+            await ReadStatusAsync();
+            feedback.Text = T("Le périmètre de la revue a changé. Relisez l’état et la revue.",
+                "The review scope changed. Refresh the status and load the review again.");
+            return;
+        }
+        review = candidate;
+        var plan = candidate.Plan;
+        reviewDetails.Text = T($"Historique {plan.ConfigurationRevision} · {plan.ConfigurationSha256}\nComptes {plan.AccountRevision} · {plan.AccountSha256}",
+            $"History {plan.ConfigurationRevision} · {plan.ConfigurationSha256}\nAccounts {plan.AccountRevision} · {plan.AccountSha256}") + "\n" +
+            T("Les accès locaux reprennent après le rattrapage du pair et la réacquisition du permis.",
+                "Local access resumes after the peer catches up and the permit is reacquired.");
+    }
+
+    private async Task ExecuteAsync()
+    {
+        var current = connection;
+        var observed = status;
+        var choice = Selected;
+        if (current is null || observed is null || choice is null) return;
+        try
+        {
+            var result = await current.ExecuteAsync(choice.Operation, observed, reason.Text.Trim(), review, remaining.Token);
+            feedback.Text = DescribeResult(result) + " " + result.OperationId;
+        }
+        finally { await ReadStatusAsync(); }
+    }
+
+    private void SetStatus(ConfigurationHaStatus? observed, string explanation)
+    {
+        status = observed;
+        observation.Text = explanation;
+        facts.Children.Clear();
+        operations.ItemsSource = observed is null ? Array.Empty<OperationChoice>() :
+            ConfigurationHaClient.AvailableOperations(observed).Select(operation => new OperationChoice(operation, Label(operation))).ToArray();
+        operations.SelectedIndex = -1;
+        review = null;
+        reviewDetails.Text = "";
+        reason.Clear();
+
+        if (observed is not null)
+        {
+            var role = observed.State;
+            Fact(T("Journal", "Journal"), role is null ? T("À initialiser", "Awaiting initialization") : Phase(role.Phase));
+            Fact(T("Écoute locale du canal de preuve", "Local evidence listener"),
+                observed.PeerListenerRunning ? T("Active", "Running") : T("Arrêtée", "Stopped"));
+            Fact(T("Permis d’écriture local", "Local write permit"), observed.LocalPermit ? T("Actif", "Active") : T("Absent", "Absent"));
+            Fact(T("Révision locale", "Local revision"), observed.LocalRevision?.ToString(Culture()) ?? T("Indisponible", "Unavailable"));
+            if (role is not null)
+            {
+                Fact(T("Cluster et génération", "Cluster and generation"), $"{role.ClusterId} · {role.Generation}");
+                Fact(T("Nœud local et pair", "Local node and peer"), $"{role.LocalNode} · {role.PeerNode}");
+                Fact(T("Titulaire et époque", "Holder and epoch"), $"{role.Holder} · {role.Epoch}");
+                if (role.Phase == 3) Fact(T("Cession en cours", "Pending release"), role.Transfer.ToString());
+            }
+            Fact(T("Rattrapage périodique", "Periodic catch-up"), observed.ReplicationIntervalMs is int interval
+                ? $"{interval.ToString("N0", Culture())} ms" : T("Désactivé", "Disabled"));
+            Fact(T("Transfert des écritures", "Mutation forwarding"), observed.ForwardPeerMutations ? T("Activé", "Enabled") : T("Désactivé", "Disabled"));
+            Fact(T("Réplication des comptes locaux", "Local account replication"), observed.ReplicateLocalHubAccounts ? T("Activée", "Enabled") : T("Désactivée", "Disabled"));
+            if (observed.PeriodicReplication is { } periodic)
+            {
+                string label = periodic.Status switch
+                {
+                    "applied" => T("Révision appliquée", "Revision applied"),
+                    "current" => T("Révision confirmée", "Revision confirmed"),
+                    "skipped" => T("Différé", "Deferred"),
+                    "not-applicable" => T("Hors périmètre", "Not applicable"),
+                    _ => T("Vérification refusée", "Verification refused")
+                };
+                if (periodic.Revision is ulong revision) label += $" · {revision}";
+                if (periodic.ConfirmedAt is DateTimeOffset confirmed) label += $" · {confirmed.ToLocalTime().ToString("g", Culture())}";
+                Fact(T("Dernier cycle périodique", "Last periodic check"), label);
+            }
+        }
+        UpdateControls();
+    }
+
+    private void Fact(string label, string value)
+    {
+        var item = new StackPanel { Width = 220, Margin = new Thickness(0, 0, 12, 12) };
+        item.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray });
+        item.Children.Add(new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
+        facts.Children.Add(item);
+    }
+
+    private void UpdateControls()
+    {
+        bool signedIn = connection is not null;
+        bool mayConnect = !working && !signedIn;
+        endpoint.IsEnabled = authentication.IsEnabled = credential.IsEnabled = connect.IsEnabled = mayConnect;
+        administrator.IsEnabled = mayConnect && authentication.SelectedIndex == 0;
+        signOut.IsEnabled = !working && signedIn;
+        refresh.IsEnabled = !working && session?.HaAdministrationMode == "configuration-history";
+        operations.IsEnabled = !working && operations.Items.Count > 0;
+        bool migration = Selected?.Operation == ConfigurationHaOperation.MigrateAccounts;
+        loadReview.Visibility = migration ? Visibility.Visible : Visibility.Collapsed;
+        loadReview.IsEnabled = !working && migration;
+        reviewDetails.Visibility = migration && review is not null ? Visibility.Visible : Visibility.Collapsed;
+        reason.IsEnabled = !working && Selected is not null;
+        apply.Content = Selected?.Label ?? T("Exécuter", "Run");
+        apply.IsEnabled = !working && status is not null && Selected is not null &&
+            !string.IsNullOrWhiteSpace(reason.Text) && (!migration || review is not null);
+    }
+
+    private CultureInfo Culture() => CultureInfo.GetCultureInfo(english ? "en-US" : "fr-FR");
+
+    private string Phase(int phase) => phase switch
+    {
+        1 => T("Initial", "Initial"),
+        2 => T("Titulaire enregistré", "Recorded holder"),
+        3 => T("Cession en cours", "Release in progress"),
+        4 => T("Cession enregistrée", "Release recorded"),
+        _ => T("Invérifiable", "Unverifiable")
+    };
+
+    private string Label(ConfigurationHaOperation operation) => operation switch
+    {
+        ConfigurationHaOperation.Initialize => T("Initialiser le journal", "Initialize the journal"),
+        ConfigurationHaOperation.Acquire => T("Acquérir le permis", "Acquire the permit"),
+        ConfigurationHaOperation.Release => T("Céder le permis au pair", "Release the permit to the peer"),
+        ConfigurationHaOperation.FinishRelease => T("Terminer la cession", "Finish the release"),
+        ConfigurationHaOperation.CatchUp => T("Rattraper l’historique", "Catch up the history"),
+        ConfigurationHaOperation.ConfirmReplica => T("Confirmer le réplica", "Confirm the replica"),
+        ConfigurationHaOperation.MigrateAccounts => T("Migrer les comptes autonomes", "Migrate standalone accounts"),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation))
+    };
+
+    private string DescribeResult(ConfigurationHaResult result) => result.Operation switch
+    {
+        ConfigurationHaOperation.CatchUp => result.Applied == true
+            ? T($"Révision {result.Revision} appliquée.", $"Revision {result.Revision} applied.")
+            : T($"Révision {result.Revision} déjà présente.", $"Revision {result.Revision} already present."),
+        ConfigurationHaOperation.ConfirmReplica =>
+            T($"Révision {result.Revision} confirmée par le pair.", $"Revision {result.Revision} confirmed by the peer."),
+        ConfigurationHaOperation.MigrateAccounts => result.AlreadyCommitted == true
+            ? T($"Archivage confirmé pour la révision {result.ConfigurationRevision}.", $"Archive confirmed for revision {result.ConfigurationRevision}.")
+            : T($"Migration publiée à la révision {result.ConfigurationRevision}.", $"Migration published at revision {result.ConfigurationRevision}."),
+        _ => T("Transition confirmée par le serveur.", "Transition confirmed by the server.")
+    };
+
+    private string Failure(Exception error) => error.Message switch
+    {
+        "http_401" or "http_403" => T("L’accès administrateur est refusé ou a expiré.", "Administrator access was refused or expired."),
+        "configuration_authority_busy" => T("Une opération est en cours. Actualisez l’état.", "An operation is in progress. Refresh the status."),
+        "configuration_authority_unverifiable" => T("L’autorité de configuration est invérifiable.", "Configuration authority cannot be verified."),
+        "configuration_catch_up_refused" => T("Le serveur a refusé le rattrapage.", "The server refused catch-up."),
+        "local_accounts_migration_unavailable" => T("La revue de migration est indisponible pour ce nœud.", "The migration review is unavailable on this node."),
+        "local_accounts_migration_refused" => T("Le serveur a refusé la migration ou son archivage. Actualisez l’état pour reprendre.",
+            "The server refused the migration or archive step. Refresh the status to resume."),
+        _ => error is HttpRequestException
+            ? T("La réponse du serveur est indisponible. Vérifiez son adresse et son certificat HTTPS.", "The server response is unavailable. Check its address and HTTPS certificate.")
+            : T("La réponse ou l’opération est invérifiable. Actualisez l’état avant de réessayer.", "The response or operation cannot be verified. Refresh the status before retrying.")
+    };
+}
