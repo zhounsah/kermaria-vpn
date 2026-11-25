@@ -104,6 +104,7 @@ static class Program
         Check(ConfigurationHaClient.MatchesMigrationReview(cold, review), "cold held N+1");
         Check(!ConfigurationHaClient.MatchesMigrationReview(cold with { LocalRevision = 12 }, review), "stale review");
         listener.Stop(); await server;
+        await CoordinationTests.Run();
         await VipTests.Run();
         await EngineAdmissionMaintenanceTests.Run();
         await IngressPreferenceTests.Run();

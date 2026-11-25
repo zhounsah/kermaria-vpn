@@ -1,0 +1,71 @@
+{
+  "schema": "kermaria-ha-coordination-console-qa-v1",
+  "status": "PASS",
+  "observedAtUtc": "2026-11-25T05:52:22.7267734+00:00",
+  "scope": "LOCAL_UI_REPLAY_ONLY",
+  "replaySource": "docs/evidence/ha-adaptive-scm-20261125/report.json",
+  "baseline": "0d91f2ab053caa4c2797d9a138168eab35c83006",
+  "endpoint": "http://127.0.0.1:64112",
+  "artifacts": {
+    "webConfigurationPanelSha256": "579A5CBA5F8D4295966FD20E5BD39898C9EFDD61D26F42095E240D61B9692ED2",
+    "windowsAdminSha256": "443F7FBFAC467873AC33C17EBBCF7FA1EF80C42F16173E97ED91869E9B45DF64"
+  },
+  "checks": {
+    "webNodeTests": 115,
+    "webViteBuild": "PASS",
+    "windowsReleaseBuild": "PASS",
+    "windowsHttpContract": "PASS",
+    "windowsOptionalReadDeadlineSeconds": 8,
+    "sameScopeContradictoryPermitAndEpochRefusal": "PASS_CLIENT_TEST",
+    "legacy404And405": "PASS_CLIENT_TEST"
+  },
+  "browser": {
+    "method": "ChatGPT in-app browser, Vite production build",
+    "title": "Kermaria VPN",
+    "desktop": [
+      1280,
+      720
+    ],
+    "mobile": [
+      390,
+      844
+    ],
+    "mobilePanelWidth": 297,
+    "mobilePanelScrollWidth": 297,
+    "defaultViewportRestored": true,
+    "frameworkOverlay": false,
+    "relevantConsoleErrors": 0,
+    "observed": [
+      "FR ADAPTIVE indeterminate, Configuration and VIP permits absent",
+      "FR refreshed replay with HTTP 503 clears previous status and retains authority view",
+      "EN mobile reachable, both permits active, automatic attempt reauthorized",
+      "Different generation suppresses the coordination display",
+      "Final build reauthorization is displayed for consistent reads",
+      "Final build sign-out removes the coordination display"
+    ],
+    "screenshots": "Captured in the browser activity for desktop and mobile"
+  },
+  "windows": {
+    "method": "Published Release WPF window type hosted by an isolated STA fixture harness, authenticated against the local replay endpoint with fixture credentials",
+    "observed": [
+      "FR ADAPTIVE indeterminate, both permits absent",
+      "FR refresh shows peer reachable, both permits active, latest attempt reauthorized",
+      "FR refresh on HTTP 503 removes old coordination and keeps the authority view",
+      "FR refresh with generation mismatch withholds coordination",
+      "Final English WPF build shows reauthorized and active permits",
+      "Final English sign-out clears coordination"
+    ],
+    "screenshots": "Captured in the Windows app activity",
+    "fixtureWindowsClosed": 2
+  },
+  "fixture": {
+    "httpProcessStopped": true,
+    "coordinationGets": 10,
+    "authorityGets": 10,
+    "roleMutations": 0
+  },
+  "beyondScope": {
+    "uiConnectedToTwoLiveScmServices": "NOT_TESTED",
+    "signedMsiInstall": "NOT_TESTED"
+  }
+}

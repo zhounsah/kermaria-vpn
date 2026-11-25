@@ -80,6 +80,11 @@
 .commercial-facts dt{color:#536780;font-size:13px;line-height:1.5}
 .commercial-facts dd{font-size:25px;font-weight:600;margin:8px 0 0;color:#17395b}
 .configuration-ha-panel .commercial-facts dd{font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.coordination-section{margin:0 22px 20px;padding:14px 0 4px;border-block:1px solid var(--console-border)}
+.coordination-section h3{margin:0 0 6px;font-size:16px}
+.coordination-section>p,.coordination-section>p.panel-note{margin:0 0 12px;padding:0;color:var(--console-muted);font-size:14px;line-height:1.5}
+.coordination-section .commercial-facts{margin:0 0 12px}
+@media(max-width:420px){.coordination-section .commercial-facts{grid-template-columns:minmax(0,1fr)}}
 .configuration-ha-panel form{margin:0 22px 20px}
 .configuration-ha-panel fieldset{min-width:0;display:grid;gap:12px;padding:16px;margin:0;border:1px solid var(--console-border);border-radius:6px}
 .configuration-ha-panel fieldset label{display:grid;gap:6px;font-size:14px}

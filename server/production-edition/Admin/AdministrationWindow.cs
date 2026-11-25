@@ -31,6 +31,7 @@ internal sealed class AdministrationWindow : Window
     private readonly ComboBox view = new();
     private readonly StackPanel viewSelector = new();
     private readonly StackPanel configurationPanel = new();
+    private readonly TextBlock coordinationText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel vipPanel = new();
     private readonly StackPanel maintenancePanel = new();
     private readonly StackPanel preferencePanel = new();
@@ -193,6 +194,10 @@ internal sealed class AdministrationWindow : Window
         authority.Children.Add(observation);
         authority.Children.Add(facts);
         authority.Children.Add(refresh);
+
+        var coordinationCard = Card(configurationPanel, T("Coordination HA · lecture seule", "HA coordination · read only"));
+        coordinationCard.Children.Add(coordinationText);
+        coordinationText.Text = T("Connectez-vous pour lire la coordination.", "Sign in to read coordination.");
 
         var actions = Card(configurationPanel, T("Opérations", "Operations"));
         Field(actions, T("Opération", "Operation"), operations);
@@ -366,6 +371,7 @@ internal sealed class AdministrationWindow : Window
         var current = connection;
         if (current is null) return;
         status = null;
+        coordinationText.Text = T("Déconnexion…", "Signing out…");
         try { await current.SignOutAsync(remaining.Token); }
         finally
         {
@@ -380,6 +386,7 @@ internal sealed class AdministrationWindow : Window
             SetVipStatus(null, T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status."));
             vipFeedback.Text = "";
             identity.Text = "";
+            coordinationText.Text = T("Connectez-vous pour lire la coordination.", "Sign in to read coordination.");
             credential.Clear();
             SetStatus(null, T("Connectez-vous pour lire l’état du serveur.", "Sign in to read the server status."));
         }
@@ -389,9 +396,116 @@ internal sealed class AdministrationWindow : Window
     {
         var current = connection;
         if (current is null || remaining.IsCancellationRequested || session?.HaAdministrationMode != "configuration-history") return;
-        try { SetStatus(await current.ReadStatusAsync(remaining.Token), ""); }
-        catch (Exception error) when (!remaining.IsCancellationRequested)
-        { SetStatus(null, Failure(error)); }
+        SetStatus(null, T("Actualisation…", "Refreshing…"));
+        coordinationText.Text = T("Actualisation…", "Refreshing…");
+        CoordinationStatus? receivedCoordination = null;
+        bool coordinationRead = false;
+        async Task ReadAuthority()
+        {
+            try { SetStatus(await current.ReadStatusAsync(remaining.Token), ""); }
+            catch (Exception error) when (!remaining.IsCancellationRequested) { SetStatus(null, Failure(error)); }
+        }
+        async Task ReadCoordination()
+        {
+            try
+            {
+                receivedCoordination = await current.ReadCoordinationAsync(remaining.Token);
+                coordinationRead = true;
+            }
+            catch (Exception error) when (!remaining.IsCancellationRequested)
+            { coordinationText.Text = error.Message is "http_401" or "http_403" ? Failure(error) : T("Coordination invérifiable ou indisponible.", "Coordination unverified or unavailable."); }
+        }
+        await Task.WhenAll(ReadAuthority(), ReadCoordination());
+        if (coordinationRead && !remaining.IsCancellationRequested)
+        {
+            switch (ConfigurationHaClient.CoordinationConflict(receivedCoordination, status))
+            {
+                case "scope_mismatch":
+                    coordinationText.Text = T("Les états concernent des périmètres différents. Actualisez l’état.",
+                        "The snapshots refer to different scopes. Refresh the status.");
+                    break;
+                case "observation_mismatch":
+                    coordinationText.Text = T("L’autorité de configuration a changé entre les lectures. Actualisez l’état.",
+                        "Configuration authority changed between reads. Refresh the status.");
+                    break;
+                default:
+                    ShowCoordination(receivedCoordination);
+                    break;
+            }
+        }
+    }
+
+    private void ShowCoordination(CoordinationStatus? value)
+    {
+        if (value is null) { coordinationText.Text = T("Fonction indisponible sur ce serveur ancien.", "Feature unavailable on this older server."); return; }
+        if (!value.Enabled) { coordinationText.Text = T("Coordination manuelle (profil STRICT).", "Manual coordination (STRICT profile)."); return; }
+        string Enabled(bool enabled) => enabled ? T("activée", "enabled") : T("désactivée", "disabled");
+        string Permit(bool? permit) => permit switch { true => T("actif", "active"), false => T("absent", "absent"), null => T("invérifiable", "unverified") };
+        string Role(CoordinationRole role) => $"{T("permis local", "local permit")} {Permit(role.LocalPermit)} · {CoordinationReason(role.Reason)}";
+        var p = value.Peer!;
+        string time = p.ObservedAt?.ToLocalTime().ToString("g", Culture()) ?? "—";
+        string attempt = value.Attempt is { } a ? $"{(a.Role == 1 ? "Configuration" : "VIP")} · {CoordinationOutcome(a.Outcome)} · {a.At.ToLocalTime().ToString("g", Culture())} · {T("époque", "epoch")} {a.Epoch} · {a.OperationId}" : T("aucune", "none");
+        string audit = value.Audit switch
+        {
+            "recorded" => T("enregistré", "recorded"),
+            "waiting" => T("en attente", "waiting"),
+            _ => T("indisponible", "unavailable")
+        };
+        string listener = status is null
+            ? $"{T("Écoute locale du canal de preuve", "Local evidence listener")} · {(value.Listener ? T("active", "running") : T("arrêtée", "stopped"))}\n"
+            : "";
+        string scope = status?.State is null
+            ? $"{T("Périmètre de coordination", "Coordination scope")} · {value.ClusterId} · {T("génération", "generation")} {value.Generation} · {value.LocalNode} / {value.PeerNode}\n"
+            : "";
+        coordinationText.Text = $"{T("Profil", "Profile")} · {value.Profile} · {T("nœud préféré", "preferred node")} {value.PreferredNode ?? "—"} · {T("reprise automatique", "automatic resume")} {Enabled(value.AutoResume)}" +
+            (value.Tradeoff ? $" · {T("compromis de disponibilité accepté", "availability tradeoff accepted")}" : "") + "\n" +
+            scope + listener + $"{T("Signal authentifié du pair", "Authenticated peer heartbeat")} · {CoordinationPeerStatus(p.Status)}" +
+            (p.AgeMs is { } age ? $" · {time} · {T("âge à la lecture", "age at sampling")} {age.ToString(Culture())} ms" : "") + "\n" +
+            $"Configuration · {Role(value.Configuration!)}\n{T("VIP d’entrée", "Ingress VIP")} · {Role(value.IngressVip!)}\n" +
+            $"{T("Audit", "Audit")} · {audit}\n{T("Dernière tentative automatique", "Latest automatic attempt")} · {attempt}";
+    }
+
+    private string CoordinationPeerStatus(string status) => status switch
+    {
+        "waiting" => T("En attente", "Waiting"),
+        "stale" => T("Périmé", "Stale"),
+        "indeterminate" => T("Indéterminé", "Indeterminate"),
+        "suspected" => T("Perte suspectée", "Loss suspected"),
+        "reachable" => T("Joignable", "Reachable"),
+        _ => T("En rétablissement", "Recovering")
+    };
+
+    private string CoordinationReason(string reason) => reason switch
+    {
+        "role-not-configured" => T("Rôle non configuré", "Role not configured"),
+        "local-role-unverifiable" => T("Rôle local invérifiable", "Local role unverifiable"),
+        "local-proof-listener-unavailable" => T("Écoute locale indisponible", "Local listener unavailable"),
+        "uninitialized" => T("Journal non initialisé", "Journal not initialized"),
+        "pending-fencing" => T("Isolation du titulaire en cours", "Holder fencing pending"),
+        "follower" => T("Nœud suiveur", "Follower node"),
+        "preferred-peer-in-ambiguity" => T("Abstention en faveur du pair préféré", "Waiting for the preferred peer"),
+        "peer-proof-refused-or-elapsed" => T("Preuve du pair refusée ou périmée", "Peer evidence refused or stale"),
+        "role-not-held" => T("Rôle non détenu", "Role not held"),
+        "live-local-permit" => T("Permis local maintenu", "Local permit retained"),
+        "automatic-resume-disabled" => T("Reprise automatique désactivée", "Automatic resume disabled"),
+        "first-authenticated-heartbeat-exclusion-proof-still-required" => T("Premier signal reçu, preuve d’exclusion requise", "First heartbeat received, exclusion proof required"),
+        _ => T("Pair joignable, preuve d’exclusion requise", "Peer reachable, exclusion proof required")
+    };
+
+    private string CoordinationOutcome(string value)
+    {
+        const string suffix = "-audit-unavailable";
+        bool auditUnavailable = value.EndsWith(suffix, StringComparison.Ordinal);
+        if (auditUnavailable) value = value[..^suffix.Length];
+        string text = value switch
+        {
+            "reauthorized" => T("Réautorisé", "Reauthorized"),
+            "refused" => T("Refusé", "Refused"),
+            "cancelled" => T("Annulé", "Cancelled"),
+            "deferred-stale-observation" => T("Différé, observation périmée", "Deferred, stale observation"),
+            _ => T("Audit indisponible", "Audit unavailable")
+        };
+        return auditUnavailable ? text + " · " + T("audit indisponible", "audit unavailable") : text;
     }
 
     private async Task ReadReviewAsync()

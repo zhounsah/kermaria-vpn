@@ -11,6 +11,8 @@ import {
   type HaMigrationReview,
 } from "./configurationHaApi";
 import { useLanguage } from "./i18n";
+import { coordinationConflict, fetchCoordination, type Coordination } from "./coordinationApi";
+import CoordinationSection from "./CoordinationSection";
 
 type Props = {
   token: string;
@@ -26,6 +28,7 @@ function errorCode(error: unknown): string {
 export default function ConfigurationHaPanel({ token, disabled, onBusyChange, onConfigurationChanged }: Props) {
   const { t, language } = useLanguage();
   const [status, setStatus] = useState<ConfigurationHaStatus | null>(null);
+  const [coordination, setCoordination] = useState<{ token: string; value: Coordination | null; error: string; loading: boolean }>({ token, value: null, error: "", loading: true });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [statusError, setStatusError] = useState("");
@@ -40,6 +43,10 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
   useEffect(() => {
     const controller = new AbortController();
     request.current = controller;
+    setStatus(null);
+    setStatusError("");
+    setLoading(true);
+    void refreshCoordination(controller.signal);
     fetchConfigurationHa(token, controller.signal).then(value => {
       if (!controller.signal.aborted) setStatus(value);
     }).catch(failure => {
@@ -64,6 +71,17 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
     setBusy(true);
     onBusyChange(true);
     return controller.signal;
+  }
+
+  async function refreshCoordination(signal: AbortSignal) {
+    if (signal.aborted) return;
+    setCoordination({ token, value: null, error: "", loading: true });
+    try {
+      const value = await fetchCoordination(token, signal);
+      if (!signal.aborted) setCoordination({ token, value, error: "", loading: false });
+    } catch (failure) {
+      if (!signal.aborted) setCoordination({ token, value: null, error: errorCode(failure), loading: false });
+    }
   }
 
   function endRequest(signal: AbortSignal) {
@@ -94,6 +112,7 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
     setReason("");
     setReview(null);
     setError("");
+    void refreshCoordination(signal);
     try { await refreshStatus(signal); }
     finally { endRequest(signal); }
   }
@@ -101,6 +120,7 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
   async function reviewMigration() {
     if (!status || disabled || busy) return;
     const signal = beginRequest();
+    void refreshCoordination(signal);
     setError("");
     setReview(null);
     try {
@@ -116,6 +136,7 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
     event.preventDefault();
     if (!status || !operation || !canSubmit) return;
     const signal = beginRequest();
+    setCoordination({ token, value: null, error: "", loading: true });
     setError("");
     setResult(null);
     let accepted: ConfigurationHaResult | undefined;
@@ -129,6 +150,7 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
     } catch (failure) {
       if (!signal.aborted) setError(errorCode(failure));
     } finally {
+      if (!signal.aborted) void refreshCoordination(signal);
       const latest = signal.aborted ? null : await refreshStatus(signal);
       if (!signal.aborted && (operation === "local-accounts-migration" || operation === "catch-up") &&
           (accepted || latest && latest.localRevision !== null && latest.localRevision !== status.localRevision)) {
@@ -140,6 +162,8 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
   }
 
   const actions = status ? configurationHaOperations(status) : [];
+  const coordinationCurrent = coordination.token === token ? coordination : { value: null, error: "", loading: true };
+  const mismatch = coordinationCurrent.value ? coordinationConflict(coordinationCurrent.value, status) : "";
   const selected = operation && actions.includes(operation) ? operation : "";
   const matchingReview = status && review && migrationReviewMatches(status, review) ? review : null;
   const canSubmit = Boolean(selected && reason.trim() && !disabled && !busy &&
@@ -198,6 +222,8 @@ export default function ConfigurationHaPanel({ token, disabled, onBusyChange, on
     {statusError ? <p className="panel-note" role="alert">{errors[statusError] ?? t("État HA indisponible.", "HA status unavailable.")}</p> : null}
     {result ? <p className="panel-note" role="status">{describeResult(result)} <code>{result.operationId}</code></p> : null}
     {error ? <p className="panel-note" role="alert">{errors[error] ?? t("Accusé indisponible. Vérifiez l’état avant de relancer.", "The acknowledgement is unavailable. Verify the status before retrying.")}</p> : null}
+    <CoordinationSection value={mismatch ? null : coordinationCurrent.value} error={mismatch || coordinationCurrent.error}
+      loading={coordinationCurrent.loading} hasListener={Boolean(status)} hasAuthorityScope={Boolean(status?.state)}/>
     {status ? <>
       <dl className="commercial-facts">
         <div><dt>{t("Journal", "Journal")}</dt><dd>{status.state ? phases[status.state.phase - 1] : t("À initialiser", "Awaiting initialization")}</dd></div>
