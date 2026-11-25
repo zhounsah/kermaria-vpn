@@ -14,6 +14,10 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
     private readonly SemaphoreSlim transition = new(1, 1);
     private RemoteRoleEvidenceClient? peer;
     private HaRoleLease? lease;
+    private PeriodicReplicationObservation? periodicReplication;
+
+    private sealed record PeriodicReplicationObservation(string Status, DateTimeOffset? ConfirmedAt = null,
+        ulong? Revision = null);
 
     internal HaRoleLease? Lease => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is { IsLive: true } live
         ? live : null;
@@ -28,13 +32,26 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
                 () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
                 () => Lease), HaConfigurationReplication.MaxReplyBytes);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task listener = publisher.RunAsync(_ =>
+        {
+            Volatile.Write(ref peer, client);
+            listening.TrySetResult();
+        }, lifetime.Token);
+        Task poll = settings.ReplicationIntervalMs is int interval
+            ? PollAfterListeningAsync(listening.Task, TimeSpan.FromMilliseconds(interval), client, lifetime.Token)
+            : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
         try
         {
-            await publisher.RunAsync(_ => Volatile.Write(ref peer, client), stop);
+            await Task.WhenAny(listener, poll);
+            Volatile.Write(ref peer, null);
+            lifetime.Cancel();
+            try { await Task.WhenAll(listener, poll); }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         }
         finally
         {
-            Volatile.Write(ref peer, null);
             await transition.WaitAsync(CancellationToken.None);
             try { Interlocked.Exchange(ref lease, null)?.Dispose(); }
             finally { transition.Release(); }
@@ -56,7 +73,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                     peerListenerRunning = Volatile.Read(ref peer) is not null,
                     journalInitialized = state is not null,
                     state,
-                    localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state
+                    localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state,
+                    periodicReplication = Volatile.Read(ref periodicReplication)
                 });
             }
             catch (Exception error) when (IsRefusal(error))
@@ -96,6 +114,50 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                 return Results.Json(new { operationId = id, current.State.Epoch, revision,
                     sha256 = digest, peerHistoryConfirmed = true });
             })));
+    }
+
+    private async Task PollAfterListeningAsync(Task listening, TimeSpan interval, RemoteRoleEvidenceClient client,
+        CancellationToken stop)
+    {
+        await listening.WaitAsync(stop);
+        await RunPeriodicAsync(interval, token => PollTickAsync(client, token), stop);
+    }
+
+    internal static async Task RunPeriodicAsync(TimeSpan interval, Func<CancellationToken, Task> tick,
+        CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(interval);
+        while (await timer.WaitForNextTickAsync(stop))
+            await tick(stop);
+    }
+
+    private async Task PollTickAsync(RemoteRoleEvidenceClient client, CancellationToken stop)
+    {
+        if (!await transition.WaitAsync(0, stop))
+        {
+            Volatile.Write(ref periodicReplication, new("skipped"));
+            return;
+        }
+        try
+        {
+            var state = ReadOrMissing();
+            if (Volatile.Read(ref peer) != client || state is null ||
+                state.Phase is not (HaLocalRolePhase.Initial or HaLocalRolePhase.Released) ||
+                state.Holder != state.PeerNode)
+            {
+                Volatile.Write(ref periodicReplication, new("not-applicable"));
+                return;
+            }
+            var result = await HaConfigurationReplication.CatchUpAsync(authority, client, store, stop);
+            Volatile.Write(ref periodicReplication, new(result.Applied ? "applied" : "current",
+                DateTimeOffset.UtcNow, result.Revision));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsRefusal(error))
+        {
+            Volatile.Write(ref periodicReplication, new("refused"));
+        }
+        finally { transition.Release(); }
     }
 
     private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop)

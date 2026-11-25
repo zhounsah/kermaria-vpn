@@ -128,6 +128,8 @@ var validHa = JsonSerializer.Serialize(new
     peerServerSha256=new string('c',64), peerClientSha256=new string('d',64), maxConcurrentClients=4, timeoutMs=3000
 });
 Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa)]) is not null);
+foreach (var interval in new[] { "null", "250", "60000" })
+    Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicationIntervalMs\":" + interval + "}")]) is not null);
 foreach (var invalid in new[]
 {
     validHa.Replace("\"listenPort\":19443", "\"listenPort\":19443,\"ListenPort\":19444"),
@@ -135,7 +137,11 @@ foreach (var invalid in new[]
     validHa.Replace("\"peerNode\":\"b\"", "\"peerNode\":\"a\""),
     validHa.Replace("\"generation\":1", "\"generation\":0"),
     validHa.Replace(new string('c',64), new string('a',64)),
-    validHa[..^1] + ",\"unknown\":true}"
+    validHa[..^1] + ",\"unknown\":true}",
+    validHa[..^1] + ",\"replicationIntervalMs\":249}",
+    validHa[..^1] + ",\"replicationIntervalMs\":60001}",
+    validHa[..^1] + ",\"replicationIntervalMs\":\"250\"}",
+    validHa[..^1] + ",\"replicationIntervalMs\":250,\"replicationIntervalMs\":500}"
 })
 {
     bool refused = false;
@@ -143,5 +149,22 @@ foreach (var invalid in new[]
     catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException or JsonException)
     { refused = true; }
     Check(refused);
+}
+// Scheduler fixture uses injected work and a real timer; it does not exercise a native HA listener.
+var scheduler = typeof(CommercialControl).Assembly.GetType("CommercialConfigurationAuthority", true)!
+    .GetMethod("RunPeriodicAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+using (var schedulerStop = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+{
+    int ticks = 0, active = 0, maxActive = 0;
+    Func<CancellationToken, Task> tick = async cancellation =>
+    {
+        maxActive = Math.Max(maxActive, Interlocked.Increment(ref active));
+        await Task.Delay(30, cancellation);
+        Interlocked.Decrement(ref active);
+        if (Interlocked.Increment(ref ticks) == 2) schedulerStop.Cancel();
+    };
+    var run = (Task)scheduler.Invoke(null, [TimeSpan.FromMilliseconds(10), tick, schedulerStop.Token])!;
+    try { await run; } catch (OperationCanceledException) when (schedulerStop.IsCancellationRequested) { }
+    Check(ticks == 2 && maxActive == 1 && run.IsCanceled);
 }
 Console.WriteLine($"PASS {checks} commercial HTTP and Windows HA guard checks; no VPN, PKI or business defaults created");

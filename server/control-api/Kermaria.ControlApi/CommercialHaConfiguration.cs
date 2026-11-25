@@ -11,7 +11,7 @@ using Kermaria.Configuration;
 internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology Topology,
     string ListenAddress, int ListenPort, string PeerAddress, int PeerPort, string PeerServerName,
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
-    string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs)
+    string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -67,6 +67,9 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
         if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid HA configuration.");
         ConfigurationStore.Unique(document.RootElement);
+        if (document.RootElement.TryGetProperty("replicationIntervalMs", out var interval) &&
+            interval.ValueKind is not (JsonValueKind.Number or JsonValueKind.Null))
+            throw new InvalidDataException("Invalid replication interval.");
         var result = document.Deserialize<CommercialHaConfiguration>(Json) ?? throw new InvalidDataException("Invalid HA configuration.");
         result.Validate();
         return result;
@@ -83,7 +86,8 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
             ListenPort is < 1 or > 65535 || PeerPort is < 1 or > 65535 ||
             string.IsNullOrWhiteSpace(PeerServerName) || Uri.CheckHostName(PeerServerName) != UriHostNameType.Dns ||
             !Digest(ServerCertificateSha256) || !Digest(ClientCertificateSha256) || !Digest(PeerServerSha256) || !Digest(PeerClientSha256) ||
-            MaxConcurrentClients is < 1 or > 256 || TimeoutMs is < 1 or > 30000)
+            MaxConcurrentClients is < 1 or > 256 || TimeoutMs is < 1 or > 30000 ||
+            ReplicationIntervalMs is < 250 or > 60000)
             throw new InvalidDataException("Invalid HA configuration.");
         if (new[] { ServerCertificateSha256, ClientCertificateSha256 }.Intersect(
             new[] { PeerServerSha256, PeerClientSha256 }, StringComparer.OrdinalIgnoreCase).Any())

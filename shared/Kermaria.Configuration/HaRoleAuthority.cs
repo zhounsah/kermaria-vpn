@@ -167,6 +167,22 @@ public sealed class HaRoleAuthority
         return operation();
     }
 
+    internal T ReadOnColdHolder<T>(HaRoleState expected, Func<T> operation)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(operation);
+        if (typeof(Task).IsAssignableFrom(typeof(T)) || typeof(T) == typeof(ValueTask) ||
+            typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ValueTask<>))
+            throw new ArgumentException("A synchronous protected operation is required.", nameof(operation));
+        using var permit = LockPermit(HaExclusiveRole.Configuration);
+        using var journal = Open(HaExclusiveRole.Configuration);
+        var current = Current(journal, HaExclusiveRole.Configuration);
+        if (current != expected || current.Role != HaExclusiveRole.Configuration ||
+            current.Holder != topology.LocalNode || current.Phase != HaLocalRolePhase.Held)
+            throw new InvalidOperationException("Cold holder configuration authority is unverified.");
+        return operation();
+    }
+
     internal T Execute<T>(HaRoleState held, Func<T> action)
     {
         using var journal = Open(held.Role);

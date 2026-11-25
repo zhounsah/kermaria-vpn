@@ -81,10 +81,15 @@ public static class RemoteObservationTransportTests
             () => Volatile.Read(ref liveA) is null, () => Volatile.Read(ref liveA));
         byte[]? previousFrame = null;
         int replay = 0;
+        int legacyOnly = 0;
         var publisherA = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverA, Pin(clientB), 4,
             TimeSpan.FromSeconds(3), async (body, cancellation) =>
             {
                 if (!HaConfigurationReplication.IsPull(body)) return await produceA(body, cancellation);
+                using var request = System.Text.Json.JsonDocument.Parse(body);
+                if (Volatile.Read(ref legacyOnly) == 1 &&
+                    request.RootElement.GetProperty("operation").GetString() == "pull-history-v2")
+                    return null;
                 if (Volatile.Read(ref replay) == 1) return Volatile.Read(ref previousFrame);
                 var frame = await produceA(body, cancellation);
                 Volatile.Write(ref previousFrame, frame);
@@ -136,11 +141,15 @@ public static class RemoteObservationTransportTests
             try { _ = await toA.QueryAsync(oldClientRequest, stop); }
             catch (InvalidDataException) { oldClientBound = true; }
             Check(oldClientBound, "ordinary evidence client retains the 4 KiB limit");
+            Volatile.Write(ref legacyOnly, 1);
             var copied = await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop);
+            Volatile.Write(ref legacyOnly, 0);
             Check(copied is { Applied: true, Revision: 1 } && copied.Sha256 == firstDigest,
-                "replica persists a large snapshot over mTLS");
+                "replica persists a large snapshot from a v1 peer over mTLS");
             Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop) is { Applied: false, Revision: 1 },
                 "duplicate pull leaves revision unchanged");
+            Check(Volatile.Read(ref previousFrame) is { Length: < 4096 },
+                "unchanged v2 response transfers metadata without the history");
             Volatile.Write(ref replay, 1);
             await RequireCatchUpRefusedAsync();
             Volatile.Write(ref replay, 0);
@@ -155,12 +164,27 @@ public static class RemoteObservationTransportTests
                 throw new Exception("Release accepted an outdated review.");
             }
             catch (InvalidOperationException) { Check(holderA.IsLive, "failed review preserves the live writer"); }
+
+            Volatile.Write(ref liveA, null);
+            holderA.Dispose();
+            try
+            {
+                _ = storeA.Commit(changed, 2, "test-admin", "cold store should not write");
+                throw new Exception("A cold configuration store wrote without a permit.");
+            }
+            catch (ConfigurationAuthorityUnavailableException) { }
+
             Check(await HaConfigurationReplication.CatchUpAsync(b, toA, storeB, stop) is { Applied: true, Revision: 2 },
-                "replica catches up after source advances");
+                "replica catches up from the retained prior writer after stop");
+            var restarted = new HaRoleAuthority(authorityA, pair, machineOwned: false);
+            using var resumedA = await HaRolePeerExchange.AcquireConfigurationAsync(restarted, toB,
+                storeA.HistorySha256(), stop);
+            Check(resumedA.State.Epoch == 1 && resumedA.IsLive, "fresh proof restores the permit after catch-up");
+            Volatile.Write(ref liveA, resumedA);
             var reviewed = storeA.HistorySha256();
-            Check(await HaRolePeerExchange.ConfirmConfigurationAsync(holderA.State, toB, reviewed, stop),
+            Check(await HaRolePeerExchange.ConfirmConfigurationAsync(resumedA.State, toB, reviewed, stop),
                 "fresh review matches");
-            var pending = holderA.BeginRelease(() => storeA.HistorySha256() == reviewed);
+            var pending = resumedA.BeginRelease(() => storeA.HistorySha256() == reviewed);
             Volatile.Write(ref liveA, null);
             await RequireRejectedAsync(b, toA);
             Check(a.CompleteRelease(role, pending.Transfer, () => true).Epoch == 2, "verified fixture effect completed");
@@ -181,7 +205,7 @@ public static class RemoteObservationTransportTests
             var reversed = await HaConfigurationReplication.CatchUpAsync(a, toB, storeA, stop);
             Check(reversed is { Applied: true, Revision: 3 } && reversed.Sha256 == storeB.HistorySha256(),
                 "replication direction follows the new writer");
-            Console.WriteLine("PASS durable configuration catch-up over mTLS in both directions; idempotence and authority transfer verified");
+            Console.WriteLine("PASS durable mTLS catch-up, v1 compatibility, v2 short response, cold read-only recovery and authority transfer");
 
             async Task RequireRejectedAsync(HaRoleAuthority candidate, RemoteRoleEvidenceClient channel)
             {

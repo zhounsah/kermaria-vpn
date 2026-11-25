@@ -110,7 +110,7 @@ internal static class HaRolePeerExchange
             try
             {
                 if (localLeader is not null && HaConfigurationReplication.IsPull(body))
-                    return Task.FromResult(HaConfigurationReplication.Export(body, store, localLeader(), stop));
+                    return Task.FromResult(HaConfigurationReplication.Export(body, authority, store, localLeader(), stop));
                 var request = JsonSerializer.Deserialize<ConfigurationRequest>(body, Json);
                 if (request?.Challenge is not { Role: HaExclusiveRole.Configuration } challenge ||
                     !Digest(request.HistorySha256)) return Task.FromResult<byte[]?>(null);

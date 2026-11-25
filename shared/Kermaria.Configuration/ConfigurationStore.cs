@@ -95,17 +95,47 @@ public sealed class ConfigurationStore
         ArgumentNullException.ThrowIfNull(lease);
         if(!RequiresAuthority()||!lease.IsConfigurationFor(AuthorityDirectory(directory)))
             throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
-        return lease.Execute(()=>
+        return lease.Execute(ReadReplicationImage);
+    }
+
+    public ConfigurationHistoryImage ExportRetainedHistory(HaRoleAuthority authority, HaRoleState expectedHolder)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        ArgumentNullException.ThrowIfNull(expectedHolder);
+        if (!IsHaManaged(directory) || !authority.MatchesDirectory(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("An enrolled store and its own configuration authority are required.");
+        return authority.ReadOnColdHolder(expectedHolder, ReadReplicationImage);
+    }
+
+    private ConfigurationHistoryImage ReadReplicationImage()
+    {
+        StorageSecurity.Verify(directory, false);
+        StorageSecurity.VerifyFileIfPresent(lockPath);
+        if (machineOwned) StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
+        using var exclusive = OpenStoreFile(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileOptions.None);
+        var history = History();
+        ValidateReplicationScope(history);
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(history, Options);
+        if (payload.Length > 16777216) throw new InvalidDataException("Configuration history bound exceeded");
+        return new ConfigurationHistoryImage(history.Entries.LastOrDefault()?.Configuration.Revision ?? 0,
+            Convert.ToHexStringLower(SHA256.HashData(payload)), payload);
+    }
+
+    public ConfigurationReplicaResult ConfirmReplica(HaRoleAuthority authority, HaRoleState expectedFollower,
+        string expectedLocalSha256, ulong expectedRevision)
+    {
+        ArgumentNullException.ThrowIfNull(authority);
+        ArgumentNullException.ThrowIfNull(expectedFollower);
+        if (!IsHaManaged(directory) || !authority.MatchesDirectory(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("An enrolled store and its own configuration authority are required.");
+        if (expectedLocalSha256 is not { Length: 64 } || !expectedLocalSha256.All(char.IsAsciiHexDigitLower))
+            throw new InvalidDataException("Invalid replication digest.");
+        return authority.ApplyOnFollower(expectedFollower, () =>
         {
-            StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
-            if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
-            using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
-            var history=History();
-            ValidateReplicationScope(history);
-            byte[] payload=JsonSerializer.SerializeToUtf8Bytes(history,Options);
-            if(payload.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
-            return new ConfigurationHistoryImage(history.Entries.LastOrDefault()?.Configuration.Revision??0,
-                Convert.ToHexStringLower(SHA256.HashData(payload)),payload);
+            var image = ReadReplicationImage();
+            if (image.Sha256 != expectedLocalSha256 || image.Revision != expectedRevision)
+                throw new InvalidOperationException("Configuration history conflict.");
+            return new ConfigurationReplicaResult(image.Revision, image.Sha256, false);
         });
     }
 

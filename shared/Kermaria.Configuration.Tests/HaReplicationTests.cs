@@ -27,10 +27,24 @@ internal static class HaReplicationTests
         var a = Enroll(sourcePath, Topology);
         var b = Enroll(targetPath, Topology with { LocalNode = "b", PeerNode = "a" });
         var d = Enroll(divergentPath, Topology with { LocalNode = "b", PeerNode = "a" });
+        Refuse<InvalidOperationException>(() => source.ExportRetainedHistory(a, a.Read(Role)), "initial designation is not a cold holder");
+        var unenrolled = new ConfigurationStore(Path.Combine(fixture, "unenrolled"));
+        Refuse<ConfigurationAuthorityUnavailableException>(() => unenrolled.ExportRetainedHistory(a, a.Read(Role)), "cold export requires enrollment");
+        Refuse<ConfigurationAuthorityUnavailableException>(() => unenrolled.ConfirmReplica(b, b.Read(Role), unenrolled.HistorySha256(), 0), "confirmation requires enrollment");
         using var writer = await a.AcquireAsync(Role, (challenge, _) => Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(challenge, () => true)), CancellationToken.None);
         var image = source.ExportForReplication(writer);
         var follower = b.Read(Role);
         string emptyHash = target.HistorySha256();
+        Refuse<IOException>(() => source.ExportRetainedHistory(a, writer.State), "cold export refuses live permit");
+        Refuse<InvalidOperationException>(() => target.ExportRetainedHistory(b, follower), "follower cannot export as cold holder");
+        Refuse<ConfigurationAuthorityUnavailableException>(() => target.ExportRetainedHistory(a, writer.State), "cold export requires own authority");
+        Refuse<ConfigurationAuthorityUnavailableException>(() => target.ConfirmReplica(a, follower, emptyHash, 0), "confirmation requires own authority");
+        var emptyConfirmation = target.ConfirmReplica(b, follower, emptyHash, 0);
+        Check(!emptyConfirmation.Applied && emptyConfirmation.Revision == 0 && emptyConfirmation.Sha256 == emptyHash, "empty follower confirmation");
+        Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, follower, new string('0', 64), 0), "confirmation hash CAS");
+        Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, follower, emptyHash, 1), "confirmation revision CAS");
+        Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, follower with { Epoch = follower.Epoch + 1 }, emptyHash, 0), "confirmation stale follower");
+        Refuse<InvalidDataException>(() => target.ConfirmReplica(b, follower, "invalid", 0), "confirmation malformed digest");
         Check(image.Revision == 1 && image.Sha256 == source.HistorySha256(), "export attests full source history");
         Refuse<ConfigurationAuthorityUnavailableException>(() => target.ExportForReplication(writer), "export requires the store's own lease");
         Refuse<ConfigurationAuthorityUnavailableException>(() => target.ApplyReplica(a, follower, emptyHash, image), "apply requires the store's own authority");
@@ -63,6 +77,15 @@ internal static class HaReplicationTests
         Refuse<InvalidOperationException>(() => target.ApplyReplica(b, follower, emptyHash, later), "stale history CAS on advance");
         Check(target.HistorySha256() == image.Sha256, "CAS refusal preserves history");
         Check(target.ApplyReplica(b, follower, image.Sha256, later).Applied, "matching history permits advance");
+        var historyFile = Path.Combine(targetPath, "configuration-history.json");
+        byte[] confirmedBytes = File.ReadAllBytes(historyFile);
+        var confirmedTime = File.GetLastWriteTimeUtc(historyFile);
+        using (var blocked = new FileStream(Path.Combine(targetPath, "configuration.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Refuse<IOException>(() => target.ConfirmReplica(b, follower, later.Sha256, later.Revision), "confirmation requires configuration lock");
+        var confirmed = target.ConfirmReplica(b, follower, later.Sha256, later.Revision);
+        Check(!confirmed.Applied && confirmed.Revision == later.Revision && confirmed.Sha256 == later.Sha256 &&
+            File.ReadAllBytes(historyFile).SequenceEqual(confirmedBytes) && File.GetLastWriteTimeUtc(historyFile) == confirmedTime,
+            "confirmation preserves history bytes and timestamp");
         Refuse<InvalidOperationException>(() => target.ApplyReplica(b, follower, later.Sha256, image), "history regression");
 
         foreach (var (label, local) in LocalConfigurations())
@@ -74,12 +97,27 @@ internal static class HaReplicationTests
         Check(source.Read().Revision == 2, "rejected HA commits preserve history");
 
         var pending = writer.BeginRelease();
+        Refuse<InvalidOperationException>(() => source.ExportRetainedHistory(a, pending), "fencing state is not a cold holder");
         a.CompleteRelease(Role, pending.Transfer, () => true);
         using var newHolder = await b.AcquireAsync(Role, (challenge, _) => Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge, () => true)), CancellationToken.None);
         Refuse<IOException>(() => target.ApplyReplica(b, follower, later.Sha256, later), "holder cannot apply a replica while permit is held");
+        Refuse<IOException>(() => target.ConfirmReplica(b, follower, later.Sha256, later.Revision), "live holder cannot confirm replica");
+        var held = newHolder.State;
+        Refuse<IOException>(() => target.ExportRetainedHistory(b, held), "cold export rejects live promoted holder");
         newHolder.Dispose();
+        string journal = Path.Combine(ConfigurationStore.AuthorityDirectory(targetPath), "ha-v1-configuration.journal");
+        byte[] beforeJournal = File.ReadAllBytes(journal);
+        using (var blocked = new FileStream(Path.Combine(targetPath, "configuration.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Refuse<IOException>(() => target.ExportRetainedHistory(b, held), "cold export requires configuration lock");
+        var cold = target.ExportRetainedHistory(b, held);
+        Check(cold.Revision == later.Revision && cold.Sha256 == later.Sha256 && cold.Payload.SequenceEqual(later.Payload) &&
+            File.ReadAllBytes(journal).SequenceEqual(beforeJournal) && File.ReadAllBytes(historyFile).SequenceEqual(confirmedBytes) &&
+            File.GetLastWriteTimeUtc(historyFile) == confirmedTime, "cold export preserves role journal and history");
+        Refuse<InvalidOperationException>(() => target.ExportRetainedHistory(b, follower), "cold export rejects stale state");
+        Refuse<InvalidOperationException>(() => source.ExportRetainedHistory(a, writer.State), "cold export rejects released state");
         Refuse<InvalidOperationException>(() => target.ApplyReplica(b, follower, later.Sha256, later), "old follower state cannot apply after promotion");
         Refuse<InvalidOperationException>(() => target.ApplyReplica(b, b.Read(Role), later.Sha256, later), "current holder state cannot apply");
+        Refuse<InvalidOperationException>(() => target.ConfirmReplica(b, held, later.Sha256, later.Revision), "cold holder cannot confirm replica");
         Check(target.HistorySha256() == later.Sha256, "promotion refusals preserve history");
         Console.WriteLine("PASS HA replication: history, CAS, divergence, tampering, authority and REP-01 local-history restrictions (local fixtures)");
     }
@@ -110,6 +148,10 @@ internal static class HaReplicationTests
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }));
         Check(!clean.ApplyReplica(c, c.Read(Role), clean.HistorySha256(), cleanImage).Applied, label + " clean image is valid");
         Refuse<InvalidDataException>(() => target.ApplyReplica(b, b.Read(Role), historicImage.Sha256, cleanImage), label + " local historical apply");
+        Refuse<InvalidDataException>(() => target.ConfirmReplica(b, b.Read(Role), historicImage.Sha256, 2), label + " local historical confirmation");
+        var held = lease.State;
+        lease.Dispose();
+        Refuse<InvalidDataException>(() => source.ExportRetainedHistory(a, held), label + " cold historical export");
         Check(File.ReadAllBytes(Path.Combine(sourcePath, "configuration-history.json")).SequenceEqual(historicBytes), label + " source history preserved");
         Check(target.Read().Revision == 2 && clean.Read().Revision == 0, label + " target histories preserved");
     }
