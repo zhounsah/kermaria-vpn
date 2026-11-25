@@ -67,6 +67,8 @@ Un frontal en veille VIP sans relais actif, un service absent ou une réponse in
 
 La vue **État du frontal** apparaît dans les consoles Web et Windows lorsque la session administrateur annonce `ingressRuntimeObservationEnabled`. Une actualisation relève l’écoute TCP, la préférence observée et les flux par moteur. La vue lit séparément la préférence enregistrée quand la session le permet. Elle compare les deux préférences si le périmètre et l’ordre des moteurs concordent et que les deux révisions dynamiques sont renseignées. Si le frontal répond `503`, la vue retire les mesures du frontal et peut encore présenter la préférence lue séparément.
 
+La recette du 25 novembre a démarré l’hôte du frontal sous LocalSystem par SCM dans le client Windows Speed8. Le lecteur du produit a confirmé le PID de ce service, la préférence dynamique de révision 1 et trois relevés d’activité `0 → 1 → 0` autour d’un échange TCP de vingt octets. La source HMAC et le backend d’écho étaient des fixtures en boucle locale. Le service et la tâche de recette ont été supprimés après l’essai. Le MSI, l’enregistrement administratif et les scénarios inter-nœuds restent à qualifier. [Rapport SCM](evidence/ingress-runtime-scm-20261125/report.json)
+
 ## Drainage du moteur commercial
 
 L’API administrateur `GET /api/v1/engine-setup/admission-maintenance` lit l’état du moteur SCM détenu par la console du nœud. Elle renvoie le mode `open` ou `draining`, sa révision et les compteurs observés des sessions actives et des admissions en attente de confirmation. Les négociations qui n’ont encore réservé aucune session peuvent être en cours. En mode `draining`, elles ne peuvent pas acquérir de session. Une réponse indisponible empêche de conclure au drainage.

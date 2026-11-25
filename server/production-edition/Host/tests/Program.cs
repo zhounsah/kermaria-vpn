@@ -2,6 +2,8 @@ using Kermaria.ServerProduction;
 using System.Text.Json;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.IO.Pipes;
+using System.Reflection;
 using Kermaria.ServerTls;
 using Kermaria.ProductionMigration;
 using Kermaria.Configuration;
@@ -36,6 +38,42 @@ using (var wire = new MemoryStream())
     try { _ = IngressRuntimeProtocol.Parse(frame, digest, ["secondary", "primary"], DateTimeOffset.UtcNow); throw new Exception("Backend order accepted"); }
     catch (InvalidDataException) { }
     Console.WriteLine("PASS ingress runtime handshake and frame wire fixtures; no SCM or live relay");
+}
+
+// On Windows a client close after the reply yields EOF and IsConnected=false.
+// The observation service must still rearm its single instance for the next reader.
+if (OperatingSystem.IsWindows())
+{
+    string pipeName = "KermariaIngressRuntimeRearmTest-" + Guid.NewGuid().ToString("N");
+    using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+    string pipeDigest = new('b', 64);
+    Func<IngressRuntimeStatus?> capture = () => new IngressRuntimeStatus(IngressRuntimeProtocol.Schema, pipeDigest,
+        DateTimeOffset.UtcNow, true, true, "fixture", 1, [new("fixture", true, 0, 0)]);
+    var type = typeof(IngressConfiguration).Assembly.GetType("IngressRuntimePipe", throwOnError: true)!;
+    var serve = type.GetMethod("ServeAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var replies = (Task)serve.Invoke(null, [pipe, capture, deadline.Token])!;
+    try
+    {
+        for (int index = 0; index < 3; index++)
+        {
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(deadline.Token);
+            await IngressRuntimeProtocol.WriteRequestAsync(client, deadline.Token);
+            var frame = await IngressRuntimeProtocol.ReadFrameAsync(client, deadline.Token)
+                ?? throw new Exception("Runtime response disappeared after an earlier reader closed.");
+            var runtime = IngressRuntimeProtocol.Parse(frame, pipeDigest, ["fixture"], DateTimeOffset.UtcNow);
+            if (runtime.PreferenceRevision != 1) throw new Exception("Unexpected runtime revision.");
+        }
+        Console.WriteLine("PASS Windows ingress runtime pipe responds to three successive readers after EOF.");
+    }
+    finally
+    {
+        deadline.Cancel();
+        try { await replies; }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+    }
 }
 
 var now = DateTimeOffset.UtcNow;

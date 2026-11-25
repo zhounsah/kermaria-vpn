@@ -1,0 +1,231 @@
+{
+  "schema": "kermaria-ingress-runtime-scm-qualification-v1",
+  "scope": "LAB_ONLY_SINGLE_WINDOWS_GUEST_SCM",
+  "status": "PASS",
+  "productBaseCommit": "dfacf031d5b6c288e3cbecb3a733a3e3c62d7742",
+  "worktreeSourceSha256": {
+    "lab/ingress-runtime-scm/Invoke-Speed8IngressScmLab.ps1": "65D6E858FB5CD7CE8F86B7D99840B793F8AB97E641C86F8AC69E10939721961D",
+    "lab/ingress-runtime-scm/IngressRuntimeScmLab.csproj": "9E6A4A6FA4A9E8F5674AAE5CEBA8D6CDC0E32BB3BF61449BAEC0320DAE4D6D0B",
+    "lab/ingress-runtime-scm/Program.cs": "93F95DB30B99F02894D1D1BD4B95E5D94BA51A8B7C62C44B64A70091E78DC9EA",
+    "lab/ingress-runtime-scm/Scm.cs": "0D2D3AD8466175AD37CDF6A2CAA7C8B050FE57523961C90E41C870ED40269790",
+    "lab/ingress-runtime-scm/ObservationFixture.cs": "2377A8C75D4A5167AD8E49C522C64073DD68634651A923ADC4608C5D84F74FF0",
+    "server/production-edition/Host/IngressRuntimePipe.cs": "9D5348A0CFFFAAEACE482579AE1012614C5707B8F80C63048951E775BDD64802",
+    "server/production-edition/Host/tests/Program.cs": "9B7545EA8EBE6B84F0DEB8BB35B8977EB95431CBBC3007E6FDAF55723243B4EE"
+  },
+  "host": "KERMARIA-SRV-01.home.bzh",
+  "privateSwitch": "KVP-SPEED8",
+  "vm": "KVP-SPEED8-CLIENT-20261110",
+  "runnerSha256": "9B59B482EB0B2A3C581016D7F47453EAF5F17FC292E43DE4AEEDB6AB2B875F96",
+  "nativeRegression": {
+    "platform": "Windows",
+    "signal": "Read after a closed client returned EOF and IsConnected=false",
+    "withoutDisconnect": "IOException: Pipe is broken.",
+    "withDisconnect": "A new reader connects",
+    "hostFixture": "PASS Windows ingress runtime pipe responds to three successive readers after EOF."
+  },
+  "trials": [
+    {
+      "fixtureId": "acb5bc39-c868-4a76-813b-6a7d816813e1",
+      "startedUtc": "2026-11-25T03:47:17.0081074Z",
+      "finishedUtc": "2026-11-25T03:48:18.6711880Z",
+      "status": "FAILED",
+      "phase": "guest-connect",
+      "error": "GUEST_CONNECT_NON_TRANSIENT_NO_RETRY",
+      "cleanupError": null,
+      "archiveSha256": "93FB4C8C8548C7D87513BB335DC1F60ED5CF500F117436492CDE7CD07854946A",
+      "archiveBytes": 80975734,
+      "hostSha256": "A9FE3C614D198DE8792BA0599D6D53FC1DDD011DDF9326CB6A3873FC16A3E788",
+      "guestVerified": false,
+      "taskRemoved": false,
+      "serviceAbsent": null,
+      "guestReturnedOff": true,
+      "native": null
+    },
+    {
+      "fixtureId": "bb3259a1-ce52-4398-9a32-95c994883157",
+      "startedUtc": "2026-11-25T03:49:20.3067492Z",
+      "finishedUtc": "2026-11-25T03:52:28.3171440Z",
+      "status": "FAILED",
+      "phase": "task-results",
+      "error": "RUNNER_FAILED_OR_WRAPPER_FAILED",
+      "cleanupError": null,
+      "archiveSha256": "93FB4C8C8548C7D87513BB335DC1F60ED5CF500F117436492CDE7CD07854946A",
+      "archiveBytes": 80975734,
+      "hostSha256": "A9FE3C614D198DE8792BA0599D6D53FC1DDD011DDF9326CB6A3873FC16A3E788",
+      "guestVerified": true,
+      "taskRemoved": true,
+      "serviceAbsent": true,
+      "guestReturnedOff": true,
+      "native": {
+        "labOnly": true,
+        "guest": "KVP-SPEED8-CLI",
+        "launcherSmbiosMarker": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "passed": false,
+        "stage": "relay",
+        "error": "OperationCanceledException",
+        "serviceCreated": true,
+        "serviceStopped": true,
+        "serviceAbsent": true,
+        "configDigest": "4c520d11db332bc50db7cf9d78e147bd0fa33db3d353849cbdeb161ffb164416",
+        "echoedBytes": 20,
+        "initial": {
+          "schema": "kermaria-ingress-runtime-v1",
+          "ConfigSha256": "4c520d11db332bc50db7cf9d78e147bd0fa33db3d353849cbdeb161ffb164416",
+          "ObservedAtUtc": "2026-11-25T03:50:50.406839+00:00",
+          "ListenerBound": true,
+          "SelectionReady": true,
+          "PreferredBackendId": "fixture",
+          "PreferenceRevision": 1,
+          "Backends": [
+            {
+              "BackendId": "fixture",
+              "Ready": true,
+              "ActiveRelays": 0,
+              "ObservationAgeMs": 406
+            }
+          ]
+        },
+        "transmitting": {
+          "schema": "kermaria-ingress-runtime-v1",
+          "ConfigSha256": "4c520d11db332bc50db7cf9d78e147bd0fa33db3d353849cbdeb161ffb164416",
+          "ObservedAtUtc": "2026-11-25T03:50:50.4742396+00:00",
+          "ListenerBound": true,
+          "SelectionReady": true,
+          "PreferredBackendId": "fixture",
+          "PreferenceRevision": 1,
+          "Backends": [
+            {
+              "BackendId": "fixture",
+              "Ready": true,
+              "ActiveRelays": 1,
+              "ObservationAgeMs": 474
+            }
+          ]
+        },
+        "closed": null,
+        "servicePid": 3488,
+        "ready": true,
+        "echo": true,
+        "relayIncremented": true,
+        "relayDecremented": false,
+        "scope": "SCM and real runtime pipe; synthetic local observation; no MSI, signature or administrative registration proof"
+      }
+    },
+    {
+      "fixtureId": "0a76ff34-a3de-4292-80ed-8c92152a3abb",
+      "startedUtc": "2026-11-25T03:55:03.0649768Z",
+      "finishedUtc": "2026-11-25T03:56:41.2244855Z",
+      "status": "SUCCESS",
+      "phase": "complete",
+      "error": null,
+      "cleanupError": null,
+      "archiveSha256": "9D2280DB99892149A7CEBE3DC05A9BB8AC79D52171D146E35B1331DCDE9481BF",
+      "archiveBytes": 80975213,
+      "hostSha256": "BADEFA9360BB5007608E14CE252EC20DD32126238766AD49C0C0BCB6DF0DD5ED",
+      "guestVerified": true,
+      "taskRemoved": true,
+      "serviceAbsent": true,
+      "guestReturnedOff": true,
+      "native": {
+        "labOnly": true,
+        "guest": "KVP-SPEED8-CLI",
+        "launcherSmbiosMarker": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "passed": true,
+        "stage": "cleanup",
+        "error": "",
+        "serviceCreated": true,
+        "serviceStopped": true,
+        "serviceAbsent": true,
+        "configDigest": "1bd4fcb5b223bde5c168d09c0cbc5ba7736dec020d81b6bee63df1cf75835971",
+        "echoedBytes": 20,
+        "initial": {
+          "schema": "kermaria-ingress-runtime-v1",
+          "ConfigSha256": "1bd4fcb5b223bde5c168d09c0cbc5ba7736dec020d81b6bee63df1cf75835971",
+          "ObservedAtUtc": "2026-11-25T03:56:30.7586362+00:00",
+          "ListenerBound": true,
+          "SelectionReady": true,
+          "PreferredBackendId": "fixture",
+          "PreferenceRevision": 1,
+          "Backends": [
+            {
+              "BackendId": "fixture",
+              "Ready": true,
+              "ActiveRelays": 0,
+              "ObservationAgeMs": 758
+            }
+          ]
+        },
+        "transmitting": {
+          "schema": "kermaria-ingress-runtime-v1",
+          "ConfigSha256": "1bd4fcb5b223bde5c168d09c0cbc5ba7736dec020d81b6bee63df1cf75835971",
+          "ObservedAtUtc": "2026-11-25T03:56:30.8333668+00:00",
+          "ListenerBound": true,
+          "SelectionReady": true,
+          "PreferredBackendId": "fixture",
+          "PreferenceRevision": 1,
+          "Backends": [
+            {
+              "BackendId": "fixture",
+              "Ready": true,
+              "ActiveRelays": 1,
+              "ObservationAgeMs": 833
+            }
+          ]
+        },
+        "closed": {
+          "schema": "kermaria-ingress-runtime-v1",
+          "ConfigSha256": "1bd4fcb5b223bde5c168d09c0cbc5ba7736dec020d81b6bee63df1cf75835971",
+          "ObservedAtUtc": "2026-11-25T03:56:30.9890536+00:00",
+          "ListenerBound": true,
+          "SelectionReady": true,
+          "PreferredBackendId": "fixture",
+          "PreferenceRevision": 1,
+          "Backends": [
+            {
+              "BackendId": "fixture",
+              "Ready": true,
+              "ActiveRelays": 0,
+              "ObservationAgeMs": 989
+            }
+          ]
+        },
+        "servicePid": 5876,
+        "ready": true,
+        "echo": true,
+        "relayIncremented": true,
+        "relayDecremented": true,
+        "scope": "SCM and real runtime pipe; synthetic local observation; no MSI, signature or administrative registration proof"
+      }
+    }
+  ],
+  "guestStaging": "Retained in protected LAB_ONLY directories for the observations.",
+  "notTested": [
+    "signed MSI installation",
+    "full authenticated management HTTP against an owned registered relay",
+    "two Windows nodes",
+    "VPN L2/L3 traffic",
+    "inter-node VIP and ARP"
+  ],
+  "postflight": {
+    "verifiedBy": "Scoped Hyper-V read after the fixture completed",
+    "windowsGuests": [
+      {
+        "name": "KVP-SPEED8-CLIENT-20261110",
+        "state": "Off",
+        "privateSwitch": "KVP-SPEED8",
+        "nicCount": 1,
+        "checkpointCount": 1
+      },
+      {
+        "name": "KVP-NATIVE-WIN-GW-20261110",
+        "state": "Off",
+        "privateSwitch": "KVP-SPEED8",
+        "nicCount": 1,
+        "checkpointCount": 1
+      }
+    ],
+    "localPublishStagingBytesRemoved": 1019943818,
+    "hypervisorArchiveCleanup": "BLOCKED_EXTERNAL_EXECUTION_POLICY",
+    "guestFixtureFiles": "RETAINED_IN_PROTECTED_LAB_DIRECTORIES"
+  }
+}
