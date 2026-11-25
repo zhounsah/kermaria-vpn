@@ -1,0 +1,21 @@
+# Cession VIP entre les deux invités Windows du banc Speed8
+
+Ce banc `LAB_ONLY` utilise les composants du produit qui tiennent le journal d’autorité, obtiennent une preuve d’exclusion par mTLS, attribuent ou retirent l’alias Windows et ouvrent le frontal sous le permis vivant. Les tâches LocalSystem s’exécutent dans les deux invités identifiés. Les adresses de contrôle du banc sont conservées. Les alias `192.0.2.11`, `192.0.2.12` et `192.0.2.23` servent à la recette et sont soumis à des vérifications d’absence.
+
+Chaque invité génère ses propres clés et sa CA de fixture. L’échange de fichiers du banc transporte les certificats publics et les listes de révocation publiées localement sur chaque invité. La preuve mTLS vérifie les noms, les usages, les empreintes et la chaîne avec révocation en ligne.
+
+Le nœud a acquiert la VIP. Le nœud b tente de l’acquérir alors que a la détient, puis vérifie le relais vers a. Le nœud a retire la VIP et consigne la cession. Le nœud b acquiert l’époque suivante. Une sonde depuis a vérifie le relais vers b. Chaque sonde vérifie la réponse du moteur d’écho et l’adresse MAC lue par son invité, sur le commutateur privé. La recette concerne les sondes issues des deux nœuds. Un client externe indépendant et les connexions VPN installées ont leurs propres essais.
+
+Depuis la racine du dépôt, publier la fixture en Release autonome `win-x64`.
+
+```powershell
+$banc = Join-Path (Get-Location).Path (".tmp/vip-handoff-" + [guid]::NewGuid().ToString("N"))
+dotnet publish lab/ingress-vip-handoff/VipHandoffLab.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o (Join-Path $banc "bin")
+& (Join-Path $banc "bin/VipHandoffLab.exe") --pki-self-test (Join-Path $banc "pki-self-test")
+```
+
+L’autotest vérifie le transport de preuve en boucle locale avec deux CA distinctes et leurs CRL. Le scénario à deux invités prépare ensuite le stockage du rôle avec l’ACL machine du produit.
+
+Préparer une archive ZIP contenant uniquement `VipHandoffLab.exe`. Le lanceur `Invoke-Speed8VipHandoff.ps1` reçoit son chemin, son SHA-256, un UUID inédit, les chemins des deux identifiants protégés du banc et un chemin de rapport inédit. Il contrôle le commutateur, l’état de départ, les UUID invités, la carte, les routes et l’adresse de contrôle. Il confine les règles temporaires aux ports et adresses de recette et vérifie leur retrait. Les dossiers isolés conservent les résultats et diagnostics. Le verdict couvre le déroulé, l’absence des alias temporaires et le retour des deux invités à `Off`.
+
+L’option `PreviousFailedRunId` réconcilie les tâches arrêtées et les règles du passage désigné après vérification de leur appartenance. En cas de délai dépassé côté hôte, une nouvelle session tente l’arrêt et le nettoyage des invités démarrés pour ce passage. Le rapport conserve les vérifications obtenues et le verdict `TIMEOUT`.

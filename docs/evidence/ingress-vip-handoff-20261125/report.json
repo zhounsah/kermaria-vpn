@@ -1,0 +1,520 @@
+{
+  "schema": "kermaria-lab-ingress-vip-handoff-v1",
+  "status": "PASS",
+  "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS",
+  "productSourceBaseline": "c67fd35fd7c17242eb09817dd42ab1fa7120b971",
+  "host": {
+    "name": "KERMARIA-SRV-01.home.bzh",
+    "switch": "KVP-SPEED8",
+    "switchType": "Private",
+    "switchId": "610823e6-33aa-49dd-9772-bb9251439b64"
+  },
+  "guestPreflight": {
+    "gateway": {
+      "observedUtc": "2026-11-25T04:01:49.2771415+00:00",
+      "vmId": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "vm": "KVP-NATIVE-WIN-GW-20261110",
+      "computer": "KVP-WIN-GW",
+      "os": "Windows Server 2025 Standard",
+      "physicalAdapters": 1,
+      "defaultRoutes": 0,
+      "preexistingControlAddress": "198.18.90.1/30",
+      "tcpIngressServicePresent": false,
+      "restoredState": "Off"
+    },
+    "client": {
+      "vmId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "vm": "KVP-SPEED8-CLIENT-20261110",
+      "computer": "KVP-SPEED8-CLI",
+      "preexistingControlAddress": "198.18.90.2/30"
+    }
+  },
+  "fixture": {
+    "executableSha256": "A5A435CF5A5267E583C6E837473145AA190BD87B82BB5EFDCBCE6BCDCC7F5A8C",
+    "executedLauncherCheckoutSha256": "5865A7119EA65CFB618A18FDFA42C967082EEED82597BCC59E819FD82DC3B257",
+    "runtime": "win-x64 self-contained Release",
+    "pki": {
+      "localTransportSelfTest": "PASS",
+      "distinctNodeCas": true,
+      "onlineCrl": true,
+      "privateKeysExchanged": false
+    },
+    "relay": {
+      "mode": "TCP echo fixture",
+      "port": 49475,
+      "address": "192.0.2.23/24",
+      "observer": "opposite guest for each probe"
+    }
+  },
+  "priorAttempts": [
+    {
+      "runId": "37c20a82-01dd-407c-a4fa-764073cdb0b8",
+      "startedUtc": "2026-11-25T04:07:13.7849174+00:00",
+      "finishedUtc": "2026-11-25T04:09:53.3051003+00:00",
+      "status": "FAIL",
+      "zipSha256": "FC8CB5F9E937BD62957AE0B9958CDC76A1E9933E8438AD30D2E721205231D1BC",
+      "firstAcquire": {
+        "errorType": "System.IO.IOException",
+        "error": "Received an unexpected EOF or 0 bytes from the transport stream.",
+        "observed": {
+          "phase": "Initial",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "postflight": {
+        "a": {
+          "state": "Off",
+          "taskRemoved": false,
+          "rulesRemoved": false,
+          "addressesAbsent": false,
+          "runnerError": null,
+          "error": "FIXTURE_TASK_STILL_RUNNING"
+        },
+        "b": {
+          "state": "Off",
+          "taskRemoved": false,
+          "rulesRemoved": false,
+          "addressesAbsent": false,
+          "runnerError": null,
+          "error": "FIXTURE_TASK_STILL_RUNNING"
+        }
+      }
+    },
+    {
+      "runId": "8bc38395-fb47-4294-83e8-12e009907fff",
+      "startedUtc": "2026-11-25T04:13:40.9067921+00:00",
+      "finishedUtc": "2026-11-25T04:17:05.1188991+00:00",
+      "status": "FAIL",
+      "zipSha256": "1832EB19902C9CE77D81A0E9FC12B662740B2EE070B18282EE5E3C64D01E792C",
+      "firstAcquire": {
+        "errorType": "System.IO.InvalidDataException",
+        "error": "Admission storage requires a protected machine ACL.",
+        "observed": {
+          "phase": "Held",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "postflight": {
+        "b": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        },
+        "a": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        }
+      }
+    }
+  ],
+  "priorFixtureTasksAndRulesRemovedOnSecondAttempt": true,
+  "correctedAttempt": {
+    "scope": "LAB_ONLY_TWO_WINDOWS_GUESTS",
+    "runId": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+    "sha256": "D0E1C45EB4BBA9DDD19D28854282A4CEEAA1418FE33A109BE35B72342AD8BFB7",
+    "previousFailedRunId": null,
+    "startedUtc": "2026-11-25T04:17:38.2554449+00:00",
+    "finishedUtc": "2026-11-25T04:21:13.2684414+00:00",
+    "status": "PASS",
+    "error": null,
+    "observation": {
+      "phase": "stop",
+      "success": true,
+      "error": null,
+      "topology": {
+        "b": {
+          "computer": "KVP-WIN-GW",
+          "uuid": "2d11909a-9584-46b7-9903-40ec3dc5bb72",
+          "interface": "e0fa665b-fce7-4151-a8b0-29774761a1e1",
+          "index": 15,
+          "alias": "Ethernet 3",
+          "mac": "00-15-5D-00-D4-69",
+          "control": "198.18.90.1",
+          "previousFixtureRemoved": null
+        },
+        "a": {
+          "computer": "KVP-SPEED8-CLI",
+          "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+          "interface": "b2cdaa96-046a-4ae4-a3d9-aa08bdac2124",
+          "index": 11,
+          "alias": "Ethernet 2",
+          "mac": "00-15-5D-77-AA-10",
+          "control": "198.18.90.2",
+          "previousFixtureRemoved": null
+        }
+      },
+      "steps": [
+        {
+          "node": "a",
+          "number": 1,
+          "command": "acquire",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 1,
+            "command": "acquire",
+            "detail": {
+              "ClusterId": "vip-ad48dbde46fd41c0b8be116f8a30887d",
+              "Generation": 1,
+              "LocalNode": "a",
+              "PeerNode": "b",
+              "Role": 2,
+              "Epoch": 1,
+              "Holder": "a",
+              "Phase": 2,
+              "Transfer": "00000000-0000-0000-0000-000000000000"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": true,
+              "presence": "Present",
+              "relayAdmission": true
+            }
+          }
+        },
+        {
+          "node": "b",
+          "number": 1,
+          "command": "expect-refused",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 1,
+            "command": "expect-refused",
+            "detail": {
+              "exception": "System.InvalidOperationException",
+              "message": "Peer exclusion for this operation is unverified.",
+              "authenticatedPeerBeforeAndAfter": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Initial",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "b",
+          "number": 2,
+          "command": "probe-a",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 2,
+            "command": "probe-a",
+            "detail": {
+              "source": "192.0.2.12",
+              "reply": "a",
+              "expected": "a"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Initial",
+              "epoch": 1,
+              "holder": "a",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "a",
+          "number": 2,
+          "command": "release",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 2,
+            "command": "release",
+            "detail": {
+              "ClusterId": "vip-ad48dbde46fd41c0b8be116f8a30887d",
+              "Generation": 1,
+              "LocalNode": "a",
+              "PeerNode": "b",
+              "Role": 2,
+              "Epoch": 2,
+              "Holder": "b",
+              "Phase": 4,
+              "Transfer": "0dd36388-a8ab-49f3-af52-90833658de1e"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "b",
+          "number": 3,
+          "command": "acquire",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 3,
+            "command": "acquire",
+            "detail": {
+              "ClusterId": "vip-ad48dbde46fd41c0b8be116f8a30887d",
+              "Generation": 1,
+              "LocalNode": "b",
+              "PeerNode": "a",
+              "Role": 2,
+              "Epoch": 2,
+              "Holder": "b",
+              "Phase": 2,
+              "Transfer": "0dd36388-a8ab-49f3-af52-90833658de1e"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": true,
+              "presence": "Present",
+              "relayAdmission": true
+            }
+          }
+        },
+        {
+          "node": "a",
+          "number": 3,
+          "command": "probe-b",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 3,
+            "command": "probe-b",
+            "detail": {
+              "source": "192.0.2.11",
+              "reply": "b",
+              "expected": "b"
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "a",
+          "number": 4,
+          "command": "stop",
+          "result": {
+            "ok": true,
+            "node": "a",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 4,
+            "command": "stop",
+            "detail": {
+              "cleanupComplete": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Released",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        },
+        {
+          "node": "b",
+          "number": 4,
+          "command": "stop",
+          "result": {
+            "ok": true,
+            "node": "b",
+            "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+            "sequence": 4,
+            "command": "stop",
+            "detail": {
+              "cleanupComplete": true
+            },
+            "errorType": null,
+            "error": null,
+            "observed": {
+              "phase": "Held",
+              "epoch": 2,
+              "holder": "b",
+              "localPermit": false,
+              "presence": "Absent",
+              "relayAdmission": false
+            }
+          }
+        }
+      ],
+      "postflight": {
+        "b": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        },
+        "a": {
+          "state": "Off",
+          "taskRemoved": true,
+          "rulesRemoved": true,
+          "addressesAbsent": true,
+          "runnerError": "",
+          "stopError": null,
+          "error": null
+        }
+      },
+      "readyA": {
+        "ok": true,
+        "node": "a",
+        "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+        "proof": "198.18.90.2",
+        "fixture": "192.0.2.11",
+        "port": 49473,
+        "observed": {
+          "phase": "Initial",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "readyB": {
+        "ok": true,
+        "node": "b",
+        "run": "ad48dbde-46fd-41c0-b8be-116f8a30887d",
+        "proof": "198.18.90.1",
+        "fixture": "192.0.2.12",
+        "port": 49473,
+        "observed": {
+          "phase": "Initial",
+          "epoch": 1,
+          "holder": "a",
+          "localPermit": false,
+          "presence": "Absent",
+          "relayAdmission": false
+        }
+      },
+      "neighborBefore": {
+        "IPAddress": "192.0.2.23",
+        "LinkLayerAddress": "00-15-5D-77-AA-10",
+        "State": "Reachable"
+      },
+      "neighborAfter": {
+        "IPAddress": "192.0.2.23",
+        "LinkLayerAddress": "00-15-5D-00-D4-69",
+        "State": "Reachable"
+      }
+    }
+  },
+  "quickLocal": {
+    "schema": "kermaria-v1-quick-qualification-v1",
+    "startedUtc": "2026-11-25T04:17:58.4257186+00:00",
+    "finishedUtc": "2026-11-25T04:18:11.4928898+00:00",
+    "durationSeconds": 13.069,
+    "globalTimeoutSeconds": 540,
+    "cleanupReserveSeconds": 10,
+    "status": "PASS",
+    "cleanup": "PASS",
+    "buildProvenance": "prebuilt; source revision and freshness unverified",
+    "productionQualification": "NOT_RUN",
+    "checks": [
+      {
+        "name": "commercial-http-prebuilt",
+        "scope": "INTEGRATION",
+        "status": "PASS",
+        "command": "dotnet Tests.dll <temporary-fixture>",
+        "durationSeconds": 1.467,
+        "exitCode": 0,
+        "reason": null,
+        "artifactSha256": "FD7B71000459BBCE81585DE0B7512363CD3FA0BCF483CB44E1B4153CA2954607"
+      },
+      {
+        "name": "client-protocol-selection-prebuilt",
+        "scope": "INTEGRATION",
+        "status": "PASS",
+        "command": "dotnet Kermaria.Agent.Tests.dll --protocol-selection",
+        "durationSeconds": 0.865,
+        "exitCode": 0,
+        "reason": null,
+        "artifactSha256": "05F6023DA165BC722EE0FB651B25A272EE2DF9C63851C34CB9B978323BF35A25"
+      },
+      {
+        "name": "ingress-prebuilt",
+        "scope": "INTEGRATION",
+        "status": "PASS",
+        "command": "dotnet TcpIngress.Tests.dll",
+        "durationSeconds": 10.133,
+        "exitCode": 0,
+        "reason": null,
+        "artifactSha256": "3D26DCF6F22949CF70BB0DFFEF9F3199EF08FC91DCB6CFCF0B63917BF3A480A0"
+      }
+    ],
+    "matrix11_1": {
+      "status": "NOT_RUN",
+      "reason": "outside local quick supervisor",
+      "scope": "REAL_ENVIRONMENT"
+    }
+  },
+  "localAdditional": {
+    "windowsVipAdmissionInterprocess": "PASS",
+    "readOnlyWindowsVipObservation": "PASS"
+  },
+  "beyondScope": {
+    "packageSignedMsiInstallation": "NOT_TESTED",
+    "productServicePair": "NOT_TESTED",
+    "fixedIndependentArpObserver": "NOT_TESTED",
+    "crossHypervisorFailover": "NOT_TESTED",
+    "liveVpnL2L3Traffic": "NOT_TESTED",
+    "watchdogTimeoutRecovery": "NOT_TESTED"
+  }
+}
