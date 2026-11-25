@@ -9,7 +9,7 @@ using Kermaria.Configuration;
 public static partial class EngineProvisionApi
 {
     private static readonly HttpClient AdmissionClient = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
-    private sealed record AdmissionInput(ulong BaseRevision, string Admission, string Key);
+    private sealed record AdmissionInput(ulong BaseRevision, string Admission, string Key, string? ExpectedScope);
     private sealed record AdmissionState(int Version, string Mode, string Organization, ulong Revision, string Admission, ulong ActiveSessions, ulong PendingSessions);
 
     private static AdmissionInput ParseAdmissionInput(byte[] bytes)
@@ -17,13 +17,27 @@ public static partial class EngineProvisionApi
         using var doc = JsonDocument.Parse(bytes);
         var obj = doc.RootElement;
         ConfigurationStore.Unique(obj);
-        if (obj.ValueKind != JsonValueKind.Object || obj.EnumerateObject().Count() != 3 ||
+        if (obj.ValueKind != JsonValueKind.Object) throw new Refusal("invalid_request");
+        bool scoped = obj.TryGetProperty("expectedScope", out var scope);
+        if (obj.EnumerateObject().Count() != (scoped ? 4 : 3) ||
+            (scoped && (scope.ValueKind != JsonValueKind.String || !ValidAdmissionScope(scope.GetString()))) ||
             !obj.TryGetProperty("baseRevision", out var revision) || revision.ValueKind != JsonValueKind.Number || !revision.TryGetUInt64(out var number) || number == ulong.MaxValue ||
             !obj.TryGetProperty("admission", out var admission) || admission.ValueKind != JsonValueKind.String || admission.GetString() is not ("open" or "draining") ||
             !obj.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String ||
             !Guid.TryParseExact(key.GetString(), "D", out var id) || id == Guid.Empty || key.GetString() != id.ToString("D"))
             throw new Refusal("invalid_request");
-        return new(number, admission.GetString()!, key.GetString()!);
+        return new(number, admission.GetString()!, key.GetString()!, scoped ? scope.GetString() : null);
+    }
+
+    private static bool ValidAdmissionScope(string? value) =>
+        value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    private static string AdmissionScope(string operation, string configSha256, string organization) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"kermaria-admission-maintenance-v1\0{operation}\0{configSha256.ToLowerInvariant()}\0{organization}")));
+
+    private static void RequireAdmissionScope(string? expected, string actual)
+    {
+        if (expected is not null && expected != actual) throw new Refusal("engine_admission_scope_changed");
     }
 
     private static AdmissionState ParseAdmissionState(byte[] bytes, string organization)
@@ -48,7 +62,8 @@ public static partial class EngineProvisionApi
         if (string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || actor.Any(char.IsControl)) throw new Refusal("invalid_actor");
         Write(Path.Combine(root, $"engine-provision-{id}-admission-{phase}.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
-            operationId = id, phase, actor, reason, organization, input.BaseRevision, input.Admission, input.Key, at = DateTimeOffset.UtcNow
+            operationId = id, phase, actor, reason, organization, input.BaseRevision, input.Admission, input.Key, input.ExpectedScope,
+            at = DateTimeOffset.UtcNow
         }));
     }
 
@@ -94,6 +109,8 @@ public static partial class EngineProvisionApi
             organization = cfg.GetProperty("policy_organization").GetString() ?? "";
             if (cfg.GetProperty("mode").GetString() != "COMMERCIAL" || organization.Length is < 1 or > 128 ||
                 organization.Any(x => !char.IsAsciiLetterOrDigit(x) && x is not ('-' or '_' or '.'))) throw new Refusal("invalid_engine_configuration");
+            string scope = AdmissionScope(owner.OperationId, owner.EngineConfigSha256, organization);
+            RequireAdmissionScope(input?.ExpectedScope, scope);
             var admin = cfg.GetProperty("administration");
             int port = admin.GetProperty("port").GetInt32();
             string tokenPath = admin.GetProperty("control_token_file").GetString() ?? "";
@@ -132,7 +149,8 @@ public static partial class EngineProvisionApi
                 AdmissionAudit(root, auditId!, "verified", who!, reason!, organization, input);
                 outcome = true;
             }
-            return Results.Json(state);
+            return Results.Json(new { state.Version, state.Mode, state.Organization, state.Revision, state.Admission,
+                state.ActiveSessions, state.PendingSessions, scope });
         }
         catch (Exception e) when (Known(e) || e is HttpRequestException)
         {
@@ -142,7 +160,9 @@ public static partial class EngineProvisionApi
                 catch (Exception failure) when (Known(failure)) { }
             }
             string error = e is Refusal ? e.Message : e is InvalidDataException && e.Message is ("Invalid audit reason encoding" or "Explicit audit reason required") ? "invalid_audit_reason" : "engine_unavailable";
-            return Results.Json(new { error, outcomeAuditWritten = !intent || outcome }, statusCode: error is "invalid_request" or "invalid_audit_reason" ? 400 : error is "engine_revision_or_key_conflict" ? 409 : 503);
+            return Results.Json(new { error, outcomeAuditWritten = !intent || outcome }, statusCode:
+                error is "invalid_request" or "invalid_audit_reason" ? 400 :
+                error is "engine_revision_or_key_conflict" or "engine_admission_scope_changed" ? 409 : 503);
         }
         finally { Gate.Release(); }
     }

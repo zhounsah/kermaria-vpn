@@ -105,6 +105,7 @@ static class Program
         Check(!ConfigurationHaClient.MatchesMigrationReview(cold with { LocalRevision = 12 }, review), "stale review");
         listener.Stop(); await server;
         await VipTests.Run();
+        await EngineAdmissionMaintenanceTests.Run();
         Console.WriteLine("PASS: endpoint, cookie/token sessions, origin, Unicode reason, duplicate JSON and redirect refusals, migration recovery");
     }
 }

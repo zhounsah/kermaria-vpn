@@ -24,3 +24,10 @@ test("VIP advertisement requires an explicit boolean",()=>{
  for(const value of [true,false]) assert.equal(parseCommercialSession({...session,ingressVipAdministrationEnabled:value},"password").ingressVipAdministrationEnabled,value);
  for(const value of ["true",1,null]) assert.equal(parseCommercialSession({...session,ingressVipAdministrationEnabled:value},"password").ingressVipAdministrationEnabled,undefined);
 });
+
+test("engine maintenance capability is explicitly boolean and absent otherwise",()=>{
+ const session={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"password"};
+ for(const value of [true,false]) assert.equal(parseCommercialSession({...session,engineAdmissionMaintenanceEnabled:value},"password").engineAdmissionMaintenanceEnabled,value);
+ for(const value of ["true",1,null,{},undefined]) assert.equal(parseCommercialSession({...session,engineAdmissionMaintenanceEnabled:value},"password").engineAdmissionMaintenanceEnabled,undefined);
+ assert.equal(parseCommercialSession(session,"password").engineAdmissionMaintenanceEnabled,undefined);
+});

@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace Kermaria.Server.Admin;
 
-internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode, bool IngressVipAdministrationEnabled = false);
+internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode, bool IngressVipAdministrationEnabled = false, bool EngineAdmissionMaintenanceEnabled = false);
 internal enum ConfigurationHaOperation { Initialize, Acquire, Release, FinishRelease, CatchUp, ConfirmReplica, MigrateAccounts }
 internal sealed record ConfigurationHaState(string ClusterId, ulong Generation, string LocalNode, string PeerNode, int Role, ulong Epoch, string Holder, int Phase, Guid Transfer);
 internal sealed record ConfigurationHaPeriodicReplication(string Status, DateTimeOffset? ConfirmedAt, ulong? Revision);
@@ -31,6 +31,7 @@ internal sealed partial class ConfigurationHaClient : IDisposable
     private bool authenticated;
     private string? haAdministrationMode;
     private bool ingressVipAdministrationEnabled;
+    private bool engineAdmissionMaintenanceEnabled;
 
     internal ConfigurationHaClient(Uri endpoint)
     {
@@ -90,13 +91,14 @@ internal sealed partial class ConfigurationHaClient : IDisposable
         if (x.TryGetProperty("haAdministrationMode", out var m)) ha = m.ValueKind == JsonValueKind.String && (m.GetString() == "configuration-history" || m.GetString() == "windows-engine") ? m.GetString() : "unavailable";
         haAdministrationMode = ha;
         ingressVipAdministrationEnabled = x.TryGetProperty("ingressVipAdministrationEnabled", out var vip) && vip.ValueKind == JsonValueKind.True;
-        return new(Str(x, "administratorId"), ha, ingressVipAdministrationEnabled);
+        engineAdmissionMaintenanceEnabled = x.TryGetProperty("engineAdmissionMaintenanceEnabled", out var maintenance) && maintenance.ValueKind == JsonValueKind.True;
+        return new(Str(x, "administratorId"), ha, ingressVipAdministrationEnabled, engineAdmissionMaintenanceEnabled);
     }
 
     internal async Task SignOutAsync(CancellationToken ct)
     {
         try { if (cookieSession) { using var ignored = await Send(HttpMethod.Post, "/api/v1/admin/logout", null, ct); } }
-        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; ingressVipAdministrationEnabled = false; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
+        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; ingressVipAdministrationEnabled = false; engineAdmissionMaintenanceEnabled = false; maintenanceObservation = null; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
     }
 
     internal async Task<ConfigurationHaStatus> ReadStatusAsync(CancellationToken ct)

@@ -32,6 +32,45 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+{
+ var type = typeof(EngineProvisionApi);
+ const System.Reflection.BindingFlags methods = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+ var derive = type.GetMethod("AdmissionScope", methods)!;
+ var require = type.GetMethod("RequireAdmissionScope", methods)!;
+ var parse = type.GetMethod("ParseAdmissionInput", methods)!;
+ string id = new('1', 32), nextId = new('2', 32), config = new('A', 64);
+ string Scope(string operation, string digest, string organization) =>
+    (string)derive.Invoke(null, [operation, digest, organization])!;
+ string scope = Scope(id, config, "fixture");
+ Check(scope.Length == 64 && scope.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'));
+ Check(scope == Scope(id, config.ToLowerInvariant(), "fixture"));
+ Check(scope != Scope(nextId, config, "fixture") && scope != Scope(id, new string('B', 64), "fixture") &&
+    scope != Scope(id, config, "other"));
+ require.Invoke(null, [scope, scope]);
+ require.Invoke(null, [null, scope]);
+ try
+ {
+    require.Invoke(null, [Scope(nextId, config, "fixture"), scope]);
+    Check(false);
+ }
+ catch (System.Reflection.TargetInvocationException e)
+ {
+    Check(e.InnerException?.Message == "engine_admission_scope_changed");
+ }
+ const string body = """{"baseRevision":0,"admission":"draining","key":"00112233-4455-6677-8899-aabbccddeeff"}""";
+ string WithScope(string expected) => body[..^1] + "," + JsonSerializer.Serialize("expectedScope") + ":" + JsonSerializer.Serialize(expected) + "}";
+ object? InputScope(string payload)
+ {
+    object value = parse.Invoke(null, [System.Text.Encoding.UTF8.GetBytes(payload)])!;
+    return value.GetType().GetProperty("ExpectedScope")!.GetValue(value);
+ }
+ Check(InputScope(body) is null && (string?)InputScope(WithScope(scope)) == scope);
+ foreach (string malformed in new[] { WithScope("short"), WithScope(new string('A', 64)), body[..^1] + ",\"expectedScope\":null}" })
+ {
+    try { _ = InputScope(malformed); Check(false); }
+    catch (System.Reflection.TargetInvocationException e) { Check(e.InnerException?.Message == "invalid_request"); }
+ }
+}
 // The package handshake parser is exercised without SCM or a real engine.
 {
  var parse=typeof(EngineProvisionApi).GetMethod("ValidJournalCheck",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;
@@ -127,7 +166,8 @@ try{
     Check(vipAcquire.StatusCode==HttpStatusCode.NotFound);
  using(var session = JsonDocument.Parse(await client.GetStringAsync("/api/v1/admin/session")))
     Check(session.RootElement.GetProperty("haAdministrationMode").GetString()=="windows-engine" &&
-        !session.RootElement.GetProperty("ingressVipAdministrationEnabled").GetBoolean());
+        !session.RootElement.GetProperty("ingressVipAdministrationEnabled").GetBoolean() &&
+        session.RootElement.GetProperty("engineAdmissionMaintenanceEnabled").GetBoolean());
  using(var attemptMigration=await client.PostAsync(migrationRoute,null))
     Check(attemptMigration.StatusCode==HttpStatusCode.NotFound);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);

@@ -32,6 +32,19 @@ internal sealed class AdministrationWindow : Window
     private readonly StackPanel viewSelector = new();
     private readonly StackPanel configurationPanel = new();
     private readonly StackPanel vipPanel = new();
+    private readonly StackPanel maintenancePanel = new();
+    private readonly ComboBoxItem configurationView = new();
+    private readonly ComboBoxItem vipView = new();
+    private readonly ComboBoxItem maintenanceView = new();
+    private readonly TextBlock maintenanceStatusText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock maintenanceReviewText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock maintenanceFeedback = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox maintenanceReason = new() { MaxLength = 1024 };
+    private readonly Button maintenanceRefresh = new();
+    private readonly Button maintenanceReviewButton = new();
+    private readonly Button maintenanceApply = new();
+    private EngineAdmissionMaintenanceStatus? maintenanceStatus;
+    private (EngineAdmissionMaintenanceStatus Status, string Reason)? maintenanceReview;
     private readonly TextBlock vipObservation = new() { TextWrapping = TextWrapping.Wrap };
     private readonly WrapPanel vipFacts = new();
     private readonly Button vipRefresh = new();
@@ -107,10 +120,26 @@ internal sealed class AdministrationWindow : Window
 
         canvas.Children.Add(viewSelector);
         Field(viewSelector, T("Vue d’administration", "Administration view"), view);
-        view.ItemsSource = new[] { T("Configuration", "Configuration"), T("VIP d’entrée", "Ingress VIP") };
+        configurationView.Content = T("Configuration", "Configuration");
+        vipView.Content = T("VIP d’entrée", "Ingress VIP");
+        maintenanceView.Content = T("Maintenance des admissions", "Admission maintenance");
+        view.Items.Add(configurationView); view.Items.Add(vipView); view.Items.Add(maintenanceView);
         view.SelectedIndex = 0;
         canvas.Children.Add(configurationPanel);
         canvas.Children.Add(vipPanel);
+        canvas.Children.Add(maintenancePanel);
+        var maintenanceCard = Card(maintenancePanel, T("Maintenance des admissions moteur", "Engine admission maintenance"));
+        maintenanceStatusText.Text = T("Actualisez pour lire les admissions.", "Refresh to read admission status.");
+        maintenanceCard.Children.Add(maintenanceStatusText);
+        SetButton(maintenanceRefresh, T("Actualiser les admissions", "Refresh admission status"));
+        maintenanceCard.Children.Add(maintenanceRefresh);
+        Field(maintenanceCard, T("Motif du changement", "Change reason"), maintenanceReason);
+        SetButton(maintenanceReviewButton, T("Préparer la revue", "Prepare review"));
+        maintenanceCard.Children.Add(maintenanceReviewButton);
+        maintenanceCard.Children.Add(maintenanceReviewText);
+        SetButton(maintenanceApply, T("Confirmer le changement", "Confirm change"), primary: true);
+        maintenanceCard.Children.Add(maintenanceApply);
+        maintenanceCard.Children.Add(maintenanceFeedback);
         var authority = Card(configurationPanel, T("Autorité de configuration", "Configuration authority"));
         observation.Margin = new Thickness(0, 0, 0, 10);
         authority.Children.Add(observation);
@@ -156,6 +185,10 @@ internal sealed class AdministrationWindow : Window
         vipApply.Click += async (_, _) => await RunVipAsync(ExecuteVipAsync);
         vipOperations.SelectionChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
         vipReason.TextChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
+        maintenanceRefresh.Click += async (_, _) => await RunMaintenanceAsync(ReadMaintenanceAsync);
+        maintenanceReviewButton.Click += (_, _) => PrepareMaintenanceReview();
+        maintenanceApply.Click += async (_, _) => await RunMaintenanceAsync(ExecuteMaintenanceAsync);
+        maintenanceReason.TextChanged += (_, _) => { maintenanceReview = null; maintenanceReviewText.Text = ""; UpdateControls(); };
         operations.SelectionChanged += (_, _) =>
         {
             reason.Clear();
@@ -285,6 +318,8 @@ internal sealed class AdministrationWindow : Window
             current.Dispose();
             connection = null;
             session = null;
+            SetMaintenanceStatus(null, T("Actualisez pour lire les admissions.", "Refresh to read admission status."));
+            maintenanceFeedback.Text = "";
             SetVipStatus(null, T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status."));
             vipFeedback.Text = "";
             identity.Text = "";
@@ -349,6 +384,65 @@ internal sealed class AdministrationWindow : Window
         catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
         catch (Exception error) { vipFeedback.Text = Failure(error); }
         finally { working = false; if (!remaining.IsCancellationRequested) UpdateControls(); }
+    }
+
+    private async Task RunMaintenanceAsync(Func<Task> action)
+    {
+        if (working) return;
+        working = true; maintenanceFeedback.Text = ""; UpdateControls();
+        try { await action(); }
+        catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            SetMaintenanceStatus(null, T("État des admissions indisponible.", "Admission status unavailable."));
+            maintenanceFeedback.Text = error is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict }
+                ? T("L’état a changé ou une autre opération est en cours. Actualisez les admissions.", "The status has changed or another operation is in progress. Refresh admission status.")
+                : T("Résultat indisponible ou invérifiable. Relisez les admissions avant toute nouvelle action.", "Result unavailable or unverifiable. Refresh admission status before another action.");
+        }
+        finally { working = false; if (!remaining.IsCancellationRequested) UpdateControls(); }
+    }
+
+    private void SetMaintenanceStatus(EngineAdmissionMaintenanceStatus? observed, string message)
+    {
+        maintenanceStatus = observed; maintenanceReview = null; maintenanceReviewText.Text = "";
+        maintenanceStatusText.Text = observed is null ? message : MaintenanceDetails(observed);
+        UpdateControls();
+    }
+
+    private string MaintenanceDetails(EngineAdmissionMaintenanceStatus s)
+    {
+        string mode = s.Admission == "open" ? T("Ouvertes", "Open") : T("En drainage", "Draining");
+        return T($"Organisation : {s.Organization}\nRévision : {s.Revision}\nAdmissions : {mode}\nSessions actives observées : {s.ActiveSessions}\nSessions en attente observées : {s.PendingSessions}",
+            $"Organization: {s.Organization}\nRevision: {s.Revision}\nAdmission: {mode}\nObserved active sessions: {s.ActiveSessions}\nObserved pending sessions: {s.PendingSessions}");
+    }
+
+    private async Task ReadMaintenanceAsync()
+    {
+        if (connection is null) return;
+        SetMaintenanceStatus(null, T("Lecture en cours…", "Reading…"));
+        var observed = await connection.ReadEngineAdmissionMaintenanceAsync(remaining.Token);
+        SetMaintenanceStatus(observed, "");
+    }
+
+    private void PrepareMaintenanceReview()
+    {
+        if (maintenanceStatus is not { } observed || string.IsNullOrWhiteSpace(maintenanceReason.Text)) return;
+        string auditReason = maintenanceReason.Text.Trim();
+        maintenanceReview = (observed, auditReason);
+        string target = observed.Admission == "open"
+            ? T("Mettre en drainage", "Drain admissions")
+            : T("Rouvrir les admissions", "Reopen admissions");
+        maintenanceReviewText.Text = T($"{target} pour la révision {observed.Revision}.\nMotif : {auditReason}",
+            $"{target} for revision {observed.Revision}.\nReason: {auditReason}");
+        UpdateControls();
+    }
+
+    private async Task ExecuteMaintenanceAsync()
+    {
+        if (connection is null || maintenanceReview is not { } reviewed || maintenanceStatus != reviewed.Status) return;
+        SetMaintenanceStatus(null, T("Relisez les admissions avant une nouvelle action.", "Refresh admission status before another action."));
+        var result = await connection.ExecuteEngineAdmissionMaintenanceAsync(reviewed.Status, reviewed.Reason, remaining.Token);
+        maintenanceFeedback.Text = T($"Changement confirmé à la révision {result.Revision}. Relisez les admissions avant une nouvelle action.", $"Change confirmed at revision {result.Revision}. Refresh admission status before another action.");
     }
 
     private async Task ReadVipStatusAsync()
@@ -494,11 +588,15 @@ internal sealed class AdministrationWindow : Window
     {
         bool signedIn = connection is not null;
         bool vipAllowed = signedIn && session?.HaAdministrationMode == "configuration-history" && session.IngressVipAdministrationEnabled;
-        viewSelector.Visibility = vipAllowed ? Visibility.Visible : Visibility.Collapsed;
-        view.IsEnabled = !working && vipAllowed;
-        if (!vipAllowed && view.SelectedIndex != 0) view.SelectedIndex = 0;
+        bool maintenanceAllowed = signedIn && session?.EngineAdmissionMaintenanceEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
+        vipView.Visibility = vipAllowed ? Visibility.Visible : Visibility.Collapsed;
+        maintenanceView.Visibility = maintenanceAllowed ? Visibility.Visible : Visibility.Collapsed;
+        viewSelector.Visibility = vipAllowed || maintenanceAllowed ? Visibility.Visible : Visibility.Collapsed;
+        view.IsEnabled = !working && (vipAllowed || maintenanceAllowed);
+        if ((!vipAllowed && view.SelectedIndex == 1) || (!maintenanceAllowed && view.SelectedIndex == 2)) view.SelectedIndex = 0;
         configurationPanel.Visibility = view.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         vipPanel.Visibility = vipAllowed && view.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        maintenancePanel.Visibility = maintenanceAllowed && view.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         bool mayConnect = !working && !signedIn;
         endpoint.IsEnabled = authentication.IsEnabled = credential.IsEnabled = connect.IsEnabled = mayConnect;
         administrator.IsEnabled = mayConnect && authentication.SelectedIndex == 0;
@@ -518,6 +616,10 @@ internal sealed class AdministrationWindow : Window
         vipReason.IsEnabled = !working && vipOperations.SelectedItem is VipChoice;
         vipReviewButton.IsEnabled = !working && vipStatus is not null && vipOperations.SelectedItem is VipChoice && !string.IsNullOrWhiteSpace(vipReason.Text);
         vipApply.IsEnabled = !working && vipAllowed && vipReview is not null;
+        maintenanceRefresh.IsEnabled = !working && maintenanceAllowed;
+        maintenanceReason.IsEnabled = !working && maintenanceStatus is not null;
+        maintenanceReviewButton.IsEnabled = !working && maintenanceStatus is not null && maintenanceStatus.Revision != ulong.MaxValue && !string.IsNullOrWhiteSpace(maintenanceReason.Text);
+        maintenanceApply.IsEnabled = !working && maintenanceAllowed && maintenanceReview is not null;
     }
 
     private CultureInfo Culture() => CultureInfo.GetCultureInfo(english ? "en-US" : "fr-FR");
