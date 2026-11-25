@@ -25,7 +25,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
     sealed record Pending(string Actor, CommercialProfileImportReview Review, L3ActiveProfile Profile, string State);
     readonly Dictionary<string, Pending> pending = new(StringComparer.Ordinal);
     readonly object gate = new();
-    static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 5 };
+    static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 6 };
     DateTimeOffset Now => clock?.Invoke() ?? DateTimeOffset.UtcNow;
     internal static string State(byte[]? bytes) => bytes is null ? "absent" : Convert.ToHexString(SHA256.HashData(bytes));
     internal static bool Text(string? value, int limit) => value is { Length: > 0 } && value.Length <= limit && value == value.Trim() && !value.Any(char.IsControl);
@@ -37,7 +37,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
     internal static L3ActiveProfileDocument ParseDocument(byte[] bytes)
     {
         if (bytes.Length is < 1 or > 65536) throw new InvalidDataException("Taille de profil invalide.");
-        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 5 });
+        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 6 });
         PilotProfilesLab.ValidateUnique(json.RootElement);
         var document = json.Deserialize<L3ActiveProfileDocument>(Json) ?? throw new InvalidDataException();
         if (document.Mode != "ACTIVE_CANDIDATE" || document.Profiles is null || document.Profiles.Length > 128 ||
@@ -76,7 +76,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
         return p;
     }
 
-    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor, bool supportsEndpointPins = false)
+    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor, bool supportsEndpointPins = false, bool supportsEndpointPinSets = false)
     {
         lock (gate)
         {
@@ -86,11 +86,14 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             var endpoints = ActiveTlsSelection.ProfileEndpoints(profile);
             var serverPin = profile.TlsServerCertificateSha256!;
             CommercialProfileEndpointReview[]? targetReview = null;
-            if (endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
+            bool hasPinSets = endpoints.Any(endpoint => endpoint.AdditionalServerCertificateSha256 is not null);
+            if (hasPinSets && !supportsEndpointPinSets) throw new CommercialProfileImportException("endpoint_pin_set_review_required");
+            if (hasPinSets || endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
             {
                 if (!supportsEndpointPins) throw new CommercialProfileImportException("endpoint_review_required");
                 targetReview = endpoints.Select(endpoint => new CommercialProfileEndpointReview(
-                    IPAddress.Parse(endpoint.Address).ToString(), endpoint.Port, endpoint.ServerCertificateSha256 ?? serverPin)).ToArray();
+                    IPAddress.Parse(endpoint.Address).ToString(), endpoint.Port, endpoint.ServerCertificateSha256 ?? serverPin,
+                    endpoint.AdditionalServerCertificateSha256?.ToArray())).ToArray();
             }
             var current = store.ReadProfiles();
             if (current is not null && ParseDocument(current).Profiles.Any(p => p.Id == profile.Id))

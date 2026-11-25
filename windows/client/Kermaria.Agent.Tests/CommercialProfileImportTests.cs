@@ -172,6 +172,26 @@ internal static class CommercialProfileImportTests
         var pinnedInstalled = CommercialProfileImport.ParseDocument(pinnedStore.Bytes!).Profiles.Single();
         Check(InstalledPolicy.Hash(pinnedInstalled) == approved.ProfileHash &&
             pinnedInstalled.TlsEndpoints![1].ServerCertificateSha256 == new string('D', 64));
+        var setProfile = profile with { Id = "pin-set", TlsEndpoints = [
+            new("192.0.2.20", 443, AdditionalServerCertificateSha256: [new string('C', 64)]),
+            new("192.0.2.20", 9443, new string('D', 64), [new string('E', 64), new string('F', 64)])] };
+        var setStore = new Store(); var setImporter = new CommercialProfileImport(setStore, () => now);
+        Reject(() => setImporter.Review(Document(setProfile), review.CrlUrl, "admin-a"), "endpoint_pin_set_review_required");
+        Reject(() => setImporter.Review(Document(setProfile), review.CrlUrl, "admin-a", supportsEndpointPins: true), "endpoint_pin_set_review_required");
+        Check(setStore.Writes == 0);
+        var setReview = setImporter.Review(Document(setProfile), review.CrlUrl, "admin-a", supportsEndpointPins: true, supportsEndpointPinSets: true);
+        Check(setReview.Endpoints is { Length: 2 } setTargets && setTargets[0].ServerCertificateSha256 == new string('B', 64) &&
+            setTargets[0].AdditionalServerCertificateSha256!.SequenceEqual(new[] { new string('C', 64) }) &&
+            setTargets[1].ServerCertificateSha256 == new string('D', 64) &&
+            setTargets[1].AdditionalServerCertificateSha256!.SequenceEqual(new[] { new string('E', 64), new string('F', 64) }));
+        setImporter.Confirm(setReview.Token, "admin-a");
+        Check(JsonSerializer.SerializeToUtf8Bytes(CommercialProfileImport.ParseDocument(setStore.Bytes!)).SequenceEqual(Document(setProfile)) &&
+            setReview.ProfileHash == InstalledPolicy.Hash(setProfile));
+        var singleSet = setProfile with { Id = "single-set", TlsEndpoints = [setProfile.TlsEndpoints![0]] };
+        var singleReview = new CommercialProfileImport(new Store(), () => now).Review(Document(singleSet), review.CrlUrl, "admin-a", true, true);
+        Check(singleReview.Endpoints is { Length: 1 } && ActiveProtocol.ValidEndpointReview(singleReview));
+        foreach (var invalidPins in new string[][] { [], [new string('B', 64)], [new string('C', 64), new string('c', 64)], ["bad"], [new string('1', 64), new string('2', 64), new string('3', 64), new string('4', 64)] })
+            Reject(() => CommercialProfileImport.Validate(Document(singleSet with { TlsEndpoints = [singleSet.TlsEndpoints![0] with { AdditionalServerCertificateSha256 = invalidPins }] })));
         string fixtureRoot = Path.Combine(Path.GetTempPath(), "kvp-import-" + Guid.NewGuid().ToString("N"));
         var oldTrust = new CandidateVpnTrust("kermaria-candidate-trust-v1", "old-scope", profile.RootSha256, review.CrlUrl, Path.Combine(fixtureRoot, "old-journal"));
         Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, [oldTrust]) == oldTrust.CheckpointDirectory);
@@ -247,6 +267,11 @@ internal static class CommercialProfileImportTests
         Check(L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: pinSupport),
             challenge).ProfileImport == pinSupport);
         Check(!JsonSerializer.Serialize(input).Contains("SupportsEndpointPins", StringComparison.Ordinal));
+        Check(!JsonSerializer.Serialize(input).Contains("SupportsEndpointPinSets", StringComparison.Ordinal));
+        var setSupport = input with { SupportsEndpointPins = true, SupportsEndpointPinSets = true };
+        Check(L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: setSupport), challenge).ProfileImport == setSupport);
+        Reject(() => (input with { SupportsEndpointPinSets = true }).Validate("ReviewCommercialProfile"));
+        Reject(() => new CommercialProfileImportInput(ReviewToken: challenge, SupportsEndpointPins: true, SupportsEndpointPinSets: true).Validate("ImportCommercialProfile"));
         var forwarded = L3ActiveControlPipe.Parse(JsonSerializer.Serialize(parsed with { Challenge = new string('D', 64) }), new string('D', 64));
         Check(forwarded.ProfileImport == input);
         Reject(() => ActiveProtocol.Request("Connect", challenge, "p", profileImport: input));
@@ -257,6 +282,14 @@ internal static class CommercialProfileImportTests
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "ReviewCommercialProfile").ImportReview?.ProfileId == profile.Id);
         var pinReply = reply with { ImportReview = endpointReview with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } };
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(pinReply), "ReviewCommercialProfile").ImportReview?.Endpoints?.Length == 2);
+        var setReply = reply with { ImportReview = setReview with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(setReply), "ReviewCommercialProfile").ImportReview!.Endpoints![1].AdditionalServerCertificateSha256!.Length == 2);
+        foreach (var invalidPins in new string[][] { [], [new string('B', 64)], [new string('C', 64), new string('c', 64)], ["bad"], [new string('1', 64), new string('2', 64), new string('3', 64), new string('4', 64)] })
+            Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(setReply with { ImportReview = setReply.ImportReview! with {
+                Endpoints = [setReview.Endpoints![0] with { AdditionalServerCertificateSha256 = invalidPins }, setReview.Endpoints[1]] } }), "ReviewCommercialProfile"));
+        var setRefusal = reply with { Result = "import_refused", ImportReview = null, ImportError = "endpoint_pin_set_review_required" };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(setRefusal), "ReviewCommercialProfile").ImportError == "endpoint_pin_set_review_required");
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(setRefusal), "ImportCommercialProfile"));
         Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(pinReply with
         {
             ImportReview = endpointReview with { Endpoints = [endpointReview.Endpoints![1], endpointReview.Endpoints[0]] }

@@ -57,6 +57,35 @@ internal static class ActiveTlsSelectionTests
                 : Task.FromResult(path);
         }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
         Check(backupPath.Target.Port == 9443 && attemptedPins.SequenceEqual(new[] { primaryPin, backupPin }));
+        string primaryExtra = new('E', 64);
+        string backupExtra = new('F', 64);
+        var primaryWithSet = serviceEndpoints[0] with { AdditionalServerCertificateSha256 = [primaryExtra] };
+        var fallbackWithSet = serviceEndpoints[1] with { ServerCertificateSha256 = backupPin, AdditionalServerCertificateSha256 = [backupExtra] };
+        var withSets = pinnedService with { TlsEndpoints = [primaryWithSet, fallbackWithSet] };
+        Check(ActiveTlsSelection.ProfileEndpoints(withSets).SequenceEqual(withSets.TlsEndpoints));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(withSets with { TlsServerCertificateSha256 = null }));
+        foreach (var invalid in new string[][] { [], [primaryPin.ToLowerInvariant()], [primaryExtra, primaryExtra.ToLowerInvariant()],
+            [production.RootSha256], [production.ClientSha256], [null!], ["invalid"], [primaryExtra, backupExtra, new('1', 64), new('2', 64)] })
+            Reject(() => ActiveTlsSelection.ProfileEndpoints(withSets with
+                { TlsEndpoints = [primaryWithSet with { AdditionalServerCertificateSha256 = invalid }, fallbackWithSet] }));
+        Reject(() => ActiveTlsSelection.ProfileEndpoints(withSets with { LabAuthorization = "lab" }));
+        Reject(() => WssDataTransport.ProfileEndpoint(withSets with { WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1") }));
+        var seenPins = new List<(string? Base, string? Extra)>();
+        _ = await WssDataTransport.SelectAsync(withSets, null, null, (path, _) =>
+        {
+            seenPins.Add((path.EffectiveServerPin(withSets), path.AdditionalServerCertificateSha256?.Single()));
+            return path.Target.Port == 443
+                ? Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("offline", new SocketException()))
+                : Task.FromResult(path);
+        }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
+        Check(seenPins.SequenceEqual([(primaryPin, primaryExtra), (backupPin, backupExtra)]));
+        var inherited = withSets with { TlsEndpoints = [primaryWithSet, serviceEndpoints[1]] };
+        _ = await WssDataTransport.SelectAsync(inherited, null, null, (path, _) =>
+        {
+            if (path.Target.Port == 443) return Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("offline", new SocketException()));
+            Check(path.EffectiveServerPin(inherited) == primaryPin && path.AdditionalServerCertificateSha256 is null);
+            return Task.FromResult(path);
+        }, (_, _, _) => throw new Exception("WSS non demandé"), CancellationToken.None);
         Reject(() => ActiveTlsSelection.ProfileEndpoints(serviceProfile with { TlsEndpoints = [serviceEndpoints[0], serviceEndpoints[0]] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(production with { TlsEndpoints = [new("10.0.0.3", 9443)] }));
         Check(ActiveTlsSelection.ProfileEndpoints(production with { TransportRemotePort = 7777, LabAuthorization = "lab" }).Single().Port == 443);

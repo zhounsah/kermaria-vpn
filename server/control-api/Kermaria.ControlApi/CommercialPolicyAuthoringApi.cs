@@ -54,8 +54,8 @@ public static partial class CommercialPolicyAuthoringApi
         string AdapterName,string TransportLocalIp,string TransportRemoteIp,ushort TransportRemotePort,string ServerName,
         string? RootCertificatePath,string? ServerCertificatePath,string? ClientCertificatePath,bool AutomaticTransportBinding,string Authentication,
         string? RootCertificateDerBase64=null,string? ServerCertificateDerBase64=null,string? ClientCertificateDerBase64=null,bool EmbedRoot=false,bool EthernetDhcp=false,
-        ProfileFallbackInput[]? TlsFallbacks=null);
-    public sealed record ProfileFallbackInput(string Address,ushort Port,string? ServerCertificateDerBase64=null);
+        ProfileFallbackInput[]? TlsFallbacks=null,string[]? AdditionalServerCertificateDerBase64=null);
+    public sealed record ProfileFallbackInput(string Address,ushort Port,string? ServerCertificateDerBase64=null,string[]? AdditionalServerCertificateDerBase64=null);
     public sealed record ProfileConfirmation(string ConfirmationSha256);
     public sealed record CertificateSelection(string CertificatePath);
     public sealed record CertificateUpload(string CertificateDerBase64);
@@ -68,7 +68,8 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record PlaceTrustConfirmation(PlaceTrustRequest Request,string ConfirmationSha256);
     public sealed record RevocationReview(string Scope,string[] ExcludedAuthoritySha256,string[] RequiredRevokedSubjects);
     public sealed record ProfileEndpoint(string Address,ushort Port,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string[]? AdditionalServerCertificateSha256=null);
     // Property order and null handling match Kermaria.Agent.L3ActiveProfile and
     // InstalledPolicy.Hash. This is a wire DTO; the client remains authoritative.
     public sealed record ActiveProfile(string Id,string DisplayName,string LocalMac,string PeerMac,string LocalIp,string PeerIp,
@@ -83,7 +84,7 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false);
     sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
-    sealed record PendingProfile(string Actor,string Digest,string ProfileSha256,byte[] Document,ProfileInput Input,string RootSha256,string ServerSha256,string ClientSha256,DateTimeOffset Expires);
+    sealed record PendingProfile(string Actor,string Digest,string ProfileId,string ProfileSha256,byte[] Document,ProfileInput Input,DateTimeOffset Expires);
     sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);
     sealed record TrustRegistration(string Version,TrustSelection Selection,string Actor,DateTimeOffset RegisteredAt);
     sealed record AuthorityState(string AuthorityId,string OrganizationId,string IssuerPath,string PublicKeyPath,string? PublicKeySha256,
@@ -129,6 +130,23 @@ public static partial class CommercialPolicyAuthoringApi
         try{return ParseCertificate(Convert.FromBase64String(encoded));}catch(FormatException){throw new InvalidDataException("invalid certificate encoding");}
     }
     static bool Id(string? value)=>value is {Length:>0 and <=64}&&value.All(c=>char.IsAsciiLetterOrDigit(c)||c is '-' or '_');
+    static string[]? AdditionalPins(string[]? encoded,string basePin,string rootPin,string? clientPin)
+    {
+        if(encoded is null)return null;
+        if(encoded.Length is <1 or >3)throw new InvalidDataException("one to three additional server certificates required");
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase){basePin,rootPin};
+        if(clientPin is not null)seen.Add(clientPin);
+        var pins=new List<string>(encoded.Length);
+        foreach(var value in encoded)
+        {
+            if(value is null||value.Length is <4 or >10924)throw new InvalidDataException("invalid public certificate size");
+            var (certificate,der)=ChooseCertificate(null,value,true);
+            if(certificate is null||der.Length>8192||certificate.CertificateAuthority||!seen.Add(certificate.Sha256))
+                throw new InvalidDataException("distinct bounded server leaf certificates required");
+            pins.Add(certificate.Sha256);
+        }
+        return pins.ToArray();
+    }
     static bool Text(string? value,int max)=>!string.IsNullOrWhiteSpace(value)&&value==value.Trim()&&value.Length<=max&&!value.Any(char.IsControl);
     static IPAddress Ip(string value)
     {
@@ -172,7 +190,8 @@ public static partial class CommercialPolicyAuthoringApi
         var clientSelection=ChooseCertificate(input.ClientCertificatePath,input.ClientCertificateDerBase64,false);
         var client=clientSelection.Metadata;
         if(!root.CertificateAuthority||server.CertificateAuthority||(client is not null&&(client.CertificateAuthority||clientSelection.Der.Length>8192))||root.Sha256==server.Sha256)throw new InvalidDataException("distinct root and bounded leaf certificates required");
-        var endpoints=new List<ProfileEndpoint>{new(input.TransportRemoteIp,input.TransportRemotePort)};
+        var endpoints=new List<ProfileEndpoint>{new(input.TransportRemoteIp,input.TransportRemotePort,
+            AdditionalServerCertificateSha256:AdditionalPins(input.AdditionalServerCertificateDerBase64,server.Sha256,root.Sha256,client?.Sha256))};
         var seen=new HashSet<(string,ushort)>{(input.TransportRemoteIp,input.TransportRemotePort)};
         if(input.TlsFallbacks is { } fallbacks)
         {
@@ -184,7 +203,8 @@ public static partial class CommercialPolicyAuthoringApi
                 if(!seen.Add((fallback.Address,fallback.Port)))throw new InvalidDataException("duplicate TLS endpoint");
                 var certificate=ChooseCertificate(null,fallback.ServerCertificateDerBase64,false).Metadata;
                 if(certificate is not null&&(certificate.CertificateAuthority||certificate.Sha256==root.Sha256))throw new InvalidDataException("distinct root and leaf certificates required");
-                endpoints.Add(new(fallback.Address,fallback.Port,certificate?.Sha256));
+                endpoints.Add(new(fallback.Address,fallback.Port,certificate?.Sha256,
+                    AdditionalPins(fallback.AdditionalServerCertificateDerBase64,certificate?.Sha256??server.Sha256,root.Sha256,client?.Sha256)));
             }
         }
         string clientSha=client?.Sha256??"";
@@ -847,10 +867,11 @@ public static partial class CommercialPolicyAuthoringApi
             string digest=FreshReview("KERMARIA-CLIENT-PROFILE-REVIEW-V1",Hash(Encoding.UTF8.GetBytes(who+"\0"+Path.GetFullPath(authorityRoot)+"\0"+JsonSerializer.Serialize(input)+"\0"+Convert.ToBase64String(document))));
             foreach(var pair in ProfileReviews)if(pair.Value.Expires<=DateTimeOffset.UtcNow)ProfileReviews.TryRemove(pair.Key,out _);
             if(ProfileReviews.Count>=128&&!ProfileReviews.ContainsKey(session))return Results.StatusCode(429);
-            ProfileReviews[session]=new(who,digest,profileSha,document,input,root.Sha256,server.Sha256,client?.Sha256??"",DateTimeOffset.UtcNow.AddMinutes(2));
+            ProfileReviews[session]=new(who,digest,profile.Id,profileSha,document,input,DateTimeOffset.UtcNow.AddMinutes(2));
             return Results.Ok(new{profileId=profile.Id,profileSha256=profileSha,confirmationSha256=digest,
                 rootCertificate=root,serverCertificate=server,clientCertificate=client,
-                tlsFallbacks=profile.TlsEndpoints!.Skip(1).Select(e=>new{address=e.Address,port=e.Port,serverCertificateSha256=e.ServerCertificateSha256??server.Sha256,inheritsPrimary=e.ServerCertificateSha256 is null}).ToArray(),
+                additionalServerCertificateSha256=profile.TlsEndpoints![0].AdditionalServerCertificateSha256,
+                tlsFallbacks=profile.TlsEndpoints.Skip(1).Select(e=>new{address=e.Address,port=e.Port,serverCertificateSha256=e.ServerCertificateSha256??server.Sha256,inheritsPrimary=e.ServerCertificateSha256 is null,additionalServerCertificateSha256=e.AdditionalServerCertificateSha256}).ToArray(),
                 certificateChainValidated=false,serverNameValidated=false,clientInstalled=false,policySigned=false,
                 clientCompatibilityVerified=false,commercialCertificateRequiresKvp5=input.Authentication=="CommercialCertificate",
                 sharedRootRequiredForServerAndClient=input.Authentication=="CommercialCertificate",rootEmbedded=input.EmbedRoot,
@@ -860,9 +881,9 @@ public static partial class CommercialPolicyAuthoringApi
             string who=actor(),session=Session(c,who);var input=await Read<ProfileConfirmation>(c);
             if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
             if(!ProfileReviews.TryRemove(session,out var p)||p.Actor!=who||p.Expires<=DateTimeOffset.UtcNow||p.Digest!=input.ConfirmationSha256)return Results.Conflict(new{error="review_expired_or_changed"});
-            if(ChooseCertificate(p.Input.RootCertificatePath,p.Input.RootCertificateDerBase64,true).Metadata?.Sha256!=p.RootSha256||
-                ChooseCertificate(p.Input.ServerCertificatePath,p.Input.ServerCertificateDerBase64,true).Metadata?.Sha256!=p.ServerSha256||
-                (ChooseCertificate(p.Input.ClientCertificatePath,p.Input.ClientCertificateDerBase64,false).Metadata?.Sha256??"")!=p.ClientSha256)throw new InvalidDataException("selected certificate changed");
+            var (current,_,_,_)=BuildProfile(p.Input);
+            if(Hash(JsonSerializer.SerializeToUtf8Bytes(current with {Id=p.ProfileId}))!=p.ProfileSha256)
+                throw new InvalidDataException("prepared profile changed");
             StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
             string directory=Path.Combine(authorityRoot,"client-profiles");StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
             string path=Path.Combine(directory,"profile-"+Guid.NewGuid().ToString("N")+".json");

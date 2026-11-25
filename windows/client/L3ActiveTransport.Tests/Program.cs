@@ -9,6 +9,7 @@ internal static class Tests {
   await ActiveReceiveTests.Run();
   await OwnedRemovalTests.Run();
   await CleanupFailureTests.Run();
+  await TlsEndpointPinSetTests.Run();
   static IPEndPoint End(string ip, int port) => new(IPAddress.Parse(ip), port);
   static void Refuse(IPEndPoint a, IPEndPoint b, string name) { try { QuicTransportActive.ValidateEndpoint(a,b,name); } catch (ArgumentException) { return; } throw new Exception("refus attendu"); }
   QuicTransportActive.ValidateEndpoint(End("10.1.0.1",0), End("10.2.0.1",443), "vpn.example.test");

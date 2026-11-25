@@ -19,9 +19,14 @@ internal interface IActiveTransport : IAsyncDisposable
 }
 
 internal sealed record ActiveTlsEndpoint(string Address, ushort Port,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256 = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? AdditionalServerCertificateSha256 = null)
+{
+    internal bool HasEndpointPins => ServerCertificateSha256 is not null || AdditionalServerCertificateSha256 is not null;
+}
 
-internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy, string? ServerCertificateSha256 = null)
+internal sealed record ActiveTlsPath(IPEndPoint Target, HttpConnectProxy? Proxy, string? ServerCertificateSha256 = null,
+    string[]? AdditionalServerCertificateSha256 = null)
 {
     internal IPEndPoint Physical => Proxy?.Endpoint ?? Target;
     internal IPAddress RouteExclusion => Physical.Address;
@@ -35,6 +40,7 @@ internal static class ActiveTlsSelection
         var endpoints = configured is { Length: > 0 } ? configured : [new ActiveTlsEndpoint(defaultAddress, 443)];
         if (endpoints.Length > 8 || endpoints.Any(e => e is null || e.Port == 0 ||
             (e.ServerCertificateSha256 is { } pin && !ValidPin(pin)) ||
+            !AdditionalPinsWellFormed(e.AdditionalServerCertificateSha256) ||
             !IPAddress.TryParse(e.Address, out var address) || address.AddressFamily != AddressFamily.InterNetwork) ||
             endpoints.Select(e => (IPAddress.Parse(e.Address), e.Port)).Distinct().Count() != endpoints.Length)
             throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
@@ -50,7 +56,7 @@ internal static class ActiveTlsSelection
         if (profile.LabAuthorization is not null)
         {
             var labEndpoints = Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
-            if (labEndpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
+            if (labEndpoints.Any(endpoint => endpoint.HasEndpointPins))
                 throw new InvalidDataException("Empreintes par cible réservées aux profils TLS commerciaux");
             return labEndpoints;
         }
@@ -61,17 +67,30 @@ internal static class ActiveTlsSelection
             !IPAddress.Parse(endpoints[0].Address).Equals(remote))
             throw new InvalidDataException("Cible TLS principale incohérente avec le profil");
         if (endpoints[0].ServerCertificateSha256 is not null ||
-            (profile.TlsServerCertificateSha256 is null && endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null)))
+            (profile.TlsServerCertificateSha256 is null && endpoints.Any(endpoint => endpoint.HasEndpointPins)))
             throw new InvalidDataException("Les empreintes de secours exigent une empreinte principale au niveau du profil");
+        if (endpoints.Any(endpoint => !ValidAdditionalPins(endpoint.AdditionalServerCertificateSha256,
+            endpoint.ServerCertificateSha256 ?? profile.TlsServerCertificateSha256, profile.RootSha256, profile.ClientSha256)))
+            throw new InvalidDataException("Empreintes serveur supplémentaires invalides pour cette cible TLS");
         return endpoints;
     }
 
-    private static bool ValidPin(string pin) => pin.Length == 64 && pin.All(Uri.IsHexDigit);
+    private static bool ValidPin(string? pin) => pin is { Length: 64 } && pin.All(Uri.IsHexDigit);
+
+    private static bool AdditionalPinsWellFormed(string[]? pins) => pins is null ||
+        (pins.Length is >= 1 and <= 3 && pins.All(ValidPin) &&
+         pins.Distinct(StringComparer.OrdinalIgnoreCase).Count() == pins.Length);
+
+    internal static bool ValidAdditionalPins(string[]? pins, string? basePin, string? root = null, string? client = null) =>
+        pins is null || (ValidPin(basePin) && AdditionalPinsWellFormed(pins) &&
+            pins.All(pin => !pin.Equals(basePin, StringComparison.OrdinalIgnoreCase) &&
+                !pin.Equals(root, StringComparison.OrdinalIgnoreCase) && !pin.Equals(client, StringComparison.OrdinalIgnoreCase)));
 
     internal static Task<T> ConnectViaAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints, HttpConnectProxy? proxy,
         Func<ActiveTlsPath, CancellationToken, Task<T>> connect, CancellationToken stop) =>
         ConnectAsync(endpoints, (endpoint, cancellation) => connect(
-            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy, endpoint.ServerCertificateSha256), cancellation), stop);
+            new ActiveTlsPath(new IPEndPoint(IPAddress.Parse(endpoint.Address), endpoint.Port), proxy,
+                endpoint.ServerCertificateSha256, endpoint.AdditionalServerCertificateSha256), cancellation), stop);
 
     internal static async Task<T> ConnectAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints,
         Func<ActiveTlsEndpoint, CancellationToken, Task<T>> connect, CancellationToken stop)
@@ -110,7 +129,8 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
     internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
         X509Certificate2 root, X509Certificate2? client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
         VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null,
-        DirectoryCredential? directoryCredential = null, byte layer = 3, bool commercialCertificate = false)
+        DirectoryCredential? directoryCredential = null, byte layer = 3, bool commercialCertificate = false,
+        string[]? additionalServerCertificateSha256 = null)
     {
         ValidateEndpoint(local, remote, name, labAuthorization);
         if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
@@ -134,16 +154,12 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             if (proxy is not null)
                 await HttpConnectTunnel.EstablishAsync(networkStream, remote, TimeSpan.FromSeconds(5), stop).ConfigureAwait(false);
             tls = new SslStream(networkStream, leaveInnerStreamOpen: false);
-            var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.Online,
-                RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag,
-                DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
-            chain.CustomTrustStore.Add(root); chain.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
             var alpn = new SslApplicationProtocol(commercialCertificate ? "kermaria/5" : directoryCredential is null ? "kermaria/3" : "kermaria/4");
             var options = new SslClientAuthenticationOptions { TargetHost = name, EnabledSslProtocols = SslProtocols.Tls13,
                 ApplicationProtocols = [alpn], ClientCertificates = client is null ? new X509CertificateCollection() : new X509CertificateCollection { client },
-                CertificateChainPolicy = chain, AllowTlsResume = false,
+                CertificateChainPolicy = ServerChainPolicy(root), AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, certificate, _, errors) => {
-                    if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256)) return false;
+                    if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256, additionalServerCertificateSha256)) return false;
                     server?.Dispose(); server = new X509Certificate2(certificate!); return true;
                 } };
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -170,13 +186,30 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
         }
     }
 
-    internal static bool AcceptServerCertificate(X509Certificate? certificate, X509Certificate2 root, SslPolicyErrors errors, string? pin)
+    internal static X509ChainPolicy ServerChainPolicy(X509Certificate2 root)
+    {
+        var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.Online,
+            RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag,
+            DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
+        chain.CustomTrustStore.Add(root);
+        chain.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        return chain;
+    }
+
+    internal static bool AcceptServerCertificate(X509Certificate? certificate, X509Certificate2 root, SslPolicyErrors errors,
+        string? pin, string[]? additionalPins = null)
     {
         if (errors != SslPolicyErrors.None || certificate is null) return false;
         byte[] der = certificate.GetRawCertData();
         if (der.AsSpan().SequenceEqual(root.RawData)) return false;
-        return pin is null || pin.Length == 64 && pin.All(Uri.IsHexDigit) &&
-            CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), Convert.FromHexString(pin));
+        if (additionalPins is not null &&
+            !ActiveTlsSelection.ValidAdditionalPins(additionalPins, pin, root.GetCertHashString(HashAlgorithmName.SHA256)))
+            return false;
+        if (pin is null) return true;
+        if (pin.Length != 64 || !pin.All(Uri.IsHexDigit)) return false;
+        var digest = SHA256.HashData(der);
+        return CryptographicOperations.FixedTimeEquals(digest, Convert.FromHexString(pin)) ||
+            (additionalPins?.Any(extra => CryptographicOperations.FixedTimeEquals(digest, Convert.FromHexString(extra))) ?? false);
     }
 
     public void CheckRevocation()

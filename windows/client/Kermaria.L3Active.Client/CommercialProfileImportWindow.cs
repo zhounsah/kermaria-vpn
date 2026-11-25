@@ -49,7 +49,7 @@ internal sealed class CommercialProfileImportWindow : Window
         reviewPanel.Children.Add(new TextBlock { Text = "Informations à vérifier", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0, 0, 0, 8) });
         reviewPanel.Children.Add(summary);
         reviewPanel.Children.Add(new TextBlock { Text = "L’origine de ce fichier n’est pas authentifiée par l’import. Vérifiez le serveur et l’autorité auprès de votre administrateur. La chaîne TLS et la révocation restent contrôlées lors de la connexion.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
-        reviewPanel.Children.Add(new Expander { Header = "Empreintes SHA-256", Content = fingerprints, Margin = new Thickness(0, 10, 0, 0) });
+        reviewPanel.Children.Add(new Expander { Header = "Empreintes SHA-256", Content = fingerprints, IsExpanded = true, Margin = new Thickness(0, 10, 0, 0) });
         reviewPanel.Children.Add(approve);
         reviewPanel.Children.Add(new TextBlock { Text = "L’import ne lance aucune connexion VPN.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
 
@@ -83,13 +83,17 @@ internal sealed class CommercialProfileImportWindow : Window
             Response response = await send("ReviewCommercialProfile", input);
             if (response is { Result: "import_refused", ImportError: "endpoint_review_required" })
                 response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true });
+            if (response is { Result: "import_refused", ImportError: "endpoint_pin_set_review_required" })
+                response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true, SupportsEndpointPinSets = true });
             if (response.Result != "import_reviewed" || response.ImportReview is null)
             { status.Text = ErrorMessage(response.ImportError); return; }
+            if (!ActiveProtocol.ValidEndpointReview(response.ImportReview)) throw new System.IO.InvalidDataException("Revue des cibles invalide.");
             review = response.ImportReview;
             summary.Text = $"Profil : {review.Name}\nServeur : {review.Server}\nOrganisation : {review.Organization}\nHub : {review.Hub}\nAuthentification : {(review.Authentication == "DirectoryPassword" ? "Compte VPN et mot de passe" : "Certificat client déjà provisionné")}\nEthernet / DHCP : {(review.EthernetDhcp ? "oui" : "non")}\nAutorité racine : {review.RootSubject}\nURL CRL : {review.CrlUrl}\nRevue valable jusqu’au : {review.ExpiresAt.ToLocalTime():g}";
             string serverPins = review.Endpoints is { } endpoints
                 ? string.Join("\n\n", endpoints.Select((endpoint, index) =>
-                    $"Cible {(index == 0 ? "principale" : "de secours")} {endpoint.Address}:{endpoint.Port}\n{endpoint.ServerCertificateSha256}"))
+                    $"Cible {(index == 0 ? "principale" : "de secours")} {endpoint.Address}:{endpoint.Port}\n{endpoint.ServerCertificateSha256}" +
+                    (endpoint.AdditionalServerCertificateSha256 is { } pins ? "\n" + string.Join("\n", pins) : "")))
                 : $"Certificat du serveur : {review.ServerCertificateSha256}";
             fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\n{serverPins}\n\nProfil : {review.ProfileHash}";
             approve.IsChecked = false; status.Text = "Vérifiez ces informations auprès de votre administrateur avant d’approuver.";
@@ -152,6 +156,7 @@ internal sealed class CommercialProfileImportWindow : Window
         "review_expired" => "La revue a expiré. Vérifiez à nouveau le profil avant de l’importer.",
         "profile_exists" => "Ce profil existe déjà.",
         "endpoint_review_required" => "La revue doit afficher les certificats de toutes les cibles TLS.",
+        "endpoint_pin_set_review_required" => "La revue doit afficher toutes les empreintes de chaque cible TLS.",
         _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."
     };
 }

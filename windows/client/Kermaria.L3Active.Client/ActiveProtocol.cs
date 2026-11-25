@@ -88,16 +88,24 @@ internal static class ActiveProtocol
     }
     static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     internal static bool ValidHash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
-    private static bool ValidEndpointReview(CommercialProfileImportReview review)
+    internal static bool ValidEndpointReview(CommercialProfileImportReview review)
     {
         if (review.Endpoints is null) return true;
-        return review.Endpoints.Length is >= 2 and <= 8 &&
+        return review.Endpoints.Length is >= 1 and <= 8 &&
+            (review.Endpoints.Length > 1 || review.Endpoints[0]?.AdditionalServerCertificateSha256 is not null) &&
             review.Endpoints.All(endpoint => endpoint is not null && endpoint.Port != 0 &&
                 System.Net.IPAddress.TryParse(endpoint.Address, out var address) &&
                 address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == endpoint.Address &&
-                ValidHash(endpoint.ServerCertificateSha256)) &&
+                ValidHash(endpoint.ServerCertificateSha256) && ValidAdditionalPins(endpoint)) &&
             review.Endpoints.Select(endpoint => (System.Net.IPAddress.Parse(endpoint.Address), endpoint.Port)).Distinct().Count() == review.Endpoints.Length &&
             string.Equals(review.Endpoints[0].ServerCertificateSha256, review.ServerCertificateSha256, StringComparison.OrdinalIgnoreCase);
+    }
+    private static bool ValidAdditionalPins(CommercialProfileEndpointReview endpoint)
+    {
+        var pins = endpoint.AdditionalServerCertificateSha256;
+        return pins is null || pins.Length is >= 1 and <= 3 && pins.All(ValidHash) &&
+            !pins.Contains(endpoint.ServerCertificateSha256, StringComparer.OrdinalIgnoreCase) &&
+            pins.Distinct(StringComparer.OrdinalIgnoreCase).Count() == pins.Length;
     }
     internal static Response Parse(string json, string operation)
     {
@@ -126,8 +134,8 @@ internal static class ActiveProtocol
                     throw new InvalidDataException("Revue d’import invalide.");
             }
             else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
-                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required") ||
-                    result.ImportError == "endpoint_review_required" && operation != "ReviewCommercialProfile") ||
+                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required" or "endpoint_pin_set_review_required") ||
+                    (result.ImportError is "endpoint_review_required" or "endpoint_pin_set_review_required") && operation != "ReviewCommercialProfile") ||
                 result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
         }
         else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")

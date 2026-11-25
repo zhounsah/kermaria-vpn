@@ -54,7 +54,7 @@ internal static class L3ActiveProfiles
         L3ServiceLab.RequireDacl(file.GetAccessControl());
         using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profils invalide");
-        using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
+        using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 6 }); PilotProfilesLab.ValidateUnique(json.RootElement);
         var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
         if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || p.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
         foreach (var profile in doc.Profiles) _ = WssDataTransport.ProfileEndpoint(profile);
@@ -213,7 +213,7 @@ internal static class L3ActiveSession
             var physical = path.Physical;
             var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
             IActiveTransport result = wss is null
-                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate")
+                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate", path.AdditionalServerCertificateSha256)
                 : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
                     p.ServerName, root, p.RootSha256, client ?? throw new AuthenticationException("WSS exige un certificat client"), p.ClientSha256, p.Organization, p.Hub, freshRevocation!, cancellation, labAuthorization);
             lip = binding; rip = path.RouteExclusion;

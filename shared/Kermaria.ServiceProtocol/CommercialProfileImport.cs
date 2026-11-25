@@ -3,19 +3,20 @@ using System.Text.Json.Serialization;
 namespace Kermaria.ServiceProtocol;
 
 public sealed record CommercialProfileImportInput(string? FilePath = null, string? CrlUrl = null, string? ReviewToken = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPins = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPins = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPinSets = false)
 {
     public void Validate(string operation)
     {
         if (operation == "ReviewCommercialProfile")
         {
-            if (ReviewToken is not null || FilePath is not { Length: > 0 and <= 1024 } ||
+            if (ReviewToken is not null || (SupportsEndpointPinSets && !SupportsEndpointPins) || FilePath is not { Length: > 0 and <= 1024 } ||
                 !Path.IsPathFullyQualified(FilePath) || FilePath.StartsWith('\\') || FilePath.Any(char.IsControl) ||
                 !string.Equals(Path.GetExtension(FilePath), ".json", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Fichier de connexion local requis.");
             if (CrlUrl is not null && !ValidCrlUrl(CrlUrl)) throw new InvalidDataException("Adresse de révocation invalide.");
         }
-        else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null || SupportsEndpointPins ||
+        else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null || SupportsEndpointPins || SupportsEndpointPinSets ||
             ReviewToken is not { Length: 64 } || !ReviewToken.All(Uri.IsHexDigit))
             throw new InvalidDataException("Confirmation de profil invalide.");
     }
@@ -30,4 +31,5 @@ public sealed record CommercialProfileImportReview(string Token, DateTimeOffset 
     string RootSubject, string RootSha256, string ServerCertificateSha256, string ProfileHash, string CrlUrl,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null);
 
-public sealed record CommercialProfileEndpointReview(string Address, ushort Port, string ServerCertificateSha256);
+public sealed record CommercialProfileEndpointReview(string Address, ushort Port, string ServerCertificateSha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? AdditionalServerCertificateSha256 = null);

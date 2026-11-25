@@ -113,7 +113,8 @@ internal static class PilotProfilesLab
                 var parsed = new List<IPEndPoint>();
                 foreach (var endpoint in endpoints)
                 {
-                    if (endpoint is null || endpoint.Port == 0 || !IPAddress.TryParse(endpoint.Address, out var address))
+                    if (endpoint is null || endpoint.AdditionalServerCertificateSha256 is not null ||
+                        endpoint.Port == 0 || !IPAddress.TryParse(endpoint.Address, out var address))
                         throw new InvalidDataException("Endpoint TLS LAB_ONLY invalide");
                     var remote = new IPEndPoint(address, endpoint.Port);
                     if (!QuicTransportLab.IsAllowedPair(settings.Local, remote, settings.Scope) || parsed.Contains(remote))

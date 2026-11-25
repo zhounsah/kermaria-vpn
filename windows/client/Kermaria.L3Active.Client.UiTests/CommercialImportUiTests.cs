@@ -77,6 +77,42 @@ internal static class CommercialImportUiTests
         Check(result == true);
         Check(calls.Count(operation => operation == "ImportCommercialProfile") == 2);
         Check(calls.All(operation => operation is "ReviewCommercialProfile" or "ImportCommercialProfile"));
+        var setReview = review with { Endpoints = [
+            new("192.0.2.20", 443, new string('C', 64), [new string('E', 64)]),
+            new("192.0.2.21", 443, new string('F', 64), [new string('1', 64), new string('2', 64)])] };
+        var requests = new List<CommercialProfileImportInput>();
+        var setDialog = new CommercialProfileImportWindow((operation, input) =>
+        {
+            requests.Add(input);
+            return Task.FromResult(input.SupportsEndpointPinSets
+                ? new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: setReview)
+                : new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_refused", null, ImportError: "endpoint_pin_set_review_required"));
+        });
+        Get<TextBox>(setDialog, "file").Text = @"C:\fixture.json";
+        ((Task)Call(setDialog, "VerifyAsync")!).GetAwaiter().GetResult();
+        string displayed = Get<TextBlock>(setDialog, "fingerprints").Text;
+        Check(requests.Count == 2 && !requests[0].SupportsEndpointPins && !requests[0].SupportsEndpointPinSets &&
+            requests[1].SupportsEndpointPins && requests[1].SupportsEndpointPinSets);
+        Check(setReview.Endpoints!.All(endpoint => displayed.Contains(endpoint.ServerCertificateSha256) &&
+            endpoint.AdditionalServerCertificateSha256!.All(displayed.Contains)));
+        Check(!Get<Button>(setDialog, "import").IsEnabled);
+        setDialog.Close();
+        int failures = 0;
+        var failedDialog = new CommercialProfileImportWindow((_, _) =>
+        {
+            failures++;
+            return Task.FromResult(new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_refused", null, ImportError: "invalid_profile"));
+        });
+        Get<TextBox>(failedDialog, "file").Text = @"C:\fixture.json";
+        ((Task)Call(failedDialog, "VerifyAsync")!).GetAwaiter().GetResult();
+        Check(failures == 1 && !Get<Button>(failedDialog, "import").IsEnabled);
+        failedDialog.Close();
+        var malformedDialog = new CommercialProfileImportWindow((_, _) => Task.FromResult(new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null,
+            ImportReview: setReview with { Endpoints = [setReview.Endpoints![0] with { AdditionalServerCertificateSha256 = [] }] })));
+        Get<TextBox>(malformedDialog, "file").Text = @"C:\fixture.json";
+        ((Task)Call(malformedDialog, "VerifyAsync")!).GetAwaiter().GetResult();
+        Check(!Get<Button>(malformedDialog, "import").IsEnabled && Get<StackPanel>(malformedDialog, "reviewPanel").Visibility == Visibility.Collapsed);
+        malformedDialog.Close();
         Console.WriteLine($"PASS : {checks} native import WPF checks; destination, consent, expiry, immutable review, conflict/review again, modal success; injected service only, no UAC/IPC/VPN.");
     }
 }
