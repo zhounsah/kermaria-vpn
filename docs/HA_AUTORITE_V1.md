@@ -55,6 +55,14 @@ En maintenance, le moteur refuse les nouvelles admissions KVP4 et KVP5, y compri
 
 Le drainage ne lance aucune opération SCM ou MSI. Après le premier changement journalisé, un ancien moteur qui ignore l’action `admission.change` refuse ce journal au démarrage. La compatibilité N/N+1 et la restauration d’une version antérieure restent à qualifier avant une mise à jour successive.
 
+### Précontrôle du journal avant changement de paquet
+
+Lorsque la maintenance hors ligne réassocie le service à un paquet installé et vérifié, le moteur doit être arrêté. Le contrôle de syntaxe et de politique du candidat est suivi de `kvp-server-production --verify-administration-journal <configuration-candidate>`. Le candidat rejoue le journal existant avec le parseur du démarrage. Son résultat contient le SHA-256 des octets lus, l’organisation, le nombre d’enregistrements, la révision et le mode d’admission.
+
+La maintenance exige que les deux configurations désignent exactement le même journal et la même organisation. Elle consulte le fichier sous un verrou de lecture qui interdit sa modification ou son remplacement jusqu’à la fin de la réassociation. Le SHA-256 vérifié figure dans le journal d’intention de la maintenance. Un binaire sans cette commande, un résultat incohérent ou un journal illisible arrête l’opération avant la préparation du remplacement des liaisons actives.
+
+Ce contrôle s’applique à la réassociation hors ligne. La qualification du retour arrière MSI et celle des autres magasins de sécurité restent ouvertes.
+
 ## Écritures de la configuration produit
 
 La présence explicite de `configuration-ha.json` dans le répertoire protégé de la console active le périmètre `configuration-history`. Le document `kermaria-configuration-ha-v1` contient la topologie, les adresses et ports dédiés des pairs, le nom DNS du pair, les empreintes de certificats côté local et distant, la concurrence et le délai de sonde. Les certificats locaux sont sélectionnés dans `LocalMachine/My`. Les identités de certificat des deux nœuds doivent être distinctes.

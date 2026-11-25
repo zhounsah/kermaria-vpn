@@ -504,9 +504,19 @@ async fn serve_expired_status(
     }
 }
 
+fn review_administration_journal(path: &Path, organization: &str) -> Result<kvp_server::ControlJournalReview, Failure> {
+    let journal = read_file(path, 0, 16 * 1024 * 1024)?;
+    Ok(kvp_server::verify_control_journal(&journal, organization)?)
+}
+
 pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let c = Config::parse(bytes)?;
     protected_paths(path, &c)?;
+    if operation == "--verify-administration-journal" {
+        let review = review_administration_journal(&c.administration.journal_file, &c.policy_organization)?;
+        println!("{}", serde_json::to_string(&review)?);
+        return Ok(());
+    }
     let client_pki = if let Some(pki) = &c.client_pki {
         let ca = CertificateDer::from(read_file(&pki.ca_der, 1, 65536)?);
         let crl = CertificateRevocationListDer::from(read_file(&pki.base_crl_der, 1, 16 * 1024 * 1024)?);
@@ -718,6 +728,28 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
 
 #[cfg(test)]
 mod client_pki_watch_tests {
+    #[test]
+    fn journal_review_reads_under_an_offline_read_lease_without_mutating() {
+        use std::{io::Write, os::windows::fs::OpenOptionsExt};
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("control.journal");
+        std::fs::write(&path, b"").unwrap();
+        let lease = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+        let review = super::review_administration_journal(&path, "fixture").unwrap();
+        assert_eq!(review.organization, "fixture");
+        assert_eq!(review.record_count, 0);
+        assert_eq!(review.admission_revision, 0);
+        assert_eq!(review.admission, "open");
+        assert!(std::fs::OpenOptions::new().append(true).open(&path).is_err());
+        assert_eq!(lease.metadata().unwrap().len(), 0);
+        drop(lease);
+        let mut writer = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writer.write_all(b"truncated record").unwrap();
+        drop(writer);
+        assert!(super::review_administration_journal(&path, "fixture").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"truncated record");
+    }
+
     #[tokio::test]
     async fn expired_status_requires_token_and_organization() {
         use axum::{extract::{Query, State}, http::{header::AUTHORIZATION, HeaderMap, HeaderValue, StatusCode}};

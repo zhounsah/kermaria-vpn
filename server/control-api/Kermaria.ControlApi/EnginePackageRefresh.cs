@@ -1,11 +1,17 @@
 using System.ServiceProcess;
 using System.Security.Principal;
 using System.Text.Json;
+using System.Diagnostics;
+using System.Security.Cryptography;
 using Kermaria.Configuration;
 
 public static partial class EngineProvisionApi
 {
     private sealed record PackageFile(string Path, byte[] Previous, byte[] Next);
+    private sealed record PackageJournalLease(FileStream Stream, string Sha256) : IDisposable
+    {
+        public void Dispose() => Stream.Dispose();
+    }
 
     internal static async Task RefreshPackageOffline(string reason)
     {
@@ -79,6 +85,11 @@ public static partial class EngineProvisionApi
         string candidate = Path.Combine(directory, "engine.candidate.json");
         Write(candidate, nextEngine);
         await CheckTransitionCandidate(package, candidate, root, null);
+        service.Refresh();
+        if (service.Status != ServiceControllerStatus.Stopped)
+            throw new Refusal("package_refresh_preconditions_changed");
+        // Keep the journal stable through replacement and rollback, not just the probe.
+        using var journalLease = await VerifyRefreshJournal(package, candidate, oldEngine, nextEngine);
         foreach (var file in files)
             Write(Path.Combine(directory, Path.GetFileNameWithoutExtension(file.Path) + ".previous.json"), file.Previous);
 
@@ -89,6 +100,7 @@ public static partial class EngineProvisionApi
         Write(Path.Combine(directory, "pending.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
             schema = "kermaria-engine-package-refresh-v1", operation, actor, reason,
+            administrationJournalSha256 = journalLease.Sha256,
             files = files.Select(file => new
             {
                 name = Path.GetFileName(file.Path), oldSha256 = Hash(file.Previous), newSha256 = Hash(file.Next)
@@ -126,5 +138,96 @@ public static partial class EngineProvisionApi
             }
             throw;
         }
+    }
+
+    private static bool ValidJournalCheck(string response, string organization, string hash)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(response);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in root.EnumerateObject())
+                if (!names.Add(property.Name)) return false;
+            if (names.Count != 6 || !names.SetEquals(["schema", "organization", "journalSha256", "recordCount", "admissionRevision", "admission"])) return false;
+            if (!root.GetProperty("recordCount").TryGetUInt64(out ulong count) || count > 10_000 ||
+                !root.GetProperty("admissionRevision").TryGetUInt64(out ulong revision) || revision > count)
+                return false;
+            return root.GetProperty("schema").GetString() == "kermaria-engine-control-journal-check-v1" &&
+                root.GetProperty("organization").GetString() == organization &&
+                root.GetProperty("journalSha256").GetString() == hash &&
+                hash.Length == 64 && hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f') &&
+                root.GetProperty("admission").GetString() == (revision % 2 == 0 ? "open" : "draining");
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return false; }
+    }
+
+    private static async Task<PackageJournalLease> VerifyRefreshJournal(Payload package, string candidate, byte[] oldEngine, byte[] nextEngine)
+    {
+        FileStream? journal = null;
+        try
+        {
+            using var oldDoc = JsonDocument.Parse(oldEngine);
+            using var nextDoc = JsonDocument.Parse(nextEngine);
+            ConfigurationStore.Unique(oldDoc.RootElement);
+            ConfigurationStore.Unique(nextDoc.RootElement);
+            string? org = oldDoc.RootElement.GetProperty("policy_organization").GetString();
+            string? nextOrg = nextDoc.RootElement.GetProperty("policy_organization").GetString();
+            string? path = oldDoc.RootElement.GetProperty("administration").GetProperty("journal_file").GetString();
+            string? nextPath = nextDoc.RootElement.GetProperty("administration").GetProperty("journal_file").GetString();
+            if (string.IsNullOrWhiteSpace(org) || org != nextOrg || path != nextPath || !Local(path))
+                throw new Refusal("package_refresh_journal_preflight_failed");
+            StorageSecurity.Verify(path!, true);
+            journal = new FileStream(path!, FileMode.Open, FileAccess.Read, FileShare.Read);
+            StorageSecurity.Verify(path!, true);
+            if (journal.Length > 16 * 1024 * 1024)
+                throw new Refusal("package_refresh_journal_preflight_failed");
+            string hash = Convert.ToHexString(SHA256.HashData(journal)).ToLowerInvariant();
+
+            // Hold the verified executable and candidate configuration against writes and deletion.
+            StorageSecurity.Verify(package.Engine, false);
+            using var executable = new FileStream(package.Engine, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!Equal(Convert.ToHexString(SHA256.HashData(executable)), package.EngineHash) || VerifyPayload() != package)
+                throw new Refusal("package_refresh_preconditions_changed");
+            StorageSecurity.Verify(candidate, true);
+            using var config = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!Equal(Convert.ToHexString(SHA256.HashData(config)), Hash(nextEngine)))
+                throw new Refusal("package_refresh_preconditions_changed");
+            var start = new ProcessStartInfo(package.Engine) { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(candidate)! };
+            foreach (string key in start.Environment.Keys.Where(k => k.StartsWith("KVPN_", StringComparison.OrdinalIgnoreCase)).ToArray()) start.Environment.Remove(key);
+            start.ArgumentList.Add("--verify-administration-journal");
+            start.ArgumentList.Add(candidate);
+            using var child = Process.Start(start) ?? throw new Refusal("package_refresh_journal_preflight_failed");
+            static async Task<byte[]?> Drain(Stream stream, int limit)
+            {
+                using var result = new MemoryStream();
+                byte[] buffer = new byte[4096]; int read; bool overflow = false;
+                while ((read = await stream.ReadAsync(buffer)) != 0)
+                    if (!overflow && result.Length + read <= limit) result.Write(buffer, 0, read); else overflow = true;
+                return overflow ? null : result.ToArray();
+            }
+            var stdout = Drain(child.StandardOutput.BaseStream, 8192);
+            var stderr = Drain(child.StandardError.BaseStream, 8192);
+            try
+            {
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+                await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch { try { child.Kill(true); } catch { } throw new Refusal("package_refresh_journal_preflight_failed"); }
+            byte[]? output = await stdout;
+            if (child.ExitCode != 0 || output is null || await stderr is null || !ValidJournalCheck(new System.Text.UTF8Encoding(false, true).GetString(output), org, hash))
+                throw new Refusal("package_refresh_journal_preflight_failed");
+            var result = new PackageJournalLease(journal, hash);
+            journal = null;
+            return result;
+        }
+        catch (Exception e) when (Known(e) || e is System.Text.DecoderFallbackException)
+        {
+            if (e is Refusal && e.Message == "package_refresh_preconditions_changed") throw;
+            throw new Refusal("package_refresh_journal_preflight_failed");
+        }
+        finally { journal?.Dispose(); }
     }
 }

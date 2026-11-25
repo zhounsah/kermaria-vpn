@@ -32,6 +32,47 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+// The package handshake parser is exercised without SCM or a real engine.
+{
+ var parse=typeof(EngineProvisionApi).GetMethod("ValidJournalCheck",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;
+ string fixtureHash=new string('a',64);
+ bool Accept(string json,string org="fixture",string digest="") => (bool)parse.Invoke(null,[json,org,digest==""?fixtureHash:digest])!;
+ string valid=JsonSerializer.Serialize(new {schema="kermaria-engine-control-journal-check-v1",organization="fixture",journalSha256=fixtureHash,recordCount=0UL,admissionRevision=0UL,admission="open"});
+ Check(Accept(valid));
+ Check(!Accept(valid.Replace("\"open\"","\"draining\"")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":18446744073709551615")));
+ Check(Accept(valid.Replace("\"recordCount\":0","\"recordCount\":1").Replace("\"admissionRevision\":0","\"admissionRevision\":1").Replace("\"open\"","\"draining\"")));
+ Check(Accept(valid.Replace("\"recordCount\":0","\"recordCount\":10000").Replace("\"admissionRevision\":0","\"admissionRevision\":10000")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":10001")));
+ Check(!Accept(valid.Replace("\"admissionRevision\":0","\"admissionRevision\":1")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":1").Replace("\"admissionRevision\":0","\"admissionRevision\":1")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":2").Replace("\"admissionRevision\":0","\"admissionRevision\":2").Replace("\"open\"","\"draining\"")));
+ Check(!Accept(valid,"other") && !Accept(valid,"fixture",new string('b',64)));
+ Check(!Accept(valid.Replace(fixtureHash,fixtureHash.ToUpperInvariant()),"fixture",fixtureHash.ToUpperInvariant()));
+ Check(!Accept(valid.Replace("\"open\"","\"closed\"")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":-1")));
+ Check(!Accept(valid.Replace("\"recordCount\":0","\"recordCount\":18446744073709551616")));
+ Check(!Accept(valid.Replace("\"admissionRevision\":0","\"admissionRevision\":1.0")));
+ Check(!Accept(valid.Replace("\"admission\":\"open\"","\"admission\":null")));
+ Check(!Accept(valid.Replace("\"admission\":\"open\"","\"admission\":\"open\",\"extra\":1")));
+ Check(!Accept(valid.Replace("\"admission\":\"open\"","\"admission\":\"open\",\"admission\":\"open\"")));
+ Check(!Accept(valid.Replace(",\"recordCount\":0","")) && !Accept("{}") && !Accept("ok") && !Accept(valid+valid));
+ Check(!Accept(valid.Replace("kermaria-engine-control-journal-check-v1","old")));
+ var ownerType=typeof(EngineProvisionApi);
+ var payloadType=ownerType.GetNestedType("Payload",System.Reflection.BindingFlags.NonPublic)!;
+ var payload=Activator.CreateInstance(payloadType,["fixture","fixture","fixture","fixture","fixture","fixture","fixture","fixture","fixture"])!;
+ var preflight=ownerType.GetMethod("VerifyRefreshJournal",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;
+ byte[] Config(string org,string journal) => JsonSerializer.SerializeToUtf8Bytes(new {policy_organization=org,administration=new {journal_file=journal}});
+ async Task<bool> Refused(byte[] oldConfig,byte[] newConfig)
+ {
+  try { await (Task)preflight.Invoke(null,[payload,"unused",oldConfig,newConfig])!; return false; }
+  catch(Exception e) { return e.Message=="package_refresh_journal_preflight_failed"; }
+ }
+ Check(await Refused(Config("fixture","not-absolute"),Config("fixture","not-absolute")));
+ Check(await Refused(Config("fixture","not-absolute"),Config("other","not-absolute")));
+ Check(await Refused(Config("fixture","first"),Config("fixture","second")));
+ Check(await Refused("{}"u8.ToArray(),"{}"u8.ToArray()));
+}
 if (!(args.Length == 1 && args[0] == "--parse-only"))
 {
 string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);string directory=Path.Combine(root,Guid.NewGuid().ToString("N"));StorageSecurity.EnsurePrivateDirectory(directory);

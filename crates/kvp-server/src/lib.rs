@@ -37,7 +37,7 @@ mod router;
 mod status;
 pub mod windows_host_port;
 pub mod wireguard_binding;
-pub use control::ControlConfig;
+pub use control::{ControlConfig, ControlJournalReview, verify_control_journal};
 pub use status::{StatusConfig, StatusService};
 
 #[derive(Debug, Error)]

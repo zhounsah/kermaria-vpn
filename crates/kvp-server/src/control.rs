@@ -129,17 +129,200 @@ pub(crate) struct EnrollmentRecord {
     pub request: crate::enrollment::EnrollmentRequest,
     pub revision: u64,
 }
+struct ControlReplay {
+    hubs: BTreeSet<String>,
+    keys: BTreeMap<String, (String, String)>,
+    held_providers: BTreeSet<String>,
+    enrollments: BTreeMap<String, EnrollmentRecord>,
+    port_changes: BTreeMap<String, crate::enrollment::PortChangeRequest>,
+    last_hash: String,
+    admission_revision: u64,
+    admission_mode: AdmissionMode,
+    admission_last_key: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlJournalReview {
+    pub schema: &'static str,
+    pub organization: String,
+    pub journal_sha256: String,
+    pub record_count: u64,
+    pub admission_revision: u64,
+    pub admission: &'static str,
+}
+
+/// Replays the exact journal bytes without modifying the journal or service state.
+pub fn verify_control_journal(
+    bytes: &[u8],
+    organization: &str,
+) -> std::io::Result<ControlJournalReview> {
+    let replay = replay_control_journal(bytes, organization)?;
+    Ok(ControlJournalReview {
+        schema: "kermaria-engine-control-journal-check-v1",
+        organization: organization.to_owned(),
+        journal_sha256: sha(bytes),
+        record_count: replay.keys.len() as u64,
+        admission_revision: replay.admission_revision,
+        admission: match replay.admission_mode {
+            AdmissionMode::Open => "open",
+            AdmissionMode::Draining => "draining",
+        },
+    })
+}
+
+fn invalid() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        "journal de contrôle invalide",
+    )
+}
+
+fn replay_control_journal(bytes: &[u8], organization: &str) -> std::io::Result<ControlReplay> {
+    if bytes.len() as u64 > MAX_BYTES || !super::valid_id(organization) {
+        return Err(invalid());
+    }
+    let data = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+    if !data.is_empty() && !data.ends_with('\n') {
+        return Err(invalid());
+    }
+    let mut hubs = BTreeSet::new();
+    let mut keys = BTreeMap::new();
+    let mut enrollments = BTreeMap::new();
+    let mut port_changes = BTreeMap::new();
+    let mut held_providers = BTreeSet::new();
+    let mut last_hash = "0".repeat(64);
+    let mut admission_revision = 0u64;
+    let mut admission_mode = AdmissionMode::Open;
+    let mut admission_last_key = None;
+    for (i, line) in data.split_terminator('\n').enumerate() {
+        if i >= MAX_RECORDS {
+            return Err(invalid());
+        }
+        let r: Record = serde_json::from_str(line).map_err(|_| invalid())?;
+        // Treat the stored record as canonical bytes, not merely valid JSON.
+        // str::lines() strips CR and serde_json accepts trailing whitespace,
+        // which otherwise lets a modified journal silently reopen.
+        if serde_json::to_vec(&r).map_err(|_| invalid())?.as_slice() != line.as_bytes() {
+            return Err(invalid());
+        }
+        let p = &r.payload;
+        if p.version != 1
+            || p.sequence != (i + 1) as u64
+            || p.organization != organization
+            || p.actor != "lab-control"
+            || !matches!(
+                p.action.as_str(),
+                "hub.create"
+                    | "hub.delete"
+                    | "session.disconnect"
+                    | "enrollment.request"
+                    | "port.change"
+                    | "provider.plan"
+                    | "provider.hold"
+                    | "admission.change"
+            )
+            || !super::valid_id(&p.id)
+            || !valid_key(&p.key)
+            || !hex_hash(&p.request_hash)
+            || (p.action == "provider.plan"
+                && (p.result.as_deref() != Some("candidate_prepared") || p.target.is_some()))
+            || (p.action != "provider.plan" && p.result.is_some())
+            || (p.action == "session.disconnect"
+                && !p.target.as_deref().is_some_and(valid_session_target))
+            || (matches!(
+                p.action.as_str(),
+                "hub.create" | "hub.delete" | "provider.hold"
+            ) && p.target.is_some())
+            || (p.action == "enrollment.request"
+                && !p.target.as_ref().is_some_and(|s| {
+                    let Ok(entry) = serde_json::from_str::<EnrollmentRecord>(s) else {
+                        return false;
+                    };
+                    entry.revision > 0
+                        && entry.request.organization == organization
+                        && entry.request.client_id == p.id
+                        && entry.request.idempotency_key == p.key
+                        && entry.request.certificate_and_mac().is_ok()
+                        && serde_json::to_string(&entry).is_ok_and(|v| v == *s)
+                        && serde_json::to_vec(&entry.request)
+                            .is_ok_and(|v| sha(&v) == p.request_hash)
+                        && enrollments.insert(p.id.clone(), entry).is_none()
+                }))
+            || (p.action == "port.change"
+                && !p.target.as_ref().is_some_and(|s| {
+                    let Ok(request) =
+                        serde_json::from_str::<crate::enrollment::PortChangeRequest>(s)
+                    else {
+                        return false;
+                    };
+                    request.validate().is_ok()
+                        && request.organization == organization
+                        && request.hub_id == p.id
+                        && request.idempotency_key == p.key
+                        && serde_json::to_string(&request).is_ok_and(|v| v == *s)
+                        && serde_json::to_vec(&request).is_ok_and(|v| sha(&v) == p.request_hash)
+                        && port_changes.insert(p.key.clone(), request).is_none()
+                }))
+            || (p.action == "admission.change"
+                && !p.target.as_ref().is_some_and(|s| {
+                    let Ok(request) = serde_json::from_str::<AdmissionMaintenanceRequest>(s) else {
+                        return false;
+                    };
+                    if p.id != "engine"
+                        || request.organization != organization
+                        || request.key != p.key
+                        || !hex_hash(&request.reason_hash)
+                        || request.base_revision != admission_revision
+                        || request.admission == admission_mode
+                        || admission_revision.checked_add(1).is_none()
+                        || !serde_json::to_string(&request).is_ok_and(|v| v == *s)
+                        || !serde_json::to_vec(&request).is_ok_and(|v| sha(&v) == p.request_hash)
+                    {
+                        return false;
+                    }
+                    admission_revision += 1;
+                    admission_mode = request.admission;
+                    admission_last_key = Some(request.key);
+                    true
+                }))
+            || p.previous != last_hash
+            || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
+            || !(match p.action.as_str() {
+                "hub.create" => hubs.insert(p.id.clone()),
+                "hub.delete" => hubs.remove(&p.id),
+                "session.disconnect" => true,
+                "provider.hold" => held_providers.insert(p.id.clone()),
+                "enrollment.request" | "port.change" | "provider.plan" | "admission.change" => true,
+                _ => false,
+            })
+            || keys
+                .insert(p.key.clone(), (p.id.clone(), p.request_hash.clone()))
+                .is_some()
+            || hubs.len() > MAX_HUBS
+        {
+            return Err(invalid());
+        }
+        last_hash = r.hash;
+    }
+    Ok(ControlReplay {
+        hubs,
+        keys,
+        held_providers,
+        enrollments,
+        port_changes,
+        last_hash,
+        admission_revision,
+        admission_mode,
+        admission_last_key,
+    })
+}
+
 impl ControlStore {
     #[cfg(any(unix, windows))]
     pub fn open(config: ControlConfig) -> std::io::Result<Self> {
         #[cfg(unix)]
         use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
-        fn invalid() -> std::io::Error {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "journal de contrôle invalide",
-            )
-        }
         if !super::valid_id(&config.organization_id)
             || !(32..=256).contains(&config.token.len())
             || !config.token.bytes().all(|b| b.is_ascii_graphic())
@@ -190,148 +373,23 @@ impl ControlStore {
         if file.metadata()?.len() > MAX_BYTES {
             return Err(invalid());
         }
-        let mut data = String::new();
-        file.read_to_string(&mut data)?;
-        if !data.is_empty() && !data.ends_with('\n') {
-            return Err(invalid());
-        }
-        let mut hubs = BTreeSet::new();
-        let mut keys = BTreeMap::new();
-        let mut enrollments = BTreeMap::new();
-        let mut port_changes = BTreeMap::new();
-        let mut held_providers = BTreeSet::new();
-        let mut last_hash = "0".repeat(64);
-        let mut admission_revision = 0u64;
-        let mut admission_mode = AdmissionMode::Open;
-        let mut admission_last_key = None;
-        for (i, line) in data.split_terminator('\n').enumerate() {
-            if i >= MAX_RECORDS {
-                return Err(invalid());
-            }
-            let r: Record = serde_json::from_str(line).map_err(|_| invalid())?;
-            // Treat the stored record as canonical bytes, not merely valid JSON.
-            // str::lines() strips CR and serde_json accepts trailing whitespace,
-            // which otherwise lets a modified journal silently reopen.
-            if serde_json::to_vec(&r).map_err(|_| invalid())?.as_slice() != line.as_bytes() {
-                return Err(invalid());
-            }
-            let p = &r.payload;
-            if p.version != 1
-                || p.sequence != (i + 1) as u64
-                || p.organization != config.organization_id
-                || p.actor != "lab-control"
-                || !matches!(
-                    p.action.as_str(),
-                    "hub.create"
-                        | "hub.delete"
-                        | "session.disconnect"
-                        | "enrollment.request"
-                        | "port.change"
-                        | "provider.plan"
-                        | "provider.hold"
-                        | "admission.change"
-                )
-                || !super::valid_id(&p.id)
-                || !valid_key(&p.key)
-                || !hex_hash(&p.request_hash)
-                || (p.action == "provider.plan"
-                    && (p.result.as_deref() != Some("candidate_prepared") || p.target.is_some()))
-                || (p.action != "provider.plan" && p.result.is_some())
-                || (p.action == "session.disconnect"
-                    && !p.target.as_deref().is_some_and(valid_session_target))
-                || (matches!(
-                    p.action.as_str(),
-                    "hub.create" | "hub.delete" | "provider.hold"
-                ) && p.target.is_some())
-                || (p.action == "enrollment.request"
-                    && !p.target.as_ref().is_some_and(|s| {
-                        let Ok(entry) = serde_json::from_str::<EnrollmentRecord>(s) else {
-                            return false;
-                        };
-                        entry.revision > 0
-                            && entry.request.organization == config.organization_id
-                            && entry.request.client_id == p.id
-                            && entry.request.idempotency_key == p.key
-                            && entry.request.certificate_and_mac().is_ok()
-                            && serde_json::to_string(&entry).is_ok_and(|v| v == *s)
-                            && serde_json::to_vec(&entry.request)
-                                .is_ok_and(|v| sha(&v) == p.request_hash)
-                            && enrollments.insert(p.id.clone(), entry).is_none()
-                    }))
-                || (p.action == "port.change"
-                    && !p.target.as_ref().is_some_and(|s| {
-                        let Ok(request) =
-                            serde_json::from_str::<crate::enrollment::PortChangeRequest>(s)
-                        else {
-                            return false;
-                        };
-                        request.validate().is_ok()
-                            && request.organization == config.organization_id
-                            && request.hub_id == p.id
-                            && request.idempotency_key == p.key
-                            && serde_json::to_string(&request).is_ok_and(|v| v == *s)
-                            && serde_json::to_vec(&request).is_ok_and(|v| sha(&v) == p.request_hash)
-                            && port_changes.insert(p.key.clone(), request).is_none()
-                    }))
-                || (p.action == "admission.change"
-                    && !p.target.as_ref().is_some_and(|s| {
-                        let Ok(request) = serde_json::from_str::<AdmissionMaintenanceRequest>(s)
-                        else {
-                            return false;
-                        };
-                        if p.id != "engine"
-                            || request.organization != config.organization_id
-                            || request.key != p.key
-                            || !hex_hash(&request.reason_hash)
-                            || request.base_revision != admission_revision
-                            || request.admission == admission_mode
-                            || admission_revision.checked_add(1).is_none()
-                            || !serde_json::to_string(&request).is_ok_and(|v| v == *s)
-                            || !serde_json::to_vec(&request)
-                                .is_ok_and(|v| sha(&v) == p.request_hash)
-                        {
-                            return false;
-                        }
-                        admission_revision += 1;
-                        admission_mode = request.admission;
-                        admission_last_key = Some(request.key);
-                        true
-                    }))
-                || p.previous != last_hash
-                || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
-                || !(match p.action.as_str() {
-                    "hub.create" => hubs.insert(p.id.clone()),
-                    "hub.delete" => hubs.remove(&p.id),
-                    "session.disconnect" => true,
-                    "provider.hold" => held_providers.insert(p.id.clone()),
-                    "enrollment.request" | "port.change" | "provider.plan" | "admission.change" => {
-                        true
-                    }
-                    _ => false,
-                })
-                || keys
-                    .insert(p.key.clone(), (p.id.clone(), p.request_hash.clone()))
-                    .is_some()
-                || hubs.len() > MAX_HUBS
-            {
-                return Err(invalid());
-            }
-            last_hash = r.hash;
-        }
+        let mut data = Vec::new();
+        (&mut file).take(MAX_BYTES + 1).read_to_end(&mut data)?;
+        let replay = replay_control_journal(&data, &config.organization_id)?;
         file.seek(SeekFrom::End(0))?;
         Ok(Self {
             file,
             organization: config.organization_id,
             token: config.token,
-            hubs,
-            keys,
-            enrollments,
-            port_changes,
-            held_providers,
-            last_hash,
-            admission_revision,
-            admission_mode,
-            admission_last_key,
+            hubs: replay.hubs,
+            keys: replay.keys,
+            enrollments: replay.enrollments,
+            port_changes: replay.port_changes,
+            held_providers: replay.held_providers,
+            last_hash: replay.last_hash,
+            admission_revision: replay.admission_revision,
+            admission_mode: replay.admission_mode,
+            admission_last_key: replay.admission_last_key,
             poisoned: false,
             #[cfg(test)]
             fail_next_write: false,
@@ -966,6 +1024,116 @@ mod admission_tests {
             key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
         }
     }
+    #[test]
+    fn preflight_empty_legacy_and_admission_history() {
+        let empty = verify_control_journal(b"", "org-a").unwrap();
+        assert_eq!(
+            empty.journal_sha256,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(empty.record_count, 0);
+        assert_eq!(empty.admission_revision, 0);
+        assert_eq!(empty.admission, "open");
+        assert!(verify_control_journal(b"", "").is_err());
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        let legacy = CreateRequest {
+            organization: "org-a".into(),
+            id: "hub".into(),
+            name: "name".into(),
+            reason_hash: sha(b"reason"),
+            key: "391a568f-bec0-4924-badd-94c5fa0b8cac".into(),
+        };
+        store.commit_action(&legacy, "hub.create").unwrap();
+        let legacy_bytes = store.test_journal_bytes().unwrap();
+        let review = verify_control_journal(&legacy_bytes, "org-a").unwrap();
+        assert_eq!(
+            (
+                review.record_count,
+                review.admission_revision,
+                review.admission
+            ),
+            (1, 0, "open")
+        );
+        assert!(verify_control_journal(&legacy_bytes, "org-b").is_err());
+        store.change_admission(&request()).unwrap();
+        let bytes = store.test_journal_bytes().unwrap();
+        let review = verify_control_journal(&bytes, "org-a").unwrap();
+        assert_eq!(review.schema, "kermaria-engine-control-journal-check-v1");
+        assert_eq!(review.organization, "org-a");
+        assert_eq!(
+            (
+                review.record_count,
+                review.admission_revision,
+                review.admission
+            ),
+            (2, 1, "draining")
+        );
+        assert_eq!(
+            review.journal_sha256,
+            "cdceb7de31be613a4c70e624fc7fe51e39a6a697b93c9f3a3e89246a8c6dcb9c"
+        );
+        let json = serde_json::to_value(&review).unwrap();
+        assert_eq!(json["journalSha256"], review.journal_sha256);
+        assert_eq!(json["recordCount"], 2);
+        assert_eq!(json["admissionRevision"], 1);
+        let mut reopen = request();
+        reopen.base_revision = 1;
+        reopen.admission = AdmissionMode::Open;
+        reopen.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into();
+        store.change_admission(&reopen).unwrap();
+        let bytes = store.test_journal_bytes().unwrap();
+        let review = verify_control_journal(&bytes, "org-a").unwrap();
+        assert_eq!(
+            (
+                review.record_count,
+                review.admission_revision,
+                review.admission
+            ),
+            (3, 2, "open")
+        );
+        drop(store);
+        let reopened = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(review.admission_revision, reopened.admission_revision());
+        assert!(reopened.admission_mode() == AdmissionMode::Open);
+    }
+
+    #[test]
+    fn preflight_rejects_corruption_and_noncanonical_bytes() {
+        let (_dir, cfg) = setup();
+        let mut store = ControlStore::open(cfg).unwrap();
+        store.change_admission(&request()).unwrap();
+        let bytes = store.test_journal_bytes().unwrap();
+        let mut truncated = bytes.clone();
+        truncated.pop();
+        let mut crlf = bytes.clone();
+        crlf.insert(crlf.len() - 1, b'\r');
+        let mut modified = bytes.clone();
+        modified[10] ^= 1;
+        let mut invalid_utf8 = bytes.clone();
+        invalid_utf8[0] = 0xff;
+        let mut record: Record = serde_json::from_slice(&bytes).unwrap();
+        let mut transition = request();
+        transition.base_revision = 1;
+        let body = serde_json::to_string(&transition).unwrap();
+        record.payload.request_hash = sha(body.as_bytes());
+        record.payload.target = Some(body);
+        record.hash = sha(&serde_json::to_vec(&record.payload).unwrap());
+        let semantic_corruption =
+            format!("{}\n", serde_json::to_string(&record).unwrap()).into_bytes();
+        for bad in [
+            &truncated,
+            &crlf,
+            &modified,
+            &invalid_utf8,
+            &semantic_corruption,
+        ] {
+            assert!(verify_control_journal(bad, "org-a").is_err());
+        }
+        assert!(verify_control_journal(&vec![b' '; MAX_BYTES as usize + 1], "org-a").is_err());
+    }
+
     #[test]
     fn durable_admission_replay_and_cas() {
         let (_dir, cfg) = setup();
