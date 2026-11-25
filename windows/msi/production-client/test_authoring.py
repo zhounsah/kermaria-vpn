@@ -103,8 +103,13 @@ class AuthoringTests(unittest.TestCase):
   self.assertNotIn('77931DA59EA5084AA8538C084B816C2CBFEEA034',b)
   self.assertNotIn('Invoke-CandidateSigning.ps1',b)
   self.assertIn("& $sign -CertificatePath $CertificatePath -ArtifactPath $owned",b)
-  signing=(BASE.parents[2]/'server/control-api/prod-standby-package/Sign-Artifacts.ps1').read_text(encoding='utf-8')
-  for token in ('1.3.6.1.5.5.7.3.3','X509RevocationMode]::Online','X509RevocationFlag]::EntireChain','X509VerificationFlags]::NoFlag','chain.Build($cert)'): self.assertIn(token,signing)
+  signing_directory=BASE.parents[2]/'server/control-api/prod-standby-package'
+  signing=(signing_directory/'Sign-Artifacts.ps1').read_text(encoding='utf-8')
+  self.assertIn(". (Join-Path $PSScriptRoot 'CodeSigningCertificate.ps1')",signing)
+  self.assertLess(signing.index('$cert = Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath'),
+                  signing.index('Set-AuthenticodeSignature'))
+  certificate_validation=(signing_directory/'CodeSigningCertificate.ps1').read_text(encoding='utf-8')
+  for token in ('1.3.6.1.5.5.7.3.3','X509RevocationMode]::Online','X509RevocationFlag]::EntireChain','X509VerificationFlags]::NoFlag','chain.Build($cert)'): self.assertIn(token,certificate_validation)
  def test_active_l3_signing_requires_explicit_owner(self):
   b=(BASE.parent/'active-l3'/'Build-SignedClient.ps1').read_text(encoding='utf-8')
   self.assertNotIn('9D8998402356D0CA68ADFD4A3BF4738328B2E5F4',b)
