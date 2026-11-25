@@ -4,15 +4,18 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
+using Kermaria.ServerProduction;
 
 internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology Topology,
     string ListenAddress, int ListenPort, string PeerAddress, int PeerPort, string PeerServerName,
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
     string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
-    bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false)
+    bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false,
+    CommercialIngressVip? IngressVip = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -58,7 +61,12 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
         byte[] bytes = new byte[checked((int)input.Length)];
         input.ReadExactly(bytes);
         if (input.ReadByte() != -1) throw new InvalidDataException("Invalid HA configuration size.");
-        return Parse(bytes);
+        var settings = Parse(bytes);
+        string authorityDirectory = ConfigurationStore.AuthorityDirectory(root);
+        if (settings.IngressVip is null && (HaRoleAuthority.JournalExists(authorityDirectory, HaExclusiveRole.IngressVip) ||
+            HaIngressVip.BindingExists(authorityDirectory)))
+            throw new InvalidDataException("Ingress VIP configuration is required while its authority journal exists.");
+        return settings;
     }
 
     internal static CommercialHaConfiguration Parse(byte[] bytes)
@@ -96,6 +104,15 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
         var listen = Listen;
         var peer = Peer;
         if (listen.Equals(peer)) throw new InvalidDataException("Distinct HA endpoints are required.");
+        if (IngressVip is { } vip)
+        {
+            vip.Validate();
+            var address = IPAddress.Parse(vip.ServiceAddress);
+            if (address.Equals(listen.Address) || address.Equals(peer.Address) ||
+                (listen.Address.IsIPv4MappedToIPv6 && address.Equals(listen.Address.MapToIPv4())) ||
+                (peer.Address.IsIPv4MappedToIPv6 && address.Equals(peer.Address.MapToIPv4())))
+                throw new InvalidDataException("Ingress VIP must be distinct from HA endpoints.");
+        }
     }
 
     private static bool Identifier(string? value) => value is { Length: > 0 and <= 64 } &&
@@ -134,6 +151,39 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
         {
             foreach (var cert in certificates)
                 if (!success || !ReferenceEquals(cert, selected)) cert.Dispose();
+        }
+    }
+}
+
+internal sealed record CommercialIngressVip(string ServiceAddress, int PrefixLength, Guid InterfaceId)
+{
+    // The interface is node-local; the peer compares only the shared address and prefix.
+    [JsonIgnore] internal string IdentitySha256
+    {
+        get
+        {
+            Validate();
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(
+                FormattableString.Invariant($"kermaria-ingress-vip-ipv4-v1\n{ServiceAddress}/{PrefixLength}"))));
+        }
+    }
+
+    internal void Validate()
+    {
+        if (InterfaceId == Guid.Empty || PrefixLength is < 1 or > 32 ||
+            !IPAddress.TryParse(ServiceAddress, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
+            !string.Equals(ip.ToString(), ServiceAddress, StringComparison.Ordinal))
+            throw new InvalidDataException("An explicit canonical IPv4 VIP, prefix and interface are required.");
+        var bytes = ip.GetAddressBytes();
+        if (bytes[0] == 0 || bytes[0] == 127 || bytes[0] >= 224 ||
+            (bytes[0] == 169 && bytes[1] == 254))
+            throw new InvalidDataException("A usable unicast IPv4 VIP is required.");
+        uint value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+        if (PrefixLength <= 30)
+        {
+            uint hostMask = uint.MaxValue >> PrefixLength;
+            if ((value & hostMask) == 0 || (value & hostMask) == hostMask)
+                throw new InvalidDataException("The VIP cannot be a subnet or broadcast address.");
         }
     }
 }

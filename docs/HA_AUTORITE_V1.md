@@ -20,6 +20,23 @@ Chaque événement est ajouté à la chaîne SHA‑256, avec une écriture forc�
 
 Le transport dédié utilise TLS 1.3 mutuel et l'ALPN `kermaria-ha-role-evidence/1`, avec nom serveur, pin serveur, pin du client pair, chaîne et révocation vérifiés. Le marqueur `KHAPRF1!` précède une demande de lecture JSON cadrée par quatre octets de longueur en ordre réseau, limitée à 4 096 octets. La réponse cadrée contient une preuve, une image de réplication ou une longueur nulle en cas d'indisponibilité. Le registre vérifie la correspondance exacte avec son propre défi avant d'accepter une preuve d'autorité.
 
+## Autorité de la VIP d’entrée
+
+Le bloc facultatif `ingressVip` de `configuration-ha.json` définit `serviceAddress`, `prefixLength` et `interfaceId`. Les deux nœuds utilisent la même IPv4 et le même préfixe. Chaque nœud sélectionne son interface locale. La VIP doit être distincte des adresses du canal mTLS. L’inscription locale conserve une empreinte de l’adresse, du préfixe et de l’interface dans le répertoire protégé du journal. Un changement de cette liaison ou le retrait de l’option après inscription bloque les opérations. L’installation vierge laisse ce rôle et l’alias inactifs.
+
+Les commandes administratives utilisent le préfixe `/api/v1/ha/ingress-vip`. Le GET expose séparément le journal, le permis vivant et l’observation Windows. Les commandes POST exigent une session administrateur et `X-Change-Reason`.
+
+| Route sous le préfixe | Effet |
+| --- | --- |
+| `/initialize` | Vérifie l’absence sur l’hôte puis inscrit le rôle local. |
+| `/acquire` | Obtient une preuve mTLS liée à la VIP et à l’époque avant d’attribuer l’alias dans `ActiveStore`. |
+| `/release` | Consigne `Fencing`, consomme le permis et retire l’alias exact. La disparition vérifiée permet seule de consigner `Released`. |
+| `/finish-release/{transfer}` | Reprend le retrait pour la cession exacte. Une libération déjà consignée ne déclenche qu’une nouvelle vérification d’absence. |
+
+La preuve d’exclusion vérifie l’absence de l’adresse dans `ActiveStore` et `PersistentStore` sous les gardes du journal et du permis. Une attribution réussie requiert un alias unique, manuel, `SkipAsSource`, sur l’interface statique et au préfixe configurés, dans l’état `Preferred`. Le retrait cible le même alias, y compris lorsqu’une erreur l’a laissé dans un état inutilisable. Un échec de retrait laisse `Fencing` et bloque la promotion du pair. Une fermeture normale retire l’alias sous le permis local et conserve le titulaire durable. Après un arrêt brutal, le journal ne réactive aucun permis. Une absence de réponse ne prouve pas l’exclusion.
+
+La recette locale vérifie la lecture Windows en mode passif avec une adresse TEST-NET-1. Les effets d’attribution et de retrait du scénario mTLS sont fournis par des fixtures. Le raccordement au cycle de vie du frontal reste à intégrer. Les effets de l’alias réel sur le commutateur Hyper-V, l’annonce ARP et la continuité des connexions restent à qualifier.
+
 ## Écritures de la configuration produit
 
 La présence explicite de `configuration-ha.json` dans le répertoire protégé de la console active le périmètre `configuration-history`. Le document `kermaria-configuration-ha-v1` contient la topologie, les adresses et ports dédiés des pairs, le nom DNS du pair, les empreintes de certificats côté local et distant, la concurrence et le délai de sonde. Les certificats locaux sont sélectionnés dans `LocalMachine/My`. Les identités de certificat des deux nœuds doivent être distinctes.
@@ -126,4 +143,5 @@ cargo build -p kvp-server --bin kvp-server-production --bin kvp-commercial-autho
 dotnet run --project server/control-api/CommercialPolicyInterop.Tests/CommercialPolicyInterop.Tests.csproj --configuration Release -- <kvp-commercial-authority.exe> <répertoire-fixture-neuf>
 dotnet run --project server/production-edition/Admin.Tests/Admin.Tests.csproj --configuration Release
 dotnet publish server/production-edition/Admin/Admin.csproj --configuration Release --runtime win-x64 --self-contained true
+dotnet run --project server/control-api/Kermaria.Commercial.Tests/Tests.csproj --configuration Release -- --observe-ingress-vip-fixture
 ```

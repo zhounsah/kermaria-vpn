@@ -45,6 +45,8 @@ public static class RemoteObservationTransportTests
                 using var otherServer = Issue(ca, otherName, true, now, crlUrl);
                 await TestRoleHandoffAsync(authorityFixture, ca, server, client, name,
                     otherServer, stranger, otherName, cancellationToken);
+                await TestIngressVipAuthorityAsync(authorityFixture, ca, server, client, name,
+                    otherServer, stranger, otherName, cancellationToken);
                 if (OperatingSystem.IsWindows())
                     foreach (bool interruptArchive in new[] { false, true })
                         await TestLocalAccountMigrationAsync(authorityFixture, ca, server, client, name,
@@ -56,6 +58,135 @@ public static class RemoteObservationTransportTests
             crlStop.Cancel();
             await crlService;
         }
+    }
+
+    private static async Task TestIngressVipAuthorityAsync(string root, X509Certificate2 ca, X509Certificate2 serverA,
+        X509Certificate2 clientA, string nameA, X509Certificate2 serverB, X509Certificate2 clientB, string nameB, CancellationToken stop)
+    {
+        const HaExclusiveRole role = HaExclusiveRole.IngressVip;
+        string fixture = Path.Combine(Path.GetFullPath(root), "vip-" + Guid.NewGuid().ToString("N"));
+        var topology = new HaRoleTopology("fixture-vip", 8, "a", "b", "b", "a");
+        var (a, pathA, storeA) = Node("a", topology);
+        var (b, pathB, storeB) = Node("b", topology with { LocalNode = "b", PeerNode = "a" });
+        string identity = new('a', 64);
+        Guid interfaceA = Guid.NewGuid(), interfaceB = Guid.NewGuid();
+        var effectA = new VipEffectFixture();
+        var effectB = new VipEffectFixture();
+        var vipA = new HaIngressVip(a, pathA, identity, interfaceA, effectA.Effect, machineOwned: false);
+        var vipB = new HaIngressVip(b, pathB, identity, interfaceB, effectB.Effect, machineOwned: false);
+        var otherVip = new HaIngressVip(b, pathB, new string('b', 64), interfaceB, effectB.Effect, machineOwned: false);
+        var otherInterface = new HaIngressVip(a, pathA, identity, Guid.NewGuid(), effectA.Effect, machineOwned: false);
+        Check(await vipA.ObserveAsync(stop) is { State: null, Presence: null, LocalPermit: false }, "VIP starts without runtime objects");
+        await vipA.InitializeAsync(stop);
+        await vipB.InitializeAsync(stop);
+        await RefuseAsync(() => otherInterface.ObserveAsync(stop));
+        var writerBefore = a.Read(HaExclusiveRole.Configuration);
+
+        var configA = HaRolePeerExchange.ForConfigurationPublisher(a, storeA, () => true);
+        var configB = HaRolePeerExchange.ForConfigurationPublisher(b, storeB, () => true);
+        var fromA = vipA.WithConfigurationPublisher(configA);
+        var fromB = vipB.WithConfigurationPublisher(configB);
+        var wrongB = otherVip.WithConfigurationPublisher(configB);
+        int wrongIdentity = 1;
+        var publisherA = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverA, Pin(clientB), 4,
+            TimeSpan.FromSeconds(3), fromA, 4096, Trust(ca, false));
+        var publisherB = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverB, Pin(clientA), 4,
+            TimeSpan.FromSeconds(3), (body, token) => (Volatile.Read(ref wrongIdentity) == 1 ? wrongB : fromB)(body, token), 4096, Trust(ca, false));
+        using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var addressA = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var addressB = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runA = publisherA.RunAsync(ep => addressA.SetResult(ep), done.Token);
+        var runB = publisherB.RunAsync(ep => addressB.SetResult(ep), done.Token);
+        try
+        {
+            var toA = new RemoteRoleEvidenceClient(await addressA.Task.WaitAsync(stop), nameA, Pin(serverA), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            var toB = new RemoteRoleEvidenceClient(await addressB.Task.WaitAsync(stop), nameB, Pin(serverB), clientA,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            await RefuseAsync(() => vipA.AcquireAsync(toB, () => true, stop));
+            Volatile.Write(ref wrongIdentity, 0);
+            effectB.Presence = IngressVipPresence.Conflict;
+            await RefuseAsync(() => vipA.AcquireAsync(toB, () => true, stop));
+            Check(effectA.Assignments == 0 && a.Read(role).Phase == HaLocalRolePhase.Initial,
+                "VIP descriptor mismatch and unverifiable peer absence block assignment");
+            effectB.Presence = IngressVipPresence.Absent;
+            effectA.AssignmentFails = true;
+            await RefuseAsync(() => vipA.AcquireAsync(toB, () => true, stop));
+            Check(await vipA.ObserveAsync(stop) is { LocalPermit: false, Presence: IngressVipPresence.Absent,
+                State: { Phase: HaLocalRolePhase.Held, Holder: "a" } }, "an assignment failure compensates without transferring authority");
+            effectA.AssignmentFails = false;
+            Check(await vipA.AcquireAsync(toB, () => true, stop) is { Epoch: 1, Holder: "a" } &&
+                await vipA.ObserveAsync(stop) is { LocalPermit: true, Presence: IngressVipPresence.Present },
+                "VIP assignment follows authenticated exact peer exclusion");
+
+            effectA.WithdrawalFails = true;
+            await RefuseAsync(() => vipA.ReleaseAsync(stop));
+            var pending = a.Read(role);
+            Check(pending.Phase == HaLocalRolePhase.Fencing && effectA.Presence == IngressVipPresence.Present,
+                "failed withdrawal leaves fencing durable without claiming absence");
+            await RefuseAsync(() => vipB.AcquireAsync(toA, () => true, stop));
+            int attemptedWithdrawals = effectA.Withdrawals;
+            await RefuseAsync(() => vipA.FinishReleaseAsync(Guid.NewGuid(), stop));
+            Check(effectB.Assignments == 0 && effectA.Withdrawals == attemptedWithdrawals, "no peer promotion or wrong-transfer mutation");
+            effectA.WithdrawalFails = false;
+            Check(await vipA.FinishReleaseAsync(pending.Transfer, stop) is { Phase: HaLocalRolePhase.Released, Epoch: 2, Holder: "b" } &&
+                effectA.Presence == IngressVipPresence.Absent, "release is durable only after observed absence");
+            _ = await vipA.FinishReleaseAsync(pending.Transfer, stop);
+            Check(effectA.Withdrawals == attemptedWithdrawals + 1, "an already released role only rechecks absence");
+            Check(await vipB.AcquireAsync(toA, () => true, stop) is { Epoch: 2, Holder: "b" } &&
+                effectB.Presence == IngressVipPresence.Present, "successor obtains the same VIP under its new permit");
+            await RefuseAsync(() => vipA.AcquireAsync(toB, () => true, stop));
+            Check(a.Read(HaExclusiveRole.Configuration) == writerBefore, "VIP role operations are independent of configuration authority");
+            await vipB.StopAsync();
+            Check(await vipB.ObserveAsync(stop) is { LocalPermit: false, Presence: IngressVipPresence.Absent,
+                State: { Phase: HaLocalRolePhase.Held, Holder: "b", Epoch: 2 } }, "shutdown withdraws without transferring the role");
+            Console.WriteLine("PASS mTLS ingress VIP authority checks descriptor, failed withdrawal, exact fencing, handoff and orderly stop (effect fixtures)");
+        }
+        finally
+        {
+            done.Cancel();
+            await Task.WhenAll(runA, runB);
+        }
+
+        (HaRoleAuthority Authority, string Journal, ConfigurationStore Store) Node(string name, HaRoleTopology pair)
+        {
+            string path = Path.Combine(fixture, name);
+            string journal = ConfigurationStore.AuthorityDirectory(path);
+            StorageSecurity.EnsurePrivateDirectory(journal);
+            var authority = new HaRoleAuthority(journal, pair, machineOwned: false);
+            authority.Initialize(HaExclusiveRole.Configuration);
+            return (authority, journal, new ConfigurationStore(path));
+        }
+
+        static async Task RefuseAsync(Func<Task> call)
+        {
+            try { await call(); }
+            catch (InvalidOperationException) { return; }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("An unverified ingress VIP operation succeeded.");
+        }
+    }
+
+    private sealed class VipEffectFixture
+    {
+        internal IngressVipPresence Presence { get; set; } = IngressVipPresence.Absent;
+        internal bool AssignmentFails { get; set; }
+        internal bool WithdrawalFails { get; set; }
+        internal int Assignments { get; private set; }
+        internal int Withdrawals { get; private set; }
+        internal IngressVipEffect Effect => new(_ => Task.FromResult(Presence), _ =>
+        {
+            Assignments++;
+            Presence = IngressVipPresence.Present;
+            if (AssignmentFails) throw new InvalidOperationException("Injected assignment failure after local effect.");
+            return Task.CompletedTask;
+        }, _ =>
+        {
+            Withdrawals++;
+            if (WithdrawalFails) throw new InvalidOperationException("Injected withdrawal failure.");
+            Presence = IngressVipPresence.Absent;
+            return Task.CompletedTask;
+        });
     }
 
     private static async Task TestLocalAccountMigrationAsync(string root, X509Certificate2 ca, X509Certificate2 serverA,

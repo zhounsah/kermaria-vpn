@@ -7,8 +7,7 @@ using Kermaria.Configuration;
 using Kermaria.ServerProduction;
 using Kermaria.TcpIngress;
 
-internal sealed class CommercialConfigurationAuthority(string root, CommercialHaConfiguration settings,
-    ConfigurationStore store) : BackgroundService
+internal sealed class CommercialConfigurationAuthority : BackgroundService
 {
     private const HaExclusiveRole Role = HaExclusiveRole.Configuration;
     private static readonly JsonSerializerOptions MigrationJson = new(JsonSerializerDefaults.Web)
@@ -20,7 +19,11 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 4
     };
-    private readonly HaRoleAuthority authority = new(ConfigurationStore.AuthorityDirectory(root), settings.Topology);
+    private readonly string root;
+    private readonly CommercialHaConfiguration settings;
+    private readonly ConfigurationStore store;
+    private readonly HaRoleAuthority authority;
+    private readonly HaIngressVip? ingressVip;
     private readonly SemaphoreSlim transition = new(1, 1);
     private RemoteRoleEvidenceClient? peer;
     private HaRoleLease? lease;
@@ -28,6 +31,19 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
 
     private sealed record PeriodicReplicationObservation(string Status, DateTimeOffset? ConfirmedAt = null,
         ulong? Revision = null);
+
+    internal CommercialConfigurationAuthority(string root, CommercialHaConfiguration settings, ConfigurationStore store)
+    {
+        this.root = root;
+        this.settings = settings;
+        this.store = store;
+        string journalDirectory = ConfigurationStore.AuthorityDirectory(root);
+        authority = new HaRoleAuthority(journalDirectory, settings.Topology);
+        if (settings.IngressVip is { } vip)
+            ingressVip = new HaIngressVip(authority, journalDirectory, vip.IdentitySha256, vip.InterfaceId,
+                new(stop => WindowsHaAddress.Observe(vip, stop), stop => WindowsHaAddress.Assign(vip, stop),
+                    stop => WindowsHaAddress.Withdraw(vip, stop)));
+    }
 
     internal HaRoleLease? Lease => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is { IsLive: true } live
         ? live : null;
@@ -40,10 +56,12 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         using var clientIdentity = CommercialHaConfiguration.OpenCertificate(settings.ClientCertificateSha256);
         var client = new RemoteRoleEvidenceClient(settings.Peer, settings.PeerServerName,
             settings.PeerServerSha256, clientIdentity, settings.Timeout);
+        var configurationPublisher = HaRolePeerExchange.ForConfigurationPublisher(authority, store,
+            () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
+            () => Lease, allowLocalHubAccounts: settings.ReplicateLocalHubAccounts);
         var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
-            settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
-                () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
-                () => Lease, allowLocalHubAccounts: settings.ReplicateLocalHubAccounts), HaConfigurationReplication.MaxReplyBytes,
+            settings.MaxConcurrentClients, settings.Timeout,
+            ingressVip?.WithConfigurationPublisher(configurationPublisher) ?? configurationPublisher, HaConfigurationReplication.MaxReplyBytes,
             configurationMutation: settings.ForwardPeerMutations ? AcceptMutationAsync : null);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -65,9 +83,13 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         }
         finally
         {
-            await transition.WaitAsync(CancellationToken.None);
-            try { Interlocked.Exchange(ref lease, null)?.Dispose(); }
-            finally { transition.Release(); }
+            try { if (ingressVip is not null) await ingressVip.StopAsync(); }
+            finally
+            {
+                await transition.WaitAsync(CancellationToken.None);
+                try { Interlocked.Exchange(ref lease, null)?.Dispose(); }
+                finally { transition.Release(); }
+            }
         }
     }
 
@@ -137,6 +159,46 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
             })));
         if (settings.ReplicateLocalHubAccounts)
             MapLocalAccountMigration(app, actor, route + "/local-accounts-migration");
+        if (ingressVip is { } vip && settings.IngressVip is { } vipSettings)
+            MapIngressVip(app, actor, vip, vipSettings);
+    }
+
+    private void MapIngressVip(WebApplication app, Func<string> actor, HaIngressVip vip, CommercialIngressVip vipSettings)
+    {
+        const string route = "/api/v1/ha/ingress-vip";
+        app.MapGet(route, async (HttpContext context) =>
+        {
+            try
+            {
+                var observed = await vip.ObserveAsync(context.RequestAborted);
+                return Results.Json(new
+                {
+                    scope = "ingress-vip",
+                    peerListenerRunning = Volatile.Read(ref peer) is not null,
+                    journalInitialized = observed.State is not null,
+                    observed.State,
+                    presence = observed.Presence?.ToString().ToLowerInvariant(),
+                    observed.LocalPermit,
+                    vipSettings.ServiceAddress,
+                    vipSettings.PrefixLength
+                });
+            }
+            catch (Exception error) when (IsRefusal(error))
+            { return Results.Json(new { error = "ingress_vip_observation_unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable); }
+        });
+        app.MapPost(route + "/initialize", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "ingress-vip-initialize", _ =>
+            {
+                StorageSecurity.EnsurePrivateDirectory(ConfigurationStore.AuthorityDirectory(root), machineOwned: true);
+                return vip.InitializeAsync(context.RequestAborted);
+            })));
+        app.MapPost(route + "/acquire", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "ingress-vip-acquire", client => vip.AcquireAsync(client,
+                () => Volatile.Read(ref peer) == client, context.RequestAborted))));
+        app.MapPost(route + "/release", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "ingress-vip-release", _ => vip.ReleaseAsync(context.RequestAborted))));
+        app.MapPost(route + "/finish-release/{transfer:guid}", (Guid transfer, HttpContext context) =>
+            Transition(context, actor, "ingress-vip-finish-release", _ => vip.FinishReleaseAsync(transfer, context.RequestAborted)));
     }
 
     private void MapLocalAccountMigration(WebApplication app, Func<string> actor, string route)
@@ -350,5 +412,5 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
     private static bool IsRefusal(Exception error) => error is InvalidOperationException or
         IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
         ArgumentException or OperationCanceledException or CryptographicException or SocketException or AuthenticationException or
-        System.Security.SecurityException;
+        System.Security.SecurityException or System.ComponentModel.Win32Exception;
 }

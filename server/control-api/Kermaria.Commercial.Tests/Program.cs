@@ -5,6 +5,22 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+if (args is ["--observe-ingress-vip-fixture"])
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+    var assembly = typeof(CommercialControl).Assembly;
+    var settingsType = assembly.GetType("CommercialIngressVip", throwOnError: true)!;
+    var addressType = assembly.GetType("WindowsHaAddress", throwOnError: true)!;
+    var settings = Activator.CreateInstance(settingsType, "192.0.2.23", 24, Guid.NewGuid());
+    var observe = addressType.GetMethod("Observe", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    var task = (Task)observe.Invoke(null, [settings, deadline.Token])!;
+    await task;
+    if (task.GetType().GetProperty("Result")?.GetValue(task)?.ToString() != "Absent")
+        throw new InvalidOperationException("The read-only reserved VIP fixture did not verify absence.");
+    Console.WriteLine("PASS Windows read-only observation of absent TEST-NET-1 ingress VIP; no network changes");
+    return;
+}
 if(args.Length==2&&args[0]=="--initialize-browser-fixture")
 {
  // Non-distributed fixture helper. This deliberately does not exercise or
@@ -16,6 +32,8 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+if (!(args.Length == 1 && args[0] == "--parse-only"))
+{
 string root=Path.GetFullPath(args[0]);Directory.CreateDirectory(root);string directory=Path.Combine(root,Guid.NewGuid().ToString("N"));StorageSecurity.EnsurePrivateDirectory(directory);
 string tokenPath=Path.Combine(directory,"test-admin-token.txt");string token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));File.WriteAllText(tokenPath,token);
 await using var app=CommercialControl.Build(["--data-dir",directory,"--management-url","http://127.0.0.1:0","--admin-token-file",tokenPath,"--administrator-id","fixture-admin"]);
@@ -28,6 +46,8 @@ try{
  Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ using(var vipStatus=await client.GetAsync("/api/v1/ha/ingress-vip"))
+    Check(vipStatus.StatusCode==HttpStatusCode.Unauthorized);
  const string migrationRoute = "/api/v1/ha/configuration/local-accounts-migration";
  using(var previewMigration=await client.GetAsync(migrationRoute))
     Check(previewMigration.StatusCode==HttpStatusCode.Unauthorized);
@@ -51,6 +71,8 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ using(var vipAcquire=await client.PostAsync("/api/v1/ha/ingress-vip/acquire",null))
+    Check(vipAcquire.StatusCode==HttpStatusCode.NotFound);
  using(var session = JsonDocument.Parse(await client.GetStringAsync("/api/v1/admin/session")))
     Check(session.RootElement.GetProperty("haAdministrationMode").GetString()=="windows-engine");
  using(var attemptMigration=await client.PostAsync(migrationRoute,null))
@@ -127,6 +149,7 @@ try{
  Check(startupRefused);
 }
 finally{await app.StopAsync();}
+}
 WindowsHaTests.CheckInvariants(Check);
 var parser = typeof(CommercialControl).Assembly.GetType("CommercialHaConfiguration", throwOnError: true)!
     .GetMethod("Parse", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
@@ -145,6 +168,56 @@ Check(forwarding.GetValue(parsedHa) is false);
 Check(forwarding.GetValue(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"forwardPeerMutations\":true}")])) is true);
 Check(localAccounts.GetValue(parsedHa) is false);
 Check(localAccounts.GetValue(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicateLocalHubAccounts\":true}")])) is true);
+string WithVip(string vip) => validHa[..^1] + ",\"ingressVip\":" + vip + "}";
+object ParseHa(string json) => parser.Invoke(null, [System.Text.Encoding.UTF8.GetBytes(json)])!;
+string vipId = "11111111-1111-1111-1111-111111111111";
+string vipJson = "{\"serviceAddress\":\"192.0.2.10\",\"prefixLength\":24,\"interfaceId\":\"" + vipId + "\"}";
+var vipProperty = parsedHa.GetType().GetProperty("IngressVip")!;
+Check(vipProperty.GetValue(parsedHa) is null && vipProperty.GetValue(ParseHa(WithVip("null"))) is null);
+object vip = vipProperty.GetValue(ParseHa(WithVip(vipJson)))!;
+var identity = vip.GetType().GetProperty("IdentitySha256", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+string hash = (string)identity.GetValue(vip)!;
+Check(hash.Length == 64 && hash == (string)identity.GetValue(vipProperty.GetValue(ParseHa(WithVip(vipJson.Replace(vipId, "22222222-2222-2222-2222-222222222222"))))!)!);
+Check(hash != (string)identity.GetValue(vipProperty.GetValue(ParseHa(WithVip(vipJson.Replace("24", "25"))))!)!);
+Check(hash != (string)identity.GetValue(vipProperty.GetValue(ParseHa(WithVip(vipJson.Replace("192.0.2.10", "192.0.2.11"))))!)!);
+var adapterType = typeof(CommercialControl).Assembly.GetType("WindowsHaAddress", true)!;
+object badAdapterSettings = Activator.CreateInstance(vip.GetType(), "192.0.2.10'; throw 'injected", 24, Guid.NewGuid())!;
+foreach (string method in new[] { "Observe", "Assign", "Withdraw" })
+{
+    var operation = adapterType.GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static,
+        null, [vip.GetType(), typeof(CancellationToken)], null)!;
+    bool refused = false;
+    try { await (Task)operation.Invoke(null, [badAdapterSettings, CancellationToken.None])!; }
+    catch (InvalidDataException) { refused = true; }
+    Check(refused);
+}
+foreach (string badVip in new[] {
+    vipJson.Replace("192.0.2.10", "0.0.0.0"), vipJson.Replace("192.0.2.10", "127.0.0.1"),
+    vipJson.Replace("192.0.2.10", "127.0.0.2"), vipJson.Replace("192.0.2.10", "169.254.1.1"),
+    vipJson.Replace("192.0.2.10", "224.0.0.1"), vipJson.Replace("192.0.2.10", "192.0.2.0"),
+    vipJson.Replace("192.0.2.10", "192.0.2.255"), vipJson.Replace("192.0.2.10", "192.000.2.10"),
+    vipJson.Replace("192.0.2.10", "::ffff:192.0.2.10"), vipJson.Replace("\"prefixLength\":24", "\"prefixLength\":0"),
+    vipJson.Replace("\"prefixLength\":24", "\"prefixLength\":33"), vipJson.Replace(vipId, Guid.Empty.ToString()),
+    vipJson.Replace(",\"interfaceId\":\"" + vipId + "\"", ""),
+    vipJson.Replace("\"prefixLength\":24", "\"prefixLength\":24,\"prefixLength\":25"),
+    vipJson[..^1] + ",\"unexpected\":true}"
+})
+{
+    bool refused = false;
+    try { ParseHa(WithVip(badVip)); }
+    catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException or JsonException) { refused = true; }
+    Check(refused);
+}
+// Compare endpoint addresses, not only endpoint socket pairs.
+foreach (string endpoint in new[] { "192.0.2.10", "::ffff:192.0.2.10" })
+foreach (string field in new[] { "listenAddress", "peerAddress" })
+{
+    string original = field == "listenAddress" ? "127.0.0.1" : "127.0.0.2";
+    bool refused = false;
+    try { ParseHa(WithVip(vipJson).Replace("\"" + field + "\":\"" + original + "\"", "\"" + field + "\":\"" + endpoint + "\"")); }
+    catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException or JsonException) { refused = true; }
+    Check(refused);
+}
 foreach (var interval in new[] { "null", "250", "60000" })
     Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicationIntervalMs\":" + interval + "}")]) is not null);
 foreach (var invalid in new[]
@@ -187,4 +260,6 @@ using (var schedulerStop = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
     try { await run; } catch (OperationCanceledException) when (schedulerStop.IsCancellationRequested) { }
     Check(ticks == 2 && maxActive == 1 && run.IsCanceled);
 }
-Console.WriteLine($"PASS {checks} commercial HTTP and Windows HA guard checks; no VPN, PKI or business defaults created");
+Console.WriteLine(args.Length == 1 && args[0] == "--parse-only"
+    ? $"PASS {checks} HA parser and guard checks; no HTTP or native VPN test"
+    : $"PASS {checks} commercial HTTP and Windows HA guard checks; no VPN, PKI or business defaults created");

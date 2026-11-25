@@ -23,6 +23,7 @@ internal static class HaAuthorityTests
         StorageSecurity.EnsurePrivateDirectory(fixture);
         StorageSecurity.EnsurePrivateDirectory(folderA);
         StorageSecurity.EnsurePrivateDirectory(folderB);
+        await AsyncGuardsAsync(fixture, stop);
         var a = Node(folderA, TopologyA);
         var b = Node(folderB, TopologyB);
         Check(!Directory.EnumerateFiles(folderA).Any(), "construction has zero default authority");
@@ -108,6 +109,101 @@ internal static class HaAuthorityTests
         Refuse(() => recoveredA.Execute(() => storeA.Commit(approved, 2, "fixture-admin", "corrupt authority")));
         Check(vip.Execute(() => 1) == 1, "configuration corruption does not consume the VIP role");
         Console.WriteLine("PASS surviving peer refuses reverted epoch; cooperative return advances authority; incomplete journal closes writes");
+    }
+
+    private static async Task AsyncGuardsAsync(string root, CancellationToken stop)
+    {
+        string folderA = Path.Combine(root, "async-a"), folderB = Path.Combine(root, "async-b");
+        StorageSecurity.EnsurePrivateDirectory(folderA);
+        StorageSecurity.EnsurePrivateDirectory(folderB);
+        var a = Node(folderA, TopologyA);
+        var b = Node(folderB, TopologyB);
+        Check(!HaRoleAuthority.JournalExists(folderA, Config), "missing journal is absent");
+        Refuse(() => HaRoleAuthority.JournalExists("relative", Config));
+        Refuse(() => HaRoleAuthority.JournalExists(folderA, (HaExclusiveRole)99));
+        a.Initialize(Config);
+        b.Initialize(Config);
+        Check(HaRoleAuthority.JournalExists(folderA, Config) && !HaRoleAuthority.JournalExists(folderA, Vip),
+            "journal existence is role specific");
+        var challenge = new HaRoleChallenge("test-cluster", 42, Config, 1, "node-a", "node-b", new string('A', 64));
+        var before = File.ReadAllBytes(Path.Combine(folderB, "ha-v1-configuration.journal"));
+        bool called = false;
+        await RejectAsync(() => b.ProveExclusionAsync(challenge with { Nonce = "bad" }, _ => { called = true; return Task.FromResult(true); }, stop));
+        await RejectAsync(() => b.ProveExclusionAsync(challenge with { Role = Vip }, _ => { called = true; return Task.FromResult(true); }, stop));
+        await RejectAsync(() => b.ProveExclusionAsync(challenge with { ClusterId = "other" }, _ => { called = true; return Task.FromResult(true); }, stop));
+        await RejectAsync(() => b.ProveExclusionAsync(challenge with { Epoch = 2 }, _ => { called = true; return Task.FromResult(true); }, stop));
+        Check(!called, "invalid scope never invokes exclusion callback");
+        using (var alreadyCanceled = new CancellationTokenSource())
+        {
+            alreadyCanceled.Cancel();
+            await CanceledAsync(b.ProveExclusionAsync(challenge, _ => { called = true; return Task.FromResult(true); }, alreadyCanceled.Token));
+            Check(!called, "pre-canceled proof does not invoke callback");
+        }
+        using (var canceled = new CancellationTokenSource())
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var proof = b.ProveExclusionAsync(challenge, async token => { entered.SetResult(); await finish.Task; return true; }, canceled.Token);
+            await entered.Task.WaitAsync(stop);
+            canceled.Cancel();
+            Check(!proof.IsCompleted, "cancellation does not release guards while callback runs");
+            Refuse(() => b.ProveExclusion(challenge, () => true));
+            Refuse(() => b.Read(Config));
+            finish.SetResult();
+            await CanceledAsync(proof);
+        }
+        Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(folderB, "ha-v1-configuration.journal"))), "canceled proof does not modify journal");
+        var exactProof = await b.ProveExclusionAsync(challenge, _ => Task.FromResult(true), stop);
+        Check(exactProof.Challenge == challenge && exactProof.Transfer == Guid.Empty, "proof preserves exact challenge and transfer");
+        await RejectAsync(() => b.ProveExclusionAsync(challenge, _ => Task.FromResult(false), stop));
+
+        using var lease = await a.AcquireAsync(Config, async (request, token) => await b.ProveExclusionAsync(request, _ => Task.FromResult(true), token), stop);
+        var pending = lease.BeginRelease();
+        string journalPath = Path.Combine(folderA, "ha-v1-configuration.journal");
+        before = File.ReadAllBytes(journalPath);
+        called = false;
+        await RejectAsync(() => a.CompleteReleaseAsync(Config, Guid.NewGuid(), (_, _) => { called = true; return Task.FromResult(true); }, stop));
+        Check(!called, "wrong transfer never invokes callback");
+        await RejectAsync(() => a.CompleteReleaseAsync(Config, pending.Transfer, (_, _) => Task.FromResult(false), stop));
+        await RejectAsync(() => a.CompleteReleaseAsync(Config, pending.Transfer, (_, _) => throw new InvalidOperationException("fixture callback failure"), stop));
+        using (var canceled = new CancellationTokenSource())
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = a.CompleteReleaseAsync(Config, pending.Transfer, async (state, token) =>
+            {
+                Check(state == pending && token == canceled.Token, "callback receives exact fencing state and cancellation token");
+                entered.SetResult(); await finish.Task; return true;
+            }, canceled.Token);
+            await entered.Task.WaitAsync(stop);
+            canceled.Cancel();
+            Check(!release.IsCompleted, "release waits for callback despite cancellation");
+            Refuse(() => a.CompleteRelease(Config, pending.Transfer, () => true));
+            Refuse(() => a.Read(Config));
+            finish.SetResult();
+            await CanceledAsync(release);
+        }
+        Check(before.SequenceEqual(File.ReadAllBytes(journalPath)), "failed release leaves journal unchanged");
+        var released = await a.CompleteReleaseAsync(Config, pending.Transfer, (state, _) => Task.FromResult(state == pending), stop);
+        Check(released.Phase == HaLocalRolePhase.Released && released.Transfer == pending.Transfer && released.Epoch == 2, "async release advances exact transfer");
+        Check(await a.CompleteReleaseAsync(Config, pending.Transfer, (state, _) => Task.FromResult(state == released), stop) == released, "async release is idempotent after verification");
+        using var receiver = await b.AcquireAsync(Config, async (request, token) => await a.ProveExclusionAsync(request, _ => Task.FromResult(true), token), stop);
+        Check(receiver.State.Transfer == pending.Transfer && receiver.State.Epoch == released.Epoch, "async proof completes exact transfer");
+        Console.WriteLine("PASS async authority contention, cancellation, exact transfer and journal existence");
+    }
+
+    private static async Task RejectAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException or ArgumentException or IOException) { return; }
+        throw new InvalidOperationException("Expected async authority refusal.");
+    }
+
+    private static async Task CanceledAsync(Task action)
+    {
+        try { await action; }
+        catch (OperationCanceledException) { return; }
+        throw new InvalidOperationException("Expected cancellation.");
     }
 
     internal static void CheckCompetingProcess(string folder)

@@ -20,6 +20,7 @@
     <Compile Include="../../production-edition/Host/HaConfigurationReplication.cs" Link="HaConfigurationReplication.cs" />
     <Compile Include="../../production-edition/Host/HaConfigurationMutation.cs" Link="HaConfigurationMutation.cs" />
     <Compile Include="../../production-edition/Host/HaLocalAccountMigration.cs" Link="HaLocalAccountMigration.cs" />
+    <Compile Include="../../production-edition/Host/HaIngressVip.cs" Link="HaIngressVip.cs" />
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />

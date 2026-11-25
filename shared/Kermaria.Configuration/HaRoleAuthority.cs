@@ -63,6 +63,18 @@ public sealed class HaRoleAuthority
         return Current(journal, role);
     }
 
+    /// <summary>Return whether an entry exists at the role journal path; this does not validate the journal or acquire a lock.
+    /// Missing paths return false; access and other filesystem errors propagate. A directory or link at the path counts as present.</summary>
+    public static bool JournalExists(string directory, HaExclusiveRole role)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        if (!Path.IsPathFullyQualified(directory)) throw new ArgumentException("Absolute directory required.", nameof(directory));
+        string path = Path.Combine(Path.GetFullPath(directory), RoleName(role) + ".journal");
+        try { _ = File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
     /// <summary>
     /// Obtain a live exclusive permit after a fresh proof from the configured peer.
     /// The exchange must authenticate that peer before passing the response to this authority.
@@ -114,16 +126,34 @@ public sealed class HaRoleAuthority
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(localEffectExcluded);
-        if (request.ClusterId != topology.ClusterId || request.Generation != topology.Generation ||
-            request.Recipient != topology.PeerNode || request.Responder != topology.LocalNode ||
-            request.Epoch == 0 || request.Nonce is not { Length: 64 } || !request.Nonce.All(Uri.IsHexDigit))
-            throw new InvalidOperationException("Challenge scope is invalid.");
+        ValidateChallenge(request);
         using var permit = LockPermit(request.Role);
         using var journal = Open(request.Role);
         var current = Current(journal, request.Role);
         if (current.Epoch != request.Epoch || current.Holder != request.Recipient ||
             current.Phase is not (HaLocalRolePhase.Initial or HaLocalRolePhase.Released) || !localEffectExcluded())
             throw new InvalidOperationException("Local exclusion is unverified.");
+        return new HaRoleExclusion(request, current.Transfer);
+    }
+
+    /// <summary>Verify exclusion asynchronously while holding both local authority guards until the callback finishes.</summary>
+    public async Task<HaRoleExclusion> ProveExclusionAsync(HaRoleChallenge request,
+        Func<CancellationToken, Task<bool>> localEffectExcluded, CancellationToken stop)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(localEffectExcluded);
+        stop.ThrowIfCancellationRequested();
+        ValidateChallenge(request);
+        using var permit = LockPermit(request.Role);
+        using var journal = Open(request.Role);
+        var current = Current(journal, request.Role);
+        if (current.Epoch != request.Epoch || current.Holder != request.Recipient ||
+            current.Phase is not (HaLocalRolePhase.Initial or HaLocalRolePhase.Released))
+            throw new InvalidOperationException("Local exclusion is unverified.");
+        stop.ThrowIfCancellationRequested();
+        bool excluded = await localEffectExcluded(stop).ConfigureAwait(false);
+        stop.ThrowIfCancellationRequested();
+        if (!excluded) throw new InvalidOperationException("Local exclusion is unverified.");
         return new HaRoleExclusion(request, current.Transfer);
     }
 
@@ -145,6 +175,34 @@ public sealed class HaRoleAuthority
             Holder = topology.PeerNode,
             Phase = HaLocalRolePhase.Released
         };
+        journal.Append(Encode(released));
+        return released;
+    }
+
+    /// <summary>Complete the exact handoff after asynchronous exclusion under both local authority guards.</summary>
+    public async Task<HaRoleState> CompleteReleaseAsync(HaExclusiveRole role, Guid transfer,
+        Func<HaRoleState, CancellationToken, Task<bool>> localEffectExcluded, CancellationToken stop)
+    {
+        ArgumentNullException.ThrowIfNull(localEffectExcluded);
+        stop.ThrowIfCancellationRequested();
+        using var permit = LockPermit(role);
+        using var journal = Open(role);
+        var current = Current(journal, role);
+        if (current.Transfer != transfer ||
+            current.Phase is not (HaLocalRolePhase.Fencing or HaLocalRolePhase.Released))
+            throw new InvalidOperationException("Exact local fencing is unverified.");
+        stop.ThrowIfCancellationRequested();
+        bool excluded = await localEffectExcluded(current, stop).ConfigureAwait(false);
+        stop.ThrowIfCancellationRequested();
+        if (!excluded) throw new InvalidOperationException("Exact local fencing is unverified.");
+        if (current.Phase == HaLocalRolePhase.Released) return current;
+        var released = current with
+        {
+            Epoch = checked(current.Epoch + 1),
+            Holder = topology.PeerNode,
+            Phase = HaLocalRolePhase.Released
+        };
+        stop.ThrowIfCancellationRequested();
         journal.Append(Encode(released));
         return released;
     }
@@ -212,6 +270,14 @@ public sealed class HaRoleAuthority
             HaExclusiveRole.IngressVip => topology.IngressOwner,
             _ => throw new ArgumentOutOfRangeException(nameof(role))
         }, HaLocalRolePhase.Initial, Guid.Empty);
+
+    private void ValidateChallenge(HaRoleChallenge request)
+    {
+        if (request.ClusterId != topology.ClusterId || request.Generation != topology.Generation ||
+            request.Recipient != topology.PeerNode || request.Responder != topology.LocalNode ||
+            request.Epoch == 0 || request.Nonce is not { Length: 64 } || !request.Nonce.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Challenge scope is invalid.");
+    }
 
     private HaRoleState Current(HaRoleJournal.Session journal, HaExclusiveRole role)
     {
