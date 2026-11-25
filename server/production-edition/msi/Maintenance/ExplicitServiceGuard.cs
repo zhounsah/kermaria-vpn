@@ -8,7 +8,7 @@ using Microsoft.Win32.SafeHandles;
 internal static class ExplicitServiceGuard
 {
     private static readonly string[] Names = ["KermariaVpnTcpIngress", "KermariaVpnIngressObservation"];
-    private const string Engine = "KermariaVpnServerEngine";
+    internal const string Engine = "KermariaVpnServerEngine";
     private const string Management = "KermariaVpnServerManagement";
     internal sealed record OwnedService(string Name, string CommandSha256, uint State);
 

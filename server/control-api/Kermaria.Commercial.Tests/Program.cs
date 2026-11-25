@@ -161,6 +161,38 @@ if (OperatingSystem.IsWindows())
     catch (System.Reflection.TargetInvocationException e) { Check(e.InnerException?.Message == "invalid_request"); }
  }
 }
+// These fixtures validate the projected MSI rollback without opening live files.
+{
+    var method = typeof(EngineProvisionApi).GetMethod("ReadMsiRestorePlan", System.Reflection.BindingFlags.Static |
+        System.Reflection.BindingFlags.NonPublic)!;
+    const string transaction = "00112233445566778899aabbccddeeff";
+    byte[] previous = [1, 2, 3], updated = [4, 5, 6], changed = [7];
+    string Digest(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+    var entry = new { name = "host.json", oldSha256 = Digest(previous), newSha256 = Digest(updated) };
+    byte[] Record(string id = transaction, bool owned = true, string? file = null, bool duplicate = false) =>
+        JsonSerializer.SerializeToUtf8Bytes(new { schema = "kermaria-engine-package-refresh-v1", operation = id,
+            installerManaged = owned, replayJournalsMustNotBeRestored = true,
+            files = duplicate ? new[] { entry, entry } : new[] { entry with { name = file ?? entry.name } } });
+    var destinations = new Dictionary<string, string> { ["host.json"] = "fixture-host" };
+    object[] Plan(byte[] pending, byte[] backup, byte[] current) =>
+        ((System.Collections.IEnumerable)method.Invoke(null, [pending, transaction, destinations,
+            (Func<string, byte[]>)(_ => backup), (Func<string, byte[]>)(_ => current)])!).Cast<object>().ToArray();
+    void Reject(byte[] record, byte[] backup, byte[] current, string reason)
+    {
+        try { _ = Plan(record, backup, current); Check(false); }
+        catch (System.Reflection.TargetInvocationException error) { Check(error.InnerException?.Message == reason); }
+    }
+    var change = Plan(Record(), previous, updated).Single();
+    Check((string?)change.GetType().GetProperty("Path")!.GetValue(change) == "fixture-host");
+    Check(((byte[])change.GetType().GetProperty("Next")!.GetValue(change)!).SequenceEqual(previous));
+    Check(Plan(Record(), previous, previous).Length == 0);
+    Reject(Record(), changed, updated, "msi_package_rollback_backup_changed");
+    Reject(Record(), previous, changed, "msi_package_rollback_current_changed");
+    Reject(Record(id: new string('1', 32)), previous, updated, "msi_package_rollback_record_invalid");
+    Reject(Record(owned: false), previous, updated, "msi_package_rollback_record_invalid");
+    Reject(Record(file: "replay.json"), previous, updated, "msi_package_rollback_record_invalid");
+    Reject(Record(duplicate: true), previous, updated, "msi_package_rollback_record_invalid");
+}
 // The package handshake parser is exercised without SCM or a real engine.
 {
  var parse=typeof(EngineProvisionApi).GetMethod("ValidJournalCheck",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!;

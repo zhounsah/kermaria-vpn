@@ -6,7 +6,7 @@ using Kermaria.Configuration;
 internal static class UpgradeServiceStop
 {
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(30);
-    private sealed record Journal(string Root, ExplicitServiceGuard.OwnedService[] Running);
+    private sealed record Journal(string Root, Guid Operation, bool EngineProvisioned, ExplicitServiceGuard.OwnedService[] Running);
 
     internal static void Stop(string root, Guid product)
     {
@@ -21,7 +21,8 @@ internal static class UpgradeServiceStop
             System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096,
             FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
         {
-            JsonSerializer.Serialize(file, new Journal(root, running));
+            JsonSerializer.Serialize(file, new Journal(root, Guid.NewGuid(),
+                services.Any(service => service.Name == ExplicitServiceGuard.Engine), running));
             file.Flush(true);
         }
 
@@ -74,6 +75,14 @@ internal static class UpgradeServiceStop
         File.Delete(path);
     }
 
+    internal static Guid? EngineBindingOperation(string root, Guid product, bool rollback)
+    {
+        string path = JournalPath(product);
+        if (rollback && !File.Exists(path)) return null;
+        var journal = ReadJournal(path, root);
+        return journal.EngineProvisioned ? journal.Operation : null;
+    }
+
     private static ServiceController OpenOwned(string root, ExplicitServiceGuard.OwnedService entry)
     {
         var observed = ExplicitServiceGuard.ForUpgrade(root).SingleOrDefault(service => service.Name == entry.Name);
@@ -88,7 +97,7 @@ internal static class UpgradeServiceStop
         using var file = File.OpenRead(path);
         if (file.Length > 4096) throw new InvalidDataException("The server MSI rollback journal is too large.");
         var journal = JsonSerializer.Deserialize<Journal>(file);
-        if (journal is null || !ExplicitServiceGuard.SamePath(journal.Root, root))
+        if (journal is null || journal.Operation == Guid.Empty || !ExplicitServiceGuard.SamePath(journal.Root, root))
             throw new InvalidDataException("The server MSI rollback journal describes another installation.");
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (journal.Running is not { Length: <= 4 } ||

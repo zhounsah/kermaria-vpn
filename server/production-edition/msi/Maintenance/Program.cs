@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.ServiceProcess;
 using System.Text.Json;
 using Microsoft.Win32;
+using Kermaria.Configuration;
 
 try
 {
@@ -25,6 +27,9 @@ try
         UpgradeServiceStop.Restore(root, restoreId);
     else if (args is ["clear-service-journal", _, var clearProduct] && Guid.TryParseExact(clearProduct, "B", out var clearId))
         UpgradeServiceStop.Clear(root, clearId);
+    else if (args is [("rebind-engine" or "restore-engine-binding") and var binding, _, var bindingProduct, var managementSha256] &&
+        Guid.TryParseExact(bindingProduct, "B", out var bindingId))
+        RunEngineBinding(root, bindingId, managementSha256, binding == "restore-engine-binding");
     else if (args is ["uninstall", _])
         ExplicitServiceGuard.Check(root, uninstall: true);
     else if (args is ["verify", _, var expectedManifest, var expectedSignature])
@@ -96,6 +101,25 @@ static void VerifyInstalledFiles(string root, string expectedManifest, string ex
         throw new InvalidDataException("The signed manifest does not include the engine.");
     using var signature = OpenInstalledFile(root, "manifest.p7s");
     RequireDigest(signature, expectedSignature, "manifest.p7s");
+}
+
+static void RunEngineBinding(string root, Guid product, string expectedManagementHash, bool rollback)
+{
+    Guid? operation = UpgradeServiceStop.EngineBindingOperation(root, product, rollback);
+    if (operation is null) return;
+
+    const string relative = "api/Kermaria.ControlApi.exe";
+    string executable = Path.Combine(root, "api", "Kermaria.ControlApi.exe");
+    StorageSecurity.Verify(executable, false);
+    using var pinned = OpenInstalledFile(root, relative);
+    RequireDigest(pinned, expectedManagementHash, relative);
+
+    var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
+    start.ArgumentList.Add(rollback ? "--restore-msi-engine-package" : "--refresh-msi-engine-package");
+    start.ArgumentList.Add(operation.Value.ToString("N"));
+    using var process = Process.Start(start) ?? throw new IOException("Could not start the installed package maintenance.");
+    process.WaitForExit();
+    if (process.ExitCode != 0) throw new InvalidOperationException("The engine package binding could not be updated or restored.");
 }
 
 static FileStream OpenInstalledFile(string root, string relative)

@@ -3,6 +3,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Runtime.Versioning;
 using Kermaria.Configuration;
 
 public static partial class EngineProvisionApi
@@ -13,31 +14,46 @@ public static partial class EngineProvisionApi
         public void Dispose() => Stream.Dispose();
     }
 
-    internal static async Task RefreshPackageOffline(string reason)
+    [SupportedOSPlatform("windows")]
+    private static void RequireLocalSystemForPackageMaintenance()
     {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException();
         using var identity = WindowsIdentity.GetCurrent();
         if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true)
             throw new InvalidOperationException("LocalSystem required for offline package maintenance.");
+    }
 
+    [SupportedOSPlatform("windows")]
+    private static void RequireStoppedPackageServices()
+    {
         using var management = new ServiceController("KermariaVpnServerManagement");
         using var engine = new ServiceController(ServiceName);
         if (management.Status != ServiceControllerStatus.Stopped || engine.Status != ServiceControllerStatus.Stopped)
             throw new InvalidOperationException("Both Kermaria server services must be stopped for offline package maintenance.");
+    }
+
+    private static string OfflinePackageRoot() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Server");
+
+    internal static async Task RefreshPackageOffline(string reason, Guid? installerOperation = null)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        RequireLocalSystemForPackageMaintenance();
+        RequireStoppedPackageServices();
         var package = VerifyPayload();
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Server");
+        string root = OfflinePackageRoot();
         EnsureNoPendingPolicyTransition(root);
         var owner = Owner(root);
-        string operation = Guid.NewGuid().ToString("N");
+        string operation = (installerOperation ?? Guid.NewGuid()).ToString("N");
         string reviewedReason = Reason(new Input(null, reason));
         Audit(root, operation, "prepared", "LocalSystem", reviewedReason);
-        bool refreshed = await RefreshInstalledPackage(root, owner, package, engine, operation, "LocalSystem", reviewedReason);
+        using var engine = new ServiceController(ServiceName);
+        bool refreshed = await RefreshInstalledPackage(root, owner, package, engine, operation, "LocalSystem",
+            reviewedReason, installerOperation.HasValue);
         Console.WriteLine(JsonSerializer.Serialize(new { operationId = operation, packageRefreshed = refreshed }));
     }
 
     private static async Task<bool> RefreshInstalledPackage(string root, Owned owner, Payload package,
-        ServiceController service, string operation, string actor, string reason)
+        ServiceController service, string operation, string actor, string reason, bool installerManaged = false)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException();
@@ -99,7 +115,7 @@ public static partial class EngineProvisionApi
 
         Write(Path.Combine(directory, "pending.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schema = "kermaria-engine-package-refresh-v1", operation, actor, reason,
+            schema = "kermaria-engine-package-refresh-v1", operation, actor, reason, installerManaged,
             administrationJournalSha256 = journalLease.Sha256,
             files = files.Select(file => new
             {
@@ -138,6 +154,77 @@ public static partial class EngineProvisionApi
             }
             throw;
         }
+    }
+
+    internal static void RestoreMsiPackageOffline(Guid transaction)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        RequireLocalSystemForPackageMaintenance();
+        string root = OfflinePackageRoot();
+        string operation = transaction.ToString("N");
+        string directory = Path.Combine(Dir(root), "transition-" + operation);
+        string pending = Path.Combine(directory, "pending.json");
+        if (!File.Exists(pending)) return;
+        RequireStoppedPackageServices();
+
+        var allowed = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [Path.GetFileName(EngineConfig(root))] = EngineConfig(root),
+            [Path.GetFileName(PipeConfig(root))] = PipeConfig(root),
+            [Path.GetFileName(HostConfig(root))] = HostConfig(root),
+            [Path.GetFileName(Marker(root))] = Marker(root),
+        };
+        var changes = ReadMsiRestorePlan(Read(pending, 8192, true), operation, allowed,
+            name => Read(Path.Combine(directory, Path.GetFileNameWithoutExtension(name) + ".previous.json"), 65536, true),
+            path => Read(path, 65536, true));
+        foreach (var change in changes.Reverse())
+            ReplaceExact(change.Path, change.Previous, change.Next);
+
+        _ = Owner(root);
+        byte[] result = JsonSerializer.SerializeToUtf8Bytes(new { phase = "msi-rolled-back" });
+        string resolved = Path.Combine(directory, "resolved.json");
+        if (!File.Exists(resolved)) Write(resolved, result);
+        string outcome = Path.Combine(directory, "msi-rollback.json");
+        if (!File.Exists(Path.Combine(root, "engine-provision-" + operation + "-msi-rolled-back.json")))
+            Audit(root, operation, "msi-rolled-back", "LocalSystem", "Server MSI rollback");
+        if (!File.Exists(outcome)) Write(outcome, result);
+    }
+
+    private static IReadOnlyList<PackageFile> ReadMsiRestorePlan(byte[] pending, string operation,
+        IReadOnlyDictionary<string, string> allowed, Func<string, byte[]> readBackup, Func<string, byte[]> readCurrent)
+    {
+        using var journal = JsonDocument.Parse(pending);
+        var record = journal.RootElement;
+        ConfigurationStore.Unique(record);
+        if (record.GetProperty("schema").GetString() != "kermaria-engine-package-refresh-v1" ||
+            record.GetProperty("operation").GetString() != operation ||
+            !record.GetProperty("installerManaged").GetBoolean() ||
+            !record.GetProperty("replayJournalsMustNotBeRestored").GetBoolean())
+            throw new Refusal("msi_package_rollback_record_invalid");
+
+        var files = record.GetProperty("files");
+        if (files.GetArrayLength() is < 1 or > 4) throw new Refusal("msi_package_rollback_record_invalid");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var plan = new List<PackageFile>();
+        foreach (var item in files.EnumerateArray())
+        {
+            ConfigurationStore.Unique(item);
+            string name = item.GetProperty("name").GetString() ?? "";
+            if (!seen.Add(name) || !allowed.TryGetValue(name, out var path))
+                throw new Refusal("msi_package_rollback_record_invalid");
+            string oldHash = item.GetProperty("oldSha256").GetString() ?? "";
+            string newHash = item.GetProperty("newSha256").GetString() ?? "";
+            if (oldHash.Length != 64 || newHash.Length != 64 || !oldHash.All(Uri.IsHexDigit) || !newHash.All(Uri.IsHexDigit))
+                throw new Refusal("msi_package_rollback_record_invalid");
+            byte[] backup = readBackup(name);
+            byte[] current = readCurrent(path);
+            if (!Equal(Hash(backup), oldHash)) throw new Refusal("msi_package_rollback_backup_changed");
+            string currentHash = Hash(current);
+            if (Equal(currentHash, oldHash)) continue;
+            if (!Equal(currentHash, newHash)) throw new Refusal("msi_package_rollback_current_changed");
+            plan.Add(new(path, current, backup));
+        }
+        return plan;
     }
 
     private static bool ValidJournalCheck(string response, string organization, string hash)

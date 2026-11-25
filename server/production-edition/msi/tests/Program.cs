@@ -23,7 +23,8 @@ Assert((string?)preflight.Attribute("Before") == "InstallValidate" && (string?)p
 XElement Action(string name) => xml.Descendants(w + "CustomAction").Single(e => (string?)e.Attribute("Id") == name);
 XElement Schedule(string name) => sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == name);
 const string maintenance = "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)";
-foreach (var (name, phase) in new[] { ("RestoreKermariaServerServices", "rollback"), ("StopKermariaServerServices", "deferred"), ("ClearServerServiceJournal", "commit") })
+foreach (var (name, phase) in new[] { ("RestoreKermariaServerServices", "rollback"), ("StopKermariaServerServices", "deferred"),
+    ("RestoreServerEnginePackageBinding", "rollback"), ("BindInstalledServerEnginePackage", "deferred"), ("ClearServerServiceJournal", "commit") })
 {
     Assert((string?)Action(name).Attribute("Execute") == phase && (string?)Action(name).Attribute("Impersonate") == "no", name + " phase");
     Assert((string?)Schedule(name).Attribute("Condition") == maintenance, name + " applies only to existing installations");
@@ -34,6 +35,13 @@ Assert((int)Schedule("RestoreKermariaServerServices").Attribute("Sequence")! < (
     (int)Schedule("StopKermariaServerServices").Attribute("Sequence")! < (int)flush.Attribute("Sequence")!, "rollback and stop precede script execution");
 Assert((string?)xml.Descendants(w + "MajorUpgrade").Single().Attribute("Schedule") == "afterInstallExecute", "old package removed after stop script");
 Assert((string?)Schedule("VerifyInstalledServerFiles").Attribute("After") == "InstallFiles", "file integrity checked after installation");
+Assert((string?)Schedule("RestoreServerEnginePackageBinding").Attribute("After") == "InstallServices" &&
+    (string?)Schedule("BindInstalledServerEnginePackage").Attribute("After") == "RestoreServerEnginePackageBinding" &&
+    (string?)Schedule("ClearServerServiceJournal").Attribute("After") == "BindInstalledServerEnginePackage",
+    "register management, schedule binding rollback, update binding, then clear at commit");
+foreach (string name in new[] { "BindInstalledServerEnginePackage", "RestoreServerEnginePackageBinding" })
+    Assert(((string?)Action(name).Attribute("ExeCommand"))?.EndsWith(" [ProductCode] $(var.ManagementSha256)") == true,
+        name + " uses the verified management executable from this transaction");
 Assert(!xml.Descendants(w + "ServiceInstall").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service installation");
 Assert(!xml.Descendants(w + "ServiceControl").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service control");
 Console.WriteLine($"{checks} guard and WiX assertions passed");

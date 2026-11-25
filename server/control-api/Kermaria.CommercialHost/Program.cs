@@ -6,6 +6,16 @@ if (args is ["--refresh-engine-package", var maintenanceReason])
     await EngineProvisionApi.RefreshPackageOffline(maintenanceReason);
     return;
 }
+if (args is [("--refresh-msi-engine-package" or "--restore-msi-engine-package") and var operation, var transaction])
+{
+    if (!Guid.TryParseExact(transaction, "N", out var id) || id == Guid.Empty)
+        throw new ArgumentException("An MSI transaction identity is required.");
+    if (operation == "--refresh-msi-engine-package")
+        await EngineProvisionApi.RefreshPackageOffline("Server MSI upgrade", id);
+    else
+        EngineProvisionApi.RestoreMsiPackageOffline(id);
+    return;
+}
 if (args is ["--adopt-local-ipsec", "--data-dir", var localIpsecData])
 {
     await CommercialSiteToSiteApi.AdoptLocalTunnelFromStandardInput(localIpsecData, EngineProvisionApi.RunPolicyAuthority);
