@@ -45,6 +45,16 @@ La recette locale vérifie la lecture Windows en mode passif avec une adresse TE
 
 Le 25 novembre, une recette de composant a exercé l’alias réellement attribué sur l’unique carte Hyper‑V du client Speed8. La fixture `lab/ingress-vip-native` compile les sources utilisées par le produit pour l’alias Windows, l’admission et le frontal. Elle a observé l’absence initiale, attribué l’IPv4 TEST-NET-1, relayé un aller-retour TCP dans le même invité, puis fermé la session à la révocation pendant que l’alias restait présent. Après retrait, les magasins actif et persistant contenaient zéro occurrence de cette adresse. Ce scénario utilise un seul invité Windows et un frontal de fixture. La cession entre services, la convergence ARP entre invités et le trafic VPN restent à qualifier. [Preuve native](evidence/vip-native-speed8-20261125/report.json)
 
+## Drainage du moteur commercial
+
+L’API administrateur `GET /api/v1/engine-setup/admission-maintenance` lit l’état du moteur SCM détenu par la console du nœud. Elle renvoie le mode `open` ou `draining`, sa révision et les compteurs observés des sessions actives et des admissions en attente de confirmation. Les négociations qui n’ont encore réservé aucune session peuvent être en cours. En mode `draining`, elles ne peuvent pas acquérir de session. Une réponse indisponible empêche de conclure au drainage.
+
+Le `PUT` sur la même route attend `baseRevision`, `admission` et une clé UUID `key`, avec le motif d’audit dans `X-Change-Reason`. Le moteur enregistre le changement de mode dans son journal durable avant de l’appliquer. Une répétition exacte du dernier changement renvoie l’état courant sans ajouter une autre révision. Une ancienne révision ou une clé utilisée pour une autre demande est refusée. La console journalise l’acteur, le motif et l’issue qu’elle a pu vérifier.
+
+En maintenance, le moteur refuse les nouvelles admissions KVP4 et KVP5, y compris celles qui arrivent directement au moteur. Un permis réservé avant le changement de révision ne peut plus être confirmé. Les sessions établies conservent leurs règles de sécurité et se terminent normalement. Le relais cesse de sélectionner le moteur lorsque son observation d’admission est retirée ou expire. La remise en service est explicite et les contrôles de fraîcheur continuent de s’appliquer.
+
+Le drainage ne lance aucune opération SCM ou MSI. Après le premier changement journalisé, un ancien moteur qui ignore l’action `admission.change` refuse ce journal au démarrage. La compatibilité N/N+1 et la restauration d’une version antérieure restent à qualifier avant une mise à jour successive.
+
 ## Écritures de la configuration produit
 
 La présence explicite de `configuration-ha.json` dans le répertoire protégé de la console active le périmètre `configuration-history`. Le document `kermaria-configuration-ha-v1` contient la topologie, les adresses et ports dédiés des pairs, le nom DNS du pair, les empreintes de certificats côté local et distant, la concurrence et le délai de sonde. Les certificats locaux sont sélectionnés dans `LocalMachine/My`. Les identités de certificat des deux nœuds doivent être distinctes.

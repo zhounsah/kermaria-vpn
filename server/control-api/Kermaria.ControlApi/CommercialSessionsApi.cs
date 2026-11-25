@@ -323,14 +323,14 @@ public static class CommercialSessionsApi
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return (503, null); }
     }
 
-    private sealed class Token : IDisposable
+    internal sealed class Token : IDisposable
     {
         private readonly byte[] bytes;
         public Token(byte[] bytes) => this.bytes = bytes;
         public string Value => Encoding.ASCII.GetString(bytes);
         public void Dispose() => CryptographicOperations.ZeroMemory(bytes);
     }
-    private static Token ReadToken(string path)
+    internal static Token ReadToken(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || Directory.Exists(path)) throw new InvalidDataException();
         StorageSecurity.Verify(path, true); RequireMachineOwner(path);

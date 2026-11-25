@@ -239,6 +239,7 @@ public static class CommercialControl
             app.UseStaticFiles();
             return app;
         }
+        EngineProvisionApi.MapAdmissionMaintenance(app,directory,()=>administratorId!);
         MapConfiguration(app,store,registry,()=>administratorId!,configurationAuthority);
         if (configurationAuthority is not null)
         {

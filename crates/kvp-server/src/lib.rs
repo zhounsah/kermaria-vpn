@@ -120,6 +120,19 @@ pub(crate) struct State {
     pub(crate) commercial_listener: Option<CommercialListener>,
 }
 
+impl State {
+    // A maintenance revision fences an admission that reserved its slot before
+    // drain, even if the node reopens before that handshake completes.
+    fn commercial_admission_epoch(&self) -> Option<u64> {
+        match &self.control {
+            Some(control) if control.healthy() && control.admission_mode() == control::AdmissionMode::Open =>
+                Some(control.admission_revision()),
+            Some(_) => None,
+            None => Some(0),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct CommercialListener {
     config: listeners::ListenerConfig,
@@ -1075,15 +1088,16 @@ impl Server {
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
             let close = request.close_handle();
-            let epoch = {
+            let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
+                let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, local_access },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
-                state.epoch
+                (state.epoch, admission_epoch)
             };
             nonces.insert(request.nonce);
             let state = self.state.clone();
@@ -1100,7 +1114,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
+                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                        || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
                     }
@@ -1113,7 +1128,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
+                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                        unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
                     } else { false }
@@ -1224,15 +1240,16 @@ impl Server {
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
             let close = request.close_handle();
-            let epoch = {
+            let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
+                let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
-                state.epoch
+                (state.epoch, admission_epoch)
             };
             nonces.insert(request.nonce);
             let state = self.state.clone();
@@ -1249,7 +1266,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
+                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                        || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
                     }
@@ -1262,7 +1280,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
+                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                        unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation { active.admitted = true; true } else { false }
                     } else { false }

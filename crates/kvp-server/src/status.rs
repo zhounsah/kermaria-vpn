@@ -232,6 +232,7 @@ impl StatusService {
                 .route("/internal/v1/hubs/delete", post(delete_hub))
                 .route("/internal/v1/hub-local-policy", get(hub_local_policy))
                 .route("/internal/v1/admission-observation", get(admission_observation))
+                .route("/internal/v1/admission-maintenance", get(admission_maintenance).put(change_admission_maintenance))
         } else if self.state.active {
             app
         } else {
@@ -1252,7 +1253,8 @@ fn read_admission_observation(source: &StatusState) -> Result<(serde_json::Value
     let listener = engine.commercial_listener.as_ref();
     let listener_bound = listener.is_some_and(|value| value.live.load(Ordering::Acquire));
     let admission_loop_running = listener_bound
-        && listener.is_some_and(|value| value.admission_loop.load(Ordering::Acquire));
+        && listener.is_some_and(|value| value.admission_loop.load(Ordering::Acquire))
+        && engine.commercial_admission_epoch().is_some();
     let policy = verified.policy();
     let address = listener.filter(|_| listener_bound)
         .and_then(|value| value.config.listeners.first())
@@ -1270,6 +1272,54 @@ fn read_admission_observation(source: &StatusState) -> Result<(serde_json::Value
         "policySha256": kvp_policy::fingerprint(verified.document()),
         "controlHealthy": engine.control.as_ref().is_some_and(|control| control.healthy())
     }), address))
+}
+
+fn maintenance_listener_running(engine: &State) -> bool {
+    use std::sync::atomic::Ordering;
+    engine.commercial_listener.as_ref().is_some_and(|listener|
+        listener.live.load(Ordering::Acquire) && listener.admission_loop.load(Ordering::Acquire))
+}
+
+fn maintenance_snapshot(source: &StatusState, engine: &State, control: &crate::control::ControlStore) -> Json<serde_json::Value> {
+    let mut active = 0;
+    let mut pending = 0;
+    for session in engine.sessions.values().filter(|session|
+        session.listener_id == "commercial-tls" && session.transport == "tls_tcp")
+    {
+        if session.admitted { active += 1; } else { pending += 1; }
+    }
+    Json(serde_json::json!({
+        "version": 1, "mode": source.mode, "organization": source.organization_id,
+        "revision": control.admission_revision(), "admission": control.admission_mode(),
+        "activeSessions": active, "pendingSessions": pending
+    }))
+}
+
+async fn admission_maintenance(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = authorize_control(&engine, &headers, &query.organization)?;
+    if !maintenance_listener_running(&engine) { return Err(StatusCode::SERVICE_UNAVAILABLE); }
+    Ok(maintenance_snapshot(&source, &engine, control))
+}
+
+async fn change_admission_maintenance(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+    Json(request): Json<crate::control::AdmissionMaintenanceRequest>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let mut engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if !maintenance_listener_running(&engine) { return Err(StatusCode::SERVICE_UNAVAILABLE); }
+    let control = engine.control.as_mut().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    control.change_admission(&request)
+        .map_err(|code| StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    let control = engine.control.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(maintenance_snapshot(&source, &engine, control))
 }
 
 fn ingress_header(headers: &HeaderMap, name: &'static str) -> Result<[u8; 32], StatusCode> {
@@ -1348,10 +1398,11 @@ async fn listener_status(
         let counts = entry.metrics.snapshot();
         let active = engine.sessions.values().filter(|x| x.is_admitted_now() && x.listener_id == "commercial-tls" && x.transport == "tls_tcp").count();
         let listening = entry.live.load(std::sync::atomic::Ordering::Acquire);
+        let draining = engine.control.as_ref().is_some_and(|control| control.admission_mode() == crate::control::AdmissionMode::Draining);
         return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
             "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,
             "listeners":[{"id":spec.id,"instance_id":"commercial-tls","type":spec.transport,"bind":spec.bind,"port":spec.port,
-                "state":if listening {"listening"} else {"stopped"},"last_error":null,"active_sessions":active,
+                "state":if !listening {"stopped"} else if draining {"draining"} else {"listening"},"last_error":null,"active_sessions":active,
                 "metrics_unavailable":["connections_accepted","admissions_rejected","connections_dropped"],
                 "frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]}]})));
     }
@@ -2206,14 +2257,9 @@ mod tests {
     #[tokio::test]
     async fn commercial_listener_status_tracks_real_bound_socket_and_shutdown() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
-        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
-        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
         let now = super::super::unix_now().unwrap();
-        let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
-            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,"bindings":[],"rules":[],"revoked_subjects":[]})).unwrap();
-        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
-        let signature = signer.sign(&document);
-        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
         let ca_key = RcKey::generate().unwrap();
         let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -2221,10 +2267,30 @@ mod tests {
         let ca = ca_params.self_signed(&ca_key).unwrap();
         let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
             crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
-        let key = RcKey::generate().unwrap();
-        let cert = CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
-        let signing_key = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()))).unwrap();
-        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![cert.der().clone()], signing_key));
+        let issue = |name: &str, usage| {
+            let key = RcKey::generate().unwrap();
+            let mut params = CertificateParams::new(vec![name.into()]).unwrap();
+            params.extended_key_usages = vec![usage];
+            (params.signed_by(&key, &ca, &ca_key).unwrap().der().clone(), PrivatePkcs8KeyDer::from(key.serialize_der()))
+        };
+        let (leaf, key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
+        let clients = ["fixture-a", "fixture-b", "fixture-c"].map(|name| issue(name, ExtendedKeyUsagePurpose::ClientAuth));
+        let bindings: Vec<_> = clients.iter().zip(1..).map(|((cert, _), port)| serde_json::json!({
+            "certificate_der": cert.as_ref(), "organization_id": "org-a", "hub_id": "hub",
+            "port_id": port, "vlan_id": 10, "source_mac": [2,0,0,0,0,port]
+        })).collect();
+        let grants: Vec<_> = clients.iter().map(|(cert, _)| serde_json::json!({
+            "hub_id":"hub", "certificate_sha256":kvp_policy::fingerprint(cert.as_ref()), "allowed_modes":["l2"]
+        })).collect();
+        let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,"bindings":bindings,
+            "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2}],
+            "certificate_mode_grants":grants,"revoked_subjects":[]})).unwrap();
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let signature = signer.sign(&document);
+        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
+        let signing_key = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(key)).unwrap();
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![leaf], signing_key));
         let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = reserved.local_addr().unwrap(); drop(reserved);
         let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(address, identity.clone(), ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
@@ -2312,7 +2378,84 @@ mod tests {
             let digest = kvp_policy::fingerprint(&document);
             tokio::task::spawn_blocking(move || verify_with_dotnet(dll, status_address, address, &digest)).await.unwrap();
         }
-        drop(tokio::net::TcpStream::connect(address).await.unwrap());
+        let maintenance_path = "/internal/v1/admission-maintenance?organization=org-a";
+        let control_token = "b".repeat(32);
+        let body_json = |response: String| {
+            assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+            serde_json::from_str::<serde_json::Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        assert!(get_request(status_address, &token, maintenance_path).await.starts_with("HTTP/1.1 401"));
+        let initial = body_json(get_request(status_address, &control_token, maintenance_path).await);
+        assert_eq!(initial["admission"], "open");
+        assert_eq!(initial["revision"], 0);
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.der().clone()).unwrap();
+        let client_tls = clients.map(|(cert, key)| {
+            let mut config = rustls::ClientConfig::builder().with_root_certificates(roots.clone())
+                .with_client_auth_cert(vec![cert], key.into()).unwrap();
+            config.alpn_protocols = vec![b"kermaria/5".to_vec()];
+            tokio_rustls::TlsConnector::from(Arc::new(config))
+        });
+        async fn start_client(connector: &tokio_rustls::TlsConnector, address: std::net::SocketAddr, nonce: u8)
+            -> tokio_rustls::client::TlsStream<tokio::net::TcpStream>
+        {
+            let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+            let mut stream = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
+            let mut request = b"KVP5\0\x05\x02\x05\x03".to_vec();
+            request.extend_from_slice(&[nonce; 16]);
+            request.extend_from_slice(b"org-ahub");
+            stream.write_all(&request).await.unwrap();
+            stream
+        }
+        let deadline = std::time::Duration::from_secs(3);
+        let mut a = tokio::time::timeout(deadline, start_client(&client_tls[0], address, 1)).await.unwrap();
+        let mut b = tokio::time::timeout(deadline, start_client(&client_tls[1], address, 2)).await.unwrap();
+        let mut admission = [0; 109];
+        for stream in [&mut a, &mut b] {
+            tokio::time::timeout(deadline, stream.read_exact(&mut admission)).await.unwrap().unwrap();
+            assert_eq!(&admission[..4], b"KVA5");
+        }
+        let drain = serde_json::json!({"organization":"org-a","baseRevision":0,"admission":"draining",
+            "reasonHash":"f".repeat(64),"key":"40000000-0000-0000-0000-000000000001"}).to_string();
+        assert!(body_request("PUT", status_address, &token, maintenance_path, &drain).await.starts_with("HTTP/1.1 401"));
+        let drained = body_json(body_request("PUT", status_address, &control_token, maintenance_path, &drain).await);
+        assert_eq!(drained["admission"], "draining");
+        assert_eq!(drained["revision"], 1);
+        assert_eq!(drained["activeSessions"], 2);
+        assert_eq!(drained["pendingSessions"], 0);
+        assert_eq!(body_json(body_request("PUT", status_address, &control_token, maintenance_path, &drain).await), drained);
+        let ingress = ingress_request(status_address, "org-a", &"c".repeat(32), &"01".repeat(32), "").await;
+        let observation = body_json(ingress);
+        assert_eq!(observation["listenerBound"], true);
+        assert_eq!(observation["admissionLoopRunning"], false);
+        let mut refused = tokio::time::timeout(deadline, start_client(&client_tls[2], address, 3)).await.unwrap();
+        assert!(tokio::time::timeout(deadline, refused.read_exact(&mut admission)).await.unwrap().is_err());
+        drop(refused);
+        let mut packet = [0; 62];
+        packet[..2].copy_from_slice(&60u16.to_be_bytes());
+        packet[2..16].copy_from_slice(&[2,0,0,0,0,2, 2,0,0,0,0,1, 0x88,0xb5]);
+        a.write_all(&packet).await.unwrap();
+        let mut received = [0; 62];
+        tokio::time::timeout(deadline, b.read_exact(&mut received)).await.unwrap().unwrap();
+        assert_eq!(received, packet);
+        drop((a,b));
+        tokio::time::timeout(deadline, async {
+            loop {
+                let snapshot = body_json(get_request(status_address, &control_token, maintenance_path).await);
+                if snapshot["activeSessions"] == 0 && snapshot["pendingSessions"] == 0 { break; }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+        let reopen = serde_json::json!({"organization":"org-a","baseRevision":1,"admission":"open",
+            "reasonHash":"a".repeat(64),"key":"40000000-0000-0000-0000-000000000002"}).to_string();
+        let next = body_json(body_request("PUT", status_address, &control_token, maintenance_path, &reopen).await);
+        assert_eq!(next["admission"], "open");
+        assert_eq!(next["revision"], 2);
+        let mut c = tokio::time::timeout(deadline, start_client(&client_tls[2], address, 4)).await.unwrap();
+        tokio::time::timeout(deadline, c.read_exact(&mut admission)).await.unwrap().unwrap();
+        assert_eq!(&admission[..4], b"KVA5");
+        drop(c);
+        println!("PASS KVP5 commercial drain: two admitted sessions relayed Ethernet, new client refused, zero observed, reopen admits client");
         stop.send(()).unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(2), engine_task).await.unwrap().unwrap();
         let stopped = read_observation().await;
@@ -2423,8 +2566,12 @@ mod tests {
         path: &str,
         body: &str,
     ) -> String {
+        body_request("POST", address, token, path, body).await
+    }
+
+    async fn body_request(method: &str, address: std::net::SocketAddr, token: &str, path: &str, body: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
-        let message = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let message = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         stream.write_all(message.as_bytes()).await.unwrap();
         let mut response = Vec::new();
         tokio::time::timeout(

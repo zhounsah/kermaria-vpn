@@ -1,0 +1,21 @@
+{
+  "schema": "kermaria-v1-commercial-drain-loopback-v1",
+  "scope": "WINDOWS_LOOPBACK_SIGNED_L2_POLICY_AND_MTLS_FIXTURES",
+  "observedAtUtc": "2026-11-25T03:02:23.2341680+00:00",
+  "command": "cargo test --locked --offline -p kvp-server --lib status::tests::commercial_listener_status_tracks_real_bound_socket_and_shutdown -- --nocapture",
+  "exitCode": 0,
+  "sourceSha256": {
+    "crates/kvp-server/src/control.rs": "A86AB19770F2C5FD349C89EE353662700189E02CC67CBDFB4A1C78E08926B25F",
+    "crates/kvp-server/src/lib.rs": "E1FEC0E6A79B1652EC4FF3ABE3C305FF009CB60D848F231B7FE072501748A7F8",
+    "crates/kvp-server/src/status.rs": "D17822F75967680E140B77C19AC8E9FF4B111567205F33B8B63D9A0CD82744E3"
+  },
+  "output": [
+    "PASS KVP5 commercial drain: two admitted sessions relayed Ethernet, new client refused, zero observed, reopen admits client",
+    "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 44 filtered out; finished in 2.13s"
+  ],
+  "notTested": [
+    "KVP4 with native broker",
+    "owned SCM application",
+    "two Windows nodes and rolling update"
+  ]
+}

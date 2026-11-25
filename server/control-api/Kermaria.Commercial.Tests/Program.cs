@@ -46,6 +46,11 @@ try{
  Check((await client.GetAsync("/api/v1/local-hub-accounts/fixture/fixture")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
+ const string maintenanceRoute = "/api/v1/engine-setup/admission-maintenance";
+ using(var maintenance=await client.GetAsync(maintenanceRoute))
+    Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);
+ using(var maintenance=await client.PutAsync(maintenanceRoute,null))
+    Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);
  using(var vipStatus=await client.GetAsync("/api/v1/ha/ingress-vip"))
     Check(vipStatus.StatusCode==HttpStatusCode.Unauthorized);
  const string migrationRoute = "/api/v1/ha/configuration/local-accounts-migration";
@@ -71,6 +76,12 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ using(var maintenance=await client.GetAsync(maintenanceRoute))
+ {
+    using var result = JsonDocument.Parse(await maintenance.Content.ReadAsStringAsync());
+    Check(maintenance.StatusCode==HttpStatusCode.ServiceUnavailable &&
+        !result.RootElement.TryGetProperty("activeSessions",out _) && !result.RootElement.TryGetProperty("pendingSessions",out _));
+ }
  using(var vipAcquire=await client.PostAsync("/api/v1/ha/ingress-vip/acquire",null))
     Check(vipAcquire.StatusCode==HttpStatusCode.NotFound);
  using(var session = JsonDocument.Parse(await client.GetStringAsync("/api/v1/admin/session")))

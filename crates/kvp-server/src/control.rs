@@ -89,6 +89,23 @@ pub(crate) struct CreateRequest {
     pub reason_hash: String,
     pub key: String,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum AdmissionMode {
+    Open,
+    Draining,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct AdmissionMaintenanceRequest {
+    pub organization: String,
+    pub base_revision: u64,
+    pub admission: AdmissionMode,
+    pub reason_hash: String,
+    pub key: String,
+}
+
 pub(crate) struct ControlStore {
     file: File,
     pub organization: String,
@@ -99,6 +116,9 @@ pub(crate) struct ControlStore {
     pub enrollments: BTreeMap<String, EnrollmentRecord>,
     pub port_changes: BTreeMap<String, crate::enrollment::PortChangeRequest>,
     last_hash: String,
+    admission_revision: u64,
+    admission_mode: AdmissionMode,
+    admission_last_key: Option<String>,
     poisoned: bool,
     #[cfg(test)]
     fail_next_write: bool,
@@ -181,6 +201,9 @@ impl ControlStore {
         let mut port_changes = BTreeMap::new();
         let mut held_providers = BTreeSet::new();
         let mut last_hash = "0".repeat(64);
+        let mut admission_revision = 0u64;
+        let mut admission_mode = AdmissionMode::Open;
+        let mut admission_last_key = None;
         for (i, line) in data.split_terminator('\n').enumerate() {
             if i >= MAX_RECORDS {
                 return Err(invalid());
@@ -206,6 +229,7 @@ impl ControlStore {
                         | "port.change"
                         | "provider.plan"
                         | "provider.hold"
+                        | "admission.change"
                 )
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
@@ -249,6 +273,30 @@ impl ControlStore {
                             && serde_json::to_vec(&request).is_ok_and(|v| sha(&v) == p.request_hash)
                             && port_changes.insert(p.key.clone(), request).is_none()
                     }))
+                || (p.action == "admission.change"
+                    && !p.target.as_ref().is_some_and(|s| {
+                        let Ok(request) = serde_json::from_str::<AdmissionMaintenanceRequest>(s)
+                        else {
+                            return false;
+                        };
+                        if p.id != "engine"
+                            || request.organization != config.organization_id
+                            || request.key != p.key
+                            || !hex_hash(&request.reason_hash)
+                            || request.base_revision != admission_revision
+                            || request.admission == admission_mode
+                            || admission_revision.checked_add(1).is_none()
+                            || !serde_json::to_string(&request).is_ok_and(|v| v == *s)
+                            || !serde_json::to_vec(&request)
+                                .is_ok_and(|v| sha(&v) == p.request_hash)
+                        {
+                            return false;
+                        }
+                        admission_revision += 1;
+                        admission_mode = request.admission;
+                        admission_last_key = Some(request.key);
+                        true
+                    }))
                 || p.previous != last_hash
                 || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
                 || !(match p.action.as_str() {
@@ -256,7 +304,9 @@ impl ControlStore {
                     "hub.delete" => hubs.remove(&p.id),
                     "session.disconnect" => true,
                     "provider.hold" => held_providers.insert(p.id.clone()),
-                    "enrollment.request" | "port.change" | "provider.plan" => true,
+                    "enrollment.request" | "port.change" | "provider.plan" | "admission.change" => {
+                        true
+                    }
                     _ => false,
                 })
                 || keys
@@ -279,6 +329,9 @@ impl ControlStore {
             port_changes,
             held_providers,
             last_hash,
+            admission_revision,
+            admission_mode,
+            admission_last_key,
             poisoned: false,
             #[cfg(test)]
             fail_next_write: false,
@@ -317,6 +370,89 @@ impl ControlStore {
         restore?;
         Ok(bytes)
     }
+    pub(crate) fn admission_revision(&self) -> u64 {
+        self.admission_revision
+    }
+
+    pub(crate) fn admission_mode(&self) -> AdmissionMode {
+        self.admission_mode
+    }
+
+    pub(crate) fn change_admission(
+        &mut self,
+        request: &AdmissionMaintenanceRequest,
+    ) -> Result<(), u16> {
+        if self.poisoned {
+            return Err(503);
+        }
+        if request.organization != self.organization {
+            return Err(403);
+        }
+        if !super::valid_id(&request.organization)
+            || !hex_hash(&request.reason_hash)
+            || !valid_key(&request.key)
+        {
+            return Err(400);
+        }
+        let body = serde_json::to_vec(request).map_err(|_| 503u16)?;
+        let request_hash = sha(&body);
+        if let Some((id, hash)) = self.keys.get(&request.key) {
+            return if id == "engine"
+                && hash == &request_hash
+                && self.admission_last_key.as_deref() == Some(&request.key)
+                && request.base_revision.checked_add(1) == Some(self.admission_revision)
+                && request.admission == self.admission_mode
+            {
+                Ok(())
+            } else {
+                Err(409)
+            };
+        }
+        if request.base_revision != self.admission_revision
+            || request.admission == self.admission_mode
+        {
+            return Err(409);
+        }
+        let next_revision = self.admission_revision.checked_add(1).ok_or(429u16)?;
+        if self.keys.len() >= MAX_RECORDS {
+            return Err(429);
+        }
+        let payload = Payload {
+            version: 1,
+            sequence: self.keys.len() as u64 + 1,
+            organization: self.organization.clone(),
+            actor: "lab-control".into(),
+            action: "admission.change".into(),
+            id: "engine".into(),
+            key: request.key.clone(),
+            request_hash: request_hash.clone(),
+            result: None,
+            target: Some(String::from_utf8(body).map_err(|_| 503u16)?),
+            previous: self.last_hash.clone(),
+        };
+        let entry_hash = sha(&serde_json::to_vec(&payload).map_err(|_| 503u16)?);
+        let mut entry = serde_json::to_vec(&Record {
+            payload,
+            hash: entry_hash.clone(),
+        })
+        .map_err(|_| 503u16)?;
+        entry.push(b'\n');
+        if self.file.metadata().map_err(|_| 503u16)?.len() + entry.len() as u64 > MAX_BYTES {
+            return Err(429);
+        }
+        if self.write_and_sync(&entry).is_err() {
+            self.poisoned = true;
+            return Err(503);
+        }
+        self.last_hash = entry_hash;
+        self.keys
+            .insert(request.key.clone(), ("engine".into(), request_hash));
+        self.admission_revision = next_revision;
+        self.admission_mode = request.admission;
+        self.admission_last_key = Some(request.key.clone());
+        Ok(())
+    }
+
     pub fn healthy(&self) -> bool {
         !self.poisoned
     }
@@ -796,5 +932,160 @@ mod windows_control_tests {
         drop(store);
         std::fs::write(&path, b"truncated").unwrap();
         assert!(ControlStore::open(config(&path)).is_err());
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod admission_tests {
+    use super::*;
+
+    fn setup() -> (tempfile::TempDir, ControlConfig) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        std::fs::write(&path, b"").unwrap();
+        let config = ControlConfig {
+            organization_id: "org-a".into(),
+            token: "z".repeat(32),
+            journal_path: path,
+        };
+        (dir, config)
+    }
+    fn config(path: &std::path::Path) -> ControlConfig {
+        ControlConfig {
+            organization_id: "org-a".into(),
+            token: "z".repeat(32),
+            journal_path: path.to_owned(),
+        }
+    }
+    fn request() -> AdmissionMaintenanceRequest {
+        AdmissionMaintenanceRequest {
+            organization: "org-a".into(),
+            base_revision: 0,
+            admission: AdmissionMode::Draining,
+            reason_hash: sha(b"reason"),
+            key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
+        }
+    }
+    #[test]
+    fn durable_admission_replay_and_cas() {
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        assert_eq!(store.admission_revision(), 0);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+        let mut first = request();
+        assert_eq!(store.change_admission(&first), Ok(()));
+        assert_eq!(store.change_admission(&first), Ok(()));
+        first.reason_hash = sha(b"other");
+        assert_eq!(store.change_admission(&first), Err(409));
+        first.reason_hash = sha(b"reason");
+        let mut other = request();
+        other.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into();
+        assert_eq!(store.change_admission(&other), Err(409));
+        drop(store);
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.admission_revision(), 1);
+        assert!(store.admission_mode() == AdmissionMode::Draining);
+        assert_eq!(store.change_admission(&first), Ok(()));
+        other.base_revision = 1;
+        other.admission = AdmissionMode::Open;
+        assert_eq!(store.change_admission(&other), Ok(()));
+        assert_eq!(store.change_admission(&first), Err(409));
+        assert_eq!(store.change_admission(&other), Ok(()));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.admission_revision(), 2);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+    }
+    #[test]
+    fn admission_failed_write_poison_and_validation() {
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        let mut r = request();
+        r.organization = "foreign".into();
+        assert_eq!(store.change_admission(&r), Err(403));
+        r.organization = "org-a".into();
+        r.reason_hash = "invalid".into();
+        assert_eq!(store.change_admission(&r), Err(400));
+        r.reason_hash = sha(b"reason");
+        r.admission = AdmissionMode::Open;
+        assert_eq!(store.change_admission(&r), Err(409));
+        r.admission = AdmissionMode::Draining;
+        store.inject_write_failure();
+        assert_eq!(store.change_admission(&r), Err(503));
+        assert!(!store.healthy());
+        assert_eq!(store.admission_revision(), 0);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+        assert_eq!(store.change_admission(&r), Err(503));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert!(store.healthy());
+        assert_eq!(store.admission_revision(), 0);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+    }
+    #[test]
+    fn legacy_entries_and_endurance_limit() {
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        let legacy = CreateRequest {
+            organization: "org-a".into(),
+            id: "hub".into(),
+            name: "name".into(),
+            reason_hash: sha(b"reason"),
+            key: "391a568f-bec0-4924-badd-94c5fa0b8cac".into(),
+        };
+        store.commit_action(&legacy, "hub.create").unwrap();
+        drop(store);
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.admission_revision(), 0);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+        let mut collision = request();
+        collision.key = legacy.key;
+        assert_eq!(store.change_admission(&collision), Err(409));
+        while store.keys.len() < MAX_RECORDS {
+            store.keys.insert(
+                format!("fixture-{}", store.keys.len()),
+                (String::new(), String::new()),
+            );
+        }
+        assert_eq!(store.change_admission(&request()), Err(429));
+        assert_eq!(store.admission_revision(), 0);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+    }
+
+    #[test]
+    fn replay_rejects_invalid_transition_even_with_recomputed_record_hash() {
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        store.change_admission(&request()).unwrap();
+        drop(store);
+        let data = std::fs::read_to_string(&path).unwrap();
+        let original: Record = serde_json::from_str(data.trim_end()).unwrap();
+        for mutation in 0..4 {
+            let mut record: Record = serde_json::from_str(data.trim_end()).unwrap();
+            match mutation {
+                0 => record.payload.id = "other".into(),
+                1 => record.payload.request_hash = "0".repeat(64),
+                2 => record.payload.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into(),
+                _ => {
+                    let mut r = request();
+                    r.base_revision = 1;
+                    let body = serde_json::to_string(&r).unwrap();
+                    record.payload.request_hash = sha(body.as_bytes());
+                    record.payload.target = Some(body);
+                }
+            }
+            record.hash = sha(&serde_json::to_vec(&record.payload).unwrap());
+            std::fs::write(
+                &path,
+                format!("{}\n", serde_json::to_string(&record).unwrap()),
+            )
+            .unwrap();
+            assert!(ControlStore::open(config(&path)).is_err());
+        }
+        assert_eq!(original.payload.action, "admission.change");
     }
 }
