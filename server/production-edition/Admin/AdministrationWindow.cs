@@ -34,6 +34,12 @@ internal sealed class AdministrationWindow : Window
     private readonly StackPanel vipPanel = new();
     private readonly StackPanel maintenancePanel = new();
     private readonly StackPanel preferencePanel = new();
+    private readonly StackPanel ingressRuntimePanel = new();
+    private readonly ComboBoxItem ingressRuntimeView = new();
+    private readonly TextBlock ingressRuntimeText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock ingressRuntimePreferenceText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock ingressRuntimeComparisonText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button ingressRuntimeRefresh = new();
     private readonly ComboBoxItem preferenceView = new();
     private readonly TextBlock preferenceStatusText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock preferenceReviewText = new() { TextWrapping = TextWrapping.Wrap };
@@ -136,12 +142,27 @@ internal sealed class AdministrationWindow : Window
         vipView.Content = T("VIP d’entrée", "Ingress VIP");
         maintenanceView.Content = T("Maintenance des admissions", "Admission maintenance");
         preferenceView.Content = T("Préférence du frontal", "Frontend preference");
-        view.Items.Add(configurationView); view.Items.Add(vipView); view.Items.Add(maintenanceView); view.Items.Add(preferenceView);
+        ingressRuntimeView.Content = T("État du frontal", "Frontend status");
+        view.Items.Add(configurationView); view.Items.Add(vipView); view.Items.Add(maintenanceView); view.Items.Add(preferenceView); view.Items.Add(ingressRuntimeView);
         view.SelectedIndex = 0;
         canvas.Children.Add(configurationPanel);
         canvas.Children.Add(vipPanel);
         canvas.Children.Add(maintenancePanel);
         canvas.Children.Add(preferencePanel);
+        canvas.Children.Add(ingressRuntimePanel);
+        var ingressRuntimeCard = Card(ingressRuntimePanel, T("État du frontal", "Frontend status"));
+        ingressRuntimeCard.Children.Add(new TextBlock
+        {
+            Text = T("Observation en lecture seule. La disponibilité de sélection ne prouve pas la capacité complète du service VPN. Les relais TCP actifs ne sont pas des sessions VPN.",
+                "Read-only observation. Selection readiness does not establish full VPN service capacity. Active TCP relays are not VPN sessions."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
+        });
+        SetButton(ingressRuntimeRefresh, T("Actualiser les observations", "Refresh observations"));
+        ingressRuntimeCard.Children.Add(ingressRuntimeRefresh);
+        ingressRuntimeCard.Children.Add(ingressRuntimeText);
+        ingressRuntimeCard.Children.Add(ingressRuntimePreferenceText);
+        ingressRuntimeCard.Children.Add(ingressRuntimeComparisonText);
+        ResetIngressRuntime();
         var preferenceCard = Card(preferencePanel, T("Préférence du frontal", "Frontend preference"));
         preferenceStatusText.Text = T("Actualisez pour lire la préférence enregistrée.", "Refresh to read the saved preference.");
         preferenceCard.Children.Add(preferenceStatusText);
@@ -212,6 +233,7 @@ internal sealed class AdministrationWindow : Window
         vipApply.Click += async (_, _) => await RunVipAsync(ExecuteVipAsync);
         vipOperations.SelectionChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
         vipReason.TextChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
+        ingressRuntimeRefresh.Click += async (_, _) => await ReadIngressRuntimeAsync();
         preferenceRefresh.Click += async (_, _) => await RunPreferenceAsync(ReadPreferenceAsync);
         preferenceReviewButton.Click += (_, _) => PreparePreferenceReview();
         preferenceApply.Click += async (_, _) => await RunPreferenceAsync(SavePreferenceAsync);
@@ -354,6 +376,7 @@ internal sealed class AdministrationWindow : Window
             maintenanceFeedback.Text = "";
             SetPreferenceStatus(null, T("Actualisez pour lire la préférence enregistrée.", "Refresh to read the saved preference."));
             preferenceFeedback.Text = "";
+            ResetIngressRuntime();
             SetVipStatus(null, T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status."));
             vipFeedback.Text = "";
             identity.Text = "";
@@ -406,6 +429,67 @@ internal sealed class AdministrationWindow : Window
             feedback.Text = DescribeResult(result) + " " + result.OperationId;
         }
         finally { await ReadStatusAsync(); }
+    }
+
+    private void ResetIngressRuntime()
+    {
+        ingressRuntimeText.Text = T("Actualisez pour lire l’état du frontal.", "Refresh to read frontend status.");
+        ingressRuntimePreferenceText.Text = "";
+        ingressRuntimeComparisonText.Text = "";
+    }
+
+    private async Task ReadIngressRuntimeAsync()
+    {
+        if (working || connection is not { } current || session?.IngressRuntimeObservationEnabled != true ||
+            session.HaAdministrationMode is not ("configuration-history" or "windows-engine")) return;
+        working = true;
+        ResetIngressRuntime();
+        ingressRuntimeText.Text = T("Lecture de l’état du frontal…", "Reading frontend status…");
+        UpdateControls();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(remaining.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            // These reads are independent of the editable preference review and of each other.
+            var runtimeTask = current.ReadIngressRuntimeAsync(deadline.Token);
+            var preferenceTask = session.IngressPreferenceAdministrationEnabled ? current.ReadIngressPreferenceForComparisonAsync(deadline.Token) : null;
+            try
+            {
+                var runtime = await runtimeTask;
+                string capture = runtime.ObservedAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+                ingressRuntimeText.Text = T($"Capture {capture} · configuration {runtime.ConfigSha256}\nÉcoute TCP {(runtime.ListenerBound ? "ouverte" : "fermée")} · conditions de sélection {(runtime.SelectionReady ? "réunies" : "non réunies")}\nPréférence observée : {runtime.PreferredBackendId ?? "aucune"} · révision {runtime.PreferenceRevision?.ToString(Culture()) ?? "indisponible"}",
+                    $"Captured {capture} · configuration {runtime.ConfigSha256}\nTCP listener {(runtime.ListenerBound ? "open" : "closed")} · selection conditions {(runtime.SelectionReady ? "met" : "unmet")}\nObserved preference: {runtime.PreferredBackendId ?? "none"} · revision {runtime.PreferenceRevision?.ToString(Culture()) ?? "unavailable"}");
+                foreach (var backend in runtime.Backends)
+                    ingressRuntimeText.Text += T($"\n{backend.BackendId} · éligible : {(backend.Ready ? "oui" : "non")} · relais TCP actifs : {backend.ActiveRelays} · âge de l’observation : {(backend.ObservationAgeMs is { } age ? age.ToString(Culture()) + " ms" : "indisponible")}",
+                        $"\n{backend.BackendId} · ready: {(backend.Ready ? "yes" : "no")} · active TCP relays: {backend.ActiveRelays} · observation age: {(backend.ObservationAgeMs is { } ageEn ? ageEn.ToString(Culture()) + " ms" : "unavailable")}");
+            }
+            catch (OperationCanceledException) when (remaining.IsCancellationRequested) { throw; }
+            catch (Exception error) { ingressRuntimeText.Text = T("Frontal : lecture indisponible. ", "Frontend: read unavailable. ") + Failure(error); }
+            if (preferenceTask is not null) try
+            {
+                var preference = await preferenceTask;
+                ingressRuntimePreferenceText.Text = T($"\nPréférence enregistrée : {preference.PreferredBackendId ?? "aucune"} · révision {preference.Revision}",
+                    $"\nSaved preference: {preference.PreferredBackendId ?? "none"} · revision {preference.Revision}");
+            }
+            catch (OperationCanceledException) when (remaining.IsCancellationRequested) { throw; }
+            catch (Exception error) { ingressRuntimePreferenceText.Text = T("\nPréférence enregistrée : lecture indisponible. ", "\nSaved preference: read unavailable. ") + Failure(error); }
+            if (runtimeTask.IsCompletedSuccessfully && preferenceTask?.IsCompletedSuccessfully == true)
+            {
+                bool? comparison = ConfigurationHaClient.CompareIngressRuntimePreference(runtimeTask.Result, preferenceTask.Result);
+                ingressRuntimeComparisonText.Text = comparison switch
+                {
+                    true => T("\nComparaison : préférence et révision concordent.", "\nComparison: preference and revision match."),
+                    false => T("\nLa préférence ou la révision diffère entre les deux relevés.", "\nThe preference or revision differs between the two readings."),
+                    null => T("\nComparaison : impossible pour ces observations.", "\nComparison: these observations cannot be compared.")
+                };
+            }
+        }
+        catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
+        finally
+        {
+            working = false;
+            if (!remaining.IsCancellationRequested) UpdateControls();
+        }
     }
 
     private void SetPreferenceStatus(IngressPreference? value, string message)
@@ -682,12 +766,16 @@ internal sealed class AdministrationWindow : Window
         bool vipAllowed = signedIn && session?.HaAdministrationMode == "configuration-history" && session.IngressVipAdministrationEnabled;
         bool maintenanceAllowed = signedIn && session?.EngineAdmissionMaintenanceEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
         bool preferenceAllowed = signedIn && session?.IngressPreferenceAdministrationEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
+        bool ingressRuntimeAllowed = signedIn && session?.IngressRuntimeObservationEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
+        ingressRuntimeView.Visibility = ingressRuntimeAllowed ? Visibility.Visible : Visibility.Collapsed;
         preferenceView.Visibility = preferenceAllowed ? Visibility.Visible : Visibility.Collapsed;
         vipView.Visibility = vipAllowed ? Visibility.Visible : Visibility.Collapsed;
         maintenanceView.Visibility = maintenanceAllowed ? Visibility.Visible : Visibility.Collapsed;
-        viewSelector.Visibility = vipAllowed || maintenanceAllowed || preferenceAllowed ? Visibility.Visible : Visibility.Collapsed;
-        view.IsEnabled = !working && (vipAllowed || maintenanceAllowed || preferenceAllowed);
-        if ((!vipAllowed && view.SelectedIndex == 1) || (!maintenanceAllowed && view.SelectedIndex == 2) || (!preferenceAllowed && view.SelectedIndex == 3)) view.SelectedIndex = 0;
+        viewSelector.Visibility = vipAllowed || maintenanceAllowed || preferenceAllowed || ingressRuntimeAllowed ? Visibility.Visible : Visibility.Collapsed;
+        view.IsEnabled = !working && (vipAllowed || maintenanceAllowed || preferenceAllowed || ingressRuntimeAllowed);
+        if ((!vipAllowed && view.SelectedIndex == 1) || (!maintenanceAllowed && view.SelectedIndex == 2) || (!preferenceAllowed && view.SelectedIndex == 3) || (!ingressRuntimeAllowed && view.SelectedIndex == 4)) view.SelectedIndex = 0;
+        ingressRuntimePanel.Visibility = ingressRuntimeAllowed && view.SelectedIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
+        ingressRuntimeRefresh.IsEnabled = !working && ingressRuntimeAllowed;
         configurationPanel.Visibility = view.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         vipPanel.Visibility = vipAllowed && view.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         preferencePanel.Visibility = preferenceAllowed && view.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;

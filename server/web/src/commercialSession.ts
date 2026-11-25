@@ -1,5 +1,5 @@
 export type HaAdministrationMode = "configuration-history" | "windows-engine" | "unavailable";
-export type CommercialSession={authenticated:true;administratorId:string;role:"admin";authenticationMode:"password"|"legacy_token";haAdministrationMode?:HaAdministrationMode;ingressVipAdministrationEnabled?:boolean;ingressPreferenceAdministrationEnabled?:boolean;engineAdmissionMaintenanceEnabled?:boolean};
+export type CommercialSession={authenticated:true;administratorId:string;role:"admin";authenticationMode:"password"|"legacy_token";haAdministrationMode?:HaAdministrationMode;ingressVipAdministrationEnabled?:boolean;ingressPreferenceAdministrationEnabled?:boolean;ingressRuntimeObservationEnabled?:boolean;engineAdmissionMaintenanceEnabled?:boolean};
 export function parseCommercialSession(value:unknown,expectedMode:"password"|"legacy_token"):CommercialSession {
  if(!value||typeof value!=="object")throw new Error("invalid_session");
  const s=value as Record<string,unknown>;
@@ -11,6 +11,7 @@ export function parseCommercialSession(value:unknown,expectedMode:"password"|"le
  }
  if (typeof s.ingressVipAdministrationEnabled === "boolean") session.ingressVipAdministrationEnabled = s.ingressVipAdministrationEnabled;
  if (typeof s.ingressPreferenceAdministrationEnabled === "boolean") session.ingressPreferenceAdministrationEnabled = s.ingressPreferenceAdministrationEnabled;
+ if (typeof s.ingressRuntimeObservationEnabled === "boolean") session.ingressRuntimeObservationEnabled = s.ingressRuntimeObservationEnabled;
  if (typeof s.engineAdmissionMaintenanceEnabled === "boolean") session.engineAdmissionMaintenanceEnabled = s.engineAdmissionMaintenanceEnabled;
  return session;
 }

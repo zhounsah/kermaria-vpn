@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace Kermaria.Server.Admin;
 
-internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode, bool IngressVipAdministrationEnabled = false, bool EngineAdmissionMaintenanceEnabled = false, bool IngressPreferenceAdministrationEnabled = false);
+internal sealed record AdministratorSession(string AdministratorId, string? HaAdministrationMode, bool IngressVipAdministrationEnabled = false, bool EngineAdmissionMaintenanceEnabled = false, bool IngressPreferenceAdministrationEnabled = false, bool IngressRuntimeObservationEnabled = false);
 internal enum ConfigurationHaOperation { Initialize, Acquire, Release, FinishRelease, CatchUp, ConfirmReplica, MigrateAccounts }
 internal sealed record ConfigurationHaState(string ClusterId, ulong Generation, string LocalNode, string PeerNode, int Role, ulong Epoch, string Holder, int Phase, Guid Transfer);
 internal sealed record ConfigurationHaPeriodicReplication(string Status, DateTimeOffset? ConfirmedAt, ulong? Revision);
@@ -33,6 +33,7 @@ internal sealed partial class ConfigurationHaClient : IDisposable
     private bool ingressVipAdministrationEnabled;
     private bool engineAdmissionMaintenanceEnabled;
     private bool ingressPreferenceAdministrationEnabled;
+    private bool ingressRuntimeObservationEnabled;
 
     internal ConfigurationHaClient(Uri endpoint)
     {
@@ -94,13 +95,14 @@ internal sealed partial class ConfigurationHaClient : IDisposable
         ingressVipAdministrationEnabled = x.TryGetProperty("ingressVipAdministrationEnabled", out var vip) && vip.ValueKind == JsonValueKind.True;
         engineAdmissionMaintenanceEnabled = x.TryGetProperty("engineAdmissionMaintenanceEnabled", out var maintenance) && maintenance.ValueKind == JsonValueKind.True;
         ingressPreferenceAdministrationEnabled = x.TryGetProperty("ingressPreferenceAdministrationEnabled", out var preference) && preference.ValueKind == JsonValueKind.True;
-        return new(Str(x, "administratorId"), ha, ingressVipAdministrationEnabled, engineAdmissionMaintenanceEnabled, ingressPreferenceAdministrationEnabled);
+        ingressRuntimeObservationEnabled = x.TryGetProperty("ingressRuntimeObservationEnabled", out var runtime) && runtime.ValueKind == JsonValueKind.True;
+        return new(Str(x, "administratorId"), ha, ingressVipAdministrationEnabled, engineAdmissionMaintenanceEnabled, ingressPreferenceAdministrationEnabled, ingressRuntimeObservationEnabled);
     }
 
     internal async Task SignOutAsync(CancellationToken ct)
     {
         try { if (cookieSession) { using var ignored = await Send(HttpMethod.Post, "/api/v1/admin/logout", null, ct); } }
-        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; ingressVipAdministrationEnabled = false; engineAdmissionMaintenanceEnabled = false; maintenanceObservation = null; ingressPreferenceObservation = null; ingressPreferenceAdministrationEnabled = false; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
+        finally { cookieSession = false; authenticated = false; token = null; haAdministrationMode = null; ingressVipAdministrationEnabled = false; engineAdmissionMaintenanceEnabled = false; maintenanceObservation = null; ingressPreferenceObservation = null; ingressPreferenceAdministrationEnabled = false; ingressRuntimeObservationEnabled = false; cookies.GetCookies(client.BaseAddress!).Cast<Cookie>().ToList().ForEach(c => c.Expired = true); }
     }
 
     internal async Task<ConfigurationHaStatus> ReadStatusAsync(CancellationToken ct)
@@ -214,7 +216,7 @@ internal sealed partial class ConfigurationHaClient : IDisposable
     private static string EscapeReason(string value) => Uri.EscapeDataString(value).Replace("%21", "!").Replace("%27", "'").Replace("%28", "(").Replace("%29", ")").Replace("%2A", "*");
     private static bool ValidUnicode(string s) { for (int i = 0; i < s.Length; i++) { if (char.IsHighSurrogate(s[i])) { if (++i >= s.Length || !char.IsLowSurrogate(s[i])) return false; } else if (char.IsLowSurrogate(s[i])) return false; } return true; }
     private void RequireSession() { if (!authenticated || haAdministrationMode != "configuration-history") throw new InvalidOperationException("configuration_ha_session_required"); }
-    public void Dispose() { token = null; authenticated = false; ingressVipAdministrationEnabled = false; ingressPreferenceAdministrationEnabled = false; ingressPreferenceObservation = null; client.Dispose(); }
+    public void Dispose() { token = null; authenticated = false; ingressVipAdministrationEnabled = false; ingressPreferenceAdministrationEnabled = false; ingressPreferenceObservation = null; ingressRuntimeObservationEnabled = false; client.Dispose(); }
 
     private static bool Invalid(Exception e) => e is FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException or OverflowException or NullReferenceException;
     private static JsonElement Prop(JsonElement x, string name) { if (x.ValueKind != JsonValueKind.Object || !x.TryGetProperty(name, out var p)) throw new FormatException(); return p; }

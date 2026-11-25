@@ -289,7 +289,8 @@ try{
     Check(session.RootElement.GetProperty("haAdministrationMode").GetString()=="windows-engine" &&
         !session.RootElement.GetProperty("ingressVipAdministrationEnabled").GetBoolean() &&
         session.RootElement.GetProperty("engineAdmissionMaintenanceEnabled").GetBoolean() &&
-        session.RootElement.GetProperty("ingressPreferenceAdministrationEnabled").GetBoolean());
+        session.RootElement.GetProperty("ingressPreferenceAdministrationEnabled").GetBoolean() &&
+        session.RootElement.GetProperty("ingressRuntimeObservationEnabled").GetBoolean());
  using(var attemptMigration=await client.PostAsync(migrationRoute,null))
     Check(attemptMigration.StatusCode==HttpStatusCode.NotFound);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);

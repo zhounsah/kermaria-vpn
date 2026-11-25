@@ -65,6 +65,8 @@ La réponse donne le périmètre commun à l’API de préférence, le digest de
 
 Un frontal en veille VIP sans relais actif, un service absent ou une réponse invérifiable donne `503` sans compteurs. Les API de préférence et d’observation réalisent des lectures distinctes. Leurs périmètres et leurs révisions permettent de rapprocher une décision enregistrée de son observation.
 
+La vue **État du frontal** apparaît dans les consoles Web et Windows lorsque la session administrateur annonce `ingressRuntimeObservationEnabled`. Une actualisation relève l’écoute TCP, la préférence observée et les flux par moteur. La vue lit séparément la préférence enregistrée quand la session le permet. Elle compare les deux préférences si le périmètre et l’ordre des moteurs concordent et que les deux révisions dynamiques sont renseignées. Si le frontal répond `503`, la vue retire les mesures du frontal et peut encore présenter la préférence lue séparément.
+
 ## Drainage du moteur commercial
 
 L’API administrateur `GET /api/v1/engine-setup/admission-maintenance` lit l’état du moteur SCM détenu par la console du nœud. Elle renvoie le mode `open` ou `draining`, sa révision et les compteurs observés des sessions actives et des admissions en attente de confirmation. Les négociations qui n’ont encore réservé aucune session peuvent être en cours. En mode `draining`, elles ne peuvent pas acquérir de session. Une réponse indisponible empêche de conclure au drainage.

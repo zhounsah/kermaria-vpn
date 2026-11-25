@@ -42,3 +42,12 @@ test("ingress preference capability requires an authenticated explicit boolean",
  assert.throws(()=>parseCommercialSession({...base,authenticated:false,ingressPreferenceAdministrationEnabled:true},"password"));
  assert.equal(parseCommercialSession(base,"password").ingressPreferenceAdministrationEnabled,undefined);
 });
+
+ test("runtime observation capability requires an explicit authenticated boolean",()=>{
+ const base={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"password"};
+ for(const mode of ["windows-engine","configuration-history"]) {
+  for(const flag of [true,false]) assert.equal(parseCommercialSession({...base,haAdministrationMode:mode,ingressRuntimeObservationEnabled:flag},"password").ingressRuntimeObservationEnabled,flag);
+  for(const flag of [null,"true",1,undefined]) assert.equal(parseCommercialSession({...base,haAdministrationMode:mode,ingressRuntimeObservationEnabled:flag},"password").ingressRuntimeObservationEnabled,undefined);
+ }
+ assert.throws(()=>parseCommercialSession({...base,authenticated:false,ingressRuntimeObservationEnabled:true},"password"));
+ });

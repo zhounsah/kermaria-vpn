@@ -30,6 +30,15 @@ internal sealed partial class ConfigurationHaClient
         catch (Exception e) when (Invalid(e)) { throw new InvalidOperationException("invalid_ingress_preference_status"); }
     }
 
+    // Observation for the read-only runtime view must not replace the editable review.
+    internal async Task<IngressPreference> ReadIngressPreferenceForComparisonAsync(CancellationToken ct)
+    {
+        RequirePreferenceSession();
+        using var doc = await Send(HttpMethod.Get, PreferenceRoute, null, ct);
+        try { return ParsePreference(doc.RootElement); }
+        catch (Exception e) when (Invalid(e)) { throw new InvalidOperationException("invalid_ingress_preference_status"); }
+    }
+
     internal async Task<IngressPreference> SaveIngressPreferenceAsync(IngressPreference observed, string target, string reason, CancellationToken ct)
     {
         RequirePreferenceSession();
