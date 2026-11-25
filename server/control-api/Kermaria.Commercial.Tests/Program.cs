@@ -201,7 +201,9 @@ try{
     {
         using var status = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Check(response.StatusCode == HttpStatusCode.Conflict &&
+            response.Headers.CacheControl?.NoStore == true &&
             status.RootElement.GetProperty("reason").GetString() == "ingress_ownership_missing" &&
+            status.RootElement.GetProperty("error").GetString() == "ingress_ownership_missing" &&
             !Directory.Exists(Path.Combine(directory, "ingress-provision")));
     }
     foreach (string body in new[] {
@@ -229,7 +231,8 @@ try{
  using(var session = JsonDocument.Parse(await client.GetStringAsync("/api/v1/admin/session")))
     Check(session.RootElement.GetProperty("haAdministrationMode").GetString()=="windows-engine" &&
         !session.RootElement.GetProperty("ingressVipAdministrationEnabled").GetBoolean() &&
-        session.RootElement.GetProperty("engineAdmissionMaintenanceEnabled").GetBoolean());
+        session.RootElement.GetProperty("engineAdmissionMaintenanceEnabled").GetBoolean() &&
+        session.RootElement.GetProperty("ingressPreferenceAdministrationEnabled").GetBoolean());
  using(var attemptMigration=await client.PostAsync(migrationRoute,null))
     Check(attemptMigration.StatusCode==HttpStatusCode.NotFound);
  Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);

@@ -31,3 +31,14 @@ test("engine maintenance capability is explicitly boolean and absent otherwise",
  for(const value of ["true",1,null,{},undefined]) assert.equal(parseCommercialSession({...session,engineAdmissionMaintenanceEnabled:value},"password").engineAdmissionMaintenanceEnabled,undefined);
  assert.equal(parseCommercialSession(session,"password").engineAdmissionMaintenanceEnabled,undefined);
 });
+
+
+test("ingress preference capability requires an authenticated explicit boolean",()=>{
+ const base={authenticated:true,administratorId:"owner",role:"admin",authenticationMode:"password"};
+ for (const mode of ["configuration-history","windows-engine"]) {
+  for (const flag of [true,false]) assert.equal(parseCommercialSession({...base,haAdministrationMode:mode,ingressPreferenceAdministrationEnabled:flag},"password").ingressPreferenceAdministrationEnabled,flag);
+  for (const flag of ["true",1,null,{},undefined]) assert.equal(parseCommercialSession({...base,haAdministrationMode:mode,ingressPreferenceAdministrationEnabled:flag},"password").ingressPreferenceAdministrationEnabled,undefined);
+ }
+ assert.throws(()=>parseCommercialSession({...base,authenticated:false,ingressPreferenceAdministrationEnabled:true},"password"));
+ assert.equal(parseCommercialSession(base,"password").ingressPreferenceAdministrationEnabled,undefined);
+});

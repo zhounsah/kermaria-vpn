@@ -33,6 +33,18 @@ internal sealed class AdministrationWindow : Window
     private readonly StackPanel configurationPanel = new();
     private readonly StackPanel vipPanel = new();
     private readonly StackPanel maintenancePanel = new();
+    private readonly StackPanel preferencePanel = new();
+    private readonly ComboBoxItem preferenceView = new();
+    private readonly TextBlock preferenceStatusText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock preferenceReviewText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock preferenceFeedback = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox preferenceTarget = new();
+    private readonly TextBox preferenceReason = new() { MaxLength = 1024 };
+    private readonly Button preferenceRefresh = new();
+    private readonly Button preferenceReviewButton = new();
+    private readonly Button preferenceApply = new();
+    private IngressPreference? preferenceStatus;
+    private (IngressPreference Status, string Target, string Reason)? preferenceReview;
     private readonly ComboBoxItem configurationView = new();
     private readonly ComboBoxItem vipView = new();
     private readonly ComboBoxItem maintenanceView = new();
@@ -123,11 +135,26 @@ internal sealed class AdministrationWindow : Window
         configurationView.Content = T("Configuration", "Configuration");
         vipView.Content = T("VIP d’entrée", "Ingress VIP");
         maintenanceView.Content = T("Maintenance des admissions", "Admission maintenance");
-        view.Items.Add(configurationView); view.Items.Add(vipView); view.Items.Add(maintenanceView);
+        preferenceView.Content = T("Préférence du frontal", "Frontend preference");
+        view.Items.Add(configurationView); view.Items.Add(vipView); view.Items.Add(maintenanceView); view.Items.Add(preferenceView);
         view.SelectedIndex = 0;
         canvas.Children.Add(configurationPanel);
         canvas.Children.Add(vipPanel);
         canvas.Children.Add(maintenancePanel);
+        canvas.Children.Add(preferencePanel);
+        var preferenceCard = Card(preferencePanel, T("Préférence du frontal", "Frontend preference"));
+        preferenceStatusText.Text = T("Actualisez pour lire la préférence enregistrée.", "Refresh to read the saved preference.");
+        preferenceCard.Children.Add(preferenceStatusText);
+        SetButton(preferenceRefresh, T("Actualiser la préférence", "Refresh preference"));
+        preferenceCard.Children.Add(preferenceRefresh);
+        Field(preferenceCard, T("Choisir le moteur préféré", "Choose a preferred backend"), preferenceTarget);
+        Field(preferenceCard, T("Motif du changement", "Change reason"), preferenceReason);
+        SetButton(preferenceReviewButton, T("Préparer la revue", "Prepare review"));
+        preferenceCard.Children.Add(preferenceReviewButton);
+        preferenceCard.Children.Add(preferenceReviewText);
+        SetButton(preferenceApply, T("Confirmer la préférence", "Confirm preference"), primary: true);
+        preferenceCard.Children.Add(preferenceApply);
+        preferenceCard.Children.Add(preferenceFeedback);
         var maintenanceCard = Card(maintenancePanel, T("Maintenance des admissions moteur", "Engine admission maintenance"));
         maintenanceStatusText.Text = T("Actualisez pour lire les admissions.", "Refresh to read admission status.");
         maintenanceCard.Children.Add(maintenanceStatusText);
@@ -185,6 +212,11 @@ internal sealed class AdministrationWindow : Window
         vipApply.Click += async (_, _) => await RunVipAsync(ExecuteVipAsync);
         vipOperations.SelectionChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
         vipReason.TextChanged += (_, _) => { vipReview = null; vipReviewDetails.Text = ""; UpdateControls(); };
+        preferenceRefresh.Click += async (_, _) => await RunPreferenceAsync(ReadPreferenceAsync);
+        preferenceReviewButton.Click += (_, _) => PreparePreferenceReview();
+        preferenceApply.Click += async (_, _) => await RunPreferenceAsync(SavePreferenceAsync);
+        preferenceTarget.SelectionChanged += (_, _) => { preferenceReview = null; preferenceReviewText.Text = ""; UpdateControls(); };
+        preferenceReason.TextChanged += (_, _) => { preferenceReview = null; preferenceReviewText.Text = ""; UpdateControls(); };
         maintenanceRefresh.Click += async (_, _) => await RunMaintenanceAsync(ReadMaintenanceAsync);
         maintenanceReviewButton.Click += (_, _) => PrepareMaintenanceReview();
         maintenanceApply.Click += async (_, _) => await RunMaintenanceAsync(ExecuteMaintenanceAsync);
@@ -320,6 +352,8 @@ internal sealed class AdministrationWindow : Window
             session = null;
             SetMaintenanceStatus(null, T("Actualisez pour lire les admissions.", "Refresh to read admission status."));
             maintenanceFeedback.Text = "";
+            SetPreferenceStatus(null, T("Actualisez pour lire la préférence enregistrée.", "Refresh to read the saved preference."));
+            preferenceFeedback.Text = "";
             SetVipStatus(null, T("Actualisez pour lire l’état VIP.", "Refresh to read VIP status."));
             vipFeedback.Text = "";
             identity.Text = "";
@@ -372,6 +406,64 @@ internal sealed class AdministrationWindow : Window
             feedback.Text = DescribeResult(result) + " " + result.OperationId;
         }
         finally { await ReadStatusAsync(); }
+    }
+
+    private void SetPreferenceStatus(IngressPreference? value, string message)
+    {
+        preferenceStatus = value; preferenceReview = null; preferenceReviewText.Text = "";
+        preferenceTarget.ItemsSource = value?.AllowedBackendIds;
+        preferenceTarget.SelectedIndex = -1;
+        preferenceStatusText.Text = value == null ? message :
+            T($"Moteur préféré enregistré : {value.PreferredBackendId ?? "aucun"} · révision {value.Revision}\nLe routage effectif dépend de l’éligibilité des moteurs.",
+              $"Saved preferred backend: {value.PreferredBackendId ?? "none"} · revision {value.Revision}\nActual routing depends on backend eligibility.");
+        UpdateControls();
+    }
+
+    private async Task RunPreferenceAsync(Func<Task> action)
+    {
+        if (working) return;
+        working = true; preferenceFeedback.Text = ""; UpdateControls();
+        try { await action(); }
+        catch (OperationCanceledException) when (remaining.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            string message = error.Message switch
+            {
+                "dynamic_preference_not_configured" => T("La préférence dynamique n’est pas configurée.", "Dynamic preference is not configured."),
+                "ingress_ownership_missing" => T("La console doit d’abord enregistrer le frontal TCP.", "The console must register the TCP frontend first."),
+                "stale_scope" or "revision_conflict" or "operation_key_conflict" or "operation_in_progress" =>
+                    T("La préférence a changé ou une autre opération est en cours. Actualisez-la.", "The preference has changed or another operation is in progress. Refresh it."),
+                _ => Failure(error)
+            };
+            SetPreferenceStatus(null, "");
+            preferenceFeedback.Text = message;
+        }
+        finally { working = false; if (!remaining.IsCancellationRequested) UpdateControls(); }
+    }
+
+    private async Task ReadPreferenceAsync()
+    {
+        if (connection == null) return;
+        SetPreferenceStatus(null, T("Lecture en cours…", "Reading…"));
+        SetPreferenceStatus(await connection.ReadIngressPreferenceAsync(remaining.Token), "");
+    }
+
+    private void PreparePreferenceReview()
+    {
+        if (preferenceStatus is not { } observed || preferenceTarget.SelectedItem is not string target || string.IsNullOrWhiteSpace(preferenceReason.Text)) return;
+        var auditReason = preferenceReason.Text.Trim();
+        preferenceReview = (observed, target, auditReason);
+        preferenceReviewText.Text = T($"Moteur choisi : {target} · révision {observed.Revision}\nMotif : {auditReason}",
+            $"Selected backend: {target} · revision {observed.Revision}\nReason: {auditReason}");
+        UpdateControls();
+    }
+
+    private async Task SavePreferenceAsync()
+    {
+        if (connection == null || preferenceReview is not { } reviewed || !ReferenceEquals(preferenceStatus, reviewed.Status)) return;
+        SetPreferenceStatus(null, T("Relisez la préférence avant toute nouvelle action.", "Refresh the preference before another action."));
+        var result = await connection.SaveIngressPreferenceAsync(reviewed.Status, reviewed.Target, reviewed.Reason, remaining.Token);
+        preferenceFeedback.Text = T($"Préférence enregistrée à la révision {result.Revision}. Relisez-la avant toute nouvelle action.", $"Preference saved at revision {result.Revision}. Refresh it before another action.");
     }
 
     private async Task RunVipAsync(Func<Task> action)
@@ -589,13 +681,21 @@ internal sealed class AdministrationWindow : Window
         bool signedIn = connection is not null;
         bool vipAllowed = signedIn && session?.HaAdministrationMode == "configuration-history" && session.IngressVipAdministrationEnabled;
         bool maintenanceAllowed = signedIn && session?.EngineAdmissionMaintenanceEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
+        bool preferenceAllowed = signedIn && session?.IngressPreferenceAdministrationEnabled == true && session.HaAdministrationMode is "configuration-history" or "windows-engine";
+        preferenceView.Visibility = preferenceAllowed ? Visibility.Visible : Visibility.Collapsed;
         vipView.Visibility = vipAllowed ? Visibility.Visible : Visibility.Collapsed;
         maintenanceView.Visibility = maintenanceAllowed ? Visibility.Visible : Visibility.Collapsed;
-        viewSelector.Visibility = vipAllowed || maintenanceAllowed ? Visibility.Visible : Visibility.Collapsed;
-        view.IsEnabled = !working && (vipAllowed || maintenanceAllowed);
-        if ((!vipAllowed && view.SelectedIndex == 1) || (!maintenanceAllowed && view.SelectedIndex == 2)) view.SelectedIndex = 0;
+        viewSelector.Visibility = vipAllowed || maintenanceAllowed || preferenceAllowed ? Visibility.Visible : Visibility.Collapsed;
+        view.IsEnabled = !working && (vipAllowed || maintenanceAllowed || preferenceAllowed);
+        if ((!vipAllowed && view.SelectedIndex == 1) || (!maintenanceAllowed && view.SelectedIndex == 2) || (!preferenceAllowed && view.SelectedIndex == 3)) view.SelectedIndex = 0;
         configurationPanel.Visibility = view.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         vipPanel.Visibility = vipAllowed && view.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        preferencePanel.Visibility = preferenceAllowed && view.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        preferenceRefresh.IsEnabled = !working && preferenceAllowed;
+        preferenceTarget.IsEnabled = !working && preferenceStatus is not null;
+        preferenceReason.IsEnabled = !working && preferenceStatus is not null;
+        preferenceReviewButton.IsEnabled = !working && preferenceStatus is not null && preferenceStatus.Revision != ulong.MaxValue && preferenceTarget.SelectedItem is string && !string.IsNullOrWhiteSpace(preferenceReason.Text);
+        preferenceApply.IsEnabled = !working && preferenceAllowed && preferenceReview is not null;
         maintenancePanel.Visibility = maintenanceAllowed && view.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         bool mayConnect = !working && !signedIn;
         endpoint.IsEnabled = authentication.IsEnabled = credential.IsEnabled = connect.IsEnabled = mayConnect;

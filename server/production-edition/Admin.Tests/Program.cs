@@ -106,6 +106,7 @@ static class Program
         listener.Stop(); await server;
         await VipTests.Run();
         await EngineAdmissionMaintenanceTests.Run();
+        await IngressPreferenceTests.Run();
         Console.WriteLine("PASS: endpoint, cookie/token sessions, origin, Unicode reason, duplicate JSON and redirect refusals, migration recovery");
     }
 }

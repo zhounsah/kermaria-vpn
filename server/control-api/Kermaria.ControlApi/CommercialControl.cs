@@ -217,7 +217,8 @@ public static class CommercialControl
             haAdministrationMode = configurationAuthority is not null ? "configuration-history" :
                 windowsHa is not null ? "windows-engine" : "unavailable",
             ingressVipAdministrationEnabled = configurationAuthority?.ManagesIngressVip == true,
-            engineAdmissionMaintenanceEnabled = ipsecConsole is null
+            engineAdmissionMaintenanceEnabled = ipsecConsole is null,
+            ingressPreferenceAdministrationEnabled = ipsecConsole is null
         }));
         app.MapPost("/api/v1/admin/logout",(HttpContext context)=>{if(context.Request.Cookies.TryGetValue(cookieName,out var session))lock(sessions)sessions.Remove(session);context.Response.Cookies.Delete(cookieName,new CookieOptions{Path="/",Secure=context.Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});return Results.Ok(new{authenticated=false});});
         app.MapGet("/api/v1/product",()=>new{productName="Kermaria VPN",configured=store.Read().Revision>0,administratorConfigured=access is not null||credential is not null,authenticationMode=access is not null?"password":credential is not null?"legacy_token":"unconfigured",dataAdmission="denied_until_independently_authorized_policy",networkObjectsCreatedAutomatically=false,standaloneIpsec});

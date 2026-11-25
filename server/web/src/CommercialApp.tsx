@@ -20,6 +20,7 @@ const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
 const IngressVipHaPanel = lazy(() => import("./IngressVipHaPanel"));
 const ConfigurationHaPanel = lazy(() => import("./ConfigurationHaPanel"));
+const IngressPreferencePanel = lazy(() => import("./IngressPreferencePanel"));
 const EngineAdmissionMaintenancePanel = lazy(() => import("./EngineAdmissionMaintenancePanel"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
@@ -59,9 +60,10 @@ export default function CommercialApp() {
   const [adminSession, setAdminSession] = useState<CommercialSession | null>(null);
   const administrator = adminSession?.administratorId ?? "";
   const haAdministrationMode = adminSession ? adminSession.haAdministrationMode ?? "windows-engine" : "unavailable";
-  const [haView, setHaView] = useState<"configuration" | "vip" | "admission">("configuration");
+  const [haView, setHaView] = useState<"configuration" | "vip" | "admission" | "preference">("configuration");
   const vipEnabled = haAdministrationMode === "configuration-history" && adminSession?.ingressVipAdministrationEnabled === true;
   const admissionEnabled = (haAdministrationMode === "configuration-history" || haAdministrationMode === "windows-engine") && adminSession?.engineAdmissionMaintenanceEnabled === true;
+  const preferenceEnabled = (haAdministrationMode === "configuration-history" || haAdministrationMode === "windows-engine") && adminSession?.ingressPreferenceAdministrationEnabled === true;
   const [config,setConfig] = useState<Configuration|null>(null), [editor,setEditor] = useState("");
   const pendingSave = useRef<ConfigurationSave | null>(null);
   const [notice,setNotice] = useState(""), [busy,setBusy] = useState(false), [formOpen,setFormOpen] = useState(false);
@@ -176,9 +178,9 @@ export default function CommercialApp() {
       {config && page === "ha" && (
         haAdministrationMode === "windows-engine" || haAdministrationMode === "configuration-history" ? (
           <>
-          {vipEnabled || admissionEnabled ? <div role="group" aria-label={t("Vue HA", "HA view")}><button type="button" disabled={navigationLocked} aria-pressed={haView === "configuration" || (haView === "vip" && !vipEnabled) || (haView === "admission" && !admissionEnabled)} onClick={() => setHaView("configuration")}>{t("Configuration", "Configuration")}</button>{vipEnabled && <button type="button" disabled={navigationLocked} aria-pressed={haView === "vip"} onClick={() => setHaView("vip")}>{t("VIP d’entrée", "Ingress VIP")}</button>}{admissionEnabled && <button type="button" disabled={navigationLocked} aria-pressed={haView === "admission"} onClick={() => setHaView("admission")}>{t("Admission du moteur", "Engine admission")}</button>}</div> : null}
+          {vipEnabled || admissionEnabled || preferenceEnabled ? <div role="group" aria-label={t("Vue HA", "HA view")}><button type="button" disabled={navigationLocked} aria-pressed={haView === "configuration" || (haView === "vip" && !vipEnabled) || (haView === "admission" && !admissionEnabled) || (haView === "preference" && !preferenceEnabled)} onClick={() => setHaView("configuration")}>{t("Configuration", "Configuration")}</button>{vipEnabled && <button type="button" disabled={navigationLocked} aria-pressed={haView === "vip"} onClick={() => setHaView("vip")}>{t("VIP d’entrée", "Ingress VIP")}</button>}{admissionEnabled && <button type="button" disabled={navigationLocked} aria-pressed={haView === "admission"} onClick={() => setHaView("admission")}>{t("Admission du moteur", "Engine admission")}</button>}{preferenceEnabled && <button type="button" disabled={navigationLocked} aria-pressed={haView === "preference"} onClick={() => setHaView("preference")}>{t("Préférence du frontal", "Frontend preference")}</button>}</div> : null}
           <Suspense fallback={<p role="status">{t("Lecture de l’état de haute disponibilité…", "Reading high availability status…")}</p>}>
-            {admissionEnabled && haView === "admission" ? <EngineAdmissionMaintenancePanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}/> : vipEnabled && haView === "vip" ? <IngressVipHaPanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}/> : haAdministrationMode === "windows-engine" ? <WindowsHaPanel token={legacyToken}/> : <ConfigurationHaPanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}
+            {preferenceEnabled && haView === "preference" ? <IngressPreferencePanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}/> : admissionEnabled && haView === "admission" ? <EngineAdmissionMaintenancePanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}/> : vipEnabled && haView === "vip" ? <IngressVipHaPanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}/> : haAdministrationMode === "windows-engine" ? <WindowsHaPanel token={legacyToken}/> : <ConfigurationHaPanel token={legacyToken} disabled={busy || dirty} onBusyChange={setFormOpen}
               onConfigurationChanged={async () => {
                 const latest = await request("/api/v1/configuration") as Configuration;
                 setConfig(latest);

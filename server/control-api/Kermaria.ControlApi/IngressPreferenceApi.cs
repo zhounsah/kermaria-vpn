@@ -109,8 +109,14 @@ public static partial class EngineProvisionApi
     private static void MapIngressPreference(WebApplication app, string root, Func<string> actor)
     {
         const string route = "/api/v1/engine-setup/ingress/relay/preference";
-        app.MapGet(route, () =>
+        static IResult Refused(Exception failure)
         {
+            string reason = failure is Refusal ? failure.Message : "preference_unavailable";
+            return Results.Conflict(new { reason, error = reason });
+        }
+        app.MapGet(route, (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
             try
             {
                 if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
@@ -120,11 +126,11 @@ public static partial class EngineProvisionApi
                 if (CurrentPreferenceContext(root, role).Scope != current.Scope) throw new Refusal("stale_scope");
                 return Results.Json(PreferenceResult(current, state));
             }
-            catch (Exception error) when (Known(error))
-            { return Results.Conflict(new { reason = error is Refusal ? error.Message : "preference_unavailable" }); }
+            catch (Exception error) when (Known(error)) { return Refused(error); }
         });
         app.MapPut(route, async (HttpContext context) =>
         {
+            context.Response.Headers.CacheControl = "no-store";
             try
             {
                 if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
@@ -163,8 +169,7 @@ public static partial class EngineProvisionApi
                 }
                 return Results.Json(PreferenceResult(current, next));
             }
-            catch (Exception error) when (Known(error))
-            { return Results.Conflict(new { reason = error is Refusal ? error.Message : "preference_unavailable" }); }
+            catch (Exception error) when (Known(error)) { return Refused(error); }
         });
     }
 }
