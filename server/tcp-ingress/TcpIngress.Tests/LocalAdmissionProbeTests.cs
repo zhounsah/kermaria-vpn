@@ -68,22 +68,41 @@ internal static class LocalAdmissionProbeTests
             new("first", ((IPEndPoint)firstStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey),
             new("second", ((IPEndPoint)secondStatus.LocalEndpoint).Port, "org-a", 1, digest, FixtureKey)
         };
-        string? desired = "first";
+        IngressPreferenceSelection? desired = new("first", 10);
         int secondReady = 1;
+        int gate = 1;
         int blockReader = 0;
         using var releaseReader = new ManualResetEventSlim(false);
         var enteredReader = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var runtime = new AdmissionIngress(new(new(IPAddress.Loopback, 0),
-            [new("first", firstEndpoint), new("second", secondEndpoint)], 8,
-            TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(4)),
+            [new("first", firstEndpoint), new("second", secondEndpoint)], 3,
+            TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(4),
+            AdmissionAllowed: () => Volatile.Read(ref gate) switch
+            {
+                2 => throw new InvalidOperationException("fixture gate failure"),
+                1 => true,
+                _ => false
+            }),
             sources, [], "first", TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1),
-            readPreference: () =>
+            readPreferenceState: () =>
             {
                 if (Volatile.Read(ref blockReader) == 1) { enteredReader.TrySetResult(); releaseReader.Wait(); }
                 var value = Volatile.Read(ref desired);
-                if (value == "corrupt") throw new InvalidDataException();
+                if (value?.BackendId == "corrupt") throw new InvalidDataException();
                 return value;
             });
+        Check(runtime.ReadRoutingObservation() is { ListenerBound: false, SelectionReady: false, PreferredBackendId: null } initial &&
+            initial.Backends.All(b => !b.Ready && b.ObservationAgeMs is null && b.ActiveRelays == 0));
+        try
+        {
+            _ = new AdmissionIngress(new(new(IPAddress.Loopback, 0),
+                [new("first", firstEndpoint), new("second", secondEndpoint)], 3,
+                TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan, TimeSpan.FromSeconds(4)),
+                sources, [], "first", TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1),
+                readPreference: () => "first", readPreferenceState: () => new("first", 1));
+            throw new InvalidOperationException("Conflicting preference readers accepted.");
+        }
+        catch (ArgumentException) { }
         using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var p1 = PublishAsync(firstStatus, firstEndpoint, digest, () => true, done.Token);
         var p2 = PublishAsync(secondStatus, secondEndpoint, digest, () => Volatile.Read(ref secondReady) == 1, done.Token);
@@ -93,16 +112,21 @@ internal static class LocalAdmissionProbeTests
         {
             var endpoint = await listening.Task.WaitAsync(stop);
             await WaitAsync(s => s.PreferredBackendId == "first" && s.Readiness.Count == 2);
+            await WaitObservation(o => o.ListenerBound && o.SelectionReady && o.PreferenceRevision == 10 &&
+                o.Backends.All(b => b.Ready && b.ObservationAgeMs >= 0 && b.ActiveRelays == 0));
             using var old = new TcpClient();
             await old.ConnectAsync(endpoint, stop);
             using var oldBackend = await first.AcceptTcpClientAsync(stop);
             await Exchange(old, oldBackend, 1);
-            Volatile.Write(ref desired, "second");
+            await WaitObservation(o => Count(o, "first") == 1 && Count(o, "second") == 0);
+            Volatile.Write(ref desired, new IngressPreferenceSelection("second", 11));
             await WaitAsync(s => s.PreferredBackendId == "second");
+            Check(runtime.ReadRoutingObservation() is { PreferredBackendId: "second", PreferenceRevision: 11 });
             using var current = new TcpClient();
             await current.ConnectAsync(endpoint, stop);
             using var currentBackend = await second.AcceptTcpClientAsync(stop);
             await Exchange(current, currentBackend, 2);
+            await WaitObservation(o => Count(o, "first") == 1 && Count(o, "second") == 1);
             await Exchange(old, oldBackend, 3);
             Volatile.Write(ref secondReady, 0);
             await WaitAsync(s => s.PreferredBackendId == "second" && !s.Readiness.Any(r => r.BackendId == "second"));
@@ -110,37 +134,72 @@ internal static class LocalAdmissionProbeTests
             await fallback.ConnectAsync(endpoint, stop);
             using var fallbackBackend = await first.AcceptTcpClientAsync(stop);
             await Exchange(fallback, fallbackBackend, 4);
+            await WaitObservation(o => o.SelectionReady && Count(o, "first") == 2 && Count(o, "second") == 1 &&
+                !o.Backends.Single(b => b.BackendId == "second").Ready);
+            // Selection readiness is independent of occupied connection slots.
+            Check(runtime.ReadRoutingObservation().SelectionReady);
+            fallback.Dispose();
+            fallbackBackend.Dispose();
+            await WaitObservation(o => Count(o, "first") == 1);
+            Volatile.Write(ref gate, 0);
+            Check(!runtime.ReadRoutingObservation().SelectionReady);
+            using (var gated = new TcpClient())
+            {
+                await gated.ConnectAsync(endpoint, stop);
+                Check(await gated.GetStream().ReadAsync(new byte[1], stop) == 0);
+            }
+            Check(Count(runtime.ReadRoutingObservation(), "first") == 1 && Count(runtime.ReadRoutingObservation(), "second") == 1);
+            Volatile.Write(ref gate, 2);
+            Check(!runtime.ReadRoutingObservation().SelectionReady);
+            Volatile.Write(ref gate, 1);
             Volatile.Write(ref desired, null);
             await WaitAsync(s => s.PreferredBackendId == "");
             using var denied = new TcpClient();
             await denied.ConnectAsync(endpoint, stop);
             Check(await denied.GetStream().ReadAsync(new byte[1], stop) == 0);
+            Check(!runtime.ReadRoutingObservation().SelectionReady && Count(runtime.ReadRoutingObservation(), "first") == 1);
             await Exchange(old, oldBackend, 5);
-            Volatile.Write(ref desired, "corrupt");
+            Volatile.Write(ref desired, new IngressPreferenceSelection("corrupt", 12));
             await Task.Delay(100, stop);
             Check(runtime.ReadSnapshot().PreferredBackendId == "");
-            Volatile.Write(ref desired, "unknown");
+            Volatile.Write(ref desired, new IngressPreferenceSelection("unknown", 13));
             await WaitAsync(s => s.PreferredBackendId == "unknown");
             using var conflict = new TcpClient();
             await conflict.ConnectAsync(endpoint, stop);
             Check(await conflict.GetStream().ReadAsync(new byte[1], stop) == 0);
-            Volatile.Write(ref desired, "first");
+            Check(!runtime.ReadRoutingObservation().SelectionReady);
+            Volatile.Write(ref desired, new IngressPreferenceSelection("first", 14));
             await WaitAsync(s => s.PreferredBackendId == "first");
             Volatile.Write(ref blockReader, 1);
             await enteredReader.Task.WaitAsync(stop);
             await WaitAsync(s => s.PreferredBackendId == "");
+            Check(runtime.ReadRoutingObservation() is { SelectionReady: false, PreferredBackendId: null, PreferenceRevision: null });
             using var expired = new TcpClient();
             await expired.ConnectAsync(endpoint, stop);
             Check(await expired.GetStream().ReadAsync(new byte[1], stop) == 0);
             await Exchange(old, oldBackend, 6);
+            Check(Count(runtime.ReadRoutingObservation(), "first") == 1 && Count(runtime.ReadRoutingObservation(), "second") == 1);
+            releaseReader.Set();
+            done.Cancel();
+            await relay.WaitAsync(stop);
+            Check(runtime.ReadRoutingObservation() is { ListenerBound: false, SelectionReady: false } cancelled &&
+                cancelled.Backends.All(b => b.ActiveRelays == 0));
             Console.WriteLine("PASS dynamic preference changes new sockets only, respects authenticated readiness and denies missing state");
         }
         finally { releaseReader.Set(); done.Cancel(); await Task.WhenAll(relay, p1, p2); }
+        Check(runtime.ReadRoutingObservation() is { ListenerBound: false, SelectionReady: false } stopped &&
+            stopped.Backends.All(b => b.ActiveRelays == 0));
 
         async Task WaitAsync(Func<SelectionSnapshot, bool> condition)
         {
             while (!condition(runtime.ReadSnapshot())) await Task.Delay(20, stop);
         }
+        async Task WaitObservation(Func<IngressRoutingObservation, bool> condition)
+        {
+            while (!condition(runtime.ReadRoutingObservation())) await Task.Delay(20, stop);
+        }
+        static int Count(IngressRoutingObservation observation, string id) =>
+            observation.Backends.Single(b => b.BackendId == id).ActiveRelays;
         async Task Exchange(TcpClient client, TcpClient backend, byte value)
         {
             await client.GetStream().WriteAsync(new byte[] { value }, stop);

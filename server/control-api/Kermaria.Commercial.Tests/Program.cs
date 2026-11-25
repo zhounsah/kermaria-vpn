@@ -32,6 +32,47 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
  Console.WriteLine("Independent current-user browser credential fixture; no machine provisioning proof");return;
 }
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
+if (OperatingSystem.IsWindows())
+{
+ var read = typeof(EngineProvisionApi).GetMethod("ReadIngressRuntimeFrame",
+    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+ using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+ int processId = Environment.ProcessId;
+ int mismatchedId = processId == int.MaxValue ? processId - 1 : processId + 1;
+ foreach (int claimedId in new[] { processId, mismatchedId })
+ {
+    string digest = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    bool match = claimedId == processId;
+    using var relay = new System.IO.Pipes.NamedPipeServerStream(IngressRuntimeProtocol.PipeName(digest, claimedId),
+        System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte,
+        System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+    var fixture = ReplyFromFixture();
+    try
+    {
+        var frame = await (Task<byte[]?>)read.Invoke(null, [digest, claimedId, deadline.Token])!;
+        Check(match && frame is not null);
+        var status = IngressRuntimeProtocol.Parse(frame!, digest, ["fixture"], DateTimeOffset.UtcNow);
+        Check(status.ListenerBound && status.SelectionReady && status.Backends[0].ActiveRelays == 1);
+    }
+    catch (Exception e) when (!match && e.Message == "ingress_runtime_unavailable") { Check(true); }
+    await fixture;
+
+    async Task ReplyFromFixture()
+    {
+        await relay.WaitForConnectionAsync(deadline.Token);
+        if (!match)
+        {
+            var received = new byte[1];
+            Check(await relay.ReadAsync(received, deadline.Token) == 0);
+            return;
+        }
+        await IngressRuntimeProtocol.ReadRequestAsync(relay, deadline.Token);
+        var observation = new IngressRuntimeStatus(IngressRuntimeProtocol.Schema, digest,
+            DateTimeOffset.UtcNow, true, true, "fixture", null, [new("fixture", true, 1, 25)]);
+        await IngressRuntimeProtocol.WriteFrameAsync(relay, observation, deadline.Token);
+    }
+ }
+}
 {
  var type = typeof(EngineProvisionApi);
  const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic;
@@ -166,6 +207,9 @@ try{
  using(var maintenance=await client.PutAsync(maintenanceRoute,null))
     Check(maintenance.StatusCode==HttpStatusCode.Unauthorized);
  const string preferenceRoute = "/api/v1/engine-setup/ingress/relay/preference";
+ const string runtimeRoute = "/api/v1/engine-setup/ingress/relay/runtime";
+ using(var runtime=await client.GetAsync(runtimeRoute))
+    Check(runtime.StatusCode==HttpStatusCode.Unauthorized);
  using(var preference=await client.GetAsync(preferenceRoute))
     Check(preference.StatusCode==HttpStatusCode.Unauthorized);
  using(var preference=await client.PutAsync(preferenceRoute,null))
@@ -195,6 +239,19 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ var filesBeforeRuntime = Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+    .ToDictionary(path => path, path => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+ using(var runtime=await client.GetAsync(runtimeRoute))
+ {
+    using var result = JsonDocument.Parse(await runtime.Content.ReadAsStringAsync());
+    Check(runtime.StatusCode == HttpStatusCode.ServiceUnavailable && runtime.Headers.CacheControl?.NoStore == true &&
+        result.RootElement.GetProperty("available").ValueKind == JsonValueKind.False &&
+        !result.RootElement.TryGetProperty("backends", out _) && !Directory.Exists(Path.Combine(directory, "ingress-provision")));
+ }
+ var filesAfterRuntime = Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+    .ToDictionary(path => path, path => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+ Check(filesBeforeRuntime.Count == filesAfterRuntime.Count && filesBeforeRuntime.All(pair =>
+    filesAfterRuntime.TryGetValue(pair.Key, out var digest) && digest == pair.Value));
  if (OperatingSystem.IsWindows())
  {
     using (var response = await client.GetAsync(preferenceRoute))

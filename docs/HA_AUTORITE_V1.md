@@ -55,7 +55,15 @@ La vue **Préférence du frontal** est disponible dans les consoles Web et Windo
 
 Le service relit la préférence à l’intervalle de ses sondes. Une préférence absente, invalide ou devenue trop ancienne en mémoire ferme les nouvelles admissions. Une préférence valide ordonne les moteurs qui satisfont les contrôles d’éligibilité et de fraîcheur. Le repli utilise un autre moteur éligible en cas d’indisponibilité du préféré. Une connexion déjà établie continue sur le moteur qu’elle a rejoint.
 
-La préférence est locale à l’enregistrement du frontal. Le fichier est distinct pour chaque digest de configuration, et les journaux d’opération conservent l’acteur et le motif. L’API confirme l’enregistrement. L’observation du routage effectif se vérifie séparément sur le frontal qui reçoit le trafic.
+La préférence est locale à l’enregistrement du frontal. Le fichier est distinct pour chaque digest de configuration, et les journaux d’opération conservent l’acteur et le motif. L’API de préférence confirme l’enregistrement. L’API runtime lit séparément l’état du frontal.
+
+### Observation du frontal en fonctionnement
+
+`GET /api/v1/engine-setup/ingress/relay/runtime` demande un instantané au service Windows détenu par cette console. Le serveur vérifie l’enregistrement et la commande SCM, le PID du service et le chemin de son image. Il vérifie l’identité du serveur de pipe avant d’envoyer la demande de lecture. Le verrouillage de l’accès au canal local repose sur les droits de LocalSystem et des Administrateurs Windows. Après la lecture, le serveur revérifie l’enregistrement et le processus. Une observation de plus de cinq secondes est refusée.
+
+La réponse donne le périmètre commun à l’API de préférence, le digest de configuration, l’heure de la capture, l’état de l’écoute, la préférence lue et, en mode dynamique, sa révision. Chaque moteur présente l’éligibilité issue de la dernière observation, l’âge de cette observation et le nombre de flux TCP effectivement relayés. `selectionReady` indique que les conditions de sélection sont réunies. La capacité de connexions peut être saturée. Les sessions VPN admises se lisent séparément auprès du moteur.
+
+Un frontal en veille VIP sans relais actif, un service absent ou une réponse invérifiable donne `503` sans compteurs. Les API de préférence et d’observation réalisent des lectures distinctes. Leurs périmètres et leurs révisions permettent de rapprocher une décision enregistrée de son observation.
 
 ## Drainage du moteur commercial
 

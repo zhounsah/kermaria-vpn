@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using Kermaria.ServerProduction;
 using Kermaria.Configuration;
+using Kermaria.TcpIngress;
 
 internal sealed record IngressConfigurationPath(string Path, string? Sha256);
 internal sealed record ObservationConfigurationPath(string Path, string? Sha256);
@@ -8,36 +9,66 @@ internal sealed record ObservationConfigurationPath(string Path, string? Sha256)
 internal sealed class IngressService(IngressConfigurationPath path, IHostApplicationLifetime lifetime)
     : ObservationHostedService(lifetime, "Ingress")
 {
-    protected override Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop)
+    protected override async Task RunAsync(List<X509Certificate2> identities, Action onStarted, CancellationToken stop)
     {
         var configuration = IngressConfiguration.LoadProtected(path.Path, path.Sha256);
-        Func<string?>? readPreference = null;
+        Func<IngressPreferenceSelection?>? readPreferenceState = null;
         if (configuration.DynamicPreference)
         {
             if (path.Sha256 is not { } digest) throw new InvalidDataException("Dynamic preference requires a configuration digest.");
             var preferencePath = IngressPreferenceState.PathFor(path.Path, digest);
             var backendIds = configuration.Backends.Select(b => b.Id).ToArray();
-            readPreference = () => IngressPreferenceState.Parse(
-                IngressConfiguration.ReadProtected(preferencePath, FileShare.Read | FileShare.Delete, IngressPreferenceState.MaxBytes),
-                digest, backendIds).PreferredBackendId;
-        }
-        if (configuration.VipScope() is not { } scope)
-            return configuration.Create(identities, readPreference: readPreference).RunAsync(_ => onStarted(), stop);
-
-        // The service can wait on standby before the VIP is present. Actual TCP
-        // readiness is observed separately after the VIP listener binds.
-        onStarted();
-        Guid? ReadActivation() => IngressVipAdmission.ReadActivation(scope);
-        return VipIngressSupervisor.RunAsync(ReadActivation, async (activation, lifetime) =>
-        {
-            var activeIdentities = new List<X509Certificate2>();
-            try
+            readPreferenceState = () =>
             {
-                var relay = configuration.Create(activeIdentities, () => ReadActivation() == activation, readPreference);
-                await relay.RunAsync(_ => Console.WriteLine("Ingress VIP listener bound"), lifetime);
+                var state = IngressPreferenceState.Parse(
+                    IngressConfiguration.ReadProtected(preferencePath, FileShare.Read | FileShare.Delete, IngressPreferenceState.MaxBytes),
+                    digest, backendIds);
+                return new IngressPreferenceSelection(state.PreferredBackendId, state.Revision);
+            };
+        }
+        AdmissionIngress? active = null;
+        using var pipeStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var pipe = path.Sha256 is { } sha256
+            ? IngressRuntimePipe.RunAsync(sha256, configuration.Backends.Select(b => b.Id).ToArray(),
+                () => Volatile.Read(ref active), pipeStop.Token)
+            : Task.CompletedTask;
+        try
+        {
+            if (configuration.VipScope() is not { } scope)
+            {
+                var relay = configuration.CreateWithPreferenceState(identities, null, readPreferenceState);
+                Volatile.Write(ref active, relay);
+                try { await relay.RunAsync(_ => onStarted(), stop); }
+                finally { Interlocked.CompareExchange(ref active, null, relay); }
+                return;
             }
-            finally { foreach (var identity in activeIdentities) identity.Dispose(); }
-        }, stop);
+
+            // Standby has no active relay and therefore no runtime observation.
+            onStarted();
+            Guid? ReadActivation() => IngressVipAdmission.ReadActivation(scope);
+            await VipIngressSupervisor.RunAsync(ReadActivation, async (activation, lifetime) =>
+            {
+                var activeIdentities = new List<X509Certificate2>();
+                AdmissionIngress? relay = null;
+                try
+                {
+                    relay = configuration.CreateWithPreferenceState(activeIdentities, () => ReadActivation() == activation, readPreferenceState);
+                    Volatile.Write(ref active, relay);
+                    await relay.RunAsync(_ => Console.WriteLine("Ingress VIP listener bound"), lifetime);
+                }
+                finally
+                {
+                    if (relay is not null) Interlocked.CompareExchange(ref active, null, relay);
+                    foreach (var identity in activeIdentities) identity.Dispose();
+                }
+            }, stop);
+        }
+        finally
+        {
+            Volatile.Write(ref active, null);
+            pipeStop.Cancel();
+            await pipe;
+        }
     }
 }
 

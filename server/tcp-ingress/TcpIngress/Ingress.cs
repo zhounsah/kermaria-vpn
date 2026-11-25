@@ -10,6 +10,10 @@ public sealed record Readiness(string BackendId, bool Ready, DateTimeOffset Obse
     public DateTimeOffset? ValidUntil { get; init; }
 }
 public sealed record SelectionSnapshot(string PreferredBackendId, IReadOnlyList<Readiness> Readiness);
+public sealed record IngressRoutingObservation(DateTimeOffset ObservedAtUtc, bool ListenerBound, bool SelectionReady,
+    string? PreferredBackendId, ulong? PreferenceRevision, IngressBackendRoutingObservation[] Backends);
+public sealed record IngressBackendRoutingObservation(string BackendId, bool Ready, int ActiveRelays, long? ObservationAgeMs);
+public sealed record IngressPreferenceSelection(string BackendId, ulong? Revision);
 public sealed record ProxyProtocolIngress(IReadOnlyList<IPAddress> TrustedSources, TimeSpan HeaderTimeout);
 
 public sealed record IngressOptions(
@@ -28,6 +32,9 @@ public sealed class Ingress
     private readonly TimeProvider clock;
     private readonly Backend[] backends;
     private readonly HashSet<IPAddress>? trustedProxySources;
+    private readonly object routingState = new();
+    private readonly int[] activeRelays;
+    private bool listenerBound;
 
     public Ingress(IngressOptions options, Func<SelectionSnapshot> snapshot, TimeProvider? clock = null)
     {
@@ -76,6 +83,7 @@ public sealed class Ingress
         this.options = options with { ListenAddress = new IPEndPoint(listen.Address, listen.Port), Backends = backends };
         this.snapshot = snapshot;
         this.clock = clock ?? TimeProvider.System;
+        activeRelays = new int[backends.Length];
     }
 
     // Called after binding, useful when the caller explicitly requests port 0. Exceptions stop the listener.
@@ -94,9 +102,10 @@ public sealed class Ingress
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var slots = new SemaphoreSlim(options.MaxConnections);
         var active = new HashSet<Task>();
-        onListening(bound);
         try
         {
+            lock (routingState) listenerBound = true;
+            onListening(bound);
             while (true)
             {
                 await slots.WaitAsync(stop.Token).ConfigureAwait(false);
@@ -110,6 +119,8 @@ public sealed class Ingress
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         finally
         {
+            listener.Dispose();
+            lock (routingState) listenerBound = false;
             stop.Cancel();
             await Task.WhenAll(active).ConfigureAwait(false);
         }
@@ -171,9 +182,15 @@ public sealed class Ingress
                         if (!AdmissionAllowed()) return;
                     }
                     using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
-                    var a = PumpAsync(client, target, relayStop);
-                    var b = PumpAsync(target, client, relayStop);
-                    await Task.WhenAll(a, b).ConfigureAwait(false);
+                    var index = Array.IndexOf(backends, backend);
+                    lock (routingState) activeRelays[index]++;
+                    try
+                    {
+                        var a = PumpAsync(client, target, relayStop);
+                        var b = PumpAsync(target, client, relayStop);
+                        await Task.WhenAll(a, b).ConfigureAwait(false);
+                    }
+                    finally { lock (routingState) activeRelays[index]--; }
                     return;
                 }
             }
@@ -188,11 +205,40 @@ public sealed class Ingress
 
     private bool AdmissionAllowed() => options.AdmissionAllowed?.Invoke() ?? true;
 
-    private bool IsReady(Readiness observation)
+    private bool IsReady(Readiness observation) => IsReady(observation, clock.GetUtcNow());
+
+    private bool IsReady(Readiness observation, DateTimeOffset now)
     {
-        var now = clock.GetUtcNow();
         return observation.Ready && observation.ObservedAt <= now && now - observation.ObservedAt < options.ReadinessMaxAge &&
             (observation.ValidUntil is null || now < observation.ValidUntil);
+    }
+
+    internal IngressRoutingObservation ReadRoutingObservation(SelectionSnapshot selection, ulong? revision)
+    {
+        DateTimeOffset now;
+        bool bound;
+        int[] counts;
+        lock (routingState)
+        {
+            now = clock.GetUtcNow();
+            bound = listenerBound;
+            counts = (int[])activeRelays.Clone();
+        }
+        var knownPreference = backends.Any(b => b.Id == selection.PreferredBackendId);
+        var observations = backends.Select((backend, index) =>
+        {
+            var sample = selection.Readiness.FirstOrDefault(r => r.BackendId == backend.Id);
+            long? age = sample is not null && sample.ObservedAt <= now
+                ? (long)(now - sample.ObservedAt).TotalMilliseconds : null;
+            return new IngressBackendRoutingObservation(backend.Id, sample is not null && IsReady(sample, now),
+                counts[index], age);
+        }).ToArray();
+        bool allowed;
+        try { allowed = AdmissionAllowed(); }
+        catch (Exception) { allowed = false; }
+        return new IngressRoutingObservation(now, bound, bound && allowed && knownPreference && observations.Any(b => b.Ready),
+            knownPreference ? selection.PreferredBackendId : null,
+            knownPreference ? revision : null, observations);
     }
 
     private bool IsStillReady(string backendId)

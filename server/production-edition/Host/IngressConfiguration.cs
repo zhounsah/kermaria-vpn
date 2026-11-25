@@ -173,8 +173,16 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
 
     public AdmissionIngress Create(List<X509Certificate2> identities, Func<bool>? admissionAllowed = null,
         Func<string?>? readPreference = null)
+        => CreateCore(identities, admissionAllowed, readPreference, null);
+
+    internal AdmissionIngress CreateWithPreferenceState(List<X509Certificate2> identities, Func<bool>? admissionAllowed,
+        Func<IngressPreferenceSelection?>? readPreferenceState)
+        => CreateCore(identities, admissionAllowed, null, readPreferenceState);
+
+    private AdmissionIngress CreateCore(List<X509Certificate2> identities, Func<bool>? admissionAllowed,
+        Func<string?>? readPreference, Func<IngressPreferenceSelection?>? readPreferenceState)
     {
-        if (DynamicPreference != (readPreference is not null))
+        if (DynamicPreference != (readPreference is not null || readPreferenceState is not null))
             throw new InvalidOperationException("Dynamic preference requires an explicit reader.");
         if ((VipAuthority is null) != (admissionAllowed is null))
             throw new InvalidOperationException("The relay must use its configured ingress VIP admission gate.");
@@ -192,7 +200,7 @@ public sealed record IngressConfiguration(string Schema, string ListenAddress, i
                 remote.Add(new RemoteAdmissionSource(b.Id, b.Organization, b.PolicyRevision, b.PolicySha256, new ObservationMember(r.ClusterId, r.NodeId, r.Generation), client));
             }
         }
-        return new AdmissionIngress(options, local, remote, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs), readPreference: readPreference);
+        return new AdmissionIngress(options, local, remote, PreferredBackendId, Duration(ProbeIntervalMs), Duration(ProbeTimeoutMs), readPreference: readPreference, readPreferenceState: readPreferenceState);
     }
 
     internal static void VerifyFile(string path)

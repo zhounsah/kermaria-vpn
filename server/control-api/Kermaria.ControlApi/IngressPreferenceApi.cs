@@ -8,6 +8,8 @@ public static partial class EngineProvisionApi
 
     private static string PreferenceHash(object value) => Hash(JsonSerializer.SerializeToUtf8Bytes(value, IngressJson)).ToLowerInvariant();
     private static bool LowerDigest(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    private static string IngressPreferenceScope(string role, string registration, string digest) =>
+        PreferenceHash(new { schema = "kermaria-ingress-preference-scope-v1", role, registration, configSha256 = digest });
 
     private static async Task<PreferenceRequest> ReadPreferenceRequest(HttpContext context)
     {
@@ -60,8 +62,7 @@ public static partial class EngineProvisionApi
             ids.Add(value);
         }
         if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Count) throw new Refusal("ingress_config_invalid");
-        string scope = PreferenceHash(new { schema = "kermaria-ingress-preference-scope-v1", role = role.Id,
-            registration = owner.OperationId, configSha256 = digest });
+        string scope = IngressPreferenceScope(role.Id, owner.OperationId, digest);
         return new PreferenceContext(digest, scope, ids.ToArray(), IngressPreferenceState.PathFor(path, digest));
     }
 

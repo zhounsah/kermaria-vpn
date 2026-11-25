@@ -4,8 +4,39 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Kermaria.ServerTls;
 using Kermaria.ProductionMigration;
+using Kermaria.Configuration;
 
 if (args.SequenceEqual(["--job-fixture"])) { await Task.Delay(TimeSpan.FromSeconds(30)); return; }
+
+// Wire fixtures only: they do not start SCM or establish a real relay.
+using (var wire = new MemoryStream())
+{
+    await IngressRuntimeProtocol.WriteRequestAsync(wire, CancellationToken.None);
+    wire.Position = 0;
+    await IngressRuntimeProtocol.ReadRequestAsync(wire, CancellationToken.None);
+    if (wire.Position != wire.Length) throw new Exception("Unexpected handshake length");
+    wire.SetLength(0);
+    await wire.WriteAsync(new byte[8]);
+    wire.Position = 0;
+    try { await IngressRuntimeProtocol.ReadRequestAsync(wire, CancellationToken.None); throw new Exception("Unknown request accepted"); }
+    catch (InvalidDataException) { }
+    wire.SetLength(0); wire.Position = 0;
+    await IngressRuntimeProtocol.WriteFrameAsync(wire, null, CancellationToken.None);
+    wire.Position = 0;
+    if (await IngressRuntimeProtocol.ReadFrameAsync(wire, CancellationToken.None) is not null) throw new Exception("Unavailable frame was not empty");
+    wire.SetLength(0); wire.Position = 0;
+    var digest = new string('a', 64);
+    var sample = new IngressRuntimeStatus(IngressRuntimeProtocol.Schema, digest, DateTimeOffset.UtcNow, true, true,
+        "primary", 2, [new("primary", true, 1, 5), new("secondary", false, 0, null)]);
+    await IngressRuntimeProtocol.WriteFrameAsync(wire, sample, CancellationToken.None);
+    wire.Position = 0;
+    var frame = await IngressRuntimeProtocol.ReadFrameAsync(wire, CancellationToken.None) ?? throw new Exception("Missing frame");
+    var result = IngressRuntimeProtocol.Parse(frame, digest, ["primary", "secondary"], DateTimeOffset.UtcNow);
+    if (result.PreferenceRevision != 2 || result.Backends[0].ActiveRelays != 1) throw new Exception("Frame changed during exchange");
+    try { _ = IngressRuntimeProtocol.Parse(frame, digest, ["secondary", "primary"], DateTimeOffset.UtcNow); throw new Exception("Backend order accepted"); }
+    catch (InvalidDataException) { }
+    Console.WriteLine("PASS ingress runtime handshake and frame wire fixtures; no SCM or live relay");
+}
 
 var now = DateTimeOffset.UtcNow;
 var good = new ProductionConfig("kermaria-production-engine-host-v1", "PRODUCTION_TARGET_CANDIDATE", "1.0.0", "Windows Server 2025 x64", "KERMARIA-SRV-25.home.bzh", @"C:\release\engine\kvp-server-production.exe", new string('a',64), @"C:\data\engine.json", @"C:\data\receipt.json", new string('b',64), new string('c',64), now.AddHours(1), @"C:\release\guard\Kermaria.ProductionGuard.exe", new string('d',64), new string('e',64), @"C:\data\package.zip", @"C:\data\logs", 5, 3, @"C:\release\manifest.json", new string('f',64));
