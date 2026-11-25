@@ -11,7 +11,8 @@ using Kermaria.Configuration;
 internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology Topology,
     string ListenAddress, int ListenPort, string PeerAddress, int PeerPort, string PeerServerName,
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
-    string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null)
+    string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
+    bool ForwardPeerMutations = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, Users, RefreshCw, Server, Stethoscope, Radio, Laptop, Cable, Route, GitMerge, KeyRound, FileCheck } from "lucide-react";
 import { auditHeaders } from "./auditReason";
 import ServerManager, { type ManagerPage } from "./ServerManager";
@@ -22,6 +22,7 @@ const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean;standaloneIpsec?:boolean };
 type Module = {id:string;version:string;configured:boolean;state:string};
+type ConfigurationSave = { input: string; key?: string; leaderLocal?: boolean };
 type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | "site-to-site" | CommercialFeatureId;
 const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
   {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
@@ -54,6 +55,7 @@ export default function CommercialApp() {
   const [legacyInput,setLegacyInput] = useState(""), [legacyToken,setLegacyToken] = useState("");
   const [administrator,setAdministrator] = useState("");
   const [config,setConfig] = useState<Configuration|null>(null), [editor,setEditor] = useState("");
+  const pendingSave = useRef<ConfigurationSave | null>(null);
   const [notice,setNotice] = useState(""), [busy,setBusy] = useState(false), [formOpen,setFormOpen] = useState(false);
   const [modulesAvailable,setModulesAvailable] = useState(false), [modules,setModules] = useState<Module[]>([]);
   const [catalog,setCatalog] = useState<{id:string;version:string}[]>([]);
@@ -74,13 +76,14 @@ export default function CommercialApp() {
     if (navigationLocked || dirty || !administrator || !config?.organizations.some(org => org.id === organizationId)) return;
     setLocalPolicyScope(undefined); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
   }
-  async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console")) {
-    const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console"),save?: ConfigurationSave) {
+    const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...(save?.key?{"Idempotency-Key":save.key}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     if (!response.ok) {
       let code="";try { const error=await response.json();if(typeof error?.error==="string")code=error.error; } catch { /* A refused request may have no JSON body. */ }
-      const detail=response.status===401?t("Authentification administrateur requise.","Administrator authentication required."):response.status===403?t("Accès ou origine de la requête refusé.","Access or request origin refused."):response.status===429?t("Trop de tentatives ou de sessions. Réessayez plus tard.","Too many attempts or sessions. Try again later."):response.status===409?t("La révision ou l’état du module a changé. Rechargez la configuration avant de réessayer.","The revision or module state has changed. Reload configuration before retrying."):code==="invalid_audit_reason"?t("Impossible de journaliser cette opération.","Unable to audit this operation."):code==="bounded_configuration_required"?t("La taille de la configuration est refusée.","Configuration size refused."):code==="invalid_administrator_configuration"?t("Les valeurs ou la persistance de la configuration ont été refusées.","Configuration values or persistence were refused."):t("La requête a été refusée par le serveur.","The server refused the request.");
+      const detail=response.status===401?t("Authentification administrateur requise.","Administrator authentication required."):response.status===403?t("Accès ou origine de la requête refusé.","Access or request origin refused."):response.status===429?t("Trop de tentatives ou de sessions. Réessayez plus tard.","Too many attempts or sessions. Try again later."):response.status===409?t("La révision ou l’état du module a changé. Rechargez la configuration avant de réessayer.","The revision or module state has changed. Reload configuration before retrying."):code==="configuration_forwarding_unconfirmed"?t("L’écriture sur le titulaire reste à confirmer. Réessayez avec le même brouillon.","The write on the leader is unconfirmed. Retry with the same draft."):code==="invalid_audit_reason"?t("Impossible de journaliser cette opération.","Unable to audit this operation."):code==="bounded_configuration_required"?t("La taille de la configuration est refusée.","Configuration size refused."):code==="invalid_administrator_configuration"?t("Les valeurs ou la persistance de la configuration ont été refusées.","Configuration values or persistence were refused."):t("La requête a été refusée par le serveur.","The server refused the request.");
       throw new Error(`${detail} (HTTP ${response.status})`);
     }
+    if (save) save.leaderLocal = response.headers.get("X-Configuration-Durability") === "leader-local";
     return response.json();
   }
   useEffect(() => { let active=true;void fetch("/api/v1/product",{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error();const p:unknown=await r.json();if(!p||typeof p!=="object"||typeof (p as Product).configured!=="boolean"||typeof (p as Product).administratorConfigured!=="boolean"||!["password","legacy_token","unconfigured"].includes((p as Product).authenticationMode))throw new Error();return p as Product;}).then(p=>{if(active){setProduct(p);if(p.standaloneIpsec)setPage("site-to-site");}}).catch(()=>{if(active)setProduct(null);});return()=>{active=false;}; },[]);
@@ -118,16 +121,25 @@ export default function CommercialApp() {
   async function logout() {
     if((dirty||formOpen)&&!window.confirm(t("Fermer la session et abandonner les modifications non enregistrées ?","Sign out and discard unsaved changes?")))return;
     setBusy(true);
-    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
+    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");pendingSave.current=null;setLegacyToken("");setLegacyInput("");setAdministrator("");setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
     if(!config||busy)return false;
     setBusy(true);setNotice("");
     try {
-      const updated=await request("/api/v1/configuration","PUT",editableConfiguration(JSON.parse(valueOverride??editor)),legacyToken,reasonOverride??t("Enregistrement de la configuration depuis la console","Save configuration from console")) as Configuration;
+      const configuration = editableConfiguration(JSON.parse(valueOverride ?? editor));
+      const reason = reasonOverride ?? t("Enregistrement de la configuration depuis la console", "Save configuration from console");
+      const input = JSON.stringify([config.revision, reason, configuration]);
+      const attempt: ConfigurationSave = pendingSave.current?.input === input
+        ? pendingSave.current : { input, key: globalThis.crypto?.randomUUID?.() };
+      pendingSave.current = attempt;
+      const updated = await request("/api/v1/configuration", "PUT", configuration, legacyToken, reason, attempt) as Configuration;
+      pendingSave.current = null;
       setConfig(updated);setProduct(p=>p?{...p,configured:true}:p);setEditor(JSON.stringify(editableConfiguration(updated),null,2));
-      setNotice(t(`Configuration enregistrée — révision ${updated.revision}. L’admission VPN est vérifiée séparément.`,`Configuration saved — revision ${updated.revision}. VPN admission is checked separately.`));
+      setNotice(attempt.leaderLocal
+        ? t(`Révision ${updated.revision} enregistrée sur le titulaire. Réplication à confirmer.`, `Revision ${updated.revision} saved on the leader. Replication is unconfirmed.`)
+        : t(`Configuration enregistrée — révision ${updated.revision}. L’admission VPN est vérifiée séparément.`,`Configuration saved — revision ${updated.revision}. VPN admission is checked separately.`));
       try { setModules(await request("/api/v1/modules"));setModulesAvailable(true); } catch { setModulesAvailable(false); }
       try { setCatalog(await request("/api/v1/modules/catalog"));setCatalogAvailable(true); } catch { setCatalog([]);setCatalogAvailable(false); }
       return true;

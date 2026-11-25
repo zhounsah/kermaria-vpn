@@ -5,6 +5,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Json;
 using Kermaria.Configuration;
 using Kermaria.ServerProduction;
 using Kermaria.TcpIngress;
@@ -96,10 +97,19 @@ public static class RemoteObservationTransportTests
                 return frame;
             },
             HaConfigurationReplication.MaxReplyBytes, Trust(ca, false));
+        byte[]? firstMutationReply = null;
+        bool dropMutationReply = false, replayMutationReply = false;
         var publisherB = new RemoteRoleEvidencePublisher(new(IPAddress.Loopback, 0), serverB, Pin(clientA), 4,
             TimeSpan.FromSeconds(3), HaRolePeerExchange.ForConfigurationPublisher(b, storeB,
                 () => Volatile.Read(ref liveB) is null, () => Volatile.Read(ref liveB)),
-            HaConfigurationReplication.MaxReplyBytes, Trust(ca, false));
+            HaConfigurationReplication.MaxReplyBytes, Trust(ca, false), (frame, token) =>
+            {
+                if (Volatile.Read(ref replayMutationReply)) return Task.FromResult(Volatile.Read(ref firstMutationReply));
+                var reply = HaConfigurationMutation.Apply(frame, storeB, Volatile.Read(ref liveB), token);
+                if (!Volatile.Read(ref dropMutationReply)) return Task.FromResult(reply);
+                Volatile.Write(ref firstMutationReply, reply);
+                return Task.FromResult<byte[]?>(null);
+            });
         using var done = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var addressA = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
         var addressB = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -127,6 +137,18 @@ public static class RemoteObservationTransportTests
                 Organizations = Enumerable.Range(1, 64)
                     .Select(number => new Organization($"fixture-org-{number}", new string('x', 100))).ToArray()
             };
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            byte[] update = JsonSerializer.SerializeToUtf8Bytes(changed, json);
+            Check(update.Length > 4096, "mutation fixture exceeds ordinary proof limit");
+            Check(await HaConfigurationMutation.ForwardAsync(b.Read(role), toA, Guid.NewGuid(), 0, "fixture-admin",
+                "mutation path disabled", update, null, stop) is null && storeA.Read().Revision == 0,
+                "publisher with no mutation handler refuses otherwise eligible authenticated request");
+            try
+            {
+                _ = await toB.QueryConfigurationMutationAsync(new byte[2 * 1024 * 1024 + 1], stop);
+                throw new InvalidOperationException("Oversized mutation request accepted.");
+            }
+            catch (ArgumentException) { }
             Check(storeA.Commit(changed, 0, "test-admin", "source guarded write").Revision == 1, "initial writer executes");
             var firstDigest = storeA.HistorySha256();
             Check(!await HaRolePeerExchange.ConfirmConfigurationAsync(holderA.State, toB, firstDigest, stop),
@@ -206,6 +228,57 @@ public static class RemoteObservationTransportTests
             Check(reversed is { Applied: true, Revision: 3 } && reversed.Sha256 == storeB.HistorySha256(),
                 "replication direction follows the new writer");
             Console.WriteLine("PASS durable mTLS catch-up, v1 compatibility, v2 short response, cold read-only recovery and authority transfer");
+
+            var follower = a.Read(role);
+            var operation = Guid.NewGuid();
+            const string administrator = "fixture-follower-admin", reason = "change depuis le suiveur";
+            byte[] mutation = JsonSerializer.SerializeToUtf8Bytes(changed with
+            {
+                Organizations = [..changed.Organizations, new Organization("explicit-fixture", "Fixture mutation")]
+            }, json);
+            var impostor = new RemoteRoleEvidenceClient(endpointB, nameB, Pin(serverB), clientB,
+                TimeSpan.FromSeconds(3), Trust(ca, true));
+            Check(await HaConfigurationMutation.ForwardAsync(follower, impostor, operation, 3, administrator,
+                reason, mutation, null, stop) is null, "mutating peer pin is verified");
+            Check(await HaConfigurationMutation.ForwardAsync(follower with { Epoch = follower.Epoch - 1 }, toB,
+                operation, 3, administrator, reason, mutation, null, stop) is null && storeB.Read().Revision == 3,
+                "prior epoch mutation is refused before persistence");
+            Volatile.Write(ref dropMutationReply, true);
+            Check(await HaConfigurationMutation.ForwardAsync(follower, toB, operation, 3, administrator,
+                reason, mutation, null, stop) is null && storeB.Read().Revision == 4 && storeA.Read().Revision == 3,
+                "lost response leaves an actual leader-local commit and no follower write");
+            Volatile.Write(ref dropMutationReply, false);
+            Volatile.Write(ref replayMutationReply, true);
+            Check(await HaConfigurationMutation.ForwardAsync(follower, toB, operation, 3, administrator,
+                reason, mutation, null, stop) is null, "a previous acknowledgement cannot answer a fresh nonce");
+            Volatile.Write(ref replayMutationReply, false);
+            Check(await HaConfigurationMutation.ForwardAsync(follower, toB, operation, 3, administrator,
+                reason, mutation, null, stop) is { Applied: false, Configuration.Revision: 4 },
+                "retry returns the durable revision after losing the first acknowledgement");
+            bool differentMutationRefused = false;
+            try { _ = await HaConfigurationMutation.ForwardAsync(follower, toB, operation, 3, administrator,
+                reason, update, null, stop); }
+            catch (InvalidOperationException) { differentMutationRefused = true; }
+            Check(differentMutationRefused && storeB.Read().Revision == 4, "reusing a key for another mutation is refused");
+            Check(await HaConfigurationMutation.ForwardAsync(follower, toB, Guid.NewGuid(), 4, administrator,
+                "rollback fixture", null, 3, stop) is { Applied: true, Configuration.Revision: 5 },
+                "forwarded rollback produces a new durable revision");
+            Check(await HaConfigurationReplication.CatchUpAsync(a, toB, storeA, stop) is { Applied: true, Revision: 5 },
+                "replica catches up including mutation keys and audit metadata");
+            using (var history = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folderA, "configuration-history.json"))))
+            {
+                var entry = history.RootElement.GetProperty("entries")[3];
+                Check(entry.GetProperty("actor").GetString() == administrator && entry.GetProperty("reason").GetString() == reason,
+                    "authenticated administrator and audit reason survive replication");
+            }
+            var returning = holderB.BeginRelease();
+            Volatile.Write(ref liveB, null);
+            Check(b.CompleteRelease(role, returning.Transfer, () => true).Epoch == 3, "return to the original holder");
+            using var returnedA = await HaRolePeerExchange.AcquireConfigurationAsync(a, toB, storeA.HistorySha256(), stop);
+            Check(storeA.CommitHaMutation(returnedA, operation, 3, administrator, reason,
+                    ConfigurationStore.Parse(mutation), null) is { Applied: false, Configuration.Revision: 4 } &&
+                storeA.Read().Revision == 5, "replicated idempotency survives promotion without rewinding history");
+            Console.WriteLine("PASS mTLS follower mutations, opt-in, lost acknowledgement, retries and rollback across promotion");
 
             async Task RequireRejectedAsync(HaRoleAuthority candidate, RemoteRoleEvidenceClient channel)
             {

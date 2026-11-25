@@ -9,8 +9,11 @@ using System.Text.Json.Serialization;
 
 namespace Kermaria.Configuration;
 
-public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration);
+public sealed record ConfigurationOperation(Guid Id,string Sha256);
+public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ConfigurationOperation? Operation=null);
 public sealed record ConfigurationHistory(ConfigurationEntry[] Entries);
+public sealed record ConfigurationMutationResult(ProductConfiguration Configuration,bool Applied);
 public sealed record ConfigurationHistoryImage(ulong Revision,string Sha256,byte[] Payload);
 public sealed record ConfigurationReplicaResult(ulong Revision,string Sha256,bool Applied);
 public sealed class ConfigurationAuthorityUnavailableException : InvalidOperationException
@@ -70,7 +73,28 @@ public sealed class ConfigurationStore
         byte[] bytes=new byte[checked((int)input.Length)];input.ReadExactly(bytes);
         if(input.ReadByte()!=-1)throw new InvalidDataException("Configuration history changed during read");
         using var doc=JsonDocument.Parse(bytes);Unique(doc.RootElement);
-        var h=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid history");ulong previous=0;foreach(var e in h.Entries){ProductConfiguration.Validate(e.Configuration);if(e.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity");previous=e.Configuration.Revision;}return h;
+        var h=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid history");
+        ValidateHistory(h,doc.RootElement);return h;
+    }
+    private static void ValidateHistory(ConfigurationHistory history,JsonElement root)
+    {
+        if(history.Entries is null || history.Entries.Any(e=>e is null || e.Configuration is null ||
+            string.IsNullOrWhiteSpace(e.Actor)||e.Actor.Length>256||string.IsNullOrWhiteSpace(e.Reason)||e.Reason.Length>1024))
+            throw new InvalidDataException("Invalid history entry.");
+        if(root.TryGetProperty("entries",out var entries) && entries.ValueKind==JsonValueKind.Array)
+            foreach(var entry in entries.EnumerateArray())
+                if(entry.ValueKind==JsonValueKind.Object && entry.TryGetProperty("operation",out var operation) && operation.ValueKind!=JsonValueKind.Object)
+                    throw new InvalidDataException("Invalid operation metadata.");
+        var ids=new HashSet<Guid>();ulong previous=0;
+        foreach(var entry in history.Entries)
+        {
+            ProductConfiguration.Validate(entry.Configuration);
+            if(entry.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity");
+            previous=entry.Configuration.Revision;
+            if(entry.Operation is { } op && (op.Id==Guid.Empty || op.Sha256 is not { Length:64 } ||
+                !op.Sha256.All(char.IsAsciiHexDigitLower) || !ids.Add(op.Id)))
+                throw new InvalidDataException("Invalid or duplicate operation metadata.");
+        }
     }
     public ProductConfiguration Read()=>History().Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
     public string HistorySha256()
@@ -155,18 +179,10 @@ public sealed class ConfigurationStore
             throw new InvalidDataException("Replication image digest mismatch.");
         using var doc=JsonDocument.Parse(payload);Unique(doc.RootElement);
         var replica=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid replication history.");
-        if(replica.Entries is null || replica.Entries.Any(e=>e is null || e.Configuration is null ||
-            string.IsNullOrWhiteSpace(e.Actor)||e.Actor.Length>256||string.IsNullOrWhiteSpace(e.Reason)||e.Reason.Length>1024))
-            throw new InvalidDataException("Invalid replication history entry.");
-        ulong previous=0;
-        foreach(var entry in replica.Entries)
-        {
-            ProductConfiguration.Validate(entry.Configuration);
-            ValidateReplicationScope(entry.Configuration);
-            if(entry.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity.");
-            previous=entry.Configuration.Revision;
-        }
-        if(previous!=incoming.Revision||!payload.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica,Options)))
+        ValidateHistory(replica,doc.RootElement);
+        ValidateReplicationScope(replica);
+        ulong revision=replica.Entries.LastOrDefault()?.Configuration.Revision??0;
+        if(revision!=incoming.Revision||!payload.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica,Options)))
             throw new InvalidDataException("Noncanonical replication history or revision mismatch.");
         return authority.ApplyOnFollower(expectedFollower,()=>
         {
@@ -185,7 +201,7 @@ public sealed class ConfigurationStore
                 if(!JsonSerializer.SerializeToUtf8Bytes(local.Entries[i],Options).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(replica.Entries[i],Options)))
                     throw new InvalidOperationException("Configuration history divergence.");
             if(replica.Entries.Length==local.Entries.Length)
-                return new ConfigurationReplicaResult(previous,incoming.Sha256,false);
+                return new ConfigurationReplicaResult(revision,incoming.Sha256,false);
             var current=local.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
             var snapshot=identities.Read();
             var accounts=new LocalHubAccounts(directory);
@@ -198,11 +214,11 @@ public sealed class ConfigurationStore
                 accounts.ValidateScopes(next);
                 current=next;
             }
-            PublishReplica(payload);
-            return new ConfigurationReplicaResult(previous,incoming.Sha256,true);
+            PublishHistory(payload);
+            return new ConfigurationReplicaResult(revision,incoming.Sha256,true);
         });
     }
-    private void PublishReplica(byte[] payload)
+    private void PublishHistory(byte[] payload)
     {
         var temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");
         bool created=false;
@@ -218,8 +234,8 @@ public sealed class ConfigurationStore
             if(OperatingSystem.IsWindows())
             {
                 const int replaceExisting=1,writeThrough=8;
-                if(!MoveReplica(temporary,path,replaceExisting|writeThrough))
-                    throw new IOException("Unable to publish the replica durably.",new Win32Exception(Marshal.GetLastWin32Error()));
+                if(!MoveHistory(temporary,path,replaceExisting|writeThrough))
+                    throw new IOException("Unable to publish the configuration history durably.",new Win32Exception(Marshal.GetLastWin32Error()));
             }
             else File.Move(temporary,path,true);
             created=false;
@@ -235,7 +251,7 @@ public sealed class ConfigurationStore
     }
     [DllImport("kernel32.dll",EntryPoint="MoveFileExW",SetLastError=true,CharSet=CharSet.Unicode)]
     [return:MarshalAs(UnmanagedType.Bool)]
-    private static extern bool MoveReplica(string source,string destination,int flags);
+    private static extern bool MoveHistory(string source,string destination,int flags);
     private FileStream OpenHistoryReadLock()
     {
         StorageSecurity.Verify(lockPath,false);
@@ -254,6 +270,8 @@ public sealed class ConfigurationStore
         var history=History();
         ulong revision=history.Entries.LastOrDefault()?.Configuration.Revision??0;
         if(revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        if(history.Entries.Any(entry=>entry.Operation is not null))
+            throw new InvalidOperationException("Legacy export cannot preserve HA mutation receipts.");
         if(history.Entries.Any(entry=>entry.Configuration.Hubs.Any(h=>h.Layer=="client_selected")||entry.Configuration.Transports.Any(t=>t.PkiProviderId is null)))
             throw new InvalidOperationException("Legacy export cannot preserve client-selected layers or optional PKI semantics");
         var legacy=new ConfigurationHistory(history.Entries.Select(entry=>entry with { Configuration=entry.Configuration with {
@@ -313,19 +331,54 @@ public sealed class ConfigurationStore
     }
     public ProductConfiguration Commit(ProductConfiguration next,ulong expected,string actor,string reason)
     {
-        if(!RequiresAuthority())return CommitCore(next,expected,actor,reason,haAuthorized:false);
+        if(!RequiresAuthority())return CommitCore(next,expected,actor,reason,haAuthorized:false).Configuration;
         HaRoleLease? lease;
         try { lease=configurationLease?.Invoke(); }
         catch(Exception error) when(error is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         { throw new ConfigurationAuthorityUnavailableException("Configuration authority is unavailable.",error); }
         if(lease is null||!lease.IsConfigurationFor(AuthorityDirectory(directory)))
             throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+        return ExecuteCommit(lease,()=>CommitCore(next,expected,actor,reason,haAuthorized:true)).Configuration;
+    }
+    public ConfigurationMutationResult CommitHaMutation(HaRoleLease lease,Guid operationId,ulong expected,string actor,string reason,ProductConfiguration? next,ulong? rollbackRevision)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        if(operationId==Guid.Empty || (next is null)==(rollbackRevision is null))throw new InvalidDataException("A nonempty operation ID and exactly one mutation are required.");
+        if(!RequiresAuthority()||!lease.IsConfigurationFor(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+        return ExecuteCommit(lease,()=>CommitCore(next,expected,actor,reason,true,operationId,rollbackRevision));
+    }
+    private static ConfigurationMutationResult ExecuteCommit(HaRoleLease lease,Func<ConfigurationMutationResult> commit)
+    {
         bool entered=false;
-        try { return lease.Execute(()=>{entered=true;return CommitCore(next,expected,actor,reason,haAuthorized:true);}); }
+        try { return lease.Execute(()=>{entered=true;return commit();}); }
         catch(Exception error) when(!entered && error is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         { throw new ConfigurationAuthorityUnavailableException("Configuration authority is unavailable.",error); }
     }
-    private ProductConfiguration CommitCore(ProductConfiguration next,ulong expected,string actor,string reason,bool haAuthorized)
+    private static string MutationFingerprint(ulong expected,string actor,string reason,ProductConfiguration? next,ulong? rollbackRevision)
+    {
+        var value=next is null
+            ? JsonSerializer.SerializeToElement(new { expected, type="rollback", rollbackRevision, actor, reason },Options)
+            : JsonSerializer.SerializeToElement(new { expected, type="put", body=next with { Revision=checked(expected+1) }, actor, reason },Options);
+        using var stream=new MemoryStream();
+        using(var writer=new Utf8JsonWriter(stream)) WriteCanonical(writer,value);
+        return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
+    }
+    private static void WriteCanonical(Utf8JsonWriter writer,JsonElement value)
+    {
+        switch(value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach(var property in value.EnumerateObject().OrderBy(p=>p.Name,StringComparer.Ordinal))
+                { writer.WritePropertyName(property.Name);WriteCanonical(writer,property.Value); }
+                writer.WriteEndObject();break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();foreach(var item in value.EnumerateArray())WriteCanonical(writer,item);writer.WriteEndArray();break;
+            default:value.WriteTo(writer);break;
+        }
+    }
+    private ConfigurationMutationResult CommitCore(ProductConfiguration? next,ulong expected,string actor,string reason,bool haAuthorized,Guid? operationId=null,ulong? rollbackRevision=null)
     {
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
         var identities=new HubIdentityDirectory(directory);
@@ -337,17 +390,37 @@ public sealed class ConfigurationStore
             throw new ConfigurationAuthorityUnavailableException("Configuration authority was enabled before the write.");
         var history=History();var current=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
         if(haAuthorized)ValidateReplicationScope(history);
+        ConfigurationOperation? operation=null;
+        if(operationId is { } id)
+        {
+            string fingerprint=MutationFingerprint(expected,actor,reason,next,rollbackRevision);
+            var prior=history.Entries.SingleOrDefault(e=>e.Operation?.Id==id);
+            if(prior is not null)
+            {
+                if(prior.Operation!.Sha256!=fingerprint)throw new InvalidOperationException("Operation ID conflict.");
+                return new(prior.Configuration,false);
+            }
+            operation=new(id,fingerprint);
+        }
         if(current.Revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
+        if(rollbackRevision is { } revision)
+            next=revision==0?ProductConfiguration.Empty:history.Entries.SingleOrDefault(e=>e.Configuration.Revision==revision)?.Configuration??throw new InvalidDataException("Unknown configuration revision");
+        ArgumentNullException.ThrowIfNull(next);
         if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))throw new InvalidDataException("Established trust cannot be removed/replaced by ordinary configuration rollback; an explicit trust-transition provider is required");
         next=next with{Revision=checked(expected+1)};ProductConfiguration.Validate(next);
         if(haAuthorized)ValidateReplicationScope(next);
         HubIdentityDirectory.Validate(identities.Read(),next);
         new LocalHubAccounts(directory).ValidateScopes(next);
-        var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next)]);
+        var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next,operation)]);
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
-        string temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");
-        using(var file=OpenStoreFile(temporary,FileMode.CreateNew,FileAccess.Write,FileOptions.WriteThrough)){file.Write(bytes);file.Flush(true);}
-        File.Move(temporary,path,true);return next;
+        if(haAuthorized)PublishHistory(bytes);
+        else
+        {
+            string temporary=Path.Combine(directory,"configuration-"+Guid.NewGuid().ToString("N")+".tmp");
+            using(var file=OpenStoreFile(temporary,FileMode.CreateNew,FileAccess.Write,FileOptions.WriteThrough)){file.Write(bytes);file.Flush(true);}
+            File.Move(temporary,path,true);
+        }
+        return new(next,true);
     }
     private FileStream OpenStoreFile(string filePath,FileMode mode,FileAccess access,FileOptions options)
     {

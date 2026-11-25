@@ -70,8 +70,33 @@ internal static class HaReplicationTests
             "same prefix cannot authorize removal of an established trust anchor");
         Check(target.Read().TrustAnchors.SequenceEqual(config.TrustAnchors), "replica keeps the established trust");
         var guarded = new ConfigurationStore(sourcePath, () => writer);
-        guarded.Commit(config, 1, "fixture", "second revision");
+        Guid operationId=Guid.NewGuid();
+        var attempts=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>guarded.CommitHaMutation(writer,operationId,1,"fixture","second revision",config,null))));
+        Check(attempts.Count(result=>result.Applied)==1 && attempts.All(result=>result.Configuration.Revision==2),"concurrent mutation is applied exactly once");
+        Check(!new ConfigurationStore(sourcePath).CommitHaMutation(writer,operationId,1,"fixture","second revision",config with { Revision=99 },null).Applied,"restart and normalized revision replay");
+        var concurrent=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>guarded.CommitHaMutation(writer,operationId,1,"fixture","second revision",config,null))));
+        Check(concurrent.All(result=>!result.Applied && result.Configuration.Revision==2),"concurrent replays return one historical result");
+        Refuse<InvalidOperationException>(()=>guarded.CommitHaMutation(writer,operationId,1,"fixture","changed reason",config,null),"operation ID conflict");
+        Refuse<InvalidOperationException>(()=>guarded.CommitHaMutation(writer,operationId,1,"other","second revision",config,null),"actor is fingerprinted");
+        Refuse<InvalidOperationException>(()=>guarded.CommitHaMutation(writer,operationId,2,"fixture","second revision",config,null),"expected revision is fingerprinted");
+        Refuse<InvalidOperationException>(()=>guarded.CommitHaMutation(writer,operationId,1,"fixture","second revision",config with { Organizations=[] },null),"body is fingerprinted");
+        Refuse<InvalidDataException>(()=>guarded.CommitHaMutation(writer,Guid.Empty,2,"fixture","invalid",config,null),"empty operation ID");
+        Refuse<InvalidDataException>(()=>guarded.CommitHaMutation(writer,Guid.NewGuid(),2,"fixture","invalid",null,null),"missing mutation");
+        Refuse<InvalidDataException>(()=>guarded.CommitHaMutation(writer,Guid.NewGuid(),2,"fixture","invalid",config,1),"ambiguous mutation");
+        Refuse<ConfigurationAuthorityUnavailableException>(()=>target.CommitHaMutation(writer,operationId,1,"fixture","second revision",config,null),"replay requires own permit");
         var later = source.ExportForReplication(writer);
+        var laterHistory=JsonSerializer.Deserialize<ConfigurationHistory>(later.Payload,json)!;
+        var duplicate=new ConfigurationHistory([..laterHistory.Entries,new ConfigurationEntry("fixture","duplicate",DateTimeOffset.UnixEpoch,config with { Revision=3 },laterHistory.Entries[1].Operation)]);
+        Refuse<InvalidDataException>(()=>target.ApplyReplica(b,follower,image.Sha256,Image(3,JsonSerializer.SerializeToUtf8Bytes(duplicate,json))),"replica rejects duplicate IDs");
+        var invalid=new ConfigurationHistory([laterHistory.Entries[0],laterHistory.Entries[1] with { Operation=new ConfigurationOperation(Guid.Empty,new string('a',64)) }]);
+        Refuse<InvalidDataException>(()=>target.ApplyReplica(b,follower,image.Sha256,Image(2,JsonSerializer.SerializeToUtf8Bytes(invalid,json))),"replica rejects invalid metadata");
+        string sourceHistory=Path.Combine(sourcePath,"configuration-history.json");
+        byte[] sourceBytes=File.ReadAllBytes(sourceHistory);
+        File.WriteAllBytes(sourceHistory,JsonSerializer.SerializeToUtf8Bytes(duplicate,json));
+        Refuse<InvalidDataException>(()=>source.Read(),"local read rejects duplicate IDs");
+        File.WriteAllBytes(sourceHistory,JsonSerializer.SerializeToUtf8Bytes(invalid,json));
+        Refuse<InvalidDataException>(()=>source.Read(),"local read rejects invalid metadata");
+        File.WriteAllBytes(sourceHistory,sourceBytes);
         Refuse<InvalidOperationException>(() => divergent.ApplyReplica(d, d.Read(Role), divergent.HistorySha256(), later),
             "higher revision cannot replace diverging origin");
         Refuse<InvalidOperationException>(() => target.ApplyReplica(b, follower, emptyHash, later), "stale history CAS on advance");
@@ -100,6 +125,20 @@ internal static class HaReplicationTests
         Refuse<InvalidOperationException>(() => source.ExportRetainedHistory(a, pending), "fencing state is not a cold holder");
         a.CompleteRelease(Role, pending.Transfer, () => true);
         using var newHolder = await b.AcquireAsync(Role, (challenge, _) => Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge, () => true)), CancellationToken.None);
+        var replay=target.CommitHaMutation(newHolder,operationId,1,"fixture","second revision",config,null);
+        Check(!replay.Applied && replay.Configuration.Revision==2 && target.HistorySha256()==later.Sha256,"replicated replay after promotion");
+        using(var blockedReplay=new FileStream(Path.Combine(targetPath,"configuration.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+            Refuse<IOException>(()=>target.CommitHaMutation(newHolder,operationId,1,"fixture","second revision",config,null),"replay requires store lock");
+        Guid rollbackId=Guid.NewGuid();
+        var rollback=target.CommitHaMutation(newHolder,rollbackId,2,"fixture","rollback",null,1);
+        Check(rollback.Applied && rollback.Configuration.Revision==3,"HA rollback applied");
+        Check(!target.CommitHaMutation(newHolder,rollbackId,2,"fixture","rollback",null,1).Applied,"rollback replay");
+        Refuse<InvalidOperationException>(()=>target.CommitHaMutation(newHolder,rollbackId,2,"fixture","rollback",null,0),"rollback ID conflict");
+        Refuse<InvalidDataException>(()=>target.CommitHaMutation(newHolder,Guid.NewGuid(),3,"fixture","trust rollback",null,0),"HA rollback preserves trust");
+        Check(!target.CommitHaMutation(newHolder,operationId,1,"fixture","second revision",config,null).Applied,"old replay after advance");
+        // Restore this fixture's expected history for the remaining cold-export checks.
+        File.WriteAllBytes(Path.Combine(targetPath,"configuration-history.json"),later.Payload);
+        File.SetLastWriteTimeUtc(Path.Combine(targetPath,"configuration-history.json"),confirmedTime);
         Refuse<IOException>(() => target.ApplyReplica(b, follower, later.Sha256, later), "holder cannot apply a replica while permit is held");
         Refuse<IOException>(() => target.ConfirmReplica(b, follower, later.Sha256, later.Revision), "live holder cannot confirm replica");
         var held = newHolder.State;

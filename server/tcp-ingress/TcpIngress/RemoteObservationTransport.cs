@@ -11,6 +11,7 @@ namespace Kermaria.TcpIngress;
 internal static class ObservationSecurity
 {
     internal const int DefaultFrameBytes = 4096;
+    internal const int MaxMutationRequestBytes = 2 * 1024 * 1024;
     internal const int MaxReplyBytes = 16 * 1024 * 1024 + 4100;
     internal const int PublisherReplyBudgetBytes = 64 * 1024 * 1024;
     internal static void ValidateMaxReplyBytes(int maxReplyBytes)
@@ -91,11 +92,11 @@ internal sealed class RemoteTransportClient
         this.protocol = protocol; this.marker = marker; this.hasChallenge = hasChallenge;
     }
 
-    internal async Task<byte[]?> QueryAsync(byte[]? challenge, CancellationToken cancellationToken, int maxReplyBytes = ObservationSecurity.DefaultFrameBytes)
+    internal async Task<byte[]?> QueryAsync(byte[]? challenge, CancellationToken cancellationToken, int maxReplyBytes = ObservationSecurity.DefaultFrameBytes, byte[]? requestMarker = null, int maxRequestBytes = ObservationSecurity.DefaultFrameBytes)
     {
         ObservationSecurity.ValidateMaxReplyBytes(maxReplyBytes);
-        if (hasChallenge && (challenge is null || challenge.Length is < 1 or > 4096))
-            throw new ArgumentException("Challenge length must be between 1 and 4096 bytes.", nameof(challenge));
+        if (hasChallenge && (challenge is null || challenge.Length < 1 || challenge.Length > maxRequestBytes))
+            throw new ArgumentException($"Request length must be between 1 and {maxRequestBytes} bytes.", nameof(challenge));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
         var ct = deadline.Token;
@@ -113,8 +114,8 @@ internal sealed class RemoteTransportClient
         };
         await tls.AuthenticateAsClientAsync(options, ct);
         if (tls.NegotiatedApplicationProtocol != protocol) throw new AuthenticationException("Observation ALPN required.");
-        await tls.WriteAsync(marker, ct);
-        if (hasChallenge) await RemoteFraming.WriteAsync(tls, challenge, false, ct);
+        await tls.WriteAsync(requestMarker ?? marker, ct);
+        if (hasChallenge) await RemoteFraming.WriteAsync(tls, challenge, false, ct, maxRequestBytes);
         return await RemoteFraming.ReadAsync(tls, true, ct, maxReplyBytes);
     }
 }
@@ -132,8 +133,9 @@ internal sealed class RemoteTransportPublisher
     private readonly bool hasChallenge;
     private readonly X509ChainPolicy? testPolicy;
     private readonly int maxReplyBytes;
+    private readonly Func<byte[], CancellationToken, Task<byte[]?>>? configurationMutation;
 
-    internal RemoteTransportPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[]?, CancellationToken, Task<byte[]?>> observe, X509ChainPolicy? testPolicy, SslApplicationProtocol protocol, byte[] marker, bool hasChallenge, int maxReplyBytes = ObservationSecurity.DefaultFrameBytes)
+    internal RemoteTransportPublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, IReadOnlyList<string> allowedClientSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[]?, CancellationToken, Task<byte[]?>> observe, X509ChainPolicy? testPolicy, SslApplicationProtocol protocol, byte[] marker, bool hasChallenge, int maxReplyBytes = ObservationSecurity.DefaultFrameBytes, Func<byte[], CancellationToken, Task<byte[]?>>? configurationMutation = null)
     {
         ObservationSecurity.ValidateMaxReplyBytes(maxReplyBytes);
         ObservationSecurity.Explicit(listenAddress);
@@ -147,13 +149,15 @@ internal sealed class RemoteTransportPublisher
         ArgumentNullException.ThrowIfNull(observe);
         endpoint = new(listenAddress.Address, listenAddress.Port); identity = serverIdentity;
         pins = allowedClientSha256.Select(ObservationSecurity.Pin).ToArray();
-        // Writes retain response buffers, so expanded replies also bound concurrent clients.
-        maxClients = maxReplyBytes > ObservationSecurity.DefaultFrameBytes
-            ? Math.Min(maxConcurrentClients, Math.Max(1, ObservationSecurity.PublisherReplyBudgetBytes / maxReplyBytes))
+        // Mutation callbacks can retain both the request and the response until the write completes.
+        int bytesPerClient = maxReplyBytes + (configurationMutation is null ? 0 : ObservationSecurity.MaxMutationRequestBytes);
+        maxClients = bytesPerClient > ObservationSecurity.DefaultFrameBytes
+            ? Math.Min(maxConcurrentClients, Math.Max(1, ObservationSecurity.PublisherReplyBudgetBytes / bytesPerClient))
             : maxConcurrentClients;
         this.timeout = timeout; this.observe = observe; this.testPolicy = testPolicy;
         this.protocol = protocol; this.marker = marker; this.hasChallenge = hasChallenge;
         this.maxReplyBytes = maxReplyBytes;
+        this.configurationMutation = configurationMutation;
     }
 
     internal async Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken)
@@ -208,10 +212,12 @@ internal sealed class RemoteTransportPublisher
                 if (tls.NegotiatedApplicationProtocol != protocol) throw new AuthenticationException("Observation ALPN required.");
                 byte[] receivedMarker = new byte[marker.Length];
                 await tls.ReadExactlyAsync(receivedMarker, ct);
-                if (!receivedMarker.AsSpan().SequenceEqual(marker)) throw new InvalidDataException("Invalid request marker.");
-                byte[]? challenge = hasChallenge ? await RemoteFraming.ReadAsync(tls, false, ct) : null;
+                bool isMutation = configurationMutation is not null && receivedMarker.AsSpan().SequenceEqual(RoleEvidenceProtocol.MutationMarker);
+                if (!isMutation && !receivedMarker.AsSpan().SequenceEqual(marker)) throw new InvalidDataException("Invalid request marker.");
+                byte[]? challenge = hasChallenge ? await RemoteFraming.ReadAsync(tls, false, ct,
+                    isMutation ? ObservationSecurity.MaxMutationRequestBytes : ObservationSecurity.DefaultFrameBytes) : null;
                 // A callback that ignores cancellation retains its slot until it actually finishes.
-                Task<byte[]?> pending = observe(challenge, ct);
+                Task<byte[]?> pending = isMutation ? configurationMutation!(challenge!, ct) : observe(challenge, ct);
                 byte[]? payload;
                 try { payload = await pending.WaitAsync(ct); }
                 catch (OperationCanceledException) when (!pending.IsCompleted)
@@ -264,6 +270,7 @@ internal static class RoleEvidenceProtocol
 {
     internal static readonly SslApplicationProtocol Protocol = new("kermaria-ha-role-evidence/1");
     internal static readonly byte[] Marker = "KHAPRF1!"u8.ToArray();
+    internal static readonly byte[] MutationMarker = "KHAMUT1!"u8.ToArray();
 }
 
 public sealed class RemoteObservationClient
@@ -298,6 +305,8 @@ public sealed class RemoteRoleEvidenceClient
         => transport = new(endpoint, serverName, serverSha256, clientIdentity, timeout, testPolicy, RoleEvidenceProtocol.Protocol, RoleEvidenceProtocol.Marker, true);
     public Task<byte[]?> QueryAsync(byte[] challenge, CancellationToken cancellationToken) => transport.QueryAsync(challenge, cancellationToken);
     public Task<byte[]?> QueryAsync(byte[] challenge, int maxReplyBytes, CancellationToken cancellationToken) => transport.QueryAsync(challenge, cancellationToken, maxReplyBytes);
+    public Task<byte[]?> QueryConfigurationMutationAsync(byte[] request, CancellationToken cancellationToken) =>
+        transport.QueryAsync(request, cancellationToken, ObservationSecurity.MaxReplyBytes, RoleEvidenceProtocol.MutationMarker, ObservationSecurity.MaxMutationRequestBytes);
 }
 
 public sealed class RemoteRoleEvidencePublisher
@@ -309,15 +318,19 @@ public sealed class RemoteRoleEvidencePublisher
         : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, ObservationSecurity.DefaultFrameBytes, testPolicy) { }
     /// <summary>
     /// Creates a publisher with a bounded reply size. For limits above 4 KiB, concurrency is
-    /// capped at floor(64 MiB / maxReplyBytes), at least one and no more than maxConcurrentClients,
-    /// to bound response buffers retained by concurrent writes. Requests remain limited to 4 KiB.
+    /// capped to bound buffers retained by concurrent requests and writes. Evidence requests remain
+    /// limited to 4 KiB; opt-in configuration mutation requests are limited to 2 MiB.
     /// </summary>
     public RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce, int maxReplyBytes)
-        : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, maxReplyBytes, null) { }
+        : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, maxReplyBytes, null, null) { }
+    public RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce, int maxReplyBytes, Func<byte[], CancellationToken, Task<byte[]?>>? configurationMutation)
+        : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, maxReplyBytes, null, configurationMutation) { }
     internal RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce, int maxReplyBytes, X509ChainPolicy? testPolicy)
+        : this(listenAddress, serverIdentity, allowedPeerSha256, maxConcurrentClients, timeout, produce, maxReplyBytes, testPolicy, null) { }
+    internal RemoteRoleEvidencePublisher(IPEndPoint listenAddress, X509Certificate2 serverIdentity, string allowedPeerSha256, int maxConcurrentClients, TimeSpan timeout, Func<byte[], CancellationToken, Task<byte[]?>> produce, int maxReplyBytes, X509ChainPolicy? testPolicy, Func<byte[], CancellationToken, Task<byte[]?>>? configurationMutation)
     {
         ArgumentNullException.ThrowIfNull(produce);
-        transport = new(listenAddress, serverIdentity, [allowedPeerSha256], maxConcurrentClients, timeout, (challenge, ct) => produce(challenge!, ct), testPolicy, RoleEvidenceProtocol.Protocol, RoleEvidenceProtocol.Marker, true, maxReplyBytes);
+        transport = new(listenAddress, serverIdentity, [allowedPeerSha256], maxConcurrentClients, timeout, (challenge, ct) => produce(challenge!, ct), testPolicy, RoleEvidenceProtocol.Protocol, RoleEvidenceProtocol.Marker, true, maxReplyBytes, configurationMutation);
     }
     public Task RunAsync(Action<IPEndPoint> onListening, CancellationToken cancellationToken) => transport.RunAsync(onListening, cancellationToken);
 }

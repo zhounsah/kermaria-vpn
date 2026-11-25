@@ -127,7 +127,10 @@ var validHa = JsonSerializer.Serialize(new
     serverCertificateSha256=new string('a',64), clientCertificateSha256=new string('b',64),
     peerServerSha256=new string('c',64), peerClientSha256=new string('d',64), maxConcurrentClients=4, timeoutMs=3000
 });
-Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa)]) is not null);
+var parsedHa = parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa)])!;
+var forwarding = parsedHa.GetType().GetProperty("ForwardPeerMutations")!;
+Check(forwarding.GetValue(parsedHa) is false);
+Check(forwarding.GetValue(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"forwardPeerMutations\":true}")])) is true);
 foreach (var interval in new[] { "null", "250", "60000" })
     Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa[..^1] + ",\"replicationIntervalMs\":" + interval + "}")]) is not null);
 foreach (var invalid in new[]
@@ -141,7 +144,9 @@ foreach (var invalid in new[]
     validHa[..^1] + ",\"replicationIntervalMs\":249}",
     validHa[..^1] + ",\"replicationIntervalMs\":60001}",
     validHa[..^1] + ",\"replicationIntervalMs\":\"250\"}",
-    validHa[..^1] + ",\"replicationIntervalMs\":250,\"replicationIntervalMs\":500}"
+    validHa[..^1] + ",\"replicationIntervalMs\":250,\"replicationIntervalMs\":500}",
+    validHa[..^1] + ",\"forwardPeerMutations\":\"true\"}",
+    validHa[..^1] + ",\"forwardPeerMutations\":true,\"ForwardPeerMutations\":false}"
 })
 {
     bool refused = false;

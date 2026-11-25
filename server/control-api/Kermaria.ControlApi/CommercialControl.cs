@@ -228,7 +228,7 @@ public static class CommercialControl
             app.UseStaticFiles();
             return app;
         }
-        MapConfiguration(app,store,registry,()=>administratorId!);
+        MapConfiguration(app,store,registry,()=>administratorId!,configurationAuthority);
         if (configurationAuthority is not null)
         {
             configurationAuthority.Map(app,()=>administratorId!);
@@ -284,21 +284,47 @@ public static class CommercialControl
         return app;
     }
 
-    private static void MapConfiguration(WebApplication app,ConfigurationStore store,ModuleRegistry registry,Func<string> actor)
+    private static void MapConfiguration(WebApplication app, ConfigurationStore store, ModuleRegistry registry,
+        Func<string> actor, CommercialConfigurationAuthority? authority)
     {
         app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
         app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
             if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
             using var memory=new MemoryStream();await context.Request.Body.CopyToAsync(memory,context.RequestAborted);
             if(memory.Length>1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
-            var next=ConfigurationStore.Parse(memory.ToArray());
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
-            return Results.Json(registry.Reconfigure(store,next,revision,actor(),CommercialAuditReason.Read(context)));
+            byte[] configuration = memory.ToArray();
+            if (authority is { ForwardsPeerMutations: true })
+                return await MutateConfigurationAsync(context, authority, actor(), revision, configuration, null);
+            return Results.Json(registry.Reconfigure(store,ConfigurationStore.Parse(configuration),revision,actor(),CommercialAuditReason.Read(context)));
         });
-        app.MapPost("/api/v1/configuration/rollback/{revision:long}",(long revision,HttpContext context)=>{
+        app.MapPost("/api/v1/configuration/rollback/{revision:long}",async(long revision,HttpContext context)=>{
             if(revision<0||!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest();
+            if (authority is { ForwardsPeerMutations: true })
+                return await MutateConfigurationAsync(context, authority, actor(), expected, null, (ulong)revision);
             return Results.Json(registry.Rollback(store,(ulong)revision,expected,actor(),CommercialAuditReason.Read(context)));
         });
+    }
+
+    private static async Task<IResult> MutateConfigurationAsync(HttpContext context,
+        CommercialConfigurationAuthority authority, string actor, ulong expected, byte[]? configuration,
+        ulong? rollbackRevision)
+    {
+        string reason = CommercialAuditReason.Read(context);
+        Guid operation;
+        if (!context.Request.Headers.TryGetValue("Idempotency-Key", out var values)) operation = Guid.NewGuid();
+        else if (values.Count != 1 || !Guid.TryParseExact(values[0], "D", out operation) ||
+            operation == Guid.Empty || values[0] != operation.ToString("D"))
+            return Results.BadRequest(new { error = "invalid_idempotency_key" });
+        context.Response.Headers["Idempotency-Key"] = operation.ToString("D");
+        var result = await authority.MutateAsync(operation, expected, actor, reason, configuration, rollbackRevision,
+            context.RequestAborted);
+        if (result is null)
+            return Results.Json(new { error = "configuration_forwarding_unconfirmed", operationId = operation },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        context.Response.Headers["X-Configuration-Durability"] = "leader-local";
+        context.Response.Headers["X-Configuration-Operation-Applied"] = result.Applied ? "true" : "false";
+        return Results.Json(result.Configuration);
     }
 }
 

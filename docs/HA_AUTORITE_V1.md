@@ -18,7 +18,7 @@ Chaque événement est ajouté à la chaîne SHA‑256, avec une écriture forc�
 | Fin de cession | L'intégrateur vérifie l'effet réel d'exclusion. La validation du même transfert consigne `Released` vers le pair à l'époque suivante. Une répétition vérifiée conserve la même époque. |
 | Activation du receveur | Le pair exige la preuve correspondant à sa nouvelle époque et à son défi. La cession de retour suit le même protocole à l'époque suivante. |
 
-Le transport d'évidence est dédié à la lecture. Il utilise TLS 1.3 mutuel et l'ALPN `kermaria-ha-role-evidence/1`, avec nom serveur, pin serveur, pin du client pair, chaîne et révocation vérifiés. Le marqueur `KHAPRF1!` précède un défi JSON cadré par quatre octets de longueur en ordre réseau, limité à 4 096 octets. La réponse cadrée contient une preuve ou une longueur nulle en cas d'indisponibilité. Le raccordement typé dans le host remet la preuve au registre après transport, puis le registre vérifie la correspondance exacte avec son propre défi.
+Le transport dédié utilise TLS 1.3 mutuel et l'ALPN `kermaria-ha-role-evidence/1`, avec nom serveur, pin serveur, pin du client pair, chaîne et révocation vérifiés. Le marqueur `KHAPRF1!` précède une demande de lecture JSON cadrée par quatre octets de longueur en ordre réseau, limitée à 4 096 octets. La réponse cadrée contient une preuve, une image de réplication ou une longueur nulle en cas d'indisponibilité. Le registre vérifie la correspondance exacte avec son propre défi avant d'accepter une preuve d'autorité.
 
 ## Écritures de la configuration produit
 
@@ -28,7 +28,7 @@ La console HA expose la configuration produit et la gestion du rôle. Avec cette
 
 | Route administrative | Effet |
 | --- | --- |
-| `GET /api/v1/ha/configuration` | État local du journal, de l'écoute de preuves, du permis et du dernier cycle de réplication périodique. |
+| `GET /api/v1/ha/configuration` | État local du journal, de l'écoute de preuves, du permis, de l'option de transfert des mutations et du dernier cycle de réplication périodique. |
 | `POST /api/v1/ha/configuration/initialize` | Crée explicitement le journal du rôle Configuration. |
 | `POST /api/v1/ha/configuration/acquire` | Obtient une preuve mTLS du pair portant sur le même historique complet et publie le permis local. |
 | `POST /api/v1/ha/configuration/release` | Vérifie auprès du pair que son historique correspond, puis revérifie le digest sous verrou au moment de consommer le permis. |
@@ -38,25 +38,35 @@ La console HA expose la configuration produit et la gestion du rôle. Avec cette
 
 Les mutations exigent une session administrative et le motif `X-Change-Reason`. Les routes PUT et rollback de la configuration produit passent par le même magasin et le même permis que les appels directs au magasin. Le permis est vérifié dans la portée du répertoire d'autorité de ce magasin. Un historique en cours de transaction rend la preuve indisponible. Le transfert échoue si un historique divergent ou une écriture intervenue après la revue invalide la correspondance. L'ancienne copie reste intacte et le rôle vivant conserve son permis lorsque la revue de cession est devenue obsolète.
 
+### Mutations adressées au suiveur
+
+Après avoir installé des binaires compatibles sur les deux nœuds, l'administrateur peut définir `forwardPeerMutations` à `true` dans leurs fichiers `configuration-ha.json`. L'option est désactivée par défaut. Elle couvre `PUT /api/v1/configuration` et `POST /api/v1/configuration/rollback/{revision}`. La console qui reçoit la requête vérifie l'authentification et l'autorisation de l'administrateur. Le nœud titulaire autorise le pair mTLS configuré à transmettre l'identité de l'administrateur, son motif et la révision `If-Match`. La requête lie le cluster, les nœuds, la génération, l'époque et un nonce frais. Seul le titulaire du permis exact valide la mutation. Le canal utilise le marqueur `KHAMUT1!`, une enveloppe limitée à 2 Mio et un corps de configuration limité à 1 Mio. Les trames de lecture de la preuve restent limitées à 4 Kio.
+
+Le client peut fournir un `Idempotency-Key` au format UUID canonique. La console Web réemploie cette clé pendant la session pour une nouvelle tentative sur le même brouillon, avec la même révision de base et le même motif. Le serveur renvoie la clé utilisée. La révision, l'identifiant et l'empreinte du changement sont publiés atomiquement dans le même historique. La répétition d'une demande identique renvoie sa révision historique et `X-Configuration-Operation-Applied: false`. Réutiliser une clé pour une demande différente retourne un conflit. Après un HTTP 503 `configuration_forwarding_unconfirmed`, la même clé permet de retrouver l'issue d'une demande dont l'accusé s'est perdu.
+
+Une réponse HTTP réussie avec `X-Configuration-Durability: leader-local` confirme la persistance sur le titulaire. Le rattrapage du suiveur et la confirmation explicite du réplica établissent la convergence. Une mutation dont le titulaire disparaît avant le rattrapage peut être perdue. Les anciennes versions du lecteur strict ne comprennent pas la métadonnée d'opération. Les historiques sans cette métadonnée conservent leur encodage. Dès la première mutation qui l'enregistre, l'historique requiert un lecteur compatible. L'export vers un ancien format refuse de retirer ces reçus.
+
 ## Rattrapage de l'historique
 
 Le rattrapage est disponible sur commande administrative. Le champ facultatif `replicationIntervalMs` dans `configuration-ha.json` permet de l'exécuter périodiquement, de 250 à 60 000 ms. Un champ absent ou `null` laisse la commande manuelle disponible. Le cycle périodique démarre après l'écoute mTLS. Il traite uniquement un suiveur dont le journal désigne le pair comme titulaire et partage le verrou des transitions administratives. L'API expose le résultat du dernier cycle. La date et la révision apparaissent lorsqu'un cycle a appliqué ou confirmé l'historique local.
 
 Le titulaire vivant exporte l'image canonique de l'historique sous permis. À froid, le titulaire durable en phase `Held` peut servir cette image en lecture seule après contrôle exclusif du fichier de permis et de l'état exact du journal. Le suiveur peut ainsi récupérer les révisions en avance avant l'acquisition par le titulaire à la même époque. L'acquisition exige toujours une preuve fraîche du pair et la correspondance de l'historique complet.
 
-Le canal mTLS lie la demande à l'identité du cluster, aux deux nœuds, à la génération, à l'époque et à un nonce aléatoire. Le suiveur vérifie cette correspondance avant tout accès en écriture. La demande `pull-history-v2` inclut le SHA‑256 local. Si le digest correspond, le titulaire renvoie la révision et le digest dans un en-tête sans corps. Si le pair ne fournit aucune réponse v2, le suiveur peut essayer `pull-history-v1` avec un nouveau nonce. Toute réponse reçue est vérifiée avant application. Les demandes, les preuves ordinaires et les en-têtes restent bornés à 4 Kio chacun. L'image est limitée à 16 Mio. Le transport borne la concurrence du listener selon un budget de 64 Mio pour les corps de réponse.
+Le canal mTLS lie la demande à l'identité du cluster, aux deux nœuds, à la génération, à l'époque et à un nonce aléatoire. Le suiveur vérifie cette correspondance avant tout accès en écriture. La demande `pull-history-v2` inclut le SHA‑256 local. Si le digest correspond, le titulaire renvoie la révision et le digest dans un en-tête sans corps. Si le pair ne fournit aucune réponse v2, le suiveur peut essayer `pull-history-v1` avec un nouveau nonce. Toute réponse reçue est vérifiée avant application. Les demandes de lecture, les preuves ordinaires et les en-têtes restent bornés à 4 Kio chacun. L'image est limitée à 16 Mio. Le transport borne la concurrence de l'écoute selon un budget de 64 Mio pour les trames de réponse et, avec le transfert activé, les trames de mutation entrantes.
 
 Le suiveur vérifie à nouveau son rôle durable et le digest local sous verrou. L'historique local doit être un préfixe exact de l'image reçue. Une image identique conserve la révision et laisse le fichier en place. L'image étendue est validée puis publiée atomiquement, avec écriture forcée sur Windows, avant le retour de l'acquittement. Une confirmation côté titulaire décrit la tête vérifiée à cet instant.
 
 Les données répliquées couvrent l'historique partagé de la configuration produit. Les révisions contenant des transports, des modules ou des fournisseurs PKI sont refusées en mode HA à cause des bindings locaux, chemins et paramètres opaques que ces collections peuvent porter. La séparation de ces paramètres en magasins locaux typés reste à intégrer. Le mode autonome conserve ses catégories de configuration.
 
-L'acheminement des mutations depuis le suiveur, la réplication des autres magasins métier et la qualification du cycle périodique sur deux machines restent ouverts.
+La réplication des autres magasins métier et la qualification des mutations transmises et du cycle périodique sur deux machines restent ouvertes.
 
 ## Limites de qualification et reprise
 
 La perte du pair empêche une acquisition ou une reprise froide. Un ancien état local restauré échoue si l'autre nœud a conservé une époque plus récente. La protection contre la restauration simultanée d'anciens préfixes nécessite un point de contrôle monotone indépendant, ou un fencing externe vérifié. Une chaîne de hachage locale détecte les ruptures de journal et les transitions invalides, avec les protections de stockage comme frontière de confiance.
 
 La recette éprouve les fichiers et leur contention entre processus Windows, le retour coopératif de l'époque 1 à 2 puis 3, un redémarrage avec transfert en attente, des écritures réelles de fixture et le canal mTLS sur boucle locale. Le rattrapage vérifie l'application d'une image supérieure à 4 Kio, la direction inversée après cession, le rejet d'une réponse antérieure et les refus de divergence, de régression et d'autorité avancée. La même recette couvre le repli v1, la réponse v2 sans corps, le rattrapage auprès du titulaire à froid et son réarmement après preuve. Le test de la console vérifie séparément la validation de l'intervalle, la sérialisation des cycles du minuteur et son arrêt sur annulation. Le démarrage SCM avec la PKI de déploiement, le retrait de VIP avec preuve native et la qualification physique restent ouverts.
+
+La boucle locale couvre aussi la transmission d'un PUT supérieur à 4 Kio, le refus sur un port sans transfert, le pin client, le refus d'une époque ancienne, la perte d'une réponse après commit, le rejeu d'un accusé, le rollback à une nouvelle révision et l'idempotence après promotion du réplica. La suite de magasin couvre la contention et la validité des reçus dans l'historique. La liaison de cette chaîne aux routes d'administration sur deux services Windows reste à qualifier.
 
 ```powershell
 dotnet run --project shared/Kermaria.Configuration.Tests/Tests.csproj --configuration Release -- --ha-authority <répertoire-fixture-protégé>

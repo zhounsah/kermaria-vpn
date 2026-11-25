@@ -21,6 +21,7 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
 
     internal HaRoleLease? Lease => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is { IsLive: true } live
         ? live : null;
+    internal bool ForwardsPeerMutations => settings.ForwardPeerMutations;
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -31,7 +32,8 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
         var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
             settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
                 () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true },
-                () => Lease), HaConfigurationReplication.MaxReplyBytes);
+                () => Lease), HaConfigurationReplication.MaxReplyBytes,
+            configurationMutation: settings.ForwardPeerMutations ? AcceptMutationAsync : null);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task listener = publisher.RunAsync(_ =>
@@ -74,6 +76,7 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                     journalInitialized = state is not null,
                     state,
                     localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state,
+                    forwardPeerMutations = settings.ForwardPeerMutations,
                     periodicReplication = Volatile.Read(ref periodicReplication)
                 });
             }
@@ -114,6 +117,31 @@ internal sealed class CommercialConfigurationAuthority(string root, CommercialHa
                 return Results.Json(new { operationId = id, current.State.Epoch, revision,
                     sha256 = digest, peerHistoryConfirmed = true });
             })));
+    }
+
+    internal async Task<ConfigurationMutationResult?> MutateAsync(Guid operationId, ulong expected, string actor,
+        string reason, byte[]? configuration, ulong? rollbackRevision, CancellationToken stop)
+    {
+        var next = configuration is null ? null : ConfigurationStore.Parse(configuration);
+        if (!settings.ForwardPeerMutations || !await transition.WaitAsync(0, stop))
+            throw new ConfigurationAuthorityUnavailableException("Configuration mutation is busy or disabled.");
+        try
+        {
+            if (Lease is { } local)
+                return store.CommitHaMutation(local, operationId, expected, actor, reason, next, rollbackRevision);
+            if (Volatile.Read(ref peer) is not { } client || ReadOrMissing() is not { } follower)
+                throw new ConfigurationAuthorityUnavailableException("Configuration role is unavailable.");
+            return await HaConfigurationMutation.ForwardAsync(follower, client, operationId, expected, actor, reason,
+                configuration, rollbackRevision, stop);
+        }
+        finally { transition.Release(); }
+    }
+
+    private Task<byte[]?> AcceptMutationAsync(byte[] frame, CancellationToken stop)
+    {
+        if (!transition.Wait(0, stop)) return Task.FromResult<byte[]?>(null);
+        try { return Task.FromResult(HaConfigurationMutation.Apply(frame, store, Lease, stop)); }
+        finally { transition.Release(); }
     }
 
     private async Task PollAfterListeningAsync(Task listening, TimeSpan interval, RemoteRoleEvidenceClient client,
