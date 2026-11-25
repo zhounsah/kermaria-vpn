@@ -1,0 +1,51 @@
+{
+  "scope": "LAB_ONLY_SINGLE_WINDOWS_GUEST",
+  "productSourceCommit": "bdaa7ec6d59c989081044081ac7eb60ce981e9fd",
+  "fixtureSourceSha256": {
+    "lab/ingress-vip-native/IngressVipNativeLab.csproj": "25EF0F8FC344AD27E3173665A7A85CB4082C5DF22C45A1119FAEFC730A7D9994",
+    "lab/ingress-vip-native/Program.cs": "542359B7F606A07DAF8E7B9829C23CE63C6A4458BDDFE1C73AA5812604291F84"
+  },
+  "transfer": {
+    "format": "win-x64 self-contained fixture archive",
+    "sha256": "C553CF8E2C652F77B021EC0CB1D6217BA7C5FDADEFE52B14076EE244A181FC89",
+    "bytes": 37133208,
+    "exeSha256": "009C3704A41E71B7E25B1EC09EA65F23935A2499923902C0A31545E346CE3214",
+    "assemblySha256": "4E952E2554D1236130F17EC12FB0D3E00EA747F54109D8EA79D2D223DCC2EC5A",
+    "guestDigestVerified": true
+  },
+  "preflight": {
+    "host": "KERMARIA-SRV-01.home.bzh",
+    "guest": "KVP-SPEED8-CLIENT-20261110",
+    "guestOs": "Microsoft Windows Server 2025 Standard",
+    "switch": "KVP-SPEED8",
+    "switchType": "Private",
+    "physicalInterfaces": 1,
+    "ipv4DefaultRoutes": 0,
+    "interfaceDhcp": "Disabled",
+    "beforeVmState": "Off",
+    "fixtureIpv4": "192.0.2.23/24",
+    "reservedActiveAddressCount": 0,
+    "rejectedFirstInvocation": "Invalid manually copied interface GUID before the executable ran. The retry read the GUID from the verified guest interface."
+  },
+  "nativeResult": {
+    "scope": "LAB_ONLY_SINGLE_WINDOWS_GUEST",
+    "before": "Absent",
+    "assigned": "Present",
+    "relayRoundTrip": true,
+    "gateRevoked": true,
+    "aliasAfterRevocation": "Present",
+    "withdrawn": "Absent",
+    "observedAtUtc": "2026-11-25T02:25:13.6848584+00:00",
+    "status": "PASS"
+  },
+  "postflight": {
+    "reservedActiveAddressCount": 0,
+    "reservedPersistentAddressCount": 0,
+    "observedAtUtc": "2026-11-25T02:25:13.902Z",
+    "guestStoppedNormally": true,
+    "guestState": "Off",
+    "guestStateObservedAtUtc": "2026-11-25T02:26:31.617Z",
+    "fixtureTransferCleanup": "BLOCKED_EXTERNAL_EXECUTION_POLICY"
+  },
+  "notTested": ["two-node VIP fencing and handoff", "SCM installed runtime", "signed MSI", "inter-guest ARP convergence", "L2/L3 VPN traffic"]
+}
