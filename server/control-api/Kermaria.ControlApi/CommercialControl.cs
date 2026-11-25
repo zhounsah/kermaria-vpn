@@ -70,6 +70,10 @@ public static class CommercialControl
         string directory=builder.Configuration["data-dir"]??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","Server");
         var access=AdministratorAccess.Load(directory);
         bool standaloneIpsec=builder.Configuration.GetValue<bool>("standalone-ipsec-console");
+        var configurationHa = ConfigurationStore.IsHaManaged(directory) ? CommercialHaConfiguration.Load(directory) : null;
+        if (configurationHa is not null && (standaloneIpsec || WindowsHaStorage.Settings(directory) is not null ||
+            WindowsHaStorage.Ownership(directory, null) is not null))
+            throw new InvalidDataException("Conflicting HA or standalone IPsec configuration.");
         var ipsecConsole = standaloneIpsec ? new WindowsLocalIpsecRuntime(directory, EngineProvisionApi.RunPolicyAuthority) : null;
         if (standaloneIpsec && (access is null || ipsecConsole?.OwnedByConsole(true) != true))
             throw new InvalidDataException("Standalone IPsec requires Windows registration and administrator authentication");
@@ -111,9 +115,17 @@ public static class CommercialControl
         if(consoleOrigin is not null&&(!Uri.TryCreate(consoleOrigin,UriKind.Absolute,out var originUri)||originUri.Scheme is not("http" or "https")||originUri.GetLeftPart(UriPartial.Authority)!=consoleOrigin))throw new InvalidDataException("Explicit console origin must be an HTTP(S) authority");
         if(builder.Configuration.GetValue<bool>("windows-service"))
             builder.Host.UseWindowsService(options=>options.ServiceName=standaloneIpsec?"KermariaVpnSiteToSiteManagement":"KermariaVpnServerManagement");
-        var store=new ConfigurationStore(directory);var registry=new ModuleRegistry();
+        CommercialConfigurationAuthority? configurationAuthority = null;
+        var store=new ConfigurationStore(directory, configurationHa is null ? null : () => configurationAuthority?.Lease);
+        var registry=new ModuleRegistry();
+        if (configurationHa is not null)
+        {
+            var controller = new CommercialConfigurationAuthority(directory, configurationHa, store);
+            configurationAuthority = controller;
+            builder.Services.AddHostedService(_ => controller);
+        }
         builder.Services.AddSingleton(store);builder.Services.AddSingleton(registry);
-        var windowsHa = standaloneIpsec ? null : new EngineProvisionApi.WindowsHaController(directory);
+        var windowsHa = standaloneIpsec || configurationAuthority is not null ? null : new EngineProvisionApi.WindowsHaController(directory);
         if (windowsHa is not null)
         {
             registry.RestoreConfiguredPackages(store.Read());
@@ -146,7 +158,23 @@ public static class CommercialControl
                 if(!authorized){context.Response.StatusCode=401;return;}
                 if(access is null&&context.Request.Headers.TryGetValue("Origin",out var origin)&&origin.ToString()!=context.Request.Scheme+"://"+context.Request.Host.Value&&origin.ToString()!=consoleOrigin){context.Response.StatusCode=403;return;}
             }
-            try{await next(context);}catch(InvalidOperationException){context.Response.StatusCode=409;await context.Response.WriteAsJsonAsync(new{error="revision_or_module_state_conflict"});}catch(Exception e)when(e is InvalidDataException or IOException or JsonException or ArgumentException){context.Response.StatusCode=400;await context.Response.WriteAsJsonAsync(new{error=e is InvalidDataException&&e.Message is ("Invalid audit reason encoding" or "Explicit audit reason required")?"invalid_audit_reason":"invalid_administrator_configuration"});}
+            try{
+                if (configurationAuthority is null && mutation && !login &&
+                    !string.Equals(context.Request.Path.Value,"/api/v1/admin/logout",StringComparison.Ordinal) &&
+                    store.RequiresAuthority())
+                {
+                    context.Response.StatusCode=503;
+                    await context.Response.WriteAsJsonAsync(new{error="configuration_authority_restart_required"});
+                    return;
+                }
+                await next(context);
+            }
+            catch(ConfigurationAuthorityUnavailableException)
+            {
+                context.Response.StatusCode=409;
+                await context.Response.WriteAsJsonAsync(new{error="configuration_authority_unavailable"});
+            }
+            catch(InvalidOperationException){context.Response.StatusCode=409;await context.Response.WriteAsJsonAsync(new{error="revision_or_module_state_conflict"});}catch(Exception e)when(e is InvalidDataException or IOException or JsonException or ArgumentException){context.Response.StatusCode=400;await context.Response.WriteAsJsonAsync(new{error=e is InvalidDataException&&e.Message is ("Invalid audit reason encoding" or "Explicit audit reason required")?"invalid_audit_reason":"invalid_administrator_configuration"});}
         });
         app.MapPost("/api/v1/admin/login",async(HttpContext context)=>{
             if(access is null)return Results.Unauthorized();
@@ -200,6 +228,14 @@ public static class CommercialControl
             app.UseStaticFiles();
             return app;
         }
+        MapConfiguration(app,store,registry,()=>administratorId!);
+        if (configurationAuthority is not null)
+        {
+            configurationAuthority.Map(app,()=>administratorId!);
+            app.UseDefaultFiles();
+            app.UseStaticFiles();
+            return app;
+        }
         app.MapCommercialIdentityApi(store,new HubIdentityDirectory(directory),()=>administratorId!);
         app.MapLocalHubAccounts(store,directory,()=>administratorId!);
         CommercialDirectoryAuthenticationApi.Map(app,store,directory,()=>administratorId!);
@@ -214,23 +250,9 @@ public static class CommercialControl
         CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.Map(app,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.MapLocalRights(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
-        app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
         app.MapPost("/api/v1/configuration/export-legacy",(HttpContext context)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
             return Results.Json(store.ExportLegacyHistory(expected,administratorId!,CommercialAuditReason.Read(context)));
-        });
-        app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
-            if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
-            using var memory=new MemoryStream();await context.Request.Body.CopyToAsync(memory,context.RequestAborted);
-            if(memory.Length>1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
-            var next=ConfigurationStore.Parse(memory.ToArray());
-            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
-            string actor=administratorId!;string reason=CommercialAuditReason.Read(context);
-            return Results.Json(registry.Reconfigure(store,next,revision,actor,reason));
-        });
-        app.MapPost("/api/v1/configuration/rollback/{revision:long}",(long revision,HttpContext context)=>{
-            if(revision<0||!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest();
-            return Results.Json(registry.Rollback(store,(ulong)revision,expected,administratorId!,CommercialAuditReason.Read(context)));
         });
         app.MapGet("/api/v1/modules",()=>store.Read().Modules.Select(x=>new{id=x.Id,version=x.Version,configured=x.Enabled,state=registry.State(x.Id)}));
         // Only verified, registered implementations are offered as available modules.
@@ -260,6 +282,23 @@ public static class CommercialControl
         app.MapPost("/api/v1/modules/{id}/deactivate",async(string id,CancellationToken stop)=>{await registry.DeactivateAsync(store.Read,id,stop);return Results.Json(new{id,state=registry.State(id)});});
         app.UseDefaultFiles();app.UseStaticFiles();
         return app;
+    }
+
+    private static void MapConfiguration(WebApplication app,ConfigurationStore store,ModuleRegistry registry,Func<string> actor)
+    {
+        app.MapGet("/api/v1/configuration",()=>Results.Json(store.Read()));
+        app.MapPut("/api/v1/configuration",async(HttpContext context)=>{
+            if(context.Request.ContentLength is null or >1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
+            using var memory=new MemoryStream();await context.Request.Body.CopyToAsync(memory,context.RequestAborted);
+            if(memory.Length>1048576)return Results.BadRequest(new{error="bounded_configuration_required"});
+            var next=ConfigurationStore.Parse(memory.ToArray());
+            if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var revision))return Results.BadRequest(new{error="expected_revision_required"});
+            return Results.Json(registry.Reconfigure(store,next,revision,actor(),CommercialAuditReason.Read(context)));
+        });
+        app.MapPost("/api/v1/configuration/rollback/{revision:long}",(long revision,HttpContext context)=>{
+            if(revision<0||!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest();
+            return Results.Json(registry.Rollback(store,(ulong)revision,expected,actor(),CommercialAuditReason.Read(context)));
+        });
     }
 }
 

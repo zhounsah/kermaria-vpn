@@ -1,0 +1,160 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kermaria.Configuration;
+using Kermaria.ServerProduction;
+using Kermaria.TcpIngress;
+
+internal sealed class CommercialConfigurationAuthority(string root, CommercialHaConfiguration settings,
+    ConfigurationStore store) : BackgroundService
+{
+    private const HaExclusiveRole Role = HaExclusiveRole.Configuration;
+    private readonly HaRoleAuthority authority = new(ConfigurationStore.AuthorityDirectory(root), settings.Topology);
+    private readonly SemaphoreSlim transition = new(1, 1);
+    private RemoteRoleEvidenceClient? peer;
+    private HaRoleLease? lease;
+
+    internal HaRoleLease? Lease => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is { IsLive: true } live
+        ? live : null;
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        using var serverIdentity = CommercialHaConfiguration.OpenCertificate(settings.ServerCertificateSha256);
+        using var clientIdentity = CommercialHaConfiguration.OpenCertificate(settings.ClientCertificateSha256);
+        var client = new RemoteRoleEvidenceClient(settings.Peer, settings.PeerServerName,
+            settings.PeerServerSha256, clientIdentity, settings.Timeout);
+        var publisher = new RemoteRoleEvidencePublisher(settings.Listen, serverIdentity, settings.PeerClientSha256,
+            settings.MaxConcurrentClients, settings.Timeout, HaRolePeerExchange.ForConfigurationPublisher(authority, store,
+                () => Volatile.Read(ref peer) is not null && Volatile.Read(ref lease) is not { IsLive: true }));
+        try
+        {
+            await publisher.RunAsync(_ => Volatile.Write(ref peer, client), stop);
+        }
+        finally
+        {
+            Volatile.Write(ref peer, null);
+            await transition.WaitAsync(CancellationToken.None);
+            try { Interlocked.Exchange(ref lease, null)?.Dispose(); }
+            finally { transition.Release(); }
+        }
+    }
+
+    internal void Map(WebApplication app, Func<string> actor)
+    {
+        const string route = "/api/v1/ha/configuration";
+        app.MapGet(route, () =>
+        {
+            try
+            {
+                var state = ReadOrMissing();
+                var local = Lease;
+                return Results.Json(new
+                {
+                    scope = "configuration-history",
+                    peerListenerRunning = Volatile.Read(ref peer) is not null,
+                    journalInitialized = state is not null,
+                    state,
+                    localPermit = state is { Phase: HaLocalRolePhase.Held } && local?.State == state
+                });
+            }
+            catch (Exception error) when (IsRefusal(error))
+            {
+                return Results.Json(new { error = "configuration_authority_unverifiable", localPermit = false },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        });
+        app.MapPost(route + "/initialize", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "initialize", _ =>
+            {
+                StorageSecurity.EnsurePrivateDirectory(ConfigurationStore.AuthorityDirectory(root), machineOwned: true);
+                authority.Initialize(Role);
+                return Task.FromResult(authority.Read(Role));
+            })));
+        app.MapPost(route + "/acquire", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "acquire", client => AcquireAsync(client, context.RequestAborted))));
+        app.MapPost(route + "/release", (Func<HttpContext, Task<IResult>>)(context =>
+            Transition(context, actor, "release", client => ReleaseAsync(client, context.RequestAborted))));
+        app.MapPost(route + "/finish-release/{operation:guid}", (Guid operation, HttpContext context) =>
+            Transition(context, actor, "finish-release", _ => Task.FromResult(FinishPendingRelease(operation))));
+    }
+
+    private async Task<HaRoleState> AcquireAsync(RemoteRoleEvidenceClient client, CancellationToken stop)
+    {
+        if (Volatile.Read(ref lease) is { IsLive: true })
+            throw new InvalidOperationException("The local permit is already held.");
+        Interlocked.Exchange(ref lease, null)?.Dispose();
+        string reviewed = store.HistorySha256();
+        var acquired = await HaRolePeerExchange.AcquireConfigurationAsync(authority, client, reviewed, stop);
+        try
+        {
+            if (Volatile.Read(ref peer) != client || store.HistorySha256() != reviewed || stop.IsCancellationRequested)
+                throw new InvalidOperationException("The local observation changed during acquisition.");
+            Volatile.Write(ref lease, acquired);
+            return acquired.State;
+        }
+        catch
+        {
+            acquired.Dispose();
+            throw;
+        }
+    }
+
+    private async Task<HaRoleState> ReleaseAsync(RemoteRoleEvidenceClient client, CancellationToken stop)
+    {
+        var current = Lease ?? throw new InvalidOperationException("A live configuration permit is required.");
+        var reviewed = current.Execute(store.HistorySha256);
+        if (!await HaRolePeerExchange.ConfirmConfigurationAsync(current.State, client, reviewed, stop))
+            throw new InvalidOperationException("The peer configuration is unverified.");
+        stop.ThrowIfCancellationRequested();
+        var fencing = current.BeginRelease(() => Volatile.Read(ref peer) == client && store.HistorySha256() == reviewed);
+        Interlocked.Exchange(ref lease, null)?.Dispose();
+        return authority.CompleteRelease(Role, fencing.Transfer, () => Volatile.Read(ref lease) is null);
+    }
+
+    private HaRoleState FinishPendingRelease(Guid operation)
+    {
+        var state = authority.Read(Role);
+        if (state.Phase is not (HaLocalRolePhase.Fencing or HaLocalRolePhase.Released) ||
+            state.Transfer != operation || operation == Guid.Empty)
+            throw new InvalidOperationException("Exact pending configuration release required.");
+        Interlocked.Exchange(ref lease, null)?.Dispose();
+        return authority.CompleteRelease(Role, operation, () => Volatile.Read(ref lease) is null);
+    }
+
+    private HaRoleState? ReadOrMissing()
+    {
+        try { return authority.Read(Role); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private async Task<IResult> Transition(HttpContext context, Func<string> actor, string operation,
+        Func<RemoteRoleEvidenceClient, Task<HaRoleState>> action)
+    {
+        if (!await transition.WaitAsync(0, context.RequestAborted))
+            return Results.Conflict(new { error = "configuration_authority_busy" });
+        try
+        {
+            var client = Volatile.Read(ref peer);
+            if (client is null)
+                return Results.Json(new { error = "configuration_peer_listener_unavailable" },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            string reason = CommercialAuditReason.Read(context);
+            string who = actor();
+            Guid id = Guid.NewGuid();
+            EngineProvisionApi.AuditConfigurationAuthority(root, id, operation + "-prepared", who, reason);
+            var state = await action(client);
+            EngineProvisionApi.AuditConfigurationAuthority(root, id, operation + "-completed", who, reason);
+            return Results.Json(new { operationId = id, state });
+        }
+        catch (Exception error) when (IsRefusal(error))
+        {
+            return Results.Conflict(new { error = "configuration_authority_transition_refused" });
+        }
+        finally { transition.Release(); }
+    }
+
+    private static bool IsRefusal(Exception error) => error is InvalidOperationException or
+        IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
+        ArgumentException or OperationCanceledException or CryptographicException or
+        System.Security.SecurityException;
+}

@@ -25,6 +25,7 @@ try{
  using(var response=await client.GetAsync("/api/v1/product")){var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());Check(response.IsSuccessStatusCode&&!data.RootElement.GetProperty("networkObjectsCreatedAutomatically").GetBoolean()&&data.RootElement.GetProperty("dataAdmission").GetString()=="denied_until_independently_authorized_policy");}
  Check((await client.GetAsync("/api/v1/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.GetAsync("/api/v1/ha")).StatusCode==HttpStatusCode.Unauthorized);
+ Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.Unauthorized);
  Check((await client.PostAsync("/internal/ha/v1/ownership",null)).StatusCode==HttpStatusCode.NotFound);
  foreach (var role in new[] { "relay", "observation" })
  {
@@ -39,6 +40,7 @@ try{
     }
  }
  client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
+ Check((await client.GetAsync("/api/v1/ha/configuration")).StatusCode==HttpStatusCode.MethodNotAllowed);
  foreach (var role in new[] { "relay", "observation" })
  {
     var route = "/api/v1/engine-setup/ingress/" + role;
@@ -85,7 +87,53 @@ try{
 
  using var reopened=new HttpClient{BaseAddress=new Uri(address)};reopened.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token);
  Check((await reopened.GetAsync("/api/v1/configuration")).IsSuccessStatusCode);
+
+ // Enrollment while an older runtime is still serving must close its write path.
+ Directory.CreateDirectory(ConfigurationStore.AuthorityDirectory(directory));
+ using var enrolledWrite = await Put("1", address);
+ using var enrolledBody = JsonDocument.Parse(await enrolledWrite.Content.ReadAsStringAsync());
+ Check(enrolledWrite.StatusCode == HttpStatusCode.ServiceUnavailable &&
+    enrolledBody.RootElement.GetProperty("error").GetString() == "configuration_authority_restart_required");
+ Check(new ConfigurationStore(directory).Read().Revision == 1);
+ bool startupRefused = false;
+ try
+ {
+    await using var invalid = CommercialControl.Build(["--data-dir",directory,"--management-url","http://127.0.0.1:0",
+        "--admin-token-file",tokenPath,"--administrator-id","fixture-admin"]);
+ }
+ catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+ {
+    startupRefused = true;
+ }
+ Check(startupRefused);
 }
 finally{await app.StopAsync();}
 WindowsHaTests.CheckInvariants(Check);
+var parser = typeof(CommercialControl).Assembly.GetType("CommercialHaConfiguration", throwOnError: true)!
+    .GetMethod("Parse", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+var validHa = JsonSerializer.Serialize(new
+{
+    schema = "kermaria-configuration-ha-v1",
+    topology = new { clusterId="fixture", generation=1, localNode="a", peerNode="b", configurationOwner="a", ingressOwner="b" },
+    listenAddress="127.0.0.1", listenPort=19443, peerAddress="127.0.0.2", peerPort=19443, peerServerName="node.example.test",
+    serverCertificateSha256=new string('a',64), clientCertificateSha256=new string('b',64),
+    peerServerSha256=new string('c',64), peerClientSha256=new string('d',64), maxConcurrentClients=4, timeoutMs=3000
+});
+Check(parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(validHa)]) is not null);
+foreach (var invalid in new[]
+{
+    validHa.Replace("\"listenPort\":19443", "\"listenPort\":19443,\"ListenPort\":19444"),
+    validHa.Replace("\"listenAddress\":\"127.0.0.1\"", "\"listenAddress\":\"0.0.0.0\""),
+    validHa.Replace("\"peerNode\":\"b\"", "\"peerNode\":\"a\""),
+    validHa.Replace("\"generation\":1", "\"generation\":0"),
+    validHa.Replace(new string('c',64), new string('a',64)),
+    validHa[..^1] + ",\"unknown\":true}"
+})
+{
+    bool refused = false;
+    try { _ = parser.Invoke(null,[System.Text.Encoding.UTF8.GetBytes(invalid)]); }
+    catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException or JsonException)
+    { refused = true; }
+    Check(refused);
+}
 Console.WriteLine($"PASS {checks} commercial HTTP and Windows HA guard checks; no VPN, PKI or business defaults created");

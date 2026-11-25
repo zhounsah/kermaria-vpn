@@ -46,7 +46,7 @@ public sealed class HaRoleAuthority
             string.Equals(topology.LocalNode, topology.PeerNode, StringComparison.OrdinalIgnoreCase) ||
             !Member(topology.ConfigurationOwner) || !Member(topology.IngressOwner))
             throw new ArgumentException("Invalid HA authority identity.");
-        this.directory = directory;
+        this.directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         this.topology = topology;
         this.machineOwned = machineOwned;
 
@@ -156,6 +156,10 @@ public sealed class HaRoleAuthority
         return action();
     }
 
+    internal bool MatchesDirectory(string expected) => string.Equals(directory,
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(expected)),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     internal HaRoleState BeginRelease(HaRoleState held)
     {
         using var journal = Open(held.Role);
@@ -238,6 +242,10 @@ public sealed class HaRoleLease : IDisposable
     private readonly HaRoleAuthority authority;
     private FileStream? permit;
     public HaRoleState State { get; }
+    public bool IsLive { get { lock (gate) return permit is not null; } }
+
+    internal bool IsConfigurationFor(string directory) => State.Role == HaExclusiveRole.Configuration &&
+        authority.MatchesDirectory(directory);
 
     internal HaRoleLease(HaRoleAuthority authority, HaRoleState held, FileStream permit)
     {
@@ -261,11 +269,15 @@ public sealed class HaRoleLease : IDisposable
         }
     }
 
-    public HaRoleState BeginRelease()
+    public HaRoleState BeginRelease() => BeginRelease(() => true);
+
+    public HaRoleState BeginRelease(Func<bool> unchanged)
     {
+        ArgumentNullException.ThrowIfNull(unchanged);
         lock (gate)
         {
             RequirePermit();
+            if (!unchanged()) throw new InvalidOperationException("Protected resource changed before release.");
             try { return authority.BeginRelease(State); }
             finally { DisposePermit(); }
         }

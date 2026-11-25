@@ -9,21 +9,78 @@ namespace Kermaria.Configuration;
 
 public sealed record ConfigurationEntry(string Actor,string Reason,DateTimeOffset At,ProductConfiguration Configuration);
 public sealed record ConfigurationHistory(ConfigurationEntry[] Entries);
+public sealed class ConfigurationAuthorityUnavailableException : InvalidOperationException
+{
+    public ConfigurationAuthorityUnavailableException(string message, Exception? innerException=null) : base(message,innerException) { }
+}
 public sealed class ConfigurationStore
 {
     private readonly string directory,path,lockPath;
+    private readonly Func<HaRoleLease?>? configurationLease;
     private readonly bool machineOwned;
+    private int haManaged;
     private static readonly JsonSerializerOptions Options=new(){PropertyNamingPolicy=JsonNamingPolicy.CamelCase,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,WriteIndented=true};
-    public ConfigurationStore(string directory){if(!Path.IsPathFullyQualified(directory))throw new InvalidDataException("Explicit absolute data directory required");this.directory=Path.GetFullPath(directory);path=Path.Combine(this.directory,"configuration-history.json");lockPath=Path.Combine(this.directory,"configuration.lock");StorageSecurity.EnsurePrivateDirectory(this.directory);machineOwned=StorageSecurity.HasCommonMachineOwner(this.directory);}
+    public ConfigurationStore(string directory) : this(directory,null) { }
+
+    public ConfigurationStore(string directory,Func<HaRoleLease?>? configurationLease)
+    {
+        if(!Path.IsPathFullyQualified(directory))throw new InvalidDataException("Explicit absolute data directory required");
+        this.directory=Path.GetFullPath(directory);
+        this.configurationLease=configurationLease;
+        path=Path.Combine(this.directory,"configuration-history.json");
+        lockPath=Path.Combine(this.directory,"configuration.lock");
+        StorageSecurity.EnsurePrivateDirectory(this.directory);
+        machineOwned=StorageSecurity.HasCommonMachineOwner(this.directory);
+        haManaged=configurationLease is not null||IsHaManaged(this.directory)?1:0;
+    }
+    public static string AuthorityDirectory(string directory)
+    {
+        if(!Path.IsPathFullyQualified(directory))throw new InvalidDataException("Explicit absolute data directory required");
+        return Path.Combine(Path.GetFullPath(directory),"configuration-ha-authority");
+    }
+    public static bool IsHaManaged(string directory)
+    {
+        string authority=AuthorityDirectory(directory);
+        return Present(Path.Combine(Path.GetFullPath(directory),"configuration-ha.json")) || Present(authority);
+    }
+    public bool RequiresAuthority()
+    {
+        if (Volatile.Read(ref haManaged) != 0) return true;
+        if (!IsHaManaged(directory)) return false;
+        Volatile.Write(ref haManaged, 1);
+        return true;
+    }
+    private static bool Present(string path)
+    {
+        try { _=File.GetAttributes(path); return true; }
+        catch(FileNotFoundException) { return false; }
+        catch(DirectoryNotFoundException) { return false; }
+    }
     public static void Unique(JsonElement root){if(root.ValueKind==JsonValueKind.Object){var keys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var p in root.EnumerateObject()){if(!keys.Add(p.Name))throw new InvalidDataException("Duplicate JSON field");Unique(p.Value);}}else if(root.ValueKind==JsonValueKind.Array)foreach(var item in root.EnumerateArray())Unique(item);}
     private ConfigurationHistory History()
     {
-        if(!File.Exists(path))return new([]);
+        if(!Present(path))return new([]);
         StorageSecurity.Verify(directory,false);StorageSecurity.Verify(path,false);if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);
-        byte[] bytes=File.ReadAllBytes(path);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");using var doc=JsonDocument.Parse(bytes);Unique(doc.RootElement);
+        using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
+        if(input.Length is <1 or >16777216)throw new InvalidDataException("Configuration history bound exceeded");
+        byte[] bytes=new byte[checked((int)input.Length)];input.ReadExactly(bytes);
+        if(input.ReadByte()!=-1)throw new InvalidDataException("Configuration history changed during read");
+        using var doc=JsonDocument.Parse(bytes);Unique(doc.RootElement);
         var h=doc.Deserialize<ConfigurationHistory>(Options)??throw new InvalidDataException("Invalid history");ulong previous=0;foreach(var e in h.Entries){ProductConfiguration.Validate(e.Configuration);if(e.Configuration.Revision!=checked(previous+1))throw new InvalidDataException("History revision discontinuity");previous=e.Configuration.Revision;}return h;
     }
     public ProductConfiguration Read()=>History().Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+    public string HistorySha256()
+    {
+        // A pre-enrolment writer can still hold this lock. Do not attest a snapshot while it is in flight.
+        using var existing = Present(lockPath) ? OpenHistoryReadLock() : null;
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(History(),Options)));
+    }
+    private FileStream OpenHistoryReadLock()
+    {
+        StorageSecurity.Verify(lockPath,false);
+        if(machineOwned)StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);
+        return OpenStoreFile(lockPath,FileMode.Open,FileAccess.ReadWrite,FileOptions.None);
+    }
     public ProductConfiguration ReadRevision(ulong revision)=>revision==0?ProductConfiguration.Empty:History().Entries.SingleOrDefault(x=>x.Configuration.Revision==revision)?.Configuration??throw new InvalidDataException("Unknown configuration revision");
     // Explicit downgrade preparation: export the SAME revision history without
     // presentation-only fields. Never rewind trust, identities or replay journals.
@@ -95,12 +152,28 @@ public sealed class ConfigurationStore
     }
     public ProductConfiguration Commit(ProductConfiguration next,ulong expected,string actor,string reason)
     {
+        if(!RequiresAuthority())return CommitCore(next,expected,actor,reason,haAuthorized:false);
+        HaRoleLease? lease;
+        try { lease=configurationLease?.Invoke(); }
+        catch(Exception error) when(error is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
+        { throw new ConfigurationAuthorityUnavailableException("Configuration authority is unavailable.",error); }
+        if(lease is null||!lease.IsConfigurationFor(AuthorityDirectory(directory)))
+            throw new ConfigurationAuthorityUnavailableException("A live configuration authority for this store is required.");
+        bool entered=false;
+        try { return lease.Execute(()=>{entered=true;return CommitCore(next,expected,actor,reason,haAuthorized:true);}); }
+        catch(Exception error) when(!entered && error is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
+        { throw new ConfigurationAuthorityUnavailableException("Configuration authority is unavailable.",error); }
+    }
+    private ProductConfiguration CommitCore(ProductConfiguration next,ulong expected,string actor,string reason,bool haAuthorized)
+    {
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||string.IsNullOrWhiteSpace(reason)||reason.Length>1024)throw new InvalidDataException("Explicit administrator and audit reason required");
         var identities=new HubIdentityDirectory(directory);
         using var identityScopeLock=identities.LockForScopeChange();
         StorageSecurity.Verify(directory,false);StorageSecurity.VerifyFileIfPresent(lockPath);
         if(machineOwned){StorageSecurity.RequireCommonMachineFileOwnerIfPresent(lockPath);StorageSecurity.RequireCommonMachineFileOwnerIfPresent(path);}
         using var exclusive=OpenStoreFile(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileOptions.None);
+        if(!haAuthorized&&RequiresAuthority())
+            throw new ConfigurationAuthorityUnavailableException("Configuration authority was enabled before the write.");
         var history=History();var current=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
         if(current.Revision!=expected)throw new InvalidOperationException("Configuration revision conflict");
         if(current.TrustAnchors.Any(anchor=>!next.TrustAnchors.Contains(anchor)))throw new InvalidDataException("Established trust cannot be removed/replaced by ordinary configuration rollback; an explicit trust-transition provider is required");

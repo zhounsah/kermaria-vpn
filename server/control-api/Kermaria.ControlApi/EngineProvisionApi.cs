@@ -70,6 +70,8 @@ public static partial class EngineProvisionApi
         if(string.IsNullOrWhiteSpace(actor)||actor.Length>256||actor.Any(char.IsControl))throw new Refusal("invalid_actor");
         Write(Path.Combine(root,"engine-provision-"+op+"-"+phase+".json"),JsonSerializer.SerializeToUtf8Bytes(new{operationId=op,phase,actor,reason,at=DateTimeOffset.UtcNow}));
     }
+    internal static void AuditConfigurationAuthority(string root,Guid op,string phase,string actor,string reason)=>
+        Audit(root,op.ToString("N"),"configuration-ha-"+phase,actor,reason);
     private static string Reason(Input input)
     {
         if(string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl))throw new Refusal("reason_required");

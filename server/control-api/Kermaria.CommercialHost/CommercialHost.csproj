@@ -8,6 +8,9 @@
     <Compile Include="../Kermaria.ControlApi/CommercialLocalRightsPublication.cs" Link="CommercialLocalRightsPublication.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialCertificateSelectionApi.cs" Link="CommercialCertificateSelectionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialHaConfiguration.cs" Link="CommercialHaConfiguration.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialConfigurationAuthority.cs" Link="CommercialConfigurationAuthority.cs" />
+    <Compile Include="../../production-edition/Host/HaRolePeerExchange.cs" Link="HaRolePeerExchange.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIpsecRuntime.cs" Link="CommercialIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />
@@ -29,6 +32,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialEngineSetupApi.cs" Link="CommercialEngineSetupApi.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
+    <ProjectReference Include="../../tcp-ingress/TcpIngress/TcpIngress.csproj" />
     <ProjectReference Include="../Kermaria.ControlApi/CommercialUpdateLegacy/CommercialUpdateLegacy.csproj" Aliases="legacy" PrivateAssets="all" />
     <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
