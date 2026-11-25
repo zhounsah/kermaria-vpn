@@ -82,6 +82,24 @@ internal static class HaCoordinationTests
             Decision(adaptive, Held, false, untrusted, "wait", "peer-proof-refused-or-elapsed");
         Decision(adaptive, Held, false, reachable with { AgeMs = 5000 }, "try-reauthorize-local", "fresh-peer-reachable-exclusion-proof-still-required");
         Reject(() => HaCoordinationPolicy.Evaluate(adaptive, "b", Held, false, reachable));
+        var supervision = new HaSupervisionMonitor(20000, clock);
+        Check(supervision.Read(absent).Status == "waiting", "unobserved monitoring source");
+        supervision.Record(true);
+        var warning = supervision.Read(reachable);
+        Check(warning is { Source: "zabbix-trigger", Status: "problem", AdvisoryOnly: true,
+            Assessment: "alert-with-fresh-heartbeat", AgeMs: 0 }, "alert alongside fresh mTLS is reported separately");
+        Check(supervision.Read(absent).Assessment == "alert-without-fresh-heartbeat", "alert alongside uncertain peer");
+        Decision(adaptive, Held, false, absent, "wait", "peer-proof-refused-or-elapsed");
+        supervision.Record(false);
+        Check(supervision.Read(absent).Assessment == "trigger-ok-without-fresh-heartbeat", "OK trigger does not claim peer reachability");
+        Decision(adaptive, Held, false, absent, "wait", "peer-proof-refused-or-elapsed");
+        clock.AdjustWall(TimeSpan.FromDays(-3));
+        clock.Advance(20000);
+        Check(supervision.Read(reachable) is { Status: "ok", AgeMs: 20000 }, "monitoring freshness uses monotonic time");
+        clock.Advance(1);
+        Check(supervision.Read(reachable) is { Status: "stale", Assessment: "monitoring-unavailable", AgeMs: 20001 }, "expired monitoring sample");
+        supervision.Record(null);
+        Check(supervision.Read(reachable) is { Status: "unavailable", ObservedAt: null, AgeMs: null }, "failed read clears stale evidence");
         Console.WriteLine($"PASS {checks} HA coordination assertions (in-memory fixtures; no network)");
     }
 

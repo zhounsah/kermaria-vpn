@@ -36,6 +36,29 @@ test("rejects heartbeat counters and decisions that contradict the reported stat
     assert.throws(() => parseCoordination(x), /invalid_coordination/);
   }
 });
+test("optional Zabbix advisory validates each status and assessment without changing permits", () => {
+  const x = fixture();
+  assert.equal(parseCoordination(x).supervision, undefined);
+  x.supervision = null;
+  assert.equal(parseCoordination(x).supervision, null);
+  for (const [status, assessment, observedAt, ageMs] of [
+    ["waiting", "waiting", null, null], ["unavailable", "monitoring-unavailable", null, null],
+    ["unavailable", "monitoring-unavailable", "2026-11-25T05:33:03Z", 10],
+    ["stale", "monitoring-unavailable", "2026-11-25T05:33:03Z", 10], ["problem", "alert-without-fresh-heartbeat", null, null],
+    ...["problem", "ok"].flatMap(status => ["with", "without"].map(freshness => [status, `${status === "problem" ? "alert" : "trigger-ok"}-${freshness}-fresh-heartbeat`, "2026-11-25T05:33:03Z", 10]))
+  ]) {
+    x.supervision = { source: "zabbix-trigger", status, observedAt, ageMs, advisoryOnly: true, assessment };
+    assert.deepEqual(parseCoordination(x), x);
+    assert.equal(coordinationConflict(parseCoordination(x), { state: state(1), localPermit: false }), "");
+  }
+});
+test("rejects malformed and contradictory Zabbix advisory fields", () => {
+  const good = { source: "zabbix-trigger", status: "problem", observedAt: "2026-11-25T05:33:03Z", ageMs: 10, advisoryOnly: true, assessment: "alert-with-fresh-heartbeat" };
+  for (const change of [s => s.source = "other", s => s.advisoryOnly = false, s => s.status = "healthy", s => s.assessment = "waiting", s => s.ageMs = -1, s => s.ageMs = Number.MAX_SAFE_INTEGER + 1, s => s.ageMs = 0.5, s => s.observedAt = "bad", s => s.ageMs = null, s => delete s.ageMs]) {
+    const x = fixture(); x.supervision = { ...good }; change(x.supervision);
+    assert.throws(() => parseCoordination(x), /invalid_coordination/);
+  }
+});
 test("GET preserves auth and status on compatibility and service failures", async () => {
   const original=globalThis.fetch; let calls=[];
   try {

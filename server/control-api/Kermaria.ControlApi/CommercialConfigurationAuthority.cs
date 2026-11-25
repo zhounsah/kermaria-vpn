@@ -41,6 +41,7 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
         journalDirectory = ConfigurationStore.AuthorityDirectory(root);
         authority = new HaRoleAuthority(journalDirectory, settings.Topology);
         heartbeat = settings.Coordination is { } coordination ? new HaPeerEvidenceMonitor(coordination) : null;
+        supervision = settings.Zabbix is { } zabbix ? new HaSupervisionMonitor(zabbix.MaxAgeMs) : null;
         if (settings.IngressVip is { } vip)
             ingressVip = new HaIngressVip(authority, journalDirectory, vip.IdentitySha256, vip.InterfaceId,
                 new(stop => WindowsHaAddress.Observe(vip, stop), stop => WindowsHaAddress.Assign(vip, stop),
@@ -83,12 +84,15 @@ internal sealed partial class CommercialConfigurationAuthority : BackgroundServi
         Task heartbeatPoll = heartbeat is not null
             ? ProbePeerAfterListeningAsync(listening.Task, client, lifetime.Token)
             : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
+        Task supervisionPoll = settings.Zabbix is { } zabbix
+            ? ProbeSupervisionAfterListeningAsync(listening.Task, zabbix, lifetime.Token)
+            : Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
         try
         {
-            await Task.WhenAny(listener, poll, coordinationPoll, heartbeatPoll);
+            await Task.WhenAny(listener, poll, coordinationPoll, heartbeatPoll, supervisionPoll);
             Volatile.Write(ref peer, null);
             lifetime.Cancel();
-            try { await Task.WhenAll(listener, poll, coordinationPoll, heartbeatPoll); }
+            try { await Task.WhenAll(listener, poll, coordinationPoll, heartbeatPoll, supervisionPoll); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         }
         finally

@@ -27,6 +27,29 @@ static class CoordinationTests
             (200, "{\"scope\":\"authority-coordination\",\"enabled\":false,\"profile\":\"ADAPTIVE\"}", false),
             (200, "{", false), (404, "{}", true), (405, "{}", true), (503, "{}", false)
         };
+        JsonObject Supervision(string status, string assessment) => new() {
+            ["source"] = "zabbix-trigger", ["status"] = status, ["observedAt"] = "2026-11-25T05:31:45Z",
+            ["ageMs"] = 392, ["advisoryOnly"] = true, ["assessment"] = assessment
+        };
+        cases.Add((200, Mutate(x => x["supervision"] = null), true));
+        foreach (var (status, assessment) in new[] {
+            ("waiting", "waiting"), ("unavailable", "monitoring-unavailable"), ("stale", "monitoring-unavailable"),
+            ("problem", "alert-with-fresh-heartbeat"), ("problem", "alert-without-fresh-heartbeat"),
+            ("ok", "trigger-ok-with-fresh-heartbeat"), ("ok", "trigger-ok-without-fresh-heartbeat") })
+        {
+            cases.Add((200, Mutate(x => x["supervision"] = Supervision(status, assessment)), true));
+            cases.Add((200, Mutate(x => { var s = Supervision(status, assessment); s["observedAt"] = null; s["ageMs"] = null; x["supervision"] = s; }), true));
+        }
+        cases.Add((200, Mutate(x => { var s = Supervision("ok", "trigger-ok-with-fresh-heartbeat"); s["ageMs"] = 9007199254740991L; x["supervision"] = s; }), true));
+        cases.Add((200, Mutate(x => { var s = Supervision("waiting", "waiting"); s["observedAt"] = null; s["ageMs"] = null; x["supervision"] = s; }), true));
+        foreach (Action<JsonObject> change in new Action<JsonObject>[] {
+            s => s["source"] = "other", s => s["status"] = "other", s => s["advisoryOnly"] = false,
+            s => s.Remove("advisoryOnly"), s => s["assessment"] = "trigger-ok-with-fresh-heartbeat",
+            s => s["observedAt"] = "invalid", s => s["observedAt"] = null, s => s["ageMs"] = null,
+            s => s["ageMs"] = -1, s => s["ageMs"] = 1.5, s => s["ageMs"] = 9007199254740992L,
+            s => s.Remove("observedAt"), s => s.Remove("ageMs") })
+            cases.Add((200, Mutate(x => { var s = Supervision("problem", "alert-without-fresh-heartbeat"); change(s); x["supervision"] = s; }), false));
+        cases.Add((200, Mutate(x => x["supervision"] = "invalid"), false));
         using var socket = new TcpListener(IPAddress.Loopback, 0); socket.Start(); int port = ((IPEndPoint)socket.LocalEndpoint).Port; socket.Stop();
         string origin = $"http://127.0.0.1:{port}";
         using var listener = new HttpListener(); listener.Prefixes.Add(origin + "/"); listener.Start();
@@ -50,6 +73,7 @@ static class CoordinationTests
                 if (i == 0)
                 {
                     Check(result!.Configuration!.LocalPermit == true && result.IngressVip!.LocalPermit == null && result.Attempt!.Role == 2, "real contract");
+                    Check(result.Supervision == null, "legacy supervision absent");
                     var current = new ConfigurationHaStatus("configuration-history", true, true,
                         new("c", 1, "a", "b", 1, 1, "a", 2, Guid.Empty), true, false, false, null, 0, null);
                     Check(ConfigurationHaClient.CoordinationConflict(result, current) == null, "same scope and permit");
@@ -58,6 +82,8 @@ static class CoordinationTests
                     Check(ConfigurationHaClient.CoordinationConflict(result, current with { State = current.State! with { Epoch = 2 } }) == "observation_mismatch", "different epochs rejected");
                 }
                 if (i == 2) Check(result!.IngressVip!.LocalPermit == false, "false differs from null");
+                if (cases[i].body.Contains("zabbix-trigger") && cases[i].valid)
+                    Check(result!.Supervision is not null && result.Configuration!.LocalPermit == true, "advisory parsed without changing permit");
                 if (cases[i].code is 404 or 405) Check(result == null, "legacy");
             }
             catch (Exception e) when (e is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException) { Check(!cases[i].valid, $"rejected valid case {i}: {e.Message}"); }

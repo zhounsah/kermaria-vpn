@@ -19,6 +19,15 @@ export default function CoordinationSection({ value, error, loading, hasListener
   const heartbeats: Record<string, string> = { waiting: t("En attente", "Waiting"), stale: t("Périmé", "Stale"), indeterminate: t("Indéterminé", "Indeterminate"), suspected: t("Perte suspectée", "Loss suspected"), reachable: t("Joignable", "Reachable"), recovering: t("En rétablissement", "Recovering") };
   const outcomes: Record<string, string> = { reauthorized: t("Réautorisé", "Reauthorized"), refused: t("Refusé", "Refused"), cancelled: t("Annulé", "Cancelled"), "deferred-stale-observation": t("Différé : observation périmée", "Deferred: stale observation"), "audit-unavailable": t("Audit indisponible", "Audit unavailable") };
   const audit: Record<string, string> = { waiting: t("En attente", "Waiting"), recorded: t("Enregistré", "Recorded"), unavailable: t("Indisponible", "Unavailable") };
+  const supervisionStatuses: Record<string, string> = { waiting: t("En attente", "Waiting"), ok: "OK", problem: t("Problème", "Problem"), unavailable: t("Indisponible", "Unavailable"), stale: t("Périmé", "Stale") };
+  const assessments: Record<string, string> = {
+    waiting: t("En attente de supervision", "Waiting for monitoring"),
+    "monitoring-unavailable": t("Supervision indisponible ou périmée", "Monitoring unavailable or stale"),
+    "alert-with-fresh-heartbeat": t("Alerte avec signal authentifié récent", "Alert with fresh authenticated heartbeat"),
+    "alert-without-fresh-heartbeat": t("Alerte sans signal authentifié récent", "Alert without fresh authenticated heartbeat"),
+    "trigger-ok-with-fresh-heartbeat": t("Déclencheur OK avec signal authentifié récent", "Trigger OK with fresh authenticated heartbeat"),
+    "trigger-ok-without-fresh-heartbeat": t("Déclencheur OK sans signal authentifié récent", "Trigger OK without fresh authenticated heartbeat"),
+  };
   function outcome(code: string) {
     const suffix = "-audit-unavailable";
     return code.endsWith(suffix) ? `${outcomes[code.slice(0, -suffix.length)]} · ${t("audit indisponible", "audit unavailable")}` : outcomes[code];
@@ -42,6 +51,10 @@ export default function CoordinationSection({ value, error, loading, hasListener
         {!hasAuthorityScope ? <div><dt>{t("Périmètre de coordination", "Coordination scope")}</dt><dd>{value.clusterId} · {t("génération", "generation")} {value.generation} · {value.localNode} / {value.peerNode}</dd></div> : null}
         {!hasListener ? <div><dt>{t("Écoute locale du canal de preuve", "Local evidence listener")}</dt><dd>{value.localProofListenerRunning ? t("Active", "Running") : t("Arrêtée", "Stopped")}</dd></div> : null}
         <div><dt>{t("Signal authentifié du pair", "Authenticated peer heartbeat")}</dt><dd>{heartbeats[value.peer.status]}{value.peer.observedAt ? ` · ${new Date(value.peer.observedAt).toLocaleString(language)} · ${t("âge à la lecture", "age at sampling")} ${value.peer.ageMs?.toLocaleString(language)} ms` : ` · ${t("aucune observation", "no observation")}`}</dd></div>
+        {value.supervision ? <>
+          <div><dt>{t("Supervision Zabbix (avis uniquement)", "Zabbix monitoring (advisory only)")}</dt><dd>{supervisionStatuses[value.supervision.status]}{value.supervision.observedAt ? ` · ${new Date(value.supervision.observedAt).toLocaleString(language)} · ${t("âge à la lecture", "age at sampling")} ${value.supervision.ageMs?.toLocaleString(language)} ms` : ` · ${t("aucune observation", "no observation")}`}</dd></div>
+          <div><dt>{t("Évaluation indicative", "Advisory assessment")}</dt><dd>{assessments[value.supervision.assessment]}</dd></div>
+        </> : null}
         <div><dt>{t("Nœud préféré configuré", "Configured preferred node")}</dt><dd>{value.preferredNode ?? t("Aucun", "None")}</dd></div>
         <div><dt>{t("Reprise automatique locale", "Automatic local resume")}</dt><dd>{value.autoResumeLocalAuthorities ? t("Activée", "Enabled") : t("Désactivée", "Disabled")}{value.acceptAvailabilityTradeoff ? ` · ${t("compromis de disponibilité accepté", "availability tradeoff accepted")}` : ""}</dd></div>
         {([ [t("Configuration", "Configuration"), value.configuration], [t("VIP d’entrée", "Ingress VIP"), value.ingressVip] ] as const).map(([name, role]) => <div key={name}><dt>{t("Permis local", "Local permit")} · {name}</dt><dd>{permit(role.localPermit)} · {reasons[role.decision.reason]}</dd></div>)}

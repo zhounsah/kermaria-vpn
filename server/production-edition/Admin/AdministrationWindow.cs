@@ -457,13 +457,38 @@ internal sealed class AdministrationWindow : Window
         string scope = status?.State is null
             ? $"{T("Périmètre de coordination", "Coordination scope")} · {value.ClusterId} · {T("génération", "generation")} {value.Generation} · {value.LocalNode} / {value.PeerNode}\n"
             : "";
+        string supervision = value.Supervision is { } s
+            ? $"{T("Supervision Zabbix (avis uniquement)", "Zabbix monitoring (advisory only)")} · {SupervisionStatus(s.Status)}" +
+              (s.AgeMs is { } supervisionAge ? $" · {s.ObservedAt!.Value.ToLocalTime().ToString("g", Culture())} · {T("âge à la lecture", "age at sampling")} {supervisionAge.ToString(Culture())} ms" : $" · {T("fraîcheur inconnue", "freshness unknown")}") +
+              $"\n{T("Évaluation indicative", "Advisory assessment")} · {SupervisionAssessment(s.Assessment)}\n"
+            : "";
         coordinationText.Text = $"{T("Profil", "Profile")} · {value.Profile} · {T("nœud préféré", "preferred node")} {value.PreferredNode ?? "—"} · {T("reprise automatique", "automatic resume")} {Enabled(value.AutoResume)}" +
             (value.Tradeoff ? $" · {T("compromis de disponibilité accepté", "availability tradeoff accepted")}" : "") + "\n" +
             scope + listener + $"{T("Signal authentifié du pair", "Authenticated peer heartbeat")} · {CoordinationPeerStatus(p.Status)}" +
             (p.AgeMs is { } age ? $" · {time} · {T("âge à la lecture", "age at sampling")} {age.ToString(Culture())} ms" : "") + "\n" +
+            supervision +
             $"Configuration · {Role(value.Configuration!)}\n{T("VIP d’entrée", "Ingress VIP")} · {Role(value.IngressVip!)}\n" +
             $"{T("Audit", "Audit")} · {audit}\n{T("Dernière tentative automatique", "Latest automatic attempt")} · {attempt}";
     }
+
+    private string SupervisionStatus(string value) => value switch
+    {
+        "waiting" => T("En attente", "Waiting"),
+        "ok" => T("Déclencheur normal", "Trigger OK"),
+        "problem" => T("Problème", "Problem"),
+        "stale" => T("Périmée", "Stale"),
+        _ => T("Indisponible", "Unavailable")
+    };
+
+    private string SupervisionAssessment(string value) => value switch
+    {
+        "waiting" => T("En attente", "Waiting"),
+        "monitoring-unavailable" => T("Supervision indisponible", "Monitoring unavailable"),
+        "alert-with-fresh-heartbeat" => T("Alerte avec signal récent", "Alert with fresh heartbeat"),
+        "alert-without-fresh-heartbeat" => T("Alerte sans signal récent", "Alert without fresh heartbeat"),
+        "trigger-ok-with-fresh-heartbeat" => T("Déclencheur normal avec signal récent", "Trigger OK with fresh heartbeat"),
+        _ => T("Déclencheur normal sans signal récent", "Trigger OK without fresh heartbeat")
+    };
 
     private string CoordinationPeerStatus(string status) => status switch
     {

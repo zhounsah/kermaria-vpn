@@ -7,10 +7,11 @@ namespace Kermaria.Server.Admin;
 internal sealed record CoordinationPeer(string Status, string Source, DateTimeOffset? ObservedAt, ulong? AgeMs, ulong Successes, ulong Failures);
 internal sealed record CoordinationRole(IngressVipState? State, bool? LocalPermit, string Action, string Reason);
 internal sealed record CoordinationAttempt(Guid OperationId, int Role, DateTimeOffset At, string Outcome, ulong Epoch);
+internal sealed record CoordinationSupervision(string Status, DateTimeOffset? ObservedAt, ulong? AgeMs, string Assessment);
 internal sealed record CoordinationStatus(bool Enabled, string Profile, string? PreferredNode = null, string? ClusterId = null,
     ulong Generation = 0, string? LocalNode = null, string? PeerNode = null, bool AutoResume = false, bool Tradeoff = false,
     bool Listener = false, CoordinationPeer? Peer = null, CoordinationRole? Configuration = null, CoordinationRole? IngressVip = null,
-    string? Audit = null, CoordinationAttempt? Attempt = null);
+    string? Audit = null, CoordinationAttempt? Attempt = null, CoordinationSupervision? Supervision = null);
 
 internal sealed partial class ConfigurationHaClient
 {
@@ -78,6 +79,22 @@ internal sealed partial class ConfigurationHaClient
             throw new FormatException();
         return new(state, permit, action, reason);
     }
+    private static CoordinationSupervision? ReadSupervision(JsonElement x)
+    {
+        if (!x.TryGetProperty("supervision", out var s) || s.ValueKind == JsonValueKind.Null) return null;
+        string source = Str(s, "source"), status = Str(s, "status"), assessment = Str(s, "assessment");
+        var at = CoordinationDate(s, "observedAt"); var age = NullableNum(s, "ageMs");
+        if (source != "zabbix-trigger" || !Bool(s, "advisoryOnly") || (at == null) != (age == null) ||
+            age > 9007199254740991UL || !(status switch
+            {
+                "waiting" => assessment == "waiting",
+                "unavailable" or "stale" => assessment == "monitoring-unavailable",
+                "problem" => assessment is "alert-with-fresh-heartbeat" or "alert-without-fresh-heartbeat",
+                "ok" => assessment is "trigger-ok-with-fresh-heartbeat" or "trigger-ok-without-fresh-heartbeat",
+                _ => false
+            })) throw new FormatException();
+        return new(status, at, age, assessment);
+    }
     private static CoordinationStatus ParseCoordination(JsonElement x)
     {
         if (Str(x, "scope") != "authority-coordination") throw new FormatException();
@@ -110,6 +127,6 @@ internal sealed partial class ConfigurationHaClient
             attempt = new(id, role, date.Value, outcome, epoch);
         }
         return new(true, profile, preferred, cluster, generation, local, peerNode, auto, tradeoff, listener,
-            new(status, source, at, age, successes, failures), configuration, vip, audit, attempt);
+            new(status, source, at, age, successes, failures), configuration, vip, audit, attempt, ReadSupervision(x));
     }
 }

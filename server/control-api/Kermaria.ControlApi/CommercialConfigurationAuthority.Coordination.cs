@@ -6,6 +6,7 @@ using System.Text.Json;
 internal sealed partial class CommercialConfigurationAuthority
 {
     private readonly HaPeerEvidenceMonitor? heartbeat;
+    private readonly HaSupervisionMonitor? supervision;
     private readonly TimeProvider coordinationTime = TimeProvider.System;
     private readonly Dictionary<HaExclusiveRole, ResumeRetry> resumeRetries = new();
     private CoordinationFingerprint? lastRecordedDecision;
@@ -37,9 +38,24 @@ internal sealed partial class CommercialConfigurationAuthority
             settings.Topology.ClusterId, settings.Topology.Generation, settings.Topology.LocalNode, settings.Topology.PeerNode,
             profile.AutoResumeLocalAuthorities, profile.AcceptAvailabilityTradeoff,
             localProofListenerRunning = listenerRunning, peer = evidence, configuration, ingressVip = vip,
+            supervision = supervision?.Read(evidence),
             auditStatus = Volatile.Read(ref coordinationAudit),
             lastAutomaticResume = Volatile.Read(ref lastAutomaticResume)
         };
+    }
+
+    private async Task ProbeSupervisionAfterListeningAsync(Task listening, CommercialHaZabbixObservation settings, CancellationToken stop)
+    {
+        await listening.WaitAsync(stop);
+        using var client = new CommercialHaZabbixClient(settings);
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(settings.PollIntervalMs));
+        do
+        {
+            try { supervision!.Record(await client.ReadProblemAsync(root, stop)); }
+            catch (Exception error) when (!stop.IsCancellationRequested &&
+                (IsRefusal(error) || error is HttpRequestException or TimeoutException or FormatException or KeyNotFoundException))
+            { supervision!.Record(null); }
+        } while (await timer.WaitForNextTickAsync(stop));
     }
 
     private async Task ProbePeerAfterListeningAsync(Task listening, RemoteRoleEvidenceClient client, CancellationToken stop)
@@ -132,6 +148,7 @@ internal sealed partial class CommercialConfigurationAuthority
                 AuditCoordination(Guid.NewGuid(), "observed", new
                 {
                     profile = profile.Profile, evidence, configuration, ingressVip = vip,
+                    supervision = supervision?.Read(evidence),
                     previous = lastRecordedDecision, outcome = "observed"
                 });
                 lastRecordedDecision = current;
@@ -163,7 +180,10 @@ internal sealed partial class CommercialConfigurationAuthority
         var id = Guid.NewGuid();
         try
         {
-            AuditCoordination(id, "prepared", new { profile = profile.Profile, role, evidence, before = expected, decision });
+            AuditCoordination(id, "prepared", new
+            {
+                profile = profile.Profile, role, evidence, supervision = supervision?.Read(evidence), before = expected, decision
+            });
         }
         catch (Exception error) when (IsRefusal(error))
         {

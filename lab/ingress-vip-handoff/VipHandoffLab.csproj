@@ -9,6 +9,7 @@
     <ProjectReference Include="../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <ProjectReference Include="../../server/tcp-ingress/TcpIngress/TcpIngress.csproj" />
     <Compile Include="../../server/control-api/Kermaria.ControlApi/CommercialHaConfiguration.cs" Link="CommercialHaConfiguration.cs" />
+    <Compile Include="../../server/control-api/Kermaria.ControlApi/CommercialHaZabbixObservation.cs" Link="CommercialHaZabbixObservation.cs" />
     <Compile Include="../../server/control-api/Kermaria.ControlApi/WindowsHaAddress.cs" Link="WindowsHaAddress.cs" />
     <Compile Include="../../server/production-edition/Host/HaIngressVip.cs" Link="HaIngressVip.cs" />
     <Compile Include="../../server/production-edition/Host/IngressVipAdmission.cs" Link="IngressVipAdmission.cs" />

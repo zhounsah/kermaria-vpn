@@ -48,7 +48,11 @@ internal static class WindowsHaObservations
         if (json.TryGetProperty("error", out _) || json.GetProperty("jsonrpc").GetString() != "2.0" ||
             json.GetProperty("id").GetInt32() != 1 || json.GetProperty("result").GetArrayLength() != 1)
             throw new InvalidDataException("Zabbix trigger is unverified");
-        var trigger = json.GetProperty("result")[0];
+        return ReadTriggerValue(json.GetProperty("result")[0], triggerId);
+    }
+
+    internal static bool ReadTriggerValue(JsonElement trigger, string triggerId)
+    {
         if (trigger.GetProperty("triggerid").GetString() != triggerId ||
             trigger.GetProperty("status").GetString() != "0" || trigger.GetProperty("state").GetString() != "0")
             throw new InvalidDataException("Zabbix trigger is disabled or uncertain");

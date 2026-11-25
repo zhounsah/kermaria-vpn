@@ -29,7 +29,8 @@ internal static class HaConfigurationReadRegression
                 peerServerName = "node.example.test", serverCertificateSha256 = new string('a', 64),
                 clientCertificateSha256 = new string('b', 64), peerServerSha256 = new string('c', 64),
                 peerClientSha256 = new string('d', 64), maxConcurrentClients = 4, timeoutMs = 3000,
-                coordination = new { profile = "ADAPTIVE", preferredNode = "a", autoResumeLocalAuthorities = true }
+                coordination = new { profile = "ADAPTIVE", preferredNode = "a", autoResumeLocalAuthorities = true },
+                zabbix = new { apiUrl = "https://monitor.example.test/api_jsonrpc.php", certificateSha256 = new string('e', 64), triggerId = "112" }
             });
             var settings = settingsType.GetMethod("Parse", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [settingsJson])!;
             var authorityType = assembly.GetType("CommercialConfigurationAuthority", true)!;
@@ -102,9 +103,22 @@ internal static class HaConfigurationReadRegression
                             view.GetProperty("profile").GetString() == "ADAPTIVE" && view.GetProperty("autoResumeLocalAuthorities").GetBoolean() &&
                             !view.GetProperty("localProofListenerRunning").GetBoolean() &&
                             view.GetProperty("peer").GetProperty("status").GetString() == "waiting" &&
-                            view.GetProperty("configuration").GetProperty("decision").GetProperty("action").GetString() == "wait";
+                            view.GetProperty("configuration").GetProperty("decision").GetProperty("action").GetString() == "wait" &&
+                            view.GetProperty("supervision").GetProperty("status").GetString() == "waiting";
                         Console.WriteLine($"{(validCoordination ? "PASS" : "FAIL")} coordination view with local listener stopped");
                         if (!validCoordination) failures.Add("coordination view");
+                        var source = (HaSupervisionMonitor)authorityType.GetField("supervision", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .GetValue(authority)!;
+                        source.Record(true);
+                        using var monitorResponse = await http.GetAsync("/api/v1/ha/coordination");
+                        using var monitorBody = JsonDocument.Parse(await monitorResponse.Content.ReadAsStringAsync());
+                        var observation = monitorBody.RootElement.GetProperty("supervision");
+                        var role = monitorBody.RootElement.GetProperty("configuration");
+                        bool advisoryOnly = monitorResponse.IsSuccessStatusCode && observation.GetProperty("advisoryOnly").GetBoolean() &&
+                            observation.GetProperty("assessment").GetString() == "alert-without-fresh-heartbeat" &&
+                            !role.GetProperty("localPermit").GetBoolean() && role.GetProperty("decision").GetProperty("action").GetString() == "wait";
+                        Console.WriteLine($"{(advisoryOnly ? "PASS" : "FAIL")} Zabbix alert is visible without changing the role decision");
+                        if (!advisoryOnly) failures.Add("Zabbix advisory view");
                     }
                 }
                 finally { await app.StopAsync(); }

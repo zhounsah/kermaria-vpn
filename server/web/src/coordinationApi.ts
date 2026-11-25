@@ -2,12 +2,14 @@ import type { ConfigurationHaStatus } from "./configurationHaApi";
 
 type RoleState = { clusterId: string; generation: number; localNode: string; peerNode: string; role: 1 | 2; epoch: number; holder: string; phase: 1 | 2 | 3 | 4; transfer: string };
 type Role = { state: RoleState | null; localPermit: boolean | null; decision: { action: string; reason: string } };
+type Supervision = { source: "zabbix-trigger"; status: "waiting" | "ok" | "problem" | "unavailable" | "stale"; observedAt: string | null; ageMs: number | null; advisoryOnly: true; assessment: "waiting" | "monitoring-unavailable" | "alert-with-fresh-heartbeat" | "alert-without-fresh-heartbeat" | "trigger-ok-with-fresh-heartbeat" | "trigger-ok-without-fresh-heartbeat" };
 export type Coordination = { scope: "authority-coordination"; enabled: false; profile: "STRICT" } | {
   scope: "authority-coordination"; enabled: true; profile: "STRICT" | "ADAPTIVE" | "AVAILABILITY_FIRST";
   clusterId: string; generation: number; localNode: string; peerNode: string; preferredNode: string | null;
   autoResumeLocalAuthorities: boolean; acceptAvailabilityTradeoff: boolean; localProofListenerRunning: boolean;
   peer: { status: string; source: string; observedAt: string | null; ageMs: number | null; consecutiveSuccesses: number; consecutiveFailures: number };
   configuration: Role; ingressVip: Role; auditStatus: string;
+  supervision?: Supervision | null;
   lastAutomaticResume: { operationId: string; role: 1 | 2; at: string; outcome: string; epoch: number } | null;
 };
 const obj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -19,6 +21,17 @@ const uuid = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f]{8}
 const zero = "00000000-0000-0000-0000-000000000000";
 const actions = ["wait", "manual", "retain", "try-reauthorize-local"];
 const reasons = ["role-not-configured", "local-role-unverifiable", "local-proof-listener-unavailable", "uninitialized", "pending-fencing", "follower", "preferred-peer-in-ambiguity", "peer-proof-refused-or-elapsed", "role-not-held", "live-local-permit", "automatic-resume-disabled", "first-authenticated-heartbeat-exclusion-proof-still-required", "fresh-peer-reachable-exclusion-proof-still-required"];
+
+function validSupervision(x: unknown): x is Supervision {
+  if (!obj(x) || x.source !== "zabbix-trigger" || x.advisoryOnly !== true) return false;
+  const assessments: Record<string, string[]> = {
+    waiting: ["waiting"], unavailable: ["monitoring-unavailable"], stale: ["monitoring-unavailable"],
+    problem: ["alert-with-fresh-heartbeat", "alert-without-fresh-heartbeat"],
+    ok: ["trigger-ok-with-fresh-heartbeat", "trigger-ok-without-fresh-heartbeat"],
+  };
+  if (typeof x.status !== "string" || !Object.hasOwn(assessments, x.status) || !assessments[x.status].includes(x.assessment as string)) return false;
+  return x.observedAt === null ? x.ageMs === null : date(x.observedAt) && integer(x.ageMs);
+}
 
 function validRole(x: unknown, role: 1 | 2, top: Record<string, unknown>): x is Role {
   if (!obj(x) || !obj(x.decision) || !actions.includes(x.decision.action as string) || !reasons.includes(x.decision.reason as string) || ![true, false, null].includes(x.localPermit as never)) return false;
@@ -39,6 +52,7 @@ export function parseCoordination(x: unknown): Coordination {
       (["suspected", "indeterminate"].includes(p.status as string) && p.consecutiveFailures === 0) ||
       (p.status === "stale" && p.consecutiveSuccesses === 0 && p.consecutiveFailures === 0))
     throw new Error("invalid_coordination");
+  if (x.supervision !== undefined && x.supervision !== null && !validSupervision(x.supervision)) throw new Error("invalid_coordination");
   if (!validRole(x.configuration, 1, x) || !validRole(x.ingressVip, 2, x) || !["waiting", "recorded", "unavailable"].includes(x.auditStatus as string)) throw new Error("invalid_coordination");
   const a = x.lastAutomaticResume;
   if (a !== null && (!obj(a) || !uuid(a.operationId) || a.operationId === zero || (a.role !== 1 && a.role !== 2) || !date(a.at) || !positive(a.epoch) || !["reauthorized", "refused", "cancelled", "deferred-stale-observation", "audit-unavailable", "reauthorized-audit-unavailable", "refused-audit-unavailable", "cancelled-audit-unavailable", "deferred-stale-observation-audit-unavailable"].includes(a.outcome as string))) throw new Error("invalid_coordination");

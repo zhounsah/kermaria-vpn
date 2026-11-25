@@ -14,7 +14,8 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
     string ServerCertificateSha256, string ClientCertificateSha256, string PeerServerSha256,
     string PeerClientSha256, int MaxConcurrentClients, int TimeoutMs, int? ReplicationIntervalMs = null,
     bool ForwardPeerMutations = false, bool ReplicateLocalHubAccounts = false,
-    CommercialIngressVip? IngressVip = null, HaCoordinationSettings? Coordination = null)
+    CommercialIngressVip? IngressVip = null, HaCoordinationSettings? Coordination = null,
+    CommercialHaZabbixObservation? Zabbix = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -113,6 +114,11 @@ internal sealed record CommercialHaConfiguration(string Schema, HaRoleTopology T
                 throw new InvalidDataException("Ingress VIP must be distinct from HA endpoints.");
         }
         Coordination?.Validate(t);
+        if (Zabbix is not null)
+        {
+            if (Coordination is null) throw new InvalidDataException("Zabbix supervision requires explicit HA coordination.");
+            Zabbix.Validate();
+        }
     }
 
     private static bool Identifier(string? value) => value is { Length: > 0 and <= 64 } &&
