@@ -5,6 +5,11 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+if (args is ["--ha-configuration-read-regression"])
+{
+    await HaConfigurationReadRegression.RunAsync();
+    return;
+}
 if (args is ["--observe-ingress-vip-fixture"])
 {
     if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();

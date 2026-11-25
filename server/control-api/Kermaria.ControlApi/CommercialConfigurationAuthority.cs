@@ -20,6 +20,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         MaxDepth = 4
     };
     private readonly string root;
+    private readonly string journalDirectory;
     private readonly CommercialHaConfiguration settings;
     private readonly ConfigurationStore store;
     private readonly HaRoleAuthority authority;
@@ -37,7 +38,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         this.root = root;
         this.settings = settings;
         this.store = store;
-        string journalDirectory = ConfigurationStore.AuthorityDirectory(root);
+        journalDirectory = ConfigurationStore.AuthorityDirectory(root);
         authority = new HaRoleAuthority(journalDirectory, settings.Topology);
         if (settings.IngressVip is { } vip)
             ingressVip = new HaIngressVip(authority, journalDirectory, vip.IdentitySha256, vip.InterfaceId,
@@ -129,7 +130,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         app.MapPost(route + "/initialize", (Func<HttpContext, Task<IResult>>)(context =>
             Transition(context, actor, "initialize", _ =>
             {
-                StorageSecurity.EnsurePrivateDirectory(ConfigurationStore.AuthorityDirectory(root), machineOwned: true);
+                StorageSecurity.EnsurePrivateDirectory(journalDirectory, machineOwned: true);
                 authority.Initialize(Role);
                 return Task.FromResult(authority.Read(Role));
             })));
@@ -191,7 +192,7 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
         app.MapPost(route + "/initialize", (Func<HttpContext, Task<IResult>>)(context =>
             Transition(context, actor, "ingress-vip-initialize", _ =>
             {
-                StorageSecurity.EnsurePrivateDirectory(ConfigurationStore.AuthorityDirectory(root), machineOwned: true);
+                StorageSecurity.EnsurePrivateDirectory(journalDirectory, machineOwned: true);
                 return vip.InitializeAsync(context.RequestAborted);
             })));
         app.MapPost(route + "/acquire", (Func<HttpContext, Task<IResult>>)(context =>
@@ -373,9 +374,11 @@ internal sealed class CommercialConfigurationAuthority : BackgroundService
 
     private HaRoleState? ReadOrMissing()
     {
-        try { return authority.Read(Role); }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
+        // A fresh enrollment may have no directory yet, or only the independent VIP journal.
+        if (HaRoleAuthority.JournalExists(journalDirectory, Role)) return authority.Read(Role);
+        if (Directory.Exists(journalDirectory)) StorageSecurity.Verify(journalDirectory, false);
+        else if (Path.Exists(journalDirectory)) throw new InvalidDataException("The configuration authority path is not a directory.");
+        return null;
     }
 
     private Task<IResult> Transition(HttpContext context, Func<string> actor, string operation,
