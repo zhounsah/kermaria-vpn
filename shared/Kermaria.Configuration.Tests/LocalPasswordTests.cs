@@ -26,11 +26,29 @@ internal static class LocalPasswordTests
         var product = ProductConfiguration.Empty with { Organizations = [new("customer", "Customer")], Hubs = [new("branch", "customer", "L3")] };
         var accounts = new LocalHubAccounts(Path.GetFullPath(Path.GetTempPath()));
         var retained = accounts.BuildChange(snapshot, "customer", "branch", new([], [new("alice", true, [], ["l3"], [])]), 7, product);
+        var presented = accounts.BuildChange(retained, "customer", "branch", new([], [new("alice", true, [], ["l3"], [],
+            FullName: JsonSerializer.SerializeToElement("Alice Example"), Description: JsonSerializer.SerializeToElement("Example account"))]), 8, product);
+        var preserved = accounts.BuildChange(presented, "customer", "branch", new([], [new("alice", true, [], ["l3"], [])]), 9, product);
+        var cleared = accounts.BuildChange(preserved, "customer", "branch", new([], [new("alice", true, [], ["l3"], [],
+            FullName: JsonSerializer.SerializeToElement<string?>(null))]), 10, product);
+        var profile = LocalHubAccounts.View(cleared, "customer", "branch").Accounts.Single();
+        Assert(profile.FullName is null && profile.Description == "Example account", "explicit clear and preserve omitted metadata");
+        Assert(LocalHubAccounts.View(preserved, "customer", "branch").Accounts.Single().FullName == "Alice Example", "old API client preserves metadata");
+        var legacySession = LocalHubAccounts.VerifySessionSnapshot(snapshot, "customer", "branch", "alice", password, "l3")!;
+        Assert(LocalHubAccounts.AllowsSubject(retained, "customer", "branch", legacySession.SubjectId, 3, legacySession.SessionEpoch), "unrelated change retains session");
+        var disabled = accounts.BuildChange(retained, "customer", "branch", new([], [new("alice", false, [], ["l3"], [])]), 8, product);
+        var reenabled = accounts.BuildChange(disabled, "customer", "branch", new([], [new("alice", true, [], ["l3"], [])]), 9, product);
+        Assert(!LocalHubAccounts.AllowsSubject(disabled, "customer", "branch", legacySession.SubjectId, 3, legacySession.SessionEpoch), "disabled account revokes session");
+        Assert(!LocalHubAccounts.AllowsSubject(reenabled, "customer", "branch", legacySession.SubjectId, 3, legacySession.SessionEpoch), "reenabling does not restore old session");
+        Assert(LocalHubAccounts.VerifySessionSnapshot(reenabled, "customer", "branch", "alice", password, "l3")!.SessionEpoch != legacySession.SessionEpoch, "reenabled login receives new epoch");
         Assert(retained.Hubs[0].Accounts[0].PasswordAlgorithm is null && retained.Hubs[0].Accounts[0].PasswordHash.SequenceEqual(hash), "legacy preserved on unrelated change");
         var changed = accounts.BuildChange(snapshot, "customer", "branch", new([], [
             new("alice", true, [], ["l3"], [], "new-password-123"),
             new("bob", true, [], ["l3"], [], "new-password-123")]), 7, product);
         var alice = changed.Hubs[0].Accounts[0];
+        Assert(!LocalHubAccounts.AllowsSubject(changed, "customer", "branch", legacySession.SubjectId, 3, legacySession.SessionEpoch), "password change revokes session");
+        var newSession = LocalHubAccounts.VerifySessionSnapshot(changed, "customer", "branch", "alice", "new-password-123", "l3")!;
+        Assert(LocalHubAccounts.AllowsSubject(changed, "customer", "branch", newSession.SubjectId, 3, newSession.SessionEpoch), "new password session allowed");
         var bob = changed.Hubs[0].Accounts[1];
         Assert(alice.Id == id && alice.PasswordAlgorithm == LocalPasswordHash.Algorithm && bob.PasswordAlgorithm == LocalPasswordHash.Algorithm, "new and replacement format");
         Assert(!alice.Salt.SequenceEqual(bob.Salt) && !alice.PasswordHash.SequenceEqual(bob.PasswordHash), "unique salts");

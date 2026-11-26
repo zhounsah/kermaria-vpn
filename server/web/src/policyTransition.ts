@@ -52,7 +52,7 @@ type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 
 // Call only after an administrator approved applying this exact publication,
 // storing its checkpoint on this server and starting the engine if stopped.
-export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost):Promise<TransitionResult>{
+export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost,startWhenStopped=true):Promise<TransitionResult>{
  const {organizationId,authorityId,revision,policySha256,trustSha256}=target;
  if(!hash(policySha256)||!hash(trustSha256)||!Number.isSafeInteger(revision)||revision<1||!reason.trim())throw new Error("invalid_application_target");
  const recovery=await readTransitionRecovery(token);
@@ -69,8 +69,8 @@ export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:st
     registration.selection?.trustSha256!==trustSha256||registration.selection?.checkpointSha256!==placement.checkpointSha256)
   throw new Error("checkpoint_registration_unconfirmed");
  const preparation=await transitionPost("prepare",token,reason,{organizationId,authorityId,reason,
-  expectedPolicySha256:policySha256,startWhenStopped:true});
- const review=parseTransitionReview(preparation,revision,false,false,true);
+  expectedPolicySha256:policySha256,startWhenStopped});
+ const review=parseTransitionReview(preparation,revision,false,false,startWhenStopped);
  if(review.policySha256!==policySha256)throw new Error("engine_policy_changed");
  const applied=await transitionPost("confirm",token,reason,{reviewId:review.reviewId,confirmationSha256:review.confirmationSha256,acceptInterruption:true});
  const result=parseTransitionResult(applied,revision,policySha256);

@@ -147,13 +147,19 @@ public static class CommercialSessionsApi
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
     internal static async Task<EngineLocalPolicy?> ReadLocalPolicy(string root, string org, string? hub, CancellationToken cancellation)
+        => (await ObserveLocalPolicy(root, org, hub, cancellation)).Policy;
+
+    internal static async Task<(EngineLocalPolicy? Policy, string Status)> ObserveLocalPolicy(
+        string root, string org, string? hub, CancellationToken cancellation)
     {
         try
         {
-            return new ConnectionStore(root).Read().Organizations.TryGetValue(org, out var connection)
-                ? await FetchLocalPolicy(connection, org, hub, cancellation) : null;
+            if (!new ConnectionStore(root).Read().Organizations.TryGetValue(org, out var connection))
+                return (null, "not_configured");
+            var policy = await FetchLocalPolicy(connection, org, hub, cancellation);
+            return (policy, policy is null ? "error" : "observed");
         }
-        catch (Exception e) when (StorageFailure(e) || e is ArgumentException) { return null; }
+        catch (Exception e) when (StorageFailure(e) || e is ArgumentException) { return (null, "error"); }
     }
 
     private static async Task<EngineLocalPolicy?> FetchLocalPolicy(Connection connection, string org, string? hub, CancellationToken cancellation)
@@ -375,7 +381,16 @@ public static class CommercialSessionsApi
             if (state.Audit is { } audit && (audit.Length > 1024 || audit.Any(x => x is null || x.Revision == 0 || x.Revision > state.Revision || string.IsNullOrWhiteSpace(x.Actor) || x.Actor.Length > 256 || string.IsNullOrWhiteSpace(x.Reason) || x.Reason.Length > 1024 || !ProductConfiguration.Id(x.OrganizationId) || x.Port is < 1 or > 65535) || audit.Zip(audit.Skip(1), (a,b) => a.Revision >= b.Revision).Any(x => x) || audit.Length > 0 && audit[^1].Revision != state.Revision)) throw new InvalidDataException();
             return state;
         }
-        public Connections Read() { using var guard = Lock(); return Load(); }
+        public Connections Read()
+        {
+            StorageSecurity.Verify(DirectoryPath, false);
+            // Reading a fresh installation does not create machine-owned files.
+            // The first writer still owns the creation and publication of state.
+            try { _ = File.GetAttributes(path); }
+            catch (FileNotFoundException) { return new Connections(0, new Dictionary<string, Connection>(StringComparer.Ordinal)); }
+            using var guard = Lock();
+            return Load();
+        }
         public Connection? Get(string org) { var s = Read(); return s.Organizations.GetValueOrDefault(org); }
         public void PutCurrent(string org, Connection connection, string actor, string reason)
         {

@@ -3,13 +3,15 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
-        string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null);
-    sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision);
+        string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
+        bool Renew = false);
+    sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
@@ -31,6 +33,42 @@ public static partial class CommercialPolicyAuthoringApi
     static readonly ConcurrentDictionary<string, LocalRightsReview> PendingLocalRights = new();
 
     static bool IsPolicyDigest(string? value) => value is { Length: 64 } && value.All(ch => char.IsAsciiDigit(ch) || ch is >= 'a' and <= 'f');
+
+    // Renewal preserves every policy right and keeps the signer's seven-day limit.
+    internal static Policy RenewUnchangedPolicy(Policy previous, ulong now)
+    {
+        const ulong lifetime = 7 * 24 * 60 * 60;
+        if (previous.Revision == ulong.MaxValue || previous.IssuedAt > now ||
+            previous.ExpiresAt <= now || now > ulong.MaxValue - lifetime || now + lifetime <= previous.ExpiresAt)
+            throw new InvalidDataException("policy_renewal_unavailable");
+        return previous with { Revision = previous.Revision + 1, IssuedAt = now, ExpiresAt = now + lifetime };
+    }
+
+    static bool HasSingleRenewableHub(Policy policy, string hub) =>
+        policy.Bindings.All(binding => binding.HubId == hub) &&
+        policy.SubjectBindings.All(binding => binding.HubId == hub) &&
+        policy.Rules.All(rule => rule.HubId == hub) &&
+        policy.CertificateModeGrants?.Any(grant => grant.HubId != hub) != true &&
+        policy.EthernetSegments?.Any(segment => segment.HubId != hub) != true &&
+        policy.IpAccessRules?.Any(rule => rule.HubId != hub) != true &&
+        policy.LocalAccountFreshness?.Any(window => window.HubId != hub) != true &&
+        policy.Router?.Interfaces.Any(item => item.HubId != hub) != true &&
+        policy.Router?.ClientNetworks?.Any(item => item.HubId != hub) != true &&
+        policy.IpsecTunnels is not { Length: > 0 };
+
+    // An observation confirms only the exact verified publication, not the
+    // current state of every saved hub configuration.
+    internal static string PolicyApplicationState(ulong? publishedRevision, string? publishedHash, ulong? expiresAt,
+        bool trustVerified, string? observedRevision, string? observedHash, ulong now)
+    {
+        if (publishedRevision is null) return "not_configured";
+        if (!trustVerified || publishedRevision == 0 || !IsPolicyDigest(publishedHash) || expiresAt is null || expiresAt <= now ||
+            !ulong.TryParse(observedRevision, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong observed) ||
+            observed == 0 || observed.ToString(System.Globalization.CultureInfo.InvariantCulture) != observedRevision || !IsPolicyDigest(observedHash))
+            return "error";
+        if (observed == publishedRevision && observedHash == publishedHash) return "applied";
+        return observed < publishedRevision ? "pending" : "error";
+    }
 
     static string HashRevocationReview(RevocationReview review)
     {
@@ -326,6 +364,44 @@ public static partial class CommercialPolicyAuthoringApi
         MapManagedAttachments(app, product, root, actor);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
 
+        app.MapGet("/api/v1/hubs/{org}/{hub}/traffic-rules/application", async (string org, string hub, HttpContext context) =>
+        {
+            var configuration = product.Read();
+            if (!Id(org) || !Id(hub) || !configuration.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+                return Results.NotFound();
+            IResult Result(string state, string reason) => Results.Ok(new
+            {
+                state, reason, desiredRevision = configuration.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            });
+            var stop = context.RequestAborted;
+            try
+            {
+                var observation = await CommercialSessionsApi.ObserveLocalPolicy(root, org, hub, stop);
+                if (observation.Policy is not { } loaded)
+                    return Result(observation.Status, "engine_policy_unavailable");
+                string authority = EngineProvisionApi.InstalledCatalogAuthority(root, org) ??
+                    throw new InvalidDataException("Installed authority required");
+                var files = await ResolveEnginePolicy(authorityRoot, org, authority, runAuthority, stop);
+                byte[] document = PublicFile(files["document"], 1048576);
+                if (Hash(document) != loaded.PolicySha256)
+                    return Result("pending", "publication_not_observed");
+                var policy = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ??
+                    throw new InvalidDataException("Policy required");
+                if (policy.OrganizationId != org || policy.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != loaded.PolicyRevision ||
+                    policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    throw new InvalidDataException("Observed policy invalid");
+                var desired = CompileHubIpAcl(policy, hub, configuration);
+                if (product.Read().Revision != configuration.Revision)
+                    return Result("pending", "configuration_changed_during_observation");
+                return (policy.IpAccessRules ?? []).Where(rule => rule.HubId == hub).SequenceEqual(desired)
+                    ? Result("applied", "engine_rules_match") : Result("pending", "engine_rules_differ");
+            }
+            catch (ManagedPolicyRefused) { return Result("error", "invalid_traffic_rules"); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
+                KeyNotFoundException or FormatException or InvalidOperationException or ArgumentException or OverflowException)
+            { return Result("error", "verification_unavailable"); }
+        });
+
         const string networkRoute = "/api/v1/policy-authoring/local-network/{org}/{hub}";
         app.MapGet(networkRoute, (string org, string hub, HttpContext context) =>
         {
@@ -385,12 +461,34 @@ public static partial class CommercialPolicyAuthoringApi
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             { return Results.NotFound(); }
             if (EngineProvisionApi.InstalledCatalogAuthority(root, catalog.OrganizationId) != authorityId)
-                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false });
+                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false, applicationState = "not_configured" });
             var observation = await CommercialSessionsApi.ReadLocalPolicy(root, catalog.OrganizationId, null, context.RequestAborted);
-            if (observation is null)
-                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false });
-            return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = true,
-                observation.PolicyRevision, observation.PolicySha256, observedAt = DateTimeOffset.UtcNow });
+            ulong? revision = null, expiresAt = null;
+            string? hash = null;
+            bool verified = false;
+            try
+            {
+                var state = await InspectAuthority(authorityRoot, authorityId, runAuthority, context.RequestAborted);
+                if (state.LatestPublication is not null)
+                {
+                    var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
+                    revision = latest.GetProperty("revision").GetUInt64();
+                    expiresAt = latest.GetProperty("expiresAt").GetUInt64();
+                    hash = latest.GetProperty("policySha256").GetString();
+                    _ = ResolveEnginePolicySnapshot(state, catalog.OrganizationId, authorityId);
+                    verified = true;
+                }
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
+                KeyNotFoundException or FormatException or InvalidOperationException or OverflowException)
+            { return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = observation is not null,
+                policyRevision = observation?.PolicyRevision, policySha256 = observation?.PolicySha256,
+                observedAt = observation is null ? (DateTimeOffset?)null : DateTimeOffset.UtcNow, applicationState = "error" }); }
+            string applicationState = PolicyApplicationState(revision, hash, expiresAt, verified, observation?.PolicyRevision,
+                observation?.PolicySha256, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = observation is not null,
+                policyRevision = observation?.PolicyRevision, policySha256 = observation?.PolicySha256,
+                observedAt = observation is null ? (DateTimeOffset?)null : DateTimeOffset.UtcNow, applicationState });
         });
 
         async Task<IResult> Prepare(HttpContext context, string who, string session, LocalRightsSelection selection,
@@ -399,9 +497,14 @@ public static partial class CommercialPolicyAuthoringApi
             if (!Id(selection.OrganizationId) || !Id(selection.HubId) || !Id(selection.AuthorityId) ||
                 !IsPolicyDigest(selection.BasePolicySha256) || !Text(selection.Custodian, 256) || !Text(selection.RevocationScope, 512))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
+            if (selection.Renew && observedRevision is null)
+                return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
             PendingLocalRights.TryRemove(session, out _);
-            if (!product.Read().Hubs.Any(hub => hub.Id == selection.HubId && hub.OrganizationId == selection.OrganizationId))
+            var organizationHubs = product.Read().Hubs.Where(hub => hub.OrganizationId == selection.OrganizationId).ToArray();
+            if (!organizationHubs.Any(hub => hub.Id == selection.HubId))
                 return Results.NotFound();
+            if (selection.Renew && organizationHubs.Length != 1)
+                return Results.Conflict(new { error = "policy_renewal_requires_all_hubs_reviewed" });
             var desired = directory.Read(selection.OrganizationId, selection.HubId);
             if (desired.Revision != selection.AccountRevision)
                 return Results.Conflict(new { error = "local_rights_revision_changed" });
@@ -417,6 +520,10 @@ public static partial class CommercialPolicyAuthoringApi
             if (latest.GetProperty("policySha256").GetString() != selection.BasePolicySha256 || Hash(document) != selection.BasePolicySha256)
                 return Results.Conflict(new { error = "local_rights_policy_changed" });
             var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
+            if (selection.Renew && !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
+                return Results.Conflict(new { error = "policy_renewal_unrecognized_fields" });
+            if (selection.Renew && !HasSingleRenewableHub(previous, selection.HubId))
+                return Results.Conflict(new { error = "policy_renewal_requires_all_hubs_reviewed" });
             ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (previous.OrganizationId != selection.OrganizationId || previous.Revision != latest.GetProperty("revision").GetUInt64() ||
                 previous.ExpiresAt <= now + 180 || previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64())
@@ -461,11 +568,15 @@ public static partial class CommercialPolicyAuthoringApi
                 catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
                 catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
             }
-            if (plan.Changes.Length == 0 && managedChanges?.Any != true)
+            if (selection.Renew && (plan.Changes.Length != 0 || managedChanges?.Any == true || plan.Blockers.Length != 0))
+                return Results.Conflict(new { error = "policy_renewal_pending_access_changes" });
+            if (!selection.Renew && plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                     plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, review = (object?)null });
 
-            var policy = plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now };
+            Policy policy;
+            try { policy = selection.Renew ? RenewUnchangedPolicy(previous, now) : plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now }; }
+            catch (InvalidDataException) { return Results.Conflict(new { error = "policy_renewal_unavailable" }); }
             var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
             var checkpoint = trust.GetProperty("checkpoint").Deserialize<Checkpoint>(InputJson) ?? throw new InvalidDataException("checkpoint required");
             var revocations = new RevocationReview(selection.RevocationScope, DigestList(trust.GetProperty("excludedAuthoritySha256")),
@@ -541,7 +652,7 @@ public static partial class CommercialPolicyAuthoringApi
                 KeyNotFoundException or FormatException or InvalidOperationException)
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
-                authorityId, observed.PolicySha256, custodian, "Saved local access for hub " + input.HubId), state, observed.PolicyRevision);
+                authorityId, observed.PolicySha256, custodian, "Saved local access for hub " + input.HubId, Renew: input.Renew), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>

@@ -37,6 +37,11 @@ public static class CommercialAdministrationApi
             sourceCommit = (string?)null, sourceCommitVerification = "unavailable",
             engineState = "unavailable", vpnConnectivity = "unavailable"
         }));
+        group.MapGet("/configuration-audit", () =>
+        {
+            try { return Results.Json(new { source = "configuration_history", entries = store.ReadRecentChanges() }); }
+            catch (Exception e) when (StorageFailure(e)) { return Unavailable("configuration_history_unavailable"); }
+        });
         group.MapGet("/protocols", async (HttpContext context) => {
             CommercialSessionsApi.RuntimeOrganization[]? observed = null;
             string? reason = null;

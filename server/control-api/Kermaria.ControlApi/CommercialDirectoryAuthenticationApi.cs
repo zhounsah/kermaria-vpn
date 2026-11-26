@@ -128,17 +128,17 @@ public static class CommercialDirectoryAuthenticationApi
                 if (local)
                 {
                     string mode = login.Layer == 2 ? "l2" : "l3";
-                    string? subject = await Task.Run(() =>
+                    var authentication = await Task.Run(() =>
                     {
                         if (!product.RequiresAuthority())
-                            return new LocalHubAccounts(dataRoot).Verify(login.OrganizationId, login.HubId!, localName,
+                            return new LocalHubAccounts(dataRoot).VerifySession(login.OrganizationId, login.HubId!, localName,
                                 login.Password, mode);
-                        return accountLease is null ? null : product.VerifyHaLocalAccount(accountLease, login.OrganizationId,
+                        return accountLease is null ? null : product.VerifyHaLocalSession(accountLease, login.OrganizationId,
                             login.HubId!, localName, login.Password, mode);
                     });
-                    return subject is null ? Denied() : JsonSerializer.SerializeToUtf8Bytes(new
+                    return authentication is null ? Denied() : JsonSerializer.SerializeToUtf8Bytes(new
                     {
-                        authenticated = true, principal = login.Username, subjectId = subject
+                        authenticated = true, principal = login.Username, subjectId = authentication.SubjectId, sessionEpoch = authentication.SessionEpoch
                     });
                 }
                 var identity=await Task.Run(()=>Authenticate(config!,login.Username,login.Password));
@@ -147,7 +147,7 @@ public static class CommercialDirectoryAuthenticationApi
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException){return Denied();}
     }
     sealed record AuthorizationRequest(string Token, string OrganizationId, AuthorizationCheck[] Checks);
-    sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer, string? RequiredGroupSid = null);
+    sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer, string? RequiredGroupSid = null, string? SessionEpoch = null);
     static readonly JsonSerializerOptions AuthorizationJson = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false, NumberHandling = JsonNumberHandling.Strict,
@@ -169,7 +169,7 @@ public static class CommercialDirectoryAuthenticationApi
                 request.Checks.Any(check => check is null || !ProductConfiguration.Id(check.HubId) ||
                     !LocalHubAccounts.ValidSubjectId(check.SubjectId) || check.Layer is not (2 or 3) || check.RequiredGroupSid is not null) ||
                 !VerifyToken(root, request.Token)) return UnavailableAuthorization();
-            var checks = request.Checks.Select(check => new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer)).ToArray();
+            var checks = request.Checks.Select(check => new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? "")).ToArray();
             var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
             bool[] allowed = product.CheckLocalAuthorizations(request.OrganizationId, checks, lease, () => VerifyToken(root, request.Token));
             return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
@@ -207,7 +207,7 @@ public static class CommercialDirectoryAuthenticationApi
                     if (!LocalHubAccounts.ValidSubjectId(check.SubjectId)) return UnavailableAuthorization();
                     var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
                     allowed[i] = product.CheckLocalAuthorizations(request.OrganizationId,
-                        [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer)],
+                        [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? "")],
                         lease, () => VerifyToken(root, request.Token))[0];
                 }
                 else

@@ -4,6 +4,8 @@ import type { LocalAccount, LocalGroup, LocalRules } from "./localHubAccountApi"
 
 export type LocalPasswordChange = LocalRules & {
   username: string;
+  fullName?: string | null;
+  description?: string | null;
   enabled: boolean;
   groupIds: string[];
   password?: string;
@@ -26,6 +28,8 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
     denyModes: account?.denyModes ?? []
   });
   const [error, setError] = useState("");
+  const usesOnlyDefaultGroup = !account && !!defaultGroupId && groupIds.length === 1 && groupIds[0] === defaultGroupId &&
+    rules.allowModes.length === 0 && rules.denyModes.length === 0;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
@@ -36,6 +40,8 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
     const fields = new FormData(event.currentTarget);
     const password = String(fields.get("password") ?? "");
     const confirmation = String(fields.get("confirmation") ?? "");
+    const fullName = String(fields.get("fullName") ?? "").trim() || null;
+    const description = String(fields.get("description") ?? "").trim() || null;
     if (password !== confirmation) {
       setError(t("Les mots de passe diffèrent.", "The passwords do not match."));
       return;
@@ -45,7 +51,8 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
       return;
     }
     setError("");
-    await onSave({ username, enabled, groupIds, ...rules, ...(password ? { password } : {}) }, fields.has("activate"));
+    await onSave({ username, enabled, groupIds, fullName, description, ...rules, ...(password ? { password } : {}) },
+      !usesOnlyDefaultGroup || automaticActivation);
   }
   return <form onSubmit={event => void submit(event)}>
     <fieldset disabled={disabled}>
@@ -55,6 +62,11 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
       <label>{t("Confirmer le mot de passe", "Confirm password")}
         <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label>
+      <details>
+        <summary>{t("Informations facultatives", "Optional details")}</summary>
+        <label>{t("Nom complet", "Full name")}<input name="fullName" defaultValue={account?.fullName ?? ""} maxLength={128}/></label>
+        <label>{t("Description", "Description")}<input name="description" defaultValue={account?.description ?? ""} maxLength={512}/></label>
+      </details>
       <details>
         <summary>{t("Groupes et droits du compte", "Account groups and permissions")}</summary>
         <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>{t("Compte activé", "Account enabled")}</label>
@@ -72,9 +84,6 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
           <option value="allow">{t("Autoriser", "Allow")}</option><option value="deny">{t("Refuser", "Deny")}</option>
         </select></label>)}
       </details>
-      {enabled && <label><input name="activate" type="checkbox" defaultChecked={automaticActivation}/>
-        {t("Activer l’accès du compte après l’enregistrement. Cette opération peut redémarrer le moteur.",
-          "Activate the account’s access after saving. This operation may restart the engine.")}</label>}
       {error && <p role="alert">{error}</p>}
       <button className="primary" type="submit">{t("Enregistrer", "Save")}</button>
     </fieldset>

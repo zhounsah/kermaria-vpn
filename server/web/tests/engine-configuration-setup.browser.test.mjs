@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { createServer } from "vite";
+
+test("changing the server certificate requires confirming the new selection", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
+  const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
+  const vite = await createServer({
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+    plugins: [{
+      name: "setup-test-entry",
+      configureServer(server) {
+        server.middlewares.use("/setup-test", async (_request, response) => {
+          response.setHeader("Content-Type", "text/html");
+          response.end(await server.transformIndexHtml('/setup-test', '<html><head></head><body><div id="root"></div><script type="module" src="/setup-test-entry.jsx"></script></body></html>'));
+        });
+      },
+      resolveId(id) { if (id === "/setup-test-entry.jsx") return "\0setup-test-entry.jsx"; },
+      load(id) {
+        if (id !== "\0setup-test-entry.jsx") return;
+        return `import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { LanguageProvider } from '/src/i18n.tsx';
+import Wizard from '/src/EngineConfigurationWizard.tsx';
+createRoot(document.getElementById('root')).render(React.createElement(LanguageProvider, null, React.createElement(Wizard, { organizationId: 'org-test', disabled: false, onClose: () => {} })));`;
+      }
+    }]
+  });
+  await vite.listen();
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.KVP_BROWSER_EXE });
+  t.after(async () => { await browser.close(); await vite.close(); });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", error => console.error(error));
+  page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
+  const first = "a".repeat(64), second = "b".repeat(64);
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path.endsWith("/configuration") ? { revision: 1 }
+      : path.endsWith("/provision/info") ? { ok: true, serviceInstalled: false }
+      : path.endsWith("/policy-authoring/state") ? { authorities: [{ authorityId: "auth", organizationId: "org-test", publicKeyPath: "key", enginePreparationReady: true, latestPublication: { revision: 1, historyPath: "history", documentPath: "policy", signaturePath: "sig", profileSha256: "profile", artifactIntegrityVerified: true }, independentTrust: { trustPath: "trust", trustSha256: "hash", checkpointPath: "checkpoint", pinsVerified: true, chainVerified: true } }] }
+      : path.endsWith("/server-certificates/select") ? { available: true, sha256: route.request().postDataJSON().sha256, certificatePath: "C:\\fixture\\server.der", activated: false }
+      : { available: true, certificates: [first, second].map((sha256, index) => ({ sha256, subject: `Certificate ${index}`, issuer: "Fixture", notAfter: "2099-01-01T00:00:00Z" })) };
+    await route.fulfill({ json: data });
+  });
+  await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/setup-test`);
+  await page.getByLabel("Motif de l’opération").fill("essai local");
+  await page.getByLabel("Politique publiée et vérifiée").selectOption("auth");
+  const selection = page.getByLabel("Certificat existant dans le magasin machine");
+  await selection.selectOption(first);
+  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  const prepare = page.getByRole("button", { name: "Préparer et enregistrer cette configuration" });
+  assert.equal(await prepare.isEnabled(), true);
+  await selection.selectOption(second);
+  assert.equal(await prepare.isDisabled(), true);
+  assert.equal(await page.getByText("Certificat public sélectionné pour la préparation").count(), 0);
+  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  assert.equal(await prepare.isEnabled(), true);
+  await page.getByLabel("Fichier public existant — mode expert").check();
+  assert.equal(await prepare.isDisabled(), true);
+  assert.equal(await page.getByLabel("Certificat public serveur DER/CER — chemin sur le serveur").inputValue(), "");
+  await page.getByLabel("Fichier public existant — mode expert").uncheck();
+  assert.equal(await selection.inputValue(), "");
+  assert.equal(await prepare.isDisabled(), true);
+});

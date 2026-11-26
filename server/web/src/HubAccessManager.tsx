@@ -6,20 +6,20 @@ import LocalPasswordEditor, { type LocalPasswordChange } from "./LocalPasswordEd
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
 import { applyPublishedPolicy, readTransitionRecovery } from "./policyTransition";
+import { parseHubSnapshot, type HubSession, type HubSnapshot } from "./commercialSessionSnapshot";
 import "./HubAccessManager.css";
-import { localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, validLocalHubSnapshot,
+import { validApplication, type PolicyApplication, localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, validLocalHubSnapshot,
   type LocalAccount, type LocalHubScope, type LocalHubSnapshot, type LocalNetworkSelection } from "./localHubAccountApi";
 
 const LocalHubAccounts = lazy(() => import("./LocalHubAccounts"));
 
-type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; onEditingChange?: (editing: boolean) => void;
+type AccessView = "users" | "groups" | "sessions";
+type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string; view: AccessView; onEditingChange?: (editing: boolean) => void;
   onReviewPolicy?: (scope: LocalHubScope) => void; onUsersChanged?: () => void; onCreateAdAttachment?: () => void };
 type Group = { id: string; organizationId: string; hubId: string; name: string; enabled: boolean; [key: string]: unknown };
 type User = { id: string; organizationId: string; hubId: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; groupIds: string[]; enabled: boolean; [key: string]: unknown };
 type AuthType = "password" | "certificate" | "ad";
 type Directory = { schemaVersion: 1; revision: number; groups: Group[]; users: User[]; [key: string]: unknown };
-type Session = { portId: number; generation: string; certificateThumbprint?: string; certificateSha256?: string; state?: string; directory_subject_id?: string | null; identity_type?: string; layer?: string | null; [key: string]: unknown };
-type SessionList = { available: true; revision: string; sessions: Session[] };
 type Editor = { kind: "user"; originalId: string | null; originalFingerprint: string | null; value: User } | { kind: "group"; originalId: string | null; originalFingerprint: string | null; value: Group };
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const hashPattern = /^[a-fA-F0-9]{64}$/;
@@ -58,29 +58,34 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
   return data;
 }
 
-export default function HubAccessManager({ organizationId, hubId, disabled, token = "", onEditingChange, onReviewPolicy,
+export default function HubAccessManager({ organizationId, hubId, disabled, token = "", view: tab, onEditingChange, onReviewPolicy,
   onUsersChanged, onCreateAdAttachment }: Props) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<"users" | "groups" | "sessions" | "local">("users");
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [authType, setAuthType] = useState<AuthType | null>(null);
   const [localEdit, setLocalEdit] = useState<LocalAccount | null>(null);
   const [localAccounts, setLocalAccounts] = useState<LocalHubSnapshot | null>(null);
+  const accountReads = useRef(0);
   const [passwordNetwork, setPasswordNetwork] = useState<LocalNetworkSelection | null>(null);
   const [localError, setLocalError] = useState("");
+  const [application, setApplication] = useState<PolicyApplication | null>(null);
+  const [observedAt, setObservedAt] = useState<Date | null>(null);
+  const [applicationError, setApplicationError] = useState(false);
   const [editError, setEditError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sessions, setSessions] = useState<SessionList | null>(null);
+  const [sessions, setSessions] = useState<HubSnapshot | null>(null);
   const [sessionError, setSessionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [selected, setSelected] = useState<Session | null>(null);
   const disconnectReason = "Déconnexion administrative de session depuis la console";
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
   const [localEditing, setLocalEditing] = useState(false);
   const editing = editor !== null || authType !== null || localEdit !== null;
+  const currentApplication = application?.desiredRevision === localAccounts?.revision ? application : null;
+  const applicationState = applicationError || currentApplication?.observationState === "error" ? "error"
+    : currentApplication?.observationState === "not_configured" ? "not_configured" : currentApplication?.state ?? "checking";
   useEffect(() => { onEditingChange?.(editing || busy || engineOpen || localEditing); return () => onEditingChange?.(false); }, [editing, busy, engineOpen, localEditing, onEditingChange]);
   const scope = `${organizationId}\u0000${hubId}`;
   const currentScope = useRef(scope); currentScope.current = scope;
@@ -99,26 +104,50 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     } catch (e) { if (currentScope.current === scope) { setDirectory(null); setDirectoryError(message(e)); } }
   }, [scope, token]);
   const loadLocalAccounts = useCallback(async () => {
+    const generation = ++accountReads.current;
     try {
       const data = await readLocalHubAccounts(localPath, token);
-      if (currentScope.current === scope) { setLocalAccounts(data); setLocalError(""); }
+      if (currentScope.current === scope && accountReads.current === generation) { setLocalAccounts(data); setLocalError(""); }
     } catch (error) {
-      if (currentScope.current === scope) { setLocalAccounts(null); setLocalError(message(error)); }
+      if (currentScope.current === scope && accountReads.current === generation) { setLocalAccounts(null); setLocalError(message(error)); }
     }
   }, [localPath, scope, token]);
-  const loadSessions = useCallback(async (): Promise<boolean> => {
+  const loadSessions = useCallback(async (): Promise<HubSnapshot | null> => {
     try {
-      const data = await request(sessionPath, token);
-      if (!isObject(data) || data.available !== true || typeof data.revision !== "string" || !Array.isArray(data.sessions) || !data.sessions.every((s: unknown) => isObject(s) && Number.isSafeInteger(s.portId) && typeof s.generation === "string" && s.generation.length > 0)) throw new Error(translate("Sessions indisponibles : réponse invalide ou contrat incompatible.", "Sessions unavailable: invalid response or incompatible contract."));
-      if (currentScope.current !== scope) return false;
-      const snapshot = data as SessionList;
+      const snapshot = parseHubSnapshot(await request(sessionPath, token), hubId);
+      if (!snapshot) throw new Error(translate("Session indisponible. Le moteur a renvoyé une réponse incompatible.", "Session unavailable. The engine returned an incompatible response."));
+      if (currentScope.current !== scope) return null;
       setSessions(snapshot);
-      setSelected(previous => previous ? snapshot.sessions.find(session => session.portId === previous.portId && session.generation === previous.generation) ?? null : null);
-      setSessionError(""); return true;
-    } catch (e) { if (currentScope.current === scope) { setSessions(null); setSessionError(message(e)); } return false; }
-  }, [scope, sessionPath, token]);
-  useEffect(() => { setDirectory(null); setSessions(null); setSelected(null); setEditor(null); setNotice(""); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
+      setSessionError(""); return snapshot;
+    } catch (e) { if (currentScope.current === scope) { setSessions(null); setSessionError(message(e)); } return null; }
+  }, [hubId, scope, sessionPath, token]);
+  useEffect(() => { setDirectory(null); setSessions(null); setEditor(null); setNotice(""); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
   useEffect(() => { setLocalAccounts(null); setAuthType(null); setLocalEdit(null); void loadLocalAccounts(); }, [loadLocalAccounts]);
+  useEffect(() => {
+    setApplication(null); setObservedAt(null); setApplicationError(false);
+    if (!localAccounts || tab !== "users") return;
+    const controller = new AbortController();
+    const desiredRevision = localAccounts.revision;
+    let reading = false;
+    async function observe() {
+      if (reading || document.hidden) return;
+      reading = true;
+      try {
+        const data = await request(`${localPath}/application`, token, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) });
+        if (!validApplication(data) || data.desiredRevision !== desiredRevision) throw new Error("invalid_application");
+        if (!controller.signal.aborted) { setApplication(data); setObservedAt(new Date()); setApplicationError(false); }
+      } catch {
+        if (!controller.signal.aborted) { setApplication(null); setObservedAt(null); setApplicationError(true); }
+      } finally { reading = false; }
+    }
+    function onVisibilityChange() {
+      if (!document.hidden) { setApplication(null); setObservedAt(null); void observe(); }
+    }
+    void observe();
+    const poll = window.setInterval(() => void observe(), 15_000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => { controller.abort(); window.clearInterval(poll); document.removeEventListener("visibilitychange", onVisibilityChange); };
+  }, [localPath, localAccounts, tab, token]);
   useEffect(() => { if (tab === "sessions") void loadSessions(); }, [tab, loadSessions]);
   function openEditor(kind: "user" | "group", row?: User | Group) {
     setEditError("");
@@ -167,6 +196,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   }
   async function saveAccounts(accounts: LocalPasswordChange[], reason: string): Promise<LocalHubSnapshot | null> {
     if (!localAccounts || disabled || busy) return null;
+    ++accountReads.current;
     setBusy(true); setEditError(""); setNotice("");
     try {
       const state = await request(localPath, token, { method: "PUT",
@@ -174,6 +204,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         body: JSON.stringify({ groups: localAccounts.groups, accounts }) });
       if (!validLocalHubSnapshot(state)) throw new Error(t("Réponse inconnue. Recharge la liste des utilisateurs avant de réessayer.", "Unknown response. Reload users before retrying."));
       if (currentScope.current !== scope) return null;
+      ++accountReads.current;
       setLocalAccounts(state); setLocalError(""); onUsersChanged?.();
       return state;
     } catch (error) {
@@ -185,20 +216,27 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       return null;
     } finally { setBusy(false); }
   }
-  async function saveLocalAccount(change: LocalPasswordChange, activate: boolean) {
+  async function saveLocalAccount(change: LocalPasswordChange, activate: boolean, target: LocalAccount | null = localEdit) {
     if (!localAccounts) return;
-    if (!localEdit && localAccounts.accounts.some(account => account.username.toLowerCase() === change.username.toLowerCase())) {
+    if (!target && localAccounts.accounts.some(account => account.username.toLowerCase() === change.username.toLowerCase())) {
       setEditError(t("Cet identifiant existe déjà dans ce hub.", "This username already exists in this hub."));
       return;
     }
-    const accounts = localEdit ? localAccounts.accounts.map(account => account.subjectId === localEdit.subjectId ? change : accountInput(account)) :
+    const accounts = target ? localAccounts.accounts.map(account => account.subjectId === target.subjectId ? change : accountInput(account)) :
       [...localAccounts.accounts.map(accountInput), change];
-    const saved = await saveAccounts(accounts, localEdit ? "Modification d’un compte VPN local" : "Création d’un compte VPN local");
+    const saved = await saveAccounts(accounts, target ? "Modification d’un compte VPN local" : "Création d’un compte VPN local");
     if (!saved) return;
     closeEditor();
     const savedAccount = saved.accounts.find(account => account.username.toLowerCase() === change.username.toLowerCase());
-    if (!activate || !savedAccount?.effective.some(mode => mode.allowed)) {
-      setNotice(t("Compte enregistré. Les droits réseau du hub déterminent son accès au VPN.", "Account saved. Its VPN access depends on the hub’s network permissions."));
+    if (!activate || !savedAccount) {
+      setNotice(t("Compte enregistré. L’application des droits reste à vérifier.", "Account saved. Access application remains to be verified."));
+      return;
+    }
+    const before = (target?.effective ?? []).filter(mode => mode.allowed).map(mode => mode.mode);
+    const after = savedAccount.effective.filter(mode => mode.allowed).map(mode => mode.mode);
+    const sameModes = (left: string[], right: string[]) => left.length === right.length && left.every(mode => right.includes(mode));
+    if (sameModes(before, after)) {
+      setNotice(t("Compte enregistré.", "Account saved."));
       return;
     }
     setBusy(true);
@@ -211,25 +249,46 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       if (!isObject(result) || typeof result.baseRevision !== "number" || !Number.isSafeInteger(result.baseRevision))
         throw new Error("invalid_review");
       const preview = localRightsPreview(result, hubId, saved.revision, result.baseRevision);
+      if (preview.changes.length === 0 && !preview.review) {
+        const observed = await request(`${localPath}/application`, token);
+        if (!validApplication(observed) || observed.desiredRevision !== saved.revision) throw new Error("status_unavailable");
+        if (currentScope.current === scope) {
+          setApplication(observed);
+          setNotice(observed.state === "applied" ? t("Compte enregistré. Droits locaux confirmés par le moteur.", "Account saved. Local permissions confirmed by the engine.") :
+            t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
+        }
+        return;
+      }
       // The account action can authorize only this account's delta. A hub change
       // that also contains other identities, ACLs or VLANs needs its own review.
-      const onlyAccount = preview.changes.length > 0 && preview.changes.every(change => change.subjectId === savedAccount.subjectId) &&
+      const onlyAccount = preview.changes.length === 1 && preview.changes.every(change => change.subjectId === savedAccount.subjectId &&
+        sameModes(change.previousModes, before) && sameModes(change.nextModes, after)) &&
         preview.addedBindings.every(binding => binding.subjectId === savedAccount.subjectId) &&
+        preview.blockers.length === 0 && preview.addedRules.length === 0 && preview.removedRules.length === 0 &&
         !preview.managedChanges?.bindingsChanged && !preview.managedChanges?.bindingsRemoved &&
         !preview.managedChanges?.vlanSegmentsChanged && !preview.managedChanges?.ipAclChanged;
       const review = preview.review;
       if (!onlyAccount || !review?.authorityId || !review.trustSha256 || currentScope.current !== scope)
         throw new Error("hub_review_required");
+      if (!window.confirm(t(
+        "Appliquer les droits maintenant ? Le moteur redémarrera et les sessions actives seront interrompues.",
+        "Apply access now? The engine will restart and interrupt active sessions."
+      ))) {
+        setNotice(t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
+        return;
+      }
       const publication = await post("local-rights/confirm", { confirmationSha256: review.confirmationSha256 });
       if (!isObject(publication) || publication.policySha256 !== review.policySha256 || typeof publication.historyPath !== "string")
         throw new Error("publication_unconfirmed");
       await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
-        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post);
-      if (currentScope.current === scope)
-        setNotice(t("Compte enregistré. Accès confirmé par le moteur.", "Account saved. Access confirmed by the engine."));
+        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false);
+      if (currentScope.current === scope) {
+        setNotice(t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
+        void loadLocalAccounts();
+      }
     } catch {
       if (currentScope.current === scope)
-        setNotice(t("Compte enregistré. Vérifie les droits du hub pour terminer l’activation.", "Account saved. Review hub access to finish activation."));
+        setNotice(t("Compte enregistré. L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Account saved. Access application was not confirmed. Check hub permissions and active sessions."));
     } finally { setBusy(false); }
   }
   const defaultGroup = !localEdit && passwordNetwork?.defaultGroupId &&
@@ -275,28 +334,30 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     const next = kind === "user" ? { ...directory, users: directory.users.filter(row => !(inScope(row) && row.id === id)) } : { ...directory, groups: directory.groups.filter(row => !(inScope(row) && row.id === id)) };
     if (await saveDirectory(next, why)) setNotice(translate("Suppression enregistrée par le serveur.", "Deletion saved by the server."));
   }
-  async function disconnect(event: FormEvent) {
-    event.preventDefault(); if (!selected  || disabled || busy) return;
-    const signature = JSON.stringify([organizationId, hubId, selected.portId, selected.generation, disconnectReason.trim()]);
+  function sessionIdentity(session: HubSession) {
+    if (session.identity_type === "directory") {
+      return localAccounts?.accounts.find(account => account.subjectId === session.directory_subject_id)?.username
+        ?? t("Compte d’annuaire", "Directory account");
+    }
+    const matches = users.filter(user => user.certificateSha256.toLowerCase() === session.certificateThumbprint?.toLowerCase());
+    return matches.length === 1 ? matches[0].displayName : t("Certificat client", "Client certificate");
+  }
+  async function disconnect(session: HubSession) {
+    if (disabled || busy || !window.confirm(t(`Déconnecter la session de ${sessionIdentity(session)} ?`, `Disconnect the session for ${sessionIdentity(session)}?`))) return;
+    const signature = JSON.stringify([organizationId, hubId, session.portId, session.generation, disconnectReason]);
     if (!attempt.current || attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true); setSessionError(""); setNotice("");
     try {
-      const ack = await request(`${sessionPath}/disconnect`, token, { method: "POST", body: JSON.stringify({ portId: selected.portId, generation: selected.generation, reason: disconnectReason.trim(), idempotencyKey: attempt.current.key }) });
-      if (!isObject(ack) || (ack.result !== "disconnected" && ack.result !== "replayed")) throw new Error(translate("Accusé de déconnexion non reconnu : résultat inconnu. Actualisez les sessions avant de réessayer.", "Unrecognized disconnection acknowledgement: outcome unknown. Refresh sessions before retrying."));
+      const ack = await request(`${sessionPath}/disconnect`, token, { method: "POST", body: JSON.stringify({ portId: session.portId, generation: session.generation, reason: disconnectReason, idempotencyKey: attempt.current.key }) });
+      if (!isObject(ack) || ack.available !== true || ack.source !== "engine" || (ack.result !== "disconnected" && ack.result !== "replayed")) throw new Error(t("Le résultat de la déconnexion est inconnu. Actualisez les sessions.", "The disconnect result is unknown. Refresh the sessions."));
       if (currentScope.current !== scope) return;
-      setSelected(null); attempt.current = null;
+      attempt.current = null;
       const refreshed = await loadSessions();
-      setNotice(refreshed ? translate("Déconnexion acquittée par le serveur ; sessions actualisées.", "Disconnection acknowledged by the server; sessions refreshed.") : translate("Déconnexion acquittée par le serveur, mais actualisation des sessions impossible : leur état actuel est inconnu.", "Disconnection acknowledged by the server, but sessions could not be refreshed: their current state is unknown."));
+      const gone = refreshed && !refreshed.sessions.some(item => item.portId === session.portId && item.generation === session.generation);
+      setNotice(gone ? t("Le moteur confirme la déconnexion.", "The engine confirmed the disconnection.") : t("Déconnexion demandée. Actualisez les sessions pour en confirmer l’état.", "Disconnection requested. Refresh the sessions to confirm the result."));
     } catch (e) { if (currentScope.current === scope) setSessionError(message(e)); } finally { setBusy(false); }
   }
   return <section className="ham" aria-label={t("Accès au hub", "Hub access")}>
-    <h3>{t("Utilisateurs, groupes et sessions", "Users, groups and sessions")}</h3>
-    <div className="ham-actions"><button type="button" className="secondary" disabled={disabled || busy || editing || localEditing}
-      onClick={() => setEngineOpen(true)}>{t("Relier le moteur et l’annuaire", "Link engine and directory")}</button></div>
-    <div className="ham-tabs" role="tablist" aria-label={t("Gestion des accès", "Access management")}>{([ ["users", t("Utilisateurs", "Users")],
-      ["groups", t("Groupes de certificat", "Certificate groups")], ["sessions", "Sessions"], ["local", t("Comptes locaux", "Local accounts")] ] as const).map(([key, label]) =>
-        <button type="button" role="tab" aria-selected={tab === key} key={key} disabled={(localEditing && key !== "local") || editing || engineOpen || busy}
-          onClick={() => { setTab(key); setNotice(""); setEditError(""); if (key === "users") void loadLocalAccounts(); }}>{label}</button>)}</div>
     {notice && <p role="status">{notice}</p>}
     {tab === "users" && <>
       <div className="ham-actions">
@@ -305,26 +366,41 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         <button type="button" className="secondary" disabled={busy || editing} onClick={() => { void loadDirectory(); void loadLocalAccounts(); }}>
           {t("Actualiser les utilisateurs", "Refresh users")}
         </button>
-        {localAccounts && onReviewPolicy && <button type="button" className="secondary" disabled={disabled || busy || editing}
-          onClick={() => onReviewPolicy({ organizationId, hubId, revision: localAccounts.revision })}>{t("Examiner les droits du hub", "Review hub access")}</button>}
       </div>
+      {localAccounts && <p role="status" className="ham-status">
+        <strong className={`ham-state ham-state-${applicationState}`}>{
+          applicationState === "applied" ? t("Appliqué", "Applied") :
+          applicationState === "error" ? t("Erreur", "Error") :
+          applicationState === "not_configured" ? t("Non configuré", "Not configured") :
+          applicationState === "pending" ? t("En attente", "Pending") : t("Vérification…", "Checking…")
+        }</strong>{" "}
+        {applicationState === "applied" ? t("Le moteur confirme les droits locaux du hub.", "The engine confirms the hub’s local permissions.") :
+          applicationState === "error" ? t("Le moteur n’a pas renvoyé ses droits. Actualisez pour réessayer.", "The engine did not return its permissions. Refresh to try again.") :
+          applicationState === "not_configured" ? t("Aucun moteur n’est raccordé à cette organisation.", "No engine is linked to this organization.") :
+          applicationState === "pending" ? t("L’application des droits locaux reste à confirmer.", "Application of the local permissions is unconfirmed.") : null}
+        {applicationState === "applied" && observedAt && <> <time dateTime={observedAt.toISOString()}>{observedAt.toLocaleTimeString()}</time></>}
+      </p>}
       {localError && <p role="alert">{localError}</p>}
       {directoryError && <p role="alert">{directoryError}</p>}
       {editError && !editing && <p role="alert">{editError}</p>}
       <div className="table-wrap"><table><thead><tr><th>{t("Utilisateur", "User")}</th><th>{t("Authentification", "Authentication")}</th>
         <th>{t("Groupes", "Groups")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>
         {localAccounts?.accounts.map(account => <tr key={account.subjectId}>
-          <td>{account.username}</td><td>{t("Mot de passe local", "Local password")}</td>
+          <td>{account.username}{account.fullName && <span className="ham-secondary-text">{account.fullName}</span>}</td><td>{t("Mot de passe local", "Local password")}</td>
           <td>{account.groupIds.map(id => localAccounts.groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{account.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
           <td className="ham-actions">
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => { setEditError(""); setLocalEdit(account); }}>{t("Modifier", "Edit")}</button>
+            {account.enabled && <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
+              if (!window.confirm(t(`Désactiver ${account.username} ? Vérifiez ensuite les sessions actives.`, `Disable ${account.username}? Check active sessions afterwards.`))) return;
+              void saveLocalAccount({ ...accountInput(account), enabled: false }, true, account);
+            }}>{t("Désactiver", "Disable")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
               if (!window.confirm(t("Supprimer le compte local " + account.username + " ?", "Delete local account " + account.username + "?"))) return;
               const remaining = localAccounts.accounts.filter(item => item.subjectId !== account.subjectId).map(accountInput);
               void saveAccounts(remaining, "Suppression d’un compte VPN local").then(saved => {
-                if (saved) setNotice(t("Compte supprimé.", "Account deleted."));
+                if (saved) setNotice(t("Compte supprimé de la configuration. Vérifiez l’application des droits et les sessions actives.", "Account removed from configuration. Check access application and active sessions."));
               });
             }}>{t("Supprimer", "Delete")}</button>
           </td>
@@ -351,22 +427,37 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       </tbody></table>
       {directory && !groups.length && <p>{t("Aucun groupe de certificat dans ce hub.", "No certificate groups in this hub.")}</p>}
     </>}
-    {tab === "local" && <Suspense fallback={<p role="status">{t("Chargement des comptes locaux…", "Loading local accounts…")}</p>}><LocalHubAccounts organizationId={organizationId} hubId={hubId} token={token} disabled={disabled || busy || editor !== null || engineOpen} onEditingChange={setLocalEditing} onReviewPolicy={onReviewPolicy} /></Suspense>}
-    {tab === "sessions" && <><div className="ham-actions"><button type="button" onClick={() => void loadSessions()}>{t("Actualiser les sessions", "Refresh sessions")}</button></div>
-      {sessionError && <p role="alert">{sessionError}</p>}{sessions && <><p>{t("Révision observée :", "Observed revision:")} {sessions.revision}</p><table><thead><tr><th>{t("Sélection", "Selection")}</th><th>{t("Port", "Port")}</th><th>{t("Génération", "Generation")}</th><th>{t("Certificat / identité associée", "Certificate / associated identity")}</th><th>{t("État observé", "Observed state")}</th></tr></thead><tbody>{sessions.sessions.map(session => { const fingerprint = session.certificateSha256 ?? session.certificateThumbprint; const matches = fingerprint ? users.filter(user => user.certificateSha256.toLowerCase() === fingerprint.toLowerCase()) : []; return <tr key={`${session.portId}:${session.generation}`}><td><input type="radio" name="ham-session" aria-label={`${t("Sélectionner le port", "Select port")} ${session.portId}`} checked={selected?.portId === session.portId && selected.generation === session.generation} onChange={() => { setSelected(session); attempt.current = null; }} /></td><td>{session.portId}</td><td className="ham-hash">{session.generation}</td><td className="ham-hash">{session.directory_subject_id ?? fingerprint ?? t("Indisponible", "Unavailable")}{session.identity_type==="directory"&&<> · {session.layer}</>}{matches.length === 1 && <> · {t("Annuaire :", "Directory:")} {matches[0].displayName}</>}{matches.length > 1 && <> · {t("Plusieurs correspondances dans l’annuaire", "Multiple directory matches")}</>}</td><td>{session.state==="admitted"?t("Admis par le moteur","Admitted by engine"):session.state ?? t("Indisponible", "Unavailable")}</td></tr>; })}</tbody></table>{sessions.sessions.length === 0 && <p>{t("Aucune session dans l’instantané retourné.", "No sessions in the returned snapshot.")}</p>}<form onSubmit={disconnect} className="ham-actions"><button type="submit" disabled={disabled || busy || !selected }>{t("Déconnecter la session sélectionnée", "Disconnect selected session")}</button></form></>}
+    {tab === "groups" && <Suspense fallback={<p role="status">{t("Chargement des groupes de hub…", "Loading hub groups…")}</p>}><LocalHubAccounts organizationId={organizationId} hubId={hubId} token={token} disabled={disabled || busy || editor !== null || engineOpen} onEditingChange={setLocalEditing} onSaved={onUsersChanged} onReviewPolicy={onReviewPolicy} /></Suspense>}
+    {tab === "sessions" && <>
+      <div className="ham-actions"><button type="button" className="secondary" disabled={busy} onClick={() => void loadSessions()}>{t("Actualiser les sessions", "Refresh sessions")}</button></div>
+      {sessionError && <p role="alert">{sessionError}</p>}
+      {!sessions && !sessionError && <p role="status">{t("Lecture des sessions…", "Reading sessions…")}</p>}
+      {sessions && (sessions.sessions.length === 0 ? <p>{t("Le moteur ne signale aucune session.", "The engine reports no sessions.")}</p> :
+        <div className="table-wrap"><table><thead><tr><th>{t("Identité", "Identity")}</th><th>{t("Mode", "Mode")}</th><th>{t("État observé", "Observed state")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
+        <tbody>{sessions.sessions.map(session => <tr key={`${session.portId}:${session.generation}`}>
+          <td>{sessionIdentity(session)}<details><summary>{t("Détails", "Details")}</summary><code>{session.directory_subject_id ?? session.certificateThumbprint}</code><br/><code>{session.portId} · {session.generation}</code></details></td>
+          <td>{session.layer ?? "—"}</td><td>{session.state === "admitted" ? t("Admis par le moteur", "Admitted by engine") : t("Connecté", "Connected")}</td>
+          <td><button type="button" className="secondary" disabled={disabled || busy} onClick={() => void disconnect(session)}>{t("Déconnecter", "Disconnect")}</button></td>
+        </tr>)}</tbody></table></div>)}
+      {sessions && <details><summary>{t("Détails de l’observation", "Observation details")}</summary><code>{sessions.revision}</code></details>}
     </>}
+    {tab === "users" && <details><summary>{t("Outils avancés", "Advanced tools")}</summary><button type="button" className="secondary" disabled={disabled || busy || editing || localEditing}
+      onClick={() => setEngineOpen(true)}>{t("Relier le moteur et l’annuaire", "Link engine and directory")}</button></details>}
     {editing && <div className="ham-overlay"><div role="dialog" aria-modal="true" aria-labelledby="ham-editor-title" className="ham-dialog">
       <h3 id="ham-editor-title">{localEdit || editor?.originalId ? t("Modifier", "Edit") : t("Créer", "Create")}{" "}
         {editor?.kind === "group" ? t("un groupe de certificat", "a certificate group") : t("un utilisateur", "a user")}</h3>
       {authType && <label>{t("Type d’authentification", "Authentication type")}<select value={authType} disabled={busy || disabled}
         onChange={event => changeAuthType(event.target.value as AuthType)}>
         <option value="password">{t("Mot de passe local", "Local password")}</option>
-        <option value="certificate">{t("Certificat client", "Client certificate")}</option>
+        <option value="certificate">{t("Certificat individuel", "Individual certificate")}</option>
         {onCreateAdAttachment && <option value="ad">Active Directory</option>}
+        <option disabled>{t("RADIUS — indisponible", "RADIUS — unavailable")}</option>
+        <option disabled>{t("Certificat signé — indisponible", "Signed certificate — unavailable")}</option>
+        <option disabled>{t("Certificat et mot de passe — indisponible", "Certificate and password — unavailable")}</option>
       </select></label>}
       {(authType === "password" || localEdit) && (localAccounts ?
         <LocalPasswordEditor account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
-          defaultGroupId={defaultGroup} automaticActivation={!!defaultGroup && passwordNetwork?.canApplyNewAccounts === true} onSave={saveLocalAccount}/> :
+          defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true} onSave={saveLocalAccount}/> :
         <p role="status">{t("Les comptes locaux doivent être chargés avant l’enregistrement.", "Local accounts must be loaded before saving.")}</p>)}
       {authType === "ad" && <><p>{t("Choisis un utilisateur et son groupe de sécurité dans l’annuaire Active Directory.", "Choose a user and security group from Active Directory.")}</p>
         <button type="button" className="primary" disabled={disabled || busy} onClick={() => { closeEditor(); onCreateAdAttachment?.(); }}>{t("Choisir dans Active Directory", "Choose from Active Directory")}</button></>}

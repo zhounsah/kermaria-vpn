@@ -7,11 +7,14 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Configuration;
 
 public sealed record LocalHubGroup(string Id, string Name, string[] AllowModes, string[] DenyModes);
-public sealed record LocalHubAccountInput(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes, string? Password = null);
+public sealed record LocalHubAccountInput(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
+    string? Password = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement FullName = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Description = default);
 public sealed record LocalHubAccountChange(LocalHubGroup[] Groups, LocalHubAccountInput[] Accounts);
 public sealed record LocalHubEffectiveMode(string Mode, bool Allowed, string[] Sources);
 public sealed record LocalHubAccountView(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
-    string SubjectId, LocalHubEffectiveMode[] Effective);
+    string SubjectId, LocalHubEffectiveMode[] Effective, string? FullName = null, string? Description = null);
 public sealed record LocalHubAccountsView(string Revision, LocalHubGroup[] Groups, LocalHubAccountView[] Accounts);
 
 public sealed class LocalHubAccounts
@@ -31,6 +34,12 @@ public sealed class LocalHubAccounts
         // Missing for historical PBKDF2 rows: omitting null preserves their serialized digest.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? PasswordAlgorithm { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? SessionEpoch { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? FullName { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Description { get; init; }
     }
     internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
     internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
@@ -58,7 +67,26 @@ public sealed class LocalHubAccounts
         allow.Concat(deny).All(mode => mode is "l2" or "l3") &&
         allow.Concat(deny).Distinct(StringComparer.Ordinal).Count() == allow.Length + deny.Length;
 
+    static bool ValidPresentation(string? text, int limit) =>
+        text is null || (text.Length > 0 && text.Length <= limit && text == text.Trim() && !text.Any(char.IsControl));
+
+    static string? ReadPresentation(JsonElement value, string? current, int limit)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined) return current;
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { } text || !ValidPresentation(text, limit))
+            throw new InvalidDataException("Invalid local account name or description");
+        return text;
+    }
+
     static string SubjectId(Account account) => "local:" + account.Id.ToString("N");
+
+    // Legacy records have no epoch. Their random password salt supplies a stable
+    // value until the first password change or disable operation.
+    static string SessionEpoch(Account account) => account.SessionEpoch?.ToString("N") ??
+        Convert.ToHexStringLower(SHA256.HashData(account.Salt))[..32];
+
+    public sealed record Authentication(string SubjectId, string SessionEpoch);
 
     static LocalHubEffectiveMode Resolve(Account account, LocalHubGroup[] groups, string mode)
     {
@@ -105,15 +133,21 @@ public sealed class LocalHubAccounts
         hub.Accounts.Any(account => Modes.Any(mode => Resolve(account, hub.Groups, mode).Allowed)));
 
     public string? Verify(string org, string hub, string username, string password, string mode)
+        => VerifySession(org, hub, username, password, mode)?.SubjectId;
+
+    public Authentication? VerifySession(string org, string hub, string username, string password, string mode)
     {
         if (ConfigurationStore.IsHaManaged(root)) return null;
         var snapshot = LoadStandalone();
-        var result = VerifySnapshot(snapshot, org, hub, username, password, mode);
+        var result = VerifySessionSnapshot(snapshot, org, hub, username, password, mode);
         return result is not null && LoadStandalone().Revision == snapshot.Revision &&
             !ConfigurationStore.IsHaManaged(root) ? result : null;
     }
 
     internal static string? VerifySnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
+        => VerifySessionSnapshot(snapshot, org, hub, username, password, mode)?.SubjectId;
+
+    internal static Authentication? VerifySessionSnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
     {
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
@@ -128,19 +162,20 @@ public sealed class LocalHubAccounts
         {
             return entry is not null && scope is not null &&
                 CryptographicOperations.FixedTimeEquals(actual, entry.PasswordHash) &&
-                Resolve(entry, scope.Groups, mode).Allowed ? SubjectId(entry) : null;
+                Resolve(entry, scope.Groups, mode).Allowed ? new Authentication(SubjectId(entry), SessionEpoch(entry)) : null;
         }
         finally { CryptographicOperations.ZeroMemory(actual); }
     }
 
 
     // This is a revocation filter, never a substitute for signed policy admission.
-    internal static bool AllowsSubject(Snapshot snapshot, string org, string hub, string subject, int layer)
+    internal static bool AllowsSubject(Snapshot snapshot, string org, string hub, string subject, int layer, string sessionEpoch)
     {
         if (layer is not (2 or 3)) return false;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var account = scope?.Accounts.SingleOrDefault(item => SubjectId(item) == subject);
         return account is not null && scope is not null &&
+            SessionEpoch(account) == sessionEpoch &&
             Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed;
     }
 
@@ -282,10 +317,18 @@ public sealed class LocalHubAccounts
         {
             existing.TryGetValue(next.Username, out var old);
             if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
+            string? fullName = ReadPresentation(next.FullName, old?.FullName, 128);
+            string? description = ReadPresentation(next.Description, old?.Description, 512);
             byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
             byte[] hash = next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
             return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash)
-            { PasswordAlgorithm = next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm };
+            {
+                PasswordAlgorithm = next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
+                SessionEpoch = old is null || next.Password is not null || (old.Enabled && !next.Enabled)
+                    ? Guid.NewGuid() : old.SessionEpoch,
+                FullName = fullName,
+                Description = description
+            };
         }).ToArray();
         var hubs = current.Hubs.Where(item => item.Organization != org || item.HubId != hub).ToList();
         if (accounts.Length > 0 || input.Groups.Length > 0) hubs.Add(new Hub(org, hub, input.Groups, accounts));
@@ -338,7 +381,8 @@ public sealed class LocalHubAccounts
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
         var accounts = scope.Accounts.Select(account => new LocalHubAccountView(account.Username, account.Enabled, account.GroupIds,
-            account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray())).ToArray();
+            account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray(),
+            account.FullName, account.Description)).ToArray();
         return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
     }
 
@@ -394,7 +438,8 @@ public sealed class LocalHubAccounts
             ValidateGroups(hub.Groups);
             var ids = hub.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
             if (hub.Accounts is not { Length: <= 128 } || hub.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
-                account.Id == Guid.Empty || !subjects.Add(account.Id) || account.Salt is not { Length: 32 } ||
+                !ValidPresentation(account.FullName, 128) || !ValidPresentation(account.Description, 512) ||
+                account.Id == Guid.Empty || account.SessionEpoch == Guid.Empty || !subjects.Add(account.Id) || account.Salt is not { Length: 32 } ||
                 account.PasswordHash is not { Length: 32 } ||
                 (account.PasswordAlgorithm is not null && account.PasswordAlgorithm != LocalPasswordHash.Algorithm)) ||
                 hub.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hub.Accounts.Length)

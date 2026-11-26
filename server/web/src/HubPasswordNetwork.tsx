@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
-import { useLanguage } from "./i18n";
+import { translate, useLanguage } from "./i18n";
 import { localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, readLocalNetworkSelection,
   type LocalGroup, type LocalNetworkSelection } from "./localHubAccountApi";
 
@@ -16,6 +16,7 @@ export default function HubPasswordNetwork({ organizationId, hubId, token, disab
   const [automatic, setAutomatic] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const changed = selection !== null && (String(selection.vlanId ?? "") !== vlan ||
     (selection.defaultGroupId ?? "") !== group || selection.applyNewAccounts !== automatic);
   function updateSelection(value: LocalNetworkSelection) {
@@ -34,9 +35,9 @@ export default function HubPasswordNetwork({ organizationId, hubId, token, disab
         updateSelection(value);
         setGroups(accounts.groups.filter(item => item.allowModes.includes("l2") && !item.denyModes.includes("l2")));
       }
-    }).catch(() => { if (!controller.signal.aborted) setNotice(t("Réglage réseau indisponible.", "Network settings unavailable.")); });
+    }).catch(() => { if (!controller.signal.aborted) setNotice(translate("Réglage réseau indisponible.", "Network settings unavailable.")); });
     return () => controller.abort();
-  }, [path, organizationId, hubId, token, t]);
+  }, [path, organizationId, hubId, token, refresh]);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!selection || disabled || busy || !changed) return;
@@ -70,10 +71,11 @@ export default function HubPasswordNetwork({ organizationId, hubId, token, disab
       </select></label>
       <label><input type="checkbox" checked={automatic} disabled={disabled || busy || !vlan || !groups.some(item => item.id === group)}
         onChange={event => setAutomatic(event.target.checked)}/>
-        {t("Activer les nouveaux comptes à l’enregistrement. J’autorise la mise à jour des droits sur ce serveur et son redémarrage si nécessaire.",
-          "Activate new accounts when saved. I authorize updating access on this server and restarting it if necessary.")}</label>
+        {t("Appliquer automatiquement les droits du groupe pour les nouveaux comptes.",
+          "Automatically apply the group’s permissions for new accounts.")}</label>
       <button className="primary" type="submit" disabled={disabled || busy || !changed}>{t("Enregistrer le réglage réseau", "Save network settings")}</button>
     </form>}
     {notice && <p role="status">{notice}</p>}
+    {!selection && notice && <button type="button" className="secondary" onClick={() => { setNotice(""); setRefresh(value => value + 1); }}>{t("Actualiser", "Refresh")}</button>}
   </details>;
 }

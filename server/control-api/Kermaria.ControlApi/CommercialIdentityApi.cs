@@ -28,10 +28,10 @@ public static class CommercialIdentityApi
         app.MapGet(route + "/application", async (string org, string hub, HttpContext context) =>
         {
             if (!ScopeExists(org, hub)) return Results.NotFound();
-            var observed = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, context.RequestAborted);
+            var observed = await CommercialSessionsApi.ObserveLocalPolicy(root, org, hub, context.RequestAborted);
             if (!ScopeExists(org, hub)) return Results.NotFound();
             var desired = directory.Read(org, hub);
-            return Results.Json(DescribeLocalPolicy(desired, observed));
+            return Results.Json(DescribeLocalPolicy(desired, observed.Policy) with { ObservationState = observed.Status });
         });
 
         app.MapPut(route, async (string org, string hub, HttpContext context) =>
@@ -81,7 +81,10 @@ public static class CommercialIdentityApi
     // disabled or deleted account must not make a new revision look applied.
     private sealed record LocalPolicyDifference(string SubjectId, string? Username, string Mode, string Change);
     private sealed record LocalPolicyApplication(string DesiredRevision, string State, string Reason,
-        string? PolicyRevision, string? PolicySha256, LocalPolicyDifference[] Differences);
+        string? PolicyRevision, string? PolicySha256, LocalPolicyDifference[] Differences)
+    {
+        public string? ObservationState { get; init; }
+    }
 
     private static LocalPolicyApplication DescribeLocalPolicy(LocalHubAccountsView desired, CommercialSessionsApi.EngineLocalPolicy? observed)
     {

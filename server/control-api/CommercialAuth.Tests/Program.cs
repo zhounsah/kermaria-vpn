@@ -53,6 +53,7 @@ static async Task RunRenewedAuthorization(string fixture)
         new LocalHubGroup("deny", "Deny", [], ["l3"]) };
     var input = new LocalHubAccountInput("fixture", true, ["grant", "deny"], [], [], "Fixture-password-123!");
     var subject = accounts.Commit(org, hub, new(groups, [input]), 0, store, "fixture", "create").Accounts.Single().SubjectId;
+    string epoch = accounts.VerifySession(org, hub, input.Username, input.Password!, "l2")!.SessionEpoch;
     byte[] token = Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
     try
     {
@@ -62,25 +63,38 @@ static async Task RunRenewedAuthorization(string fixture)
         JsonDocument Check(byte[] body) => JsonDocument.Parse((byte[])method.Invoke(null, [body, store, root, null])!);
         byte[] Request(string supplied, object[] checks) => JsonSerializer.SerializeToUtf8Bytes(new { token = supplied, organizationId = org, checks });
         string secret = Encoding.ASCII.GetString(token);
-        byte[] body = Request(secret, [new { hubId = hub, subjectId = subject, layer = 2 },
-            new { hubId = hub, subjectId = subject, layer = 3 },
-            new { hubId = "other", subjectId = subject, layer = 2 },
-            new { hubId = hub, subjectId = "local:" + new string('1', 32), layer = 2 }]);
+        byte[] body = Request(secret, [new { hubId = hub, subjectId = subject, layer = 2, sessionEpoch = epoch },
+            new { hubId = hub, subjectId = subject, layer = 3, sessionEpoch = epoch },
+            new { hubId = "other", subjectId = subject, layer = 2, sessionEpoch = epoch },
+            new { hubId = hub, subjectId = "local:" + new string('1', 32), layer = 2, sessionEpoch = epoch }]);
         using (var response = Check(body))
         {
             if (!response.RootElement.GetProperty("available").GetBoolean() ||
                 !response.RootElement.GetProperty("allowed").EnumerateArray().Select(x => x.GetBoolean()).SequenceEqual([true, false, false, false]))
                 throw new InvalidOperationException("Incorrect group, scope or identity filtering.");
         }
+        using (var response = Check(Request(secret, [new { hubId = hub, subjectId = subject, layer = 2 }])))
+            if (response.RootElement.GetProperty("allowed")[0].GetBoolean()) throw new InvalidOperationException("Missing session epoch accepted.");
         accounts.Commit(org, hub, new(groups, [input with { Enabled = false, Password = null }]), 1, store, "fixture", "disable");
         using (var response = Check(body))
             if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").EnumerateArray().Any(x => x.GetBoolean()))
                 throw new InvalidOperationException("Disabled account retained access.");
+        accounts.Commit(org, hub, new(groups, [input with { Password = null }]), 2, store, "fixture", "reenable");
+        using (var response = Check(body))
+            if (response.RootElement.GetProperty("allowed")[0].GetBoolean())
+                throw new InvalidOperationException("Reenabled account restored an old session.");
+        string reenabledEpoch = accounts.VerifySession(org, hub, input.Username, input.Password!, "l2")!.SessionEpoch;
+        byte[] reenabledBody = Request(secret, [new { hubId = hub, subjectId = subject, layer = 2, sessionEpoch = reenabledEpoch }]);
+        using (var response = Check(reenabledBody))
+            if (!response.RootElement.GetProperty("allowed")[0].GetBoolean()) throw new InvalidOperationException("New session rejected.");
+        accounts.Commit(org, hub, new(groups, [input with { Password = "Fixture-new-password-123!" }]), 3, store, "fixture", "password change");
+        using (var response = Check(reenabledBody))
+            if (response.RootElement.GetProperty("allowed")[0].GetBoolean()) throw new InvalidOperationException("Password change retained an old session.");
         var many = Enumerable.Range(0, 256).Select(_ => (object)new { hubId = hub, subjectId = subject, layer = 2 }).ToArray();
         using (var response = Check(Request(secret, many)))
             if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").GetArrayLength() != 256)
                 throw new InvalidOperationException("Maximum batch rejected.");
-        accounts.Commit(org, hub, new([], []), 2, store, "fixture", "delete");
+        accounts.Commit(org, hub, new([], []), 4, store, "fixture", "delete");
         using (var response = Check(body))
             if (!response.RootElement.GetProperty("available").GetBoolean() || response.RootElement.GetProperty("allowed").EnumerateArray().Any(x => x.GetBoolean()))
                 throw new InvalidOperationException("Deleted account retained access.");
@@ -180,7 +194,7 @@ static async Task RunHaAccountBrokerAsync(string fixture)
         var renewal = typeof(CommercialDirectoryAuthenticationApi).GetMethod("VerifyAuthorizationRequest",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         byte[] renewalBody = JsonSerializer.SerializeToUtf8Bytes(new { token = Encoding.ASCII.GetString(token), organizationId = org,
-            checks = new[] { new { hubId = hub, subjectId = account.SubjectId, layer = 2 } } });
+            checks = new[] { new { hubId = hub, subjectId = account.SubjectId, layer = 2, sessionEpoch = accepted.RootElement.GetProperty("sessionEpoch").GetString() } } });
         JsonDocument Renew(Func<HaRoleLease?> permit) => JsonDocument.Parse((byte[])renewal.Invoke(null, [renewalBody, follower, rootB, permit])!);
         using (var noLease = Renew(() => null))
             if (noLease.RootElement.GetProperty("available").GetBoolean()) throw new InvalidOperationException("Missing HA lease accepted.");
@@ -515,11 +529,14 @@ try{
  using(await Check("configured diagnostics read",authenticated,"/api/v1/administration/diagnostics",HttpStatusCode.OK)){}
  using(var protocols=await Check("compiled protocols remain visible with unknown runtime",authenticated,"/api/v1/administration/protocols",HttpStatusCode.OK)){
   if(protocols.RootElement.GetProperty("runtimeAvailable").GetBoolean())throw new InvalidOperationException("Unobserved listeners invented");
-  if(!machineOwnedFiles&&protocols.RootElement.GetProperty("organizations").ValueKind!=JsonValueKind.Null)throw new InvalidOperationException("Failed runtime observation replaced with data");
+  var organization = protocols.RootElement.GetProperty("organizations").EnumerateArray().Single();
+  if (organization.GetProperty("state").GetString() != "unconfigured" || organization.GetProperty("data").ValueKind != JsonValueKind.Null)
+      throw new InvalidOperationException("Missing engine connection was presented as observed");
  }
- using(var clients=await Check("session observation respects machine storage privileges",authenticated,"/api/v1/administration/clients",machineOwnedFiles?HttpStatusCode.OK:HttpStatusCode.ServiceUnavailable)){
+ using(var clients=await Check("missing session observation remains unconfigured",authenticated,"/api/v1/administration/clients",HttpStatusCode.OK)){
   string text=clients.RootElement.GetRawText();if(text.Contains("\"connected\""))throw new InvalidOperationException("Unobserved connection invented");
  }
+ if (File.Exists(Path.Combine(root, "engine-connections.lock"))) throw new InvalidOperationException("Read created engine connection state");
  using(await Check("HA unqualified explicit refusal",authenticated,"/api/v1/administration/ha",HttpStatusCode.ServiceUnavailable)){}
  using(await Check("AD users unconfigured",authenticated,"/api/v1/directory-authentication/qa-org/users?query=qa",HttpStatusCode.ServiceUnavailable)){}
  const string localAccounts = "/api/v1/local-hub-accounts/qa-org/qa-hub";
@@ -528,16 +545,23 @@ try{
  using (await Check("anonymous local policy observation denied", anonymous, localApplication, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no accounts", authenticated, localAccounts, HttpStatusCode.NotFound)) { }
  using (await Check("unknown hub returns no application state", authenticated, localApplication, HttpStatusCode.NotFound)) { }
+ const string trafficApplication = "/api/v1/hubs/qa-org/qa-hub/traffic-rules/application";
+ using (await Check("anonymous ACL application denied", anonymous, trafficApplication, HttpStatusCode.Unauthorized)) { }
+ using (await Check("unknown hub returns no ACL application", authenticated, trafficApplication, HttpStatusCode.NotFound)) { }
  var product = new ConfigurationStore(root);
  var current = product.Read();
  product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },
      current.Revision, "qa-admin", "isolated hub accounts fixture");
+ using (var acl = await Check("ACL requires a linked engine", authenticated, trafficApplication, HttpStatusCode.OK))
+     if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
+         throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
  async Task CheckPendingApplication(string expectedRevision)
  {
      using var reply = await Check("local policy pending at account revision " + expectedRevision, authenticated, localApplication, HttpStatusCode.OK);
      var observation = reply.RootElement;
      if (observation.GetProperty("desiredRevision").GetString() != expectedRevision ||
          observation.GetProperty("state").GetString() != "pending" ||
+         observation.GetProperty("observationState").GetString() != "not_configured" ||
          observation.GetProperty("reason").GetString() != "engine_policy_unavailable" ||
          observation.GetProperty("policyRevision").ValueKind != JsonValueKind.Null ||
          observation.GetProperty("policySha256").ValueKind != JsonValueKind.Null ||

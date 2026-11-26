@@ -1,178 +1,160 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useLanguage, translate } from "./i18n";
+import { useEffect, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
-import { isObject as obj, localHubAccountsPath, readLocalHubAccounts, type LocalAccount as Account, type LocalGroup as Group,
-  type LocalHubScope, type LocalHubSnapshot as Snapshot, type LocalRules as Rules } from "./localHubAccountApi";
+import { createConfigurationId } from "./configurationIds";
+import { translate, useLanguage } from "./i18n";
+import { localHubAccountsPath, readLocalHubAccounts, validLocalHubSnapshot,
+  type LocalGroup, type LocalHubScope, type LocalHubSnapshot, type LocalMode } from "./localHubAccountApi";
 
-type Props = { organizationId: string; hubId: string; disabled: boolean; token?: string;
-  onEditingChange?: (editing: boolean) => void; onReviewPolicy?: (scope: LocalHubScope) => void };
-type PolicyDifference = { subjectId: string; username: string | null; mode: "l2" | "l3"; change: "add" | "remove" };
-type PolicyApplication = { desiredRevision: string; state: "applied" | "pending"; reason: string; policyRevision: string | null; policySha256: string | null; differences: PolicyDifference[] };
-type DraftAccount = Omit<Account, "subjectId" | "effective"> & { password: string; isNew: boolean };
-type Draft = { groups: Group[]; accounts: DraftAccount[] };
-const decimal = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v);
-function validApplication(v: unknown): v is PolicyApplication {
-  if (!obj(v) || !decimal(v.desiredRevision) || !Array.isArray(v.differences) || v.differences.length > 768 ||
-      !v.differences.every((d: unknown) => obj(d) && typeof d.subjectId === "string" && /^local:[0-9a-f]{32}$/.test(d.subjectId) &&
-        (d.username === null || typeof d.username === "string") && (d.mode === "l2" || d.mode === "l3") && (d.change === "add" || d.change === "remove")))
-    return false;
-  if (v.reason === "engine_policy_unavailable")
-    return v.state === "pending" && v.policyRevision === null && v.policySha256 === null && v.differences.length === 0;
-  return decimal(v.policyRevision) && v.policyRevision !== "0" &&
-    typeof v.policySha256 === "string" && /^[0-9a-f]{64}$/.test(v.policySha256) &&
-    (v.state === "applied" && v.reason === "engine_rights_match" && v.differences.length === 0 ||
-      v.state === "pending" && v.reason === "signed_rights_differ" && v.differences.length > 0);
-}
-function toDraft(s: Snapshot): Draft {
-  return { groups: s.groups.map(g => ({ ...g, allowModes: [...g.allowModes], denyModes: [...g.denyModes] })), accounts: s.accounts.map(({ username, enabled, groupIds, allowModes, denyModes }) => ({ username, enabled, groupIds: [...groupIds], allowModes: [...allowModes], denyModes: [...denyModes], password: "", isNew: false })) };
-}
-function ModeRules({ value, onChange }: { value: Rules; onChange: (rules: Rules) => void }) {
+type Props = {
+  organizationId: string;
+  hubId: string;
+  disabled: boolean;
+  token: string;
+  onEditingChange: (editing: boolean) => void;
+  onSaved?: () => void;
+  onReviewPolicy?: (scope: LocalHubScope) => void;
+};
+
+type Editor = { group: LocalGroup; existing: boolean };
+
+export default function LocalHubAccounts({ organizationId, hubId, disabled, token, onEditingChange, onSaved, onReviewPolicy }: Props) {
   const { t } = useLanguage();
-  return <fieldset><legend>{t("Droits par mode", "Mode permissions")}</legend>{(["l2", "l3"] as const).map(mode => <label key={mode}>{mode.toUpperCase()} <select value={value.denyModes.includes(mode) ? "deny" : value.allowModes.includes(mode) ? "allow" : "unset"} onChange={e => {
-    const choice = e.target.value;
-    onChange({ allowModes: [...value.allowModes.filter(m => m !== mode), ...(choice === "allow" ? [mode] : [])], denyModes: [...value.denyModes.filter(m => m !== mode), ...(choice === "deny" ? [mode] : [])] });
-  }}><option value="unset">{t("Non défini", "Unset")}</option><option value="allow">{t("Autoriser", "Allow")}</option><option value="deny">{t("Refuser", "Deny")}</option></select></label>)}</fieldset>;
-}
-export default function LocalHubAccounts({ organizationId, hubId, disabled, token = "", onEditingChange, onReviewPolicy }: Props) {
-  const { t } = useLanguage();
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [snapshot, setSnapshot] = useState<LocalHubSnapshot | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [application, setApplication] = useState<PolicyApplication | null>(null);
-  const [applicationError, setApplicationError] = useState(false);
+  const [error, setError] = useState("");
   const path = localHubAccountsPath(organizationId, hubId);
-  useEffect(() => { onEditingChange?.(dirty || busy || uncertain); return () => onEditingChange?.(false); }, [dirty, busy, uncertain, onEditingChange]);
-  const read = useCallback(() => readLocalHubAccounts(path, token), [path, token]);
+
   useEffect(() => {
-    let active = true;
-    setSnapshot(null); setDraft(null); setDirty(false); setUncertain(false); setError(""); setNotice(""); setBusy(true);
-    void read().then(data => { if (active) { setSnapshot(data); setDraft(toDraft(data)); } }).catch(() => { if (active) setError(translate("Chargement impossible.", "Unable to load.")); }).finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
-  }, [read]);
-  const revision = snapshot?.revision;
+    onEditingChange(editor !== null || busy);
+    return () => onEditingChange(false);
+  }, [busy, editor !== null, onEditingChange]);
+
   useEffect(() => {
-    setApplication(null); setApplicationError(false);
-    if (revision === undefined || uncertain) return;
     const controller = new AbortController();
-    async function observe() {
-      try {
-        const response = await fetch(path + "/application", {
-          credentials: "same-origin", cache: "no-store", signal: controller.signal,
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (!response.ok) throw new Error("status_unavailable");
-        const data: unknown = await response.json();
-        if (!validApplication(data) || data.desiredRevision !== revision) throw new Error("status_revision_changed");
-        if (!controller.signal.aborted) setApplication(data);
-      } catch {
-        if (!controller.signal.aborted) setApplicationError(true);
-      }
-    }
-    void observe();
+    setSnapshot(null);
+    setUncertain(false);
+    setError("");
+    void readLocalHubAccounts(path, token, controller.signal).then(value => {
+      if (!controller.signal.aborted) setSnapshot(value);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(translate("Groupes locaux indisponibles. Actualisez pour réessayer.", "Local groups are unavailable. Refresh to try again."));
+    });
     return () => controller.abort();
-  }, [path, token, snapshot, revision, uncertain]);
-  function change(next: Draft) { if (disabled || busy || uncertain) return; setDraft(next); setDirty(true); setNotice(""); }
-  async function reload() {
-    if (busy || (dirty && !window.confirm(t("Abandonner les modifications non enregistrées et recharger ?", "Discard unsaved changes and reload?")))) return;
-    setBusy(true); setError("");
-    try { const data = await read(); setSnapshot(data); setDraft(toDraft(data)); setDirty(false); setUncertain(false); setNotice(""); }
-    catch { setError(t("Chargement impossible. La saisie est conservée.", "Unable to load. Your input is preserved.")); }
-    finally { setBusy(false); }
-  }
-  async function apply(e: FormEvent) {
-    e.preventDefault(); if (!snapshot || !draft || disabled || busy || uncertain || !dirty) return;
-    const ids = new Set<string>();
-    for (const group of draft.groups) {
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(group.id) || !group.name.trim() || group.name.length > 128 || ids.has(group.id)) { setError(t("Chaque groupe doit avoir un identifiant unique (1 à 64 lettres ASCII, chiffres, _ ou -) et un nom de 128 caractères maximum.", "Each group needs a unique ID (1–64 ASCII letters, digits, _ or -) and a name of at most 128 characters.")); return; }
-      ids.add(group.id);
-    }
-    const names = new Set<string>();
-    for (const account of draft.accounts) {
-      const name = account.username.toLowerCase();
-      if (!/^[A-Za-z0-9._-]{1,64}$/.test(account.username) || names.has(name)) { setError(t("Chaque identifiant doit être unique sans distinction de casse et contenir 1 à 64 lettres ASCII, chiffres, points, _ ou -.", "Each username must be unique ignoring case and contain 1–64 ASCII letters, digits, dots, _ or -.")); return; }
-      if ((account.isNew || account.password.length > 0) && (account.password.length < 12 || account.password.length > 128)) { setError(t("Le mot de passe d’un nouveau compte ou son remplacement doit contenir 12 à 128 caractères.", "A new or replacement password must contain 12–128 characters.")); return; }
-      if (account.groupIds.some(id => !ids.has(id))) { setError(t("Un compte référence un groupe absent.", "An account references a missing group.")); return; }
-      names.add(name);
-    }
-    setBusy(true); setError(""); setNotice(""); setApplication(null); setApplicationError(false);
-    const payload = { groups: draft.groups.map(({ id, name, allowModes, denyModes }) => ({ id, name, allowModes, denyModes })), accounts: draft.accounts.map(({ username, enabled, groupIds, allowModes, denyModes, password }) => ({ username, enabled, groupIds, allowModes, denyModes, ...(password ? { password } : {}) })) };
+  }, [path, token, refresh]);
+
+  const editingDisabled = disabled || busy || uncertain || !snapshot;
+  function begin(group?: LocalGroup) {
+    if (editingDisabled || !snapshot) return;
+    setError(""); setNotice("");
     try {
-      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "If-Match": snapshot.revision, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...auditHeaders("Modification des comptes locaux du hub") }, body: JSON.stringify(payload) });
-      if (!response.ok) { setError(response.status === 409 || response.status === 412 ? t("Révision modifiée : rechargez avant de réessayer. La saisie est conservée.", "Revision changed: reload before retrying. Your input is preserved.") : `${t("Enregistrement refusé", "Save rejected")} (HTTP ${response.status}).`); if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true); return; }
-      setDraft(current => current && ({ ...current, accounts: current.accounts.map(a => ({ ...a, password: "" })) }));
-      setUncertain(true);
-      try { const data = await read(); setSnapshot(data); setDraft(toDraft(data)); setDirty(false); setUncertain(false); setNotice(t("Modification enregistrée.", "Change saved.")); }
-      catch { setError(t("Enregistrement accepté, mais relecture impossible. Rechargez avant toute autre modification.", "Save accepted, but reload failed. Reload before making further changes.")); }
-    } catch { setUncertain(true); setError(t("Résultat inconnu : rechargez avant de réessayer.", "Outcome unknown: reload before retrying.")); }
-    finally { setBusy(false); }
-  }
-  function sourceLabel(source: string): string {
-    if (source === "account:disabled") return t("Compte désactivé", "Account disabled");
-    if (source === "account:allow") return t("Autorisation du compte", "Account allow");
-    if (source === "account:deny") return t("Refus du compte", "Account deny");
-    if (source === "default:deny") return t("Refus par défaut", "Default deny");
-    const match = /^group:([A-Za-z0-9_-]{1,64}):(allow|deny)$/.exec(source);
-    if (match) {
-      const name = snapshot?.groups.find(group => group.id === match[1])?.name ?? t("Groupe inconnu", "Unknown group");
-      return match[2] === "allow" ? t(`Autorisation du groupe ${name}`, `Group ${name} allow`) : t(`Refus du groupe ${name}`, `Group ${name} deny`);
+      setEditor(group ? { group, existing: true } : {
+        existing: false,
+        group: { id: createConfigurationId("group", snapshot.groups), name: "", allowModes: [], denyModes: [] },
+      });
+    } catch {
+      setError(t("Impossible de préparer le groupe. Rechargez la console.", "Could not prepare the group. Reload the console."));
     }
-    return t("Source non reconnue", "Unknown source");
   }
-  const confirmed = !busy && !uncertain && application?.desiredRevision === revision ? application : null;
-  return <section aria-label={t("Comptes locaux", "Local accounts")}>
-    <p>{t("Utilisez local\\identifiant dans le client VPN. Un refus explicite l’emporte sur les autorisations.", "Use local\\username in the VPN client. An explicit deny overrides allows.")}</p>
-    <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger", "Reload")}</button>
-    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {snapshot && !uncertain && <section aria-label={t("Application des droits", "Policy application")}>
-      <p role="status"><strong>{confirmed?.state === "applied" ? t("Appliqué par le moteur", "Applied by the engine") : confirmed?.state === "pending" ?
-          t("Modification en attente", "Change pending") : t("État du moteur non confirmé", "Engine state unconfirmed")}</strong></p>
-      {onReviewPolicy && <button type="button" disabled={disabled || busy || dirty}
-        onClick={() => onReviewPolicy({ organizationId, hubId, revision: snapshot.revision })}>
-        {t("Examiner la politique signée du hub", "Review the hub's signed policy")}
-      </button>}
-      <details>
-        <summary>{t("Détails de l’application", "Application details")}</summary>
-        <dl>
-          <dt>{t("Révision des comptes enregistrée", "Saved account revision")}</dt><dd>{snapshot.revision}</dd>
-          {confirmed?.policyRevision && <><dt>{t("Révision signée chargée par le moteur", "Signed revision loaded by engine")}</dt><dd>{confirmed.policyRevision}</dd>
-            <dt>{t("Empreinte de la politique", "Policy fingerprint")}</dt><dd><code>{confirmed.policySha256}</code></dd></>}
-        </dl>
-        <p>{applicationError ? t("Échec de la lecture du moteur. Rechargez pour relire la configuration et l’état du moteur.", "Unable to read engine status. Reload to read the configuration and engine status again.") :
-          confirmed?.reason === "engine_rights_match" ? t("Les droits locaux chargés correspondent aux droits enregistrés pour ce hub.", "Loaded local rights match the saved rights for this hub.") :
-          confirmed?.reason === "signed_rights_differ" ? t("La politique signée chargée contient encore des écarts pour ce hub.", "The loaded signed policy still differs for this hub.") :
-          t("Révision signée du moteur indisponible ou en cours de lecture.", "The signed engine revision is unavailable or being read.")}</p>
-        {confirmed && confirmed.differences.length > 0 && <ul>{confirmed.differences.map(difference =>
-          <li key={`${difference.subjectId}:${difference.mode}:${difference.change}`}>
-            {difference.change === "add" ? t("Droit à ajouter", "Grant to add") : t("Droit à retirer", "Grant to remove")}
-            {" · "}{difference.username ?? difference.subjectId}{" · "}{difference.mode.toUpperCase()}
-          </li>)}</ul>}
-      </details>
-    </section>}
-    {snapshot && draft && <form onSubmit={apply}><fieldset disabled={disabled || busy || uncertain}>
-      <h4>{t("Groupes locaux", "Local groups")}</h4>
-      {draft.groups.map((group, i) => <fieldset key={i}><legend>{t("Groupe", "Group")} {i + 1}</legend>
-        <label>{t("Identifiant", "ID")}<input required maxLength={64} value={group.id} onChange={e => change({ ...draft, groups: draft.groups.map((g, n) => n === i ? { ...g, id: e.target.value } : g), accounts: draft.accounts.map(a => ({ ...a, groupIds: a.groupIds.map(id => id === group.id ? e.target.value : id) })) })} /></label>
-        <label>{t("Nom", "Name")}<input required maxLength={128} value={group.name} onChange={e => change({ ...draft, groups: draft.groups.map((g, n) => n === i ? { ...g, name: e.target.value } : g) })} /></label>
-        <ModeRules value={group} onChange={r => change({ ...draft, groups: draft.groups.map((g, n) => n === i ? { ...g, ...r } : g) })} />
-        <button type="button" disabled={draft.accounts.some(a => a.groupIds.includes(group.id))} onClick={() => change({ ...draft, groups: draft.groups.filter((_, n) => n !== i) })}>{t("Retirer le groupe", "Remove group")}</button>
-      </fieldset>)}
-      <button type="button" onClick={() => change({ ...draft, groups: [...draft.groups, { id: "", name: "", allowModes: [], denyModes: [] }] })}>{t("Ajouter un groupe", "Add group")}</button>
-      <h4>{t("Comptes locaux", "Local accounts")}</h4>
-      {draft.accounts.map((account, i) => <fieldset key={i}><legend>{t("Compte local", "Local account")} {i + 1}</legend>
-        <label>{t("Identifiant", "Username")}<input required maxLength={64} disabled={!account.isNew} value={account.username} onChange={e => change({ ...draft, accounts: draft.accounts.map((a, n) => n === i ? { ...a, username: e.target.value } : a) })} /></label>
-        <label><input type="checkbox" checked={account.enabled} onChange={e => change({ ...draft, accounts: draft.accounts.map((a, n) => n === i ? { ...a, enabled: e.target.checked } : a) })} />{t("Activé", "Enabled")}</label>
-        <label>{account.isNew ? t("Mot de passe (12 à 128 caractères)", "Password (12–128 characters)") : t("Nouveau mot de passe facultatif (12 à 128 caractères)", "Optional new password (12–128 characters)")}<input type="password" autoComplete="new-password" required={account.isNew} minLength={12} maxLength={128} value={account.password} onChange={e => change({ ...draft, accounts: draft.accounts.map((a, n) => n === i ? { ...a, password: e.target.value } : a) })} /></label>
-        <fieldset><legend>{t("Appartenance aux groupes", "Group membership")}</legend>{draft.groups.map((g, n) => <label key={n}><input type="checkbox" checked={account.groupIds.includes(g.id)} disabled={!g.id} onChange={e => change({ ...draft, accounts: draft.accounts.map((a, j) => j === i ? { ...a, groupIds: e.target.checked ? [...a.groupIds, g.id] : a.groupIds.filter(id => id !== g.id) } : a) })} />{g.name || g.id}</label>)}</fieldset>
-        <ModeRules value={account} onChange={r => change({ ...draft, accounts: draft.accounts.map((a, n) => n === i ? { ...a, ...r } : a) })} />
-        <button type="button" onClick={() => change({ ...draft, accounts: draft.accounts.filter((_, n) => n !== i) })}>{t("Retirer le compte", "Remove account")}</button>
-      </fieldset>)}
-      <button type="button" onClick={() => change({ ...draft, accounts: [...draft.accounts, { username: "", enabled: true, groupIds: [], allowModes: [], denyModes: [], password: "", isNew: true }] })}>{t("Ajouter un compte local", "Add local account")}</button>
-      <button type="submit" disabled={!dirty}>{t("Appliquer", "Apply")}</button>
-    </fieldset></form>}
-    {snapshot && <section><h4>{t("Droits effectifs retournés par le serveur", "Effective permissions returned by the server")}</h4><p>{t("Instantané de la dernière lecture ; les modifications du brouillon ne sont pas reflétées.", "Last-read snapshot; draft changes are not reflected.")}</p>{snapshot.accounts.map((a, i) => <div key={i}><strong>{a.username}</strong><details><summary>{t("Identifiant technique", "Technical identifier")}</summary><code>{a.subjectId}</code></details>{a.effective.map((entry, n) => <p key={n}>{entry.mode.toUpperCase()}: {entry.allowed ? t("Autorisé", "Allowed") : t("Refusé", "Denied")} — {t("Sources", "Sources")}: {entry.sources.map(sourceLabel).join(", ") || t("Aucune", "None")}</p>)}</div>)}</section>}
+
+  function setMode(mode: LocalMode, permission: string) {
+    if (!editor) return;
+    const group = editor.group;
+    setEditor({ ...editor, group: { ...group,
+      allowModes: [...group.allowModes.filter(value => value !== mode), ...(permission === "allow" ? [mode] : [])],
+      denyModes: [...group.denyModes.filter(value => value !== mode), ...(permission === "deny" ? [mode] : [])],
+    } });
+  }
+
+  async function save(groups: LocalGroup[]) {
+    if (editingDisabled || !snapshot) return;
+    setBusy(true); setError(""); setNotice("");
+    const accounts = snapshot.accounts.map(({ username, enabled, groupIds, allowModes, denyModes }) =>
+      ({ username, enabled, groupIds, allowModes, denyModes }));
+    try {
+      const response = await fetch(path, {
+        method: "PUT", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json", "If-Match": snapshot.revision,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...auditHeaders("Modification des groupes locaux du hub") },
+        body: JSON.stringify({ groups, accounts }),
+      });
+      if (response.status === 409 || response.status === 412) {
+        setUncertain(true);
+        setError(t("La configuration a changé. Actualisez les groupes avant de réessayer.", "The configuration changed. Refresh groups before retrying."));
+        return;
+      }
+      if (response.status >= 500) throw new Error("group_write_unconfirmed");
+      if (!response.ok) {
+        setError(t("Le serveur a refusé la modification. Vérifiez le nom et les droits du groupe.", "The server rejected the change. Check the group name and permissions."));
+        return;
+      }
+      const data: unknown = await response.json();
+      if (!validLocalHubSnapshot(data)) throw new Error("group_write_unconfirmed");
+      setSnapshot(data); setEditor(null); onSaved?.();
+      setNotice(t("Groupes enregistrés. L’état d’application des droits reste à vérifier.", "Groups saved. Verify the permission application status."));
+    } catch {
+      setUncertain(true);
+      setError(t("Résultat non confirmé. Actualisez les groupes avant de réessayer.", "The result is unconfirmed. Refresh groups before retrying."));
+    } finally { setBusy(false); }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!snapshot || !editor) return;
+    const name = editor.group.name.trim();
+    if (!name) { setError(t("Saisissez le nom du groupe.", "Enter a group name.")); return; }
+    const group = { ...editor.group, name };
+    void save(editor.existing ? snapshot.groups.map(item => item.id === group.id ? group : item) : [...snapshot.groups, group]);
+  }
+
+  function remove(group: LocalGroup) {
+    if (!snapshot || editingDisabled || snapshot.accounts.some(account => account.groupIds.includes(group.id))) return;
+    if (window.confirm(t(`Supprimer le groupe « ${group.name} » ?`, `Delete the group “${group.name}”?`)))
+      void save(snapshot.groups.filter(item => item.id !== group.id));
+  }
+
+  return <section className="ham" aria-label={t("Groupes locaux", "Local groups")}>
+    <h3>{t("Groupes locaux", "Local groups")}</h3>
+    <div className="ham-actions">
+      <button type="button" className="primary" disabled={editingDisabled || !!editor} onClick={() => begin()}>{t("Créer un groupe local", "Create local group")}</button>
+      <button type="button" className="secondary" disabled={busy || (!!editor && !uncertain)} onClick={() => {
+        setNotice(""); setRefresh(value => value + 1);
+      }}>{t("Actualiser les groupes", "Refresh groups")}</button>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+    {error && !editor && <p role="alert">{error}</p>}
+    {snapshot?.groups.length === 0 && <p>{t("Aucun groupe local dans ce hub.", "No local groups in this hub.")}</p>}
+    {!!snapshot?.groups.length && <div className="table-wrap"><table><thead><tr><th>{t("Nom", "Name")}</th><th>{t("Membres", "Members")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
+      <tbody>{snapshot.groups.map(group => {
+        const members = snapshot.accounts.filter(account => account.groupIds.includes(group.id)).length;
+        return <tr key={group.id}><td>{group.name}</td><td>{members}</td><td className="ham-actions">
+          <button type="button" className="secondary" disabled={editingDisabled || !!editor} onClick={() => begin(group)}>{t("Modifier", "Edit")}</button>
+          <button type="button" className="secondary" disabled={editingDisabled || !!editor || members > 0} onClick={() => remove(group)}>{t("Supprimer", "Delete")}</button>
+        </td></tr>;
+      })}</tbody>
+    </table></div>}
+    {editor && <div className="ham-overlay"><div className="ham-dialog" role="dialog" aria-modal="true" aria-labelledby="local-group-title">
+      <h3 id="local-group-title">{editor.existing ? t("Modifier le groupe local", "Edit local group") : t("Créer un groupe local", "Create local group")}</h3>
+      <form onSubmit={submit}><fieldset disabled={editingDisabled}>
+        <label>{t("Nom", "Name")}<input autoFocus required maxLength={128} value={editor.group.name} onChange={event => setEditor({ ...editor, group: { ...editor.group, name: event.target.value } })}/></label>
+        {(["l2", "l3"] as const).map(mode => <label key={mode}>{mode === "l2" ? t("Accès Ethernet (L2)", "Ethernet access (L2)") : t("Accès routé (L3)", "Routed access (L3)")}
+          <select value={editor.group.allowModes.includes(mode) ? "allow" : editor.group.denyModes.includes(mode) ? "deny" : ""} onChange={event => setMode(mode, event.target.value)}>
+            <option value="">{t("Aucune règle de groupe", "No group rule")}</option><option value="allow">{t("Autoriser", "Allow")}</option><option value="deny">{t("Refuser", "Deny")}</option>
+          </select>
+        </label>)}
+        <button type="submit" className="primary">{t("Enregistrer", "Save")}</button>
+      </fieldset></form>
+      {error && <p role="alert">{error}</p>}
+      {uncertain && <button type="button" className="secondary" onClick={() => { setEditor(null); setRefresh(value => value + 1); }}>{t("Fermer et actualiser", "Close and refresh")}</button>}
+      <button type="button" className="secondary" disabled={busy} onClick={() => { setEditor(null); setError(""); }}>{t("Annuler", "Cancel")}</button>
+    </div></div>}
+    {snapshot && onReviewPolicy && <details><summary>{t("Diagnostics des droits locaux", "Local permissions diagnostics")}</summary>
+      <button type="button" className="secondary" disabled={editingDisabled || !!editor}
+        onClick={() => onReviewPolicy({ organizationId, hubId, revision: snapshot.revision })}>{t("Examiner les droits du moteur", "Review engine permissions")}</button>
+    </details>}
   </section>;
 }

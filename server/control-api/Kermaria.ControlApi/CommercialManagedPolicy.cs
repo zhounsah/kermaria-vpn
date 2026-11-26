@@ -392,14 +392,7 @@ public static partial class CommercialPolicyAuthoringApi
         }
 
         var oldAcl = previous.IpAccessRules ?? [];
-        var scope = config.Acl.Where(rule => rule.HubId == hub && rule.OrganizationId == org).ToArray();
-        if (scope.Any(rule => rule.Port is not null && rule.Protocol is not ("tcp" or "udp") ||
-            IPNetwork.Parse(rule.Source).BaseAddress.AddressFamily != IPNetwork.Parse(rule.Destination).BaseAddress.AddressFamily))
-            throw new ManagedPolicyRefused("managed_ip_acl_incompatible");
-        var scopedAcl = scope.Select(rule => new IpAccessRule(hub, rule.Action, rule.Protocol,
-            IPNetwork.Parse(rule.Source).ToString(), IPNetwork.Parse(rule.Destination).ToString(), rule.Port)).Distinct().ToArray();
-        if (scopedAcl.Length == 0 && oldAcl.Any(rule => rule.HubId == hub))
-            scopedAcl = [new(hub, "deny", "any", "0.0.0.0/0", "0.0.0.0/0", null), new(hub, "deny", "any", "::/0", "::/0", null)];
+        var scopedAcl = CompileHubIpAcl(previous, hub, config);
         bool aclChanged = !oldAcl.Where(rule => rule.HubId == hub).SequenceEqual(scopedAcl);
         var acl = oldAcl.Where(rule => rule.HubId != hub).Concat(scopedAcl).ToArray();
         return new(previous with
@@ -410,5 +403,18 @@ public static partial class CommercialPolicyAuthoringApi
             Router = previous.Router is null ? null : previous.Router with { Interfaces = routes },
             IpAccessRules = acl.Length == 0 ? previous.IpAccessRules : acl,
         }, new(changed, removed, vlanChanged, aclChanged));
+    }
+
+    static IpAccessRule[] CompileHubIpAcl(Policy previous, string hub, ProductConfiguration config)
+    {
+        var scope = config.Acl.Where(rule => rule.HubId == hub && rule.OrganizationId == previous.OrganizationId).ToArray();
+        if (scope.Any(rule => rule.Port is not null && rule.Protocol is not ("tcp" or "udp") ||
+            IPNetwork.Parse(rule.Source).BaseAddress.AddressFamily != IPNetwork.Parse(rule.Destination).BaseAddress.AddressFamily))
+            throw new ManagedPolicyRefused("managed_ip_acl_incompatible");
+        var scoped = scope.Select(rule => new IpAccessRule(hub, rule.Action, rule.Protocol, IPNetwork.Parse(rule.Source).ToString(),
+            IPNetwork.Parse(rule.Destination).ToString(), rule.Port)).Distinct().ToArray();
+        if (scoped.Length == 0 && previous.IpAccessRules?.Any(rule => rule.HubId == hub) == true)
+            return [new(hub, "deny", "any", "0.0.0.0/0", "0.0.0.0/0", null), new(hub, "deny", "any", "::/0", "::/0", null)];
+        return scoped;
     }
 }

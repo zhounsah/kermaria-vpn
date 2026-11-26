@@ -67,7 +67,7 @@ type Key = (String, String, u32);
 enum SessionIdentity {
     Certificate,
     CommercialCertificate { layer: u8 },
-    Directory { subject_hash: [u8; 32], sid: String, layer: u8, required_group_sid: Option<String>, local_access: Option<local_session_access::AuthorizationWindow> },
+    Directory { subject_hash: [u8; 32], sid: String, layer: u8, required_group_sid: Option<String>, session_epoch: Option<String>, local_access: Option<local_session_access::AuthorizationWindow> },
     Local,
 }
 struct ActiveSession {
@@ -1160,7 +1160,7 @@ impl Server {
                 continue;
             }
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
-            let Some(Ok(Some((request, sid, checked_at, group_check)))) = result else { continue };
+            let Some(Ok(Some((request, sid, session_epoch, checked_at, group_check)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
@@ -1183,7 +1183,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
-                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), local_access },
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
@@ -1323,7 +1323,7 @@ impl Server {
                 result = pending.join_next() => result,
             };
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
-            let Some(Ok(Some((request, sid, checked_at, group_check)))) = result else { continue };
+            let Some(Ok(Some((request, sid, session_epoch, checked_at, group_check)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
@@ -1346,7 +1346,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
-                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), local_access },
+                    identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
@@ -1989,11 +1989,11 @@ fn group_check_current(required: Option<&str>, checked: Option<&GroupCheck>, epo
         _ => false,
     }
 }
-fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Instant, Option<GroupCheck>)>>,
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<String>, Instant, Option<GroupCheck>)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>, state: Arc<Mutex<State>>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
-        let (sid, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
+        let (sid, session_epoch, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
             &request.username, request.password.as_bytes()).await.ok()?;
         let (required_group, epoch) = {
             let shared = state.lock().ok()?;
@@ -2009,7 +2009,7 @@ fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transpo
             }).await.ok()?;
             Some((group, epoch, started))
         } else { None };
-        Some((request, sid, checked_at, group_check))
+        Some((request, sid, session_epoch, checked_at, group_check))
     });
 }
 

@@ -18,7 +18,7 @@ where C: FnOnce(LocalAccessCheck) -> F, F: std::future::Future<Output = Result<V
     if hub.is_empty() || !matches!(layer, 2 | 3)
         || kvp_policy::ad_subject_hash(organization, sid).is_err()
         || kvp_policy::ad_subject_hash(organization, group).is_err() { return Err(()); }
-    let request = LocalAccessCheck { hub_id: hub.into(), subject_id: sid.into(), layer, required_group_sid: Some(group.into()) };
+    let request = LocalAccessCheck { hub_id: hub.into(), subject_id: sid.into(), layer, required_group_sid: Some(group.into()), session_epoch: None };
     let started = Instant::now();
     let allowed = tokio::time::timeout(Duration::from_secs(3), check(request)).await.map_err(|_| ())??;
     if allowed.as_slice() != [true] { return Err(()); }
@@ -79,7 +79,7 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
         .sessions
         .iter()
         .filter_map(|(key, session)| {
-            let SessionIdentity::Directory { sid, layer, required_group_sid, .. } = &session.identity else {
+            let SessionIdentity::Directory { sid, layer, required_group_sid, session_epoch, .. } = &session.identity else {
                 return None;
             };
             if (!sid.starts_with("local:") && required_group_sid.is_none())
@@ -96,6 +96,7 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
                     subject_id: sid.clone(),
                     layer: *layer,
                     required_group_sid: required_group_sid.clone(),
+                    session_epoch: session_epoch.clone(),
                 },
             })
         })
@@ -138,6 +139,7 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                             subject_id: item.check.subject_id.clone(),
                             layer: item.check.layer,
                             required_group_sid: item.check.required_group_sid.clone(),
+                            session_epoch: item.check.session_epoch.clone(),
                         })
                         .collect::<Vec<_>>();
                     connection.check(organization, &checks).await
@@ -310,6 +312,7 @@ mod tests {
                     sid: sid.into(),
                     layer: 2,
                     required_group_sid: None,
+                    session_epoch: sid.starts_with("local:").then(|| "a".repeat(32)),
                     local_access,
                 },
                 admitted: true,

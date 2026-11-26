@@ -13,6 +13,8 @@ pub(crate) struct LocalAccessCheck {
     pub layer: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_group_sid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_epoch: Option<String>,
 }
 
 #[cfg(windows)]
@@ -63,6 +65,21 @@ fn access_request(token: &str, organization: &str, checks: &[LocalAccessCheck]) 
 }
 
 #[cfg(any(windows, test))]
+fn access_requests(token: &str, organization: &str, checks: &[LocalAccessCheck]) -> Result<Vec<(Secret, usize)>, ()> {
+    if !(1..=256).contains(&checks.len()) {
+        return Err(());
+    }
+    if let Ok(body) = access_request(token, organization, checks) {
+        return Ok(vec![(body, checks.len())]);
+    }
+    // Long SID and epoch combinations can exceed a frame at full capacity.
+    // Validate every chunk before sending anything on the authenticated pipe.
+    checks.chunks(64).map(|chunk| {
+        access_request(token, organization, chunk).map(|body| (body, chunk.len()))
+    }).collect()
+}
+
+#[cfg(any(windows, test))]
 fn access_response(bytes: &[u8], count: usize) -> Result<Vec<bool>, ()> {
     if bytes.is_empty() || bytes.len() > 4096 { return Err(()); }
     let response: AccessResponse = serde_json::from_slice(bytes).map_err(|_| ())?;
@@ -91,22 +108,26 @@ impl AccessChannel {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         if self.unusable || tokio::time::Instant::now() >= self.expires { return Err(()); }
         let token = std::str::from_utf8(&self.token.0).map_err(|_| ())?;
-        let body = access_request(token, organization, checks)?;
+        let requests = access_requests(token, organization, checks)?;
         // A cancelled or failed exchange cannot safely reuse a framed stream.
         self.unusable = true;
         let deadline = self.expires.min(tokio::time::Instant::now() + std::time::Duration::from_secs(2));
         let result = tokio::time::timeout_at(deadline, async {
-            let size = ACCESS_FLAG | body.0.len() as u32;
-            self.pipe.write_all(&size.to_be_bytes()).await.map_err(|_| ())?;
-            self.pipe.write_all(&body.0).await.map_err(|_| ())?;
-            self.pipe.flush().await.map_err(|_| ())?;
-            let mut size = [0; 4];
-            self.pipe.read_exact(&mut size).await.map_err(|_| ())?;
-            let size = u32::from_be_bytes(size) as usize;
-            if size == 0 || size > 4096 { return Err(()); }
-            let mut response = vec![0; size];
-            self.pipe.read_exact(&mut response).await.map_err(|_| ())?;
-            access_response(&response, checks.len())
+            let mut allowed = Vec::with_capacity(checks.len());
+            for (body, count) in requests {
+                let size = ACCESS_FLAG | body.0.len() as u32;
+                self.pipe.write_all(&size.to_be_bytes()).await.map_err(|_| ())?;
+                self.pipe.write_all(&body.0).await.map_err(|_| ())?;
+                self.pipe.flush().await.map_err(|_| ())?;
+                let mut size = [0; 4];
+                self.pipe.read_exact(&mut size).await.map_err(|_| ())?;
+                let size = u32::from_be_bytes(size) as usize;
+                if size == 0 || size > 4096 { return Err(()); }
+                let mut response = vec![0; size];
+                self.pipe.read_exact(&mut response).await.map_err(|_| ())?;
+                allowed.extend(access_response(&response, count)?);
+            }
+            Ok(allowed)
         }).await.map_err(|_| ())?;
         if result.is_ok() { self.unusable = false; }
         result
@@ -130,6 +151,8 @@ struct Response {
     principal: Option<String>,
     #[serde(rename = "subjectId")]
     subject_id: Option<String>,
+    #[serde(rename = "sessionEpoch")]
+    session_epoch: Option<String>,
 }
 
 // Only the exact explicit prefix selects the local identity namespace.
@@ -137,7 +160,7 @@ fn local_request(username: &str) -> bool {
     username.starts_with("local\\")
 }
 
-fn validate_response(organization: &str, username: &str, response: Response) -> Result<String, ()> {
+fn validate_response(organization: &str, username: &str, response: Response) -> Result<(String, Option<String>), ()> {
     if !response.authenticated || response.principal.as_deref().is_none_or(str::is_empty) {
         return Err(());
     }
@@ -146,10 +169,13 @@ fn validate_response(organization: &str, username: &str, response: Response) -> 
         if username.len() == "local\\".len() { return Err(()); }
         if !subject.starts_with("local:") { return Err(()); }
         kvp_policy::subject_hash(organization, &subject).map_err(|_| ())?;
+        let epoch = response.session_epoch.as_ref().ok_or(())?;
+        if epoch.len() != 32 || !epoch.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) { return Err(()); }
     } else {
+        if response.session_epoch.is_some() { return Err(()); }
         kvp_policy::ad_subject_hash(organization, &subject).map_err(|_| ())?;
     }
-    Ok(subject)
+    Ok((subject, response.session_epoch))
 }
 
 struct Secret(Vec<u8>);
@@ -243,11 +269,11 @@ impl Broker {
     }
 
     pub async fn verify(&self, organization: &str, hub: &str, layer: u8, username: &str, password: &[u8]) -> Result<String, ()> {
-        self.verify_with_time(organization, hub, layer, username, password).await.map(|(subject, _)| subject)
+        self.verify_with_time(organization, hub, layer, username, password).await.map(|(subject, _, _)| subject)
     }
 
     #[cfg(not(windows))]
-    pub(crate) async fn verify_with_time(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<(String, std::time::Instant), ()> {
+    pub(crate) async fn verify_with_time(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<(String, Option<String>, std::time::Instant), ()> {
         Err(())
     }
 
@@ -259,11 +285,11 @@ impl Broker {
         layer: u8,
         username: &str,
         password: &[u8],
-    ) -> Result<(String, std::time::Instant), ()> {
+    ) -> Result<(String, Option<String>, std::time::Instant), ()> {
         #[cfg(test)]
         if let Some((expected_user, expected_password, sid)) = &self.fixture {
             return if username == expected_user && password == expected_password.as_slice() {
-                Ok((sid.clone(), std::time::Instant::now()))
+                Ok((sid.clone(), sid.starts_with("local:").then(|| "a".repeat(32)), std::time::Instant::now()))
             } else { Err(()) };
         }
         use std::os::windows::io::AsRawHandle;
@@ -306,7 +332,7 @@ impl Broker {
         .await
         .map_err(|_| ())?;
         drop(guard);
-        result.map(|subject| (subject, checked_at))
+        result.map(|(subject, epoch)| (subject, epoch, checked_at))
     }
 }
 
@@ -754,7 +780,23 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
 mod tests {
     use super::*;
     fn check(hub: &str, subject: &str, layer: u8) -> LocalAccessCheck {
-        LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer, required_group_sid: None }
+        LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer, required_group_sid: None, session_epoch: None }
+    }
+
+    #[test]
+    fn local_session_epoch_is_required_and_sent_to_the_authority() {
+        let subject = "local:abcdef0123456789abcdef0123456789";
+        let mut login = response(subject);
+        login.session_epoch = None;
+        assert!(validate_response("org", r"local\alice", login).is_err());
+        let mut login = response(subject);
+        login.session_epoch = Some("invalid".into());
+        assert!(validate_response("org", r"local\alice", login).is_err());
+        let mut entry = check("hub", subject, 2);
+        entry.session_epoch = Some("a".repeat(32));
+        let request = access_request("token", "org", &[entry]).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&request.0).unwrap();
+        assert_eq!(json["checks"][0]["sessionEpoch"], "a".repeat(32));
     }
     #[test]
     fn access_request_format_scope_and_bounds() {
@@ -780,6 +822,35 @@ mod tests {
         let exact = "x".repeat(ACCESS_MAX_REQUEST - baseline + 3);
         assert_eq!(access_request("token", "org", &[check(&exact, "subject", 2)]).unwrap().0.len(), ACCESS_MAX_REQUEST);
         assert!(access_request("token", "org", &[check(&(exact + "x"), "subject", 2)]).is_err());
+    }
+
+    #[test]
+    fn full_mixed_session_set_is_split_into_ordered_bounded_frames() {
+        let long_group = format!("S-1-5{}", "-4294967295".repeat(14));
+        let checks: Vec<_> = (0..256).map(|index| {
+            let hub = format!("{}-{index}", "hub".repeat(18));
+            if index % 2 == 0 {
+                let mut local = check(&hub, &format!("local:{:032x}", index + 1), 2);
+                local.session_epoch = Some(format!("{:032x}", index + 2));
+                local
+            } else {
+                let mut ad = check(&hub, &format!("{long_group}-{index}"), 3);
+                ad.required_group_sid = Some(long_group.clone());
+                ad
+            }
+        }).collect();
+        assert!(access_request("token", "org", &checks).is_err());
+        let frames = access_requests("token", "org", &checks).unwrap();
+        assert!(frames.len() > 1);
+        assert_eq!(frames.iter().map(|(_, count)| count).sum::<usize>(), checks.len());
+        let sent: Vec<_> = frames.iter().flat_map(|(body, count)| {
+            assert!(body.0.len() <= ACCESS_MAX_REQUEST);
+            let request: serde_json::Value = serde_json::from_slice(&body.0).unwrap();
+            let checks = request["checks"].as_array().unwrap();
+            assert_eq!(checks.len(), *count);
+            checks.iter().map(|item| item["hubId"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }).collect();
+        assert_eq!(sent, checks.iter().map(|check| check.hub_id.clone()).collect::<Vec<_>>());
     }
 
     #[test]
@@ -815,7 +886,7 @@ mod tests {
     }
 
     fn response(id: &str) -> Response {
-        Response { authenticated: true, principal: Some("principal".into()), subject_id: Some(id.into()) }
+        Response { authenticated: true, principal: Some("principal".into()), subject_id: Some(id.into()), session_epoch: id.starts_with("local:").then(|| "a".repeat(32)) }
     }
     #[test]
     fn local_request_includes_scope_without_changing_ad_wire_format() {

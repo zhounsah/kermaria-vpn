@@ -23,6 +23,7 @@ public sealed record ConfigurationHistory(ConfigurationEntry[] Entries)
     internal LocalHubAccounts.Snapshot? LocalHubAccounts { get; init; }
 }
 public sealed record ConfigurationMutationResult(ProductConfiguration Configuration,bool Applied);
+public sealed record ConfigurationAuditEntry(string Actor, string Reason, DateTimeOffset At, string Revision);
 public sealed record ConfigurationHistoryImage(ulong Revision,string Sha256,byte[] Payload)
 {
     public bool ContainsLocalHubAccounts { get; init; }
@@ -137,6 +138,10 @@ public sealed class ConfigurationStore
         else if(lastAccounts is not null) throw new InvalidDataException("Local accounts snapshot missing.");
     }
     public ProductConfiguration Read()=>History().Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
+
+    public IReadOnlyList<ConfigurationAuditEntry> ReadRecentChanges() =>
+        History().Entries.Reverse().Take(100).Select(entry => new ConfigurationAuditEntry(
+            entry.Actor, entry.Reason, entry.At, entry.Configuration.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
     public string HistorySha256()
     {
         // A pre-enrolment writer can still hold this lock. Do not attest a snapshot while it is in flight.
@@ -638,7 +643,7 @@ public sealed class ConfigurationStore
         });
     }
 
-    public sealed record LocalAuthorizationCheck(string HubId, string SubjectId, int Layer);
+    public sealed record LocalAuthorizationCheck(string HubId, string SubjectId, int Layer, string SessionEpoch);
 
     // Evaluate all entries against one current snapshot under the same locks as writers.
     // The caller supplies token validation so it is repeated inside the authority window.
@@ -665,7 +670,7 @@ public sealed class ConfigurationStore
             bool organizationExists = configuration.Organizations.Any(item => item.Id == org);
             var result = checks.Select(check => organizationExists &&
                 configuration.Hubs.Any(hub => hub.OrganizationId == org && hub.Id == check.HubId) &&
-                LocalHubAccounts.AllowsSubject(snapshot, org, check.HubId, check.SubjectId, check.Layer)).ToArray();
+                LocalHubAccounts.AllowsSubject(snapshot, org, check.HubId, check.SubjectId, check.Layer, check.SessionEpoch)).ToArray();
             if (ha != RequiresAuthority() || !authenticate())
                 throw new ConfigurationAuthorityUnavailableException("Authorization unavailable.");
             return result;
@@ -708,10 +713,13 @@ public sealed class ConfigurationStore
     }
 
     public string? VerifyHaLocalAccount(HaRoleLease lease,string org,string hub,string username,string password,string mode)
+        => VerifyHaLocalSession(lease, org, hub, username, password, mode)?.SubjectId;
+
+    public LocalHubAccounts.Authentication? VerifyHaLocalSession(HaRoleLease lease,string org,string hub,string username,string password,string mode)
     {
         RequireLease(lease);
         var snapshot=lease.Execute(ReadReplicatedLocalAccounts);
-        var subject=LocalHubAccounts.VerifySnapshot(snapshot,org,hub,username,password,mode);
+        var subject=LocalHubAccounts.VerifySessionSnapshot(snapshot,org,hub,username,password,mode);
         return lease.Execute(()=>
         {
             var current=ReadReplicatedLocalAccounts();

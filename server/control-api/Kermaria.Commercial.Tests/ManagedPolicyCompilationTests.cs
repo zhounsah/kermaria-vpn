@@ -7,6 +7,21 @@ internal static class ManagedPolicyCompilationTests
 {
     internal static void Run(Action<bool> check)
     {
+        var applicationState = typeof(PolicyAuthoring).GetMethod("PolicyApplicationState",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) ?? throw new InvalidOperationException();
+        string State(ulong? revision, string? published, ulong? expiry, bool trusted, string? observed, string? actual) =>
+            (string)applicationState.Invoke(null, [revision, published, expiry, trusted, observed, actual, 100UL])!;
+        string firstHash = new('a', 64), otherHash = new('b', 64);
+        check(State(null, null, null, false, null, null) == "not_configured");
+        check(State(5, firstHash, 200, true, "5", firstHash) == "applied");
+        check(State(5, firstHash, 200, true, "4", otherHash) == "pending");
+        check(State(5, firstHash, 200, true, "5", otherHash) == "error");
+        check(State(5, firstHash, 200, true, "6", firstHash) == "error");
+        check(State(5, firstHash, 200, false, "5", firstHash) == "error");
+        check(State(5, firstHash, 100, true, "5", firstHash) == "error");
+        check(State(5, firstHash, 200, true, null, null) == "error");
+        check(State(5, firstHash, 200, true, "05", firstHash) == "error");
+
         const string org = "fixture", hub = "fixture-hub", other = "other-hub";
         const string local = "local:11111111111111111111111111111111";
         const string ad = "S-1-5-21-1-2-3-1001", group = "S-1-5-21-1-2-3-1201";
@@ -33,6 +48,16 @@ internal static class ManagedPolicyCompilationTests
         var priorOtherAcl = new PolicyAuthoring.IpAccessRule(other, "deny", "any", "::/0", "::/0", null);
         var previous = new PolicyAuthoring.Policy(2, false, org, 1, 10, 100, 8, 8,
             [], [], [], null, [], IpAccessRules: [priorOtherAcl]);
+        var renew = typeof(PolicyAuthoring).GetMethod("RenewUnchangedPolicy",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) ?? throw new InvalidOperationException();
+        var renewed = (PolicyAuthoring.Policy)renew.Invoke(null, [previous, 50UL])!;
+        check(renewed == previous with { Revision = 2, IssuedAt = 50, ExpiresAt = 50 + 7 * 24 * 60 * 60 });
+        foreach (var invalid in new[] { (previous, 100UL), (previous with { IssuedAt = 51 }, 50UL),
+            (previous with { Revision = ulong.MaxValue }, 50UL), (previous with { ExpiresAt = 604850 }, 50UL) })
+        {
+            try { _ = renew.Invoke(null, [invalid.Item1, invalid.Item2]); check(false); }
+            catch (System.Reflection.TargetInvocationException error) { check(error.InnerException is InvalidDataException); }
+        }
         var members = new HashSet<(string User, string Group)> { (ad, group) };
         var first = PolicyAuthoring.CompileManagedPolicy(previous, hub, placements, accounts, identities, config, members);
         check(first.Policy.SubjectBindings.Length == 2 && first.Policy.Bindings.Length == 1);

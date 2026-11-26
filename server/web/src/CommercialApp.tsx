@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
-import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, Users, RefreshCw, Server, Stethoscope, Radio, Laptop, Cable, Route, GitMerge, KeyRound, FileCheck } from "lucide-react";
+import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, RefreshCw, Server, Stethoscope, Radio, Route, GitMerge, FileCheck, SlidersHorizontal, Laptop } from "lucide-react";
 import { auditHeaders } from "./auditReason";
 import ServerManager, { type ManagerPage } from "./ServerManager";
 import SecurityCenter from "./SecurityCenter";
@@ -13,7 +13,6 @@ import BridgeStatus from "./BridgeStatus";
 import CommercialUpdates from "./CommercialUpdates";
 import { parseCommercialSession, type CommercialSession } from "./commercialSession";
 import CommercialOverview from "./CommercialOverview";
-import { commercialFeatureIds, type CommercialFeatureId } from "./commercialCapabilities";
 
 const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const SiteToSiteSection = lazy(() => import("./SiteToSiteSection"));
@@ -22,36 +21,43 @@ const ConfigurationHaPanel = lazy(() => import("./ConfigurationHaPanel"));
 const IngressRuntimePanel = lazy(() => import("./IngressRuntimePanel"));
 const IngressPreferencePanel = lazy(() => import("./IngressPreferencePanel"));
 const EngineAdmissionMaintenancePanel = lazy(() => import("./EngineAdmissionMaintenancePanel"));
+const CommercialConfigurationAudit = lazy(() => import("./CommercialConfigurationAudit"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean;standaloneIpsec?:boolean };
 type Module = {id:string;version:string;configured:boolean;state:string};
 type ConfigurationSave = { input: string; key?: string; leaderLocal?: boolean };
-type Page = "overview" | ManagerPage | "connections" | "security" | "logs" | "policies" | "site-to-site" | CommercialFeatureId;
-const navigation: {id:Page;fr:string;en:string;icon:typeof Activity}[] = [
-  {id:"overview",fr:"Vue d’ensemble",en:"Overview",icon:LayoutDashboard},
-  {id:"networks",fr:"Hubs — réseaux Ethernet virtuels",en:"Hubs — virtual Ethernet networks",icon:Network},
-  {id:"access",fr:"Utilisateurs et accès",en:"Users and access",icon:Users},
-  {id:"policies",fr:"Politiques signées — avancé",en:"Signed policies — advanced",icon:FileCheck},
-  {id:"connections",fr:"Sessions et connexions",en:"Sessions and connections",icon:Activity},
-  {id:"incoming",fr:"Connexions entrantes",en:"Incoming connections",icon:ArrowDownToLine},
-  {id:"protocols",fr:"Protocoles",en:"Protocols",icon:Radio},
-  {id:"site-to-site",fr:"VPN site‑à‑site",en:"Site-to-site VPN",icon:Network},
-  {id:"clients",fr:"Clients",en:"Clients",icon:Laptop},
-  {id:"ports",fr:"Ports",en:"Ports",icon:Cable},
-  {id:"network",fr:"Routage",en:"Routing",icon:Route},
-  {id:"bridges",fr:"Ponts réseau",en:"Network bridges",icon:GitMerge},
-  {id:"radius",fr:"RADIUS",en:"RADIUS",icon:KeyRound},
-  {id:"ha",fr:"Haute disponibilité",en:"High availability",icon:Server},
-  {id:"diagnostics",fr:"Diagnostics",en:"Diagnostics",icon:Stethoscope},
-  {id:"updates",fr:"Mises à jour",en:"Updates",icon:RefreshCw},
-  {id:"security",fr:"Certificats et sécurité",en:"Certificates and security",icon:ShieldCheck},
-  {id:"logs",fr:"Journaux",en:"Logs",icon:ClipboardList},
-  {id:"settings",fr:"Paramètres",en:"Settings",icon:Settings},
+type Page = "overview" | ManagerPage | "connections" | "clients" | "security" | "logs" | "policies" | "site-to-site" | "bridges" | "protocols" | "ha" | "diagnostics" | "updates";
+type NavigationItem = { id: Page; fr: string; en: string; icon: typeof Activity };
+const serverNavigation: NavigationItem[] = [
+  { id: "overview", fr: "Vue d’ensemble", en: "Overview", icon: LayoutDashboard },
+  { id: "networks", fr: "Hubs virtuels", en: "Virtual hubs", icon: Network },
+  { id: "incoming", fr: "Connexions entrantes", en: "Incoming connections", icon: ArrowDownToLine },
+  { id: "protocols", fr: "Protocoles VPN", en: "VPN protocols", icon: Radio },
+  { id: "site-to-site", fr: "VPN site-à-site", en: "Site-to-site VPN", icon: Network },
+  { id: "bridges", fr: "Ponts réseau", en: "Network bridges", icon: GitMerge },
+  { id: "network", fr: "Routage", en: "Routing", icon: Route },
+  { id: "ha", fr: "Haute disponibilité", en: "High availability", icon: Server },
 ];
+const maintenanceNavigation: NavigationItem[] = [
+  { id: "security", fr: "Certificats serveur", en: "Server certificates", icon: ShieldCheck },
+  { id: "logs", fr: "Journaux", en: "Logs", icon: ClipboardList },
+  { id: "diagnostics", fr: "Diagnostics", en: "Diagnostics", icon: Stethoscope },
+  { id: "updates", fr: "Mises à jour", en: "Updates", icon: RefreshCw },
+  { id: "settings", fr: "Paramètres", en: "Settings", icon: Settings },
+];
+const advancedNavigation: NavigationItem[] = [
+  { id: "policies", fr: "Politiques signées", en: "Signed policies", icon: FileCheck },
+];
+const auxiliaryPages: NavigationItem[] = [
+  { id: "connections", fr: "Sessions actives", en: "Active sessions", icon: Activity },
+  { id: "clients", fr: "Clients", en: "Clients", icon: Laptop },
+];
+const navigation = [...serverNavigation, ...maintenanceNavigation, ...advancedNavigation, ...auxiliaryPages];
 export default function CommercialApp() {
   const {language,setLanguage,t} = useLanguage();
   const [page,setPage] = useState<Page>("overview");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [ipsecPolicyScope,setIpsecPolicyScope] = useState<{organizationId:string;tunnelId?:string}>();
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
@@ -75,10 +81,16 @@ export default function CommercialApp() {
   const savedEditor = config ? JSON.stringify(editableConfiguration(config),null,2) : "";
   const dirty = !!config && editor !== savedEditor;
   const navigationLocked = busy || formOpen || pickerEditing || securityOpen;
-  function navigate(next: Page) { if (next !== page) { setIpsecPolicyScope(undefined); setPage(next); } }
+  function navigate(next: Page) {
+    if (next === page) return;
+    if (next === "policies") setAdvancedOpen(true);
+    setIpsecPolicyScope(undefined);
+    setNotice("");
+    setPage(next);
+  }
   function reviewIpsecPolicy(organizationId:string, tunnelId?:string) {
     if (navigationLocked || dirty || !administrator || !config?.organizations.some(org => org.id === organizationId)) return;
-    setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
+    setAdvancedOpen(true); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
   }
   async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console"),save?: ConfigurationSave) {
     const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...(save?.key?{"Idempotency-Key":save.key}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
@@ -142,8 +154,8 @@ export default function CommercialApp() {
       pendingSave.current = null;
       setConfig(updated);setProduct(p=>p?{...p,configured:true}:p);setEditor(JSON.stringify(editableConfiguration(updated),null,2));
       setNotice(attempt.leaderLocal
-        ? t(`Révision ${updated.revision} enregistrée sur le titulaire. Réplication à confirmer.`, `Revision ${updated.revision} saved on the leader. Replication is unconfirmed.`)
-        : t(`Configuration enregistrée — révision ${updated.revision}. L’admission VPN est vérifiée séparément.`,`Configuration saved — revision ${updated.revision}. VPN admission is checked separately.`));
+        ? t("Modifications enregistrées sur le serveur actif. Réplication en attente.", "Changes saved on the active server. Replication pending.")
+        : t("Modifications enregistrées.", "Changes saved."));
       try { setModules(await request("/api/v1/modules"));setModulesAvailable(true); } catch { setModulesAvailable(false); }
       try { setCatalog(await request("/api/v1/modules/catalog"));setCatalogAvailable(true); } catch { setCatalog([]);setCatalogAvailable(false); }
       return true;
@@ -154,21 +166,73 @@ export default function CommercialApp() {
     if(!window.confirm(t(`${operation==="activate"?"Activer":"Désactiver"} le module ${id} ? Cette action modifie son état effectif.`,`${operation==="activate"?"Activate":"Deactivate"} module ${id}? This action changes its effective state.`)))return;
     setBusy(true);try{await request(`/api/v1/modules/${encodeURIComponent(id)}/${operation}`,"POST");setModules(await request("/api/v1/modules"));setModulesAvailable(true);setNotice(t("État du module actualisé depuis le service.","Module state refreshed from service."));}catch(e){setModulesAvailable(false);setNotice((e as Error).message);}finally{setBusy(false);}
   }
-  const managerPage = ["networks","access","incoming","settings"].includes(page) ? page as ManagerPage : null;
-  return <div className="app commercial-app"><a className="skip-link" href="#commercial-content">{t("Aller au contenu","Skip to content")}</a><header className="topbar"><strong>Kermaria VPN</strong><label className="commercial-language">{t("Langue","Language")}<select value={language} onChange={e=>setLanguage(e.target.value as "fr"|"en")}><option value="fr">Français</option><option value="en">English</option></select></label></header>
-    <div className="commercial-layout"><aside className="commercial-sidebar"><nav aria-label={t("Navigation principale","Main navigation")}>{navigation.filter(item=>!product?.standaloneIpsec||item.id==="site-to-site").map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-current={page===item.id?"page":undefined} disabled={navigationLocked} onClick={()=>navigate(item.id)}><Icon size={19} aria-hidden="true"/><span>{t(item.fr,item.en)}</span></button>;})}</nav><p>{t("Administration du serveur","Server administration")}</p></aside>
-    <main id="commercial-content" className="commercial-main"><div className="page-title"><div><h1>{t(navigation.find(item=>item.id===page)!.fr,navigation.find(item=>item.id===page)!.en)}</h1><p>{t("Configurez vos réseaux et vérifiez les états réellement disponibles.","Configure your networks and review the states actually available.")}</p></div>{config&&<button type="button" className="secondary" disabled={navigationLocked} onClick={()=>void logout()}>{t("Se déconnecter","Sign out")}</button>}</div>
+  const managerPage = ["networks", "incoming", "network", "settings"].includes(page) ? page as ManagerPage : null;
+  const currentPage = navigation.find(item => item.id === page) ?? serverNavigation[0];
+  function navigationLinks(items: NavigationItem[]) {
+    return items.map(({ id, fr, en, icon: Icon }) => <button key={id} type="button"
+      aria-current={page === id || (id === "incoming" && (page === "connections" || page === "clients")) ? "page" : undefined}
+      disabled={navigationLocked} onClick={() => navigate(id)}><Icon size={17} aria-hidden="true"/><span>{t(fr, en)}</span></button>);
+  }
+  return <div className="app commercial-app">
+    <a className="skip-link" href="#commercial-content">{t("Aller au contenu", "Skip to content")}</a>
+    <div className="commercial-layout">
+      <aside className="commercial-sidebar">
+        <div className="commercial-brand"><ShieldCheck size={22} aria-hidden="true"/><strong>Kermaria VPN</strong></div>
+        {config && <nav aria-label={t("Navigation principale", "Main navigation")}>
+          {product?.standaloneIpsec ? navigationLinks(serverNavigation.filter(item => item.id === "site-to-site")) : <>
+            <div className="commercial-nav-group"><p>{t("Serveur", "Server")}</p>{navigationLinks(serverNavigation)}</div>
+            <div className="commercial-nav-group"><p>{t("Maintenance", "Maintenance")}</p>{navigationLinks(maintenanceNavigation)}</div>
+            <details open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)}>
+              <summary><SlidersHorizontal size={17} aria-hidden="true"/>{t("Avancé", "Advanced")}</summary>
+              {navigationLinks(advancedNavigation)}
+            </details>
+          </>}
+        </nav>}
+      </aside>
+      <div className="commercial-workspace">
+        <header className="topbar">
+          <span>{t("Administration du serveur", "Server administration")}</span>
+          <div className="commercial-toolbar">
+            <label className="commercial-language"><span className="commercial-language-label">{t("Langue", "Language")}</span>
+              <select value={language} onChange={event => setLanguage(event.target.value as "fr" | "en")}><option value="fr">Français</option><option value="en">English</option></select>
+            </label>
+            {config && <>
+              <button type="button" className="secondary commercial-refresh" aria-label={t("Actualiser la configuration", "Refresh configuration")} title={t("Actualiser la configuration", "Refresh configuration")} disabled={navigationLocked} onClick={() => void reload()}><RefreshCw size={16} aria-hidden="true"/></button>
+              <button type="button" className="secondary" disabled={navigationLocked} onClick={() => void logout()}>{t("Se déconnecter", "Sign out")}</button>
+            </>}
+          </div>
+        </header>
+        <main id="commercial-content" className="commercial-main">
+          {(page !== "networks" || !config) && <div className="page-title"><h1>{t(currentPage.fr, currentPage.en)}</h1></div>}
       {notice&&<p className="message" role="status">{notice}</p>}
       {!config&&<section className="panel"><div className="panel-heading"><h2>{t("Administration","Administration")}</h2></div>{!product?<p className="panel-note" role="status">{t("État du service indisponible. Rechargez la page pour réessayer.","Service state unavailable. Reload the page to retry.")}</p>:product.authenticationMode==="password"?<form className="login-bar" onSubmit={e=>void load(e)}><label>{t("Nom d’utilisateur","Username")}<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required maxLength={128}/></label><label>{t("Mot de passe","Password")}<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={128}/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form>:product.authenticationMode==="legacy_token"?<><p className="panel-note">{t("L’accès existant utilise un jeton. L’assistant d’installation permet de choisir explicitement un accès par mot de passe.","Existing access uses a token. The installation wizard allows explicitly selecting password access.")}</p><details className="commercial-details"><summary>{t("Connexion avancée avec le jeton existant","Advanced sign-in with existing token")}</summary><form className="login-bar" onSubmit={e=>void loadLegacy(e)}><label>{t("Jeton administrateur","Administrator token")}<input type="password" autoComplete="off" value={legacyInput} onChange={e=>setLegacyInput(e.target.value)} required/></label><button className="primary" disabled={busy}>{t("Se connecter","Sign in")}</button></form></details></>:<p className="panel-note">{t("Configurez le premier administrateur avec l’assistant d’installation local.","Configure the first administrator using the local installation wizard.")}</p>}</section>}
-      {page==="overview"&&<><section className="panel"><div className="panel-heading"><h2>{t("Configuration enregistrée","Saved configuration")}</h2></div><p className="panel-note">{!product?t("Non vérifiable : service indisponible.","Unverifiable: service unavailable."):product.configured?t("Une configuration administrateur est enregistrée.","An administrator configuration is saved."):t("Installation vierge : aucun objet métier créé automatiquement.","Empty installation: no business object created automatically.")}</p>{config&&<dl className="commercial-facts"><div><dt>{t("Révision enregistrée","Saved revision")}</dt><dd>{config.revision}</dd></div><div><dt>{t("Organisations","Organizations")}</dt><dd>{config.organizations.length}</dd></div><div><dt>{t("Réseaux VPN","VPN networks")}</dt><dd>{config.hubs.length}</dd></div><div><dt>{t("Connexions entrantes configurées","Configured incoming connections")}</dt><dd>{config.transports.length}</dd></div></dl>}<p className="panel-note">{t("Le trafic VPN est refusé en l’absence de configuration et de politique autorisée. Une configuration enregistrée ne prouve pas l’admission du trafic.","VPN traffic is denied without configuration and an authorized policy. Saved configuration does not prove traffic admission.")}</p></section>
-        {config?<CommercialOverview organizations={config.organizations} token={legacyToken}/>:<section className="panel"><h2>{t("Observations par organisation","Observations by organization")}</h2><p>{t("Connectez-vous pour lire les observations du moteur.","Sign in to read engine observations.")}</p></section>}
-        <section className="panel"><div className="panel-heading"><h2>{t("Prochaines étapes","Next steps")}</h2></div><ol className="commercial-steps"><li>{t("Créer une organisation et un réseau VPN dans Réseaux VPN.","Create an organization and a VPN network under VPN networks.")}</li><li>{t("Consulter les certificats et vérifier le raccordement du moteur.","Review certificates and verify the engine connection setup.")}</li><li>{t("Configurer les accès et les connexions entrantes selon vos besoins.","Configure access and incoming connections for your needs.")}</li><li>{t("Enregistrer le brouillon, puis qualifier séparément le trafic réel.","Save the draft, then separately qualify real traffic.")}</li></ol></section></>}
+      {config && page === "overview" && <>
+        <section className="panel">
+          <div className="panel-heading"><h2>{t("Configuration du serveur", "Server configuration")}</h2></div>
+          <dl className="commercial-facts">
+            <div><dt>{t("Organisations", "Organizations")}</dt><dd>{config.organizations.length}</dd></div>
+            <div><dt>{t("Hubs virtuels", "Virtual hubs")}</dt><dd>{config.hubs.length}</dd></div>
+            <div><dt>{t("Points d’écoute configurés", "Configured listeners")}</dt><dd>{config.transports.length}</dd></div>
+          </dl>
+          {config.hubs.length === 0 && <div className="commercial-panel-action">
+            <p>{t("Créez votre premier hub pour gérer les utilisateurs et leurs accès.", "Create your first hub to manage users and their access.")}</p>
+            <button type="button" className="primary" onClick={() => navigate("networks")}>{t("Ouvrir les hubs virtuels", "Open virtual hubs")}</button>
+          </div>}
+        </section>
+        <CommercialOverview organizations={config.organizations} token={legacyToken}/>
+      </>}
       {!config&&page!=="overview"&&<p className="panel-note">{t("Connectez-vous pour administrer cette section.","Sign in to administer this section.")}</p>}
-      {config&&managerPage&&<ServerManager key={`${config.revision}:${managerPage}`} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator} />}
+      {config && (page === "incoming" || page === "connections" || page === "clients") && <div className="commercial-subnav" role="group" aria-label={t("Connexions entrantes", "Incoming connections")}>
+        <button type="button" aria-pressed={page === "incoming"} disabled={navigationLocked} onClick={() => navigate("incoming")}>{t("Ports d’écoute", "Listening ports")}</button>
+        <button type="button" aria-pressed={page === "connections"} disabled={navigationLocked} onClick={() => navigate("connections")}>{t("Sessions actives", "Active sessions")}</button>
+        <button type="button" aria-pressed={page === "clients"} disabled={navigationLocked} onClick={() => navigate("clients")}>{t("Clients", "Clients")}</button>
+      </div>}
+      {config&&managerPage&&<ServerManager key={managerPage} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
-      {config&&page!=="bridges"&&page!=="ha"&&(commercialFeatureIds as readonly string[]).includes(page)&&<CommercialOperations featureId={page as CommercialFeatureId} token={legacyToken} navigate={navigate}/>}
+      {config && (page === "protocols" || page === "diagnostics" || page === "network" || page === "incoming" || page === "clients") &&
+        <CommercialOperations key={page} featureId={page === "incoming" ? "ports" : page} token={legacyToken} navigate={navigate}/>}
       {config && page === "ha" && (
         haAdministrationMode === "windows-engine" || haAdministrationMode === "configuration-history" ? (
           <>
@@ -196,10 +260,16 @@ export default function CommercialApp() {
             administrator={administrator} ipsecPolicyScope={ipsecPolicyScope}/>
         </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
       {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
-      {config&&page==="logs"&&<section className="panel"><div className="panel-heading"><h2>{t("Journal d’administration","Administration log")}</h2></div><p className="panel-note">{t("Les modifications sont journalisées par le serveur. La lecture des journaux n’est pas exposée par cette API ; aucun événement n’est inventé dans la console.","Changes are audited by the server. This API does not expose log reading; no event is invented in the console.")}</p></section>}
+      {config && page === "logs" && <Suspense fallback={<p role="status">{t("Chargement des journaux…", "Loading logs…")}</p>}><CommercialConfigurationAudit token={legacyToken}/></Suspense>}
       {config&&page==="settings"&&<section className="panel"><div className="panel-heading"><h2>{t("État des modules","Module states")}</h2></div>{!modulesAvailable?<p className="empty">{t("État des modules indisponible.","Module states unavailable.")}</p>:modules.length===0?<p className="empty">{t("Aucun module configuré. Choisissez les capacités et leurs dépendances explicitement.","No module configured. Explicitly choose capabilities and dependencies.")}</p>:modules.map(module=><div className="commercial-module" key={module.id}><span>{module.id} · {module.version} · {module.state}</span><button className="secondary" disabled={navigationLocked||dirty||!module.configured} onClick={()=>void moduleOperation(module.id,"activate")}>{t("Activer","Activate")}</button><button className="secondary" disabled={navigationLocked||dirty} onClick={()=>void moduleOperation(module.id,"deactivate")}>{t("Désactiver","Deactivate")}</button></div>)}</section>}
-      {config&&page!=="site-to-site"&&page!=="ha"&&<footer className="commercial-draft"><div><strong>{dirty?t("Brouillon non enregistré","Unsaved draft"):t("Configuration enregistrée","Saved configuration")}</strong><p>{t("Révision","Revision")} {config.revision} · {formOpen?t("Un formulaire est ouvert.","A form is open."):t("L’enregistrement porte sur le brouillon complet.","Saving applies to the entire draft.")}</p></div><div className="sm-actions"><button type="button" className="secondary" disabled={navigationLocked} onClick={()=>void reload()}>{t("Recharger depuis le serveur","Reload from server")}</button><button type="button" className="primary" disabled={navigationLocked||!dirty} onClick={()=>void save()}>{t("Enregistrer le brouillon sur le serveur","Save draft on server")}</button></div></footer>}
+      {config && dirty && !formOpen && <footer className="commercial-draft">
+        <strong>{t("Modifications non enregistrées", "Unsaved changes")}</strong>
+        <div className="sm-actions">
+          <button type="button" className="secondary" disabled={navigationLocked} onClick={() => void reload()}>{t("Annuler les modifications", "Discard changes")}</button>
+          <button type="button" className="primary" disabled={navigationLocked} onClick={() => void save()}>{t("Enregistrer", "Save")}</button>
+        </div>
+      </footer>}
       {config&&securityOpen&&<SecurityCenter organizations={config.organizations} token={legacyToken} onClose={()=>setSecurityOpen(false)}/>}
     </main></div>
-  </div>;
+  </div></div>;
 }
