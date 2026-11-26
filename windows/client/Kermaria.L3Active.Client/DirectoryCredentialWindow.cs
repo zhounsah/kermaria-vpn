@@ -11,6 +11,7 @@ internal sealed class DirectoryCredentialWindow : Window
 {
     private readonly TextBox username = new() { MaxLength = 512, Margin = new Thickness(0, 4, 0, 12) };
     private readonly PasswordBox password = new() { MaxLength = 512, Margin = new Thickness(0, 4, 0, 12) };
+    private readonly ComboBox accountType = new() { Margin = new Thickness(0, 4, 0, 12) };
     private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap };
     internal string Username { get; private set; } = "";
     internal byte[]? ProtectedPassword { get; private set; }
@@ -23,6 +24,10 @@ internal sealed class DirectoryCredentialWindow : Window
         string target = $"Serveur : {profile.Server}\nHub : {profile.Hub}";
         if (!string.IsNullOrEmpty(profile.Organization)) target += $"\nOrganisation : {profile.Organization}";
         panel.Children.Add(new TextBlock { Text = target, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
+        accountType.Items.Add("Compte VPN existant ou Active Directory");
+        accountType.Items.Add("Compte local du hub");
+        accountType.SelectedIndex = 0;
+        panel.Children.Add(new TextBlock { Text = "Type de compte" }); panel.Children.Add(accountType);
         username.Text = initialUsername;
         panel.Children.Add(new TextBlock { Text = "Compte VPN" }); panel.Children.Add(username);
         panel.Children.Add(new TextBlock { Text = "Mot de passe" }); panel.Children.Add(password); panel.Children.Add(error);
@@ -36,7 +41,7 @@ internal sealed class DirectoryCredentialWindow : Window
 
     private void Submit()
     {
-        string user = username.Text.Trim();
+        string? user = ConnectionSelection.AccountName(username.Text, accountType.SelectedIndex == 1);
         using var secret = password.SecurePassword;
         if (string.IsNullOrWhiteSpace(user) || user.Any(char.IsControl) || Encoding.UTF8.GetByteCount(user) > 512 || secret.Length == 0)
         { error.Text = "Saisissez un compte et un mot de passe valides."; return; }

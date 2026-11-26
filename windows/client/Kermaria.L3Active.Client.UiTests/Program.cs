@@ -48,6 +48,26 @@ internal static class UiContractTests
             Check(Controls<ComboBox>(window).ElementAt(1).Items.Count == 1);
             Check(Controls<Expander>(window).Single().IsExpanded == false);
 
+            var localPrompt = new DirectoryCredentialWindow(profile) { Owner = window };
+            Exception? localPromptFailure = null;
+            window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                try
+                {
+                    Check(Get<ComboBox>(localPrompt, "accountType").SelectedIndex == 0);
+                    Get<ComboBox>(localPrompt, "accountType").SelectedIndex = 1;
+                    Get<TextBox>(localPrompt, "username").Text = "alice";
+                    Get<PasswordBox>(localPrompt, "password").Password = "fixture-password";
+                    Invoke(localPrompt, "Submit");
+                }
+                catch (Exception error) { localPromptFailure = error; localPrompt.DialogResult = false; }
+            }));
+            Check(localPrompt.ShowDialog() == true);
+            if (localPromptFailure is not null) throw localPromptFailure;
+            Check(localPrompt.Username == @"local\alice");
+            Check(localPrompt.ProtectedPassword is { Length: > 0 });
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(localPrompt.ProtectedPassword!);
+
             Exception? promptFailure = null;
             window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {

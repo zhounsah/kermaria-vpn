@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -10,8 +11,8 @@ using Kermaria.Configuration;
 // or started and no hub, user, policy, certificate or route is invented.
 public static class EnginePreparationApi
 {
-    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,int ControlPort,string[] AllowedPeers,string ServerCertificatePath,string PipeName,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null,
-        int? CertificatePort=null, string? CertificateBindAddress=null);
+    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,string[] AllowedPeers,string ServerCertificatePath,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null,
+        int? CertificatePort=null, string? CertificateBindAddress=null, string? PipeName=null, int? ControlPort=null);
     sealed record ClientPki(string CaPath,string BaseCrlPath);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static readonly SemaphoreSlim Gate=new(1,1);
@@ -22,6 +23,28 @@ public static class EnginePreparationApi
     {
         if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))throw new InvalidDataException("Existing local material required");
         StorageSecurity.Verify(path,false);return Path.GetFullPath(path);
+    }
+    internal static int SelectLocalControlPort(int? requested, int vpnPort, int? certificatePort)
+    {
+        if (requested is int explicitPort)
+        {
+            if (explicitPort is < 1 or > 65535 || explicitPort == vpnPort || explicitPort == certificatePort)
+                throw new InvalidDataException("Invalid local control port");
+            return explicitPort;
+        }
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0) { ExclusiveAddressUse = true };
+            try
+            {
+                probe.Start();
+                int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+                if (port != vpnPort && port != certificatePort) return port;
+            }
+            catch (SocketException error) { throw new IOException("Unable to probe the local control endpoint", error); }
+            finally { probe.Stop(); }
+        }
+        throw new IOException("Unable to select a separate local control port");
     }
     public static void Map(WebApplication app,ConfigurationStore product,string root,Func<string> actor)
     {
@@ -37,12 +60,13 @@ public static class EnginePreparationApi
                 byte[] body=memory.ToArray();using var doc=JsonDocument.Parse(body);ConfigurationStore.Unique(doc.RootElement);
                 var input=doc.Deserialize<Input>(Json)??throw new InvalidDataException();
                 if(!Guid.TryParseExact(input.OperationId,"D",out var operation)||operation==Guid.Empty||!product.Read().Organizations.Any(o=>o.Id==input.OrganizationId))throw new InvalidDataException("Organization and operation required");
+                string pipeName=string.IsNullOrWhiteSpace(input.PipeName)?"kvp-"+operation.ToString("N"):input.PipeName;
                 if(input.OrganizationId.Length>64||input.OrganizationId.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_')))return Results.BadRequest(new{error="organization_identifier_requires_explicit_migration"});
                 if(!IPAddress.TryParse(input.BindAddress,out var bind)||input.Port is <1 or >65535||input.ControlPort is <1 or >65535||input.ControlPort==input.Port||input.AllowedPeers is null||input.AllowedPeers.Length>32||input.AllowedPeers.Any(p=>!IPAddress.TryParse(p,out _)))throw new InvalidDataException("Explicit endpoint required");
                 if(input.AuthenticationType is not("directory_broker" or "certificate" or "mixed"))throw new InvalidDataException("Unsupported authentication method");
                 if(input.AuthenticationType is ("certificate" or "mixed")&&input.ClientPki is null)throw new InvalidDataException("Client CA and CRL required for certificate authentication");
                 bool brokerMode=EngineProvisionApi.UsesDirectoryBroker(input.AuthenticationType);
-                if(brokerMode&&(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Explicit local pipe name required");
+                if(brokerMode&&(pipeName.Length is <1 or >120||pipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Invalid local pipe name");
                 IPAddress certificateBind=bind;
                 bool mixed=input.AuthenticationType=="mixed";
                 if(mixed)
@@ -83,6 +107,9 @@ public static class EnginePreparationApi
                     StorageSecurity.Verify(source,true);if(receipt.RootElement.GetProperty("engineConfigSha256").GetString()!=Hash(File.ReadAllBytes(source)))throw new InvalidOperationException("Prepared configuration changed");
                     return Results.Json(new{ok=true,engineConfigPath=source,configurationPrepared=true,serviceInstalled=false,replayed=true});
                 }
+                // Allocate only once for a new operation. An exact retry uses the
+                // saved configuration, and the engine checks the bind at startup.
+                int controlPort=SelectLocalControlPort(input.ControlPort,input.Port,input.CertificatePort);
                 StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
                 JsonFile(Path.Combine(directory,"intent.json"),new{actor=who,reason,at=DateTimeOffset.UtcNow,revision,requestSha256=requestHash});
                 byte[] journalKey=RandomNumberGenerator.GetBytes(32);
@@ -102,8 +129,8 @@ public static class EnginePreparationApi
                     policy_document=input.Policy["document"],policy_signature=input.Policy["signature"],policy_public_key=input.Policy["publicKey"],policy_organization=input.OrganizationId,
                     production_authority=new{history=input.Policy["history"],trust_anchor=input.Policy["trustAnchor"],checkpoint=input.Policy["checkpoint"],trust_anchor_sha256=input.Policy["trustAnchorSha256"],profile_sha256=input.Policy["profileSha256"]},
                     policy_state=Path.Combine(directory,"policy.state"),policy_journal_key=Path.Combine(directory,"policy-journal.key"),listeners_file=Path.Combine(directory,"listeners.json"),identity_directory=(string?)null,
-                    administration=new{port=input.ControlPort,read_token_file=Path.Combine(directory,"read.token"),control_token_file=Path.Combine(directory,"control.token"),journal_file=Path.Combine(directory,"administration.journal")},
-                    authentication=new{type="directory_broker",pipe_name=@"\\.\pipe\"+input.PipeName,token_file=Path.Combine(root,"engine-authentication.token"),broker_executable=executable,broker_executable_sha256=Convert.ToHexString(SHA256.HashData(executableFile))}};
+                    administration=new{port=controlPort,read_token_file=Path.Combine(directory,"read.token"),control_token_file=Path.Combine(directory,"control.token"),journal_file=Path.Combine(directory,"administration.journal")},
+                    authentication=new{type="directory_broker",pipe_name=@"\\.\pipe\"+pipeName,token_file=Path.Combine(root,"engine-authentication.token"),broker_executable=executable,broker_executable_sha256=Convert.ToHexString(SHA256.HashData(executableFile))}};
                 var configNode=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(config,Json))!.AsObject();
                 if(input.AuthenticationType=="certificate")configNode["authentication"]=new System.Text.Json.Nodes.JsonObject{["type"]="certificate"};
                 else configNode["authentication"]!["broker_executable_sha256"]=configNode["authentication"]!["broker_executable_sha256"]!.GetValue<string>().ToLowerInvariant();

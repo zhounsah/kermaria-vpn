@@ -65,6 +65,17 @@ internal sealed class ConnectionSelection
     internal static bool CanStart(ClientProfile? profile) => profile is not null &&
         (!CanChooseLayer(profile) || ActiveProtocol.ValidHash(profile.ProfileHash));
 
+    internal static string? AccountName(string input, bool localAccount)
+    {
+        string name = input.Trim();
+        if (!localAccount) return name;
+        if (name.StartsWith("local\\", StringComparison.Ordinal)) name = name[6..];
+        if (name.Length is < 1 or > 64 ||
+            name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')))
+            return null;
+        return "local\\" + name;
+    }
+
     internal static Guid? SelectAdapter(EthernetAdapter[]? adapters, Guid? previous) =>
         adapters?.Any(adapter => adapter.InterfaceGuid == previous) == true ? previous :
         previous is null && adapters is { Length: 1 } ? adapters[0].InterfaceGuid : null;

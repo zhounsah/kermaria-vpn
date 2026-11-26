@@ -9,7 +9,8 @@ const initial:Fields={bindAddress:"",port:"",controlPort:"",allowedPeers:"",serv
 type PublishedAuthority={authorityId:string;organizationId:string;publicKeyPath:string;enginePreparationReady:boolean;latestPublication:{revision:number;historyPath:string;documentPath:string;signaturePath:string;profileSha256:string;artifactIntegrityVerified:boolean};independentTrust:{trustPath:string;trustSha256:string;checkpointPath:string;pinsVerified:boolean;chainVerified:boolean}};
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 export default function EngineConfigurationWizard({organizationId,token="",disabled,onClose}:Props){
- const {t}=useLanguage();const [fields,setFields]=useState<Fields>(initial),[reason,setReason]=useState("");
+ const {t}=useLanguage();const [fields,setFields]=useState<Fields>(initial),[reasonInput,setReason]=useState("");
+ const reason=reasonInput.trim()||t("Action depuis l’assistant de configuration du moteur","Action from the engine configuration wizard");
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [source,setSource]=useState(""),[validated,setValidated]=useState(false),[installed,setInstalled]=useState(false),[running,setRunning]=useState<boolean|null>(null),[uncertain,setUncertain]=useState(false);
  const [authType,setAuthType]=useState<"certificate"|"directory_broker"|"mixed">("directory_broker");
@@ -39,15 +40,106 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
   }catch{setUncertain(true);setError(t("État du service non vérifiable. Rechargez avant toute opération.","Service state unverifiable. Reload before any operation."));}
  }
  useEffect(()=>{void refreshInfo();},[organizationId,token]);
- async function loadPolicies(){setPolicyReadError("");try{const response=await fetch("/api/v1/policy-authoring/state",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const data:unknown=await response.json();if(!response.ok||!object(data)||!Array.isArray(data.authorities)||data.authorities.length>256)throw new Error();const ready:PublishedAuthority[]=[];for(const row of data.authorities){if(!object(row)||row.organizationId!==organizationId||row.enginePreparationReady!==true)continue;const publication=row.latestPublication,trust=row.independentTrust;if(typeof row.authorityId!=="string"||typeof row.publicKeyPath!=="string"||!object(publication)||!object(trust)||publication.artifactIntegrityVerified!==true||trust.pinsVerified!==true||trust.chainVerified!==true||!Number.isSafeInteger(publication.revision)||[publication.historyPath,publication.documentPath,publication.signaturePath,publication.profileSha256,trust.trustPath,trust.trustSha256,trust.checkpointPath].some(v=>typeof v!=="string"||!v))throw new Error();ready.push(row as unknown as PublishedAuthority);}setAuthorities(ready);if(Array.isArray(data.unavailable)&&data.unavailable.length)setPolicyReadError(t("Certaines autorités ne peuvent pas être vérifiées. Elles ne sont pas proposées.","Some authorities cannot be verified and are not offered."));}catch{setAuthorities(null);setPolicyReadError(t("Lecture des politiques indisponible. Aucune politique n’est supposée prête.","Policy reading unavailable. No policy is assumed ready."));}}
- useEffect(()=>{void loadPolicies();},[organizationId,token]);
- function choosePolicy(id:string){setAuthorityChoice(id);setSource("");setValidated(false);operation.current=crypto.randomUUID();const row=authorities?.find(a=>a.authorityId===id);setFields(current=>({...current,document:row?.latestPublication.documentPath??"",signature:row?.latestPublication.signaturePath??"",publicKey:row?.publicKeyPath??"",history:row?.latestPublication.historyPath??"",trustAnchor:row?.independentTrust.trustPath??"",checkpoint:row?.independentTrust.checkpointPath??"",trustAnchorSha256:row?.independentTrust.trustSha256??"",profileSha256:row?.latestPublication.profileSha256??""}));}
+ const policyRead=useRef(0);
+ function invalidatePreparation(){
+  setSource("");setValidated(false);setReplacementId("");
+  operation.current=crypto.randomUUID();
+ }
+ async function loadPolicies(){
+  const request=++policyRead.current;
+  setPolicyReadError("");
+  try {
+   const response=await fetch("/api/v1/policy-authoring/state",{
+    credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}
+   });
+   const data:unknown=await response.json();
+   if(!response.ok||!object(data)||!Array.isArray(data.authorities)||data.authorities.length>256)throw new Error();
+   const ready:PublishedAuthority[]=[];
+   for(const row of data.authorities){
+    if(!object(row)||row.organizationId!==organizationId||row.enginePreparationReady!==true)continue;
+    const publication=row.latestPublication,trust=row.independentTrust;
+    if(typeof row.authorityId!=="string"||typeof row.publicKeyPath!=="string"||!object(publication)||!object(trust)||
+       publication.artifactIntegrityVerified!==true||trust.pinsVerified!==true||trust.chainVerified!==true||
+       !Number.isSafeInteger(publication.revision)||
+       [publication.historyPath,publication.documentPath,publication.signaturePath,publication.profileSha256,
+        trust.trustPath,trust.trustSha256,trust.checkpointPath].some(value=>typeof value!=="string"||!value))throw new Error();
+    ready.push(row as unknown as PublishedAuthority);
+   }
+   if(request!==policyRead.current)return;
+   setAuthorities(ready);
+   setAuthorityChoice(current=>ready.some(row=>row.authorityId===current)?current:ready.length===1?ready[0].authorityId:"");
+   if(Array.isArray(data.unavailable)&&data.unavailable.length)
+    setPolicyReadError(t("Certaines autorités ne peuvent pas être vérifiées. Elles ne sont pas proposées.","Some authorities cannot be verified and are not offered."));
+  }catch{
+   if(request!==policyRead.current)return;
+   setAuthorities(null);setAuthorityChoice("");
+   setPolicyReadError(t("Lecture des politiques indisponible. Aucune politique n’est supposée prête.","Policy reading unavailable. No policy is assumed ready."));
+  }
+ }
+ useEffect(()=>{
+  void loadPolicies();
+  return ()=>{policyRead.current++;};
+ },[organizationId,token]);
+ function choosePolicy(id:string){
+  setAuthorityChoice(id);invalidatePreparation();
+  const row=authorities?.find(item=>item.authorityId===id);
+  setFields(current=>({...current,document:row?.latestPublication.documentPath??"",signature:row?.latestPublication.signaturePath??"",
+   publicKey:row?.publicKeyPath??"",history:row?.latestPublication.historyPath??"",trustAnchor:row?.independentTrust.trustPath??"",
+   checkpoint:row?.independentTrust.checkpointPath??"",trustAnchorSha256:row?.independentTrust.trustSha256??"",
+   profileSha256:row?.latestPublication.profileSha256??""}));
+ }
  async function loadServerCertificates(){setCertificateMessage("");try{const response=await fetch("/api/v1/engine-setup/server-certificates",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const data:unknown=await response.json();if(!response.ok||!object(data)||data.available!==true||!Array.isArray(data.certificates)||data.certificates.length>256||data.certificates.some(row=>!object(row)||typeof row.sha256!=="string"||!/^[0-9a-f]{64}$/.test(row.sha256)||typeof row.subject!=="string"||typeof row.issuer!=="string"||typeof row.notAfter!=="string"||!Number.isFinite(Date.parse(row.notAfter))))throw new Error();setServerCertificates(data.certificates as typeof serverCertificates);}catch{setServerCertificates(null);setCertificateMessage(t("Inventaire des certificats indisponible. Aucun certificat n’est supposé actif.","Certificate inventory unavailable. No certificate is assumed active."));}}
  useEffect(()=>{void loadServerCertificates();},[token]);
  async function chooseServerCertificate(){if(busy||reason.trim().length<3||!serverCertificateChoice)return;setBusy(true);setCertificateMessage("");try{const response=await fetch("/api/v1/engine-setup/server-certificates/select",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...auditHeaders(reason.trim())},body:JSON.stringify({sha256:serverCertificateChoice})});const data:unknown=await response.json();if(!response.ok||!object(data)||data.available!==true||data.sha256!==serverCertificateChoice||typeof data.certificatePath!=="string"||data.activated!==false)throw new Error();update("serverCertificatePath",data.certificatePath);setCertificateMessage(t("Certificat public sélectionné. L’accès à la clé CNG sera vérifié au démarrage et les clients vérifieront la chaîne TLS à la connexion.","Public certificate selected. CNG key access is checked at startup and clients validate the TLS chain when connecting."));}catch{setCertificateMessage(t("Sélection refusée ou résultat non confirmé. Relisez l’inventaire avant de réessayer.","Selection refused or unconfirmed. Reload the inventory before retrying."));}finally{setBusy(false);}}
  async function request(action:string,body:unknown){const response=await fetch(`/api/v1/engine-setup/provision/${action}`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(revision!==null?{"If-Match":String(revision)}:{}),...auditHeaders(reason.trim())},body:JSON.stringify(body)});let data:unknown;try{data=await response.json();}catch{setUncertain(true);throw new Error(t("Réponse absente : résultat inconnu. Vérifiez l’état avant de réessayer.","Missing response: outcome unknown. Check the state before retrying."));}if(!response.ok||!object(data)||data.ok!==true){const detail=object(data)&&typeof data.reason==="string"?data.reason:object(data)&&typeof data.error==="string"?data.error:"request_refused";throw new Error(`${t("Opération refusée","Operation refused")} (HTTP ${response.status}) — ${detail}`);}return data;}
- function update(key:keyof Fields,value:string){setFields(current=>({...current,[key]:value}));setSource("");setValidated(false);operation.current=crypto.randomUUID();}
- async function prepare(event:FormEvent){event.preventDefault();if(disabled||busy||revision===null||uncertain||installed&&!prepareReplacement||prepareReplacement&&(!installed||authType!=="directory_broker"||clientPki||expertPolicy||!authorityChoice))return;setBusy(true);setError("");setNotice("");try{const {document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}=fields;const data=await request("prepare",{operationId:operation.current,organizationId,bindAddress:fields.bindAddress.trim(),port:Number(fields.port),controlPort:Number(fields.controlPort),allowedPeers:fields.allowedPeers.split(/[,\n]/).map(s=>s.trim()).filter(Boolean),serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim(),policy:{document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256},reason:reason.trim(),clientPki:authType==="certificate"||authType==="mixed"||clientPki?{caPath,baseCrlPath:crlPath}:null,authenticationType:authType,certificatePort:authType==="mixed"?Number(certificatePort):null,authorityId:expertPolicy?null:authorityChoice});if(typeof data.engineConfigPath!=="string"||data.serviceInstalled!==false)throw new Error(t("Réponse de préparation incompatible.","Incompatible preparation response."));if(prepareReplacement){setReplacementId(operation.current);setNotice(t("Configuration de reprise préparée. L’écoute actuelle continue de fonctionner.","Replacement configuration prepared. The current listener continues running."));}else{setSource(data.engineConfigPath);setNotice(t("Configuration préparée. Le service n’est ni installé ni démarré.","Configuration prepared. The service is neither installed nor started."));}}catch(e){if(e instanceof TypeError)setUncertain(true);setError(e instanceof Error?e.message:t("Préparation indisponible.","Preparation unavailable."));}finally{setBusy(false);}}
+ function update(key:keyof Fields,value:string){
+  setFields(current=>({...current,[key]:value}));
+  invalidatePreparation();
+ }
+ async function prepare(event:FormEvent){
+  event.preventDefault();
+  if(disabled||busy||revision===null||uncertain||installed&&!prepareReplacement||
+     prepareReplacement&&(!installed||authType!=="directory_broker"||clientPki||expertPolicy||!authorityChoice))return;
+  setBusy(true);setError("");setNotice("");
+  try {
+   const selected=authorities?.find(row=>row.authorityId===authorityChoice);
+   const {document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}=fields;
+   const policy=expertPolicy?{document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}:
+    selected ? {
+     document:selected.latestPublication.documentPath,
+     signature:selected.latestPublication.signaturePath,
+     publicKey:selected.publicKeyPath,
+     history:selected.latestPublication.historyPath,
+     trustAnchor:selected.independentTrust.trustPath,
+     checkpoint:selected.independentTrust.checkpointPath,
+     trustAnchorSha256:selected.independentTrust.trustSha256,
+     profileSha256:selected.latestPublication.profileSha256
+    } : null;
+   if(!policy)throw new Error(t("Publication indisponible. Rechargez les publications.","Publication unavailable. Reload publications."));
+   const data=await request("prepare",{
+    operationId:operation.current,organizationId,bindAddress:fields.bindAddress.trim(),port:Number(fields.port),
+    controlPort:fields.controlPort.trim()?Number(fields.controlPort):null,
+    allowedPeers:fields.allowedPeers.split(/[,\n]/).map(value=>value.trim()).filter(Boolean),
+    serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim()||null,policy,reason:reason.trim(),
+    clientPki:authType==="certificate"||authType==="mixed"||clientPki?{caPath,baseCrlPath:crlPath}:null,
+    authenticationType:authType,certificatePort:authType==="mixed"?Number(certificatePort):null,
+    authorityId:expertPolicy?null:authorityChoice
+   });
+   if(typeof data.engineConfigPath!=="string"||data.serviceInstalled!==false)
+    throw new Error(t("Réponse de préparation incompatible.","Incompatible preparation response."));
+   if(prepareReplacement){
+    setReplacementId(operation.current);
+    setNotice(t("Configuration de reprise préparée. L’écoute actuelle continue de fonctionner.",
+     "Replacement configuration prepared. The current listener continues running."));
+   }else{
+    setSource(data.engineConfigPath);
+    setNotice(t("Configuration préparée. Le service n’est ni installé ni démarré.","Configuration prepared. The service is neither installed nor started."));
+   }
+  }catch(error){
+   if(error instanceof TypeError)setUncertain(true);
+   setError(error instanceof Error?error.message:t("Préparation indisponible.","Preparation unavailable."));
+  }finally{setBusy(false);}
+ }
  async function act(action:"validate"|"install"|"start"|"stop"|"rollback"){
   if(disabled||busy||!reason.trim()||uncertain)return;
   if(action!=="validate"&&!window.confirm(t(`Confirmer l’action « ${action} » sur le service moteur de cette installation ? Aucun objet métier ne sera créé.`,`Confirm '${action}' on this installation’s engine service? No business object will be created.`)))return;
@@ -57,13 +149,15 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  return <div className="ecw-overlay"><div className="ecw-dialog engine-configuration-dialog" role="dialog" aria-modal="true" aria-labelledby="engine-configuration-title"><header><div><h3 id="engine-configuration-title">{t("Configurer et installer le moteur VPN","Configure and install the VPN engine")}</h3><p>{t("Choix explicites de l’administrateur ; aucun hub, utilisateur, certificat ou droit créé automatiquement.","Explicit administrator choices; no hub, user, certificate or permission is created automatically.")}</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>{if(!source&&Object.values(fields).some(Boolean)&&!window.confirm(t("Abandonner ce formulaire ?","Discard this form?")))return;onClose(installed);}}>{t("Fermer","Close")}</button></header>
  <p>{t("Les clients choisissent L2 ou L3. Sélectionnez une authentification par certificat client ou par identifiants AD ou locaux ; la politique signée doit autoriser cette identité et le mode demandé. Le certificat client et le fournisseur PKI restent facultatifs pour les comptes avec mot de passe.","Clients choose L2 or L3. Select client-certificate or AD or local password authentication; signed policy must authorize the identity and requested mode. A client certificate and PKI provider remain optional for password accounts.")}</p>
  {error&&<p role="alert" className="ecw-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
- <label>{t("Motif de l’opération","Operation reason")}<input value={reason} onChange={e=>setReason(e.target.value)} disabled={busy} required minLength={3} maxLength={200}/></label>
+ <details><summary>{t("Motif de journalisation facultatif","Optional audit reason")}</summary>
+  <label>{t("Motif de l’opération","Operation reason")}<input value={reasonInput} onChange={e=>{setReason(e.target.value);invalidatePreparation();}} disabled={busy} minLength={3} maxLength={200}/></label>
+ </details>
  {installed&&<label className="ecw-check"><input type="checkbox" checked={prepareReplacement} disabled={disabled||busy||uncertain} onChange={e=>{setPrepareReplacement(e.target.checked);setReplacementId("");operation.current=crypto.randomUUID();if(e.target.checked){setAuthType("directory_broker");setClientPki(false);setExpertPolicy(false);}}}/>{t("Préparer une reprise AD pour une autre organisation","Prepare an AD rebind for another organization")}</label>}
  {replacementId&&<p role="status">{t("Identifiant à utiliser dans Politiques signées","ID to use in Signed policies")} <code>{replacementId}</code></p>}
  <form onSubmit={prepare}><fieldset disabled={disabled||busy||installed&&!prepareReplacement||uncertain}>
  <label>{t("Authentification des clients VPN","VPN client authentication")}<select disabled={prepareReplacement} value={authType} onChange={e=>{setAuthType(e.target.value as typeof authType);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}><option value="certificate">{t("Certificat client — TLS mutuel (mTLS)","Client certificate — mutual TLS (mTLS)")}</option><option value="directory_broker">{t("Compte AD ou local","AD or local account")}</option><option value="mixed">{t("Mot de passe et certificat sur deux écoutes TLS", "Password and certificate on two TLS listeners")}</option><option disabled>{t("RADIUS — fournisseur non raccordé","RADIUS — provider not connected")}</option></select></label>
  <h4>{t("1. Point d’entrée TLS et contrôle","1. TLS endpoint and control")}</h4>
- {field("bindAddress","Adresse IP d’écoute VPN","VPN listen IP address")}{field("port","Port TLS/TCP VPN","VPN TLS/TCP port","number")}{field("controlPort","Port de contrôle local distinct","Separate local control port","number")}
+ {field("bindAddress","Adresse IP d’écoute VPN","VPN listen IP address")}{field("port","Port TLS/TCP VPN","VPN TLS/TCP port","number")}
  <label>{t("Adresses clientes admises par le filtre réseau — facultatif","Client addresses allowed by network filter — optional")}<textarea value={fields.allowedPeers} rows={2} onChange={e=>update("allowedPeers",e.target.value)}/><small>{t("Vide : toute adresse source, avec authentification et politique signée toujours obligatoires.","Empty: any source address, with authentication and signed policy still required.")}</small></label>
  <h4>{t("2. Identité du serveur TLS","2. TLS server identity")}</h4>
  {certificateMessage&&<p role="status">{certificateMessage}</p>}
@@ -80,8 +174,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  {policyReadError&&<p role="alert">{policyReadError}</p>}
  <label className="ecw-check"><input type="checkbox" disabled={prepareReplacement} checked={expertPolicy} onChange={e=>{setExpertPolicy(e.target.checked);setValidated(false);setSource("");operation.current=crypto.randomUUID();}}/>{t("Utiliser des fichiers existants — mode expert","Use existing files — expert mode")}</label>
  {expertPolicy?<>{field("document","Document de politique signé","Signed policy document")}{field("signature","Signature de politique","Policy signature")}{field("publicKey","Clé publique de vérification","Public verification key")}{field("history","Historique signé de l’autorité","Signed authority history")}{field("trustAnchor","Ancrage public de l’autorité","Public authority trust anchor")}{field("checkpoint","Point de contrôle anti-rejeu","Replay checkpoint")}{field("trustAnchorSha256","Empreinte SHA-256 approuvée de l’ancrage","Approved trust anchor SHA-256")}{field("profileSha256","Empreinte SHA-256 approuvée du profil d’autorisation","Approved authorization profile SHA-256")}</>:<label>{t("Politique publiée et vérifiée","Published and verified policy")}<select required value={authorityChoice} onChange={e=>choosePolicy(e.target.value)}><option value="">{authorities===null?t("État indisponible","State unavailable"):authorities.length===0?t("Aucune publication prête pour le moteur","No publication ready for the engine"):t("Choisir une publication","Choose a publication")}</option>{authorities?.map(row=><option key={row.authorityId} value={row.authorityId}>{row.authorityId} · {t("révision","revision")} {row.latestPublication.revision}</option>)}</select></label>}
- <button type="button" className="secondary" onClick={()=>void loadPolicies()}>{t("Relire les publications","Reload publications")}</button>
- <h4>{t("4. Authentification et préparation","4. Authentication and preparation")}</h4>{authType!=="certificate"&&field("pipeName","Nom du canal Windows local","Local Windows pipe name")}
+ <button type="button" className="secondary" onClick={()=>{invalidatePreparation();void loadPolicies();}}>{t("Relire les publications","Reload publications")}</button>
+ <h4>{t("4. Authentification et préparation","4. Authentication and preparation")}</h4><details><summary>{t("Paramètres de communication avancés","Advanced communication settings")}</summary>{field("controlPort","Port de contrôle local — facultatif","Local control port — optional","number",false)}{authType!=="certificate"&&field("pipeName","Nom du canal Windows local — facultatif","Local Windows pipe name — optional","text",false)}</details>
  <p>{t("Le paquet signé et les chemins protégés établissent la confiance avant le démarrage SCM. Les administrateurs locaux et LocalSystem sont considérés fiables ; les contrôles de processus ne constituent pas une attestation des pages mémoire.","The signed package and protected paths establish trust before SCM startup. Local administrators and LocalSystem are trusted; process checks do not attest memory pages.")}</p>
  <p>{t("La préparation crée explicitement les journaux vides et secrets de contrôle nécessaires dans un répertoire privé. Aucun compte, réseau ou droit VPN n’est créé.","Preparation explicitly creates required empty journals and control secrets in a private directory. No account, network or VPN permission is created.")}</p>
 

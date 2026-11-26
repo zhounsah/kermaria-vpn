@@ -345,7 +345,11 @@ public static partial class EngineProvisionApi
                     throw new Refusal("applied_policy_not_observed");
                 Audit(root,input.ReviewId,verified?"transition-engine-verified":"transition-configuration-written",who,plan.Reason);
                 Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase=verified?"engine-verified":"configuration-written",at=DateTimeOffset.UtcNow,policyRevision=plan.Revision,policySha256=plan.PolicySha256,engineVerified=verified}));
-                return Results.Json(new{ok=true,applied=true,policyRevision=plan.Revision,policySha256=plan.PolicySha256,serviceState=start?"Running":"Stopped",engineVerified=verified,vpnTrafficQualified=false,replayJournalsRestored=false});
+                return Results.Json(new { ok = true, configurationWritten = true, applied = verified,
+                    applicationState = verified ? "applied" : "pending",
+                    policyRevision = plan.Revision, policySha256 = plan.PolicySha256,
+                    serviceState = start ? "Running" : "Stopped", engineVerified = verified,
+                    vpnTrafficQualified = false, replayJournalsRestored = false });
             }catch(Exception e)when(Known(e)){
                 bool restored=false,manualReview=false;
                 if(plan is not null&&(activeChanged||stopRequested)&&!startAttempted){

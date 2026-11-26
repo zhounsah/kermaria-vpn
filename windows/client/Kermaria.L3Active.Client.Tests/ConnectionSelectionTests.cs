@@ -60,6 +60,15 @@ internal static class ConnectionSelectionTests
         Check(!ConnectionSelection.CanChooseLayer(first with { Protocol = VpnProtocols.Ikev2 }));
         Check(!ConnectionSelection.CanChooseLayer(null));
         Check(ConnectionSelection.CanStart(first));
+        Check(ConnectionSelection.AccountName("alice", true) == @"local\alice");
+        Check(ConnectionSelection.AccountName(@"local\alice", true) == @"local\alice");
+        Check(ConnectionSelection.AccountName(" alice ", true) == @"local\alice");
+        Check(ConnectionSelection.AccountName("alice@example.test", true) is null);
+        Check(ConnectionSelection.AccountName(@"DOMAIN\alice", true) is null);
+        Check(ConnectionSelection.AccountName(new string('a', 65), true) is null);
+        Check(ConnectionSelection.AccountName("alice", false) == "alice");
+        Check(ConnectionSelection.AccountName("alice@example.test", false) == "alice@example.test");
+        Check(ConnectionSelection.AccountName(@"local\alice", false) == @"local\alice");
         Check(!ConnectionSelection.CanStart(first with { ProfileHash = null }));
         Check(!ConnectionSelection.CanStart(first with { ProfileHash = "bad" }));
         Check(!ConnectionSelection.CanStart(null));

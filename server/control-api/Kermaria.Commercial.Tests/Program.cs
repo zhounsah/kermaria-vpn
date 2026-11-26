@@ -54,6 +54,19 @@ if(args.Length==2&&args[0]=="--initialize-browser-fixture")
 int checks=0;void Check(bool result){checks++;if(!result)throw new Exception("Commercial HTTP invariant failed");}
 ManagedPolicyCompilationTests.Run(Check);
 {
+    var select = typeof(EnginePreparationApi).GetMethod("SelectLocalControlPort",
+        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+    int automatic = (int)select.Invoke(null, [null, 443, 444])!;
+    Check(automatic is >= 1 and <= 65535 and not (443 or 444));
+    Check((int)select.Invoke(null, [9443, 443, 444])! == 9443);
+    foreach (int invalid in new[] { 0, 443, 444, 65536 })
+    {
+        try { _ = select.Invoke(null, [invalid, 443, 444]); Check(false); }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException)
+        { Check(true); }
+    }
+}
+{
     var catalog = typeof(EngineProvisionApi).GetMethod("CatalogAuthorityForHistory",
         System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
     string root = Path.Combine(Path.GetTempPath(), "policy-catalog-fixture");

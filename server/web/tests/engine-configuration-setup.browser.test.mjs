@@ -35,8 +35,14 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.on("pageerror", error => console.error(error));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   const first = "a".repeat(64), second = "b".repeat(64);
+  let preparation;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/provision/prepare")) {
+      preparation = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true, engineConfigPath: "C:\\fixture\\engine.json", serviceInstalled: false } });
+      return;
+    }
     const data = path.endsWith("/configuration") ? { revision: 1 }
       : path.endsWith("/provision/info") ? { ok: true, serviceInstalled: false }
       : path.endsWith("/policy-authoring/state") ? { authorities: [{ authorityId: "auth", organizationId: "org-test", publicKeyPath: "key", enginePreparationReady: true, latestPublication: { revision: 1, historyPath: "history", documentPath: "policy", signaturePath: "sig", profileSha256: "profile", artifactIntegrityVerified: true }, independentTrust: { trustPath: "trust", trustSha256: "hash", checkpointPath: "checkpoint", pinsVerified: true, chainVerified: true } }] }
@@ -45,8 +51,8 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     await route.fulfill({ json: data });
   });
   await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/setup-test`);
-  await page.getByLabel("Motif de l’opération").fill("essai local");
-  await page.getByLabel("Politique publiée et vérifiée").selectOption("auth");
+  await page.getByLabel("Politique publiée et vérifiée").waitFor();
+  await page.waitForFunction(() => document.querySelector('select[required]')?.value === 'auth');
   const selection = page.getByLabel("Certificat existant dans le magasin machine");
   await selection.selectOption(first);
   await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
@@ -63,4 +69,17 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await page.getByLabel("Fichier public existant — mode expert").uncheck();
   assert.equal(await selection.inputValue(), "");
   assert.equal(await prepare.isDisabled(), true);
+  await selection.selectOption(first);
+  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
+  await page.getByLabel("Port TLS/TCP VPN").fill("443");
+  assert.equal(await page.getByLabel("Port de contrôle local — facultatif").isVisible(), false);
+  await prepare.click();
+  await page.getByText("Configuration préparée. Le service n’est ni installé ni démarré.").waitFor();
+  assert.equal(preparation.pipeName, null);
+  assert.equal(preparation.controlPort, null);
+  assert.equal(preparation.reason, "Action depuis l’assistant de configuration du moteur");
+  assert.equal(preparation.authorityId, "auth");
+  assert.equal(preparation.policy.document, "policy");
+  assert.equal(preparation.policy.trustAnchorSha256, "hash");
 });
