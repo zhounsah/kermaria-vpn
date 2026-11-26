@@ -10,8 +10,9 @@ public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
-        bool Renew = false);
-    sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false);
+        bool Renew = false, ulong? AclConfigurationRevision = null);
+    sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
+        ulong? AclConfigurationRevision = null);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
@@ -499,6 +500,8 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             if (selection.Renew && observedRevision is null)
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
+            if (selection.AclConfigurationRevision is not null && (observedRevision is null || selection.Renew))
+                return Results.BadRequest(new { error = "acl_application_requires_current_engine" });
             PendingLocalRights.TryRemove(session, out _);
             var organizationHubs = product.Read().Hubs.Where(hub => hub.OrganizationId == selection.OrganizationId).ToArray();
             if (!organizationHubs.Any(hub => hub.Id == selection.HubId))
@@ -568,6 +571,15 @@ public static partial class CommercialPolicyAuthoringApi
                 catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
                 catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
             }
+            if (selection.AclConfigurationRevision is ulong aclRevision)
+            {
+                if (managed?.Config.Revision != aclRevision)
+                    return Results.Conflict(new { error = "acl_configuration_changed" });
+                if (managedChanges is not { BindingsChanged: 0, BindingsRemoved: 0, VlanSegmentsChanged: false } ||
+                    plan.Changes.Length != 0 || plan.AddedBindings.Length != 0 || plan.AddedRules.Length != 0 ||
+                    plan.RemovedRules.Length != 0 || plan.Blockers.Length != 0)
+                    return Results.Conflict(new { error = "acl_application_contains_other_changes" });
+            }
             if (selection.Renew && (plan.Changes.Length != 0 || managedChanges?.Any == true || plan.Blockers.Length != 0))
                 return Results.Conflict(new { error = "policy_renewal_pending_access_changes" });
             if (!selection.Renew && plan.Changes.Length == 0 && managedChanges?.Any != true)
@@ -619,7 +631,7 @@ public static partial class CommercialPolicyAuthoringApi
         {
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsCurrentSelection>(context);
-            if (!Id(input.OrganizationId) || !Id(input.HubId))
+            if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             PendingLocalRights.TryRemove(session, out _);
             if (!product.Read().Hubs.Any(hub => hub.Id == input.HubId && hub.OrganizationId == input.OrganizationId))
@@ -652,7 +664,8 @@ public static partial class CommercialPolicyAuthoringApi
                 KeyNotFoundException or FormatException or InvalidOperationException)
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
-                authorityId, observed.PolicySha256, custodian, "Saved local access for hub " + input.HubId, Renew: input.Renew), state, observed.PolicyRevision);
+                authorityId, observed.PolicySha256, custodian, "Saved access configuration for hub " + input.HubId,
+                Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>

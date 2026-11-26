@@ -69,7 +69,8 @@ test("commercial console saves a hub, password accounts and ACL through its real
         if (endpoint) { clearTimeout(timeout); accept(endpoint); }
       });
     });
-    vite = await createServer({ server: { host: "127.0.0.1", port: frontendPort, strictPort: true, proxy: { "/api": apiOrigin } }, logLevel: "silent" });
+    vite = await createServer({ cacheDir: resolve(scratch, "vite-cache"),
+      server: { host: "127.0.0.1", port: frontendPort, strictPort: true, proxy: { "/api": apiOrigin } }, logLevel: "silent" });
     await vite.listen();
   }
 
@@ -87,8 +88,14 @@ test("commercial console saves a hub, password accounts and ACL through its real
   page.setDefaultTimeout(10_000);
   const button = (name, parent = page) => parent.getByRole("button", { name, exact: true });
   async function signIn() {
+    const product = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/product");
     await page.goto(origin);
-    await page.getByText("Connexion avancée avec le jeton existant", { exact: true }).click();
+    try {
+      assert.equal((await product).status(), 200);
+      await page.getByText("Connexion avancée avec le jeton existant", { exact: true }).click();
+    } catch (error) {
+      throw new Error(`Console startup failed: ${errors.join(" | ") || "no captured JavaScript error"}`, { cause: error });
+    }
     await page.getByLabel("Jeton administrateur", { exact: true }).fill(credential);
     await button("Se connecter").click();
     await page.getByRole("navigation", { name: "Navigation principale" }).waitFor();

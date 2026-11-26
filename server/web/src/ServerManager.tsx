@@ -2,13 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from
 import ConfigurationEditor, { editableConfiguration } from "./ConfigurationEditor";
 import HubAccessManager from "./HubAccessManager";
 import HubPasswordNetwork from "./HubPasswordNetwork";
-import HubTrafficRulesStatus from "./HubTrafficRulesStatus";
+import HubTrafficRulesStatus, { readHubTrafficRulesStatus } from "./HubTrafficRulesStatus";
 import BridgeStatus from "./BridgeStatus";
 import ADDirectorySettings from "./ADDirectorySettings";
 import CommercialOperations from "./CommercialOperations";
 import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
-import type { LocalHubScope } from "./localHubAccountApi";
+import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalHubScope } from "./localHubAccountApi";
+import { localRightsPreview } from "./LocalRightsPublicationReview";
+import { applyPublishedPolicy, readTransitionRecovery } from "./policyTransition";
+import { auditHeaders } from "./auditReason";
 import "./ServerManager.css";
 
 const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
@@ -18,7 +21,7 @@ const ManagedAttachmentsPanel = lazy(() => import("./ManagedAttachmentsPanel"));
 type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
 export type ManagerPage = "networks" | "incoming" | "network" | "settings";
-type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<boolean>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
+type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<number | null>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
   administrator?: string };
 type EditorTarget = { advanced?: boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 const hubSections = [
@@ -51,6 +54,8 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [pendingAdHub, setPendingAdHub] = useState("");
   const [detailsId, setDetailsId] = useState("");
   const [hubSection, setHubSection] = useState<HubSection>("users");
+  const [trafficNotice, setTrafficNotice] = useState("");
+  const [trafficRefresh, setTrafficRefresh] = useState(0);
   const [creating, setCreating] = useState(false);
   const [hubName, setHubName] = useState("");
   const [organizationId, setOrganizationId] = useState("");
@@ -114,7 +119,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     try {
       const saved = await onCommit(target.title, next);
       if (saved && next === undefined) setTarget(null);
-      return saved;
+      return saved !== null;
     } finally { setCommitting(false); }
   }
   async function removeSelectedHub() {
@@ -124,9 +129,59 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     setCommitting(true);
     try { if (await onCommit(t("Suppression du hub", "Delete hub"), JSON.stringify({ ...draft, hubs: hubs.filter(h => h.id !== detail.id) }, null, 2))) setDetailsId(""); } finally { setCommitting(false); }
   }
+  async function saveTrafficRules(next: string) {
+    if (disabled || dirty || committing || !accessHub) return false;
+    const organizationId = text(accessHub.organizationId), hubId = text(accessHub.id), credential = token ?? "";
+    const reason = t("Modification des règles de trafic du hub", "Change hub traffic rules");
+    setCommitting(true); setTrafficNotice("");
+    try {
+      const revision = await onCommit(reason, next);
+      if (revision === null) return false;
+      if (!administrator || !Number.isSafeInteger(revision)) return true;
+      try {
+        const status = await readHubTrafficRulesStatus(organizationId, hubId, credential);
+        if (status.revision !== String(revision)) throw new Error("acl_configuration_changed");
+        if (status.state !== "pending" || status.reason !== "engine_rules_differ") return true;
+        const [accounts, recovery] = await Promise.all([
+          readLocalHubAccounts(localHubAccountsPath(organizationId, hubId), credential), readTransitionRecovery(credential),
+        ]);
+        if (recovery.manualReviewRequired) throw new Error("policy_transition_recovery_required");
+        async function post(path: string, body: unknown) {
+          const response = await fetch(`/api/v1/policy-authoring/${path}`, {
+            method: "POST", credentials: "same-origin", cache: "no-store",
+            headers: { "Content-Type": "application/json", ...auditHeaders(reason),
+              ...(credential ? { Authorization: `Bearer ${credential}` } : {}) },
+            body: JSON.stringify(body),
+          });
+          if (!response.ok) throw new Error("acl_application_refused");
+          return response.json();
+        }
+        const prepared: unknown = await post("local-rights/prepare-current", {
+          organizationId, hubId, accountRevision: accounts.revision, aclConfigurationRevision: revision,
+        });
+        if (!isObject(prepared) || typeof prepared.baseRevision !== "number") throw new Error("acl_review_invalid");
+        const review = localRightsPreview(prepared, hubId, accounts.revision, prepared.baseRevision);
+        if (!review.review || !review.review.authorityId || !review.review.trustSha256 || !review.managedChanges?.ipAclChanged ||
+            review.changes.length || review.blockers.length || review.addedBindings.length || review.addedRules.length || review.removedRules.length ||
+            review.managedChanges.bindingsChanged || review.managedChanges.bindingsRemoved || review.managedChanges.vlanSegmentsChanged)
+          throw new Error("acl_review_outside_scope");
+        if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Le moteur redémarrera et interrompra les sessions actives.",
+          "Apply all saved rules for this hub? The engine will restart and interrupt active sessions."))) return true;
+        const publication: unknown = await post("local-rights/confirm", { confirmationSha256: review.review.confirmationSha256 });
+        if (!isObject(publication) || publication.policySha256 !== review.review.policySha256 || typeof publication.historyPath !== "string")
+          throw new Error("acl_publication_unconfirmed");
+        await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
+          policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false);
+      } catch {
+        setTrafficNotice(t("Règles enregistrées. Leur application reste à vérifier dans les diagnostics du moteur.",
+          "Rules saved. Their application remains to be verified in engine diagnostics."));
+      }
+      return true;
+    } finally { setCommitting(false); setTrafficRefresh(value => value + 1); }
+  }
   const networkActions = accessHub && <>
     <div className="sm-section-heading sm-hub-heading"><div><h2>{display(accessHub)}</h2><p>{organizationLabel(accessHub.organizationId)}</p></div>
-      <button type="button" className="secondary" disabled={locked} onClick={() => { setDetailsId(""); setError(""); }}>{t("Tous les hubs", "All hubs")}</button>
+      <button type="button" className="secondary" disabled={locked} onClick={() => { setDetailsId(""); setError(""); setTrafficNotice(""); }}>{t("Tous les hubs", "All hubs")}</button>
     </div>
     <div className="commercial-subnav sm-hub-subnav" role="group" aria-label={t("Administration du hub", "Hub administration")}>
       {hubSections.map(([id, fr, en]) => <button type="button" key={id} aria-pressed={hubSection === id} disabled={locked} onClick={() => { setHubSection(id); setError(""); }}>{t(fr, en)}</button>)}
@@ -142,11 +197,11 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       onUsersChanged={() => setAttachmentRefresh(current => current + 1)}
       onCreateAdAttachment={administrator ? () => { setPendingAdHub(JSON.stringify([accessHub.organizationId, accessHub.id])); setHubSection("groups"); } : undefined}
       onReviewPolicy={administrator ? scope => { if (!dirty && !disabled && !committing && !adEditing && !attachmentEditing && scope.organizationId === accessHub.organizationId && scope.hubId === accessHub.id) setLocalReview(scope); } : undefined} />}
-    {hubSection === "acl" && <><HubTrafficRulesStatus organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)}
+    {hubSection === "acl" && <>{trafficNotice && <p role="status">{trafficNotice}</p>}<HubTrafficRulesStatus key={trafficRefresh} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)}
       revision={text((baseline as Draft).revision)} token={token ?? ""}/>
-    <ConfigurationEditor value={value} onChange={onChange} baseline={baseline} disabled={disabled || committing}
+    <ConfigurationEditor value={value} onChange={onChange} baseline={baseline} disabled={disabled || committing || dirty}
       onEditingChange={setAccessEditing} initialSection="acl" scope={{ hubId: text(accessHub.id), organizationId: text(accessHub.organizationId) }} compact
-      onSave={next => onCommit(t("Modification des règles de trafic du hub", "Change hub traffic rules"), next)} /></>}
+      onSave={saveTrafficRules} /></>}
     {hubSection === "ethernet" && <><div className="sm-settings"><button type="button" className="secondary" disabled={locked} onClick={() => openEditor({ section: "addressPools", title: t("Adresses IP et DNS", "IP addresses and DNS"), scope: { organizationId: text(accessHub.organizationId) } })}>{t("Adresses IP et DNS", "IP addresses and DNS")}</button></div>
     {administrator && <HubPasswordNetwork key={`password-network:${accessHub.organizationId}:${accessHub.id}`}
       organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} token={token ?? ""}

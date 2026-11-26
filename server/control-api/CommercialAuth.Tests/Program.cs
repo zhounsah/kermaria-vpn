@@ -555,6 +555,15 @@ try{
  using (var acl = await Check("ACL requires a linked engine", authenticated, trafficApplication, HttpStatusCode.OK))
      if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
          throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
+ const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
+ string aclSelection = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub",
+     accountRevision = "0", aclConfigurationRevision = product.Read().Revision });
+ using (await Check("anonymous ACL application preparation denied", anonymous, prepareCurrent,
+     HttpStatusCode.Unauthorized, HttpMethod.Post, aclSelection, true)) { }
+ using (var refusal = await Check("ACL-only application cannot proceed without engine", authenticated, prepareCurrent,
+     HttpStatusCode.Conflict, HttpMethod.Post, aclSelection, true))
+     if (refusal.RootElement.GetProperty("error").GetString() != "local_rights_engine_unavailable")
+         throw new InvalidOperationException("ACL preparation reported the wrong missing-engine condition");
  async Task CheckPendingApplication(string expectedRevision)
  {
      using var reply = await Check("local policy pending at account revision " + expectedRevision, authenticated, localApplication, HttpStatusCode.OK);

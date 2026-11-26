@@ -122,7 +122,21 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
             };
             let organization = &first.key.0;
             let group_checks = observations.iter().any(|o| o.check.required_group_sid.is_some());
-            if channel
+            let checks = observations
+                .iter()
+                .map(|item| LocalAccessCheck {
+                    hub_id: item.check.hub_id.clone(),
+                    subject_id: item.check.subject_id.clone(),
+                    layer: item.check.layer,
+                    required_group_sid: item.check.required_group_sid.clone(),
+                    session_epoch: item.check.session_epoch.clone(),
+                })
+                .collect::<Vec<_>>();
+            #[cfg(test)]
+            let fixture_result = broker.fixture_check(organization, &checks);
+            #[cfg(not(test))]
+            let fixture_result: Option<Result<Vec<bool>, ()>> = None;
+            if fixture_result.is_none() && channel
                 .as_ref()
                 .is_none_or(|connection| connection.needs_reopen())
             {
@@ -130,21 +144,12 @@ pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::Jo
                 channel = broker.open_access_channel().await.ok();
             }
             let checked_at = Instant::now();
-            let result = match &mut channel {
-                Some(connection) => {
-                    let checks = observations
-                        .iter()
-                        .map(|item| LocalAccessCheck {
-                            hub_id: item.check.hub_id.clone(),
-                            subject_id: item.check.subject_id.clone(),
-                            layer: item.check.layer,
-                            required_group_sid: item.check.required_group_sid.clone(),
-                            session_epoch: item.check.session_epoch.clone(),
-                        })
-                        .collect::<Vec<_>>();
-                    connection.check(organization, &checks).await
-                }
-                None => Err(()),
+            let result = match fixture_result {
+                Some(result) => result,
+                None => match &mut channel {
+                    Some(connection) => connection.check(organization, &checks).await,
+                    None => Err(()),
+                },
             };
             match result {
                 Ok(allowed) if allowed.len() == observations.len() => {

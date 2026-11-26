@@ -141,7 +141,7 @@ export default function CommercialApp() {
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
-    if(!config||busy)return false;
+    if(!config||busy)return null;
     setBusy(true);setNotice("");
     try {
       const configuration = editableConfiguration(JSON.parse(valueOverride ?? editor));
@@ -158,8 +158,8 @@ export default function CommercialApp() {
         : t("Modifications enregistrées.", "Changes saved."));
       try { setModules(await request("/api/v1/modules"));setModulesAvailable(true); } catch { setModulesAvailable(false); }
       try { setCatalog(await request("/api/v1/modules/catalog"));setCatalogAvailable(true); } catch { setCatalog([]);setCatalogAvailable(false); }
-      return true;
-    } catch(e){setNotice((e as Error).message);return false;}finally{setBusy(false);}
+      return updated.revision;
+    } catch(e){setNotice((e as Error).message);return null;}finally{setBusy(false);}
   }
   async function moduleOperation(id:string,operation:"activate"|"deactivate") {
     if(busy||formOpen||dirty)return;

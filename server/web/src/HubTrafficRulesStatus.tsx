@@ -2,6 +2,20 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 
 type State = "checking" | "applied" | "pending" | "not_configured" | "error";
+type Observation = { revision: string; state: Exclude<State, "checking">; reason: string };
+
+export async function readHubTrafficRulesStatus(organizationId: string, hubId: string, token: string, signal?: AbortSignal): Promise<Observation> {
+  const path = `/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/traffic-rules/application`;
+  const response = await fetch(path, { cache: "no-store", credentials: "same-origin", signal,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error("traffic_rules_status_unavailable");
+  const data = await response.json();
+  if (!["applied", "pending", "not_configured", "error"].includes(data?.state) ||
+      typeof data.desiredRevision !== "string" || !/^[1-9][0-9]*$/.test(data.desiredRevision) || typeof data.reason !== "string")
+    throw new Error("traffic_rules_status_invalid");
+  return { revision: data.desiredRevision, state: data.state, reason: data.reason };
+}
 
 export default function HubTrafficRulesStatus({ organizationId, hubId, revision, token }: {
   organizationId: string; hubId: string; revision: string; token: string;
@@ -15,16 +29,9 @@ export default function HubTrafficRulesStatus({ organizationId, hubId, revision,
   useEffect(() => {
     const controller = new AbortController();
     setResult(undefined);
-    const path = `/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/traffic-rules/application`;
-    void fetch(path, { cache: "no-store", credentials: "same-origin", signal: controller.signal,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).then(async response => {
-      if (!response.ok) throw new Error("traffic_rules_status_unavailable");
-      const data = await response.json();
-      if (!["applied", "pending", "not_configured", "error"].includes(data?.state) || typeof data.reason !== "string")
-        throw new Error("traffic_rules_status_invalid");
-      if (!controller.signal.aborted) setResult(data.desiredRevision === revision
-        ? { revision, state: data.state, reason: data.reason }
+    void readHubTrafficRulesStatus(organizationId, hubId, token, controller.signal).then(observation => {
+      if (!controller.signal.aborted) setResult(observation.revision === revision
+        ? observation
         : { revision, state: "pending", reason: "configuration_changed_during_observation" });
     }).catch(() => {
       if (!controller.signal.aborted) setResult({ revision, state: "error" });

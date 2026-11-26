@@ -2500,6 +2500,17 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn mixed_tls_two_listeners_share_signed_hub_and_deny_cross_path() {
+        mixed_tls_commercial_fabric(false).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn local_password_commercial_fabric_revokes_on_epoch_change() {
+        mixed_tls_commercial_fabric(true).await;
+    }
+
+    #[cfg(windows)]
+    async fn mixed_tls_commercial_fabric(local_account: bool) {
         use ring::signature::{Ed25519KeyPair, KeyPair};
         use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
         use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
@@ -2520,7 +2531,8 @@ mod tests {
         let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
         let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
             crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
-        let sid = "S-1-5-21-1-2-3-1001";
+        let sid = if local_account { "local:0123456789abcdef0123456789abcdef" } else { "S-1-5-21-1-2-3-1001" };
+        let username = if local_account { "local\\user" } else { "user" };
         let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
             "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
             "bindings":[{"certificate_der":client_cert.as_ref(),"organization_id":"org-a","hub_id":"hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]}],
@@ -2554,7 +2566,14 @@ mod tests {
         server.set_policy_source(source);
         server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
         server.register_commercial_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2]).unwrap();
-        let broker = crate::directory_broker::Broker::fixture("user", b"password", sid);
+        let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
+            epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0,
+        }));
+        let broker = if local_account {
+            crate::directory_broker::Broker::local_fixture(username, b"password", sid, access.clone())
+        } else {
+            crate::directory_broker::Broker::fixture(username, b"password", sid)
+        };
         let engine_state = server.state.clone();
         let (stop, shutdown) = tokio::sync::oneshot::channel();
         let engine = tokio::spawn(server.run_commercial_mixed(directory, certificate, broker, vec![], Some("org-a".into()), async move { let _=shutdown.await; }));
@@ -2570,7 +2589,15 @@ mod tests {
         let anonymous = tokio_rustls::TlsConnector::from(Arc::new(anonymous_config));
         let name = || ServerName::try_from("localhost").unwrap();
         let mut dir = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
-        let mut wire = b"KVP4\0\x04\x02\x05\x03\0\x04\0\x08".to_vec(); wire.extend_from_slice(&[1;16]); wire.extend_from_slice(b"org-ahubuserpassword"); dir.write_all(&wire).await.unwrap();
+        let password_request = |hub: &str, password: &str, nonce: u8| {
+            let mut wire = b"KVP4\0\x04\x02\x05\x03".to_vec();
+            wire.extend_from_slice(&(username.len() as u16).to_be_bytes());
+            wire.extend_from_slice(&(password.len() as u16).to_be_bytes());
+            wire.extend_from_slice(&[nonce;16]);
+            wire.extend_from_slice(format!("org-a{hub}{username}{password}").as_bytes());
+            wire
+        };
+        dir.write_all(&password_request("hub", "password", 1)).await.unwrap();
         let mut cert = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
         let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec(); wire.extend_from_slice(&[2;16]); wire.extend_from_slice(b"org-ahub"); cert.write_all(&wire).await.unwrap();
         let mut reply = [0;109];
@@ -2580,12 +2607,41 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if local_account {
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while access.lock().unwrap().allowed_checks == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }).await.expect("initial epoch must be confirmed by a recheck");
+            access.lock().unwrap().epoch = "b".repeat(32);
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    let denied = access.lock().unwrap().denied_checks > 0;
+                    let removed = !engine_state.lock().unwrap().sessions.contains_key(&("org-a".into(), "hub".into(), 2));
+                    if denied && removed { break; }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }).await.expect("changed epoch must be denied and the engine session removed");
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(5), dir.read_exact(&mut received)).await.unwrap().is_err());
+            let previous_allowed_checks = access.lock().unwrap().allowed_checks;
+            let mut renewed = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+            renewed.write_all(&password_request("hub", "password", 7)).await.unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), renewed.read_exact(&mut reply)).await.unwrap().unwrap();
+            assert_eq!(&reply[..4], b"KVA4");
+            renewed.write_all(&packet).await.unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, packet);
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while access.lock().unwrap().allowed_checks == previous_allowed_checks {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }).await.expect("the new epoch must be confirmed by a recheck");
+            dir = renewed;
+        }
         // Signed scope and the broker both deny before any KVA4 is returned.
         for (hub, password, nonce) in [("hub", "badpass!", 3u8), ("bad", "password", 4u8)] {
             let mut rejected = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
-            let mut wire = b"KVP4\0\x04\x02\x05\x03\0\x04\0\x08".to_vec();
-            wire.extend_from_slice(&[nonce;16]); wire.extend_from_slice(format!("org-a{hub}user{password}").as_bytes());
-            rejected.write_all(&wire).await.unwrap();
+            rejected.write_all(&password_request(hub, password, nonce)).await.unwrap();
             assert!(tokio::time::timeout(std::time::Duration::from_secs(5), rejected.read_exact(&mut reply)).await.unwrap().is_err());
         }
         let mut rejected = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();

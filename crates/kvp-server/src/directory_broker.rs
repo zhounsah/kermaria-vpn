@@ -142,6 +142,15 @@ pub struct Broker {
     executable_sha256: String,
     #[cfg(test)]
     fixture: Option<(String, Vec<u8>, String)>,
+    #[cfg(test)]
+    fixture_access: Option<std::sync::Arc<std::sync::Mutex<FixtureAccess>>>,
+}
+
+#[cfg(test)]
+pub(crate) struct FixtureAccess {
+    pub epoch: String,
+    pub allowed_checks: usize,
+    pub denied_checks: usize,
 }
 
 #[derive(Deserialize)]
@@ -259,13 +268,37 @@ impl Broker {
             executable_sha256,
             #[cfg(test)]
             fixture: None,
+            #[cfg(test)]
+            fixture_access: None,
         })
     }
 
     #[cfg(test)]
     pub(crate) fn fixture(username: &str, password: &[u8], sid: &str) -> Self {
         Self { pipe_name: String::new(), token_file: PathBuf::new(), executable: PathBuf::new(), executable_sha256: String::new(),
-            fixture: Some((username.into(), password.to_vec(), sid.into())) }
+            fixture: Some((username.into(), password.to_vec(), sid.into())), fixture_access: None }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn local_fixture(username: &str, password: &[u8], sid: &str, access: std::sync::Arc<std::sync::Mutex<FixtureAccess>>) -> Self {
+        let mut broker = Self::fixture(username, password, sid);
+        broker.fixture_access = Some(access);
+        broker
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture_check(&self, organization: &str, checks: &[LocalAccessCheck]) -> Option<Result<Vec<bool>, ()>> {
+        let access = self.fixture_access.as_ref()?;
+        let (username, _, subject) = self.fixture.as_ref()?;
+        let mut access = access.lock().unwrap();
+        let result = checks.iter().map(|check| {
+            let allowed = organization == "org-a" && username.starts_with("local\\")
+                && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
+                && check.session_epoch.as_deref() == Some(access.epoch.as_str());
+            if allowed { access.allowed_checks += 1; } else { access.denied_checks += 1; }
+            allowed
+        }).collect();
+        Some(Ok(result))
     }
 
     pub async fn verify(&self, organization: &str, hub: &str, layer: u8, username: &str, password: &[u8]) -> Result<String, ()> {
@@ -289,7 +322,9 @@ impl Broker {
         #[cfg(test)]
         if let Some((expected_user, expected_password, sid)) = &self.fixture {
             return if username == expected_user && password == expected_password.as_slice() {
-                Ok((sid.clone(), sid.starts_with("local:").then(|| "a".repeat(32)), std::time::Instant::now()))
+                let epoch = self.fixture_access.as_ref().map(|access| access.lock().unwrap().epoch.clone())
+                    .or_else(|| sid.starts_with("local:").then(|| "a".repeat(32)));
+                Ok((sid.clone(), epoch, std::time::Instant::now()))
             } else { Err(()) };
         }
         use std::os::windows::io::AsRawHandle;
