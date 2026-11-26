@@ -32,7 +32,7 @@ public sealed record DirectEthernetEndpoint(string Server, ushort Port, string? 
             (IPAddress.TryParse(Server, out var address) &&
                 (address.AddressFamily != AddressFamily.InterNetwork || address.ToString() != Server)) ||
             Port == 0 ||
-            (connecting ? CertificateSha256 is not { Length: 64 } || !CertificateSha256.All(Uri.IsHexDigit) : CertificateSha256 is not null))
+            (connecting ? CertificateSha256 is not null && (CertificateSha256.Length != 64 || !CertificateSha256.All(Uri.IsHexDigit)) : CertificateSha256 is not null))
             throw new InvalidDataException("Cible de connexion Ethernet invalide.");
     }
 }

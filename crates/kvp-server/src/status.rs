@@ -1394,6 +1394,18 @@ async fn listener_status(
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     if let Some(entry) = &engine.commercial_listener {
+        if entry.config.listeners.len() > 1 {
+            let listening = entry.live.load(std::sync::atomic::Ordering::Acquire);
+            let draining = engine.control.as_ref().is_some_and(|control| control.admission_mode() == crate::control::AdmissionMode::Draining);
+            let listeners: Vec<_> = entry.config.listeners.iter().map(|spec| serde_json::json!({
+                "id":spec.id,"instance_id":spec.id,"type":spec.transport,"bind":spec.bind,"port":spec.port,
+                "state":if !listening {"stopped"} else if draining {"draining"} else {"listening"},"last_error":null,
+                "active_sessions":null,"frames_sent":null,"frames_received":null,"bytes_sent":null,"bytes_received":null,
+                "metrics_unavailable":["active_sessions","frames_sent","frames_received","bytes_sent","bytes_received","connections_accepted","admissions_rejected","connections_dropped"]
+            })).collect();
+            return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
+                "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,"listeners":listeners})));
+        }
         let spec = &entry.config.listeners[0];
         let counts = entry.metrics.snapshot();
         let active = engine.sessions.values().filter(|x| x.is_admitted_now() && x.listener_id == "commercial-tls" && x.transport == "tls_tcp").count();
@@ -2483,6 +2495,122 @@ mod tests {
         assert_eq!(value["listeners"][0]["port"], address.port());
         drop(tokio::net::TcpStream::connect(address).await.unwrap());
         drop(endpoint); status_task.abort();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn mixed_tls_two_listeners_share_signed_hub_and_deny_cross_path() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let now = crate::unix_now().unwrap();
+        let ca_key = RcKey::generate().unwrap();
+        let mut cp = CertificateParams::new(Vec::<String>::new()).unwrap();
+        cp.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        cp.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = cp.self_signed(&ca_key).unwrap();
+        let issue = |name: &str, usage| {
+            let key = RcKey::generate().unwrap();
+            let mut params = CertificateParams::new(vec![name.into()]).unwrap();
+            params.extended_key_usages = vec![usage];
+            (params.signed_by(&key, &ca, &ca_key).unwrap().der().clone(), PrivatePkcs8KeyDer::from(key.serialize_der()))
+        };
+        let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
+        let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
+        let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
+        let sid = "S-1-5-21-1-2-3-1001";
+        let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
+            "bindings":[{"certificate_der":client_cert.as_ref(),"organization_id":"org-a","hub_id":"hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]}],
+            "subject_bindings":[{"organization_id":"org-a","hub_id":"hub","subject_sid":sid,"port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}],
+            "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
+            "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]})).unwrap();
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let signature = signer.sign(&document);
+        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
+        let reserve = || { let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let addr=socket.local_addr().unwrap(); (socket, addr) };
+        let (r1, a1) = reserve(); let (r2, a2) = reserve(); drop((r1,r2));
+        let directory = kvp_transport_quic::directory_tls::Endpoint::bind(a1, identity.clone(), None).await.unwrap();
+        let certificate = kvp_transport_quic::certificate_tls::Endpoint::bind(a2, identity, ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+        let fixture = tempfile::tempdir().unwrap();
+        let policy_path = fixture.path().join("policy.json"); let signature_path = fixture.path().join("policy.sig");
+        let revision_path = fixture.path().join("policy.state"); let journal_path = fixture.path().join("control.journal");
+        std::fs::write(&policy_path, &document).unwrap(); std::fs::write(&signature_path, signature.as_ref()).unwrap();
+        std::fs::write(&revision_path, []).unwrap(); std::fs::write(&journal_path, []).unwrap();
+        // Production uses the subject-aware verifier. The historical candidate
+        // loader cannot prepare rules targeting subject ports, so construct the
+        // test source with the same subject-aware verification and journal.
+        let mut store = kvp_policy::RevisionStore::open(&revision_path, "org-a", signer.public_key().as_ref(), &[7;32]).unwrap();
+        crate::VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, &mut store,
+            |policy, subjects| crate::prepare_policy_with_subjects(policy, subjects, None)).unwrap();
+        let seen = format!("{}:{}", kvp_policy::fingerprint(&document), kvp_policy::fingerprint(signature.as_ref()));
+        let source = crate::PolicySource { document: policy_path, signature: signature_path, public_key: signer.public_key().as_ref().to_vec(),
+            organization:"org-a".into(), store:Arc::new(std::sync::Mutex::new(store)), seen:seen.clone(), verified_fingerprint:seen,
+            active_candidate:true, production:None, audit_mode:crate::AuditMode::Commercial };
+        let mut server = crate::Server::new_commercial(verified).unwrap();
+        server.set_policy_source(source);
+        server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
+        server.register_commercial_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2]).unwrap();
+        let broker = crate::directory_broker::Broker::fixture("user", b"password", sid);
+        let engine_state = server.state.clone();
+        let (stop, shutdown) = tokio::sync::oneshot::channel();
+        let engine = tokio::spawn(server.run_commercial_mixed(directory, certificate, broker, vec![], Some("org-a".into()), async move { let _=shutdown.await; }));
+        let mut roots = rustls::RootCertStore::empty(); roots.add(ca.der().clone()).unwrap();
+        let mut password_config = rustls::ClientConfig::builder().with_root_certificates(roots.clone()).with_no_client_auth();
+        password_config.alpn_protocols = vec![b"kermaria/4".to_vec()];
+        let password_client = tokio_rustls::TlsConnector::from(Arc::new(password_config));
+        let mut cert_config = rustls::ClientConfig::builder().with_root_certificates(roots.clone()).with_client_auth_cert(vec![client_cert], client_key.into()).unwrap();
+        cert_config.alpn_protocols = vec![b"kermaria/5".to_vec()];
+        let cert_client = tokio_rustls::TlsConnector::from(Arc::new(cert_config));
+        let mut anonymous_config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        anonymous_config.alpn_protocols = vec![b"kermaria/5".to_vec()];
+        let anonymous = tokio_rustls::TlsConnector::from(Arc::new(anonymous_config));
+        let name = || ServerName::try_from("localhost").unwrap();
+        let mut dir = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+        let mut wire = b"KVP4\0\x04\x02\x05\x03\0\x04\0\x08".to_vec(); wire.extend_from_slice(&[1;16]); wire.extend_from_slice(b"org-ahubuserpassword"); dir.write_all(&wire).await.unwrap();
+        let mut cert = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+        let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec(); wire.extend_from_slice(&[2;16]); wire.extend_from_slice(b"org-ahub"); cert.write_all(&wire).await.unwrap();
+        let mut reply = [0;109];
+        tokio::time::timeout(std::time::Duration::from_secs(5), dir.read_exact(&mut reply)).await.unwrap().unwrap(); assert_eq!(&reply[..4], b"KVA4");
+        tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut reply)).await.unwrap().unwrap(); assert_eq!(&reply[..4], b"KVA5");
+        let mut packet = [0;62]; packet[..2].copy_from_slice(&60u16.to_be_bytes());
+        packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
+        dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
+        tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        // Signed scope and the broker both deny before any KVA4 is returned.
+        for (hub, password, nonce) in [("hub", "badpass!", 3u8), ("bad", "password", 4u8)] {
+            let mut rejected = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+            let mut wire = b"KVP4\0\x04\x02\x05\x03\0\x04\0\x08".to_vec();
+            wire.extend_from_slice(&[nonce;16]); wire.extend_from_slice(format!("org-a{hub}user{password}").as_bytes());
+            rejected.write_all(&wire).await.unwrap();
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(5), rejected.read_exact(&mut reply)).await.unwrap().is_err());
+        }
+        let mut rejected = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+        let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec(); wire.extend_from_slice(&[5;16]); wire.extend_from_slice(b"org-abad");
+        rejected.write_all(&wire).await.unwrap();
+        assert!(tokio::time::timeout(std::time::Duration::from_secs(5), rejected.read_exact(&mut reply)).await.unwrap().is_err());
+        let result = anonymous.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await;
+        if let Ok(mut stream) = result { assert!(tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_exact(&mut reply)).await.unwrap().is_err()); }
+        let cross = password_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await;
+        if let Ok(mut stream) = cross { assert!(tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_exact(&mut reply)).await.unwrap().is_err()); }
+        drop((dir, cert));
+        // Wait until both disconnects have removed their shared fabric ports.
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if engine_state.lock().unwrap().sessions.is_empty() { break; }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+        let mut reconnected = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+        let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec(); wire.extend_from_slice(&[6;16]); wire.extend_from_slice(b"org-ahub");
+        reconnected.write_all(&wire).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), reconnected.read_exact(&mut reply)).await.unwrap().unwrap();
+        assert_eq!(&reply[..4], b"KVA5");
+        drop(reconnected); stop.send(()).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), engine).await.unwrap().unwrap();
     }
 
     async fn request(address: std::net::SocketAddr, token: &str, organization: &str) -> String {

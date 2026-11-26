@@ -1,1 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Compile Include="../../server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="Authenticode.cs" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Compile Include="../../server/control-api/Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="Authenticode.cs" /></ItemGroup><ItemGroup>
+  <!-- Exact versions bind the bundled notices to the distributed dependencies. -->
+  <PackageReference Include="Isopoh.Cryptography.Argon2" Version="[2.0.0]" />
+  <PackageReference Include="Isopoh.Cryptography.Blake2b" Version="[2.0.0]" />
+  <PackageReference Include="Isopoh.Cryptography.SecureArray" Version="[2.0.0]" />
+</ItemGroup><ItemGroup>
+  <None Update="ThirdParty/Isopoh/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+</ItemGroup></Project>

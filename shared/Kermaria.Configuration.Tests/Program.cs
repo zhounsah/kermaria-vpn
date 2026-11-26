@@ -5,6 +5,11 @@ using System.Runtime.Versioning;
 using System.Reflection;
 using Kermaria.Configuration;
 int checks=0;
+if (args is ["--local-passwords"])
+{
+    LocalPasswordTests.Run();
+    return;
+}
 if (args is ["--ha-external-exclusion", var exclusionFixture])
 {
     await HaExternalExclusionTests.RunAsync(exclusionFixture);
@@ -90,6 +95,7 @@ Check(empty.Revision==0&&!empty.DataConfigured&&empty.Organizations.Length==0&&e
 // Independent configuration fixtures only; no host/network/module is changed.
 var owned=empty with{Organizations=[new("customer","Customer")],Hubs=[new("branch","customer","L3")]};
 var first=store.Commit(owned,0,"fixture-admin","explicit fixture configuration");Check(first.Revision==1);
+HubIdentityCertificateTests.Run(store, storeDirectory, Check, Reject);
 if(OperatingSystem.IsWindows())WindowsStorageTests.CheckCurrentOwnedStore(storeDirectory,Check);
 Reject(()=>store.Commit(owned,0,"fixture-admin","stale CAS"));
 var second=store.Commit(owned with{Routes=[new("192.0.2.0/24",null)]},1,"fixture-admin","explicit route proposal");Check(second.Revision==2);

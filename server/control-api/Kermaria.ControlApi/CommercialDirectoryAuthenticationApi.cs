@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
 using System.Security.Cryptography;
@@ -14,6 +15,9 @@ public static class CommercialDirectoryAuthenticationApi
     static readonly SemaphoreSlim Permits=new(8,8);
     static readonly ConcurrentDictionary<string,DateTimeOffset> LastAttempts=new();
     static readonly Queue<DateTimeOffset> GlobalAttempts=new();
+    static readonly object BrokerLogGate = new();
+    static long BrokerLogWindow = Stopwatch.GetTimestamp();
+    static int BrokerLogCount;
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
 
     public static void Map(WebApplication app,ConfigurationStore product,string dataRoot,Func<string> actor)
@@ -58,6 +62,33 @@ public static class CommercialDirectoryAuthenticationApi
     }
     public static Task<byte[]> VerifyPipeRequest(byte[] body,ConfigurationStore product,string dataRoot) =>
         VerifyPipeRequest(body, product, dataRoot, null);
+
+    // The broker journal has only a fixed outcome, never request, identity, exception or secret data.
+    // Limit emitted events across all pipe clients in this process to 30 per minute.
+    internal static async Task<byte[]> VerifyPipeRequestLogged(byte[] body, ConfigurationStore product, string dataRoot,
+        Func<HaRoleLease?>? authority, ILogger? logger)
+    {
+        byte[] response = await VerifyPipeRequest(body, product, dataRoot, authority);
+        if (logger is null) return response;
+        bool emit;
+        lock (BrokerLogGate)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (Stopwatch.GetElapsedTime(BrokerLogWindow, now) >= TimeSpan.FromMinutes(1))
+            { BrokerLogWindow = now; BrokerLogCount = 0; }
+            emit = BrokerLogCount < 30;
+            if (emit) BrokerLogCount++;
+        }
+        if (emit)
+        {
+            // Only our own fixed response format is parsed; never log its contents.
+            using var document = JsonDocument.Parse(response);
+            bool allowed = document.RootElement.GetProperty("authenticated").GetBoolean();
+            try { logger.LogInformation("Directory broker authentication outcome: {Outcome}", allowed ? "accepted" : "denied"); }
+            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException) { }
+        }
+        return response;
+    }
 
     internal static async Task<byte[]> VerifyPipeRequest(byte[] body, ConfigurationStore product, string dataRoot,
         Func<HaRoleLease?>? localAccountAuthority)

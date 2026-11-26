@@ -91,7 +91,7 @@ public static partial class EngineProvisionApi
     {
         var next=JsonNode.Parse(candidate)!.AsObject();
         var authentication=next["authentication"]!.AsObject();
-        if(authentication["type"]?.GetValue<string>()!="directory_broker")return candidate;
+        if(!UsesDirectoryBroker(authentication["type"]?.GetValue<string>()))return candidate;
         if(!Equal(authentication["broker_executable"]?.GetValue<string>()??"",package.Management))
             throw new Refusal("package_broker_identity_changed");
         if(Equal(authentication["broker_executable_sha256"]?.GetValue<string>()??"",package.ManagementHash))

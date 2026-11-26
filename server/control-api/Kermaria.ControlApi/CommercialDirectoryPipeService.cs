@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 
 // No listener exists until an administrator explicitly provisions the engine.
 public sealed class CommercialDirectoryPipeService(string root, ConfigurationStore product,
-    Func<HaRoleLease?>? localAccountAuthority = null) : BackgroundService
+    Func<HaRoleLease?>? localAccountAuthority = null, ILogger? logger = null) : BackgroundService
 {
     sealed record Settings(string PipeName,string EnginePath,string EngineSha256);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
@@ -106,7 +106,7 @@ public sealed class CommercialDirectoryPipeService(string root, ConfigurationSto
                 using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);deadline.CancelAfter(TimeSpan.FromSeconds(20));
                 if(header is <1 or >8192)return;
                 body=new byte[header];await pipe.ReadExactlyAsync(body,deadline.Token);
-                byte[] response=await CommercialDirectoryAuthenticationApi.VerifyPipeRequest(body,product,root,localAccountAuthority);
+                byte[] response=await CommercialDirectoryAuthenticationApi.VerifyPipeRequestLogged(body,product,root,localAccountAuthority,logger);
                 if(response.Length>4096)return;
                 BinaryPrimitives.WriteUInt32BigEndian(size,(uint)response.Length);
                 await pipe.WriteAsync(size,deadline.Token);await pipe.WriteAsync(response,deadline.Token);await pipe.FlushAsync(deadline.Token);

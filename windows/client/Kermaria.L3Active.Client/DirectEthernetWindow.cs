@@ -37,10 +37,10 @@ internal sealed class DirectEthernetWindow : Window
     private readonly TextBlock identity = new() { TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox approve = new() { Content = "Je confirme les identités et empreintes affichées.", Margin = new Thickness(0, 12, 0, 0) };
     private readonly Button refresh = new() { Content = "Actualiser les cartes", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Button verify = new() { Content = "Vérifier le serveur", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
+    private readonly Button verify = new() { Content = "Vérifier le serveur", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button offline = new() { Content = "Utiliser les identités enregistrées", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button modify = new() { Content = "Modifier", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button connect = new() { Content = "Continuer", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button connect = new() { Content = "Continuer", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
     private readonly Button cancel = new() { Content = "Annuler", IsCancel = true, Padding = new Thickness(12, 6, 12, 6) };
     private readonly Func<string, DirectEthernetConnection?, Task<Response>> inspect;
     private DirectEthernetConnection? request;
@@ -84,6 +84,7 @@ internal sealed class DirectEthernetWindow : Window
         transport.ItemsSource = new[] { new TransportChoice(null, "Automatique") };
         transport.SelectedIndex = 0;
         form.Children.Add(new TextBlock { Text = @"Compte Active Directory ou compte du hub (local\identifiant).", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        form.Children.Add(new TextBlock { Text = "Le certificat et le nom du serveur sont vérifiés par Windows lors de la connexion.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
         form.Children.Add(advanced);
         adapterChoice.Children.Add(new TextBlock { Text = "Carte TAP pour ce hub" });
         adapterChoice.Children.Add(adapters);
@@ -239,7 +240,7 @@ internal sealed class DirectEthernetWindow : Window
             approve.IsChecked = known && candidate.Fallback is null;
             identity.Text = $"Serveur principal : {result.Server}:{result.Port}\nSujet : {result.Subject}\nEmpreinte SHA-256 : {result.CertificateSha256}" +
                 (result.Fallback is null ? "" : $"\n\nServeur de secours : {result.Fallback.Server}:{result.Fallback.Port}\nSujet : {result.Fallback.Subject}\nEmpreinte SHA-256 : {result.Fallback.CertificateSha256}");
-            status.Text = primaryChanged || backupChanged ? "Le certificat d’un serveur a changé. Confirmez sa nouvelle identité pour continuer." :
+            status.Text = primaryChanged || backupChanged ? "Le certificat d’un serveur a changé. L’empreinte enregistrée reste imposée à la connexion." :
                 known ? "Certificats vérifiés et conformes à la connexion enregistrée." : "Certificats vérifiés. Confirmez les identités pour continuer.";
         }
         catch (Exception e) { status.Text = e.Message; }
@@ -269,14 +270,14 @@ internal sealed class DirectEthernetWindow : Window
 
     private async Task ConnectAsync()
     {
-        if (busy || request is null || reviewed is null || approve.IsChecked != true) return;
-        var candidate = request with { CertificateSha256 = reviewed.CertificateSha256,
-            Fallback = request.Fallback is null ? null : request.Fallback with { CertificateSha256 = reviewed.Fallback!.CertificateSha256 } };
+        if (busy || reviewed is not null && approve.IsChecked != true) return;
+        var candidate = ConnectionCandidate();
+        if (candidate is null) return;
         try { candidate.Validate(true); }
         catch (Exception e) when (e is InvalidDataException or ArgumentException) { status.Text = e.Message; return; }
         bool exactSavedTarget = previous?.Endpoint is { } old && SameTarget(old, candidate) &&
-            SamePin(old.CertificateSha256, candidate.CertificateSha256) &&
-            (candidate.Fallback is null || SamePin(old.Fallback?.CertificateSha256, candidate.Fallback.CertificateSha256));
+            SameOptionalPin(old.CertificateSha256, candidate.CertificateSha256) &&
+            (candidate.Fallback is null || SameOptionalPin(old.Fallback?.CertificateSha256, candidate.Fallback.CertificateSha256));
         string destination = $"{candidate.Server}:{candidate.Port}";
         if (candidate.Fallback is { } fallback) destination += $"\nSecours : {fallback.Server}:{fallback.Port}";
         var profile = new ClientProfile("direct", "Connexion Ethernet directe", destination, null, null,
@@ -307,6 +308,21 @@ internal sealed class DirectEthernetWindow : Window
         finally { CryptographicOperations.ZeroMemory(secret); busy = false; UpdateControls(); }
     }
 
+    private static bool SameOptionalPin(string? a, string? b) => a is null && b is null || SamePin(a, b);
+
+    private DirectEthernetConnection? ConnectionCandidate()
+    {
+        var candidate = reviewed is null ? CreateCandidate() : request;
+        if (candidate is null) return null;
+        var old = previous?.Endpoint;
+        // A saved pin is never silently replaced or removed by a new review or
+        // an edited destination. A new entry is required to choose no pin.
+        string? primaryPin = old?.CertificateSha256 ?? reviewed?.CertificateSha256;
+        string? backupPin = old?.Fallback?.CertificateSha256 ?? reviewed?.Fallback?.CertificateSha256;
+        return candidate with { CertificateSha256 = primaryPin,
+            Fallback = candidate.Fallback is null ? null : candidate.Fallback with { CertificateSha256 = backupPin } };
+    }
+
     private void ResetReview()
     {
         if (busy) return;
@@ -322,7 +338,7 @@ internal sealed class DirectEthernetWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         offline.IsEnabled = !busy;
         modify.Visibility = hasReview ? Visibility.Visible : Visibility.Collapsed; modify.IsEnabled = !busy;
-        connect.Visibility = hasReview ? Visibility.Visible : Visibility.Collapsed; connect.IsEnabled = !busy && approve.IsChecked == true;
+        connect.Visibility = Visibility.Visible; connect.IsEnabled = !busy && (!hasReview || approve.IsChecked == true);
         approve.IsEnabled = !busy; cancel.IsEnabled = !busy;
         reviewPanel.Visibility = hasReview ? Visibility.Visible : Visibility.Collapsed;
     }

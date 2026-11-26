@@ -1,5 +1,6 @@
 //! An optional, strictly deny-only restriction on an already authorized certificate.
 use serde::Deserialize;
+use base64::Engine as _;
 use std::{collections::{BTreeMap, BTreeSet}, fs::OpenOptions, io::{self, Read}, path::Path};
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -19,7 +20,10 @@ pub(crate) struct Directory {
 struct Group { id: String, organization_id: String, hub_id: String, name: String, enabled: bool }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct User { id: String, organization_id: String, hub_id: String, display_name: String, certificate_sha256: String, group_ids: Vec<String>, enabled: bool }
+struct User { id: String, organization_id: String, hub_id: String, display_name: String, certificate_sha256: String, group_ids: Vec<String>, enabled: bool,
+    #[serde(default, rename = "certificateDerBase64")]
+    certificate_der_base64: Option<String>,
+}
 
 fn scope_id(value: &str) -> bool {
     !value.is_empty() && value.len() <= 128 && value.as_bytes()[0].is_ascii_alphanumeric()
@@ -49,6 +53,13 @@ impl Directory {
         let mut users = BTreeSet::new();
         let mut certificates = BTreeSet::new();
         for u in &self.users {
+            // This optional public material is never an admission authority. The
+            // signed fingerprint and enabled state remain the only inputs here.
+            if let Some(encoded) = &u.certificate_der_base64 {
+                if encoded.is_empty() || encoded.len() > 10924 { return Err(invalid()); }
+                let der = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|_| invalid())?;
+                if der.is_empty() || der.len() > 8192 || base64::engine::general_purpose::STANDARD.encode(&der) != *encoded { return Err(invalid()); }
+            }
             if !super::valid_id(&u.id) || !scope_id(&u.organization_id) || !scope_id(&u.hub_id) || !label(&u.display_name)
                 || u.certificate_sha256.len() != 64 || !u.certificate_sha256.bytes().all(|b| b.is_ascii_hexdigit()) || u.group_ids.len() > 4096
                 || !users.insert((&u.organization_id, &u.hub_id, &u.id))
@@ -66,6 +77,52 @@ impl Directory {
     pub(crate) fn permits(&self, org: &str, hub: &str, certificate: &[u8; 32]) -> bool {
         let fingerprint: String = certificate.iter().map(|b| format!("{b:02x}")).collect();
         self.allowed.contains(&(org.to_owned(), hub.to_owned(), fingerprint))
+    }
+}
+
+#[cfg(test)]
+mod compatibility_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn document() -> serde_json::Value {
+        json!({"schemaVersion":1,"revision":0,"groups":[],"users":[{
+            "id":"user", "organizationId":"org", "hubId":"hub", "displayName":"User",
+            "certificateSha256":"01".repeat(32), "groupIds":[], "enabled":true
+        }]})
+    }
+    fn parse(value: serde_json::Value) -> io::Result<Directory> {
+        let mut directory: Directory = serde_json::from_value(value).map_err(|_| invalid())?;
+        directory.validate()?;
+        Ok(directory)
+    }
+    #[test]
+    fn first_certificate_import_preserves_existing_deny_only_decisions() {
+        let old = document();
+        let mut imported = old.clone();
+        imported["users"][0]["certificateDerBase64"] = json!(base64::engine::general_purpose::STANDARD.encode([42; 32]));
+        for value in [old, imported.clone()] {
+            let d = parse(value).unwrap();
+            assert!(d.permits("org", "hub", &[1; 32]));
+            assert!(!d.permits("org", "other", &[1; 32]));
+            assert!(!d.permits("org", "hub", &[42; 32]));
+        }
+        imported["users"][0]["enabled"] = json!(false);
+        assert!(!parse(imported).unwrap().permits("org", "hub", &[1; 32]));
+    }
+    #[test]
+    fn optional_certificate_encoding_is_bounded_and_historical_json_works() {
+        assert!(parse(document()).is_ok());
+        for (bytes, valid) in [(8192, true), (8193, false)] {
+            let mut value = document();
+            value["users"][0]["certificateDerBase64"] = json!(base64::engine::general_purpose::STANDARD.encode(vec![7; bytes]));
+            assert_eq!(parse(value).is_ok(), valid);
+        }
+        for encoded in ["", "not base64", "AB=="] {
+            let mut value = document();
+            value["users"][0]["certificateDerBase64"] = json!(encoded);
+            assert!(parse(value).is_err());
+        }
     }
 }
 

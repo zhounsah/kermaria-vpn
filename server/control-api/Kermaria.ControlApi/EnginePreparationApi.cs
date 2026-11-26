@@ -10,7 +10,8 @@ using Kermaria.Configuration;
 // or started and no hub, user, policy, certificate or route is invented.
 public static class EnginePreparationApi
 {
-    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,int ControlPort,string[] AllowedPeers,string ServerCertificatePath,string PipeName,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null);
+    sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,int ControlPort,string[] AllowedPeers,string ServerCertificatePath,string PipeName,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null,
+        int? CertificatePort=null, string? CertificateBindAddress=null);
     sealed record ClientPki(string CaPath,string BaseCrlPath);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static readonly SemaphoreSlim Gate=new(1,1);
@@ -38,15 +39,22 @@ public static class EnginePreparationApi
                 if(!Guid.TryParseExact(input.OperationId,"D",out var operation)||operation==Guid.Empty||!product.Read().Organizations.Any(o=>o.Id==input.OrganizationId))throw new InvalidDataException("Organization and operation required");
                 if(input.OrganizationId.Length>64||input.OrganizationId.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_')))return Results.BadRequest(new{error="organization_identifier_requires_explicit_migration"});
                 if(!IPAddress.TryParse(input.BindAddress,out var bind)||input.Port is <1 or >65535||input.ControlPort is <1 or >65535||input.ControlPort==input.Port||input.AllowedPeers is null||input.AllowedPeers.Length>32||input.AllowedPeers.Any(p=>!IPAddress.TryParse(p,out _)))throw new InvalidDataException("Explicit endpoint required");
-                if(input.AuthenticationType is not("directory_broker" or "certificate"))throw new InvalidDataException("Unsupported authentication method");
-                if(input.AuthenticationType=="certificate"&&input.ClientPki is null)throw new InvalidDataException("Client CA and CRL required for certificate authentication");
-                if(input.AuthenticationType=="directory_broker"&&(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Explicit local pipe name required");
+                if(input.AuthenticationType is not("directory_broker" or "certificate" or "mixed"))throw new InvalidDataException("Unsupported authentication method");
+                if(input.AuthenticationType is ("certificate" or "mixed")&&input.ClientPki is null)throw new InvalidDataException("Client CA and CRL required for certificate authentication");
+                bool brokerMode=EngineProvisionApi.UsesDirectoryBroker(input.AuthenticationType);
+                if(brokerMode&&(input.PipeName.Length is <1 or >120||input.PipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Explicit local pipe name required");
+                IPAddress certificateBind=bind;
+                bool mixed=input.AuthenticationType=="mixed";
+                if(mixed)
+                {
+                    if(input.CertificatePort is not (>=1 and <=65535) || input.CertificatePort==input.Port || input.CertificatePort==input.ControlPort ||
+                        input.CertificateBindAddress is not null && !IPAddress.TryParse(input.CertificateBindAddress,out certificateBind!))
+                        throw new InvalidDataException("A distinct certificate TLS endpoint is required");
+                }
+                else if(input.CertificatePort is not null || input.CertificateBindAddress is not null)
+                    throw new InvalidDataException("The second TLS endpoint requires mixed authentication");
                 string reason=CommercialAuditReason.Read(context),who=actor();
                 if(string.IsNullOrWhiteSpace(reason)||reason!=input.Reason||string.IsNullOrWhiteSpace(who))throw new InvalidDataException("Explicit audit reason required");
-                if (input.AuthenticationType == "directory_broker" &&
-                    !new DirectoryAuthenticationStore(root).Read(input.OrganizationId).Enabled &&
-                    !new LocalHubAccounts(root).HasEnabledAccount(input.OrganizationId))
-                    throw new InvalidDataException("Configure AD or an enabled local hub account with explicit access first");
                 if(input.AuthorityId is not null){
                     var selected=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,EngineProvisionApi.RunPolicyAuthority,deadline.Token);
                     if(input.Policy is null||selected.Count!=input.Policy.Count||selected.Any(pair=>!input.Policy.TryGetValue(pair.Key,out var expected)||expected!=pair.Value))throw new InvalidOperationException("Selected publication changed; reload and review it again");
@@ -82,7 +90,10 @@ public static class EnginePreparationApi
                 Write(Path.Combine(directory,"policy.state"),[]);Write(Path.Combine(directory,"administration.journal"),[]);
                 foreach(string name in new[]{"read.token","control.token"}){byte[] token=Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));try{Write(Path.Combine(directory,name),token);}finally{CryptographicOperations.ZeroMemory(token);}}
                 // This listener is exactly the endpoint explicitly requested in this action.
-                JsonFile(Path.Combine(directory,"listeners.json"),new{schema_version=1,revision=1,listeners=new[]{new{id="ssl-tls-0",enabled=true,type="tls_tcp",bind=bind.ToString(),port=input.Port,certificate_ref="configured"}}});
+                var listeners = new List<object> { new { id="ssl-tls-0", enabled=true, type="tls_tcp", bind=bind.ToString(), port=input.Port, certificate_ref="configured" } };
+                if(mixed)listeners.Add(new { id="ssl-tls-1", enabled=true, type="tls_tcp", bind=certificateBind.ToString(),
+                    port=input.CertificatePort!.Value, certificate_ref="configured" });
+                JsonFile(Path.Combine(directory,"listeners.json"),new{schema_version=1,revision=1,listeners});
                 string executable=Environment.ProcessPath??throw new InvalidDataException();StorageSecurity.Verify(executable,false);
                 using var executableFile=new FileStream(executable,FileMode.Open,FileAccess.Read,FileShare.Read);
                 using var certFile=new FileStream(cert,FileMode.Open,FileAccess.Read,FileShare.Read);if(certFile.Length>1048576)throw new InvalidDataException();
@@ -96,6 +107,12 @@ public static class EnginePreparationApi
                 var configNode=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(config,Json))!.AsObject();
                 if(input.AuthenticationType=="certificate")configNode["authentication"]=new System.Text.Json.Nodes.JsonObject{["type"]="certificate"};
                 else configNode["authentication"]!["broker_executable_sha256"]=configNode["authentication"]!["broker_executable_sha256"]!.GetValue<string>().ToLowerInvariant();
+                if(mixed)
+                {
+                    configNode["authentication"]!["type"]="mixed";
+                    configNode["certificate_bind_ip"]=certificateBind.ToString();
+                    configNode["certificate_port"]=input.CertificatePort!.Value;
+                }
                 if(input.ClientPki is not null)configNode["client_pki"]=new System.Text.Json.Nodes.JsonObject{["ca_der"]=input.ClientPki.CaPath,["base_crl_der"]=input.ClientPki.BaseCrlPath};
                 byte[] configBytes=JsonSerializer.SerializeToUtf8Bytes(configNode,Json);Write(source,configBytes);
                 JsonFile(ready,new{actor=who,reason,revision,requestSha256=requestHash,engineConfigSha256=Hash(configBytes),at=DateTimeOffset.UtcNow,serviceInstalled=false});

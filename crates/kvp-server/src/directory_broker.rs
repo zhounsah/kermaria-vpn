@@ -119,6 +119,8 @@ pub struct Broker {
     token_file: PathBuf,
     executable: PathBuf,
     executable_sha256: String,
+    #[cfg(test)]
+    fixture: Option<(String, Vec<u8>, String)>,
 }
 
 #[derive(Deserialize)]
@@ -229,7 +231,15 @@ impl Broker {
             token_file,
             executable,
             executable_sha256,
+            #[cfg(test)]
+            fixture: None,
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture(username: &str, password: &[u8], sid: &str) -> Self {
+        Self { pipe_name: String::new(), token_file: PathBuf::new(), executable: PathBuf::new(), executable_sha256: String::new(),
+            fixture: Some((username.into(), password.to_vec(), sid.into())) }
     }
 
     pub async fn verify(&self, organization: &str, hub: &str, layer: u8, username: &str, password: &[u8]) -> Result<String, ()> {
@@ -250,6 +260,12 @@ impl Broker {
         username: &str,
         password: &[u8],
     ) -> Result<(String, std::time::Instant), ()> {
+        #[cfg(test)]
+        if let Some((expected_user, expected_password, sid)) = &self.fixture {
+            return if username == expected_user && password == expected_password.as_slice() {
+                Ok((sid.clone(), std::time::Instant::now()))
+            } else { Err(()) };
+        }
         use std::os::windows::io::AsRawHandle;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut pipe = tokio::net::windows::named_pipe::ClientOptions::new()

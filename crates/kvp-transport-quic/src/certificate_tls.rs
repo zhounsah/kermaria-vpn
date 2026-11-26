@@ -190,6 +190,36 @@ mod tests {
         assert_eq!(&framed[..2], &[0, 14]); assert_eq!(&framed[2..], &[4; 14]);
         server.await.unwrap();
         assert_eq!(metrics.snapshot(), [1, 1, 14, 14]);
+        // Exercise the actual TLS stream for each binding mismatch and two
+        // fresh connections. A successful TLS handshake alone is not admission.
+        for (case, accepted) in [(0, true), (1, false), (2, false), (3, false), (4, false), (5, true)] {
+            let endpoint = endpoint.clone();
+            let server = tokio::spawn(async move {
+                let request = endpoint.accept(&[]).await.unwrap();
+                let mut binding = Admission { session_id: [8; 16], policy_revision: 3, expires_at: 100,
+                    port: 4, vlan: 5, source_mac: [2, 0, 0, 0, 0, 1], certificate_sha256: hash,
+                    organization_id: "org", hub_id: "hub", layer: 2 };
+                match case {
+                    1 => binding.organization_id = "other",
+                    2 => binding.hub_id = "other",
+                    3 => binding.layer = 3,
+                    4 => binding.certificate_sha256 = [1; 32],
+                    _ => (),
+                }
+                assert_eq!(request.admit(&binding).await.is_ok(), accepted);
+            });
+            let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
+            let mut stream = client.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
+            let mut request = b"KVP5\0\x05\x02\x03\x03".to_vec();
+            request.extend_from_slice(&[case + 10; 16]);
+            request.extend_from_slice(b"orghub");
+            stream.write_all(&request).await.unwrap();
+            let mut reply = [0; 107];
+            let received = stream.read_exact(&mut reply).await.is_ok();
+            assert_eq!(received, accepted);
+            if accepted { assert_eq!(&reply[..4], b"KVA5"); }
+            server.await.unwrap();
+        }
         let server = tokio::spawn(async move { endpoint.accept(&[]).await.is_err() });
         let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
         let result = tokio_rustls::TlsConnector::from(Arc::new(anonymous))

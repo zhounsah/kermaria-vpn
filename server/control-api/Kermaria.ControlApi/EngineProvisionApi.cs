@@ -114,6 +114,7 @@ public static partial class EngineProvisionApi
     private static bool ExplicitUnicast(IPAddress address) =>
         !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) && !address.IsIPv6Multicast &&
         (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || address.GetAddressBytes()[0] is not (>= 224 and <= 239));
+    internal static bool UsesDirectoryBroker(string? authentication) => authentication is "directory_broker" or "mixed";
 
     private static byte[] EngineSource(string path,string root)
     {
@@ -121,7 +122,8 @@ public static partial class EngineProvisionApi
         var r=doc.RootElement;
         string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
         if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
-           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file"))||
+           r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not
+              ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file" or "certificate_bind_ip" or "certificate_port"))||
            r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
         if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out var bindAddress)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
            r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
@@ -177,9 +179,24 @@ public static partial class EngineProvisionApi
         }
         var a=r.GetProperty("authentication");if(a.ValueKind!=JsonValueKind.Object)throw new Refusal("invalid_authentication");
         string kind=a.GetProperty("type").GetString()??"";
+        bool hasCertificatePort=r.TryGetProperty("certificate_port",out var certificatePort);
+        bool hasCertificateBind=r.TryGetProperty("certificate_bind_ip",out var certificateBind);
+        if(kind=="mixed")
+        {
+            if(!r.TryGetProperty("client_pki",out var pki)||pki.ValueKind!=JsonValueKind.Object)
+                throw new Refusal("client_pki_required_for_certificate_authentication");
+            if(!hasCertificatePort || !certificatePort.TryGetInt32(out int separatePort) ||
+                separatePort is <1 or >65535 || separatePort==port || separatePort==adminPort ||
+                hasCertificateBind && (certificateBind.ValueKind!=JsonValueKind.String ||
+                    !IPAddress.TryParse(certificateBind.GetString(),out var separateAddress) || separateAddress.IsIPv6Multicast ||
+                    separateAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                        separateAddress.GetAddressBytes()[0] is >= 224 and <= 239))
+                throw new Refusal("invalid_certificate_listener");
+        }
+        else if(hasCertificatePort || hasCertificateBind) throw new Refusal("invalid_certificate_listener");
         if(kind=="certificate"){
             if(a.EnumerateObject().Count()!=1||!r.TryGetProperty("client_pki",out var pki)||pki.ValueKind!=JsonValueKind.Object)throw new Refusal("client_pki_required_for_certificate_authentication");
-        }else if(kind=="directory_broker"){
+        }else if(UsesDirectoryBroker(kind)){
             if(a.EnumerateObject().Count()!=5||!Equal(a.GetProperty("token_file").GetString()??"",Token(root)))throw new Refusal("invalid_broker");
             string pipe=a.GetProperty("pipe_name").GetString()??"";
             string executable=a.GetProperty("broker_executable").GetString()??"";
@@ -253,7 +270,7 @@ public static partial class EngineProvisionApi
         var o=JsonSerializer.Deserialize<Owned>(Read(Marker(root),8192,true))??throw new Refusal("ownership_missing");
         if(o.OperationId.Length!=32||!o.OperationId.All(Uri.IsHexDigit)||!Equal(Hash(Read(HostConfig(root),16384,true)),o.HostConfigSha256)||!Equal(Hash(Read(EngineConfig(root),65536,true)),o.EngineConfigSha256)||o.TokenSha256 is not null&&!Equal(Hash(Read(Token(root),256,true)),o.TokenSha256)||o.PipeConfigSha256 is not null&&!Equal(Hash(Read(PipeConfig(root),8192,true)),o.PipeConfigSha256))throw new Refusal("owned_files_changed");
         using(var config=JsonDocument.Parse(Read(EngineConfig(root),65536,true))){
-            bool directory=config.RootElement.GetProperty("authentication").GetProperty("type").GetString()=="directory_broker";
+            bool directory=UsesDirectoryBroker(config.RootElement.GetProperty("authentication").GetProperty("type").GetString());
             if(directory&&(o.TokenSha256 is null||o.PipeConfigSha256 is null)||!directory&&(o.TokenSha256 is not null||o.PipeConfigSha256 is not null))throw new Refusal("ownership_authentication_mismatch");
         }
         AssertService(o.Command);return o;
@@ -338,7 +355,7 @@ public static partial class EngineProvisionApi
                 if(Exists()||File.Exists(HostConfig(root))||File.Exists(EngineConfig(root))||File.Exists(Marker(root))||File.Exists(Token(root))||File.Exists(PipeConfig(root)))throw new Refusal("existing_service_or_runtime_files");
                 Audit(root,op,"prepared",who,reason);StorageSecurity.EnsurePrivateDirectory(Dir(root),machineOwned:true);
                 using var engineDoc=JsonDocument.Parse(source);
-                bool directoryMode=engineDoc.RootElement.GetProperty("authentication").GetProperty("type").GetString()=="directory_broker";
+                bool directoryMode=UsesDirectoryBroker(engineDoc.RootElement.GetProperty("authentication").GetProperty("type").GetString());
                 string? tokenHash=null,pipeHash=null;
                 if(directoryMode){
                     byte[] token=Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));

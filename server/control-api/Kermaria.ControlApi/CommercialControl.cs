@@ -129,11 +129,11 @@ public static class CommercialControl
         if (windowsHa is not null)
         {
             registry.RestoreConfiguredPackages(store.Read());
-            builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store));
+            builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store, logger: services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
             builder.Services.AddHostedService(_ => windowsHa);
         }
         if (configurationAuthority is { ReplicatesLocalHubAccounts: true } localAccountAuthority)
-            builder.Services.AddHostedService(_ => new CommercialDirectoryPipeService(directory, store, () => localAccountAuthority.Lease));
+            builder.Services.AddHostedService(services => new CommercialDirectoryPipeService(directory, store, () => localAccountAuthority.Lease, services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
         var app=builder.Build();
         var sessions=new Dictionary<string,DateTimeOffset>();
         var attempts=new Queue<DateTimeOffset>();

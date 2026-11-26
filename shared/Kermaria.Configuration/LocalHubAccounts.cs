@@ -26,7 +26,12 @@ public sealed class LocalHubAccounts
     };
     static readonly string[] Modes = ["l2", "l3"];
     internal sealed record Account(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
-        Guid Id, byte[] Salt, byte[] PasswordHash);
+        Guid Id, byte[] Salt, byte[] PasswordHash)
+    {
+        // Missing for historical PBKDF2 rows: omitting null preserves their serialized digest.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? PasswordAlgorithm { get; init; }
+    }
     internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
     internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
 
@@ -113,8 +118,12 @@ public sealed class LocalHubAccounts
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
-        // Missing users incur the same KDF work and cannot authenticate.
-        byte[] actual = Rfc2898DeriveBytes.Pbkdf2(password, entry?.Salt ?? new byte[32], WorkFactor, HashAlgorithmName.SHA256, 32);
+        // Missing users incur Argon2 work and cannot authenticate. Legacy PBKDF2
+        // has a different cost, so this does not guarantee account timing anonymity.
+        if (entry?.PasswordAlgorithm is not null && entry.PasswordAlgorithm != LocalPasswordHash.Algorithm) return null;
+        byte[] actual = entry is null || entry.PasswordAlgorithm == LocalPasswordHash.Algorithm
+            ? LocalPasswordHash.Derive(password, entry?.Salt ?? new byte[32])
+            : Rfc2898DeriveBytes.Pbkdf2(password, entry.Salt, WorkFactor, HashAlgorithmName.SHA256, 32);
         try
         {
             return entry is not null && scope is not null &&
@@ -274,9 +283,9 @@ public sealed class LocalHubAccounts
             existing.TryGetValue(next.Username, out var old);
             if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
             byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
-            byte[] hash = next.Password is null ? old!.PasswordHash :
-                Rfc2898DeriveBytes.Pbkdf2(next.Password, salt, WorkFactor, HashAlgorithmName.SHA256, 32);
-            return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash);
+            byte[] hash = next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
+            return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash)
+            { PasswordAlgorithm = next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm };
         }).ToArray();
         var hubs = current.Hubs.Where(item => item.Organization != org || item.HubId != hub).ToList();
         if (accounts.Length > 0 || input.Groups.Length > 0) hubs.Add(new Hub(org, hub, input.Groups, accounts));
@@ -386,7 +395,8 @@ public sealed class LocalHubAccounts
             var ids = hub.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
             if (hub.Accounts is not { Length: <= 128 } || hub.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
                 account.Id == Guid.Empty || !subjects.Add(account.Id) || account.Salt is not { Length: 32 } ||
-                account.PasswordHash is not { Length: 32 }) ||
+                account.PasswordHash is not { Length: 32 } ||
+                (account.PasswordAlgorithm is not null && account.PasswordAlgorithm != LocalPasswordHash.Algorithm)) ||
                 hub.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hub.Accounts.Length)
                 throw new InvalidDataException("Invalid local accounts");
             foreach (var account in hub.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, ids);

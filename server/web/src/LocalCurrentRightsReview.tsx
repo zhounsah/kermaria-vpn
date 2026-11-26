@@ -39,7 +39,6 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
       const result = await post("local-rights/prepare-current", { organizationId: scope.organizationId, hubId: scope.hubId, accountRevision: scope.revision });
       if (!isObject(result) || typeof result.baseRevision !== "number" || !Number.isSafeInteger(result.baseRevision) || result.baseRevision <= 0) throw new Error("invalid_review");
       const parsed = localRightsPreview(result, scope.hubId, scope.revision, result.baseRevision);
-      if (parsed.addedBindings.length || parsed.addedRules.length) throw new Error("invalid_review");
       if (parsed.review && (typeof parsed.review.authorityId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(parsed.review.authorityId) || typeof parsed.review.trustSha256 !== "string" || !/^[a-f0-9]{64}$/.test(parsed.review.trustSha256))) throw new Error("invalid_review");
       setPreview(parsed);
     } catch (error) { setNotice(failure(error)); }

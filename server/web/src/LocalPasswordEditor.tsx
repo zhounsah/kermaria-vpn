@@ -1,0 +1,82 @@
+import { useState, type FormEvent } from "react";
+import { useLanguage } from "./i18n";
+import type { LocalAccount, LocalGroup, LocalRules } from "./localHubAccountApi";
+
+export type LocalPasswordChange = LocalRules & {
+  username: string;
+  enabled: boolean;
+  groupIds: string[];
+  password?: string;
+};
+
+export default function LocalPasswordEditor({ account, groups, disabled, defaultGroupId, automaticActivation, onSave }: {
+  account: LocalAccount | null;
+  groups: LocalGroup[];
+  disabled: boolean;
+  defaultGroupId: string | null;
+  automaticActivation: boolean;
+  onSave: (change: LocalPasswordChange, activate: boolean) => Promise<void>;
+}) {
+  const { t } = useLanguage();
+  const [username, setUsername] = useState(account?.username ?? "");
+  const [enabled, setEnabled] = useState(account?.enabled ?? true);
+  const [groupIds, setGroupIds] = useState(account?.groupIds ?? (defaultGroupId ? [defaultGroupId] : []));
+  const [rules, setRules] = useState<LocalRules>({
+    allowModes: account?.allowModes ?? [],
+    denyModes: account?.denyModes ?? []
+  });
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled) return;
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(username)) {
+      setError(t("L’identifiant doit contenir de 1 à 64 lettres, chiffres, points, tirets ou underscores.", "The username must contain 1 to 64 letters, digits, periods, hyphens or underscores."));
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get("password") ?? "");
+    const confirmation = String(fields.get("confirmation") ?? "");
+    if (password !== confirmation) {
+      setError(t("Les mots de passe diffèrent.", "The passwords do not match."));
+      return;
+    }
+    if ((!account || password !== "") && (password.length < 12 || password.length > 128)) {
+      setError(t("Saisissez un mot de passe de 12 à 128 caractères.", "Enter a password of 12 to 128 characters."));
+      return;
+    }
+    setError("");
+    await onSave({ username, enabled, groupIds, ...rules, ...(password ? { password } : {}) }, fields.has("activate"));
+  }
+  return <form onSubmit={event => void submit(event)}>
+    <fieldset disabled={disabled}>
+      <label>{t("Identifiant", "Username")}<input required readOnly={!!account} autoComplete="off" maxLength={64}
+        value={username} onChange={event => setUsername(event.target.value)}/></label>
+      <label>{account ? t("Nouveau mot de passe (facultatif)", "New password (optional)") : t("Mot de passe", "Password")}
+        <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
+      <label>{t("Confirmer le mot de passe", "Confirm password")}
+        <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label>
+      <details>
+        <summary>{t("Groupes et droits du compte", "Account groups and permissions")}</summary>
+        <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>{t("Compte activé", "Account enabled")}</label>
+        {groups.map(group => <label key={group.id}><input type="checkbox" checked={groupIds.includes(group.id)}
+          onChange={event => setGroupIds(current => event.target.checked ? [...current, group.id] : current.filter(id => id !== group.id))}/>{group.name}</label>)}
+        {(["l2", "l3"] as const).map(mode => <label key={mode}>{t("Droit", "Permission")} {mode.toUpperCase()}<select
+          value={rules.denyModes.includes(mode) ? "deny" : rules.allowModes.includes(mode) ? "allow" : ""}
+          onChange={event => {
+            const selected = event.target.value;
+            setRules(current => ({
+              allowModes: [...current.allowModes.filter(value => value !== mode), ...(selected === "allow" ? [mode] : [])],
+              denyModes: [...current.denyModes.filter(value => value !== mode), ...(selected === "deny" ? [mode] : [])]
+            }));
+          }}><option value="">{t("Hérité des groupes", "Inherited from groups")}</option>
+          <option value="allow">{t("Autoriser", "Allow")}</option><option value="deny">{t("Refuser", "Deny")}</option>
+        </select></label>)}
+      </details>
+      {enabled && <label><input name="activate" type="checkbox" defaultChecked={automaticActivation}/>
+        {t("Activer l’accès du compte après l’enregistrement. Cette opération peut redémarrer le moteur.",
+          "Activate the account’s access after saving. This operation may restart the engine.")}</label>}
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" type="submit">{t("Enregistrer", "Save")}</button>
+    </fieldset>
+  </form>;
+}

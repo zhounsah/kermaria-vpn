@@ -18,6 +18,10 @@ struct Config {
     mode: String,
     bind_ip: IpAddr,
     port: u16,
+    #[serde(default)]
+    certificate_bind_ip: Option<IpAddr>,
+    #[serde(default)]
+    certificate_port: Option<u16>,
     allowed_peers: Vec<IpAddr>,
     #[serde(default)]
     proxy_protocol_v2: bool,
@@ -87,8 +91,13 @@ impl Config {
                 .all(|v| v.is_ascii_alphanumeric() || b"-_".contains(&v))
             || kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256)
                 .is_err()
-            || !matches!(c.authentication.kind.as_str(), "directory_broker" | "certificate")
+            || !matches!(c.authentication.kind.as_str(), "directory_broker" | "certificate" | "mixed")
             || (c.authentication.kind == "certificate" && (c.client_pki.is_none() || c.authentication.pipe_name.is_some() || c.authentication.token_file.is_some() || c.authentication.broker_executable.is_some() || c.authentication.broker_executable_sha256.is_some()))
+            || (c.authentication.kind != "mixed" && (c.certificate_bind_ip.is_some() || c.certificate_port.is_some()))
+            || (c.authentication.kind == "mixed" && (c.client_pki.is_none()
+                || c.certificate_port.is_none_or(|port| port == 0 || port == c.port || port == c.administration.port)
+                || c.certificate_bind_ip.unwrap_or(c.bind_ip).is_multicast()
+                || (c.proxy_protocol_v2 && !valid_proxy_listener(c.certificate_bind_ip.unwrap_or(c.bind_ip), &c.allowed_peers))))
             || c.identity_directory.is_some()
         {
             return Err("commercial configuration invalid".into());
@@ -114,7 +123,7 @@ impl Config {
         {
             return Err("absolute commercial paths required".into());
         }
-        if c.authentication.kind == "directory_broker" {
+        if matches!(c.authentication.kind.as_str(), "directory_broker" | "mixed") {
             let a = &c.authentication;
             let token = a.token_file.as_ref().ok_or("broker token missing")?;
             let image = a.broker_executable.as_ref().ok_or("broker image missing")?;
@@ -126,6 +135,9 @@ impl Config {
     }
     fn address(&self) -> SocketAddr {
         SocketAddr::new(self.bind_ip, self.port)
+    }
+    fn certificate_address(&self) -> Option<SocketAddr> {
+        self.certificate_port.map(|port| SocketAddr::new(self.certificate_bind_ip.unwrap_or(self.bind_ip), port))
     }
 }
 
@@ -150,6 +162,34 @@ fn proxy_listener_requires_explicit_unique_peers_in_its_address_family() {
     assert!(!valid_proxy_listener(ip("0.0.0.0"), &[proxy]));
     assert!(!valid_proxy_listener(bind, &[ip("2001:db8::2")]));
     assert!(!valid_proxy_listener(bind, &[ip("224.0.0.1")]));
+}
+
+#[test]
+fn mixed_config_requires_distinct_ports_pki_and_broker() {
+    let parse = |value: &serde_json::Value| Config::parse(&serde_json::to_vec(value).unwrap()).is_ok();
+    let mut value = serde_json::json!({
+        "mode":"COMMERCIAL","bind_ip":"127.0.0.1","port":443,"certificate_port":444,
+        "allowed_peers":[],"server_certificate_der":"C:\\fixture\\server.der","server_certificate_sha256":"a".repeat(64),
+        "policy_document":"C:\\fixture\\policy.json","policy_signature":"C:\\fixture\\policy.sig",
+        "policy_public_key":"C:\\fixture\\key","policy_organization":"org",
+        "production_authority":{"history":"C:\\fixture\\history","trust_anchor":"C:\\fixture\\trust",
+            "trust_anchor_sha256":"b".repeat(64),"checkpoint":"C:\\fixture\\checkpoint","profile_sha256":"c".repeat(64)},
+        "policy_state":"C:\\fixture\\state","policy_journal_key":"C:\\fixture\\journal.key","listeners_file":"C:\\fixture\\listeners",
+        "administration":{"port":445,"read_token_file":"C:\\fixture\\read","control_token_file":"C:\\fixture\\control","journal_file":"C:\\fixture\\journal"},
+        "authentication":{"type":"mixed","pipe_name":"\\\\.\\pipe\\fixture","token_file":"C:\\fixture\\token",
+            "broker_executable":"C:\\fixture\\broker.exe","broker_executable_sha256":"d".repeat(64)},
+        "client_pki":{"ca_der":"C:\\fixture\\ca","base_crl_der":"C:\\fixture\\crl"}
+    });
+    assert!(parse(&value));
+    for port in [0, 443, 445] {
+        value["certificate_port"] = serde_json::json!(port); assert!(!parse(&value));
+    }
+    value["certificate_port"] = serde_json::json!(444);
+    let saved = value["client_pki"].take(); assert!(!parse(&value)); value["client_pki"] = saved;
+    let saved = value["authentication"]["token_file"].take(); assert!(!parse(&value)); value["authentication"]["token_file"] = saved;
+    value["certificate_bind_ip"] = serde_json::json!("224.0.0.1"); assert!(!parse(&value));
+    value["certificate_bind_ip"] = serde_json::json!("127.0.0.2"); assert!(parse(&value));
+    value["authentication"]["type"] = serde_json::json!("directory_broker"); assert!(!parse(&value));
 }
 
 fn read_file(path: &Path, min: u64, max: u64) -> Result<Vec<u8>, Failure> {
@@ -572,7 +612,9 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     }
     let listener_bytes = read_file(&c.listeners_file, 1, 16384)?;
     let listeners: ListenerConfig = serde_json::from_slice(&listener_bytes)?;
-    let expected = ListenerConfig::ssl_tls(&[c.address()]);
+    let mut addresses = vec![c.address()];
+    if let Some(address) = c.certificate_address() { addresses.push(address); }
+    let expected = ListenerConfig::ssl_tls(&addresses);
     if listeners.schema_version != 1
         || listeners.revision == 0
         || listeners.listeners != expected.listeners
@@ -612,6 +654,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         &c.server_certificate_sha256,
     )?;
     let certificate_mode = c.authentication.kind == "certificate";
+    let mixed_mode = c.authentication.kind == "mixed";
     let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
         let (ca, crl) = client_pki.ok_or("client PKI required")?;
         let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(c.address(), identity, ca, crl)
@@ -619,21 +662,28 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         (None, Some(endpoint), None)
     } else {
-        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, client_pki)
+        let certificate_endpoint = if mixed_mode {
+            let (ca, crl) = client_pki.clone().ok_or("client PKI required")?;
+            Some(kvp_transport_quic::certificate_tls::Endpoint::bind(c.certificate_address().ok_or("certificate address required")?, identity.clone(), ca, crl)
+                .await?.with_proxy_protocol_v2(c.proxy_protocol_v2))
+        } else { None };
+        let directory_pki = if mixed_mode { None } else { client_pki };
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, directory_pki)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         let a = &c.authentication;
         let broker = Broker::new(a.pipe_name.clone().ok_or("broker pipe missing")?, a.token_file.clone().ok_or("broker token missing")?,
             a.broker_executable.clone().ok_or("broker image missing")?, a.broker_executable_sha256.clone().ok_or("broker pin missing")?).map_err(|_| "invalid broker")?;
-        (Some(endpoint), None, Some(broker))
+        (Some(endpoint), certificate_endpoint, Some(broker))
     };
     let mut server = Server::new_commercial(verified)?;
-    let bound_address = match (&directory_endpoint, &certificate_endpoint) {
-        (Some(endpoint), None) => endpoint.local_addr()?,
-        (None, Some(endpoint)) => endpoint.local_addr()?,
+    let bound_addresses = match (&directory_endpoint, &certificate_endpoint) {
+        (Some(directory), Some(certificate)) => vec![directory.local_addr()?, certificate.local_addr()?],
+        (Some(endpoint), None) => vec![endpoint.local_addr()?],
+        (None, Some(endpoint)) => vec![endpoint.local_addr()?],
         _ => return Err("commercial listener unavailable".into()),
     };
-    server.register_commercial_listener(listeners, bound_address)?;
+    server.register_commercial_listeners(listeners, &bound_addresses)?;
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
         organization_id: c.policy_organization.clone(),
@@ -685,7 +735,9 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     };
     let organization = c.policy_organization.clone();
     let run = async move {
-        if let Some(endpoint) = certificate_endpoint {
+        if mixed_mode {
+            server.run_commercial_mixed(directory_endpoint.expect("directory endpoint"), certificate_endpoint.expect("certificate endpoint"), broker.expect("directory broker"), c.allowed_peers, Some(organization), shutdown).await
+        } else if let Some(endpoint) = certificate_endpoint {
             server.run_commercial_certificate(endpoint, c.allowed_peers, shutdown).await
         } else {
             server.run_commercial(directory_endpoint.expect("directory endpoint"), broker.expect("directory broker"), c.allowed_peers, Some(organization), shutdown).await

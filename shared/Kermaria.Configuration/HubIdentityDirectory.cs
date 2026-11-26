@@ -1,11 +1,14 @@
 using System.Security.AccessControl;
+using System.Formats.Asn1;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Kermaria.Configuration;
 
 public sealed record HubIdentityGroup([property: JsonRequired] string Id, [property: JsonRequired] string OrganizationId, [property: JsonRequired] string HubId, [property: JsonRequired] string Name, [property: JsonRequired] bool Enabled);
-public sealed record HubIdentityUser([property: JsonRequired] string Id, [property: JsonRequired] string OrganizationId, [property: JsonRequired] string HubId, [property: JsonRequired] string DisplayName, [property: JsonRequired] string CertificateSha256, [property: JsonRequired] string[] GroupIds, [property: JsonRequired] bool Enabled);
+public sealed record HubIdentityUser([property: JsonRequired] string Id, [property: JsonRequired] string OrganizationId, [property: JsonRequired] string HubId, [property: JsonRequired] string DisplayName, [property: JsonRequired] string CertificateSha256, [property: JsonRequired] string[] GroupIds, [property: JsonRequired] bool Enabled, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CertificateDerBase64 = null);
 public sealed record HubIdentitySnapshot([property: JsonRequired] int SchemaVersion, [property: JsonRequired] ulong Revision, [property: JsonRequired] HubIdentityGroup[] Groups, [property: JsonRequired] HubIdentityUser[] Users)
 {
     public static HubIdentitySnapshot Empty => new(1, 0, [], []);
@@ -77,9 +80,61 @@ public sealed class HubIdentityDirectory
         foreach (var u in snapshot.Users)
         {
             if (!Id(u.Id) || !ProductConfiguration.Id(u.OrganizationId) || !ProductConfiguration.Id(u.HubId) || !Label(u.DisplayName) || u.CertificateSha256 is not { Length: 64 } || !u.CertificateSha256.All(Uri.IsHexDigit) || u.GroupIds is null || u.GroupIds.Length > 4096 || !users.Add((u.OrganizationId, u.HubId, u.Id)) || !certificates.Add((u.OrganizationId, u.HubId, u.CertificateSha256.ToUpperInvariant()))) throw new InvalidDataException("Invalid or duplicate user/certificate");
+            if (u.CertificateDerBase64 is not null) ValidateCertificate(u.CertificateDerBase64, u.CertificateSha256);
             var memberships = new HashSet<string>(StringComparer.Ordinal);
             foreach (string group in u.GroupIds)
                 if (!Id(group) || !memberships.Add(group) || !groups.Contains((u.OrganizationId, u.HubId, group))) throw new InvalidDataException("Invalid or missing group reference");
+        }
+    }
+
+    private static void ValidateCertificate(string encoded, string thumbprint)
+    {
+        if (encoded.Length is 0 or > 10924) throw new InvalidDataException("Invalid certificate size");
+        try
+        {
+            byte[] der = Convert.FromBase64String(encoded);
+            if (der.Length > 8192) throw new InvalidDataException("Invalid certificate size");
+            if (Convert.ToBase64String(der) != encoded) throw new InvalidDataException("Canonical base64 required");
+            var reader = new AsnReader(der, AsnEncodingRules.DER);
+            var sequence = reader.ReadSequence();
+            ValidateDerValues(sequence, 0);
+            reader.ThrowIfNotEmpty();
+            using var certificate = X509CertificateLoader.LoadCertificate(der);
+            if (!der.AsSpan().SequenceEqual(certificate.RawData) ||
+                certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(e => e.CertificateAuthority) ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), Convert.FromHexString(thumbprint)))
+                throw new InvalidDataException("Leaf certificate and matching SHA256 required");
+        }
+        catch (Exception e) when (e is FormatException or CryptographicException or AsnContentException or ArgumentException)
+        {
+            throw new InvalidDataException("Invalid public DER certificate", e);
+        }
+    }
+
+    private static void ValidateDerValues(AsnReader reader, int depth)
+    {
+        if (depth > 32) throw new InvalidDataException("Certificate nesting exceeds limit");
+        while (reader.HasData)
+        {
+            var tag = reader.PeekTag();
+            if (tag.IsConstructed)
+            {
+                AsnReader nested = tag.HasSameClassAndValue(Asn1Tag.SetOf) ? reader.ReadSetOf() : reader.ReadSequence(tag);
+                ValidateDerValues(nested, depth + 1);
+            }
+            else if (tag.TagClass == TagClass.Universal)
+            {
+                switch ((UniversalTagNumber)tag.TagValue)
+                {
+                    case UniversalTagNumber.Boolean: reader.ReadBoolean(); break;
+                    case UniversalTagNumber.Integer: reader.ReadIntegerBytes(); break;
+                    case UniversalTagNumber.BitString: reader.ReadBitString(out _); break;
+                    case UniversalTagNumber.Null: reader.ReadNull(); break;
+                    case UniversalTagNumber.ObjectIdentifier: reader.ReadObjectIdentifier(); break;
+                    default: reader.ReadEncodedValue(); break;
+                }
+            }
+            else reader.ReadEncodedValue();
         }
     }
 

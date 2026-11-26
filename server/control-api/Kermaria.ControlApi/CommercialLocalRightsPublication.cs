@@ -12,7 +12,12 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
-        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed);
+        string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
+        AutoLocalNetwork? Network);
+    sealed record AutoLocalNetwork(string Revision, ushort? VlanId, string? DefaultGroupId = null, bool ApplyNewAccounts = false);
+    // Undefined means an old client omitted the property; JSON null explicitly clears the group.
+    sealed record SaveAutoLocalNetwork(string ExpectedRevision, ushort? VlanId, JsonElement DefaultGroupId = default, JsonElement ApplyNewAccounts = default);
+    sealed record AutoLocalNetworkFile(string OrganizationId, string HubId, AutoLocalNetwork State, string Actor, string Reason, DateTimeOffset At);
     internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
     internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
     internal sealed record NewLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinEthernetSegment,
@@ -222,6 +227,96 @@ public static partial class CommercialPolicyAuthoringApi
         return ingress with { Neighbors = [.. ingress.Neighbors, new(address!, mac)] };
     }
 
+    static string AutoNetworkPath(string root, string org, string hub) =>
+        Path.Combine(root, "vpn-local-network-" + Hash(Encoding.UTF8.GetBytes(org + "\0" + hub)) + ".json");
+
+    static AutoLocalNetwork ReadAutoNetwork(string root, string org, string hub)
+    {
+        string path = AutoNetworkPath(root, org, hub);
+        if (!File.Exists(path)) return new("0", null);
+        var file = ReadUniqueJson(PublicFile(path, 16384)).Deserialize<AutoLocalNetworkFile>(InputJson)
+            ?? throw new InvalidDataException("local_network_invalid");
+        if (file.OrganizationId != org || file.HubId != hub || file.State is null ||
+            !ulong.TryParse(file.State.Revision, out _) || file.State.VlanId is < 1 or > 4094 ||
+            !ValidAutoNetworkGroupId(file.State.DefaultGroupId) ||
+            file.State.ApplyNewAccounts && (file.State.VlanId is null || file.State.DefaultGroupId is null))
+            throw new InvalidDataException("local_network_invalid");
+        return file.State;
+    }
+
+    static bool ValidAutoNetworkGroupId(string? id) => id is null || id.Length is > 0 and <= 64 &&
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
+    static bool EligibleAutoNetworkGroup(LocalHubAccountsView accounts, string? id) => id is not null &&
+        accounts.Groups.Any(group => group.Id == id && group.AllowModes.Contains("l2", StringComparer.Ordinal) &&
+            !group.DenyModes.Contains("l2", StringComparer.Ordinal));
+
+    static AutoLocalNetwork NextAutoNetwork(AutoLocalNetwork old, SaveAutoLocalNetwork input, LocalHubAccountsView accounts)
+    {
+        string? group = input.DefaultGroupId.ValueKind switch
+        {
+            JsonValueKind.Undefined => old.DefaultGroupId,
+            JsonValueKind.Null => null,
+            JsonValueKind.String => input.DefaultGroupId.GetString(),
+            _ => throw new InvalidDataException("local_network_group_invalid")
+        };
+        bool apply = input.ApplyNewAccounts.ValueKind switch
+        {
+            JsonValueKind.Undefined => old.ApplyNewAccounts,
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new InvalidDataException("local_network_apply_invalid")
+        };
+        if (!ValidAutoNetworkGroupId(group) || group is not null && !EligibleAutoNetworkGroup(accounts, group))
+            throw new InvalidDataException("local_network_group_invalid");
+        if (apply && (group is null || input.VlanId is null))
+            throw new InvalidDataException("local_network_apply_requires_group_and_vlan");
+        return new(checked(ulong.Parse(old.Revision, System.Globalization.CultureInfo.InvariantCulture) + 1)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture), input.VlanId, group, apply);
+    }
+
+    static int[] AutoLocalMac(string org, string hub, string subject)
+    {
+        byte[] digest = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
+            "KERMARIA-AUTO-LOCAL-MAC-V1\0" + org + "\0" + hub + "\0" + subject));
+        digest[0] = (byte)((digest[0] & 0xfc) | 0x02);
+        return digest.Take(6).Select(value => (int)value).ToArray();
+    }
+
+    // Selection creates no segment or grant: it refers to a segment in the signed policy.
+    internal static LocalBindingPlan AutoLocalBindings(Policy previous, string hub, LocalBindingPlan plan, ushort vlan, IReadOnlySet<uint>? managedPorts)
+    {
+        if ((previous.EthernetSegments ?? []).Count(segment => segment.HubId == hub && segment.VlanId == vlan) != 1)
+            throw new LocalBindingRefused("local_network_signed_segment_unavailable");
+        var candidates = plan.Blockers.Where(item => item.Reason == "binding_missing" &&
+            item.Modes.Length == 1 && item.Modes[0] == "l2" &&
+            managedPorts?.Contains(ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", item.SubjectId))) != true)
+            .OrderBy(item => item.SubjectId, StringComparer.Ordinal).ToArray();
+        var requests = candidates.Select(item =>
+        {
+            string mac = string.Join(":", AutoLocalMac(previous.OrganizationId, hub, item.SubjectId).Select(value => value.ToString("x2")));
+            uint port = ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", item.SubjectId));
+            return new NewLocalBinding(item.SubjectId, port, vlan, mac, true, null, null, [], []);
+        }).ToArray();
+        return AddLocalBindings(previous, hub, plan, requests);
+    }
+
+    // Existing generated coordinates must not be silently moved or promoted to L3.
+    // Disabled accounts may still pass through the normal removal path.
+    internal static void CheckAutoLocalBindings(Policy previous, string hub, LocalHubAccountsView desired, ushort? vlan)
+    {
+        foreach (var binding in previous.SubjectBindings.Where(item => item.OrganizationId == previous.OrganizationId && item.HubId == hub &&
+            LocalHubAccounts.ValidSubjectId(item.SubjectSid)))
+        {
+            if (binding.PortId != ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", binding.SubjectSid)) ||
+                !binding.SourceMac.SequenceEqual(AutoLocalMac(previous.OrganizationId, hub, binding.SubjectSid))) continue;
+            var account = desired.Accounts.SingleOrDefault(item => item.SubjectId == binding.SubjectSid);
+            var modes = account is { Enabled: true } ? account.Effective.Where(item => item.Allowed).Select(item => item.Mode).ToArray() : [];
+            if (modes.Length != 0 && (vlan != binding.VlanId || modes.Length != 1 || modes[0] != "l2"))
+                throw new LocalBindingRefused("local_network_existing_binding_requires_review");
+        }
+    }
+
     public static void MapLocalRights(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {
@@ -230,6 +325,56 @@ public static partial class CommercialPolicyAuthoringApi
         var directory = new LocalHubAccounts(root);
         MapManagedAttachments(app, product, root, actor);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
+
+        const string networkRoute = "/api/v1/policy-authoring/local-network/{org}/{hub}";
+        app.MapGet(networkRoute, (string org, string hub, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            if (!Id(org) || !Id(hub) || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub)) return Results.NotFound();
+            try
+            {
+                var state = ReadAutoNetwork(root, org, hub);
+                var accounts = directory.Read(org, hub);
+                bool eligible = EligibleAutoNetworkGroup(accounts, state.DefaultGroupId);
+                return Results.Ok(new { state.Revision, state.VlanId, state.DefaultGroupId, state.ApplyNewAccounts,
+                    defaultGroupEligible = eligible, canApplyNewAccounts = state.ApplyNewAccounts && state.VlanId is not null && eligible,
+                    accountRevision = accounts.Revision });
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            { return Results.Conflict(new { error = "local_network_unavailable" }); }
+        });
+        app.MapPut(networkRoute, async (string org, string hub, HttpContext context) =>
+        {
+            string who = actor(); _ = Session(context, who);
+            if (!Id(org) || !Id(hub) || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub)) return Results.NotFound();
+            var input = await Read<SaveAutoLocalNetwork>(context);
+            string reason = CommercialAuditReason.Read(context);
+            if (input.VlanId is < 1 or > 4094) return Results.BadRequest(new { error = "local_network_invalid" });
+            try
+            {
+                var accounts = directory.Read(org, hub);
+                using var gate = directory.LockForRevision(org, hub, accounts.Revision, product);
+                var old = ReadAutoNetwork(root, org, hub);
+                if (old.Revision != input.ExpectedRevision) return Results.Conflict(new { error = "local_network_changed" });
+                AutoLocalNetwork next;
+                try { next = NextAutoNetwork(old, input, accounts); }
+                catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+                string target = AutoNetworkPath(root, org, hub), temp = target + "." + Guid.NewGuid().ToString("N") + ".pending";
+                try
+                {
+                    using (var output = DirectoryAuthenticationStore.PrivateFile(temp))
+                    {
+                        JsonSerializer.Serialize(output, new AutoLocalNetworkFile(org, hub, next, who, reason, DateTimeOffset.UtcNow), InputJson);
+                        output.Flush(true);
+                    }
+                    File.Move(temp, target, overwrite: true);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+                return Results.Ok(next);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or OverflowException or JsonException)
+            { return Results.Conflict(new { error = "local_network_unavailable" }); }
+        });
 
         app.MapGet("/api/v1/policy-authoring/authorities/{authorityId}/engine-policy", async (string authorityId, HttpContext context) =>
         {
@@ -289,8 +434,18 @@ public static partial class CommercialPolicyAuthoringApi
                 }
                 catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
             }
-            var plan = PlanLocalBindings(previous, selection.HubId, desired, managedPorts);
-            try { plan = AddLocalBindings(previous, selection.HubId, plan, selection.NewBindings ?? []); }
+            AutoLocalNetwork? network = null;
+            try { if (observedRevision is not null) network = ReadAutoNetwork(root, selection.OrganizationId, selection.HubId); }
+            catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+            { return Results.Conflict(new { error = "local_network_unavailable" }); }
+            LocalBindingPlan plan;
+            try
+            {
+                if (observedRevision is not null) CheckAutoLocalBindings(previous, selection.HubId, desired, network?.VlanId);
+                plan = PlanLocalBindings(previous, selection.HubId, desired, managedPorts);
+                plan = AddLocalBindings(previous, selection.HubId, plan, selection.NewBindings ?? []);
+                if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, selection.HubId, plan, vlan, managedPorts);
+            }
             catch (LocalBindingRefused error) { return Results.BadRequest(new { error = error.Message }); }
             if (managed is not null)
             {
@@ -338,7 +493,7 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
@@ -415,6 +570,16 @@ public static partial class CommercialPolicyAuthoringApi
                 { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
                 using (gate)
                 {
+                    if (pending.Network is { } network)
+                    {
+                        try
+                        {
+                            if (ReadAutoNetwork(root, selection.OrganizationId, selection.HubId) != network)
+                                return Results.Conflict(new { error = "local_network_changed" });
+                        }
+                        catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+                        { return Results.Conflict(new { error = "local_network_unavailable" }); }
+                    }
                     if (pending.Managed is { } previous)
                     {
                         try

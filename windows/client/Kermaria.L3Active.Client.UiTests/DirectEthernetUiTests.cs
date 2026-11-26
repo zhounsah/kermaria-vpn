@@ -44,6 +44,20 @@ internal static class DirectEthernetUiTests
                     throw new Exception("Le mode simple ne doit pas afficher de choix de carte.");
                 Field<TextBox>("server").Text = "vpn.example.test";
                 Field<TextBox>("hub").Text = "hub-test";
+                var prepare = typeof(DirectEthernetWindow).GetMethod("ConnectionCandidate", flags)!;
+                var unpinned = (DirectEthernetConnection)prepare.Invoke(dialog, null)!;
+                unpinned.Validate(true);
+                if (unpinned.CertificateSha256 is not null || !Field<Button>("connect").IsEnabled || calls.Contains("ReviewDirectEthernetServer"))
+                    throw new Exception("Une nouvelle connexion doit être possible sans revue ni empreinte.");
+                bool prompted = false;
+                dialog.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    var prompt = dialog.OwnedWindows.OfType<DirectoryCredentialWindow>().SingleOrDefault();
+                    if (prompt is not null) { prompted = true; prompt.DialogResult = false; }
+                }));
+                ((Task)typeof(DirectEthernetWindow).GetMethod("ConnectAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
+                if (!prompted || calls.Contains("ReviewDirectEthernetServer"))
+                    throw new Exception("La connexion sans revue doit ouvrir le dialogue de compte directement.");
                 var oldEndpoint = new DirectEthernetConnection("vpn.example.test", 443, "hub-test", card.InterfaceGuid, new string('A', 64));
                 typeof(DirectEthernetWindow).GetField("previous", flags)!.SetValue(dialog, new SavedEthernetConnection(Guid.NewGuid(), "LAB_ONLY", oldEndpoint, "fixture"));
                 ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();
@@ -54,6 +68,8 @@ internal static class DirectEthernetUiTests
                     throw new Exception("La revue a lancé une connexion.");
                 if (targets.Single().Adapter is not null)
                     throw new Exception("Le mode simple doit confier le choix au service.");
+                if (((DirectEthernetConnection)prepare.Invoke(dialog, null)!).CertificateSha256 != oldEndpoint.CertificateSha256)
+                    throw new Exception("Une revue ne doit pas remplacer une empreinte enregistrée.");
                 typeof(DirectEthernetWindow).GetMethod("ResetReview", flags)!.Invoke(dialog, null);
                 Field<CheckBox>("advanced").IsChecked = true;
                 if (!Field<StackPanel>("adapterChoice").IsVisible)
@@ -86,6 +102,9 @@ internal static class DirectEthernetUiTests
                 var withBackup = automatic with { Id = Guid.NewGuid(), Endpoint = automatic.Endpoint with {
                     CertificateSha256 = newPin, Fallback = new DirectEthernetEndpoint("backup.example.test", 9443, new string('D', 64)) } };
                 saved.ItemsSource = new[] { withBackup }; saved.SelectedItem = withBackup;
+                var retained = (DirectEthernetConnection)prepare.Invoke(dialog, null)!;
+                if (retained.CertificateSha256 != newPin || retained.Fallback?.CertificateSha256 != new string('D', 64))
+                    throw new Exception("Les deux empreintes enregistrées doivent rester obligatoires sans revue.");
                 if (Field<CheckBox>("useFallback").IsChecked != true || Field<TextBox>("fallbackServer").Text != "backup.example.test")
                     throw new Exception("Le secours enregistré doit être chargé explicitement.");
                 ((Task)typeof(DirectEthernetWindow).GetMethod("ReviewAsync", flags)!.Invoke(dialog, null)!).GetAwaiter().GetResult();

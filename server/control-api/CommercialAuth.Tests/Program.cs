@@ -8,6 +8,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--broker-log"])
+{
+    await BrokerLogTests.Run();
+    return;
+}
+
 if (args is ["--ad-membership"])
 {
     await AdMembershipFixture.Run();
@@ -29,6 +35,8 @@ if (args is ["--ha-account-broker", var accountBrokerFixture])
 if (args.Contains("--local-rights-only"))
 {
     RunLocalRightsChecks();
+    AutoLocalRightsTests.Run();
+    AutoLocalRightsTests.RunNetworkPreferences();
     return;
 }
 
@@ -233,7 +241,7 @@ static void RunLocalRightsChecks()
     var desired = new LocalHubAccountsView("12", [], [Account('1', true, "l3"), Account('2', false, "l2"),
         Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false)]);
     var method = typeof(PolicyAuthoring).GetMethod("PlanLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-    var result = method.Invoke(null, [previous, hub, desired]) ?? throw new InvalidOperationException("Missing plan");
+    var result = method.Invoke(null, [previous, hub, desired, null]) ?? throw new InvalidOperationException("Missing plan");
     var view = JsonSerializer.SerializeToElement(result, result.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     var changes = view.GetProperty("changes").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
     var blockers = view.GetProperty("blockers").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
@@ -262,7 +270,7 @@ static void RunLocalRightsChecks()
     };
     var configuredAccounts = new LocalHubAccountsView("13", [], [Account('1', true, "l2"), Account('2', true, "l2"),
         Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false, "l2"), Account('6', true, "l3")]);
-    var basePlan = method.Invoke(null, [topology, hub, configuredAccounts])!;
+    var basePlan = method.Invoke(null, [topology, hub, configuredAccounts, null])!;
     var add = typeof(PolicyAuthoring).GetMethod("AddLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
     var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     object AddInput(char subject, uint port, ushort vlan, string mac, bool join, uint? router, string? neighbor, uint[] from, uint[] to) =>

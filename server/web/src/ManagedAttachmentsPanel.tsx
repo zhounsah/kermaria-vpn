@@ -6,11 +6,13 @@ import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachmen
 import { useLanguage } from "./i18n";
 import AdAttachmentSelector from "./AdAttachmentSelector";
 
-type Identity = { id: string; displayName: string; certificateSha256: string; enabled: boolean };
+type Identity = { id: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; enabled: boolean };
 const blank = (): ManagedAttachment => ({ kind: "local", identityId: "", vlanId: 0, sourceMac: "", allowedModes: [], joinedEthernet: false });
 
-export default function ManagedAttachmentsPanel({ organizationId, hubId, token, disabled, onEditingChange, onReviewPolicy }: {
+export default function ManagedAttachmentsPanel({ organizationId, hubId, token, disabled, onEditingChange, onReviewPolicy,
+  startAdAttachment, onAdAttachmentOpened }: {
   organizationId: string; hubId: string; token: string; disabled: boolean; onEditingChange: (editing: boolean) => void; onReviewPolicy?: (scope: LocalHubScope) => void;
+  startAdAttachment?: boolean; onAdAttachmentOpened?: () => void;
 }) {
   const { t } = useLanguage();
   const [rowGeneration, setRowGeneration] = useState(0);
@@ -22,6 +24,12 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const path = attachmentPath(organizationId, hubId);
   useEffect(() => { onEditingChange(dirty || busy || uncertain); return () => onEditingChange(false); }, [dirty, busy, uncertain, onEditingChange]);
+  useEffect(() => {
+    if (!startAdAttachment || !snapshot || disabled || busy || uncertain) return;
+    setDraft(current => [...current, { ...blank(), kind: "ad" }]);
+    setDirty(true);
+    onAdAttachmentOpened?.();
+  }, [startAdAttachment, snapshot, disabled, busy, uncertain, onAdAttachmentOpened]);
   const read = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(path, { credentials: "same-origin", cache: "no-store", signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -92,7 +100,7 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
     {snapshot && <form onSubmit={event => void save(event)}><fieldset disabled={disabled || busy || uncertain}>
       {draft.map((row, index) => <fieldset key={`${rowGeneration}:${index}`}><legend>{t("Liaison", "Attachment")} {index + 1}</legend>
         <label>{t("Type d’identité", "Identity type")}<select value={row.kind} onChange={e => update(index, { ...blank(), kind: e.target.value as ManagedAttachment["kind"] })}><option value="local">{t("Compte local", "Local account")}</option><option value="ad">Active Directory</option><option value="certificate">{t("Certificat", "Certificate")}</option></select></label>
-        {row.kind === "local" ? <label>{t("Compte local", "Local account")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{accounts ? t("Choisir…", "Choose…") : t("Comptes indisponibles", "Accounts unavailable")}</option>{accounts?.filter(a => a.enabled).map(a => <option key={a.subjectId} value={a.subjectId}>{a.username}</option>)}{row.identityId && !accounts?.some(a => a.enabled && a.subjectId === row.identityId) && <option value={row.identityId}>{t("Compte enregistré indisponible", "Saved account unavailable")}</option>}</select></label> : row.kind === "ad" ? <AdAttachmentSelector organizationId={organizationId} token={token} userSid={row.identityId} groupSid={row.groupSid ?? ""} onUserChange={identityId => update(index, { identityId })} onGroupChange={groupSid => update(index, { groupSid })}/> : <><label>{t("Identité certifiée", "Certificate identity")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{identities ? t("Choisir…", "Choose…") : t("Identités indisponibles", "Identities unavailable")}</option>{identities?.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.displayName}</option>)}{row.identityId && !identities?.some(a => a.enabled && a.id === row.identityId) && <option value={row.identityId}>{t("Identité enregistrée indisponible", "Saved identity unavailable")}</option>}</select></label><label>{t("Certificat public DER", "Public DER certificate")}<input type="file" accept=".cer,.der,application/pkix-cert" onChange={e => void setCertificate(index, e.target.files?.[0])}/></label>{row.certificateDerBase64 && <p>{t("Certificat public présent ; sa correspondance sera vérifiée à l’enregistrement.", "Public certificate present; its match will be checked on save.")}</p>}</>}
+        {row.kind === "local" ? <label>{t("Compte local", "Local account")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{accounts ? t("Choisir…", "Choose…") : t("Comptes indisponibles", "Accounts unavailable")}</option>{accounts?.filter(a => a.enabled).map(a => <option key={a.subjectId} value={a.subjectId}>{a.username}</option>)}{row.identityId && !accounts?.some(a => a.enabled && a.subjectId === row.identityId) && <option value={row.identityId}>{t("Compte enregistré indisponible", "Saved account unavailable")}</option>}</select></label> : row.kind === "ad" ? <AdAttachmentSelector organizationId={organizationId} token={token} userSid={row.identityId} groupSid={row.groupSid ?? ""} onUserChange={identityId => update(index, { identityId })} onGroupChange={groupSid => update(index, { groupSid })}/> : <><label>{t("Identité certifiée", "Certificate identity")}<select value={row.identityId} onChange={e => { const identityId = e.target.value; update(index, { identityId, certificateDerBase64: identities?.find(a => a.id === identityId)?.certificateDerBase64 ?? null }); }}><option value="">{identities ? t("Choisir…", "Choose…") : t("Identités indisponibles", "Identities unavailable")}</option>{identities?.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.displayName}</option>)}{row.identityId && !identities?.some(a => a.enabled && a.id === row.identityId) && <option value={row.identityId}>{t("Identité enregistrée indisponible", "Saved identity unavailable")}</option>}</select></label>{!identities?.find(a => a.id === row.identityId)?.certificateDerBase64 && <label>{t("Certificat public DER", "Public DER certificate")}<input type="file" accept=".cer,.der,application/pkix-cert" onChange={e => void setCertificate(index, e.target.files?.[0])}/></label>}{row.certificateDerBase64 && <p>{t("Certificat public présent ; sa correspondance sera vérifiée à l’enregistrement.", "Public certificate present; its match will be checked on save.")}</p>}</>}
         <label>VLAN<input type="number" min="1" max="4094" value={row.vlanId || ""} onChange={e => update(index, { vlanId: Number(e.target.value) })}/></label>
         <label>{t("Adresse MAC source", "Source MAC address")}<input value={row.sourceMac} onChange={e => update(index, { sourceMac: e.target.value })}/></label>
         {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => update(index, { allowedModes: e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode), ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}) })}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
