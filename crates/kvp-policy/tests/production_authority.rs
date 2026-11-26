@@ -334,6 +334,7 @@ fn expired_status_verifies_integrity_scope_and_exact_checkpoint_without_admissio
     std::fs::write(&checkpoint_path, serde_json::to_vec(&base).unwrap()).unwrap();
     let files = ProductionPolicyFiles {
         history: history_path,
+        publication_directory: None,
         trust_anchor: trust_path,
         trust_anchor_sha256: fingerprint(&trust_bytes),
         checkpoint: checkpoint_path,
@@ -393,6 +394,107 @@ fn monotone_chain_checkpoint_replay_and_equivocation() {
         verify_chain(&fork, &t, &cp, &"a".repeat(64), 21),
         Err(Error::Signature)
     ));
+}
+
+#[test]
+fn checkpoint_selects_exact_immutable_history_without_legacy_fallback() {
+    let f = Fixture::new();
+    let (mut history, trust, first) = f.genesis();
+    let document = f.policy(2, 20, 110, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = f.approval(Operation::Advance, &document, Some(first.clone()), 20);
+    let second_publication = f.issue(&approval, &document, &history, Some(&trust), 20).unwrap();
+    let second = second_publication.checkpoint().unwrap();
+    let first_history = history.clone();
+    history.push(second_publication);
+
+    let root = std::env::temp_dir().join(format!("kvp-indexed-policy-{}-{}", std::process::id(), &first.publication_sha256[..16]));
+    std::fs::create_dir(&root).unwrap();
+    let directory = root.join("publications");
+    std::fs::create_dir(&directory).unwrap();
+    let trust_bytes = serde_json::to_vec(&trust).unwrap();
+    let mut files = ProductionPolicyFiles {
+        history: root.join("legacy.json"),
+        publication_directory: None,
+        trust_anchor: root.join("anchor.json"),
+        trust_anchor_sha256: fingerprint(&trust_bytes),
+        checkpoint: root.join("checkpoint.json"),
+        profile_sha256: "a".repeat(64),
+    };
+    std::fs::write(&files.trust_anchor, &trust_bytes).unwrap();
+    std::fs::write(&files.checkpoint, serde_json::to_vec(&first).unwrap()).unwrap();
+    std::fs::write(&files.history, serde_json::to_vec(&first_history).unwrap()).unwrap();
+
+    let legacy_json = serde_json::to_value(&files).unwrap();
+    assert!(legacy_json.get("publication_directory").is_none());
+    let legacy: ProductionPolicyFiles = serde_json::from_value(legacy_json).unwrap();
+    assert!(legacy.publication_directory.is_none());
+    assert_eq!(legacy.verify(21).unwrap().1.policy().revision, 1);
+    assert!(matches!(legacy.verify_identity(&trust.issuer_public_key, "fixture-org", 21, |_| Ok(())), Err(Error::Invalid)));
+
+    files.publication_directory = Some(directory.clone());
+    let first_path = publication_history_path(&directory, &first).unwrap();
+    let second_path = publication_history_path(&directory, &second).unwrap();
+    let indexed: ProductionPolicyFiles = serde_json::from_slice(&serde_json::to_vec(&files).unwrap()).unwrap();
+    assert_eq!(indexed.publication_directory, Some(directory.clone()));
+    assert!(matches!(files.verify(21), Err(Error::Storage)));
+    publish_new(&first_path, &first_history, &trust, &first, &files.profile_sha256, 21).unwrap();
+    publish_new(&second_path, &history, &trust, &second, &files.profile_sha256, 21).unwrap();
+    assert_eq!(files.verify(21).unwrap().1.policy().revision, 1);
+    let checked = files.verify_checked(21, |selected| {
+        assert_eq!(selected, first_path);
+        std::fs::write(&files.checkpoint, serde_json::to_vec(&second).unwrap()).unwrap();
+        Ok(())
+    }).unwrap();
+    assert_eq!(checked.1.policy().revision, 1);
+    assert!(matches!(files.verify_checked(21, |selected| {
+        assert_eq!(selected, second_path);
+        Err(Error::Storage)
+    }), Err(Error::Storage)));
+
+    assert_eq!(files.verify_identity(&trust.issuer_public_key, "fixture-org", 21, |_| Ok(())).unwrap().policy().revision, 2);
+    let original: Statement = serde_json::from_slice(&first_history[0].document).unwrap();
+    assert!(matches!(files.verify_bound(&original.policy_document, &original.policy_signature,
+        &trust.issuer_public_key, "fixture-org", 21), Err(Error::Trust)));
+    let mut wrong_profile = files.clone();
+    wrong_profile.profile_sha256 = "b".repeat(64);
+    assert!(matches!(wrong_profile.verify(21), Err(Error::Trust)));
+    let mut wrong_anchor = files.clone();
+    wrong_anchor.trust_anchor_sha256 = "b".repeat(64);
+    assert!(matches!(wrong_anchor.verify(21), Err(Error::Trust)));
+    assert!(matches!(files.verify_identity(&trust.issuer_public_key, "other-org", 21, |_| Ok(())), Err(Error::Trust)));
+    assert!(matches!(files.verify_identity(&[0; 32], "fixture-org", 21, |_| Ok(())), Err(Error::Trust)));
+    assert!(matches!(files.verify_expired_identity(&trust.issuer_public_key, "fixture-org", 109, |_| Ok(())), Err(Error::Time)));
+    assert_eq!(files.verify_expired_identity(&trust.issuer_public_key, "fixture-org", 110, |_| Ok(())).unwrap().revision, 2);
+    assert_eq!(files.verify_expired_checked(110, |selected| {
+        assert_eq!(selected, second_path);
+        Ok(())
+    }).unwrap().1.revision, 2);
+    assert!(matches!(files.verify_expired_checked(110, |_| Err(Error::Storage)), Err(Error::Storage)));
+    assert!(matches!(files.verify_expired_identity(&[0; 32], "fixture-org", 110, |_| Ok(())), Err(Error::Trust)));
+
+    let wrong_digest = Checkpoint { revision: second.revision, publication_sha256: "c".repeat(64) };
+    std::fs::write(&files.checkpoint, serde_json::to_vec(&wrong_digest).unwrap()).unwrap();
+    assert!(matches!(files.verify(21), Err(Error::Storage)));
+    let wrong_path = publication_history_path(&directory, &wrong_digest).unwrap();
+    std::fs::write(&wrong_path, serde_json::to_vec(&history).unwrap()).unwrap();
+    assert!(matches!(files.verify(21), Err(Error::Replay)));
+    std::fs::write(&files.checkpoint, serde_json::to_vec(&second).unwrap()).unwrap();
+
+    // Supplying a different valid history at the selected name is still rejected.
+    std::fs::write(&second_path, serde_json::to_vec(&first_history).unwrap()).unwrap();
+    assert!(matches!(files.verify(21), Err(Error::Replay)));
+    std::fs::remove_file(&second_path).unwrap();
+    assert!(matches!(files.verify(21), Err(Error::Storage)));
+    assert!(matches!(files.verify_expired_identity(&trust.issuer_public_key, "fixture-org", 110, |_| Ok(())), Err(Error::Storage)));
+
+    let invalid = Checkpoint { revision: 0, publication_sha256: "a".repeat(64) };
+    assert!(publication_history_path(&directory, &invalid).is_err());
+    let traversal = Checkpoint { revision: 1, publication_sha256: "../".repeat(22) };
+    assert!(publication_history_path(&directory, &traversal).is_err());
+    assert!(publication_history_path(std::path::Path::new("relative"), &first).is_err());
+    std::fs::write(&files.checkpoint, serde_json::to_vec(&invalid).unwrap()).unwrap();
+    assert!(files.verify(21).is_err());
+    std::fs::remove_dir_all(root).unwrap();
 }
 #[test]
 fn revocations_cannot_be_removed_or_reauthorized() {
@@ -631,6 +733,7 @@ fn pinned_v1_anchor_without_exclusions_verifies_original_bytes_readonly() {
     let files = ProductionPolicyFiles {
         trust_anchor: root.join("anchor.json"), trust_anchor_sha256: original_pin.clone(),
         history: root.join("history.json"), checkpoint: root.join("checkpoint.json"),
+        publication_directory: None,
         profile_sha256: "a".repeat(64),
     };
     std::fs::write(&files.trust_anchor, &anchor_bytes).unwrap();

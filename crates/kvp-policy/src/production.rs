@@ -460,15 +460,8 @@ fn verify_recovery_scope(
     if issued_at < old.expires_at {
         return Err(Error::Time);
     }
-    fn normalized(document: &[u8]) -> Result<Vec<u8>, Error> {
-        let mut value: crate::SignedPolicyDocument =
-            serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
-        value.revision = 0;
-        value.issued_at = 0;
-        value.expires_at = 0;
-        serde_json::to_vec(&value).map_err(|_| Error::Invalid)
-    }
-    if profile != old.profile_sha256 || normalized(document)? != normalized(&old.policy_document)? {
+    let normalize = |bytes| crate::SignedPolicyDocument::normalized_authorizations(bytes).map_err(policy_error);
+    if profile != old.profile_sha256 || normalize(document)? != normalize(&old.policy_document)? {
         return Err(Error::RecoveryScope);
     }
     Ok(())
@@ -642,10 +635,27 @@ pub fn genesis_trust(
 #[serde(deny_unknown_fields)]
 pub struct ProductionPolicyFiles {
     pub history: std::path::PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication_directory: Option<std::path::PathBuf>,
     pub trust_anchor: std::path::PathBuf,
     pub trust_anchor_sha256: String,
     pub checkpoint: std::path::PathBuf,
     pub profile_sha256: String,
+}
+
+/// Resolve an immutable history using the exact, independently provisioned checkpoint.
+/// The caller must protect the directory and its ancestors against replacement.
+pub fn publication_history_path(
+    directory: &Path,
+    checkpoint: &Checkpoint,
+) -> Result<std::path::PathBuf, Error> {
+    if !directory.is_absolute() || !checkpoint.valid() {
+        return Err(Error::Invalid);
+    }
+    Ok(directory.join(format!(
+        "revision-{:020}-{}.json",
+        checkpoint.revision, checkpoint.publication_sha256
+    )))
 }
 
 /// Status only. An expired publication cannot supply admission policy.
@@ -659,6 +669,7 @@ pub struct ExpiredPolicyInfo {
 impl ProductionPolicyFiles {
     pub fn validate_paths(&self) -> Result<(), Error> {
         if !self.history.is_absolute()
+            || self.publication_directory.as_ref().is_some_and(|directory| !directory.is_absolute())
             || !self.trust_anchor.is_absolute()
             || !self.checkpoint.is_absolute()
             || !hex(&self.profile_sha256)
@@ -671,7 +682,10 @@ impl ProductionPolicyFiles {
         }
         Ok(())
     }
-    fn verify_history(&self) -> Result<(TrustAnchor, Statement, VerifiedPolicy), Error> {
+    fn verify_history_checked(
+        &self,
+        check: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<(TrustAnchor, Statement, VerifiedPolicy), Error> {
         self.validate_paths()?;
         let trust_bytes = read_bytes(&self.trust_anchor, 65536)?;
         if fingerprint(&trust_bytes) != self.trust_anchor_sha256 {
@@ -680,20 +694,72 @@ impl ProductionPolicyFiles {
         let trust: TrustAnchor =
             serde_json::from_slice(&trust_bytes).map_err(|_| Error::Invalid)?;
         let floor: Checkpoint = read_json(&self.checkpoint, 4096)?;
-        let history: Vec<Publication> = read_json(&self.history, 16 * 1024 * 1024)?;
+        let history_path = match &self.publication_directory {
+            Some(directory) => publication_history_path(directory, &floor)?,
+            None => self.history.clone(),
+        };
+        check(&history_path)?;
+        let history: Vec<Publication> = read_json(&history_path, 16 * 1024 * 1024)?;
         let (statement, policy) = verify_chain_tip(&history, &trust, &floor, &self.profile_sha256)?;
         Ok((trust, statement, policy))
     }
     pub fn verify(&self, now: u64) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
-        let (trust, statement, policy) = self.verify_history()?;
+        self.verify_checked(now, |_| Ok(()))
+    }
+    /// Check the exact path selected by the checkpoint before opening the history.
+    pub fn verify_checked(
+        &self,
+        now: u64,
+        check: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
+        let (trust, statement, policy) = self.verify_history_checked(check)?;
         if now < statement.issued_at || now >= statement.expires_at {
             return Err(Error::Time);
         }
         Ok((trust, policy))
     }
     pub fn verify_expired(&self, now: u64) -> Result<(TrustAnchor, ExpiredPolicyInfo), Error> {
-        let (trust, statement, policy) = self.verify_history()?;
+        self.verify_expired_checked(now, |_| Ok(()))
+    }
+    /// Check the exact selected path before verifying an expired publication for status.
+    pub fn verify_expired_checked(
+        &self,
+        now: u64,
+        check: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<(TrustAnchor, ExpiredPolicyInfo), Error> {
+        let (trust, statement, policy) = self.verify_history_checked(check)?;
         Ok((trust, expired_info(&statement, &policy, now)?))
+    }
+    /// Verify the active exact publication and bind its trust identity, without
+    /// requiring the initial policy document to remain current.
+    pub fn verify_identity(
+        &self,
+        key: &[u8],
+        organization: &str,
+        now: u64,
+        check: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<VerifiedPolicy, Error> {
+        if self.publication_directory.is_none() {
+            return Err(Error::Invalid);
+        }
+        let (trust, policy) = self.verify_checked(now, check)?;
+        verify_identity(&trust, key, organization)?;
+        Ok(policy)
+    }
+    /// Verify the expired exact publication and bind its trust identity for status only.
+    pub fn verify_expired_identity(
+        &self,
+        key: &[u8],
+        organization: &str,
+        now: u64,
+        check: impl FnOnce(&Path) -> Result<(), Error>,
+    ) -> Result<ExpiredPolicyInfo, Error> {
+        if self.publication_directory.is_none() {
+            return Err(Error::Invalid);
+        }
+        let (trust, expired) = self.verify_expired_checked(now, check)?;
+        verify_identity(&trust, key, organization)?;
+        Ok(expired)
     }
     pub fn verify_bound(
         &self,
@@ -715,10 +781,16 @@ impl ProductionPolicyFiles {
         organization: &str,
         now: u64,
     ) -> Result<ExpiredPolicyInfo, Error> {
-        let (trust, statement, policy) = self.verify_history()?;
+        let (trust, statement, policy) = self.verify_history_checked(|_| Ok(()))?;
         verify_binding(&trust, &policy, document, signature, key, organization)?;
         expired_info(&statement, &policy, now)
     }
+}
+fn verify_identity(trust: &TrustAnchor, key: &[u8], organization: &str) -> Result<(), Error> {
+    if trust.organization_id != organization || trust.issuer_public_key != key {
+        return Err(Error::Trust);
+    }
+    Ok(())
 }
 fn verify_binding(
     trust: &TrustAnchor,
@@ -728,11 +800,8 @@ fn verify_binding(
     key: &[u8],
     organization: &str,
 ) -> Result<(), Error> {
-    if trust.organization_id != organization
-        || trust.issuer_public_key != key
-        || policy.document() != document
-        || policy.signature() != signature
-    {
+    verify_identity(trust, key, organization)?;
+    if policy.document() != document || policy.signature() != signature {
         return Err(Error::Trust);
     }
     Ok(())

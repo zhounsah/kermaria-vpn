@@ -321,6 +321,7 @@ mod tests {
                     local_access,
                 },
                 admitted: true,
+                admission_expires_at: None,
                 closer: None,
                 transport: "tls_tcp",
                 listener_id: "fixture".into(),

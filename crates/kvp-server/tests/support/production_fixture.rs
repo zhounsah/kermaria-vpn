@@ -73,6 +73,7 @@ impl Fixture {
         fs::write(root.join("issuer.pub"), key.public_key().as_ref()).unwrap();
         let files = ProductionPolicyFiles {
             history: root.join("history.json"),
+            publication_directory: None,
             trust_anchor: root.join("trust.json"),
             trust_anchor_sha256: fingerprint(&trust_bytes),
             checkpoint: root.join("floor.json"),

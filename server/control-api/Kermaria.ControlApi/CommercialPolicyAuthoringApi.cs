@@ -583,6 +583,7 @@ public static partial class CommercialPolicyAuthoringApi
         var node=System.Text.Json.Nodes.JsonNode.Parse(currentEngineConfig)?.AsObject()??throw new InvalidDataException("engine configuration required");
         if(node["mode"]?.GetValue<string>()!="COMMERCIAL"||node["policy_organization"]?.GetValue<string>()!=organizationId)throw new InvalidDataException("engine scope mismatch");
         var authority=node["production_authority"]?.AsObject()??throw new InvalidDataException("engine authority missing");
+        if(authority.ContainsKey("publication_directory"))throw new InvalidDataException("indexed publication uses the configured checkpoint");
         if(!string.Equals(authority["trust_anchor_sha256"]?.GetValue<string>(),policy["trustAnchorSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("trust rotation requires explicit reconfiguration");
         if(!string.Equals(authority["profile_sha256"]?.GetValue<string>(),policy["profileSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("deployment profile rebind requires explicit reconfiguration");
         node["policy_document"]=policy["document"];node["policy_signature"]=policy["signature"];node["policy_public_key"]=policy["publicKey"];
@@ -630,6 +631,8 @@ public static partial class CommercialPolicyAuthoringApi
         }
         var oldAuthority=old.GetProperty("production_authority");
         var authority=next.GetProperty("production_authority");
+        if(oldAuthority.TryGetProperty("publication_directory",out _)||authority.TryGetProperty("publication_directory",out _))
+            throw new InvalidDataException("indexed publication requires an explicit authority migration");
         foreach(var field in new[]{(next,"policy_document","document"),(next,"policy_signature","signature"),(next,"policy_public_key","publicKey"),
             (authority,"history","history"),(authority,"trust_anchor","trustAnchor"),(authority,"checkpoint","checkpoint"),
             (authority,"trust_anchor_sha256","trustAnchorSha256"),(authority,"profile_sha256","profileSha256")})

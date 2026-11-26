@@ -50,6 +50,10 @@ Check(old.AsSpan().SequenceEqual(original),"input buffer mutated");
 Deny(old,"other-org",policy,"wrong organization accepted");
 Deny(old,Organization,new Dictionary<string,string>(policy){["profileSha256"]=new string('c',64)},"implicit profile rebind accepted");
 Deny(old,Organization,new Dictionary<string,string>(policy){["trustAnchorSha256"]=new string('d',64)},"implicit trust rotation accepted");
+var indexedConfiguration=System.Text.Json.Nodes.JsonNode.Parse(old)!.AsObject();
+indexedConfiguration["production_authority"]!.AsObject()["publication_directory"]=PathFor("indexed");
+Deny(JsonSerializer.SerializeToUtf8Bytes(indexedConfiguration),Organization,policy,
+    "legacy restart transition replaced the indexed checkpoint configuration");
 Deny(old,Organization,new Dictionary<string,string>(policy){["history"]="relative"},"relative path accepted");
 Deny(old,Organization,new Dictionary<string,string>(policy){["unexpected"]="fixture"},"extra field accepted");
 var missing=new Dictionary<string,string>(policy);missing.Remove("checkpoint");Deny(old,Organization,missing,"missing checkpoint accepted");

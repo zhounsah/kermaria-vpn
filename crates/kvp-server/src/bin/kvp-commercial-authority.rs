@@ -382,6 +382,7 @@ mod publication_namespace_tests {
             std::fs::write(&checkpoint_path, serde_json::to_vec(&floor).unwrap()).unwrap();
             let files = production::ProductionPolicyFiles {
                 history: path.clone(),
+                publication_directory: None,
                 trust_anchor: trust_path,
                 trust_anchor_sha256: fingerprint(&trust_bytes),
                 checkpoint: checkpoint_path,

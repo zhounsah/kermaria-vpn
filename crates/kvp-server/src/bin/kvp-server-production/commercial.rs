@@ -4,6 +4,7 @@ use kvp_server::{
     directory_broker::Broker, listeners::ListenerConfig, ControlConfig, PolicySource, Server,
     StatusConfig,
 };
+use kvp_policy::production::{self as authority, ProductionPolicyFiles};
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use serde::Deserialize;
 use std::{
@@ -181,6 +182,11 @@ fn mixed_config_requires_distinct_ports_pki_and_broker() {
         "client_pki":{"ca_der":"C:\\fixture\\ca","base_crl_der":"C:\\fixture\\crl"}
     });
     assert!(parse(&value));
+    let mut indexed = value.clone();
+    indexed["production_authority"]["publication_directory"] = serde_json::json!("C:\\fixture\\publications");
+    assert!(parse(&indexed));
+    indexed["production_authority"]["publication_directory"] = serde_json::json!("relative");
+    assert!(!parse(&indexed));
     for port in [0, 443, 445] {
         value["certificate_port"] = serde_json::json!(port); assert!(!parse(&value));
     }
@@ -549,6 +555,46 @@ fn review_administration_journal(path: &Path, organization: &str) -> Result<kvp_
     Ok(kvp_server::verify_control_journal(&journal, organization)?)
 }
 
+fn check_indexed_policy_material(files: &ProductionPolicyFiles, history: &Path) -> Result<(), authority::Error> {
+    use super::storage_guard::{self, RequiredFile};
+    let paths = [
+        RequiredFile { path: &files.trust_anchor, confidential: false },
+        RequiredFile { path: &files.checkpoint, confidential: false },
+        RequiredFile { path: history, confidential: false },
+    ];
+    storage_guard::verify(&paths, std::time::Duration::from_millis(1500)).map_err(|_| authority::Error::Storage)?;
+    let canonical = |path: &Path| {
+        std::fs::canonicalize(path)
+            .map(|resolved| PathBuf::from(resolved.to_string_lossy().to_uppercase()))
+            .map_err(|_| authority::Error::Storage)
+    };
+    let publications = canonical(history.parent().ok_or(authority::Error::Storage)?)?;
+    let anchor = canonical(&files.trust_anchor)?;
+    let checkpoint = canonical(&files.checkpoint)?;
+    if anchor.starts_with(&publications) || checkpoint.starts_with(&publications)
+        || anchor.parent() == checkpoint.parent()
+    {
+        return Err(authority::Error::Trust);
+    }
+    Ok(())
+}
+
+fn verify_configured_policy(files: &ProductionPolicyFiles, organization: &str, document: &[u8], signature: &[u8], key: &[u8], now: u64) -> Result<(), authority::Error> {
+    if files.publication_directory.is_some() {
+        files.verify_identity(key, organization, now, |history| check_indexed_policy_material(files, history)).map(|_| ())
+    } else {
+        files.verify_bound(document, signature, key, organization, now).map(|_| ())
+    }
+}
+
+fn verify_expired_configured_policy(files: &ProductionPolicyFiles, organization: &str, document: &[u8], signature: &[u8], key: &[u8], now: u64) -> Result<authority::ExpiredPolicyInfo, authority::Error> {
+    if files.publication_directory.is_some() {
+        files.verify_expired_identity(key, organization, now, |history| check_indexed_policy_material(files, history))
+    } else {
+        files.verify_expired_bound(document, signature, key, organization, now)
+    }
+}
+
 pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let c = Config::parse(bytes)?;
     protected_paths(path, &c)?;
@@ -624,10 +670,10 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    let expired = match c.production_authority.verify_bound(&policy, &signature, &key, &c.policy_organization, now) {
+    let expired = match verify_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
         Ok(_) => None,
         Err(kvp_policy::production::Error::Time) if operation != "--check-config" =>
-            Some(c.production_authority.verify_expired_bound(&policy, &signature, &key, &c.policy_organization, now)?),
+            Some(verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now)?),
         Err(error) => return Err(error.into()),
     };
     if operation == "--check-config" {
@@ -644,11 +690,12 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
         }, c.administration.port, stopped).await;
     }
-    let (source, verified) = PolicySource::open_production(
-        c.production_authority.clone(),
-        c.policy_state.clone(),
-        &journal_key,
-    )?;
+    let (source, verified) = if c.production_authority.publication_directory.is_some() {
+        PolicySource::open_production_guarded(c.production_authority.clone(), c.policy_state.clone(),
+            &journal_key, check_indexed_policy_material)?
+    } else {
+        PolicySource::open_production(c.production_authority.clone(), c.policy_state.clone(), &journal_key)?
+    };
     let identity = kvp_transport_quic::server_identity::from_cng(
         vec![CertificateDer::from(cert)],
         &c.server_certificate_sha256,
@@ -768,7 +815,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         // The data run dropped its listeners, admission tasks and fabric.
         // Recheck the exact configured publication before serving status only.
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
-        if let Ok(info) = c.production_authority.verify_expired_bound(&policy, &signature, &key, &c.policy_organization, now) {
+        if let Ok(info) = verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
             return run_expired_status(ExpiredStatus {
                 organization: c.policy_organization, token: read,
                 revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,

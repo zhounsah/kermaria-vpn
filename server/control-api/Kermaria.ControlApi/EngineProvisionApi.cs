@@ -164,7 +164,25 @@ public static partial class EngineProvisionApi
         foreach(string name in new[]{"policy_state","policy_journal_key"})_=FileField(r,name,true);
         if(r.GetProperty("identity_directory").ValueKind!=JsonValueKind.Null)_=FileField(r,"identity_directory",true);
         var authority=r.GetProperty("production_authority");
-        if(authority.ValueKind!=JsonValueKind.Object||authority.EnumerateObject().Count()!=5)throw new Refusal("invalid_authority");
+        if(authority.ValueKind!=JsonValueKind.Object||
+            new[]{"history","trust_anchor","checkpoint","trust_anchor_sha256","profile_sha256"}.Any(field=>!authority.TryGetProperty(field,out _))||
+            authority.EnumerateObject().Any(field=>field.Name is not
+            ("history" or "trust_anchor" or "checkpoint" or "trust_anchor_sha256" or "profile_sha256" or "publication_directory")))
+            throw new Refusal("invalid_authority");
+        if(authority.TryGetProperty("publication_directory",out var publicationDirectory))
+        {
+            string directory=publicationDirectory.ValueKind==JsonValueKind.String?publicationDirectory.GetString()??"":"";
+            if(!Local(directory)||!Directory.Exists(directory))throw new Refusal("invalid_publication_directory");
+            StorageSecurity.Verify(directory,false);
+            string fullDirectory=Path.GetFullPath(directory);
+            string prefix=Path.EndsInDirectorySeparator(fullDirectory)?fullDirectory:fullDirectory+Path.DirectorySeparatorChar;
+            string anchor=Path.GetFullPath(FileField(authority,"trust_anchor",false));
+            string checkpoint=Path.GetFullPath(FileField(authority,"checkpoint",false));
+            if(anchor.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||
+                checkpoint.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||
+                string.Equals(Path.GetDirectoryName(anchor),Path.GetDirectoryName(checkpoint),StringComparison.OrdinalIgnoreCase))
+                throw new Refusal("independent_checkpoint_storage_required");
+        }
         foreach(string name in new[]{"history","trust_anchor","checkpoint"})_=FileField(authority,name,false);
         foreach(string name in new[]{"trust_anchor_sha256","profile_sha256"}){string hash=authority.GetProperty(name).GetString()??"";if(hash.Length!=64||!hash.All(Uri.IsHexDigit))throw new Refusal("invalid_authority");}
         if(!Equal(Hash(Read(authority.GetProperty("trust_anchor").GetString()??"",65536,false)),authority.GetProperty("trust_anchor_sha256").GetString()??""))throw new Refusal("authority_anchor_mismatch");

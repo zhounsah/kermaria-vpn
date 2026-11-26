@@ -257,6 +257,14 @@ struct SignedPolicyDocument {
     ip_access_rules: Option<Vec<ip_access::IpAccessRule>>,
 }
 impl SignedPolicyDocument {
+    fn normalized_authorizations(document: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut signed: Self = serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+        signed.revision = 0;
+        signed.issued_at = 0;
+        signed.expires_at = 0;
+        serde_json::to_vec(&signed).map_err(|_| Error::Invalid)
+    }
+
     fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>, Vec<SubjectBinding>) {
         (
             Policy {
@@ -2014,6 +2022,28 @@ impl VerifiedPolicy {
 
     /// Subject bindings authenticated by the policy signature.
     pub fn subject_bindings(&self) -> &[SubjectBinding] { &self.5 }
+
+    /// Classifies two already-verified commercial policies. The caller still
+    /// owns authority, checkpoint and revision verification before activation.
+    pub fn is_time_only_renewal_of(&self, previous: &Self, now: u64) -> bool {
+        let (next, old) = (self.policy(), previous.policy());
+        if next.lab_only || old.lab_only
+            || old.revision.checked_add(1) != Some(next.revision)
+            || now >= old.expires_at
+            || next.issued_at < old.issued_at
+            || next.issued_at > now
+            || next.expires_at <= old.expires_at
+        {
+            return false;
+        }
+        match (
+            SignedPolicyDocument::normalized_authorizations(self.document()),
+            SignedPolicyDocument::normalized_authorizations(previous.document()),
+        ) {
+            (Ok(next), Ok(old)) => next == old,
+            _ => false,
+        }
+    }
 
     /// Signed entries; an absent hub uses the ten-second default.
     pub fn local_account_freshness(&self) -> &[LocalAccountFreshness] { &self.0.local_account_freshness }

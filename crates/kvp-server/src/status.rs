@@ -2500,22 +2500,36 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn mixed_tls_two_listeners_share_signed_hub_and_deny_cross_path() {
-        mixed_tls_commercial_fabric(false).await;
+        mixed_tls_commercial_fabric(MixedTlsScenario::Directory).await;
     }
 
     #[cfg(windows)]
     #[tokio::test]
     async fn local_password_commercial_fabric_revokes_on_epoch_change() {
-        mixed_tls_commercial_fabric(true).await;
+        mixed_tls_commercial_fabric(MixedTlsScenario::LocalEpoch).await;
     }
 
     #[cfg(windows)]
-    async fn mixed_tls_commercial_fabric(local_account: bool) {
+    #[tokio::test]
+    async fn time_only_renewal_keeps_tls_traffic_until_original_admission_expiry() {
+        mixed_tls_commercial_fabric(MixedTlsScenario::Renewal).await;
+    }
+
+    #[cfg(windows)]
+    enum MixedTlsScenario { Directory, LocalEpoch, Renewal }
+
+    #[cfg(windows)]
+    async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
+        use kvp_policy::production::{self, ApprovedAction, Checkpoint, Operation, ProductionPolicyFiles};
         use ring::signature::{Ed25519KeyPair, KeyPair};
         use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
         use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use std::time::Duration;
+        let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
+        let renewal = matches!(scenario, MixedTlsScenario::Renewal);
         let now = crate::unix_now().unwrap();
+        let initial_expiry = now + if renewal { 10 } else { 600 };
         let ca_key = RcKey::generate().unwrap();
         let mut cp = CertificateParams::new(Vec::<String>::new()).unwrap();
         cp.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -2533,35 +2547,69 @@ mod tests {
             crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
         let sid = if local_account { "local:0123456789abcdef0123456789abcdef" } else { "S-1-5-21-1-2-3-1001" };
         let username = if local_account { "local\\user" } else { "user" };
-        let document = serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
-            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
+        let mut signed_policy = serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":initial_expiry,"max_sessions":4,"queue_capacity":4,
             "bindings":[{"certificate_der":client_cert.as_ref(),"organization_id":"org-a","hub_id":"hub","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]}],
             "subject_bindings":[{"organization_id":"org-a","hub_id":"hub","subject_sid":sid,"port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}],
             "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
-            "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]})).unwrap();
+            "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
+        let document = serde_json::to_vec(&signed_policy).unwrap();
         let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
-        let signature = signer.sign(&document);
-        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
         let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
         let reserve = || { let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let addr=socket.local_addr().unwrap(); (socket, addr) };
         let (r1, a1) = reserve(); let (r2, a2) = reserve(); drop((r1,r2));
         let directory = kvp_transport_quic::directory_tls::Endpoint::bind(a1, identity.clone(), None).await.unwrap();
         let certificate = kvp_transport_quic::certificate_tls::Endpoint::bind(a2, identity, ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
         let fixture = tempfile::tempdir().unwrap();
-        let policy_path = fixture.path().join("policy.json"); let signature_path = fixture.path().join("policy.sig");
         let revision_path = fixture.path().join("policy.state"); let journal_path = fixture.path().join("control.journal");
-        std::fs::write(&policy_path, &document).unwrap(); std::fs::write(&signature_path, signature.as_ref()).unwrap();
         std::fs::write(&revision_path, []).unwrap(); std::fs::write(&journal_path, []).unwrap();
-        // Production uses the subject-aware verifier. The historical candidate
-        // loader cannot prepare rules targeting subject ports, so construct the
-        // test source with the same subject-aware verification and journal.
-        let mut store = kvp_policy::RevisionStore::open(&revision_path, "org-a", signer.public_key().as_ref(), &[7;32]).unwrap();
-        crate::VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(&document, signature.as_ref(), signer.public_key().as_ref(), "org-a", now, &mut store,
-            |policy, subjects| crate::prepare_policy_with_subjects(policy, subjects, None)).unwrap();
-        let seen = format!("{}:{}", kvp_policy::fingerprint(&document), kvp_policy::fingerprint(signature.as_ref()));
-        let source = crate::PolicySource { document: policy_path, signature: signature_path, public_key: signer.public_key().as_ref().to_vec(),
-            organization:"org-a".into(), store:Arc::new(std::sync::Mutex::new(store)), seen:seen.clone(), verified_fingerprint:seen,
-            active_candidate:true, production:None, audit_mode:crate::AuditMode::Commercial };
+        let approve = |operation, policy: &serde_json::Value, bytes: &[u8], base: Option<Checkpoint>| {
+            let approval = serde_json::to_vec(&serde_json::json!({
+                "version": 2, "mode": "PRODUCTION_NEW_INSTALLATION", "operation": operation,
+                "authority_id": "test-authority", "organization_id": "org-a", "owner": "test-owner", "custodian": "test-custodian",
+                "approved_at": policy["issued_at"], "expires_at": policy["expires_at"], "policy_sha256": kvp_policy::fingerprint(bytes),
+                "profile_sha256": "a".repeat(64), "public_key_sha256": kvp_policy::fingerprint(signer.public_key().as_ref()),
+                "base_checkpoint": base, "revocation_review_sha256": "b".repeat(64),
+                "excluded_authority_sha256": [], "required_revoked_subjects": [],
+            })).unwrap();
+            ApprovedAction::parse(&approval, &kvp_policy::fingerprint(&approval), operation, crate::unix_now().unwrap()).unwrap()
+        };
+        let genesis_approval = approve(Operation::Genesis, &signed_policy, &document, None);
+        let genesis = production::issue(&genesis_approval, &document, &[], None, now, |_, sign| sign(&signer)).unwrap();
+        let trust = production::genesis_trust(&genesis_approval, &genesis, signer.public_key().as_ref(), now).unwrap();
+        let mut history = vec![genesis];
+        let trust_bytes = serde_json::to_vec(&trust).unwrap();
+        let files = ProductionPolicyFiles {
+            history: fixture.path().join("history.json"),
+            publication_directory: renewal.then(|| fixture.path().join("publications")),
+            trust_anchor: fixture.path().join("trust.json"),
+            trust_anchor_sha256: kvp_policy::fingerprint(&trust_bytes),
+            checkpoint: fixture.path().join("checkpoint.json"),
+            profile_sha256: "a".repeat(64),
+        };
+        if let Some(directory) = &files.publication_directory {
+            std::fs::create_dir(directory).unwrap();
+        }
+        let pending_checkpoint = fixture.path().join("checkpoint.next");
+        let store_files = |history: &[production::Publication]| {
+            let exact_checkpoint = history.last().unwrap().checkpoint().unwrap();
+            let bytes = serde_json::to_vec(history).unwrap();
+            if let Some(directory) = &files.publication_directory {
+                let active_history = production::publication_history_path(directory, &exact_checkpoint).unwrap();
+                let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(active_history).unwrap();
+                std::io::Write::write_all(&mut file, &bytes).unwrap();
+                file.sync_all().unwrap();
+            } else {
+                std::fs::write(&files.history, bytes).unwrap();
+            }
+            std::fs::write(&pending_checkpoint, serde_json::to_vec(&exact_checkpoint).unwrap()).unwrap();
+            std::fs::rename(&pending_checkpoint, &files.checkpoint).unwrap();
+        };
+        std::fs::write(&files.trust_anchor, trust_bytes).unwrap();
+        std::fs::write(&files.history, serde_json::to_vec(&history).unwrap()).unwrap();
+        store_files(&history);
+        let (source, verified) = crate::PolicySource::open_production(files.clone(), revision_path.clone(), &[7; 32]).unwrap();
+        assert_eq!(verified.document(), document);
         let mut server = crate::Server::new_commercial(verified).unwrap();
         server.set_policy_source(source);
         server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
@@ -2607,6 +2655,83 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if renewal {
+            assert_eq!(u64::from_be_bytes(reply[49..57].try_into().unwrap()), initial_expiry);
+            let original_epoch = engine_state.lock().unwrap().epoch;
+            let generations: Vec<_> = engine_state.lock().unwrap().sessions.values()
+                .map(|session| session.generation).collect();
+            assert_eq!(generations.len(), 2);
+            let mut publish = |candidate: &serde_json::Value| {
+                let bytes = serde_json::to_vec(candidate).unwrap();
+                let base = history.last().unwrap().checkpoint().unwrap();
+                let approval = approve(Operation::Advance, candidate, &bytes, Some(base));
+                let publication = production::issue(&approval, &bytes, &history, Some(&trust),
+                    crate::unix_now().unwrap(), |_, sign| sign(&signer)).unwrap();
+                history.push(publication);
+                store_files(&history);
+                bytes
+            };
+            let renewed_expiry = now + 600;
+            signed_policy["revision"] = 2.into();
+            signed_policy["issued_at"] = crate::unix_now().unwrap().into();
+            signed_policy["expires_at"] = renewed_expiry.into();
+            let next_document = publish(&signed_policy);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if engine_state.lock().unwrap().policy.revision == 2 { break; }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await.expect("the engine must observe the verified renewal");
+            {
+                let state = engine_state.lock().unwrap();
+                assert_eq!(state.policy_document, next_document);
+                assert_eq!(state.epoch, original_epoch);
+                assert_eq!(state.sessions.values().map(|s| s.generation).collect::<Vec<_>>(), generations);
+                assert!(state.sessions.values().all(|s| s.admitted && s.admission_expires_at == Some(initial_expiry)));
+            }
+            dir.write_all(&packet).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(3), cert.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, packet);
+            let (directory_closed, certificate_closed) = tokio::join!(
+                tokio::time::timeout(Duration::from_secs(12), dir.read_exact(&mut received)),
+                tokio::time::timeout(Duration::from_secs(12), cert.read_exact(&mut reply)),
+            );
+            assert!(directory_closed.expect("old KVP4 admission must expire").is_err());
+            assert!(certificate_closed.expect("old KVP5 admission must expire").is_err());
+            assert!(crate::unix_now().unwrap() >= initial_expiry);
+            let mut reconnected = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+            reconnected.write_all(&password_request("hub", "password", 7)).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), reconnected.read_exact(&mut reply)).await.unwrap().unwrap();
+            assert_eq!(u64::from_be_bytes(reply[41..49].try_into().unwrap()), 2);
+            assert_eq!(u64::from_be_bytes(reply[49..57].try_into().unwrap()), renewed_expiry);
+
+            signed_policy["revision"] = 3.into();
+            signed_policy["issued_at"] = crate::unix_now().unwrap().into();
+            signed_policy["expires_at"] = (renewed_expiry + 60).into();
+            signed_policy["rules"] = serde_json::json!([]);
+            publish(&signed_policy);
+            assert!(tokio::time::timeout(Duration::from_secs(5), reconnected.read_exact(&mut received)).await
+                .expect("a rights change must close the former session").is_err());
+            let state = engine_state.lock().unwrap();
+            assert_eq!(state.policy.revision, 3);
+            assert_ne!(state.epoch, original_epoch);
+            assert!(state.sessions.is_empty());
+            drop(state);
+            // This historical checkpoint still resolves to a valid signed chain,
+            // but the running engine has already durably accepted its successor.
+            std::fs::write(&pending_checkpoint, serde_json::to_vec(&history[1].checkpoint().unwrap()).unwrap()).unwrap();
+            std::fs::rename(&pending_checkpoint, &files.checkpoint).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.expect("checkpoint rollback must stop admission").unwrap();
+            drop(stop);
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while tokio::net::TcpStream::connect(a1).await.is_ok() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await.expect("the listener must close after a checkpoint rollback");
+            drop(engine_state);
+            assert!(matches!(crate::PolicySource::open_production(files.clone(), revision_path, &[7; 32]), Err(kvp_policy::Error::Replay)));
+            return;
+        }
         if local_account {
             tokio::time::timeout(std::time::Duration::from_secs(5), async {
                 while access.lock().unwrap().allowed_checks == 0 {
@@ -2816,6 +2941,7 @@ mod tests {
                 certificate_sha256: None,
                 identity: crate::SessionIdentity::Local,
                 admitted: true,
+                admission_expires_at: None,
                 closer: None,
                 transport: "quic_udp",
                 listener_id: "quic-0".into(),
@@ -2917,6 +3043,7 @@ mod tests {
                     certificate_sha256: None,
                     identity: crate::SessionIdentity::Local,
                     admitted: true,
+                    admission_expires_at: None,
                     closer: None,
                     transport: "local_wintun",
                     listener_id: "local-wintun".into(),
@@ -3021,6 +3148,7 @@ mod tests {
                 certificate_sha256: None,
                 identity: crate::SessionIdentity::Local,
                 admitted: true,
+                admission_expires_at: None,
                 closer: None,
                 transport: "quic_udp",
                 listener_id: "quic-0".into(),

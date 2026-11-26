@@ -77,12 +77,18 @@ struct ActiveSession {
     certificate_sha256: Option<[u8; 32]>,
     identity: SessionIdentity,
     admitted: bool,
+    // Preserve the deadline advertised to this TLS peer across policy renewal.
+    admission_expires_at: Option<u64>,
     closer: Option<kvp_transport_quic::transport::CloseHandle>,
     transport: &'static str,
     listener_id: String,
 }
 impl ActiveSession {
     fn access_is_current(&self, now: Instant) -> bool {
+        if self.admission_expires_at.is_some_and(|expiry| unix_now().is_none_or(|now| now >= expiry))
+        {
+            return false;
+        }
         match &self.identity {
             SessionIdentity::Directory { sid, required_group_sid, local_access, .. } if sid.starts_with("local:") || required_group_sid.is_some() =>
                 local_access.is_some_and(|window| window.is_current(now)),
@@ -446,9 +452,27 @@ pub struct PolicySource {
     seen: String,
     verified_fingerprint: String,
     active_candidate: bool,
-    production: Option<kvp_policy::production::ProductionPolicyFiles>,
+    production: Option<ProductionPolicySource>,
     audit_mode: AuditMode,
 }
+type ProductionMaterialGuard = fn(
+    &kvp_policy::production::ProductionPolicyFiles,
+    &std::path::Path,
+) -> Result<(), kvp_policy::production::Error>;
+
+struct ProductionPolicySource {
+    files: kvp_policy::production::ProductionPolicyFiles,
+    guard: Option<ProductionMaterialGuard>,
+}
+impl ProductionPolicySource {
+    fn verify(&self, now: u64) -> Result<(kvp_policy::production::TrustAnchor, VerifiedPolicy), kvp_policy::production::Error> {
+        match self.guard {
+            Some(guard) => self.files.verify_checked(now, |history| guard(&self.files, history)),
+            None => self.files.verify(now),
+        }
+    }
+}
+
 impl PolicySource {
     /// New-installation PROD trust, independently pinned public checkpoint and
     /// the existing engine HMAC journal. Never loads the historical LAB signer.
@@ -457,7 +481,26 @@ impl PolicySource {
         state_path: PathBuf,
         journal_secret: &[u8],
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
-        let (trust, policy) = files.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
+        Self::open_production_source(ProductionPolicySource { files, guard: None }, state_path, journal_secret)
+    }
+
+    /// Use the host's protected-storage check for the exact selected history
+    /// both at startup and on each reload.
+    pub fn open_production_guarded(
+        files: kvp_policy::production::ProductionPolicyFiles,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+        guard: ProductionMaterialGuard,
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        Self::open_production_source(ProductionPolicySource { files, guard: Some(guard) }, state_path, journal_secret)
+    }
+
+    fn open_production_source(
+        production: ProductionPolicySource,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        let (trust, policy) = production.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
             .map_err(|_| kvp_policy::Error::Invalid)?;
         let mut store = kvp_policy::RevisionStore::open(&state_path, &trust.organization_id,
             &trust.issuer_public_key, journal_secret)?;
@@ -467,7 +510,7 @@ impl PolicySource {
         let seen = format!("{}:{}", kvp_policy::fingerprint(verified.document()), kvp_policy::fingerprint(verified.signature()));
         Ok((Self { document: PathBuf::new(), signature: PathBuf::new(), public_key: trust.issuer_public_key,
             organization: trust.organization_id, store: Arc::new(Mutex::new(store)), verified_fingerprint: seen.clone(), seen,
-            active_candidate: true, production: Some(files), audit_mode: AuditMode::from_verified(&verified) }, verified))
+            active_candidate: true, production: Some(production), audit_mode: AuditMode::from_verified(&verified) }, verified))
     }
     pub fn open(
         document: PathBuf,
@@ -562,10 +605,10 @@ impl PolicySource {
         &mut self,
         control_hubs: Option<&BTreeSet<String>>,
     ) -> Result<Option<VerifiedPolicy>, kvp_policy::Error> {
-        if let Some(files) = &self.production {
+        if let Some(production) = &self.production {
             // Recheck independent public floor even when raw policy is unchanged.
             // Missing/expired authority is terminal, never a fallback to old data.
-            let (trust, p) = files.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
+            let (trust, p) = production.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
                 .map_err(|_| kvp_policy::Error::Store)?;
             if trust.issuer_public_key != self.public_key || trust.organization_id != self.organization {
                 return Err(kvp_policy::Error::Store);
@@ -961,6 +1004,62 @@ impl Server {
         self.source = Some(source);
     }
 
+    fn install_commercial_policy(
+        &mut self,
+        next: VerifiedPolicy,
+        observed: &CommercialListener,
+    ) -> Result<(), ServerError> {
+        let preserve = unix_now().is_some_and(|now| next.is_time_only_renewal_of(&self.policy, now));
+        let replacement = if preserve {
+            None
+        } else {
+            let (fabric, grants) = build_commercial_fabric(&next)?;
+            let router = router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
+                .map_err(|_| ServerError::InvalidPolicy)?;
+            Some((fabric, grants, router))
+        };
+        let mut state = self.state.lock().expect("state lock");
+        if let Some((mut fabric, grants, router)) = replacement {
+            if let Some(control) = &state.control {
+                merge_control_hubs(&mut fabric, &control.organization, &control.hubs)
+                    .map_err(|_| ServerError::InvalidPolicy)?;
+            }
+            state.epoch = state.epoch.wrapping_add(1);
+            state.sessions.clear();
+            state.fabric = fabric;
+            state.router = router;
+            state.bridge_senders.clear();
+            state.bridge_counters.clear();
+            self.grants = grants;
+        }
+        state.policy = next.policy().clone();
+        state.policy_document = next.document().to_vec();
+        state.policy_signature = next.signature().to_vec();
+        state.verified_policy = Some(next.clone());
+        self.policy = next;
+        drop(state);
+        if !preserve {
+            ethernet_bridge::start(&self.state, &observed.live);
+        }
+        Ok(())
+    }
+
+    fn expire_commercial_admissions(&self, now: u64) {
+        let mut state = self.state.lock().expect("state lock");
+        let expired: Vec<_> = state.sessions.iter()
+            .filter(|(_, session)| session.admission_expires_at.is_some_and(|expiry| now >= expiry))
+            .map(|(key, session)| (key.clone(), session.generation))
+            .collect();
+        for (key, generation) in expired {
+            if remove_session_generation(&mut state.sessions, &key, generation) {
+                if let Ok(hub) = state.fabric.hub_mut(&key.0, &key.0, &key.1) {
+                    let _ = hub.forget_port(key.2);
+                }
+                event(AuditMode::Commercial, "admission_expired", &key.0, &key.1, key.2);
+            }
+        }
+    }
+
     /// Optional additional deny-only certificate restriction; never replaces signed policy.
     pub fn set_identity_directory(&mut self, path: PathBuf) -> Result<(), ServerError> {
         if !path.is_absolute() { return Err(ServerError::InvalidPolicy); }
@@ -1032,30 +1131,14 @@ impl Server {
                 _ = timer.tick() => {
                     local_session_access::expire(&mut self.state.lock().expect("state lock"), Instant::now());
                     let now = match unix_now() { Some(now) => now, None => break };
+                    self.expire_commercial_admissions(now);
                     let next = {
                         let state = self.state.lock().expect("state lock");
                         source.reload(state.control.as_ref().map(|c| &c.hubs))
                     };
                     match next {
                         Ok(Some(next)) => {
-                            let prepared = build_commercial_fabric(&next)
-                                .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
-                                    .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
-                            let Ok((mut fabric, grants, router)) = prepared else { break };
-                            let mut state = self.state.lock().expect("state lock");
-                            if let Some(control) = &state.control {
-                                if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() { break; }
-                            }
-                            state.epoch = state.epoch.wrapping_add(1);
-                            state.sessions.clear();
-                            state.fabric = fabric; state.router = router;
-                            state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
-                            state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
-                            self.policy = next; self.grants = grants;
-                            state.bridge_senders.clear();
-                            state.bridge_counters.clear();
-                            drop(state);
-                            ethernet_bridge::start(&self.state, &observed.live);
+                            if self.install_commercial_policy(next, &observed).is_err() { break; }
                         }
                         Ok(None) => (),
                         Err(_) => break,
@@ -1109,7 +1192,8 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer },
-                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1130,7 +1214,7 @@ impl Server {
                     let shared = state.lock().expect("state lock");
                     if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
-                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
+                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
                     }
                     operation.as_mut().poll(cx)
@@ -1145,7 +1229,7 @@ impl Server {
                     if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
-                        if active.generation == generation { active.admitted = true; true } else { false }
+                        if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
                     } else { false }
                 };
                 if !current {
@@ -1184,7 +1268,8 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
-                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1273,30 +1358,14 @@ impl Server {
                 _ = timer.tick() => {
                     local_session_access::expire(&mut self.state.lock().expect("state lock"), Instant::now());
                     let now = match unix_now() { Some(now) => now, None => break };
+                    self.expire_commercial_admissions(now);
                     let next = {
                         let state = self.state.lock().expect("state lock");
                         source.reload(state.control.as_ref().map(|c| &c.hubs))
                     };
                     match next {
                         Ok(Some(next)) => {
-                            let prepared = build_commercial_fabric(&next)
-                                .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
-                                    .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
-                            let Ok((mut fabric, grants, router)) = prepared else { break };
-                            let mut state = self.state.lock().expect("state lock");
-                            if let Some(control) = &state.control {
-                                if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() { break; }
-                            }
-                            state.epoch = state.epoch.wrapping_add(1);
-                            state.sessions.clear();
-                            state.fabric = fabric; state.router = router;
-                            state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
-                            state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
-                            self.policy = next; self.grants = grants;
-                            state.bridge_senders.clear();
-                            state.bridge_counters.clear();
-                            drop(state);
-                            ethernet_bridge::start(&self.state, &observed.live);
+                            if self.install_commercial_policy(next, &observed).is_err() { break; }
                         }
                         Ok(None) => (),
                         Err(_) => break,
@@ -1347,7 +1416,8 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
-                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1429,30 +1499,14 @@ impl Server {
                 _ = &mut shutdown => break,
                 _ = timer.tick() => {
                     let now = match unix_now() { Some(now) => now, None => break };
+                    self.expire_commercial_admissions(now);
                     let next = {
                         let state = self.state.lock().expect("state lock");
                         source.reload(state.control.as_ref().map(|c| &c.hubs))
                     };
                     match next {
                         Ok(Some(next)) => {
-                            let prepared = build_commercial_fabric(&next)
-                                .and_then(|(fabric, grants)| router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
-                                    .map(|router| (fabric, grants, router)).map_err(|_| ServerError::InvalidPolicy));
-                            let Ok((mut fabric, grants, router)) = prepared else { break };
-                            let mut state = self.state.lock().expect("state lock");
-                            if let Some(control) = &state.control {
-                                if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() { break; }
-                            }
-                            state.epoch = state.epoch.wrapping_add(1);
-                            state.sessions.clear();
-                            state.fabric = fabric; state.router = router;
-                            state.policy = next.policy().clone(); state.policy_document = next.document().to_vec();
-                            state.policy_signature = next.signature().to_vec(); state.verified_policy = Some(next.clone());
-                            self.policy = next; self.grants = grants;
-                            state.bridge_senders.clear();
-                            state.bridge_counters.clear();
-                            drop(state);
-                            ethernet_bridge::start(&self.state, &observed.live);
+                            if self.install_commercial_policy(next, &observed).is_err() { break; }
                         }
                         Ok(None) => (),
                         Err(_) => break,
@@ -1499,7 +1553,8 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer },
-                    admitted: false, closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1520,7 +1575,7 @@ impl Server {
                     let shared = state.lock().expect("state lock");
                     if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
-                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation) {
+                        || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
                     }
                     operation.as_mut().poll(cx)
@@ -1535,7 +1590,7 @@ impl Server {
                     if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
-                        if active.generation == generation { active.admitted = true; true } else { false }
+                        if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
                     } else { false }
                 };
                 if !current {
@@ -1747,6 +1802,7 @@ impl Server {
                                 certificate_sha256: Some(certificate_sha256),
                                 identity: SessionIdentity::Certificate,
                                 admitted: false,
+                                admission_expires_at: None,
                                 closer: Some(authenticated.session.close_handle()),
                                 transport: authenticated.session.kind().as_str(),
                                 listener_id: live[listener_index].instance_id.clone(),
@@ -2061,6 +2117,7 @@ fn start_host_port(
                     certificate_sha256: None,
                     identity: SessionIdentity::Local,
                     admitted: false,
+                    admission_expires_at: None,
                     closer: None,
                     transport: "local_wintun",
                     listener_id: "local-wintun".into(),
@@ -2354,7 +2411,7 @@ mod generation_tests {
         let (client_tx, mut client_rx) = mpsc::channel(8);
         state.sessions.insert(("org".into(), "hub".into(), 1), ActiveSession {
             sender:client_tx, generation:[1;16], certificate_sha256:None,
-            identity:SessionIdentity::CommercialCertificate { layer:2 }, admitted:true,
+            identity:SessionIdentity::CommercialCertificate { layer:2 }, admitted:true, admission_expires_at:None,
             closer:None, transport:"tls_tcp", listener_id:"listener".into(),
         });
         let (bridge_tx, mut bridge_rx) = mpsc::channel(8);
@@ -2407,7 +2464,7 @@ mod generation_tests {
             state.sessions.insert(("org".into(), if port == 5 { "other" } else { "hub" }.into(), port), ActiveSession {
                 sender, generation: [port as u8; 16], certificate_sha256: None,
                 identity: SessionIdentity::CommercialCertificate { layer: if port == 3 { 3 } else { 2 } },
-                admitted: port != 6, closer: None, transport: "tls_tcp", listener_id: "listener".into(),
+                admitted: port != 6, admission_expires_at: None, closer: None, transport: "tls_tcp", listener_id: "listener".into(),
             });
             (port, receiver)
         }).collect();
@@ -2670,6 +2727,7 @@ mod generation_tests {
                 certificate_sha256: Some([1; 32]),
                 identity: SessionIdentity::Certificate,
                 admitted: true,
+                admission_expires_at: None,
                 closer: None,
                 transport: "quic_udp",
                 listener_id: "quic-0".into(),
@@ -2689,6 +2747,7 @@ mod generation_tests {
                 certificate_sha256: Some([2; 32]),
                 identity: SessionIdentity::Certificate,
                 admitted: true,
+                admission_expires_at: None,
                 closer: None,
                 transport: "quic_udp",
                 listener_id: "quic-0".into(),

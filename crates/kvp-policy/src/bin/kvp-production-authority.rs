@@ -55,7 +55,7 @@ fn execute(a: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let time = now()?;
     match a.get(1).map(String::as_str) {
         Some("verify") if a.len()==7 => {
-            let files=ProductionPolicyFiles{trust_anchor:a[2].as_str().into(),trust_anchor_sha256:a[3].clone(),checkpoint:a[4].as_str().into(),profile_sha256:a[5].clone(),history:a[6].as_str().into()};
+            let files=ProductionPolicyFiles{trust_anchor:a[2].as_str().into(),trust_anchor_sha256:a[3].clone(),checkpoint:a[4].as_str().into(),profile_sha256:a[5].clone(),history:a[6].as_str().into(),publication_directory:None};
             let (_,p)=files.verify(time)?;
             println!("{}",serde_json::json!({"verifiedProductionAuthority":true,"revision":p.policy().revision,"policySha256":fingerprint(p.document()),"dataAdmission":false,"nativeValidated":false}));
         },
