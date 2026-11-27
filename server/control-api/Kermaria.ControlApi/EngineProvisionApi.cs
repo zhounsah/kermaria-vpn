@@ -326,11 +326,14 @@ public static partial class EngineProvisionApi
             if(!Equal(owner.Command,Command(payload.Host,HostConfig(root))))throw new Refusal("service_identity_changed");
         }catch(Refusal e){throw new InvalidDataException("Commercial installation unavailable",e);}
     }
-    private static async Task Check(Payload payload,string config, bool allowExpiredListeners = false)
+    private static Task Check(Payload payload,string config, bool allowExpiredListeners = false) =>
+        CheckEngineConfiguration(payload, config, allowExpiredListeners ? "--check-listener-config" : "--check-config");
+
+    private static async Task CheckEngineConfiguration(Payload payload, string config, string command)
     {
         var p=new ProcessStartInfo(payload.Engine){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(config)!};
         foreach(string key in p.Environment.Keys.Where(k=>k.StartsWith("KVPN_",StringComparison.OrdinalIgnoreCase)).ToArray())p.Environment.Remove(key);
-        p.ArgumentList.Add(allowExpiredListeners ? "--check-listener-config" : "--check-config");p.ArgumentList.Add(config);using var child=Process.Start(p)??throw new Refusal("engine_check_unavailable");
+        p.ArgumentList.Add(command);p.ArgumentList.Add(config);using var child=Process.Start(p)??throw new Refusal("engine_check_unavailable");
         static async Task Drain(Stream stream){byte[] buffer=new byte[4096];while(await stream.ReadAsync(buffer)!=0){}}
         var stdout=Drain(child.StandardOutput.BaseStream);var stderr=Drain(child.StandardError.BaseStream);
         try{await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));await Task.WhenAll(stdout,stderr).WaitAsync(TimeSpan.FromSeconds(2));}

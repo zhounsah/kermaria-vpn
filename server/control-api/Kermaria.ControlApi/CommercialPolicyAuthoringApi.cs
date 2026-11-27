@@ -785,6 +785,10 @@ public static partial class CommercialPolicyAuthoringApi
     /// configuration pinning, service and replay-state protocol separately.
     /// No runtime state or file is changed here.
     public static byte[] BuildPolicyTransitionCandidate(byte[] currentEngineConfig,string organizationId,IReadOnlyDictionary<string,string> policy)
+        => BuildPolicyTransitionCandidateCore(currentEngineConfig, organizationId, policy, changeAuthority: false);
+
+    private static byte[] BuildPolicyTransitionCandidateCore(byte[] currentEngineConfig,string organizationId,
+        IReadOnlyDictionary<string,string> policy, bool changeAuthority)
     {
         if(currentEngineConfig is null||currentEngineConfig.Length is <1 or >65536||!Id(organizationId)||policy is null)throw new InvalidDataException("invalid transition input");
         string[] keys=["document","signature","publicKey","history","trustAnchor","checkpoint","trustAnchorSha256","profileSha256"];
@@ -797,8 +801,16 @@ public static partial class CommercialPolicyAuthoringApi
         if(node["mode"]?.GetValue<string>()!="COMMERCIAL"||node["policy_organization"]?.GetValue<string>()!=organizationId)throw new InvalidDataException("engine scope mismatch");
         var authority=node["production_authority"]?.AsObject()??throw new InvalidDataException("engine authority missing");
         if(authority.ContainsKey("publication_directory"))throw new InvalidDataException("indexed publication uses the configured checkpoint");
-        if(!string.Equals(authority["trust_anchor_sha256"]?.GetValue<string>(),policy["trustAnchorSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("trust rotation requires explicit reconfiguration");
-        if(!string.Equals(authority["profile_sha256"]?.GetValue<string>(),policy["profileSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("deployment profile rebind requires explicit reconfiguration");
+        if (!changeAuthority)
+        {
+            if(!string.Equals(authority["trust_anchor_sha256"]?.GetValue<string>(),policy["trustAnchorSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("trust rotation requires explicit reconfiguration");
+            if(!string.Equals(authority["profile_sha256"]?.GetValue<string>(),policy["profileSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("deployment profile rebind requires explicit reconfiguration");
+        }
+        else
+        {
+            authority["trust_anchor_sha256"] = policy["trustAnchorSha256"];
+            authority["profile_sha256"] = policy["profileSha256"];
+        }
         node["policy_document"]=policy["document"];node["policy_signature"]=policy["signature"];node["policy_public_key"]=policy["publicKey"];
         authority["history"]=policy["history"];authority["trust_anchor"]=policy["trustAnchor"];authority["checkpoint"]=policy["checkpoint"];
         byte[] result=JsonSerializer.SerializeToUtf8Bytes(node);if(result.Length>65536)throw new InvalidDataException("engine configuration too large");return result;

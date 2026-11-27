@@ -56,6 +56,7 @@
     <Compile Include="../Kermaria.ControlApi/EngineRestart.cs" Link="EngineRestart.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineListeners.cs" Link="EngineListeners.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineObservedConfiguration.cs" Link="EngineObservedConfiguration.cs" />
+    <Compile Include="../Kermaria.ControlApi/EngineLocalAuthorityMigration.cs" Link="EngineLocalAuthorityMigration.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineCertificateActivation.cs" Link="EngineCertificateActivation.cs" />
     <Compile Include="../../../shared/WindowsBootIdentity.cs" Link="WindowsBootIdentity.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineAdmissionMaintenance.cs" Link="EngineAdmissionMaintenance.cs" />

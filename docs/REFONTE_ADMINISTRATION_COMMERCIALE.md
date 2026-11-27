@@ -29,6 +29,8 @@ Dans **Groupes et accès**, **Enregistrer** prépare l’application des droits 
 
 En boucle locale sous Windows, le moteur Rust a chargé la politique produite par le compilateur de groupes .NET, déconnecté le membre révoqué et refusé sa reconnexion. Un compte hors du groupe s’est reconnecté sous la nouvelle révision. L’application depuis le service Windows installé reste à qualifier.
 
+La commande de maintenance de migration de l’autorité locale requiert un serveur autonome et une autorisation explicite. Elle vérifie la publication expirée attendue contre le point de contrôle et le journal anti-rejeu authentifié. La nouvelle autorité signe en premier des révisions de préparation qui refusent les accès. Seule la révision finale, supérieure à la révision du moteur, peut être activée. Elle reprend les droits et les révocations existants. Les journaux restent en place et l’ancienne clé reste sous sa garde précédente. Le renouvellement local est programmé après confirmation de la révision et des ports par le moteur. Le parcours refuse de remplacer un dépositaire de confiance configuré.
+
 ## Architecture à terminer
 
 1. **Décision administrative et application suivie.** Conserver les API de configuration et les contrôles de concurrence. Relier chaque demande d’application à une révision souhaitée et aux entrées concrètes de compilation. Exécuter le travail côté serveur, avec une identité interne bornée à l’organisation et l’audit de l’administrateur à l’origine du changement. Réutiliser le compilateur existant, le signataire et les contrôles de confiance. Confirmer « Appliqué » par observation du moteur et reprendre les tentatives à partir d’un journal durable.

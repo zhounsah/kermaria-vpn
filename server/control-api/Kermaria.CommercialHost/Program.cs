@@ -13,6 +13,11 @@ if (args is ["--refresh-engine-package", var maintenanceReason])
     await EngineProvisionApi.RefreshPackageOffline(maintenanceReason);
     return;
 }
+if (args is [("--review-local-authority-migration" or "--migrate-local-authority") and var migration, var expectedPredecessor])
+{
+    await EngineProvisionApi.MigrateLocalAuthority(expectedPredecessor, apply: migration == "--migrate-local-authority");
+    return;
+}
 if (args is [("--refresh-msi-engine-package" or "--restore-msi-engine-package") and var operation, var transaction])
 {
     if (!Guid.TryParseExact(transaction, "N", out var id) || id == Guid.Empty)

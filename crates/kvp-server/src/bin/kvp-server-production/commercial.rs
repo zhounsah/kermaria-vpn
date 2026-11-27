@@ -757,6 +757,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let startup_checkpoint = if let Some(settings) = &c.startup_checkpoint_custodian {
         Some(startup_checkpoint::check(settings, &c.production_authority.checkpoint).await?)
     } else { None };
+    if operation == "--check-authority-migration-source" {
+        let info = expired.ok_or("authority migration requires a verified expired predecessor")?;
+        let store = kvp_policy::RevisionStore::open(&c.policy_state, &c.policy_organization, &key, &journal_key)?;
+        if !store.matches_current_policy(info.revision, &policy) {
+            return Err("authority migration predecessor differs from the authenticated policy journal".into());
+        }
+        return Ok(());
+    }
     if operation == "--check-config" || operation == "--check-listener-config" {
         println!("commercial listener configuration and signed policy identity verified; no listener started");
         return Ok(());

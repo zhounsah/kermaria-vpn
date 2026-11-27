@@ -1535,6 +1535,10 @@ fn open_locked_journal(path: &Path) -> Result<File, Error> {
 }
 
 impl RevisionStore {
+    pub fn matches_current_policy(&self, revision: u64, document: &[u8]) -> bool {
+        !self.poisoned && revision == self.revision && fingerprint(document) == self.hash
+    }
+
     #[cfg(any(unix, windows))]
     pub fn open(
         path: &Path,
