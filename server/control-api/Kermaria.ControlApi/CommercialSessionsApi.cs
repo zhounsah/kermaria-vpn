@@ -16,7 +16,11 @@ public static class CommercialSessionsApi
     private sealed record Connections(ulong Revision, Dictionary<string, Connection> Organizations, ConnectionAudit[]? Audit = null);
     private sealed record ConnectionInput(string? OrganizationId, int Port, string? ControlTokenFile);
     private sealed record DisconnectRequest(uint PortId, string? Generation, string? Reason, string? IdempotencyKey);
-    private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint, [property:JsonPropertyName("identity_type")] string? IdentityType=null, [property:JsonPropertyName("directory_subject_id")] string? DirectorySubjectId=null, [property:JsonPropertyName("certificate_sha256")] string? CertificateSha256=null, string? Layer=null);
+    private sealed record EngineSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint,
+        [property:JsonPropertyName("identity_type")] string? IdentityType=null,
+        [property:JsonPropertyName("directory_subject_id")] string? DirectorySubjectId=null,
+        [property:JsonPropertyName("certificate_sha256")] string? CertificateSha256=null, string? Layer=null,
+        [property:JsonPropertyName("local_account_id"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? LocalAccountId=null);
     private sealed record EngineSessions(string Mode, string Organization, string Revision, EngineSession[] Sessions);
     internal sealed record LocalPolicyGrant(string SubjectId, string[] AllowedModes);
     internal sealed record EngineLocalPolicy(int Version, string Mode, string Source, string Organization, string? Hub,
@@ -69,7 +73,7 @@ public static class CommercialSessionsApi
             try {
                 if (!ValidScope(store, org, hub)) return Results.NotFound();
                 var connection = state.Get(org); if (connection is null) return Unavailable("unconfigured");
-                var snapshot = await FetchSessions(connection, org, context.RequestAborted);
+                var snapshot = await FetchSessions(connection, org, context.RequestAborted, includeLocalAccount: true);
                 if (snapshot is null) return Unavailable("unreachable_or_invalid_engine_response");
                 return Results.Json(new { available = true, source = "engine", revision = snapshot.Revision, sessions = snapshot.Sessions.Where(x => x.HubId == hub).ToArray() });
             } catch (Exception e) when (StorageFailure(e) || e is ArgumentException) { return Unavailable("configuration_unavailable"); }
@@ -127,22 +131,25 @@ public static class CommercialSessionsApi
     private static bool ValidSessionIdentity(EngineSession value)
     {
         static bool Hash(string? hash)=>hash is {Length:64}&&hash.All(Uri.IsHexDigit);
-        if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&
+        if(value.IdentityType=="directory")return value.State=="admitted"&&value.CertificateThumbprint is null&&value.CertificateSha256 is null&&value.LocalAccountId is null&&value.Layer is ("L2" or "L3")&&value.DirectorySubjectId is {Length:>0 and <=184}&&
             (LocalHubAccounts.ValidSubjectId(value.DirectorySubjectId)||System.Text.RegularExpressions.Regex.IsMatch(value.DirectorySubjectId,@"^S-1-(?:[0-9]+-){1,14}[0-9]+$"));
         bool legacy=value.State=="connected"&&value.Layer is null;
         bool commercial=value.IdentityType=="certificate"&&value.State=="admitted"&&value.Layer is ("L2" or "L3");
+        if(value.LocalAccountId is not null&&(!commercial||!LocalHubAccounts.ValidSubjectId(value.LocalAccountId)||!Hash(value.CertificateSha256)))return false;
         return (value.IdentityType is null or "certificate")&&(legacy||commercial)&&Hash(value.CertificateThumbprint)&&value.DirectorySubjectId is null&&(value.CertificateSha256 is null||string.Equals(value.CertificateSha256,value.CertificateThumbprint,StringComparison.OrdinalIgnoreCase));
     }
-    private static async Task<EngineSessions?> FetchSessions(Connection connection, string org, CancellationToken cancellation)
+    private static async Task<EngineSessions?> FetchSessions(Connection connection, string org, CancellationToken cancellation, bool includeLocalAccount = false)
     {
         try {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
             using var token = ReadToken(connection.ControlTokenFile);
-            using var request = Request(HttpMethod.Get, connection, "/internal/v1/effective-sessions?organization=" + Uri.EscapeDataString(org), token.Value);
+            string path = "/internal/v1/effective-sessions?organization=" + Uri.EscapeDataString(org);
+            if (includeLocalAccount) path += "&include_local_account=true";
+            using var request = Request(HttpMethod.Get, connection, path, token.Value);
             using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (!response.IsSuccessStatusCode) return null;
-            var value = await ReadResponse<EngineSessions>(response, 65536, deadline.Token);
-            if (!ValidMode(value.Mode) || value.Organization != org || !ParseRevision(value.Revision, out var revision) || revision == 0 || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !ProductConfiguration.Id(x.HubId) || x.PortId == 0 || !LowerHex(x.Generation, 32) || !ValidSessionIdentity(x)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            var value = await ReadResponse<EngineSessions>(response, 262144, deadline.Token);
+            if (!ValidMode(value.Mode) || value.Organization != org || !ParseRevision(value.Revision, out var revision) || revision == 0 || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !ProductConfiguration.Id(x.HubId) || x.PortId == 0 || !LowerHex(x.Generation, 32) || !ValidSessionIdentity(x) || x.LocalAccountId is not null && (!includeLocalAccount || value.Mode != "COMMERCIAL")) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
             return value;
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }

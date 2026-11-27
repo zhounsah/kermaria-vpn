@@ -535,6 +535,20 @@ try{
   if((bool)validate.Invoke(null,[item])! !=sample.allowed)throw new InvalidOperationException("Session identity contract mismatch");
   results.Add(new{name="wire session "+sample.type+" "+sample.state+" "+sample.layer+" expected "+sample.allowed,kind="wire_fixture",accepted=sample.allowed});
  }
+ string accountId="local:"+new string('d',32);
+ bool AcceptsAccount(string account,string state,string? layer,string? certificateHash,string type="certificate",string? sid=null)
+ {
+     byte[] wireAccount=JsonSerializer.SerializeToUtf8Bytes(new{hubId="qa-hub",portId=1,generation=new string('b',32),
+         state,layer,certificateThumbprint=type=="certificate"?hash:null,certificate_sha256=certificateHash,
+         identity_type=type, directory_subject_id=sid, local_account_id=account});
+     var item=JsonSerializer.Deserialize(wireAccount,sessionType,new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+     return validate.Invoke(null,[item]) is true;
+ }
+ if(!AcceptsAccount(accountId,"admitted","L2",hash)||AcceptsAccount("S-1-5-21-1","admitted","L2",hash)||
+     AcceptsAccount(accountId,"connected",null,hash)||AcceptsAccount(accountId,"admitted","L3",null)||
+     AcceptsAccount(accountId,"admitted","L2",null,"directory","S-1-5-21-1"))
+     throw new InvalidOperationException("Invalid local account attribution in a session snapshot");
+ results.Add(new{name="wire signed certificate session attributes only a verified local account",kind="wire_fixture",accepted=true});
  await app.StartAsync();
  string url=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
  using var anonymous=new HttpClient{BaseAddress=new Uri(url)};

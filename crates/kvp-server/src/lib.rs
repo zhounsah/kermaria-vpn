@@ -66,7 +66,7 @@ type Key = (String, String, u32);
 #[derive(Clone)]
 enum SessionIdentity {
     Certificate,
-    CommercialCertificate { layer: u8 },
+    CommercialCertificate { layer: u8, local_account_id: Option<String> },
     Directory { subject_hash: [u8; 32], sid: String, layer: u8, required_group_sid: Option<String>, session_epoch: Option<String>, local_access: Option<local_session_access::AuthorizationWindow> },
     Local,
 }
@@ -1213,7 +1213,7 @@ impl Server {
             let Some(Ok(Some(request))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
-            let Some(binding) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
+            let Some((binding, local_account_id)) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
             let mut subject_hash = [0; 32];
             subject_hash.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, request.client_certificate.as_ref()).as_ref());
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1228,7 +1228,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
-                    identity: SessionIdentity::CommercialCertificate { layer: request.layer },
+                    identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
                     closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
@@ -1574,7 +1574,7 @@ impl Server {
             let Some(Ok(Some(request))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
-            let Some(binding) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
+            let Some((binding, local_account_id)) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
             let mut subject_hash = [0; 32];
             subject_hash.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, request.client_certificate.as_ref()).as_ref());
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1589,7 +1589,7 @@ impl Server {
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
-                    identity: SessionIdentity::CommercialCertificate { layer: request.layer },
+                    identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
                     closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
                 });
@@ -2083,19 +2083,20 @@ fn group_check_current(required: Option<&str>, checked: Option<&GroupCheck>, epo
     }
 }
 fn commercial_certificate_binding(policy: &VerifiedPolicy, request: &kvp_transport_quic::certificate_tls::Request,
-    mode: kvp_policy::SubjectMode, now: u64) -> Option<Binding> {
+    mode: kvp_policy::SubjectMode, now: u64) -> Option<(Binding, Option<String>)> {
     let certificate = request.client_certificate.as_ref();
     if policy.policy().bindings.iter().any(|binding| binding.hub_id == request.hub_id && binding.certificate_der == certificate) {
         // An individually assigned certificate never falls through to another
         // account when a requested mode has been denied.
-        return policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, certificate, mode, now).ok().cloned();
+        return policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, certificate, mode, now)
+            .ok().map(|binding| (binding.clone(), None));
     }
     let common_name = request.client_common_name()?;
     let binding = policy.authorize_signed_client_certificate(&request.organization_id, &request.hub_id, certificate,
         &request.client_authority_sha256, &common_name, mode, now).ok()?;
-    Some(Binding { certificate_der: certificate.to_vec(), organization_id: binding.organization_id.clone(),
+    Some((Binding { certificate_der: certificate.to_vec(), organization_id: binding.organization_id.clone(),
         hub_id: binding.hub_id.clone(), port_id: binding.port_id, vlan_id: binding.vlan_id, source_mac: binding.source_mac,
-        max_unicast_frames_per_second: None })
+        max_unicast_frames_per_second: None }, Some(binding.subject_sid.clone())))
 }
 
 fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<String>, Instant, Option<GroupCheck>)>>,
@@ -2284,7 +2285,7 @@ fn dispatch_frame(
             }
         }
         let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
-            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
+            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
         let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
             let result = if from_l3 { h.forward_routed(port, &frame, now) } else { h.forward(port, &frame, now) };
@@ -2304,7 +2305,7 @@ fn dispatch_frame(
                 .as_ref()
                 .is_some_and(|r| r.is_port(&hub, delivery.port));
             let to_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), delivery.port))
-                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3 }));
+                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
             // L3 directory sessions may communicate only through an explicitly
             // configured router port, not as Ethernet peers on the fabric.
             if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }
@@ -2466,7 +2467,7 @@ mod generation_tests {
         let (client_tx, mut client_rx) = mpsc::channel(8);
         state.sessions.insert(("org".into(), "hub".into(), 1), ActiveSession {
             sender:client_tx, generation:[1;16], certificate_sha256:None,
-            identity:SessionIdentity::CommercialCertificate { layer:2 }, admitted:true, admission_expires_at:None,
+            identity:SessionIdentity::CommercialCertificate { layer:2, local_account_id:None }, admitted:true, admission_expires_at:None,
             closer:None, transport:"tls_tcp", listener_id:"listener".into(),
         });
         let (bridge_tx, mut bridge_rx) = mpsc::channel(8);
@@ -2518,7 +2519,7 @@ mod generation_tests {
             let (sender, receiver) = mpsc::channel(8);
             state.sessions.insert(("org".into(), if port == 5 { "other" } else { "hub" }.into(), port), ActiveSession {
                 sender, generation: [port as u8; 16], certificate_sha256: None,
-                identity: SessionIdentity::CommercialCertificate { layer: if port == 3 { 3 } else { 2 } },
+                identity: SessionIdentity::CommercialCertificate { layer: if port == 3 { 3 } else { 2 }, local_account_id: None },
                 admitted: port != 6, admission_expires_at: None, closer: None, transport: "tls_tcp", listener_id: "listener".into(),
             });
             (port, receiver)

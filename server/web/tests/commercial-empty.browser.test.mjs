@@ -320,6 +320,49 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await account.getByText("Compte de la recette", { exact: true }).waitFor();
   await button("Sessions").click();
   await page.getByRole("alert").filter({ hasText: /Moteur non configuré/ }).waitFor();
+  const accountResponse = await page.request.get(origin + accountsPath, { headers: { Authorization: `Bearer ${credential}` } });
+  const certificateAccount = (await accountResponse.json()).accounts.find(item => item.username === "compte-certificat-signe");
+  const sessionPath = `${origin}/api/v1/hubs/${hub.organizationId}/${hub.id}/sessions`;
+  const initialGeneration = "b".repeat(32), replacementGeneration = "c".repeat(32);
+  let activeGeneration = initialGeneration;
+  const disconnects = [];
+  await page.route(sessionPath, route => route.fulfill({ json: {
+    available: true, source: "engine", revision: "1", sessions: !activeGeneration ? [] : [{
+      hubId: hub.id, portId: 7, generation: activeGeneration, state: "admitted", layer: "L2",
+      identity_type: "certificate", certificateThumbprint: "a".repeat(64), certificate_sha256: "a".repeat(64),
+      local_account_id: certificateAccount.subjectId,
+    }],
+  } }));
+  await page.route(`${sessionPath}/disconnect`, route => {
+    disconnects.push(route.request().postDataJSON());
+    if (disconnects.length === 2) {
+      activeGeneration = replacementGeneration;
+      return route.fulfill({ json: { available: true, source: "engine", result: "replayed" } });
+    }
+    if (disconnects.length === 3) activeGeneration = "";
+    return route.abort("failed");
+  });
+  await button("Actualiser les sessions").click();
+  const namedSession = page.getByRole("row").filter({ hasText: "compte-certificat-signe" });
+  assert.equal(await namedSession.getByRole("cell", { name: "L2" }).textContent(), "L2");
+  const disconnect = async () => {
+    page.once("dialog", async dialog => {
+      assert.match(dialog.message(), /compte-certificat-signe/);
+      await dialog.accept();
+    });
+    await button("Déconnecter", namedSession).click();
+  };
+  await disconnect();
+  await page.getByRole("alert").filter({ hasText: /session ciblée est encore active/ }).waitFor();
+  await disconnect();
+  await page.getByText("Le moteur confirme la déconnexion.", { exact: true }).waitFor();
+  assert.equal(disconnects[0].generation, initialGeneration);
+  assert.deepEqual(disconnects[1], disconnects[0]);
+  await disconnect();
+  await page.getByText("La session ciblée n’est plus active.", { exact: true }).waitFor();
+  assert.equal(disconnects[2].generation, replacementGeneration);
+  assert.notEqual(disconnects[2].idempotencyKey, disconnects[0].idempotencyKey);
+  assert.equal(await page.getByText("Le moteur confirme la déconnexion.", { exact: true }).count(), 0);
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();
   assert.equal(await page.locator("vite-error-overlay").count(), 0);

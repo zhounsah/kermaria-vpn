@@ -119,6 +119,13 @@ struct StatusQuery {
     organization: String,
 }
 
+#[derive(Deserialize)]
+struct EffectiveSessionsQuery {
+    organization: String,
+    #[serde(default)]
+    include_local_account: bool,
+}
+
 struct StatusState {
     mode: &'static str,
     active: bool,
@@ -1862,7 +1869,7 @@ async fn hub_local_policy(
 
 async fn effective_sessions(
     AxumState(source): AxumState<Arc<StatusState>>,
-    Query(query): Query<StatusQuery>,
+    Query(query): Query<EffectiveSessionsQuery>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let engine = source
@@ -1879,10 +1886,20 @@ async fn effective_sessions(
                 && session.is_admitted_now()
                 && (source.mode == "COMMERCIAL" || matches!(&session.identity, crate::SessionIdentity::Certificate))
                 && match &session.identity {
-                    crate::SessionIdentity::Certificate | crate::SessionIdentity::CommercialCertificate { .. } => session.certificate_sha256.is_some_and(|hash| {
-                        let hash = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                        !engine.policy.revoked_subjects.contains(&hash)
-                    }),
+                    crate::SessionIdentity::Certificate | crate::SessionIdentity::CommercialCertificate { .. } => {
+                        let certificate_current = session.certificate_sha256.is_some_and(|hash| {
+                            let hash = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                            !engine.policy.revoked_subjects.contains(&hash)
+                        });
+                        certificate_current && match &session.identity {
+                            crate::SessionIdentity::CommercialCertificate { local_account_id: Some(account), .. } =>
+                                kvp_policy::subject_hash(&key.0, account).is_ok_and(|hash| {
+                                    let hash = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                                    !engine.policy.revoked_subjects.contains(&hash)
+                                }),
+                            _ => true,
+                        }
+                    },
                     crate::SessionIdentity::Directory { subject_hash, .. } => {
                         let hash = subject_hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
                         !engine.policy.revoked_subjects.contains(&hash)
@@ -1900,7 +1917,7 @@ async fn effective_sessions(
                     "state": "connected"
                 });
             }
-            serde_json::json!({
+            let mut result = serde_json::json!({
             "hubId": key.1,
             "portId": key.2,
             "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
@@ -1908,9 +1925,16 @@ async fn effective_sessions(
             "identity_type": match &session.identity { crate::SessionIdentity::Directory { .. } => "directory", _ => "certificate" },
             "directory_subject_id": match &session.identity { crate::SessionIdentity::Directory { sid, .. } => Some(sid.as_str()), _ => None },
             "certificate_sha256": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
-            "layer": match &session.identity { crate::SessionIdentity::Directory { layer: 2, .. } | crate::SessionIdentity::CommercialCertificate { layer: 2 } => Some("L2"), crate::SessionIdentity::Directory { layer: 3, .. } | crate::SessionIdentity::CommercialCertificate { layer: 3 } => Some("L3"), _ => None },
+            "layer": match &session.identity { crate::SessionIdentity::Directory { layer: 2, .. } | crate::SessionIdentity::CommercialCertificate { layer: 2, .. } => Some("L2"), crate::SessionIdentity::Directory { layer: 3, .. } | crate::SessionIdentity::CommercialCertificate { layer: 3, .. } => Some("L3"), _ => None },
             "state": match &session.identity { crate::SessionIdentity::Directory { .. } | crate::SessionIdentity::CommercialCertificate { .. } => "admitted", _ => "connected" }
-        })}).collect();
+            });
+            if query.include_local_account {
+                if let crate::SessionIdentity::CommercialCertificate { local_account_id: Some(account), .. } = &session.identity {
+                    result["local_account_id"] = serde_json::json!(account);
+                }
+            }
+            result
+        }).collect();
     Ok(Json(
         serde_json::json!({"mode":source.mode, "organization":query.organization,
         "revision":engine.policy.revision.to_string(), "sessions":sessions}),
@@ -2725,8 +2749,9 @@ mod tests {
             let observed = accept.await.unwrap().unwrap();
             let access = crate::commercial_certificate_binding(&signed, &observed, kvp_policy::SubjectMode::L2, now);
             assert_eq!(access.is_some(), accepted);
-            if let Some(binding) = access {
+            if let Some((binding, account)) = access {
                 assert_eq!((binding.port_id, binding.vlan_id), (7, 22));
+                assert_eq!(account.as_deref(), Some(subject));
                 let mut individual = policy.clone();
                 individual["bindings"] = serde_json::json!([{"certificate_der":observed.client_certificate.as_ref(),
                     "organization_id":"org-a","hub_id":"hub","port_id":9,"vlan_id":22,"source_mac":[2,0,0,0,0,9]}]);
@@ -2844,7 +2869,13 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, Renewal }
+    #[tokio::test]
+    async fn signed_certificate_session_is_named_and_disconnect_targets_its_generation() {
+        mixed_tls_commercial_fabric(MixedTlsScenario::SignedDisconnect).await;
+    }
+
+    #[cfg(windows)]
+    enum MixedTlsScenario { Directory, LocalEpoch, Renewal, SignedDisconnect }
 
     #[cfg(windows)]
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
@@ -2856,6 +2887,7 @@ mod tests {
         use std::time::Duration;
         let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
+        let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
         let now = crate::unix_now().unwrap();
         let initial_expiry = now + if renewal { 10 } else { 600 };
         let ca_key = RcKey::generate().unwrap();
@@ -2883,7 +2915,7 @@ mod tests {
             "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
             "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
         let certificate_subject = "local:abcdef0123456789abcdef0123456789";
-        if renewal {
+        if renewal || signed_disconnect {
             signed_policy["bindings"] = serde_json::json!([]);
             signed_policy["certificate_mode_grants"] = serde_json::json!([]);
             signed_policy["subject_bindings"].as_array_mut().unwrap().push(serde_json::json!({
@@ -2953,6 +2985,11 @@ mod tests {
         server.set_policy_source(source);
         server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
         server.register_commercial_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2]).unwrap();
+        let status = if signed_disconnect {
+            let service = server.status_service_commercial(StatusConfig { organization_id: "org-a".into(), token: "a".repeat(32), port: 0 }).unwrap();
+            let listener = service.bind().await.unwrap();
+            Some((listener.local_addr().unwrap(), tokio::spawn(service.serve(listener))))
+        } else { None };
         let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
             epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0,
         }));
@@ -2994,6 +3031,62 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if let Some((address, status_task)) = status {
+            let token = "b".repeat(32);
+            let snapshot = |account| {
+                let request_path = format!("/internal/v1/effective-sessions?organization=org-a&include_local_account={account}");
+                let token = token.clone();
+                async move {
+                    let response = get_request(address, &token, &request_path).await;
+                    assert!(response.starts_with("HTTP/1.1 200"));
+                    let value: serde_json::Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+                    value["sessions"].as_array().unwrap().clone()
+                }
+            };
+            let before = snapshot(true).await;
+            let named = before.iter().find(|session| session["portId"] == 1).unwrap();
+            assert_eq!(named["local_account_id"], certificate_subject);
+            assert_eq!(named["identity_type"], "certificate");
+            assert!(snapshot(false).await.iter().all(|session| session.get("local_account_id").is_none()));
+            let generation = named["generation"].as_str().unwrap();
+            let command = |key: &str| serde_json::json!({"organization":"org-a", "id":"hub",
+                "name":format!("1-{generation}"),"reasonHash":"a".repeat(64),"key":key}).to_string();
+            let disconnect = |body: &str| {
+                let token = token.clone();
+                let body = body.to_owned();
+                async move { post_request(address, &token, "/internal/v1/sessions/disconnect", &body).await }
+            };
+            let original = command("11111111-1111-4111-8111-111111111111");
+            let response = disconnect(&original).await;
+            assert!(response.starts_with("HTTP/1.1 200") && response.contains("\"disconnected\""));
+            assert!(tokio::time::timeout(Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().is_err());
+            let after = snapshot(true).await;
+            assert_eq!(after.len(), 1);
+            assert_eq!(after[0]["portId"], 2);
+
+            let mut next = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+            let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec();
+            wire.extend_from_slice(&[10; 16]);
+            wire.extend_from_slice(b"org-ahub");
+            next.write_all(&wire).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), next.read_exact(&mut reply)).await.unwrap().unwrap();
+            assert_eq!(&reply[..4], b"KVA5");
+            let replay = disconnect(&original).await;
+            assert!(replay.starts_with("HTTP/1.1 200") && replay.contains("\"replayed\""));
+            let stale = command("22222222-2222-4222-8222-222222222222");
+            assert!(disconnect(&stale).await.starts_with("HTTP/1.1 409"));
+            let reconnected = snapshot(true).await;
+            let named = reconnected.iter().find(|session| session["portId"] == 1).unwrap();
+            assert_eq!(named["local_account_id"], certificate_subject);
+            assert_ne!(named["generation"], generation);
+            dir.write_all(&packet).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), next.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, packet);
+            stop.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
+            status_task.abort();
+            return;
+        }
         if renewal {
             assert_eq!(u64::from_be_bytes(reply[49..57].try_into().unwrap()), initial_expiry);
             let original_epoch = engine_state.lock().unwrap().epoch;

@@ -397,6 +397,10 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     if (await saveDirectory(next, why)) setNotice(translate("Suppression enregistrée par le serveur.", "Deletion saved by the server."));
   }
   function sessionIdentity(session: HubSession) {
+    if (session.local_account_id) {
+      return localAccounts?.accounts.find(account => account.subjectId === session.local_account_id)?.username
+        ?? t("Compte par certificat signé", "Signed-certificate account");
+    }
     if (session.identity_type === "directory") {
       return localAccounts?.accounts.find(account => account.subjectId === session.directory_subject_id)?.username
         ?? t("Compte d’annuaire", "Directory account");
@@ -410,14 +414,34 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     if (!attempt.current || attempt.current.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true); setSessionError(""); setNotice("");
     try {
-      const ack = await request(`${sessionPath}/disconnect`, token, { method: "POST", body: JSON.stringify({ portId: session.portId, generation: session.generation, reason: disconnectReason, idempotencyKey: attempt.current.key }) });
-      if (!isObject(ack) || ack.available !== true || ack.source !== "engine" || (ack.result !== "disconnected" && ack.result !== "replayed")) throw new Error(t("Le résultat de la déconnexion est inconnu. Actualisez les sessions.", "The disconnect result is unknown. Refresh the sessions."));
+      let acknowledged = false;
+      try {
+        const ack = await request(`${sessionPath}/disconnect`, token, { method: "POST", signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ portId: session.portId, generation: session.generation, reason: disconnectReason, idempotencyKey: attempt.current.key }) });
+        acknowledged = isObject(ack) && ack.available === true && ack.source === "engine" && (ack.result === "disconnected" || ack.result === "replayed");
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          if (currentScope.current === scope) setSessionError(message(error));
+          return;
+        }
+      }
       if (currentScope.current !== scope) return;
-      attempt.current = null;
       const refreshed = await loadSessions();
-      const gone = refreshed && !refreshed.sessions.some(item => item.portId === session.portId && item.generation === session.generation);
-      setNotice(gone ? t("Le moteur confirme la déconnexion.", "The engine confirmed the disconnection.") : t("Déconnexion demandée. Actualisez les sessions pour en confirmer l’état.", "Disconnection requested. Refresh the sessions to confirm the result."));
-    } catch (e) { if (currentScope.current === scope) setSessionError(message(e)); } finally { setBusy(false); }
+      if (currentScope.current !== scope) return;
+      if (!refreshed) {
+        setNotice(t("Impossible de confirmer l’état après la demande de déconnexion. Actualisez les sessions.",
+          "Could not confirm the state after the disconnect request. Refresh the sessions."));
+        return;
+      }
+      if (refreshed.sessions.some(item => item.portId === session.portId && item.generation === session.generation)) {
+        setSessionError(t("La session ciblée est encore active. Vous pouvez réessayer la déconnexion.",
+          "The selected session is still active. You can retry the disconnect."));
+        return;
+      }
+      attempt.current = null;
+      setNotice(acknowledged ? t("Le moteur confirme la déconnexion.", "The engine confirmed the disconnection.") :
+        t("La session ciblée n’est plus active.", "The selected session is no longer active."));
+    } finally { setBusy(false); }
   }
   return <section className="ham" aria-label={t("Accès au hub", "Hub access")}>
     {notice && <p role="status">{notice}</p>}

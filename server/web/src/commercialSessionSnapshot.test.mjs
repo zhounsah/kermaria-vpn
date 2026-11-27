@@ -18,3 +18,11 @@ test("password admission requires a canonical AD or local subject and no certifi
  assert.equal(parse({...directory,directory_subject_id:"local:"+"0".repeat(32)}),null);
  assert.equal(parse({...directory,directory_subject_id:"local:"+"A".repeat(32)}),null);
 });
+test("a signed-certificate session names only an admitted local account with the observed certificate",()=>{
+ const named={...base,identity_type:"certificate",state:"admitted",layer:"L2",local_account_id:"local:"+"d".repeat(32)};
+ assert.equal(parse(named)?.sessions[0].local_account_id,named.local_account_id);
+ for(const patch of [{local_account_id:"S-1-5-21-1"},{local_account_id:"local:"+"0".repeat(32)},
+    {certificate_sha256:null},{state:"connected",layer:null},{identity_type:"directory",certificate_sha256:null,
+      certificateThumbprint:null,directory_subject_id:"S-1-5-21-1"}])
+    assert.equal(parse({...named,...patch}),null);
+});
