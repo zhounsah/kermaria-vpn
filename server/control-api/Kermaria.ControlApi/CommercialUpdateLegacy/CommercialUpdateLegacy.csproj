@@ -8,6 +8,7 @@
     <Compile Include="../UpdateIdentity.cs" />
     <Compile Include="../UpdateAuthority.cs" />
     <Compile Include="../UpdateStore.cs" />
+    <Compile Include="../MachineAuthorizationDeniedException.cs" />
     <Compile Include="../UpdatePackageAuthenticode.cs" />
     <Compile Include="CommercialUpdateStoreBridge.cs" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />

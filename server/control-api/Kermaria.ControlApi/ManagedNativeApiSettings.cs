@@ -12,7 +12,7 @@ public sealed record ManagedNativeApiSettings(string RootPath, string ServerName
     internal void Validate()
     {
         if (!Path.IsPathFullyQualified(RootPath) || RootPath.StartsWith(@"\\", StringComparison.Ordinal) ||
-            Uri.CheckHostName(ServerName) != UriHostNameType.Dns || Port != 5093 ||
+            Uri.CheckHostName(ServerName) != UriHostNameType.Dns || Port is < 1 or > 65535 ||
             !ManagedNativeContract.Hash(ServerCertificateSha256) || !ManagedNativeContract.Hash(ClientRootSha256) ||
             PipeName is not { Length: > 0 and <= 128 } || PipeName.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
             throw new InvalidDataException("Configuration API native invalide");
@@ -28,10 +28,11 @@ public sealed record ManagedNativeApiSettings(string RootPath, string ServerName
         if (matches.Length != 1 || privateKey && !matches[0].HasPrivateKey) throw new InvalidDataException("Certificat natif absent ou ambigu");
         return matches[0];
     }
-    internal void Configure(KestrelServerOptions options, X509Certificate2 certificate, X509Certificate2 root)
+    internal void Configure(KestrelServerOptions options, X509Certificate2 certificate, X509Certificate2 root,
+        IPAddress? listenAddress = null)
     {
         Validate();
-        options.Listen(IPAddress.Any, Port, listen =>
+        options.Listen(listenAddress ?? IPAddress.Any, Port, listen =>
         {
             listen.Protocols = HttpProtocols.Http1;
             listen.UseHttps(https =>

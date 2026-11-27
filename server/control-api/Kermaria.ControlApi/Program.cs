@@ -601,7 +601,7 @@ public static class ControlApi
             {
                 if (!nativeSettings.IsListener(context)) { await next(context); return; }
                 context.Response.Headers.CacheControl = "no-store";
-                await managedNative.HandleMachine(context, networkAuthority, state, Guid.NewGuid().ToString("N"), clock ?? TimeProvider.System);
+                await managedNative.HandleMachine(context, networkAuthority, state.Audit, Guid.NewGuid().ToString("N"), clock ?? TimeProvider.System);
             });
         }
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
@@ -628,7 +628,7 @@ public static class ControlApi
             if (context.Request.Path == ManagedNativeApi.CapabilitiesPath || context.Request.Path == ManagedNativeApi.UserPath)
             {
                 if (managedNative is null || settings.AdminHttps?.IsListener(context) != true) { context.Response.StatusCode = 404; return; }
-                await managedNative.HandleUser(context, networkAuthority, state, correlation, clock ?? TimeProvider.System); return;
+                await managedNative.HandleUser(context, networkAuthority, state.Audit, correlation, clock ?? TimeProvider.System); return;
             }
             if(context.Request.Path==WindowsNetworkLogin.Path) {
                 if(settings.AllowedWindowsAdminGroupSid is null){context.Response.StatusCode=404;return;}

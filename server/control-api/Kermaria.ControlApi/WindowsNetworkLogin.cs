@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authentication.Negotiate;
 internal static class WindowsNetworkLogin
 {
     internal const string Path="/api/v1/client/windows-network-grant";
-    internal static bool IsKerberos(bool authenticated,bool system,string? package)=>authenticated&&!system&&string.Equals(package,"Kerberos",StringComparison.OrdinalIgnoreCase);
+    internal static bool IsKerberos(bool authenticated,bool system,string? package)=>NativeWindowsAuthorization.IsKerberos(authenticated,system,package);
     internal static async Task Handle(HttpContext context,NetworkGrantAuthority? authority,LabState audit,string organization,string correlation,TimeProvider clock)
     {
         if(!context.Request.IsHttps || !HttpMethods.IsGet(context.Request.Method) ||

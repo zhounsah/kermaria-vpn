@@ -2,25 +2,39 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.NetworkAccess;
+using Kermaria.Configuration;
 
 public sealed record NetworkPeerBinding(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,
     string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null,string[]? AllowedWindowsUserSids=null, bool AllowInternetEgress=false);
 public sealed record NetworkBindings(string Schema,string Organization,NetworkPeerBinding[] Peers,string? AllowedComputerGroupSid=null);
 internal sealed record NetworkGrantSequence(string ClientId,long Sequence);
+internal sealed record NetworkGrantSigningIdentity(ECDsa Key, IDisposable Owner) : IDisposable
+{
+    public void Dispose() => Owner.Dispose();
+}
 
 public sealed class NetworkGrantAuthority : IDisposable
 {
     private readonly string root,bindingsPath,sequencesPath;
     private readonly NetworkAccessStore store;
     private readonly string organization;
-    private readonly Func<DateTimeOffset,UpdateOrderSigner> signer;
+    private readonly Func<DateTimeOffset,NetworkGrantSigningIdentity> signer;
     private readonly FileStream lease;
     private readonly Func<string,string,bool> computerGroupAuthorization;
     private readonly object gate=new();
     private readonly Dictionary<string,long> sequences=[];
     private byte[] sequenceHash;
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){RespectRequiredConstructorParameters=true,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8};
+#if !COMMERCIAL_HOST
     internal NetworkGrantAuthority(string root,NetworkAccessStore store,string organization,Func<DateTimeOffset,UpdateOrderSigner> signer,Func<string,string,bool>? computerGroupAuthorization=null)
+        : this(root, store, organization, now =>
+        {
+            var identity = signer(now);
+            return new NetworkGrantSigningIdentity(identity.RenewalKey, identity);
+        }, computerGroupAuthorization) { }
+#endif
+    internal NetworkGrantAuthority(string root,NetworkAccessStore store,string organization,
+        Func<DateTimeOffset,NetworkGrantSigningIdentity> signer,Func<string,string,bool>? computerGroupAuthorization=null)
     {
         this.root=root;this.store=store;this.organization=organization;this.signer=signer;
         this.computerGroupAuthorization=computerGroupAuthorization??WindowsComputerGroupAuthorization.IsAuthorized;
@@ -34,7 +48,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             UpdateStorageProtection.CheckFile(sequencesPath);byte[] bytes=File.ReadAllBytes(sequencesPath);
             if(bytes.Length>1048576)throw new InvalidDataException("Journal de grants trop grand");
             foreach(var row in JsonSerializer.Deserialize<NetworkGrantSequence[]>(bytes,Json)??throw new InvalidDataException())
-                if(!LabSettings.ValidId(row.ClientId)||row.Sequence<1||!sequences.TryAdd(row.ClientId,row.Sequence))throw new InvalidDataException("Séquences réseau invalides");
+                if(!ManagedNativeContract.Id(row.ClientId)||row.Sequence<1||!sequences.TryAdd(row.ClientId,row.Sequence))throw new InvalidDataException("Séquences réseau invalides");
             sequenceHash=SHA256.HashData(bytes);
         }catch{lease.Dispose();throw;}
     }
@@ -44,7 +58,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             UpdateStorageProtection.CheckFile(bindingsPath);
             byte[] data=File.ReadAllBytes(bindingsPath);
             if(data.Length>1048576)throw new InvalidDataException();
-            using var document=JsonDocument.Parse(data);UpdateStore.NoDuplicates(document.RootElement);
+            using var document=JsonDocument.Parse(data);ConfigurationStore.Unique(document.RootElement);
             var bindings=document.Deserialize<NetworkBindings>(Json)??throw new InvalidDataException();
             var peer=bindings.Peers.SingleOrDefault(p=>p.ClientId==clientId)??throw new MachineAuthorizationDeniedException();
             if(peer.AllowedWindowsUserSids is not {Length:>0})throw new MachineAuthorizationDeniedException();
@@ -57,7 +71,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             UpdateStorageProtection.CheckDirectory(root);UpdateStorageProtection.CheckFile(bindingsPath);UpdateStorageProtection.CheckFile(sequencesPath);
             if(!CryptographicOperations.FixedTimeEquals(sequenceHash,SHA256.HashData(File.ReadAllBytes(sequencesPath))))throw new InvalidDataException("Séquences modifiées");
             byte[] data=File.ReadAllBytes(bindingsPath);if(data.Length>1048576)throw new InvalidDataException("Bindings trop grands");
-            using var document=JsonDocument.Parse(data);UpdateStore.NoDuplicates(document.RootElement);
+            using var document=JsonDocument.Parse(data);ConfigurationStore.Unique(document.RootElement);
             var bindings=document.Deserialize<NetworkBindings>(Json)??throw new InvalidDataException("Bindings absents");
             if(bindings.Schema!="kermaria-network-bindings-v1"||bindings.Organization!=organization||bindings.Peers is null||bindings.Peers.Length>256||
                 bindings.Peers.Select(p=>p.ClientId).Distinct().Count()!=bindings.Peers.Length)throw new InvalidDataException("Bindings invalides");
@@ -73,7 +87,7 @@ public sealed class NetworkGrantAuthority : IDisposable
                 resolved.Revision,sequence,now.AddSeconds(-30),now.AddMinutes(10),binding.ClientIp,binding.GatewayIp,binding.ClientMac,binding.GatewayMac,binding.Hub,
                 binding.ClientPort,binding.GatewayPort,binding.Vlan,resolved.Prefixes,binding.AllowInternetEgress);
             NetworkGrantVerifier.Validate(grant,now);
-            using var key=signer(now);var signed=NetworkGrantVerifier.Sign(grant,key.RenewalKey,now);
+            using var key=signer(now);var signed=NetworkGrantVerifier.Sign(grant,key.Key,now);
             sequences[clientId]=sequence;
             byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(sequences.OrderBy(p=>p.Key).Select(p=>new NetworkGrantSequence(p.Key,p.Value)).ToArray(),Json);
             string temporary=Path.Combine(root,".grant-sequences-"+Guid.NewGuid().ToString("N")+".tmp");
@@ -113,7 +127,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             var access = ResolveNativeUser(identity, clientId, protocol, now);
             var signed = IssueWindows(clientId, access.SubjectSid, now);
             using var key = signer(now);
-            var verified = NetworkGrantVerifier.Verify(signed, Convert.ToBase64String(key.RenewalKey.ExportSubjectPublicKeyInfo()),
+            var verified = NetworkGrantVerifier.Verify(signed, Convert.ToBase64String(key.Key.ExportSubjectPublicKeyInfo()),
                 clientId, access.ClientCertificateSha256, now);
             if (verified.Hub != access.Hub || verified.ConfigurationRevision != access.PolicyRevision || !verified.AllowedPrefixes.SequenceEqual(access.AllowedPrefixes))
                 throw new MachineAuthorizationDeniedException();
@@ -121,15 +135,15 @@ public sealed class NetworkGrantAuthority : IDisposable
         }
     }
     internal ManagedNativeEnvelope SignNative<T>(T value, DateTimeOffset now)
-    { lock (gate) { using var key = signer(now); return ManagedNativeContract.Sign(value, key.RenewalKey); } }
+    { lock (gate) { using var key = signer(now); return ManagedNativeContract.Sign(value, key.Key); } }
     internal string NativePublicKey(DateTimeOffset now)
-    { lock (gate) { using var key = signer(now); return Convert.ToBase64String(key.RenewalKey.ExportSubjectPublicKeyInfo()); } }
+    { lock (gate) { using var key = signer(now); return Convert.ToBase64String(key.Key.ExportSubjectPublicKeyInfo()); } }
     private NetworkBindings ReadNativeBindings()
     {
         UpdateStorageProtection.CheckDirectory(root); UpdateStorageProtection.CheckFile(bindingsPath);
         byte[] bytes = File.ReadAllBytes(bindingsPath);
         if (bytes.Length > 1048576) throw new InvalidDataException("Rattachements natifs trop grands");
-        using var document = JsonDocument.Parse(bytes); UpdateStore.NoDuplicates(document.RootElement);
+        using var document = JsonDocument.Parse(bytes); ConfigurationStore.Unique(document.RootElement);
         return document.Deserialize<NetworkBindings>(Json) ?? throw new InvalidDataException("Rattachements natifs absents");
     }
     public void Dispose()=>lease.Dispose();

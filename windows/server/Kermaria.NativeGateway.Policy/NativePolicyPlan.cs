@@ -91,10 +91,10 @@ public sealed class NativePolicyPlan
         return Array.AsReadOnly(result.Select(r => r with { InterfaceLuid = interfaceLuid, InterfaceIsDestination = r.Layer == PolicyLayer.Forward && r.Addresses.Any(a => a.Field == MatchField.Destination && a.Prefix == client) }).ToArray());
     }
 
-    /// <summary>Avant confirmation tunnel : uniquement le contrôle mTLS 5093, aucun trafic LAN ni ICMP.</summary>
+    /// <summary>Avant confirmation tunnel : uniquement le port de contrôle mTLS configuré, aucun trafic LAN ni ICMP.</summary>
     public IReadOnlyList<PolicyRule> BuildBootstrap(Ipv4Prefix client, Ipv4Prefix gateway, ushort controlPort, ulong interfaceLuid)
     {
-        if (controlPort != 5093 || interfaceLuid == 0 || client.Length != 32 || client == gateway || !GatewayAddresses.Contains(gateway)) throw new ArgumentException("Bootstrap limité à la passerelle native déclarée et au port 5093.");
+        if (controlPort == 0 || interfaceLuid == 0 || client.Length != 32 || client == gateway || !GatewayAddresses.Contains(gateway)) throw new ArgumentException("Bootstrap limité à la passerelle native et au port de contrôle déclarés.");
         var pool = Pools.SingleOrDefault(p => p.Contains(gateway.Network));
         if (pool.Length == 0 || !pool.Contains(client.Network) || client.Network == pool.Network || client.Network == (pool.Network | ~pool.Mask)) throw new ArgumentException("Client bootstrap hors du sous-bloc natif.");
         return Array.AsReadOnly(new[] { new PolicyRule(PolicyLayer.InboundTransport, true, Array.AsReadOnly(new[] { new AddressMatch(MatchField.Remote, client), new AddressMatch(MatchField.Local, gateway) }), 6, controlPort, null, interfaceLuid) });

@@ -31,7 +31,7 @@ internal static class ManagedNativeTrust
     }
     internal static Uri KerberosOrigin(L3ActiveProfile profile, string clientId)
     {
-        if (!Uri.TryCreate(profile.WindowsAuthenticationEndpoint, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Port != 5090 ||
+        if (!Uri.TryCreate(profile.WindowsAuthenticationEndpoint, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Port <= 0 ||
             !uri.IdnHost.Equals(profile.ServerName, StringComparison.OrdinalIgnoreCase) || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||
             uri.AbsolutePath != "/api/v1/client/windows-network-grant" || uri.Query != "?clientId=" + Uri.EscapeDataString(clientId))
             throw new InvalidDataException("Origine Kerberos gérée invalide");

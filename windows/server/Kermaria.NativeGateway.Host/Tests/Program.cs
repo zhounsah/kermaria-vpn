@@ -25,7 +25,9 @@ Check(!HostConfiguration.AllowsProtocol(cfg with { EnabledProtocols = [] }, "ike
 Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["ikev2", "ikev2"] }), "protocole natif dupliqué refusé");
 Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["sstp"] }), "protocole hors liste refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
-Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=443}),"contrôle autre que5093 refusé");
+Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=0}),"port de contrôle nul refusé");
+HostConfiguration.Validate(cfg with { ControlPort = 24443 });
+Check(true, "port de contrôle explicitement configurable");
 Reject(()=>HostConfiguration.Validate(cfg with{WireGuardFirstClientIp=cfg.WireGuardGatewayIp}),"gateway dans allocation refusée");
 Check(HostCommand.Parse(new[]{"--prepare-baseline","--config",@"C:\LAB_ONLY\runtime.json"}).PrepareBaseline,"CLI préparation explicite seule exception hors SCM");
 Check(!HostCommand.Parse(new[]{"--config",@"C:\LAB_ONLY\runtime.json"}).PrepareBaseline,"CLI service distincte de la préparation");

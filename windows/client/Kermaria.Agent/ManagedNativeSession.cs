@@ -84,7 +84,7 @@ internal static class ManagedNativeSession
                     if (template.Protocol != "wireguard") routes = new ManagedNativeRasRoutes(iface, stage.AllowedPrefixes, IPAddress.Parse(stage.PeerIp), authorization.Check);
                 }
                 iface.Check();
-                // WFP bootstrap permits only mTLS TCP/5093. Requiring ICMP here
+                // WFP bootstrap permits only the configured mTLS port. Requiring ICMP here
                 // deadlocks admission. Confirm itself generates encrypted traffic,
                 // including the initial WireGuard handshake, on the owned interface.
                 break;

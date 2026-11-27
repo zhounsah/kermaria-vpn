@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using Kermaria.NetworkAccess;
 
 // Server-side policy resolution only. This result is neither a signed grant nor
 // proof that RRAS/WireGuard has installed an enforcing backend session.
@@ -10,6 +11,9 @@ internal sealed record NativeWindowsAccess(string Organization, string Hub, stri
 
 internal static class NativeWindowsAuthorization
 {
+    internal static bool IsKerberos(bool authenticated, bool system, string? package) =>
+        authenticated && !system && string.Equals(package, "Kerberos", StringComparison.OrdinalIgnoreCase);
+
     internal static NativeWindowsAccess Resolve(WindowsIdentity identity, string organization,
         NetworkBindings bindings, NetworkAccessStore access, string clientId, string certificateSha256,
         string protocol, DateTimeOffset now, Func<string, string, bool> computerGroupAuthorization)
@@ -29,8 +33,8 @@ internal static class NativeWindowsAuthorization
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(computerGroupAuthorization);
-        if (!WindowsNetworkLogin.IsKerberos(authenticated, system, package) || userSid is null ||
-            !LabSettings.ValidId(organization) || !LabSettings.ValidId(clientId) ||
+        if (!IsKerberos(authenticated, system, package) || userSid is null ||
+            !ManagedNativeContract.Id(organization) || !ManagedNativeContract.Id(clientId) ||
             protocol is not ("ikev2" or "l2tp_ipsec" or "wireguard") ||
             certificateSha256 is not { Length: 64 } || !certificateSha256.All(Uri.IsHexDigit) ||
             bindings.Schema != "kermaria-network-bindings-v1" || bindings.Organization != organization ||
@@ -39,7 +43,7 @@ internal static class NativeWindowsAuthorization
             throw new MachineAuthorizationDeniedException();
         var binding = bindings.Peers.SingleOrDefault(x => x.ClientId == clientId)
             ?? throw new MachineAuthorizationDeniedException();
-        if (!LabSettings.ValidId(binding.Hub) || binding.ClientCertificateSha256 is null ||
+        if (!ManagedNativeContract.Id(binding.Hub) || binding.ClientCertificateSha256 is null ||
             !binding.ClientCertificateSha256.Equals(certificateSha256, StringComparison.OrdinalIgnoreCase) ||
             binding.AllowedWindowsUserSids is not { Length: > 0 })
             throw new MachineAuthorizationDeniedException();

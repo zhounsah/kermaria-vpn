@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 // Durable LAB_ONLY authority used by admin mutations and the authenticated machine listener.
-public sealed class MachineAuthorizationDeniedException : Exception;
 public sealed class PublicationPolicyUnavailableException : Exception;
 public sealed class PackagePublicationUnavailableException : Exception;
 public sealed class PackagePublicationConflictException : Exception;

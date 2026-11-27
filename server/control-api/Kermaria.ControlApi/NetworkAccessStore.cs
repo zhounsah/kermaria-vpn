@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kermaria.Configuration;
+using Kermaria.NetworkAccess;
 
 public sealed record NetworkAccessNetwork(string Id, string Name, int VlanId, string PrefixIPv4);
 public sealed record NetworkAccessProfile(string Id, string Name, bool AllNetworks, string[] NetworkIds);
@@ -28,7 +30,7 @@ public sealed class NetworkAccessStore : IDisposable
     public NetworkAccessStore(string rootPath, string organization) : this(rootPath, organization, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile) { }
     internal NetworkAccessStore(string rootPath, string organization, Action<string> directoryGuard, Action<string> fileGuard)
     {
-        if (!Path.IsPathFullyQualified(rootPath) || organization is null || !LabSettings.ValidId(organization)) throw new InvalidDataException("Stockage invalide.");
+        if (!Path.IsPathFullyQualified(rootPath) || organization is null || !ManagedNativeContract.Id(organization)) throw new InvalidDataException("Stockage invalide.");
         root = Path.GetFullPath(rootPath); this.organization = organization; this.directoryGuard = directoryGuard; this.fileGuard = fileGuard;
         directoryGuard(root); path = Path.Combine(root, "network-access.v1.json");
         var lockPath = Path.Combine(root, "network-access.lock"); CheckFile(lockPath);
@@ -44,7 +46,7 @@ public sealed class NetworkAccessStore : IDisposable
             }
             if (File.Exists(path)) {
                 var bytes = File.ReadAllBytes(path); if (bytes.Length is <= 0 or > MaxBytes) throw new InvalidDataException("Journal invalide.");
-                using var doc = JsonDocument.Parse(bytes); UpdateStore.NoDuplicates(doc.RootElement);
+                using var doc = JsonDocument.Parse(bytes); ConfigurationStore.Unique(doc.RootElement);
                 var data = doc.Deserialize<NetworkAccessJournal>(Json) ?? throw new InvalidDataException();
                 if (data.Format != 1 || data.Events is null || data.Events.Length > 4096) throw new InvalidDataException();
                 var keys = new HashSet<Guid>(); long revision = 0;
@@ -97,7 +99,7 @@ public sealed class NetworkAccessStore : IDisposable
     {
         lock (sync) {
             CheckCurrent(); var c = events.Count == 0 ? Empty() : events[^1].Configuration;
-            if (!LabSettings.ValidId(clientId ?? "") || !HashText(certificateSha256 ?? "")) return new(c.Revision, "denied", []);
+            if (!ManagedNativeContract.Id(clientId ?? "") || !HashText(certificateSha256 ?? "")) return new(c.Revision, "denied", []);
             var a = c.Assignments.SingleOrDefault(x => x.ClientId == clientId && string.Equals(x.CertificateSha256, certificateSha256, StringComparison.OrdinalIgnoreCase));
             if (a is null) return new(c.Revision, "denied", []);
             var profile = c.Profiles.Single(x => x.Id == a.ProfileId);
@@ -129,13 +131,13 @@ public sealed class NetworkAccessStore : IDisposable
     private static void Validate(NetworkAccessConfiguration c)
     {
         if (c is null || c.Revision < 0 || c.Networks is null || c.Profiles is null || c.Assignments is null || c.Networks.Length > 1024 || c.Profiles.Length > 1024 || c.Assignments.Length > 4096) throw new ArgumentException("Configuration invalide.");
-        if (c.Networks.Any(n => n is null || !LabSettings.ValidId(n.Id ?? "") || !Name(n.Name) || n.VlanId is < 1 or > 4094) || c.Networks.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != c.Networks.Length || c.Networks.Select(n => n.VlanId).Distinct().Count() != c.Networks.Length) throw new ArgumentException("Réseau invalide.");
+        if (c.Networks.Any(n => n is null || !ManagedNativeContract.Id(n.Id ?? "") || !Name(n.Name) || n.VlanId is < 1 or > 4094) || c.Networks.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != c.Networks.Length || c.Networks.Select(n => n.VlanId).Distinct().Count() != c.Networks.Length) throw new ArgumentException("Réseau invalide.");
         var ranges = c.Networks.Select(n => Prefix(n.PrefixIPv4)).OrderBy(r => r.Start).ToArray();
         for (int i = 1; i < ranges.Length; i++) if (ranges[i].Start <= ranges[i-1].End) throw new ArgumentException("Chevauchement interdit.");
         var networks = c.Networks.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
-        if (c.Profiles.Any(p => p is null || !LabSettings.ValidId(p.Id ?? "") || !Name(p.Name) || p.NetworkIds is null || p.NetworkIds.Any(id => id is null || !networks.Contains(id)) || p.NetworkIds.Distinct(StringComparer.Ordinal).Count() != p.NetworkIds.Length || (p.AllNetworks && p.NetworkIds.Length != 0)) || c.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != c.Profiles.Length) throw new ArgumentException("Profil invalide.");
+        if (c.Profiles.Any(p => p is null || !ManagedNativeContract.Id(p.Id ?? "") || !Name(p.Name) || p.NetworkIds is null || p.NetworkIds.Any(id => id is null || !networks.Contains(id)) || p.NetworkIds.Distinct(StringComparer.Ordinal).Count() != p.NetworkIds.Length || (p.AllNetworks && p.NetworkIds.Length != 0)) || c.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != c.Profiles.Length) throw new ArgumentException("Profil invalide.");
         var profiles = c.Profiles.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
-        if (c.Assignments.Any(a => a is null || !LabSettings.ValidId(a.ClientId ?? "") || !HashText(a.CertificateSha256 ?? "") || !profiles.Contains(a.ProfileId ?? "")) || c.Assignments.Select(a => a.ClientId).Distinct(StringComparer.Ordinal).Count() != c.Assignments.Length || c.Assignments.Select(a => a.CertificateSha256).Distinct(StringComparer.OrdinalIgnoreCase).Count() != c.Assignments.Length) throw new ArgumentException("Affectation invalide.");
+        if (c.Assignments.Any(a => a is null || !ManagedNativeContract.Id(a.ClientId ?? "") || !HashText(a.CertificateSha256 ?? "") || !profiles.Contains(a.ProfileId ?? "")) || c.Assignments.Select(a => a.ClientId).Distinct(StringComparer.Ordinal).Count() != c.Assignments.Length || c.Assignments.Select(a => a.CertificateSha256).Distinct(StringComparer.OrdinalIgnoreCase).Count() != c.Assignments.Length) throw new ArgumentException("Affectation invalide.");
     }
     public void Dispose() { lock (sync) { poisoned = true; lease.Dispose(); } }
 }

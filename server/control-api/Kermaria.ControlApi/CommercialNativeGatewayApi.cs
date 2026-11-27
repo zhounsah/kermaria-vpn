@@ -86,8 +86,7 @@ public static partial class EngineProvisionApi
         values.All(ManagedNativeContract.Protocol) && values.Distinct(StringComparer.Ordinal).Count() == values.Length;
 
     [SupportedOSPlatform("windows")]
-    private static async Task<NativeBackendReply> ReadOrChangeNativeProtocols(ConfigurationStore store,
-        ServiceController service, NativeBackendRequest request, CancellationToken stop)
+    private static (NativeGatewayRuntimeConfig Configuration, string Binary) ReadVerifiedNativeGateway(ConfigurationStore store)
     {
         var package = VerifyPayload();
         string release = Path.GetDirectoryName(package.Manifest)!;
@@ -118,15 +117,47 @@ public static partial class EngineProvisionApi
             !store.Read().Hubs.Any(hub => hub.Id == configuration.Hub && hub.OrganizationId == configuration.Organization))
             throw new Refusal("native_gateway_scope_changed");
 
+        return (configuration, binary);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static Process OpenVerifiedNativeGatewayProcess(ServiceController service, string binary)
+    {
         if (!QueryServiceStatusEx(service.ServiceHandle.DangerousGetHandle(), 0, out var status,
                 (uint)Marshal.SizeOf<IngressServiceStatus>(), out _) || status.CurrentState != 4 ||
             status.ServiceType != 0x10 || status.ProcessId is 0 or > int.MaxValue)
             throw new Refusal("native_gateway_unavailable");
-        uint pid = status.ProcessId;
-        using var process = Process.GetProcessById((int)pid);
-        _ = process.Handle;
-        if (process.HasExited || !Equal(process.MainModule?.FileName ?? "", binary))
-            throw new Refusal("native_gateway_service_identity_changed");
+        var process = Process.GetProcessById((int)status.ProcessId);
+        try
+        {
+            _ = process.Handle;
+            if (process.HasExited || !Equal(process.MainModule?.FileName ?? "", binary))
+                throw new Refusal("native_gateway_service_identity_changed");
+            return process;
+        }
+        catch { process.Dispose(); throw; }
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static bool VerifyNativeBrokerGateway(ConfigurationStore store, ManagedNativeApiSettings settings,
+        string organization, string hub, Microsoft.Win32.SafeHandles.SafePipeHandle pipe)
+    {
+        using var service = new ServiceController(NativeGatewayService);
+        var (configuration, binary) = ReadVerifiedNativeGateway(store);
+        if (configuration.Organization != organization || configuration.Hub != hub ||
+            configuration.ServerName != settings.ServerName || configuration.PipeName != settings.PipeName ||
+            configuration.ControlPort != settings.Port) return false;
+        using var process = OpenVerifiedNativeGatewayProcess(service, binary);
+        return GetNamedPipeServerProcessId(pipe, out uint serverPid) && serverPid == (uint)process.Id && !process.HasExited;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task<NativeBackendReply> ReadOrChangeNativeProtocols(ConfigurationStore store,
+        ServiceController service, NativeBackendRequest request, CancellationToken stop)
+    {
+        var (configuration, binary) = ReadVerifiedNativeGateway(store);
+        using var process = OpenVerifiedNativeGatewayProcess(service, binary);
+        uint pid = (uint)process.Id;
         var response = await new ManagedNativePipeClient(configuration.PipeName).Call(request, stop,
             handle => !process.HasExited && GetNamedPipeServerProcessId(handle, out uint serverPid) && serverPid == pid);
         if (process.HasExited) throw new Refusal("native_gateway_unavailable");

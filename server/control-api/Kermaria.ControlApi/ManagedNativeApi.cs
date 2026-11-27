@@ -13,6 +13,7 @@ internal sealed class ManagedNativeApi : IDisposable
     private readonly ManagedNativeApiSettings settings;
     private readonly ManagedNativeApiConfiguration config;
     private readonly ManagedNativePipeClient broker;
+    private readonly bool commercialHost;
     private readonly string path;
     private readonly FileStream fileLock;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -23,19 +24,22 @@ internal sealed class ManagedNativeApi : IDisposable
         ManagedNativeEnvelope? Active, string State, string TransportClientIp);
     private sealed record Journal(int Format, Dictionary<string, long> Users, Dictionary<Guid, Entry> Entries);
 
-    internal ManagedNativeApi(ManagedNativeApiSettings settings, string organization)
+    internal ManagedNativeApi(ManagedNativeApiSettings settings, string organization, string? expectedHub = null,
+        Func<Microsoft.Win32.SafeHandles.SafePipeHandle, bool>? authorizeGateway = null)
     {
         this.settings = settings; settings.Validate();
         UpdateStorageProtection.CheckDirectory(settings.RootPath);
         string configuration = Path.Combine(settings.RootPath, "api-config.json"); UpdateStorageProtection.CheckFile(configuration);
         config = ManagedNativeContract.Read<ManagedNativeApiConfiguration>(File.ReadAllBytes(configuration));
         if (config.Schema != "kermaria-managed-native-api-v1" || config.Mode != ManagedNativeContract.Mode || config.Organization != organization ||
+            (expectedHub is not null && config.Hub != expectedHub) ||
             !ManagedNativeContract.Id(config.Hub) || config.Clients is not { Length: > 0 and <= 256 } ||
             config.Clients.Any(c => c is null || !ManagedNativeContract.Id(c.ClientId) || !ManagedNativeContract.Id(c.BaseProfileId) || c.MachineId == Guid.Empty) ||
             config.Clients.Select(c => c.ClientId).Distinct(StringComparer.Ordinal).Count() != config.Clients.Length)
             throw new InvalidDataException("Configuration des clients natifs invalide");
         _ = ManagedNativeContract.Address(config.PhysicalAddress);
-        broker = new ManagedNativePipeClient(settings.PipeName);
+        commercialHost = authorizeGateway is not null;
+        broker = new ManagedNativePipeClient(settings.PipeName, authorizeGateway);
         path = Path.Combine(settings.RootPath, "api-state.v1.json");
         string lockPath = Path.Combine(settings.RootPath, "api-state.lock"); bool prior = File.Exists(lockPath);
         if (prior) UpdateStorageProtection.CheckFile(lockPath);
@@ -75,7 +79,7 @@ internal sealed class ManagedNativeApi : IDisposable
     internal Task<NativeBackendReply> AdminStatus(CancellationToken stop) => broker.Call(new("status", Guid.NewGuid(), Guid.Empty), stop);
     private static Principal Actor(string sid, string organization) => new(sid, "client", organization);
 
-    internal async Task HandleUser(HttpContext context, NetworkGrantAuthority? authority, LabState audit, string correlation, TimeProvider clock)
+    internal async Task HandleUser(HttpContext context, NetworkGrantAuthority? authority, Func<Principal?, string, string, string, string, bool> audit, string correlation, TimeProvider clock)
     {
         if (authority is null || !context.Request.IsHttps || context.Request.Headers["X-KVPN-Client"] != "1" ||
             context.Request.Headers.ContainsKey("Origin") || context.Request.Headers.ContainsKey("Cookie")) { context.Response.StatusCode = 403; return; }
@@ -83,12 +87,12 @@ internal sealed class ManagedNativeApi : IDisposable
         if (!authentication.Succeeded || authentication.Principal?.Identity?.IsAuthenticated != true)
         { await context.ChallengeAsync(NegotiateDefaults.AuthenticationScheme); return; }
         if (!OperatingSystem.IsWindows() || authentication.Principal.Identity is not WindowsIdentity identity || identity.User is null ||
-            !WindowsNetworkLogin.IsKerberos(identity.IsAuthenticated, identity.IsSystem, identity.AuthenticationType))
+            !NativeWindowsAuthorization.IsKerberos(identity.IsAuthenticated, identity.IsSystem, identity.AuthenticationType))
         { context.Response.StatusCode = 403; return; }
         var actor = Actor(identity.User.Value, config.Organization); var now = clock.GetUtcNow();
         try
         {
-            if (!audit.Audit(actor, "native.user.kerberos", "", "intent", correlation)) { context.Response.StatusCode = 503; return; }
+            if (!audit(actor, "native.user.kerberos", "", "intent", correlation)) { context.Response.StatusCode = 503; return; }
             if (context.Request.Path == CapabilitiesPath && HttpMethods.IsGet(context.Request.Method))
             {
                 if (context.Request.Query.Count != 1 || context.Request.Query["clientId"].Count != 1) throw new InvalidDataException();
@@ -96,11 +100,12 @@ internal sealed class ManagedNativeApi : IDisposable
                 var registration = config.Clients.SingleOrDefault(c => c.ClientId == client) ?? throw new MachineAuthorizationDeniedException();
                 var access = authority.ResolveNativeUser(identity, client, "wireguard", now);
                 if (access.Hub != config.Hub) throw new MachineAuthorizationDeniedException();
-                var health = await broker.Call(new("status", Guid.NewGuid(), Guid.Empty), context.RequestAborted);
+                var health = await broker.Call(new(commercialHost ? "protocols" : "status", Guid.NewGuid(), Guid.Empty), context.RequestAborted);
+                var protocols = commercialHost ? (health.ProtocolSelection?.Enabled ?? []) : ["ikev2", "l2tp_ipsec", "wireguard"];
                 var capabilities = new ManagedNativeCapabilities(ManagedNativeContract.CapabilitiesSchema, ManagedNativeContract.Mode,
                     config.Organization, client, registration.MachineId, identity.User.Value, access.ClientCertificateSha256, access.Hub,
-                    Origin, ["ikev2", "l2tp_ipsec", "wireguard"], health.Success && health.State == "ready", health.State, now.AddSeconds(-5), now.AddSeconds(55));
-                if (!audit.Audit(actor, "native.user.kerberos", client, "capabilities", correlation)) { context.Response.StatusCode = 503; return; }
+                    Origin, protocols, health.Success && health.State == "ready" && protocols.Length != 0, health.State, now.AddSeconds(-5), now.AddSeconds(55));
+                if (!audit(actor, "native.user.kerberos", client, "capabilities", correlation)) { context.Response.StatusCode = 503; return; }
                 context.Response.Headers["X-KVPN-Authentication"] = "Kerberos";
                 await context.Response.WriteAsJsonAsync(authority.SignNative(capabilities, now), ManagedNativeContract.Json, context.RequestAborted); return;
             }
@@ -114,16 +119,16 @@ internal sealed class ManagedNativeApi : IDisposable
                 issued.Access.Hub, request.Protocol, ManagedNativeContract.RequestDigest(request), request.LeaseId,
                 issued.Access.PolicyRevision, issued.Sequence, now.AddSeconds(-5), now.AddSeconds(55));
             ManagedNativeContract.Validate(user, now);
-            if (!audit.Audit(actor, "native.user.kerberos", request.ClientId, "authorized_pending_machine", correlation)) { context.Response.StatusCode = 503; return; }
+            if (!audit(actor, "native.user.kerberos", request.ClientId, "authorized_pending_machine", correlation)) { context.Response.StatusCode = 503; return; }
             context.Response.Headers["X-KVPN-Authentication"] = "Kerberos";
             await context.Response.WriteAsJsonAsync(authority.SignNative(user, now), ManagedNativeContract.Json, context.RequestAborted);
         }
         catch (MachineAuthorizationDeniedException) { context.Response.StatusCode = 403; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or JsonException or ArgumentException or HttpRequestException or TimeoutException)
-        { audit.Audit(actor, "native.user.kerberos", "", "unavailable_" + error.GetType().Name, correlation); context.Response.StatusCode = 503; }
+        { audit(actor, "native.user.kerberos", "", "unavailable_" + error.GetType().Name, correlation); context.Response.StatusCode = 503; }
     }
 
-    internal async Task HandleMachine(HttpContext context, NetworkGrantAuthority? authority, LabState audit, string correlation, TimeProvider clock)
+    internal async Task HandleMachine(HttpContext context, NetworkGrantAuthority? authority, Func<Principal?, string, string, string, string, bool> audit, string correlation, TimeProvider clock)
     {
         if (authority is null || !HttpMethods.IsPost(context.Request.Method) || context.Request.Query.Count != 0 ||
             context.Request.Headers.ContainsKey("Authorization") || context.Request.Headers.ContainsKey("Origin") || context.Request.Headers.ContainsKey("Cookie"))
@@ -164,7 +169,7 @@ internal sealed class ManagedNativeApi : IDisposable
                     var envelope = exists ? prior!.Envelope : authority.SignNative(stage, now);
                     if (exists) stage = prior!.Stage;
                     var actor = Actor(user.SubjectSid, config.Organization);
-                    if (!audit.Audit(actor, "native.machine.stage", request.ClientId, "created_waiting_confirmation", correlation)) throw new IOException("Audit natif indisponible");
+                    if (!audit(actor, "native.machine.stage", request.ClientId, "created_waiting_confirmation", correlation)) throw new IOException("Audit natif indisponible");
                     state.Entries[request.RequestId] = new(stage, envelope, requestHash, null, "staged", transport); Persist();
                     await context.Response.WriteAsJsonAsync(new ManagedNativeStageReply(envelope, material.SecretMaterial), ManagedNativeContract.Json, context.RequestAborted);
                 }
@@ -187,7 +192,7 @@ internal sealed class ManagedNativeApi : IDisposable
                     throw new IOException("Confirmation crypto native non prouvee");
                 var lease = Lease(entry.Stage, entry.Envelope, remote, rights, entry.Stage.Sequence, now);
                 var signed = authority.SignNative(lease, now);
-                if (!audit.Audit(Actor(stage.SubjectSid, config.Organization), "native.machine.confirm", stage.ClientId, "active", correlation))
+                if (!audit(Actor(stage.SubjectSid, config.Organization), "native.machine.confirm", stage.ClientId, "active", correlation))
                 { await broker.Call(new("close", Guid.NewGuid(), input.LeaseId), CancellationToken.None); throw new IOException("Audit natif indisponible"); }
                 state.Entries[input.LeaseId] = entry with { Active = signed, State = "active" }; Persist();
                 await context.Response.WriteAsJsonAsync(signed, ManagedNativeContract.Json, context.RequestAborted); changedDataLease = null; return;
@@ -207,7 +212,7 @@ internal sealed class ManagedNativeApi : IDisposable
                 var closed = await broker.Call(new("close", Guid.NewGuid(), id), context.RequestAborted);
                 if (!closed.Success) throw new IOException("Fermeture native non confirmee");
                 state.Entries[id] = current with { State = "closed", Active = null }; Persist();
-                audit.Audit(Actor(current.Stage.SubjectSid, config.Organization), "native.machine.close", current.Stage.ClientId, "closed", correlation);
+                audit(Actor(current.Stage.SubjectSid, config.Organization), "native.machine.close", current.Stage.ClientId, "closed", correlation);
                 await context.Response.WriteAsJsonAsync(new { closed = true }, context.RequestAborted); return;
             }
             if (current.State != "active" || leaseRequest.UserRequest is not { } renewal || leaseRequest.UserAuthorization is not { } authorization)
@@ -228,20 +233,20 @@ internal sealed class ManagedNativeApi : IDisposable
             if (!refreshed.Success) throw new IOException("Renouvellement natif non applique");
             var next = Lease(current.Stage, current.Envelope, active.ClientIp, accessRenewal, userRenewal.Sequence, now);
             var nextEnvelope = authority.SignNative(next, now);
-            if (!audit.Audit(Actor(current.Stage.SubjectSid, config.Organization), "native.machine.renew", current.Stage.ClientId, "renewed", correlation))
+            if (!audit(Actor(current.Stage.SubjectSid, config.Organization), "native.machine.renew", current.Stage.ClientId, "renewed", correlation))
             { await broker.Call(new("close", Guid.NewGuid(), active.LeaseId), CancellationToken.None); throw new IOException("Audit natif indisponible"); }
             state.Entries[active.LeaseId] = current with { Active = nextEnvelope }; Persist();
             await context.Response.WriteAsJsonAsync(nextEnvelope, ManagedNativeContract.Json, context.RequestAborted); changedDataLease = null;
         }
         catch (MachineAuthorizationDeniedException) { context.Response.StatusCode = 403; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or JsonException or ArgumentException or HttpRequestException or TimeoutException)
-        { audit.Audit(null, "native.machine", "", "unavailable_" + error.GetType().Name, correlation); context.Response.StatusCode = 503; }
+        { audit(null, "native.machine", "", "unavailable_" + error.GetType().Name, correlation); context.Response.StatusCode = 503; }
         finally
         {
             if (changedDataLease is { } lease)
                 try { await broker.Call(new("close", Guid.NewGuid(), lease), CancellationToken.None); }
                 catch (Exception error) when (error is IOException or OperationCanceledException or TimeoutException)
-                { audit.Audit(null, "native.machine.cleanup", "", "backend_deadline_required", correlation); }
+                { audit(null, "native.machine.cleanup", "", "backend_deadline_required", correlation); }
             gate.Release();
         }
     }

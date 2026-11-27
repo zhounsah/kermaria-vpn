@@ -9,11 +9,12 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Http.Features;
 #if COMMERCIAL_HOST
 using UpdateStore = legacy::UpdateStore;
-using Principal = legacy::Principal;
+using LegacyPrincipal = legacy::Principal;
 using SignedUpdateCatalog = legacy::SignedUpdateCatalog;
 using Bridge = legacy::CommercialUpdateStoreBridge;
 #else
 using Bridge = global::CommercialUpdateStoreBridge;
+using LegacyPrincipal = global::Principal;
 #endif
 
 // The caller must enforce commercial administrator authentication and CSRF/origin checks.
@@ -145,7 +146,7 @@ public static class CommercialUpdatesApi
         app.MapPost(prefix + "/catalog", async (HttpContext c, string org) => {
             try { var m = Mutation(c, actor); var envelope = await Body<SignedUpdateCatalog>(c, 256 * 1024);
                 return await With(root, store, org, false, path => { using var opened = new Opened(path, org); Audit(path, actor(), "catalog", m.Key, m.ReasonHash, "intent");
-                    try { bool created = opened.Store.StoreCatalog(new Principal(actor(), "admin", org), m.Key, envelope, DateTimeOffset.UtcNow, m.ReasonHash); Audit(path, actor(), "catalog", m.Key, m.ReasonHash, created ? "stored" : "replay"); return Task.FromResult<IResult>(Results.Json(new { status = created ? "stored" : "replay" }, statusCode: created ? 201 : 200)); }
+                    try { bool created = opened.Store.StoreCatalog(new LegacyPrincipal(actor(), "admin", org), m.Key, envelope, DateTimeOffset.UtcNow, m.ReasonHash); Audit(path, actor(), "catalog", m.Key, m.ReasonHash, created ? "stored" : "replay"); return Task.FromResult<IResult>(Results.Json(new { status = created ? "stored" : "replay" }, statusCode: created ? 201 : 200)); }
                     catch (InvalidDataException) { Audit(path, actor(), "catalog", m.Key, m.ReasonHash, "refused"); return Task.FromResult<IResult>(Results.Conflict()); }
                 });
             } catch (Exception e) when (e is InvalidDataException or JsonException or FormatException or ArgumentException) { return Results.BadRequest(); }
@@ -156,7 +157,7 @@ public static class CommercialUpdatesApi
                     try { var package = opened.Store.PackageForRequest(org, revision, version); if (c.Request.ContentLength != package.Size) { Audit(path, actor(), "package", m.Key, m.ReasonHash, "invalid_size"); return Task.FromResult<IResult>(Results.BadRequest()); }
                         var limit = c.Features.Get<IHttpMaxRequestBodySizeFeature>(); var control = c.Features.Get<IHttpBodyControlFeature>(); if (limit is null || limit.IsReadOnly || control is null) { Audit(path, actor(), "package", m.Key, m.ReasonHash, "unavailable"); return Task.FromResult<IResult>(Unavailable("request_body_control_unavailable")); }
                         limit.MaxRequestBodySize = package.Size; control.AllowSynchronousIO = true;
-                        bool created = opened.Store.StorePackage(new Principal(actor(), "admin", org), m.Key, version, c.Request.Body, DateTimeOffset.UtcNow, revision, m.ReasonHash);
+                        bool created = opened.Store.StorePackage(new LegacyPrincipal(actor(), "admin", org), m.Key, version, c.Request.Body, DateTimeOffset.UtcNow, revision, m.ReasonHash);
                         Audit(path, actor(), "package", m.Key, m.ReasonHash, created ? "stored_quarantined" : "replay"); return Task.FromResult<IResult>(Results.Json(new { version, catalogRevision = revision, sha256 = package.Sha256, status = "quarantined" }, statusCode: created ? 201 : 200));
                     } catch (InvalidDataException) { Audit(path, actor(), "package", m.Key, m.ReasonHash, "refused"); return Task.FromResult<IResult>(Results.Conflict()); }
                 });

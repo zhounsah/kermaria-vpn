@@ -72,10 +72,12 @@ Console.WriteLine("PASS refus backend avant ouverture WFP : autorisation et reç
 var hubPlan = new NativePolicyPlan(new[] { P("10.244.25.64/26"), P("10.244.25.128/26") }, new[] { P("10.244.25.0/30") }, new[] { P("10.244.25.65/32"), P("10.244.25.129/32") });
 var bootstrap = hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.65/32"), 5093, 1);
 Check(bootstrap.Count == 1 && bootstrap[0].Layer == PolicyLayer.InboundTransport && bootstrap[0].Protocol == 6 && bootstrap[0].LocalPort == 5093 && bootstrap[0].InterfaceLuid == 1 && bootstrap[0].IcmpType is null, "bootstrap seulement contrôle natif TCP5093");
+Check(hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.65/32"), 24443, 1).Single().LocalPort == 24443,
+    "le bootstrap n’autorise que le port explicitement configuré");
 Check(hubPlan.BuildClientPermit(P("10.244.25.130/32"), new[] { P("192.168.77.0/24") }, P("10.244.25.129/32"), 5093, 1).Count == 6, "passerelle explicite dans pool WG acceptée");
 Reject(() => hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.129/32"), 5093, 1));
 Reject(() => hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.67/32"), 5093, 1));
-Reject(() => hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.65/32"), 443, 1));
+Reject(() => hubPlan.BuildBootstrap(P("10.244.25.66/32"), P("10.244.25.65/32"), 0, 1));
 Reject(() => hubPlan.BuildClientPermit(P("10.244.25.66/32"), new[] { P("192.168.77.0/24") }, P("10.244.25.67/32"), 5093, 1));
 Console.WriteLine("PASS bootstrap5093 et sous-blocs hub disjoints avec exclusion legacy/30");
 sealed class Allow : IServerAuthorization { public void Check() { } }

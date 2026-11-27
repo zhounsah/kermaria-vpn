@@ -64,7 +64,7 @@ internal sealed class ManagedNativeControlClient : IDisposable
             value.Protocols is null || !value.Protocols.Contains(template.Protocol, StringComparer.Ordinal) || value.Protocols.Any(p => !ManagedNativeContract.Protocol(p)))
             throw new AuthenticationException("Passerelle native non disponible pour le protocole demandé");
         nativeOrigin = ManagedNativeContract.Origin(value.Origin, template.Base.ServerName);
-        if (nativeOrigin.Port != 5093) throw new AuthenticationException("Port de contrôle natif non autorisé");
+        if (nativeOrigin.Port == kerberosOrigin.Port) throw new AuthenticationException("Le contrôle machine requiert une écoute distincte");
         var endpoint = ManagedNativeContract.Address(template.Base.TransportRemoteIp);
         var source = ManagedNativeNetwork.PhysicalSource(endpoint);
         physical = NativeHttp(nativeOrigin, source, endpoint);

@@ -27,7 +27,7 @@ Check(ManagedNativeTemplates.From([p with { DeploymentScope = "LAB_ONLY" }]).Len
 Check(ManagedNativeTemplates.From([p with { WindowsAuthenticationEndpoint = null }]).Length == 0);
 Check(ManagedNativeTemplates.From([p]).Select(x => x.Id).Distinct().Count() == 3);
 Check(ManagedNativeTrust.KerberosOrigin(p, "client").Port == 5090);
-Reject(() => ManagedNativeTrust.KerberosOrigin(p with { WindowsAuthenticationEndpoint = p.WindowsAuthenticationEndpoint!.Replace(":5090", ":5093") }, "client"));
+Reject(() => ManagedNativeTrust.KerberosOrigin(p with { WindowsAuthenticationEndpoint = p.WindowsAuthenticationEndpoint!.Replace(p.ServerName, "other.example.test") }, "client"));
 Reject(() => ManagedNativeTrust.KerberosOrigin(p, "other"));
 using var signing = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var settings = new ManagedNativeSettings("client", Convert.ToBase64String(signing.ExportSubjectPublicKeyInfo()));

@@ -45,6 +45,16 @@
     <Compile Include="../Kermaria.ControlApi/CommercialAdministrationApi.cs" Link="CommercialAdministrationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialNativeGatewayApi.cs" Link="CommercialNativeGatewayApi.cs" />
     <Compile Include="../Kermaria.ControlApi/ManagedNativePipeClient.cs" Link="ManagedNativePipeClient.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialNativeBrokerHost.cs" Link="CommercialNativeBrokerHost.cs" />
+    <Compile Include="../Kermaria.ControlApi/ManagedNativeApi.cs" Link="ManagedNativeApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/ManagedNativeApiSettings.cs" Link="ManagedNativeApiSettings.cs" />
+    <Compile Include="../Kermaria.ControlApi/NetworkAccessStore.cs" Link="NetworkAccessStore.cs" />
+    <Compile Include="../Kermaria.ControlApi/NetworkGrantAuthority.cs" Link="NetworkGrantAuthority.cs" />
+    <Compile Include="../Kermaria.ControlApi/NativeWindowsAuthorization.cs" Link="NativeWindowsAuthorization.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsComputerGroupAuthorization.cs" Link="WindowsComputerGroupAuthorization.cs" />
+    <Compile Include="../Kermaria.ControlApi/UpdateStorageProtection.cs" Link="UpdateStorageProtection.cs" />
+    <Compile Include="../Kermaria.ControlApi/MachineAuthorizationDeniedException.cs" Link="MachineAuthorizationDeniedException.cs" />
+    <Compile Include="../Kermaria.ControlApi/UpdateIdentity.cs" Link="UpdateIdentity.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialUpdatesApi.cs" Link="CommercialUpdatesApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePreparationApi.cs" Link="EnginePreparationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePolicyTransitionApi.cs" Link="EnginePolicyTransitionApi.cs" />
@@ -77,6 +87,8 @@
     <ProjectReference Include="../../tcp-ingress/TcpIngress/TcpIngress.csproj" />
     <ProjectReference Include="../Kermaria.ControlApi/CommercialUpdateLegacy/CommercialUpdateLegacy.csproj" Aliases="legacy" PrivateAssets="all" />
     <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.14" />
+    <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
   </ItemGroup>
 <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" /></ItemGroup>

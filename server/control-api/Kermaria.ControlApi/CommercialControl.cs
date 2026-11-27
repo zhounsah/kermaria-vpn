@@ -111,13 +111,19 @@ public static class CommercialControl
             builder.WebHost.ConfigureKestrel(options=>options.ConfigureHttpsDefaults(https=>{https.ServerCertificate=certificate;https.SslProtocols=SslProtocols.Tls12|SslProtocols.Tls13;}));
             builder.Services.AddSingleton(certificate);
         }
-        builder.WebHost.UseUrls(url);
         string? consoleOrigin=builder.Configuration["console-origin"];
         if(consoleOrigin is not null&&(!Uri.TryCreate(consoleOrigin,UriKind.Absolute,out var originUri)||originUri.Scheme is not("http" or "https")||originUri.GetLeftPart(UriPartial.Authority)!=consoleOrigin))throw new InvalidDataException("Explicit console origin must be an HTTP(S) authority");
         if(builder.Configuration.GetValue<bool>("windows-service"))
             builder.Host.UseWindowsService(options=>options.ServiceName=standaloneIpsec?"KermariaVpnSiteToSiteManagement":"KermariaVpnServerManagement");
         CommercialConfigurationAuthority? configurationAuthority = null;
         var store=new ConfigurationStore(directory, configurationHa is null ? null : () => configurationAuthority?.Lease);
+        CommercialNativeBrokerHost? nativeBroker = null;
+        string? nativeBrokerFailure = null;
+        try { nativeBroker = CommercialNativeBrokerHost.Load(directory, store, uri, standaloneIpsec); }
+        catch (Exception error) when (CommercialPolicyAuthoringApi.ProtectionStorageFailure(error))
+        { nativeBrokerFailure = error.GetType().Name; }
+        if (nativeBroker is null) builder.WebHost.UseUrls(url);
+        else nativeBroker.Configure(builder);
         var registry=new ModuleRegistry();
         if (configurationHa is not null)
         {
@@ -148,7 +154,12 @@ public static class CommercialControl
         }
         if (configurationAuthority is { ReplicatesLocalHubAccounts: true } localAccountAuthority)
             builder.Services.AddHostedService(services => new CommercialDirectoryPipeService(directory, store, () => localAccountAuthority.Lease, services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
-        var app=builder.Build();
+        WebApplication app;
+        try { app=builder.Build(); }
+        catch { nativeBroker?.Dispose(); throw; }
+        nativeBroker?.Bind(app);
+        if (nativeBrokerFailure is not null)
+            app.Logger.LogWarning("Configured native broker was not started ({FailureType})", nativeBrokerFailure);
         var sessions=new Dictionary<string,DateTimeOffset>();
         var attempts=new Queue<DateTimeOffset>();
         var loginGate=new SemaphoreSlim(1,1);
