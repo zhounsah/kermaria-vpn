@@ -263,11 +263,15 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.unroute(runtimePorts);
   const bridgeOptionsPath = `${origin}/api/v1/hubs/${hub.organizationId}/${hub.id}/bridge-options`;
   const trunkAdapter = "b9612b15-de1c-47b3-9334-fdf681f7e2d0";
+  const offlineAdapter = "0a26befe-7478-4d2b-89a2-13404de3a027";
   await page.route(bridgeOptionsPath, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
     accountRevision: "1", policyRevision: "1", policySha256: "b".repeat(64),
     segments: [{ vlanId: 37, clients: [{ portId: 5, kind: "account", name: "Compte un" }] },
       { vlanId: 38, clients: [{ portId: 8, kind: "account", name: "Compte deux" }] }],
-    interfaces: [{ interfaceId: trunkAdapter, name: "Carte de recette", state: "Up" }] } }));
+    interfaces: [{ interfaceId: trunkAdapter, name: "Carte de recette", state: "Up" }],
+    existingBridges: [{ vlanId: 45, portId: 15, interfaceId: offlineAdapter, currentInterface: null,
+      trunk: { allowedVlans: [45, 46], nativeVlan: null },
+      segments: [{ vlanId: 45, clients: [{ portId: 12, kind: "account", name: "Accès de recette" }] }, { vlanId: 46, clients: [] }] }] } }));
   await button("Créer un pont").click();
   const createTrunk = page.getByRole("region", { name: "Créer un pont physique" });
   await createTrunk.getByRole("combobox", { name: "Mode du pont" }).selectOption("trunk");
@@ -285,6 +289,20 @@ test("commercial console saves a hub, password accounts and ACL through its real
     trunk: { allowedVlans: [37, 38], nativeVlan: 38 } });
   assert.equal(trunkPreparation.status(), 409);
   assert.equal((await trunkPreparation.json()).error, "local_rights_engine_unavailable");
+  await button("Modifier ou retirer un pont").click();
+  const manageBridge = page.getByRole("region", { name: "Gérer un pont physique" });
+  await manageBridge.getByRole("combobox", { name: "Pont à gérer" }).selectOption("15");
+  await manageBridge.getByRole("combobox", { name: "Action sur le pont" }).selectOption("remove");
+  assert.equal(await manageBridge.getByRole("combobox", { name: "Carte réseau" }).count(), 0);
+  await manageBridge.getByRole("checkbox", { name: /Je confirme la coupure/ }).check();
+  const [removePreparation] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/local-rights/prepare-current")),
+    button("Préparer", manageBridge).click(),
+  ]);
+  assert.deepEqual(removePreparation.request().postDataJSON().bridge, { hubId: hub.id, vlanId: 45,
+    interfaceId: offlineAdapter, acknowledgedClientPorts: [12], acknowledgedNetworkConnection: true, existingPortId: 15, remove: true });
+  assert.equal(removePreparation.status(), 409);
+  assert.equal((await removePreparation.json()).error, "local_rights_engine_unavailable");
   await page.unroute(bridgeOptionsPath);
   await button("Utilisateurs").click();
   await button("Créer un utilisateur").click();
@@ -586,6 +604,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
   assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
     "/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
+    "/api/v1/policy-authoring/local-rights/prepare-current",
     "/api/v1/policy-authoring/local-rights/prepare-current",
     "/api/v1/policy-authoring/local-rights/confirm"],
     "only explicit network access and managed attachment actions request a signed preview");

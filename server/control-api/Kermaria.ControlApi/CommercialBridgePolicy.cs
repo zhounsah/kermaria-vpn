@@ -27,7 +27,11 @@ public static class CommercialBridgePolicy
     }
 
     public sealed record Request(string HubId, ushort VlanId, string InterfaceId,
-        uint[] AcknowledgedClientPorts, bool AcknowledgedNetworkConnection, CommercialPolicyAuthoringApi.EthernetBridgeTrunk? Trunk = null);
+        uint[] AcknowledgedClientPorts, bool AcknowledgedNetworkConnection, CommercialPolicyAuthoringApi.EthernetBridgeTrunk? Trunk = null,
+        uint? ExistingPortId = null, bool Remove = false);
+
+    internal static ushort[] CoveredVlans(CommercialPolicyAuthoringApi.EthernetSegment segment) =>
+        segment.Bridge?.Trunk?.AllowedVlans ?? [segment.VlanId];
 
     internal static CommercialPolicyAuthoringApi.EthernetSegment? BridgeForVlan(IEnumerable<CommercialPolicyAuthoringApi.EthernetSegment> segments,
         string hub, ushort vlan)
@@ -55,26 +59,34 @@ public static class CommercialBridgePolicy
         if (current is null || request is null || current.Version != 2 || current.LabOnly ||
             !ProductConfiguration.Id(request.HubId) || request.VlanId is < 1 or > 4094 ||
             !request.AcknowledgedNetworkConnection || request.AcknowledgedClientPorts is null ||
+            request.ExistingPortId == 0 || request.Remove && (request.ExistingPortId is null || request.Trunk is not null) ||
             !Guid.TryParseExact(request.InterfaceId, "D", out Guid adapter) || adapter == Guid.Empty ||
             request.InterfaceId != adapter.ToString("D"))
             throw new InvalidDataException("bridge_invalid_request");
 
         var segments = current.EthernetSegments ?? [];
+        var existing = request.ExistingPortId is uint knownPort ? segments.SingleOrDefault(row =>
+            row.HubId == request.HubId && row.Bridge?.PortId == knownPort) : null;
+        if (request.ExistingPortId is not null && existing is null || request.Remove &&
+            (existing!.VlanId != request.VlanId || existing.Bridge!.InterfaceId != request.InterfaceId))
+            throw new InvalidDataException("bridge_existing_scope_changed");
         if (request.Trunk is { } requestedTrunk && !ValidTrunk(requestedTrunk, request.VlanId))
             throw new InvalidDataException("bridge_invalid_trunk_vlans");
-        ushort[] vlans = request.Trunk?.AllowedVlans ?? [request.VlanId];
-        var matches = segments.Where(segment => segment.HubId == request.HubId && vlans.Contains(segment.VlanId)).ToArray();
-        if (matches.Length != vlans.Length || vlans.Any(vlan => BridgeForVlan(segments, request.HubId, vlan) is not null))
+        ushort[] before = existing is null ? [] : CoveredVlans(existing);
+        ushort[] vlans = request.Remove ? [] : request.Trunk?.AllowedVlans ?? [request.VlanId];
+        var available = segments.Where(row => !ReferenceEquals(row, existing)).ToArray();
+        if (segments.Count(row => row.HubId == request.HubId && vlans.Contains(row.VlanId)) != vlans.Length ||
+            vlans.Any(vlan => BridgeForVlan(available, request.HubId, vlan) is not null))
             throw new InvalidDataException("bridge_existing_unbridged_segment_required");
-        if (segments.Count(segment => segment.Bridge is not null) >= 16 ||
-            segments.Any(segment => segment.Bridge?.InterfaceId == request.InterfaceId))
+        if (!request.Remove && (available.Count(segment => segment.Bridge is not null) >= 16 ||
+            available.Any(segment => segment.Bridge?.InterfaceId == request.InterfaceId)))
             throw new InvalidDataException("bridge_interface_in_use_or_limit_reached");
 
-        uint[] clients = current.Bindings.Where(item => item.HubId == request.HubId && vlans.Contains(item.VlanId))
-            .Select(item => item.PortId)
-            .Concat(current.SubjectBindings.Where(item => item.HubId == request.HubId && vlans.Contains(item.VlanId))
-                .Select(item => item.PortId)).Order().ToArray();
-        if (clients.Length == 0 || clients.Any(port => port == 0) || clients.Distinct().Count() != clients.Length ||
+        var scope = before.Concat(vlans).ToHashSet();
+        var bindings = current.Bindings.Where(item => item.HubId == request.HubId).Select(item => (item.PortId, item.VlanId))
+            .Concat(current.SubjectBindings.Where(item => item.HubId == request.HubId).Select(item => (item.PortId, item.VlanId))).ToArray();
+        uint[] clients = bindings.Where(item => scope.Contains(item.VlanId)).Select(item => item.PortId).Order().ToArray();
+        if (existing is null && clients.Length == 0 || clients.Any(port => port == 0) || clients.Distinct().Count() != clients.Length ||
             request.AcknowledgedClientPorts.Length != clients.Length ||
             !request.AcknowledgedClientPorts.Order().SequenceEqual(clients))
             throw new InvalidDataException("bridge_clients_changed_or_not_acknowledged");
@@ -84,12 +96,17 @@ public static class CommercialBridgePolicy
             .Concat((current.Router?.Interfaces ?? []).Where(item => item.HubId == request.HubId).Select(item => item.PortId))
             .Concat(segments.Where(item => item.HubId == request.HubId && item.Bridge is not null)
                 .Select(item => item.Bridge!.PortId)).ToHashSet();
-        uint port = 1;
-        while (occupied.Contains(port))
-            port = checked(port + 1);
+        uint port = existing?.Bridge?.PortId ?? 1;
+        if (existing is null)
+            while (occupied.Contains(port)) port = checked(port + 1);
 
         var trunk = request.Trunk is null ? null : request.Trunk with { AllowedVlans = vlans.Order().ToArray() };
-        return current with { EthernetSegments = segments.Select(segment => segment.HubId == request.HubId && segment.VlanId == request.VlanId
-            ? segment with { Bridge = new EthernetBridge(port, request.InterfaceId, trunk) } : segment).ToArray() };
+        var next = new CommercialPolicyAuthoringApi.EthernetSegment(request.HubId, request.VlanId, new EthernetBridge(port, request.InterfaceId, trunk));
+        if (!request.Remove && SameBridgeScope(existing, next)) throw new InvalidDataException("bridge_configuration_unchanged");
+        var occupiedVlans = bindings.Select(item => item.VlanId).ToHashSet();
+        return current with { EthernetSegments = segments
+            .Where(row => row.HubId != request.HubId || !before.Contains(row.VlanId) || vlans.Contains(row.VlanId) || occupiedVlans.Contains(row.VlanId))
+            .Select(row => !request.Remove && row.HubId == request.HubId && row.VlanId == request.VlanId ? next :
+                ReferenceEquals(row, existing) ? row with { Bridge = null } : row).ToArray() };
     }
 }

@@ -843,6 +843,12 @@ public static partial class CommercialPolicyAuthoringApi
                         previous, product, directory, stop);
                     (renewal, plan, managedChanges) = reviewed;
                 }
+                else if (selection.Bridge is { Remove: true })
+                {
+                    // Disconnect the observed physical link without pulling in unrelated desired access changes.
+                    plan = new(previous, [], [], [], [], []);
+                    managedChanges = null;
+                }
                 else
                 {
                     if (observedRevision is not null)
@@ -880,12 +886,14 @@ public static partial class CommercialPolicyAuthoringApi
             }
             if (selection.Bridge is { } bridge)
             {
-                if (!RenewalHubUnchanged(plan, managedChanges))
+                if (!bridge.Remove && !RenewalHubUnchanged(plan, managedChanges))
                     return Results.Conflict(new { error = "bridge_application_contains_other_changes" });
-                if (!CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
+                if (!bridge.Remove && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
                     return Results.Conflict(new { error = "bridge_interface_unavailable" });
                 try { plan = plan with { Policy = CommercialBridgePolicy.Prepare(previous, bridge) }; }
                 catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+                selection = selection with { RevocationScope = (bridge.Remove ? "Disconnect physical bridge in hub " :
+                    bridge.ExistingPortId is not null ? "Reconfigure physical bridge in hub " : "Create physical bridge in hub ") + selection.HubId };
             }
             var physicalMemberships = managedChanges?.PhysicalBridgeMemberships ?? [];
             if (physicalMemberships.Length != 0)
@@ -1074,7 +1082,7 @@ public static partial class CommercialPolicyAuthoringApi
                         }
                         catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
                     }
-                    if (selection.Bridge is { } bridge && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
+                    if (selection.Bridge is { Remove: false } bridge && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
                         return Results.Conflict(new { error = "bridge_interface_unavailable" });
                     if (pending.PhysicalBridgeMemberships.Length != 0 && (pending.ObservedRevision is not { } revision ||
                         !await ObserveManagedBridgeMemberships(root, selection.OrganizationId, selection.HubId, revision,

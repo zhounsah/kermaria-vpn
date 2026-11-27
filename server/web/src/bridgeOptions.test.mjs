@@ -19,12 +19,19 @@ test("bridge options bind the selected hub and reject ambiguous clients or adapt
   assert.throws(() => parseBridgeOptions(largeRevision, "org", "hub"));
   const reusedPort = options(); reusedPort.segments.push({ vlanId: 20, clients: [{ portId: 5, kind: "account", name: "bob" }] });
   assert.throws(() => parseBridgeOptions(reusedPort, "org", "hub"));
+  const existing = options();
+  existing.interfaces = [];
+  existing.existingBridges = [{ portId: 8, vlanId: 20, interfaceId: adapter, currentInterface: null, trunk: null,
+    segments: [{ vlanId: 20, clients: [] }] }];
+  assert.equal(parseBridgeOptions(existing, "org", "hub").existingBridges[0].portId, 8);
+  existing.existingBridges[0].vlanId = 10;
+  assert.throws(() => parseBridgeOptions(existing, "org", "hub"));
 });
 
 test("bridge opened requires the verified policy and matching observed bridge revision", () => {
   const target = { organizationId: "org", hubId: "hub", interfaceId: adapter, vlanId: 10, revision: 5, policySha256: hash };
   const policy = { organizationId: "org", observationAvailable: true, applicationState: "applied", policyRevision: "5", policySha256: hash };
-  const bridge = { hubId: "hub", interfaceId: adapter, vlanId: 10, state: "open", counters: { policyRevision: "5" } };
+  const bridge = { hubId: "hub", interfaceId: adapter, vlanId: 10, portId: 9, state: "open", counters: { policyRevision: "5" } };
   const ports = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges: [bridge] } }] };
   assert.equal(bridgeObserved(policy, ports, target), true);
   assert.equal(bridgeObserved({ ...policy, applicationState: "pending" }, ports, target), false);
@@ -37,4 +44,11 @@ test("bridge opened requires the verified policy and matching observed bridge re
   assert.equal(bridgeObserved(policy, withTrunk(trunk), target), false);
   assert.equal(bridgeObserved(policy, withTrunk({ ...trunk, nativeVlan: null }), { ...target, trunk }), false);
   assert.equal(bridgeObserved(policy, withTrunk({ ...trunk, allowedVlans: [10, 30] }), { ...target, trunk }), false);
+  const removal = { ...target, portId: 9, removed: true };
+  const observed = bridges => ({ ...ports, organizations: [{ organizationId: "org", state: "observed", data: { bridges } }] });
+  assert.equal(bridgeObserved(policy, observed([]), removal), true);
+  assert.equal(bridgeObserved(policy, observed([bridge]), removal), false);
+  assert.equal(bridgeObserved(policy, observed([{ ...bridge, interfaceId: "22222222-2222-2222-2222-222222222222" }]), removal), false);
+  assert.equal(bridgeObserved(policy, observed([null]), removal), false);
+  assert.equal(bridgeObserved({ ...policy, policyRevision: "4" }, observed([]), removal), false);
 });

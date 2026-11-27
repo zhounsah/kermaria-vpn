@@ -88,8 +88,7 @@ public static partial class CommercialPolicyAuthoringApi
                     throw new InvalidDataException("policy cannot be reviewed");
                 var accounts = new LocalHubAccounts(root).Read(org, hub);
                 var names = accounts.Accounts.ToDictionary(item => item.SubjectId, item => item.Username, StringComparer.Ordinal);
-                var segments = (policy.EthernetSegments ?? []).Where(item => item.HubId == hub &&
-                    CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, item.VlanId) is null)
+                var allSegments = (policy.EthernetSegments ?? []).Where(item => item.HubId == hub)
                     .Select(segment => new
                     {
                         vlanId = segment.VlanId,
@@ -98,16 +97,27 @@ public static partial class CommercialPolicyAuthoringApi
                             .Concat(policy.Bindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId)
                                 .Select(item => new { portId = item.PortId, kind = "certificate", name = Hash(item.CertificateDer.Select(value => checked((byte)value)).ToArray()) }))
                             .OrderBy(item => item.portId).ToArray()
-                    }).Where(segment => segment.clients.Length > 0).ToArray();
+                    }).ToArray();
+                var segments = allSegments.Where(item => item.clients.Length > 0 &&
+                    CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, item.vlanId) is null).ToArray();
                 var usedInterfaces = (policy.EthernetSegments ?? []).Where(item => item.Bridge is not null)
                     .Select(item => item.Bridge!.InterfaceId).ToHashSet(StringComparer.Ordinal);
-                var interfaces = CommercialBridgePolicy.Interfaces().Where(item => !usedInterfaces.Contains(item.InterfaceId)).ToArray();
+                var inventory = CommercialBridgePolicy.Interfaces();
+                var interfaces = inventory.Where(item => !usedInterfaces.Contains(item.InterfaceId)).ToArray();
+                var existingBridges = (policy.EthernetSegments ?? []).Where(row => row.HubId == hub && row.Bridge is not null).Select(row =>
+                {
+                    var bridge = row.Bridge!;
+                    var coveredVlans = CommercialBridgePolicy.CoveredVlans(row);
+                    var currentInterface = inventory.SingleOrDefault(item => item.InterfaceId == bridge.InterfaceId);
+                    return new { row.VlanId, bridge.PortId, bridge.InterfaceId, bridge.Trunk, currentInterface,
+                        segments = allSegments.Where(segment => coveredVlans.Contains(segment.vlanId)).ToArray() };
+                }).ToArray();
                 var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, stop);
                 if (repeated?.PolicyRevision != observed.PolicyRevision || repeated.PolicySha256 != observed.PolicySha256 ||
                     new LocalHubAccounts(root).Read(org, hub).Revision != accounts.Revision)
                     return Results.Conflict(new { error = "bridge_policy_changed" });
                 return Results.Ok(new { organizationId = org, hubId = hub, accountRevision = accounts.Revision,
-                    policyRevision = observed.PolicyRevision, policySha256 = observed.PolicySha256, segments, interfaces });
+                    policyRevision = observed.PolicyRevision, policySha256 = observed.PolicySha256, segments, interfaces, existingBridges });
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or
                 InvalidOperationException or KeyNotFoundException or FormatException or ArgumentException or OverflowException or NetworkInformationException)
