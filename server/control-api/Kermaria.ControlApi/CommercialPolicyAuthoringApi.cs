@@ -25,7 +25,9 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
     public sealed record IpsecTunnelGrant(string TunnelId, string ConfigurationSha256);
     public sealed record LocalAccountFreshness(string HubId,ushort MaxStaleSeconds);
-    public sealed record EthernetBridge(uint PortId,string InterfaceId);
+    public sealed record EthernetBridge(uint PortId,string InterfaceId,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] EthernetBridgeTrunk? Trunk = null);
+    public sealed record EthernetBridgeTrunk(ushort[] AllowedVlans, ushort? NativeVlan = null);
     public sealed record EthernetSegment(string HubId,ushort VlanId,EthernetBridge? Bridge);
     public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
     public sealed record IpAccessRule(string HubId,string Action,string Protocol,string Source,string Destination,

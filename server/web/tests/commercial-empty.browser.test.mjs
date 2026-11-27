@@ -261,6 +261,31 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.getByText("Trunk · VLAN 37, 38", { exact: true }).waitFor();
   await page.getByText("Trames non taggées refusées.", { exact: true }).waitFor();
   await page.unroute(runtimePorts);
+  const bridgeOptionsPath = `${origin}/api/v1/hubs/${hub.organizationId}/${hub.id}/bridge-options`;
+  const trunkAdapter = "b9612b15-de1c-47b3-9334-fdf681f7e2d0";
+  await page.route(bridgeOptionsPath, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
+    accountRevision: "1", policyRevision: "1", policySha256: "b".repeat(64),
+    segments: [{ vlanId: 37, clients: [{ portId: 5, kind: "account", name: "Compte un" }] },
+      { vlanId: 38, clients: [{ portId: 8, kind: "account", name: "Compte deux" }] }],
+    interfaces: [{ interfaceId: trunkAdapter, name: "Carte de recette", state: "Up" }] } }));
+  await button("Créer un pont").click();
+  const createTrunk = page.getByRole("region", { name: "Créer un pont physique" });
+  await createTrunk.getByRole("combobox", { name: "Mode du pont" }).selectOption("trunk");
+  await createTrunk.getByRole("checkbox", { name: "VLAN 37", exact: true }).check();
+  await createTrunk.getByRole("checkbox", { name: "VLAN 38", exact: true }).check();
+  await createTrunk.getByRole("combobox", { name: "VLAN natif" }).selectOption("38");
+  await createTrunk.getByRole("combobox", { name: "Carte réseau" }).selectOption(trunkAdapter);
+  await createTrunk.getByRole("checkbox", { name: /Je confirme le raccordement/ }).check();
+  const [trunkPreparation] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/local-rights/prepare-current")),
+    button("Préparer", createTrunk).click(),
+  ]);
+  assert.deepEqual(trunkPreparation.request().postDataJSON().bridge, { hubId: hub.id, vlanId: 37,
+    interfaceId: trunkAdapter, acknowledgedClientPorts: [5, 8], acknowledgedNetworkConnection: true,
+    trunk: { allowedVlans: [37, 38], nativeVlan: 38 } });
+  assert.equal(trunkPreparation.status(), 409);
+  assert.equal((await trunkPreparation.json()).error, "local_rights_engine_unavailable");
+  await page.unroute(bridgeOptionsPath);
   await button("Utilisateurs").click();
   await button("Créer un utilisateur").click();
   await userDialog.getByLabel("Identifiant", { exact: true }).fill("compte-ethernet");
@@ -561,6 +586,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
   assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
     "/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
+    "/api/v1/policy-authoring/local-rights/prepare-current",
     "/api/v1/policy-authoring/local-rights/confirm"],
     "only explicit network access and managed attachment actions request a signed preview");
   assert.deepEqual(errors, []);

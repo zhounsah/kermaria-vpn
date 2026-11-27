@@ -345,6 +345,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         const code = error instanceof ApiError ? error.code : undefined;
         setNotice(code === "local_rights_engine_unavailable"
           ? t("Compte enregistré. Droits en attente. Vérifiez que le moteur VPN est configuré et démarré.", "Account saved. Access is pending. Check that the VPN engine is configured and running.")
+          : code === "local_binding_trunk_requires_managed_membership"
+          ? t("Compte enregistré. Autorisez son accès au trunk dans Groupes et accès.", "Account saved. Authorize its trunk access under Groups and access.")
           : code === "local_network_vlan_in_use" || code === "local_network_signed_segment_unavailable"
           ? t("Compte enregistré. Vérifiez le VLAN et le segment Ethernet dans les réglages réseau du hub.", "Account saved. Check the VLAN and Ethernet segment in the hub network settings.")
           : t("Compte enregistré. L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Account saved. Access application was not confirmed. Check hub permissions and active sessions."));

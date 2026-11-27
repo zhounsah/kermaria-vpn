@@ -44,7 +44,7 @@ public static partial class CommercialPolicyAuthoringApi
             var joining = nextMembers.Where(row => row.VlanId == bridge.VlanId && row.JoinedEthernet &&
                 !previousCoordinates.Contains((row.GroupSid, row.IdentityId, row.VlanId, row.SourceMac, true))).ToArray();
             if (joining.Length == 0 || joining.Any(member => !(previous.AutomaticBridges ?? []).Any(scope =>
-                scope.GroupSid == member.GroupSid && scope.Segment == bridge))) return false;
+                scope.GroupSid == member.GroupSid && CommercialBridgePolicy.SameBridgeScope(scope.Segment, bridge)))) return false;
         }
         return true;
     }
@@ -83,7 +83,8 @@ public static partial class CommercialPolicyAuthoringApi
                 .ThenBy(row => row.CertificateSha256, StringComparer.Ordinal).ToArray(),
             Rules = policy.Rules.Where(row => row.HubId != hub || !ports.Contains(row.FromPort) && !ports.Contains(row.ToPort))
                 .OrderBy(row => row.HubId, StringComparer.Ordinal).ThenBy(row => row.FromPort).ThenBy(row => row.ToPort).ToArray(),
-            EthernetSegments = (policy.EthernetSegments ?? []).Where(row => row.HubId != hub || row.Bridge is not null || !vlans.Contains(row.VlanId))
+            EthernetSegments = (policy.EthernetSegments ?? []).Where(row => row.HubId != hub || !vlans.Contains(row.VlanId) ||
+                CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, row.VlanId) is not null)
                 .OrderBy(row => row.HubId, StringComparer.Ordinal).ThenBy(row => row.VlanId).ToArray(),
         };
         return JsonNode.DeepEquals(JsonSerializer.SerializeToNode(OutsideScope(previous), PolicyJson),

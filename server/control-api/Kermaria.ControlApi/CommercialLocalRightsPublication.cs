@@ -151,6 +151,9 @@ public static partial class CommercialPolicyAuthoringApi
                 bindings.Add(binding);
                 continue;
             }
+            if (wanted.Contains("l2") && (!binding.AllowedModes.Contains("l2") || binding.SignedCertificate != account?.SignedCertificate) &&
+                CommercialBridgePolicy.BridgeForVlan(previous.EthernetSegments ?? [], hub, binding.VlanId)?.Bridge?.Trunk is not null)
+                throw new LocalBindingRefused("local_binding_trunk_requires_managed_membership");
 
             changes.Add(new(binding.SubjectSid, account?.Username, binding.PortId, binding.AllowedModes, wanted));
             if (wanted.Length == 0) retiredPorts.Add(binding.PortId);
@@ -216,6 +219,8 @@ public static partial class CommercialPolicyAuthoringApi
             bool joinsSegment = switched && account.Modes.Contains("l2");
             if (input.JoinEthernetSegment != joinsSegment)
                 throw new LocalBindingRefused("local_binding_segment_confirmation_required");
+            if (joinsSegment && CommercialBridgePolicy.BridgeForVlan(segments.Values, hub, input.VlanId)?.Bridge?.Trunk is not null)
+                throw new LocalBindingRefused("local_binding_trunk_requires_managed_membership");
 
             bool ValidPeers(uint[]? ports) => ports is { Length: <= 288 } && ports.Distinct().Count() == ports.Length &&
                 ports.All(port => peers.TryGetValue(port, out ushort vlan) && vlan == input.VlanId && (!switched || routerPorts.Contains(port)));
@@ -347,7 +352,7 @@ public static partial class CommercialPolicyAuthoringApi
         if (candidates.Length == 0)
         {
             // An isolated VLAN created for these accounts can be retired with its last member.
-            if (createSegment && segment is { Bridge: null } &&
+            if (createSegment && segment is not null && CommercialBridgePolicy.BridgeForVlan(segments, hub, vlan) is null &&
                 !plan.Policy.Bindings.Any(item => item.HubId == hub && item.VlanId == vlan) &&
                 !plan.Policy.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan) &&
                 previous.Router?.Interfaces.Any(item => item.HubId == hub && item.VlanId == vlan) != true &&

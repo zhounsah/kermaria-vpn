@@ -83,7 +83,8 @@ public static partial class CommercialPolicyAuthoringApi
                 !groups.TryGetValue(authorization.GroupSid, out var definition) || !definition.AutomaticBridgeMembership ||
                 !approved.Add(authorization.GroupSid) || definition.VlanId != segment.VlanId || !Id(segment.HubId) ||
                 bridge.PortId == 0 || !Guid.TryParseExact(bridge.InterfaceId, "D", out var adapter) || adapter == Guid.Empty ||
-                bridge.InterfaceId != adapter.ToString("D")) throw new InvalidDataException("invalid_automatic_bridge_authorization");
+                bridge.InterfaceId != adapter.ToString("D") || bridge.Trunk is { } trunk && !CommercialBridgePolicy.ValidTrunk(trunk, segment.VlanId))
+                throw new InvalidDataException("invalid_automatic_bridge_authorization");
         }
         if (!allowUnassignedMac && approved.Count != groups.Values.Count(row => row.AutomaticBridgeMembership))
             throw new InvalidDataException("invalid_automatic_bridge_authorization");
@@ -379,7 +380,8 @@ public static partial class CommercialPolicyAuthoringApi
                 if (policy.OrganizationId != org || policy.Revision.ToString(CultureInfo.InvariantCulture) != loaded.PolicyRevision ||
                     policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new InvalidDataException("Observed policy invalid");
                 automaticBridgeAuthorizationRequired = (desired.AutomaticBridges ?? []).Any(scope =>
-                    !(policy.EthernetSegments ?? []).Contains(scope.Segment));
+                    !CommercialBridgePolicy.SameBridgeScope(scope.Segment,
+                        CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, scope.Segment.VlanId)));
 
                 var directory = new LocalHubAccounts(root);
                 var accounts = directory.Read(org, hub);
@@ -398,7 +400,8 @@ public static partial class CommercialPolicyAuthoringApi
                             (policy.CertificateModeGrants ?? []).Any(grant => grant.HubId == hub && grant.AllowedModes.Contains("l2") &&
                                 grant.CertificateSha256 == Hash(row.CertificateDer.Select(value => checked((byte)value)).ToArray())))
                             .Select(row => row.VlanId)).ToHashSet();
-                    var physical = (policy.EthernetSegments ?? []).Where(row => row.HubId == hub && row.Bridge is not null && vlanIds.Contains(row.VlanId)).ToArray();
+                    var physical = vlanIds.Select(vlan => CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, vlan))
+                        .OfType<EthernetSegment>().ToArray();
                     if (!await ObserveManagedBridgeMemberships(root, org, hub, loaded.PolicyRevision, loaded.PolicySha256,
                         physical, allowIdle: false, stop)) return Result("pending", "managed_bridge_not_open");
                 }
@@ -609,7 +612,7 @@ public static partial class CommercialPolicyAuthoringApi
             bool authenticationChanged = oldSubject?.RequiredGroupSid != item.GroupSid || oldSubject?.SignedCertificate != signedCertificate ||
                 (oldSubject?.RequireDirectoryFreshness ?? false) != requireDirectoryFreshness;
             if (enabled.Contains("l2") && (coordinatesChanged || !oldModes.Contains("l2") || authenticationChanged) &&
-                segments.SingleOrDefault(row => row.HubId == hub && row.VlanId == item.VlanId && row.Bridge is not null) is { } physical)
+                CommercialBridgePolicy.BridgeForVlan(segments, hub, item.VlanId) is { } physical)
             {
                 if (!preparePhysicalMembershipReview || !item.JoinedEthernet)
                     throw new ManagedPolicyRefused("managed_physical_bridge_requires_explicit_policy");
@@ -676,7 +679,8 @@ public static partial class CommercialPolicyAuthoringApi
         var ethernet = desired.EffectiveAttachments.Where(item => active.Contains(ManagedPort(org, hub, Identity(item)))).ToArray();
         int cleared = segments.RemoveAll(segment =>
         {
-            if (segment.HubId != hub || segment.Bridge is not null || ethernet.Any(item => item.VlanId == segment.VlanId && item.JoinedEthernet))
+            if (segment.HubId != hub || CommercialBridgePolicy.BridgeForVlan(previous.EthernetSegments ?? [], hub, segment.VlanId) is not null ||
+                ethernet.Any(item => item.VlanId == segment.VlanId && item.JoinedEthernet))
                 return false;
             var oldPorts = previous.SubjectBindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId).Select(item => item.PortId)
                 .Concat(previous.Bindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId).Select(item => item.PortId)).ToArray();

@@ -17,16 +17,24 @@ test("bridge options bind the selected hub and reject ambiguous clients or adapt
   assert.throws(() => parseBridgeOptions(badAdapter, "org", "hub"));
   const largeRevision = options(); largeRevision.policyRevision = "9007199254740992";
   assert.throws(() => parseBridgeOptions(largeRevision, "org", "hub"));
+  const reusedPort = options(); reusedPort.segments.push({ vlanId: 20, clients: [{ portId: 5, kind: "account", name: "bob" }] });
+  assert.throws(() => parseBridgeOptions(reusedPort, "org", "hub"));
 });
 
 test("bridge opened requires the verified policy and matching observed bridge revision", () => {
-  const target = { organizationId: "org", hubId: "hub", interfaceId: adapter, revision: 5, policySha256: hash };
+  const target = { organizationId: "org", hubId: "hub", interfaceId: adapter, vlanId: 10, revision: 5, policySha256: hash };
   const policy = { organizationId: "org", observationAvailable: true, applicationState: "applied", policyRevision: "5", policySha256: hash };
-  const bridge = { hubId: "hub", interfaceId: adapter, state: "open", counters: { policyRevision: "5" } };
+  const bridge = { hubId: "hub", interfaceId: adapter, vlanId: 10, state: "open", counters: { policyRevision: "5" } };
   const ports = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges: [bridge] } }] };
   assert.equal(bridgeObserved(policy, ports, target), true);
   assert.equal(bridgeObserved({ ...policy, applicationState: "pending" }, ports, target), false);
   assert.equal(bridgeObserved({ ...policy, policySha256: "b".repeat(64) }, ports, target), false);
   assert.equal(bridgeObserved(policy, { ...ports, organizations: [{ organizationId: "org", state: "observed", data: { bridges: [{ ...bridge, state: "blocked" }] } }] }, target), false);
   assert.equal(bridgeObserved(policy, { ...ports, organizations: [{ organizationId: "org", state: "observed", data: { bridges: [{ ...bridge, counters: { policyRevision: "4" } }] } }] }, target), false);
+  const trunk = { allowedVlans: [10, 20], nativeVlan: 20 };
+  const withTrunk = mode => ({ ...ports, organizations: [{ organizationId: "org", state: "observed", data: { bridges: [{ ...bridge, trunk: mode }] } }] });
+  assert.equal(bridgeObserved(policy, withTrunk(trunk), { ...target, trunk }), true);
+  assert.equal(bridgeObserved(policy, withTrunk(trunk), target), false);
+  assert.equal(bridgeObserved(policy, withTrunk({ ...trunk, nativeVlan: null }), { ...target, trunk }), false);
+  assert.equal(bridgeObserved(policy, withTrunk({ ...trunk, allowedVlans: [10, 30] }), { ...target, trunk }), false);
 });

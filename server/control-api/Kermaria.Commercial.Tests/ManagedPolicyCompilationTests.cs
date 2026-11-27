@@ -297,6 +297,16 @@ internal static class ManagedPolicyCompilationTests
         check(!BridgeObserved("open", false, "2", Guid.NewGuid().ToString("D")));
         check(!BridgeObserved("open", false, "2", vlan: 56));
         check(!BridgeObserved("blocked", true, "2"));
+        var trunkAnchor = new PolicyAuthoring.EthernetSegment(hub, 54, bridge.Bridge! with { Trunk = new([54, 55], null) });
+        var bridgedTrunk = previous with { EthernetSegments = [trunkAnchor, new(hub, 55, null)] };
+        try { _ = PolicyAuthoring.CompileManagedPolicy(bridgedTrunk, hub, placements, accounts, identities, config, members); check(false); }
+        catch (Exception error) { check(error.Message == "managed_physical_bridge_requires_explicit_policy"); }
+        var trunkPlan = PolicyAuthoring.CompileManagedPolicy(bridgedTrunk, hub, placements, accounts, identities, config, members,
+            preparePhysicalMembershipReview: true);
+        var physicalScope = trunkPlan.Changes.PhysicalBridgeMemberships!.Single();
+        check(physicalScope.VlanId == 55 && physicalScope.Bridge?.Trunk?.AllowedVlans.SequenceEqual((ushort[])[54,55]) == true);
+        var retiredTrunkUsers = PolicyAuthoring.CompileManagedPolicy(trunkPlan.Policy, hub, retired, accounts, identities, config, members);
+        check(retiredTrunkUsers.Policy.EthernetSegments!.Length == 2);
 
         try
         {

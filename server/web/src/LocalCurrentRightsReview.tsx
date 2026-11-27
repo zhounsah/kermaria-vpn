@@ -28,6 +28,7 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
   function failure(error: unknown): string {
     const code = error instanceof Error ? error.message : "error";
     if (code === "local_rights_engine_unavailable") return t("État de la politique du moteur indisponible. Vérifiez le moteur avant de préparer une revue.", "Engine policy state unavailable. Check the engine before preparing a review.");
+    if (code === "local_binding_trunk_requires_managed_membership") return t("Autorisez l’accès au trunk depuis les liaisons VPN du hub.", "Authorize trunk access from the hub’s VPN attachments.");
     if (code === "local_rights_authority_unavailable") return t("Autorité ou historique signé indisponible pour la politique observée.", "Authority or signed history unavailable for the observed policy.");
     if (code === "local_rights_revision_changed") return t("Les comptes ont changé. Fermez la revue et rechargez les comptes du hub.", "Accounts changed. Close the review and reload the hub accounts.");
     return t("Revue refusée ou indisponible. Vérifiez les droits et l’état du moteur avant de réessayer.", "Review refused or unavailable. Check the rights and engine state before retrying.");

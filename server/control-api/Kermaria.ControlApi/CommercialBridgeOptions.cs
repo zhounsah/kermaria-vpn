@@ -9,7 +9,10 @@ public static partial class CommercialPolicyAuthoringApi
     internal static bool ManagedBridgeObservationsMatch(string hub, string policyRevision, EthernetSegment[] expected,
         CommercialSessionsApi.StatusBridge[]? observed, bool allowIdle) => expected.Length == 0 || observed is not null && expected.All(segment =>
             segment.HubId == hub && segment.Bridge is { } bridge && observed.Any(row => row.HubId == hub &&
-                row.Trunk is null && row.VlanId == segment.VlanId && row.PortId == bridge.PortId && row.InterfaceId == bridge.InterfaceId &&
+                row.PortId == bridge.PortId && row.InterfaceId == bridge.InterfaceId &&
+                (bridge.Trunk is null ? row.Trunk is null && row.VlanId == segment.VlanId : row.Trunk is { } trunk &&
+                    trunk.AllowedVlans.Contains(segment.VlanId) && trunk.NativeVlan == bridge.Trunk.NativeVlan &&
+                    bridge.Trunk.AllowedVlans.ToHashSet().SetEquals(trunk.AllowedVlans)) &&
                 (row.State == "open" && row.Counters?.PolicyRevision == policyRevision || allowIdle && row.State == "idle" && row.Counters is null)));
 
     private static async Task<bool> ObserveManagedBridgeMemberships(string root, string organization, string hub, string policyRevision,
@@ -45,7 +48,7 @@ public static partial class CommercialPolicyAuthoringApi
             var approved = new List<AutomaticBridgeAuthorization>(selected.Length);
             foreach (var group in selected)
             {
-                var segment = (policy.EthernetSegments ?? []).SingleOrDefault(row => row.HubId == hub && row.VlanId == group.VlanId && row.Bridge is not null);
+                var segment = CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, group.VlanId);
                 if (segment is null) return null;
                 approved.Add(new(group.IdentityId, segment));
             }
@@ -85,7 +88,8 @@ public static partial class CommercialPolicyAuthoringApi
                     throw new InvalidDataException("policy cannot be reviewed");
                 var accounts = new LocalHubAccounts(root).Read(org, hub);
                 var names = accounts.Accounts.ToDictionary(item => item.SubjectId, item => item.Username, StringComparer.Ordinal);
-                var segments = (policy.EthernetSegments ?? []).Where(item => item.HubId == hub && item.Bridge is null)
+                var segments = (policy.EthernetSegments ?? []).Where(item => item.HubId == hub &&
+                    CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, item.VlanId) is null)
                     .Select(segment => new
                     {
                         vlanId = segment.VlanId,
