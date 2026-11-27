@@ -15,6 +15,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 27/11/2026 | VALIDÉ | Référentiel permanent dans le projet privé. Le propriétaire décide des choix structurants. Son ChatGPT est le référent fonctionnel et architectural. Codex développe, intègre et tient les preuves à jour. |
 | 27/11/2026 | VALIDÉ | Utiliser un autre moteur que RRAS pour les accès distants IKEv2 et L2TP/IPsec. Leur activation reste pilotée depuis **Protocoles VPN** dans la console Kermaria. |
 | 27/11/2026 | PROPOSITION | Qualifier strongSwan et Accel-PPP sur une passerelle Linux dédiée. L’hôte, les réseaux, le rattachement au courtier et le fournisseur WireGuard sans dépendance RRAS restent à décider avant bascule. Voir la [proposition d’intégration](NATIVE_GATEWAY_REPLACEMENT.md). |
+| 27/11/2026 | VALIDÉ | La cible finale se limite à SRV-24 et SRV-25. Les VM Kermaria-IPsec servent à la recette temporaire. L’accès de gestion autorisé depuis SRV-25 vers A se limite à TCP 22. Aucune ouverture Internet. |
 
 ## Décisions à lire ensemble
 

@@ -1,12 +1,13 @@
 # Remplacement de RRAS pour IKEv2 et L2TP/IPsec
 
-Le 27 novembre 2026, le propriétaire a demandé un autre moteur pour les deux protocoles. Le choix des composants et de la topologie ci-dessous est proposé pour la recette. Le parcours d’administration passe par **Protocoles VPN**. Kermaria prépare et vérifie les autorisations et affiche l’état confirmé par la passerelle.
+Le 27 novembre 2026, le propriétaire a demandé un autre moteur pour les deux protocoles. Les VM Kermaria-IPsec constituent un banc temporaire. La cible finale se limite à SRV-24 et SRV-25. Le parcours d’administration passe par **Protocoles VPN**. Kermaria prépare et vérifie les autorisations et affiche l’état confirmé par le fournisseur.
 
 ## Passerelle proposée
 
 - **IKEv2**. strongSwan termine les tunnels d’accès distant. Le profil Windows, l’authentification, le certificat serveur et le pool attribué sont à qualifier ensemble. [Interopérabilité Windows](https://docs.strongswan.org/docs/latest/interop/windowsClients.html)
 - **L2TP/IPsec**. strongSwan prend en charge IPsec en mode transport et Accel-PPP termine L2TP et PPP. Le filtrage doit accepter UDP 1701 uniquement après validation IPsec. La session PPP doit être liée de façon vérifiable à la session IPsec correspondante avant d’autoriser le trafic. Le cas de plusieurs clients Windows derrière le même NAT est à qualifier. [Transport IPsec](https://docs.strongswan.org/docs/latest/howtos/ipsecProtocol.html) · [Plusieurs clients L2TP derrière un NAT](https://docs.strongswan.org/docs/latest/plugins/connmark.html) · [Module L2TP](https://docs.accel-ppp.org/configuration/l2tp.html)
-- **Placement**. Une VM Linux dédiée avec sa propre adresse évite le partage des ports IKE avec Windows et le partage d’une instance strongSwan avec les tunnels site-à-site. SRV-25 héberge la console, le courtier commercial et le SSL-VPN. L’hôte de la VM, le réseau de gestion, le pool client, le routage, la publication externe et les identités de recette sont à approuver. La distribution commerciale attend la vérification des licences des versions retenues. La recette peut utiliser les paquets installés indépendamment sur la VM.
+- **Placement de recette**. Les espaces réseau isolés sur A évitent de partager les ports IKE avec Windows ou le service site-à-site. SRV-25 héberge la console et le SSL-VPN. Le canal autorisé vers A est limité à TCP 22. La qualification de bout en bout exige encore une identité de service restreinte, une configuration d’accès et un fournisseur d’admission capable d’exercer le cycle des baux du courtier. Les paquets Linux sont installables indépendamment sur le banc.
+- **Placement final**. SRV-24 et SRV-25 doivent pouvoir porter les fonctions retenues sans dépendre du banc Linux. Le site-à-site démontre que strongSwan peut exploiter WFP sur SRV-25. La terminaison L2TP/PPP, l’admission IKEv2 et le partage sûr des écoutes restent à résoudre et à qualifier pour les accès distants sur la cible finale. [strongSwan sur Windows](https://docs.strongswan.org/docs/latest/os/windows.html)
 
 ## Intégration et validation
 
