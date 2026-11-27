@@ -149,7 +149,7 @@ internal static class CheckpointClientTests
         var groupRefresh = typeof(CommercialPolicyAuthoringApi).GetNestedType("DirectoryGroupRefresh", BindingFlags.NonPublic)!;
         var members = new[] { new CommercialPolicyAuthoringApi.ManagedAttachment("ad", "S-1-5-21-1-2-3-1001", 7,
             "02:00:00:00:00:01", ["l2"], GroupSid: "S-1-5-21-1-2-3-2001", JoinedEthernet: true) };
-        object refresh = Activator.CreateInstance(groupRefresh, constructors, null, ["hub", "1", 1UL, members], null)!;
+        object refresh = Activator.CreateInstance(groupRefresh, constructors, null, ["hub", "1", 1UL, members, null], null)!;
         object groupIntent = Activator.CreateInstance(intentType, constructors, null,
             ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved groups", new string('e', 64),
                 checkpoint, baseline, 5UL, policy, trust, null, 100UL, null, false, null, null, refresh], null)!;

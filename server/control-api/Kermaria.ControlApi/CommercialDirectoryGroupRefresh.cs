@@ -5,10 +5,14 @@ using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
 {
-    internal sealed record DirectoryGroupRefresh(string HubId, string AttachmentRevision, ulong DirectoryRevision, ManagedAttachment[] Members)
+    internal sealed record DirectoryGroupRefresh(string HubId, string AttachmentRevision, ulong DirectoryRevision, ManagedAttachment[] Members,
+        EthernetSegment[]? PhysicalBridges = null)
     {
         internal bool Valid => Id(HubId) && ValidManagedAttachmentRevision(AttachmentRevision) && AttachmentRevision != ulong.MaxValue.ToString(CultureInfo.InvariantCulture) &&
-            DirectoryRevision > 0 && Members is { Length: <= 128 } && Members.All(row => row is { Kind: "ad", GroupSid: not null });
+            DirectoryRevision > 0 && Members is { Length: <= 128 } && Members.All(row => row is { Kind: "ad", GroupSid: not null }) &&
+            (PhysicalBridges is null || PhysicalBridges is { Length: > 0 and <= 16 } &&
+                PhysicalBridges.All(row => row is { Bridge: not null } && row.HubId == HubId) &&
+                PhysicalBridges.Select(row => row.VlanId).Distinct().Count() == PhysicalBridges.Length);
     }
 
     private const string DirectoryRefreshReason = "Automatic refresh of authorized Active Directory group membership";
@@ -24,8 +28,31 @@ public static partial class CommercialPolicyAuthoringApi
         if (!JsonNode.DeepEquals(JsonSerializer.SerializeToNode(unchanged, InputJson),
             JsonSerializer.SerializeToNode(refresh.Members.Where(row => !automaticGroups.Contains(row.GroupSid!)), InputJson)))
             throw new InvalidDataException("directory_group_refresh_contains_other_changes");
+        if (!AllowsAutomaticPhysicalMembership(previous, refresh.Members, refresh.PhysicalBridges ?? []))
+            throw new InvalidDataException("directory_group_bridge_authorization_changed");
         return NextManagedAttachments(previous, previous.Attachments, refresh.Members);
     }
+
+    internal static bool AllowsAutomaticPhysicalMembership(ManagedAttachments previous, ManagedAttachment[] nextMembers,
+        EthernetSegment[] bridges)
+    {
+        if (bridges.Length == 0) return true;
+        var previousCoordinates = (previous.GroupMembers ?? []).Select(row => (row.GroupSid, row.IdentityId, row.VlanId, row.SourceMac, row.JoinedEthernet))
+            .ToHashSet();
+        foreach (var bridge in bridges)
+        {
+            var joining = nextMembers.Where(row => row.VlanId == bridge.VlanId && row.JoinedEthernet &&
+                !previousCoordinates.Contains((row.GroupSid, row.IdentityId, row.VlanId, row.SourceMac, true))).ToArray();
+            if (joining.Length == 0 || joining.Any(member => !(previous.AutomaticBridges ?? []).Any(scope =>
+                scope.GroupSid == member.GroupSid && scope.Segment == bridge))) return false;
+        }
+        return true;
+    }
+
+    internal static Task<bool> ObserveDirectoryRefreshBridges(string root, string organization, ulong policyRevision,
+        string policySha256, DirectoryGroupRefresh refresh, bool allowIdle, CancellationToken stop) =>
+        ObserveManagedBridgeMemberships(root, organization, refresh.HubId, policyRevision.ToString(CultureInfo.InvariantCulture),
+            policySha256, refresh.PhysicalBridges ?? [], allowIdle, stop);
 
     internal static bool DirectoryGroupRefreshPolicyInScope(Policy previous, Policy next, string hub,
         ManagedAttachments saved, ManagedAttachments updated)
@@ -159,12 +186,13 @@ public static partial class CommercialPolicyAuthoringApi
         var next = ResolveManagedGroupAttachments(organization, hub, saved, saved.Attachments, groupMembers);
         if (JsonNode.DeepEquals(JsonSerializer.SerializeToNode(saved.GroupMembers ?? [], InputJson),
             JsonSerializer.SerializeToNode(next.GroupMembers ?? [], InputJson))) return false;
-        var refresh = new DirectoryGroupRefresh(hub, saved.Revision, directoryAtStart.Revision, next.GroupMembers ?? []);
-        _ = DirectoryGroupRefreshSnapshot(saved, refresh);
         // All non-refreshed AD rows must already match the signed policy. Only the refreshed rows receive new membership evidence.
         var verified = next.EffectiveAttachments.Where(row => row.Kind == "ad").Select(row => (row.IdentityId, row.GroupSid)).ToHashSet();
-        var plan = CompileManagedPolicy(previous, hub, next, accounts, identities, config, verified);
+        var plan = CompileManagedPolicy(previous, hub, next, accounts, identities, config, verified, preparePhysicalMembershipReview: true);
         if (!plan.Changes.Any || !DirectoryGroupRefreshPolicyInScope(previous, plan.Policy, hub, saved, next)) return false;
+        var refresh = new DirectoryGroupRefresh(hub, saved.Revision, directoryAtStart.Revision, next.GroupMembers ?? [],
+            plan.Changes.PhysicalBridgeMemberships);
+        _ = DirectoryGroupRefreshSnapshot(saved, refresh);
         var policy = plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now };
         var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
         var checkpoint = trust.GetProperty("checkpoint").Deserialize<Checkpoint>(InputJson) ?? throw new InvalidDataException("checkpoint unavailable");
@@ -187,6 +215,8 @@ public static partial class CommercialPolicyAuthoringApi
             directorySettings.Read(organization) != directoryAtStart || await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop) is not { } reobserved ||
             reobserved.PolicyRevision != observed.PolicyRevision || reobserved.PolicySha256 != observed.PolicySha256) return false;
         RequireDirectoryGroupRefreshSource(root, organization, refresh, actor);
+        if (!await ObserveDirectoryRefreshBridges(root, organization, previous.Revision, observed.PolicySha256, refresh, allowIdle: true, stop))
+            return false;
         if (!await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, approval, policy.Revision,
             observed.PolicySha256, trustHash, actor, DirectoryRefreshReason, false, stop, directoryRefresh: refresh)) return false;
         if ((await Run(Payload(request, authorityRoot, actor, true, confirmation))).GetProperty("policySha256").GetString() != policyHash)

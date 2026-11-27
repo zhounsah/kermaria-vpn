@@ -142,13 +142,19 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         t("Les liaisons sont enregistrées. Leur application au moteur reste à confirmer.", "Attachments are saved. Engine application is still unconfirmed."));
     } finally { setObservation(value => value + 1); }
   }
-  async function save(refreshGroups = false) {
-    if (!snapshot || disabled || busy || uncertain || !dirty && !refreshGroups) return;
+  async function save(refreshGroups = false, reconfirmBridgeGroup?: string) {
+    if (!snapshot || disabled || busy || uncertain || !dirty && !refreshGroups && !reconfirmBridgeGroup) return;
     if (!draft.every(validAttachmentDraft) || new Set(draft.map(row => `${row.kind}:${row.identityId}`)).size !== draft.length) { setError(t("Vérifiez les identités, le VLAN et les modes autorisés. Une adresse MAC saisie doit être unicast et une IPv4 de routage doit être valide.", "Check the identities, VLAN and allowed modes. An entered MAC address must be unicast, and a routing IPv4 address must be valid.")); return; }
     const consent = draft.some(row => row.kind === "ad_group" && row.automaticMembership && !snapshot.attachments.some(old =>
       old.kind === "ad_group" && old.identityId === row.identityId && old.automaticMembership && old.vlanId === row.vlanId &&
       old.joinedEthernet === row.joinedEthernet));
-    if (consent && !window.confirm(t("Autoriser la mise à jour automatique des accès de ces groupes AD dans les VLAN indiqués ? Le service pourra redémarrer et interrompre les sessions actives.",
+    const bridgeGroups = draft.filter(row => row.kind === "ad_group" && row.automaticBridgeMembership &&
+      (row.identityId === reconfirmBridgeGroup || !snapshot.attachments.some(old => old.kind === "ad_group" &&
+        old.identityId === row.identityId && old.automaticBridgeMembership && old.vlanId === row.vlanId))).map(row => row.identityId);
+    if (bridgeGroups.length) {
+      if (!window.confirm(t("Autoriser l’ajout automatique de membres sur les réseaux physiques actuellement reliés aux VLAN de ces groupes ? Le service pourra redémarrer et interrompre les sessions actives.",
+        "Allow automatic member additions to the physical networks currently bridged to these groups’ VLANs? The service may restart and interrupt active sessions."))) return;
+    } else if (consent && !window.confirm(t("Autoriser la mise à jour automatique des accès de ces groupes AD dans les VLAN indiqués ? Le service pourra redémarrer et interrompre les sessions actives.",
       "Allow automatic access updates for these AD groups on the selected VLANs? The service may restart and interrupt active sessions."))) return;
     setBusy(true); setError(""); setNotice("");
     try {
@@ -159,13 +165,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
           if (!identity || !row.certificateDerBase64 || (await certificateFingerprint(row.certificateDerBase64)) !== identity.certificateSha256.toLowerCase()) throw new Error("certificate_mismatch");
         }
       }
-      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft, ...(consent ? { confirmAutomaticMembership: true } : {}) }) });
+      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft, ...(consent ? { confirmAutomaticMembership: true } : {}),
+        ...(bridgeGroups.length ? { confirmAutomaticBridgeGroups: bridgeGroups } : {}) }) });
       if (!response.ok) {
         const refused: unknown = await response.json().catch(() => null);
         const code = isObject(refused) && typeof refused.error === "string" ? refused.error : "";
         if (code === "managed_directory_unavailable" || code === "managed_security_group_unavailable" ||
             code === "managed_group_member_limit" || code === "managed_group_members_overlap" || code === "managed_group_refresh_pending" ||
-            code === "managed_group_refresh_unavailable") throw new Error(code);
+            code === "managed_group_refresh_unavailable" || code === "managed_bridge_observation_unavailable") throw new Error(code);
         if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true);
         throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused");
       }
@@ -188,7 +195,9 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         : code === "managed_group_refresh_pending" ? t("La synchronisation du groupe est en cours. Rechargez les liaisons avant de les modifier.",
           "Group synchronization is in progress. Reload the attachments before editing them.")
         : code === "managed_group_refresh_unavailable" ? t("La synchronisation exige un moteur actif en garde locale et le compte propriétaire de sa politique.",
-          "Synchronization requires a running locally managed engine and the policy owner’s account.") : null;
+          "Synchronization requires a running locally managed engine and the policy owner’s account.")
+        : code === "managed_bridge_observation_unavailable" ? t("Le pont actuel n’a pas pu être confirmé. Vérifiez le raccordement dans Réseau et VLAN.",
+          "The current bridge could not be confirmed. Check the connection under Network and VLAN.") : null;
       if (groupError) { setError(groupError); return; }
       if (!["local_identity_unavailable", "certificate_mismatch", "save_refused", "revision_changed"].includes(code)) setUncertain(true);
       setError(code === "local_identity_unavailable" ? t("Compte local indisponible ou désactivé.", "Local account unavailable or disabled.") : code === "certificate_mismatch" ? t("Le certificat public ne correspond pas à l’identité choisie, ou celle-ci est indisponible.", "The public certificate does not match the selected identity, or the identity is unavailable.") : code === "revision_changed" ? t("Les liaisons ont changé. Rechargez avant de recommencer.", "Attachments changed. Reload before retrying.") : t("Enregistrement refusé ou résultat inconnu. Vérifiez et rechargez les liaisons avant de reprendre.", "Save refused or outcome unknown. Check and reload the attachments before continuing."));
@@ -208,6 +217,7 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
     {application && <p role="status">{t("Application au moteur", "Engine application")} · <strong>{states[application.state]}</strong></p>}
     {application?.reason === "directory_group_refresh_in_progress" && <p role="status">{t("Synchronisation des groupes AD en cours.", "Active Directory group synchronization in progress.")}</p>}
     {application?.reason === "managed_bridge_not_open" && <p role="status">{t("Le moteur ne confirme pas encore l’ouverture du pont physique.", "The engine has yet to confirm that the physical bridge is open.")}</p>}
+    {application?.automaticBridgeAuthorizationRequired && <p role="status">{t("Un pont a changé. Confirmez le pont courant pour reprendre les ajouts automatiques.", "A bridge changed. Confirm the current bridge to resume automatic additions.")}</p>}
     <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation et les ACL du hub. L’accès à un réseau physique déjà relié demande une confirmation.",
       "Joining an Ethernet segment allows traffic through the hub’s switching and ACLs. Access to an existing bridged physical network requires confirmation.")}</p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -232,9 +242,15 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => update(index, { allowedModes: e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode), ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}) })}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
         {row.allowedModes.includes("l3") && <label>{t("IPv4 voisine", "Neighbor IPv4")}<input value={row.neighborAddress ?? ""} onChange={e => update(index, { neighborAddress: e.target.value })}/></label>}
         </>}
-        <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>
+        <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked,
+          ...(e.target.checked ? {} : { automaticBridgeMembership: false }) })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>
         {row.kind === "ad_group" && <label><input type="checkbox" checked={row.automaticMembership === true}
-          onChange={event => update(index, { automaticMembership: event.target.checked })}/>{t("Synchroniser automatiquement les membres", "Automatically synchronize members")}</label>}
+          onChange={event => update(index, { automaticMembership: event.target.checked, ...(event.target.checked ? {} : { automaticBridgeMembership: false }) })}/>{t("Synchroniser automatiquement les membres", "Automatically synchronize members")}</label>}
+        {row.kind === "ad_group" && row.automaticMembership && row.joinedEthernet && <label><input type="checkbox"
+          checked={row.automaticBridgeMembership === true} onChange={event => update(index, { automaticBridgeMembership: event.target.checked })}/>
+          {t("Inclure le réseau physique du pont courant", "Include the current bridge’s physical network")}</label>}
+        {row.kind === "ad_group" && !dirty && row.automaticBridgeMembership && <button type="button" onClick={() => void save(false, row.identityId)}>
+          {t("Confirmer le pont courant", "Confirm the current bridge")}</button>}
         {row.kind === "ad" && !dirty && application?.state === "applied" && (row.joinedEthernet || row.allowedModes.includes("l3")) &&
           <button type="button" onClick={() => setProfileExport({ id: row.identityId, name: "Active Directory", directoryAccount: true,
             modes: row.allowedModes.filter(mode => mode === "l3" || row.joinedEthernet), usesClientCertificate: false, sourceMac: row.sourceMac })}>

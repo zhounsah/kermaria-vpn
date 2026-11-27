@@ -28,6 +28,33 @@ public static partial class CommercialPolicyAuthoringApi
         catch (Exception error) when (ProtectionStorageFailure(error) || error is NetworkInformationException) { return false; }
     }
 
+    private static async Task<AutomaticBridgeAuthorization[]?> ReadAutomaticBridgeAuthorizations(string root, string organization,
+        string hub, ManagedAttachment[] selected, Func<byte[], CancellationToken, Task<byte[]>> runAuthority, CancellationToken stop)
+    {
+        try
+        {
+            var observed = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop);
+            string? authority = EngineProvisionApi.InstalledCatalogAuthority(root, organization);
+            if (observed is null || authority is null) return null;
+            var files = await ResolveEnginePolicy(Path.Combine(root, "policy-authority"), organization, authority, runAuthority, stop);
+            byte[] document = PublicFile(files["document"], 1048576);
+            var policy = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson);
+            if (Hash(document) != observed.PolicySha256 || policy is null || policy.OrganizationId != organization ||
+                policy.Revision.ToString(CultureInfo.InvariantCulture) != observed.PolicyRevision ||
+                policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
+            var approved = new List<AutomaticBridgeAuthorization>(selected.Length);
+            foreach (var group in selected)
+            {
+                var segment = (policy.EthernetSegments ?? []).SingleOrDefault(row => row.HubId == hub && row.VlanId == group.VlanId && row.Bridge is not null);
+                if (segment is null) return null;
+                approved.Add(new(group.IdentityId, segment));
+            }
+            return await ObserveManagedBridgeMemberships(root, organization, hub, observed.PolicyRevision, observed.PolicySha256,
+                approved.Select(row => row.Segment).Distinct().ToArray(), allowIdle: true, stop) ? approved.ToArray() : null;
+        }
+        catch (Exception error) when (ProtectionStorageFailure(error)) { return null; }
+    }
+
     public static void MapBridgeOptions(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {

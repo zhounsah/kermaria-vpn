@@ -120,7 +120,7 @@ internal static class HubProfileExportTests
             var resolve = typeof(ProfileApi).GetMethod("ResolveManagedGroupAttachments", methods)!;
             var resolved = (ProfileApi.ManagedAttachments)resolve.Invoke(null, [organization, hub,
                 new ProfileApi.ManagedAttachments("0", [], []), new[] { groupDefinition },
-                new Dictionary<string, (string[] Members, string? DisplayName)> { [group] = ([ad], "Fixture group") }])!;
+                new Dictionary<string, (string[] Members, string? DisplayName)> { [group] = ([ad], "Fixture group") }, null])!;
             var groupPolicy = ProfileApi.CompileManagedPolicy(policy with { SubjectBindings = [] }, hub, resolved,
                 new LocalHubAccountsView("0", [], []), HubIdentitySnapshot.Empty, config, new HashSet<(string, string?)> { (ad, group) }).Policy;
             var selectSaved = typeof(ProfileApi).GetMethod("SelectSavedDirectoryAttachment", methods)!;

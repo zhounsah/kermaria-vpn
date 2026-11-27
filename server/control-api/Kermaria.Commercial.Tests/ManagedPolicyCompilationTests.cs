@@ -113,7 +113,7 @@ internal static class ManagedPolicyCompilationTests
         var groupRow = new PolicyAuthoring.ManagedAttachment("ad_group", group, 55, "", ["l2"], JoinedEthernet: true);
         var directoryGroups = new Dictionary<string, (string[] Members, string? DisplayName)> { [group] = ([ad, anotherMember], "Groupe de recette") };
         PolicyAuthoring.ManagedAttachments Resolve(PolicyAuthoring.ManagedAttachments baseline, params PolicyAuthoring.ManagedAttachment[] rows) =>
-            (PolicyAuthoring.ManagedAttachments)groups.Invoke(null, [org, hub, baseline, rows, directoryGroups])!;
+            (PolicyAuthoring.ManagedAttachments)groups.Invoke(null, [org, hub, baseline, rows, directoryGroups, null])!;
         var groupSnapshot = Resolve(empty, groupRow);
         check(groupSnapshot.Attachments.Single().GroupDisplayName == "Groupe de recette");
         check(groupSnapshot.GroupMembers is { Length: 2 } && groupSnapshot.GroupMembers.All(member => member.GroupSid == group));
@@ -192,7 +192,8 @@ internal static class ManagedPolicyCompilationTests
         var refreshType = typeof(PolicyAuthoring).GetNestedType("DirectoryGroupRefresh", System.Reflection.BindingFlags.NonPublic)!;
         var snapshot = typeof(PolicyAuthoring).GetMethod("DirectoryGroupRefreshSnapshot",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        object Refresh(string revision, PolicyAuthoring.ManagedAttachment[] members) => Activator.CreateInstance(refreshType, hub, revision, 1UL, members)!;
+        object Refresh(string revision, PolicyAuthoring.ManagedAttachment[] members, PolicyAuthoring.EthernetSegment[]? bridges = null) =>
+            Activator.CreateInstance(refreshType, hub, revision, 1UL, members, bridges)!;
         var resumed = (PolicyAuthoring.ManagedAttachments)snapshot.Invoke(null, [syncBaseline, Refresh(syncBaseline.Revision, syncNext.GroupMembers!)])!;
         check(resumed.Revision == syncNext.Revision && resumed.Retired.Single().IdentityId == anotherMember && resumed.GroupMembers!.Length == 2);
         try { _ = snapshot.Invoke(null, [syncBaseline, Refresh(syncBaseline.Revision, syncNext.GroupMembers!.Where(row => row.GroupSid == group).ToArray())]); check(false); }
@@ -228,6 +229,33 @@ internal static class ManagedPolicyCompilationTests
 
         var bridge = new PolicyAuthoring.EthernetSegment(hub, 55, new(11, Guid.NewGuid().ToString("D")));
         var bridged = previous with { EthernetSegments = [bridge] };
+        var bridgeApproval = new PolicyAuthoring.AutomaticBridgeAuthorization(group, bridge);
+        var approvedGroup = automatic with { AutomaticBridgeMembership = true };
+        var approvedState = syncNext with { Attachments = [approvedGroup, fixedRow], AutomaticBridges = [bridgeApproval] };
+        var withoutSecondMember = syncAfter with { EthernetSegments = [bridge] };
+        directoryGroups[group] = ([ad, anotherMember], "Groupe automatique");
+        var withSecondMember = Resolve(approvedState, approvedGroup, fixedRow);
+        var reviewedPhysical = PolicyAuthoring.CompileManagedPolicy(withoutSecondMember, hub, withSecondMember, accounts, identities,
+            config, new HashSet<(string, string?)> { (ad, group), (anotherMember, group), (fixedMember, fixedGroup) }, preparePhysicalMembershipReview: true);
+        check(reviewedPhysical.Changes.PhysicalBridgeMemberships!.Single() == bridge && reviewedPhysical.Policy.EthernetSegments!.Single() == bridge);
+        var allowsPhysical = typeof(PolicyAuthoring).GetMethod("AllowsAutomaticPhysicalMembership",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool Allows(PolicyAuthoring.ManagedAttachments state, PolicyAuthoring.EthernetSegment[] bridges) =>
+            allowsPhysical.Invoke(null, [state, withSecondMember.GroupMembers, bridges]) is true;
+        check(Allows(approvedState, [bridge]));
+        check(!Allows(syncNext, [bridge]));
+        check(!Allows(approvedState, [bridge with { Bridge = bridge.Bridge! with { InterfaceId = Guid.NewGuid().ToString("D") } }]));
+        check(!Allows(approvedState, [bridge with { Bridge = bridge.Bridge! with { PortId = 12 } }]));
+        var confirmedRefresh = (PolicyAuthoring.ManagedAttachments)snapshot.Invoke(null,
+            [approvedState, Refresh(approvedState.Revision, withSecondMember.GroupMembers!, [bridge])])!;
+        check(confirmedRefresh.AutomaticBridges!.Single() == bridgeApproval && confirmedRefresh.GroupMembers!.Length == 3);
+        var retain = typeof(PolicyAuthoring).GetMethod("RetainAutomaticBridgeAuthorizations",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        PolicyAuthoring.AutomaticBridgeAuthorization[] Retained(PolicyAuthoring.ManagedAttachment row, params string[] reconfirmed) =>
+            (PolicyAuthoring.AutomaticBridgeAuthorization[])retain.Invoke(null,
+                [approvedState, new[] { row, fixedRow }, reconfirmed])!;
+        check(Retained(approvedGroup).Single() == bridgeApproval && Retained(approvedGroup, group).Length == 0);
+        check(Retained(approvedGroup with { VlanId = 56 }).Length == 0 && Retained(automatic).Length == 0);
         try
         {
             _ = PolicyAuthoring.CompileManagedPolicy(bridged, hub, placements, accounts, identities, config, members);

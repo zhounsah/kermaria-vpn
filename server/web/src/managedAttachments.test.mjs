@@ -37,6 +37,9 @@ test("group configuration preserves the L2, scope and verified membership count 
   assert.equal(sameAttachments([group], [saved]), false);
   assert.equal(validAttachment({ ...group, sourceMac: "02:00:00:00:00:08" }), false);
   assert.equal(validAttachment({ ...group, allowedModes: ["l3"] }), false);
+  assert.equal(validAttachment({ ...group, automaticBridgeMembership: true }), false);
+  assert.equal(validAttachment({ ...group, automaticMembership: true, automaticBridgeMembership: true }), true);
+  assert.equal(sameAttachments([group], [{ ...group, automaticMembership: true, automaticBridgeMembership: true }]), false);
 });
 const certificate = { kind: "certificate", identityId: "identity-1", certificateDerBase64: "MAE=", vlanId: 21, sourceMac: "02:00:00:00:00:03", allowedModes: ["l2"] };
 test("accepts the three scoped attachment kinds and preserves the revision", () => {

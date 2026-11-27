@@ -467,16 +467,24 @@ test("commercial console saves a hub, password accounts and ACL through its real
       { kind: "ad_group", identityId: groupSid, sourceMac: "", vlanId: 37, allowedModes: ["l2"], joinedEthernet: true, automaticMembership: true }] } });
   assert.equal(refusedConsent.status(), 400);
   assert.equal((await refusedConsent.json()).error, "managed_group_refresh_consent_required");
+  const missingBridgeConsent = await page.request.put(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}`, Origin: origin,
+    "X-Change-Reason": "Bridge scope consent fixture" }, data: { expectedRevision: attachmentsSaved.revision, confirmAutomaticMembership: true,
+      attachments: [directAccount, { kind: "ad_group", identityId: groupSid, sourceMac: "", vlanId: 37, allowedModes: ["l2"],
+        joinedEthernet: true, automaticMembership: true, automaticBridgeMembership: true }] } });
+  assert.equal(missingBridgeConsent.status(), 400);
+  assert.equal((await missingBridgeConsent.json()).error, "managed_automatic_bridge_consent_required");
   await directoryGroup.getByRole("checkbox", { name: "Synchroniser automatiquement les membres" }).check();
+  await directoryGroup.getByRole("checkbox", { name: "Inclure le réseau physique du pont courant" }).check();
   const [unavailableSynchronization] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === attachmentsPath && response.request().method() === "PUT"),
     (async () => {
-      page.once("dialog", async dialog => { assert.match(dialog.message(), /redémarrer/); await dialog.accept(); });
+      page.once("dialog", async dialog => { assert.match(dialog.message(), /réseaux physiques.*redémarrer/); await dialog.accept(); });
       await button("Enregistrer les liaisons", attachments).click();
     })(),
   ]);
   assert.equal(unavailableSynchronization.status(), 409);
   assert.equal(unavailableSynchronization.request().postDataJSON().confirmAutomaticMembership, true);
+  assert.deepEqual(unavailableSynchronization.request().postDataJSON().confirmAutomaticBridgeGroups, [groupSid]);
   assert.equal((await unavailableSynchronization.json()).error, "managed_group_refresh_unavailable");
   await directoryGroup.getByRole("checkbox", { name: "Synchroniser automatiquement les membres" }).uncheck();
   const [unavailableGroup] = await Promise.all([
@@ -501,12 +509,13 @@ test("commercial console saves a hub, password accounts and ACL through its real
   const groupRevision = String(Number(attachmentsSaved.revision) + 1);
   await page.route(origin + attachmentsPath, route => route.fulfill({ json: { revision: groupRevision,
     attachments: [{ kind: "ad_group", identityId: groupSid, groupDisplayName: "Utilisateurs VPN", sourceMac: "", vlanId: 37,
-      allowedModes: ["l2"], joinedEthernet: true }], groupMemberCounts: { [groupSid]: 1 } } }));
+      allowedModes: ["l2"], joinedEthernet: true, automaticMembership: true, automaticBridgeMembership: true }], groupMemberCounts: { [groupSid]: 1 } } }));
   await page.unroute(verifyAttachments);
   let synchronizationPending = true;
   await page.route(verifyAttachments, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
     desiredRevision: groupRevision, state: synchronizationPending ? "pending" : "applied",
-    reason: synchronizationPending ? "directory_group_refresh_in_progress" : "engine_attachments_match" } }));
+    reason: synchronizationPending ? "directory_group_refresh_in_progress" : "engine_attachments_match",
+    automaticBridgeAuthorizationRequired: !synchronizationPending } }));
   await page.route(`${memberPath}?revision=${groupRevision}`, route => route.fulfill({ json: { organizationId: hub.organizationId,
     hubId: hub.id, revision: groupRevision, groupSid, members: [{ subjectId: adSubject, principal: "recette@example.test",
       displayName: "Membre VPN de recette", sourceMac: directAccount.sourceMac }] } }));
@@ -516,6 +525,8 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await attachments.getByText("Synchronisation des groupes AD en cours.", { exact: true }).waitFor();
   synchronizationPending = false;
   await button("Recharger les liaisons", attachments).click();
+  await attachments.getByText(/Un pont a changé/).waitFor();
+  assert.equal(await button("Confirmer le pont courant", attachments).isVisible(), true);
   await button("Exporter le profil d’un membre", attachments).click();
   const memberPicker = page.getByRole("dialog", { name: /Choisir un membre.*Utilisateurs VPN/ });
   await memberPicker.getByRole("combobox", { name: /Membre Active Directory/ }).selectOption({ label: "Membre VPN de recette · recette@example.test" });

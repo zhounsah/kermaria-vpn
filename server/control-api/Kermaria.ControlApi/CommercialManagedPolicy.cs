@@ -11,15 +11,19 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record ManagedAttachment(string Kind, string IdentityId, ushort VlanId, string SourceMac, string[] AllowedModes,
         string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false,
         [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupDisplayName = null,
-        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticMembership = false);
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticMembership = false,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticBridgeMembership = false);
     public sealed record ManagedIdentity(string Kind, string IdentityId, string? CertificateSha256 = null);
     public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired,
-        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManagedAttachment[]? GroupMembers = null)
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManagedAttachment[]? GroupMembers = null,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutomaticBridgeAuthorization[]? AutomaticBridges = null)
     {
         [JsonIgnore]
         internal IEnumerable<ManagedAttachment> EffectiveAttachments => Attachments.Where(row => row.Kind != "ad_group").Concat(GroupMembers ?? []);
     }
-    sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments, bool ConfirmAutomaticMembership = false);
+    public sealed record AutomaticBridgeAuthorization(string GroupSid, EthernetSegment Segment);
+    sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments, bool ConfirmAutomaticMembership = false,
+        string[]? ConfirmAutomaticBridgeGroups = null);
     sealed record ManagedAttachmentFile(string OrganizationId, string HubId, ManagedAttachments State, string Actor, string Reason, DateTimeOffset At);
     public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged,
         [property:JsonIgnore] EthernetSegment[]? PhysicalBridgeMemberships = null)
@@ -66,11 +70,23 @@ public static partial class CommercialPolicyAuthoringApi
             if (!ValidAdSid(definition.IdentityId) || !groups.TryAdd(definition.IdentityId, definition) ||
                 definition.SourceMac != "" || definition.VlanId is < 1 or > 4094 || definition.AllowedModes is not ["l2"] ||
                 definition.GroupSid is not null || definition.CertificateDerBase64 is not null || definition.NeighborAddress is not null ||
-                definition.GroupDisplayName is not null && !Text(definition.GroupDisplayName, 1024))
+                definition.GroupDisplayName is not null && !Text(definition.GroupDisplayName, 1024) ||
+                definition.AutomaticBridgeMembership && (!definition.AutomaticMembership || !definition.JoinedEthernet))
                 throw new InvalidDataException("invalid_managed_ad_group");
         }
         if (snapshot.EffectiveAttachments.Take(129).Count() > 128)
             throw new InvalidDataException("managed_group_member_limit");
+        var approved = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var authorization in snapshot.AutomaticBridges ?? [])
+        {
+            if (authorization is not { GroupSid: { }, Segment: { Bridge: { } bridge } segment } ||
+                !groups.TryGetValue(authorization.GroupSid, out var definition) || !definition.AutomaticBridgeMembership ||
+                !approved.Add(authorization.GroupSid) || definition.VlanId != segment.VlanId || !Id(segment.HubId) ||
+                bridge.PortId == 0 || !Guid.TryParseExact(bridge.InterfaceId, "D", out var adapter) || adapter == Guid.Empty ||
+                bridge.InterfaceId != adapter.ToString("D")) throw new InvalidDataException("invalid_automatic_bridge_authorization");
+        }
+        if (!allowUnassignedMac && approved.Count != groups.Values.Count(row => row.AutomaticBridgeMembership))
+            throw new InvalidDataException("invalid_automatic_bridge_authorization");
         foreach (var member in snapshot.GroupMembers ?? [])
         {
             if (member is not { Kind: "ad", GroupSid: { } group } || !groups.TryGetValue(group, out var definition) ||
@@ -90,7 +106,7 @@ public static partial class CommercialPolicyAuthoringApi
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
                 (entry.GroupSid is not null && (entry.Kind != "ad" || !ValidAdSid(entry.GroupSid))) ||
-                entry.GroupDisplayName is not null || entry.AutomaticMembership ||
+                entry.GroupDisplayName is not null || entry.AutomaticMembership || entry.AutomaticBridgeMembership ||
                 (entry.Kind == "certificate" ? entry.CertificateDerBase64 is not { Length: > 0 and <= 10924 } : entry.CertificateDerBase64 is not null) ||
                 entry.AllowedModes.Contains("l3") != (entry.NeighborAddress is not null))
                 throw new InvalidDataException("invalid_managed_attachment");
@@ -143,6 +159,8 @@ public static partial class CommercialPolicyAuthoringApi
         var value = doc.Deserialize<ManagedAttachmentFile>(InputJson) ?? throw new InvalidDataException("invalid_managed_attachments");
         if (value.OrganizationId != org || value.HubId != hub) throw new InvalidDataException("invalid_managed_hub");
         ValidateManagedAttachments(value.State);
+        if ((value.State.AutomaticBridges ?? []).Any(row => row.Segment.HubId != hub))
+            throw new InvalidDataException("invalid_automatic_bridge_authorization");
         return value;
     }
 
@@ -150,7 +168,8 @@ public static partial class CommercialPolicyAuthoringApi
         ReadManagedAttachmentFile(root, org, hub)?.State ?? new("0", [], []);
 
     internal static ManagedAttachments ResolveManagedGroupAttachments(string org, string hub, ManagedAttachments previous,
-        ManagedAttachment[] requested, IReadOnlyDictionary<string, (string[] Members, string? DisplayName)> groupMembers)
+        ManagedAttachment[] requested, IReadOnlyDictionary<string, (string[] Members, string? DisplayName)> groupMembers,
+        AutomaticBridgeAuthorization[]? automaticBridges = null)
     {
         ValidateManagedAttachments(new(previous.Revision, requested, []), allowUnassignedMac: true);
         var expanded = new List<ManagedAttachment>();
@@ -175,16 +194,19 @@ public static partial class CommercialPolicyAuthoringApi
         int index = 0;
         var definitions = requested.Select(row => row.Kind == "ad_group"
             ? row with { GroupDisplayName = groupMembers[row.IdentityId].DisplayName } : allocated[index++]).ToArray();
-        return NextManagedAttachments(previous, definitions, expanded.Count == 0 ? [] : allocated[definedCount..]);
+        return NextManagedAttachments(previous, definitions, expanded.Count == 0 ? [] : allocated[definedCount..], automaticBridges);
     }
 
-    static ManagedAttachments NextManagedAttachments(ManagedAttachments previous, ManagedAttachment[] definitions, ManagedAttachment[] members)
+    static ManagedAttachments NextManagedAttachments(ManagedAttachments previous, ManagedAttachment[] definitions, ManagedAttachment[] members,
+        AutomaticBridgeAuthorization[]? automaticBridges = null)
     {
         var currentKeys = definitions.Where(row => row.Kind != "ad_group").Concat(members).Select(Identity).ToHashSet();
         var retired = previous.Retired.Concat(previous.EffectiveAttachments.Select(Identity))
             .Where(key => !currentKeys.Contains(key)).Distinct().ToArray();
         ulong revision = checked(ulong.Parse(previous.Revision, CultureInfo.InvariantCulture) + 1);
-        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), definitions, retired, members.Length == 0 ? null : members);
+        var scopes = automaticBridges ?? previous.AutomaticBridges ?? [];
+        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), definitions, retired, members.Length == 0 ? null : members,
+            scopes.Length == 0 ? null : scopes);
         ValidateManagedAttachments(next);
         return next;
     }
@@ -193,6 +215,11 @@ public static partial class CommercialPolicyAuthoringApi
         requested.Any(row => row.Kind == "ad_group" && row.AutomaticMembership && !previous.Attachments.Any(old =>
             old.Kind == "ad_group" && old.IdentityId == row.IdentityId && old.AutomaticMembership &&
             old.VlanId == row.VlanId && old.JoinedEthernet == row.JoinedEthernet));
+
+    internal static AutomaticBridgeAuthorization[] RetainAutomaticBridgeAuthorizations(ManagedAttachments previous,
+        ManagedAttachment[] requested, string[] reconfirmed) => (previous.AutomaticBridges ?? []).Where(scope =>
+        !reconfirmed.Contains(scope.GroupSid, StringComparer.Ordinal) && requested.Any(row => row.Kind == "ad_group" &&
+            row.IdentityId == scope.GroupSid && row.AutomaticBridgeMembership && row.VlanId == scope.Segment.VlanId)).ToArray();
 
     static void SaveAttachments(string root, string org, string hub, ManagedAttachments next, string actor, string reason)
     {
@@ -330,7 +357,9 @@ public static partial class CommercialPolicyAuthoringApi
             if (!Id(org) || !Id(hub) || !configuration.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
                 return Results.NotFound();
             string? desiredRevision = null;
-            IResult Result(string state, string reason) => Results.Ok(new { organizationId = org, hubId = hub, desiredRevision, state, reason });
+            bool automaticBridgeAuthorizationRequired = false;
+            IResult Result(string state, string reason) => Results.Ok(new { organizationId = org, hubId = hub, desiredRevision,
+                state, reason, automaticBridgeAuthorizationRequired });
             try
             {
                 var desired = ReadManagedAttachments(root, org, hub);
@@ -349,6 +378,8 @@ public static partial class CommercialPolicyAuthoringApi
                 var policy = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("Policy required");
                 if (policy.OrganizationId != org || policy.Revision.ToString(CultureInfo.InvariantCulture) != loaded.PolicyRevision ||
                     policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new InvalidDataException("Observed policy invalid");
+                automaticBridgeAuthorizationRequired = (desired.AutomaticBridges ?? []).Any(scope =>
+                    !(policy.EthernetSegments ?? []).Contains(scope.Segment));
 
                 var directory = new LocalHubAccounts(root);
                 var accounts = directory.Read(org, hub);
@@ -395,11 +426,28 @@ public static partial class CommercialPolicyAuthoringApi
                 ValidateManagedAttachments(new(previous.Revision, input.Attachments, []), allowUnassignedMac: true);
                 if (EngineProvisionApi.IsDirectoryGroupRefreshPending(root, org, hub))
                     return Results.Conflict(new { error = "managed_group_refresh_pending" });
-                if (RequiresAutomaticMembershipConsent(previous, input.Attachments))
+                bool groupConsentRequired = RequiresAutomaticMembershipConsent(previous, input.Attachments);
+                if (groupConsentRequired && !input.ConfirmAutomaticMembership)
+                    return Results.BadRequest(new { error = "managed_group_refresh_consent_required" });
+                string[] bridgeConfirmations = input.ConfirmAutomaticBridgeGroups ?? [];
+                if (bridgeConfirmations.Length > 128 || bridgeConfirmations.Distinct(StringComparer.Ordinal).Count() != bridgeConfirmations.Length ||
+                    bridgeConfirmations.Any(id => !input.Attachments.Any(row => row.Kind == "ad_group" && row.AutomaticBridgeMembership && row.IdentityId == id)))
+                    return Results.BadRequest(new { error = "managed_automatic_bridge_consent_required" });
+                var automaticBridges = RetainAutomaticBridgeAuthorizations(previous, input.Attachments, bridgeConfirmations);
+                var selectedBridges = input.Attachments.Where(row => row.Kind == "ad_group" &&
+                    bridgeConfirmations.Contains(row.IdentityId, StringComparer.Ordinal)).ToArray();
+                if (automaticBridges.Length + selectedBridges.Length != input.Attachments.Count(row => row.AutomaticBridgeMembership))
+                    return Results.BadRequest(new { error = "managed_automatic_bridge_consent_required" });
+                if (groupConsentRequired || selectedBridges.Length != 0)
                 {
-                    if (!input.ConfirmAutomaticMembership) return Results.BadRequest(new { error = "managed_group_refresh_consent_required" });
                     if (!await EngineProvisionApi.CanEnableDirectoryGroupRefresh(root, product, org, who, context.RequestAborted))
                         return Results.Conflict(new { error = "managed_group_refresh_unavailable" });
+                    if (selectedBridges.Length != 0)
+                    {
+                        var confirmed = await ReadAutomaticBridgeAuthorizations(root, org, hub, selectedBridges, runAuthority, context.RequestAborted);
+                        if (confirmed is null) return Results.Conflict(new { error = "managed_bridge_observation_unavailable" });
+                        automaticBridges = [.. automaticBridges, .. confirmed];
+                    }
                 }
                 var groups = new Dictionary<string, (string[] Members, string? DisplayName)>(StringComparer.Ordinal);
                 using var groupDeadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -415,7 +463,7 @@ public static partial class CommercialPolicyAuthoringApi
                 }
                 if (directorySettings?.Read(org) != directoryAtStart)
                     return Results.Conflict(new { error = "managed_directory_unavailable" });
-                var next = ResolveManagedGroupAttachments(org, hub, previous, input.Attachments, groups);
+                var next = ResolveManagedGroupAttachments(org, hub, previous, input.Attachments, groups, automaticBridges);
                 var identities = new HubIdentityDirectory(root).Read();
                 foreach (var item in next.EffectiveAttachments)
                 {

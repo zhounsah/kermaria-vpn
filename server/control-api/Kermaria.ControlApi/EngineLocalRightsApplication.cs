@@ -76,7 +76,8 @@ public static partial class EngineProvisionApi
             var receipt = ReadInstalledLocalTransition(root, pending, owner, source);
             if (work != RightsApplicationWork.Apply || receipt is null || source.Floor.PublicationSha256 != head.PublicationSha256)
                 throw new Refusal("confirmed_rights_application_scope_changed");
-            if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop))
+            if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop) &&
+                await ObserveCompletedDirectoryRefreshBridges(root, pending, stop))
                 CompleteLocalRightsApplication(root, store, pending);
             return true;
         }
@@ -99,7 +100,11 @@ public static partial class EngineProvisionApi
                 return true;
             case RightsApplicationWork.Apply:
                 if (pending.DirectoryRefresh is { } refresh)
+                {
                     CommercialPolicyAuthoringApi.RequireDirectoryGroupRefreshSource(root, pending.OrganizationId, refresh, pending.Actor);
+                    if (!await CommercialPolicyAuthoringApi.ObserveDirectoryRefreshBridges(root, pending.OrganizationId, pending.Before.Revision,
+                        pending.PreviousPolicySha256, refresh, allowIdle: true, stop)) return true;
+                }
                 await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
                     pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
                     pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
@@ -119,13 +124,18 @@ public static partial class EngineProvisionApi
                 var installedReceipt = ReadInstalledLocalTransition(root, pending, installedOwner, installed);
                 if (installedReceipt is null || installed.Floor.PublicationSha256 != head.PublicationSha256)
                     throw new Refusal("confirmed_rights_application_scope_changed");
-                if (await ObserveLocalRightsTransition(root, pending, installedOwner, installed, installedReceipt, stop))
+                if (await ObserveLocalRightsTransition(root, pending, installedOwner, installed, installedReceipt, stop) &&
+                    await ObserveCompletedDirectoryRefreshBridges(root, pending, stop))
                     CompleteLocalRightsApplication(root, store, pending);
                 return true;
             default:
                 throw new Refusal("confirmed_rights_application_invalid");
         }
     }
+
+    private static Task<bool> ObserveCompletedDirectoryRefreshBridges(string root, ConfirmedRightsApplication pending, CancellationToken stop) =>
+        pending.DirectoryRefresh is { } refresh ? CommercialPolicyAuthoringApi.ObserveDirectoryRefreshBridges(root, pending.OrganizationId,
+            pending.Revision, pending.PolicySha256, refresh, allowIdle: false, stop) : Task.FromResult(true);
 
     internal static void RequireTimeOnlyRenewal(byte[] history, AutomaticRenewalTarget renewal)
     {
