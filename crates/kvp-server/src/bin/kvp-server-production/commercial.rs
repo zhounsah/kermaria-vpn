@@ -153,6 +153,22 @@ impl Config {
     fn certificate_address(&self) -> Option<SocketAddr> {
         self.certificate_port.map(|port| SocketAddr::new(self.certificate_bind_ip.unwrap_or(self.bind_ip), port))
     }
+
+    fn listener_addresses(&self, config: &ListenerConfig) -> Result<Vec<SocketAddr>, Failure> {
+        let addresses: Vec<_> = config.listeners.iter().map(|entry| SocketAddr::new(entry.bind, entry.port)).collect();
+        let mut required = vec![self.address()];
+        if let Some(address) = self.certificate_address() { required.push(address); }
+        let expected = ListenerConfig::ssl_tls(&addresses);
+        let mut ports = std::collections::BTreeSet::new();
+        if config.schema_version != 1 || config.revision == 0 || !addresses.starts_with(&required) ||
+            addresses.len() > kvp_transport_quic::MAX_TLS_LISTENERS || config.listeners != expected.listeners ||
+            addresses.iter().any(|a| a.port() == 0 || a.port() == self.administration.port || !ports.insert(a.port()) ||
+                a.ip().is_multicast() || a.ip() == IpAddr::V4(std::net::Ipv4Addr::BROADCAST) ||
+                (self.proxy_protocol_v2 && !valid_proxy_listener(a.ip(), &self.allowed_peers))) {
+            return Err("listeners do not match commercial endpoint".into());
+        }
+        Ok(addresses)
+    }
 }
 
 fn valid_proxy_listener(bind: IpAddr, allowed_peers: &[IpAddr]) -> bool {
@@ -695,15 +711,10 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     }
     let listener_bytes = read_file(&c.listeners_file, 1, 16384)?;
     let listeners: ListenerConfig = serde_json::from_slice(&listener_bytes)?;
-    let mut addresses = vec![c.address()];
-    if let Some(address) = c.certificate_address() { addresses.push(address); }
-    let expected = ListenerConfig::ssl_tls(&addresses);
-    if listeners.schema_version != 1
-        || listeners.revision == 0
-        || listeners.listeners != expected.listeners
-    {
-        return Err("listeners do not match commercial endpoint".into());
-    }
+    let mut primary_addresses = c.listener_addresses(&listeners)?;
+    // The second entry in mixed mode keeps its existing certificate-only role.
+    // Newly added sockets share the primary endpoint's authentication.
+    if c.certificate_address().is_some() { primary_addresses.remove(1); }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
@@ -748,7 +759,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let mixed_mode = c.authentication.kind == "mixed";
     let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
         let (ca, crl) = client_pki.ok_or("client PKI required")?;
-        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(c.address(), identity, ca, crl)
+        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind_listeners(&primary_addresses, identity, ca, crl)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         (None, Some(endpoint), None)
@@ -759,8 +770,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
                 .await?.with_proxy_protocol_v2(c.proxy_protocol_v2))
         } else { None };
         let directory_pki = if mixed_mode && !c.optional_directory_client_certificate { None } else { client_pki };
-        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_with_optional_client_certificate(
-            c.address(), identity, directory_pki, c.optional_directory_client_certificate)
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_listeners(
+            &primary_addresses, identity, directory_pki, c.optional_directory_client_certificate)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         let a = &c.authentication;
@@ -770,9 +781,13 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     };
     let mut server = Server::new_commercial(verified)?;
     let bound_addresses = match (&directory_endpoint, &certificate_endpoint) {
-        (Some(directory), Some(certificate)) => vec![directory.local_addr()?, certificate.local_addr()?],
-        (Some(endpoint), None) => vec![endpoint.local_addr()?],
-        (None, Some(endpoint)) => vec![endpoint.local_addr()?],
+        (Some(directory), Some(certificate)) => {
+            let mut addresses = directory.local_addrs()?;
+            addresses.insert(1, certificate.local_addr()?);
+            addresses
+        }
+        (Some(endpoint), None) => endpoint.local_addrs()?,
+        (None, Some(endpoint)) => endpoint.local_addrs()?,
         _ => return Err("commercial listener unavailable".into()),
     };
     server.register_commercial_tls_listeners(listeners, &bound_addresses, &listener_certificate)?;

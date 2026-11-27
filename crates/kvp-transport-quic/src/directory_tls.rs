@@ -6,7 +6,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
-use tokio::net::TcpListener;
+use crate::tls_listeners::TlsListeners;
 
 pub const ALPN: &[u8] = b"kermaria/4";
 
@@ -92,7 +92,7 @@ impl DirectoryRequest {
 
 #[derive(Clone)]
 pub struct Endpoint {
-    listener: Arc<TcpListener>,
+    listener: Arc<TlsListeners>,
     acceptor: tokio_rustls::TlsAcceptor,
     proxy_protocol_v2: bool,
 }
@@ -118,7 +118,16 @@ impl Endpoint {
         client_pki: Option<(CertificateDer<'static>, CertificateRevocationListDer<'static>)>,
         optional: bool,
     ) -> Result<Self, Error> {
-        if address.port() == 0 || optional && client_pki.is_none() {
+        Self::bind_listeners(&[address], certificate, client_pki, optional).await
+    }
+
+    pub async fn bind_listeners(
+        addresses: &[SocketAddr],
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        client_pki: Option<(CertificateDer<'static>, CertificateRevocationListDer<'static>)>,
+        optional: bool,
+    ) -> Result<Self, Error> {
+        if optional && client_pki.is_none() {
             return Err(Error::TlsConfiguration);
         }
         let builder =
@@ -141,9 +150,7 @@ impl Endpoint {
         config.max_early_data_size = 0;
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
-        let listener = TcpListener::bind(address)
-            .await
-            .map_err(|e| Error::Bind(format!("tls_tcp {address}: {e}")))?;
+        let listener = TlsListeners::bind(addresses).await?;
         Ok(Self {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)),
@@ -155,8 +162,9 @@ impl Endpoint {
         self
     }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> {
-        self.listener.local_addr().map_err(|_| Error::Transport)
+        self.listener.local_addr()
     }
+    pub fn local_addrs(&self) -> Result<Vec<SocketAddr>, Error> { self.listener.local_addrs() }
     /// `allowed_peers` empty means any address, never an authentication bypass.
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<DirectoryRequest, Error> {
         self.accept_with_organization(allowed_peers, None).await
@@ -165,7 +173,7 @@ impl Endpoint {
     /// validated server policy scope. Explicit legacy organizations are unchanged.
     pub async fn accept_with_organization(&self, allowed_peers: &[IpAddr], organization: Option<&str>) -> Result<DirectoryRequest, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
-        let (mut tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
+        let (mut tcp, peer) = self.listener.accept().await?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) {
             return Err(Error::Unauthorized);
         }
@@ -261,8 +269,11 @@ mod tests {
         let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![cert.der().clone()], signing));
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = reservation.local_addr().unwrap();
-        drop(reservation);
-        let endpoint = Endpoint::bind(addr, identity, None).await.unwrap();
+        let additional = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let additional_addr = additional.local_addr().unwrap();
+        drop((reservation, additional));
+        let endpoint = Endpoint::bind_listeners(&[addr, additional_addr], identity, None, false).await.unwrap();
+        assert_eq!(endpoint.local_addrs().unwrap(), [addr, additional_addr]);
         assert!(matches!(endpoint.clone().with_proxy_protocol_v2(true).accept(&[]).await, Err(Error::Unauthorized)));
         let rejected_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
         let rejected = tokio::spawn(async move { rejected_endpoint.accept(&["127.0.0.2".parse().unwrap()]).await });
@@ -281,7 +292,7 @@ mod tests {
         let mut config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
         config.alpn_protocols = vec![ALPN.to_vec()];
         let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-        for (org, layer, scope, nonce, accepted, proxy) in [
+        for (index, (org, layer, scope, nonce, accepted, proxy)) in [
             ("", 2, Some("org-a"), [7; 16], true, false),
             ("", 2, None, [7; 16], false, false),
             ("", 3, Some("org-a"), [7; 16], false, false),
@@ -289,7 +300,7 @@ mod tests {
             ("", 2, Some("org-a"), [0; 16], false, false),
             ("org-b", 3, Some("org-a"), [7; 16], true, false),
             ("org-b", 3, Some("org-a"), [7; 16], true, true),
-        ] {
+        ].into_iter().enumerate() {
             let endpoint = endpoint.clone().with_proxy_protocol_v2(proxy);
             let scope = scope.map(str::to_owned);
             let task = tokio::spawn(async move {
@@ -308,7 +319,8 @@ mod tests {
                     source_mac: [2,0,0,0,0,1], subject_hash: [9;32], organization_id: expected, hub_id: "hub", layer };
                 request.admit(&admission).await.unwrap();
             });
-            let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let address = if index % 2 == 0 { additional_addr } else { addr };
+            let mut tcp = tokio::net::TcpStream::connect(address).await.unwrap();
             if proxy { tcp.write_all(b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb").await.unwrap(); }
             let mut stream = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
             let mut wire = b"KVP4\0\x04".to_vec();

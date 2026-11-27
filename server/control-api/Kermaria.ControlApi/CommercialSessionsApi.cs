@@ -274,7 +274,7 @@ public static class CommercialSessionsApi
     internal static async Task<bool> ObserveBoundTlsListeners(string organization, int controlPort, string tokenFile,
         IPEndPoint[] expected, CancellationToken cancellation)
     {
-        if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || expected.Length is < 1 or > 2)
+        if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || expected.Length is < 1 or > 32)
             throw new InvalidDataException("Exact TLS listener scope required");
         return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) is true;
     }

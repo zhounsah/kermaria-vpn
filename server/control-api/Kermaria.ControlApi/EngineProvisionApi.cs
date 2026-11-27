@@ -342,19 +342,17 @@ public static partial class EngineProvisionApi
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
         var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
     }
-    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, string ReadTokenFile, IPEndPoint[] Listeners);
+    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, string ReadTokenFile, IPEndPoint[] Listeners, ulong ListenerRevision);
 
     private static EngineObservationScope ReadEngineObservationScope(string root)
     {
         using var engine = JsonDocument.Parse(Read(EngineConfig(root), 65536, true));
         var config = engine.RootElement;
         var admin = config.GetProperty("administration");
-        var endpoints = new List<IPEndPoint> { new(IPAddress.Parse(config.GetProperty("bind_ip").GetString()!), config.GetProperty("port").GetInt32()) };
-        if (config.TryGetProperty("certificate_port", out var certificatePort))
-            endpoints.Add(new(IPAddress.Parse((config.TryGetProperty("certificate_bind_ip", out var certificateBind)
-                ? certificateBind : config.GetProperty("bind_ip")).GetString()!), certificatePort.GetInt32()));
+        var listeners = ReadCommercialListenerConfiguration(config);
         return new(config.GetProperty("policy_organization").GetString()!, admin.GetProperty("port").GetInt32(),
-            admin.GetProperty("control_token_file").GetString()!, admin.GetProperty("read_token_file").GetString()!, endpoints.ToArray());
+            admin.GetProperty("control_token_file").GetString()!, admin.GetProperty("read_token_file").GetString()!,
+            listeners.Listeners.Select(listener => new IPEndPoint(IPAddress.Parse(listener.Bind), listener.Port)).ToArray(), listeners.Revision);
     }
 
     private static async Task<bool> VerifyRunningEngine(string root, string actor, string reason, string? expectedPolicySha256)
@@ -410,6 +408,7 @@ public static partial class EngineProvisionApi
         MapIngressProvisioning(app,root,actor);
         MapEngineRestart(app,store,root,actor);
         MapEngineCertificateActivation(app,store,root,actor);
+        MapEngineListeners(app,store,root,actor);
         MapEngineAutomaticStartup(app,store,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;

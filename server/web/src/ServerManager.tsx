@@ -18,6 +18,7 @@ const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const LocalCurrentRightsReview = lazy(() => import("./LocalCurrentRightsReview"));
 const ManagedAttachmentsPanel = lazy(() => import("./ManagedAttachmentsPanel"));
 const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
+const EngineListenersPanel = lazy(() => import("./EngineListenersPanel"));
 
 type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
@@ -87,7 +88,6 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   if (!draft) return <div className="server-manager"><p role="alert">{t("Le brouillon est invalide. Corrigez le document avancé avant de poursuivre.", "The draft is invalid. Correct the advanced document before continuing.")}</p><textarea aria-label={t("Réparer la configuration avancée", "Repair advanced configuration")} rows={20} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} /></div>;
   const organizations = draft.organizations as Row[];
   const hubs = draft.hubs as Row[];
-  const transports = draft.transports as Row[];
   const detail = hubs.find(hub => hub.id === detailsId);
   const accessHub = detail;
   const dirty = value !== JSON.stringify(editableConfiguration(baseline), null, 2);
@@ -294,7 +294,13 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       </section>}
     </>}
     {page === "network" && <section className="sm-section"><div className="sm-section-heading"><h2>{t("Routes configurées", "Configured routes")}</h2><button type="button" className="primary" disabled={locked} onClick={() => openEditor({ section: "routes", title: t("Configurer les routes", "Configure routes") })}>{t("Configurer", "Configure")}</button></div></section>}
-    {page === "incoming" && <section className="sm-section"><div className="sm-section-heading"><div><h2>{t("Connexions entrantes", "Incoming connections")}</h2><p>{t("Points d’écoute enregistrés ; leur présence dans le brouillon ne prouve pas une écoute effective.", "Saved listeners; their presence in the draft does not prove an active listener.")}</p></div><button type="button" className="primary" disabled={locked} onClick={() => openEditor({ section: "transports", title: t("Configurer les connexions entrantes", "Configure incoming connections") })}>{t("Configurer", "Configure")}</button></div><div className="table-wrap"><table><thead><tr><th>{t("Nom", "Name")}</th><th>{t("Module", "Module")}</th><th>{t("Adresse", "Address")}</th><th>{t("Port", "Port")}</th><th>{t("Activation souhaitée", "Desired activation")}</th></tr></thead><tbody>{transports.map(transport => <tr key={text(transport.id)}><td>{display(transport)}</td><td>{text(transport.moduleId)}</td><td>{text(transport.address)}</td><td>{text(transport.port)}</td><td>{transport.enabled === true ? t("Oui", "Yes") : t("Non", "No")}</td></tr>)}</tbody></table>{transports.length === 0 && <p className="sm-empty">{t("Aucune connexion entrante configurée.", "No incoming connection configured.")}</p>}</div></section>}
+    {page === "incoming" && (engineSetupAllowed ?
+      <Suspense fallback={<p role="status">{t("Lecture des écoutes du moteur…", "Reading engine listeners…")}</p>}>
+        <EngineListenersPanel organizations={organizations.map(item => ({ id: text(item.id), name: display(item) }))}
+          token={token ?? ""} disabled={disabled || dirty || committing} onEditingChange={setAccessEditing}/>
+      </Suspense> : <p className="sm-empty" role="status">
+        {t("La gestion des écoutes du moteur est indisponible pour cette installation.", "Engine listener management is unavailable for this installation.")}
+      </p>)}
     {page === "settings" && <section className="sm-section"><div className="sm-section-heading"><h2>{t("Configuration du serveur", "Server configuration")}</h2></div><div className="sm-settings">{[{ section: "organizations", title: t("Organisations", "Organizations") }, { section: "modules", title: t("Modules disponibles", "Available modules") }].map(setting => <button type="button" className="secondary" key={setting.section} disabled={locked} onClick={() => openEditor(setting)}>{setting.title}</button>)}</div><details className="sm-advanced-settings"><summary>{t("Éditeur de configuration avancé", "Advanced configuration editor")}</summary><div className="sm-settings">{[{ section: "pkiProviders", title: t("Fournisseurs personnalisés", "Custom providers") }, { section: "trustAnchors", title: t("Ancrages de confiance", "Trust anchors") }, { section: "organizations", title: t("Document de configuration", "Configuration document") }].map(setting => <button type="button" className="secondary" key={setting.section} disabled={locked} onClick={() => openEditor({ ...setting, advanced: true })}>{setting.title}</button>)}</div></details></section>}
     {target && <div className="sm-overlay"><div className="sm-modal" role="dialog" aria-modal="true" aria-labelledby="sm-modal-title">
       <div className="sm-modal-heading"><h2 id="sm-modal-title">{target.title}</h2><button type="button" className="secondary" disabled={committing} onClick={closeEditor}>{t("Fermer", "Close")}</button></div>

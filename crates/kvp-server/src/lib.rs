@@ -832,8 +832,11 @@ impl Server {
 
     fn register_commercial_listeners_inner(&mut self, config: listeners::ListenerConfig, addresses: &[std::net::SocketAddr],
         certificate_sha256: Option<String>) -> Result<(), ServerError> {
-        if addresses.is_empty() || addresses.len() > 2 || addresses.iter().any(|a| a.port() == 0)
-            || (addresses.len() == 2 && addresses[0].port() == addresses[1].port()) { return Err(ServerError::InvalidPolicy); }
+        if addresses.is_empty() || addresses.len() > kvp_transport_quic::MAX_TLS_LISTENERS ||
+            addresses.iter().any(|a| a.port() == 0) ||
+            addresses.iter().map(|a| a.port()).collect::<BTreeSet<_>>().len() != addresses.len() {
+            return Err(ServerError::InvalidPolicy);
+        }
         let mut expected = listeners::ListenerConfig::ssl_tls(addresses);
         expected.revision = config.revision;
         if config.revision == 0 || config != expected { return Err(ServerError::InvalidPolicy); }

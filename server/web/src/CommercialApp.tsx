@@ -237,8 +237,8 @@ export default function CommercialApp() {
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
-      {config && (page === "protocols" || page === "diagnostics" || page === "network" || page === "incoming" || page === "clients") &&
-        <CommercialOperations key={page} featureId={page === "incoming" ? "ports" : page} token={legacyToken} navigate={navigate}/>}
+      {config && (page === "protocols" || page === "diagnostics" || page === "network" || page === "clients") &&
+        <CommercialOperations key={page} featureId={page} token={legacyToken} navigate={navigate}/>}
       {config && page === "ha" && (
         haAdministrationMode === "windows-engine" || haAdministrationMode === "configuration-history" ? (
           <>

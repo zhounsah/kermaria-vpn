@@ -4,7 +4,7 @@
 use crate::{tls_tcp::TlsSession, transport, Error};
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use std::{net::{IpAddr, SocketAddr}, sync::Arc};
-use tokio::net::TcpListener;
+use crate::tls_listeners::TlsListeners;
 
 pub const ALPN: &[u8] = b"kermaria/5";
 
@@ -95,12 +95,15 @@ impl Request {
 }
 
 #[derive(Clone)]
-pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool, client_authority_sha256: Arc<str> }
+pub struct Endpoint { listener: Arc<TlsListeners>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool, client_authority_sha256: Arc<str> }
 impl Endpoint {
     /// Client CA and a time-valid CRL are mandatory; no anonymous or password fallback.
     pub async fn bind(address: SocketAddr, certificate: Arc<rustls::sign::CertifiedKey>,
         ca: CertificateDer<'static>, crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
-        if address.port() == 0 { return Err(Error::TlsConfiguration); }
+        Self::bind_listeners(&[address], certificate, ca, crl).await
+    }
+    pub async fn bind_listeners(addresses: &[SocketAddr], certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>, crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
         let client_authority_sha256: Arc<str> = ring::digest::digest(&ring::digest::SHA256, ca.as_ref())
             .as_ref().iter().map(|byte| format!("{byte:02x}")).collect::<String>().into();
         let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?))
@@ -112,15 +115,16 @@ impl Endpoint {
         config.max_early_data_size = 0;
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
-        let listener = TcpListener::bind(address).await.map_err(|e| Error::Bind(format!("tls_tcp {address}: {e}")))?;
+        let listener = TlsListeners::bind(addresses).await?;
         Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)), proxy_protocol_v2: false, client_authority_sha256 })
     }
     pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self { self.proxy_protocol_v2 = enabled; self }
-    pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr().map_err(|_| Error::Transport) }
+    pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr() }
+    pub fn local_addrs(&self) -> Result<Vec<SocketAddr>, Error> { self.listener.local_addrs() }
     pub fn authority_sha256(&self) -> &str { &self.client_authority_sha256 }
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
-        let (mut tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
+        let (mut tcp, peer) = self.listener.accept().await?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) { return Err(Error::Unauthorized); }
         let proxy_metadata = if self.proxy_protocol_v2 { Some(crate::proxy_protocol_v2::read(&mut tcp).await?) } else { None };
         tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
