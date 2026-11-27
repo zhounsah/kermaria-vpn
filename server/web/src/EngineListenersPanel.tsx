@@ -5,13 +5,15 @@ import { isObject } from "./localHubAccountApi";
 
 const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 const route = "/api/v1/engine-setup/provision/listeners";
+type PolicyExpiry = { revision: string; expiresAtUtc: string; authorityId: string | null };
 type State = { state: "unavailable" | "not_configured" } | {
   state: "observed" | "unverified"; organizationId: string; revision: string; primaryAddress: string;
   canAdd: boolean; listeners: { address: string; port: number }[];
+  policyExpiry: PolicyExpiry | null;
 };
 type Props = {
   organizations: { id: string; name: string }[]; token: string; disabled: boolean;
-  onEditingChange: (editing: boolean) => void;
+  onEditingChange: (editing: boolean) => void; onOpenPolicies?: () => void;
 };
 
 const validPort = (port: unknown): port is number => typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -23,12 +25,17 @@ function readSnapshot(value: unknown): State {
     typeof value.canAdd !== "boolean" || value.canAdd && value.state !== "observed" ||
     !Array.isArray(value.listeners) || value.listeners.length === 0 || value.listeners.length > 32 ||
     !value.listeners.every(row => isObject(row) && typeof row.address === "string" && validPort(row.port))) throw new Error();
+  const expiry = value.policyExpiry;
+  if (expiry != null && (value.state !== "unverified" || !isObject(expiry) ||
+    typeof expiry.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(expiry.revision) ||
+    typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)) ||
+    (expiry.authorityId !== null && typeof expiry.authorityId !== "string"))) throw new Error();
   return { state: value.state, organizationId: value.organizationId, revision: value.revision, primaryAddress: value.primaryAddress,
-    canAdd: value.canAdd, listeners: value.listeners };
+    canAdd: value.canAdd, listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
 }
 
-export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange }: Props) {
-  const { t } = useLanguage();
+export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange, onOpenPolicies }: Props) {
+  const { t, language } = useLanguage();
   const [snapshot, setSnapshot] = useState<State | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [form, setForm] = useState(false);
@@ -130,9 +137,17 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
       {current && <div className="table-wrap"><table>
         <thead><tr><th>{t("Adresse IP", "IP address")}</th><th>{t("Port TCP", "TCP port")}</th><th>{t("État", "Status")}</th></tr></thead>
         <tbody>{current.listeners.map(listener => <tr key={listener.port}><td>{listener.address}</td><td>{listener.port}</td>
-          <td>{current.state === "observed" ? t("En écoute", "Listening") : t("À vérifier", "Unverified")}</td></tr>)}</tbody>
+          <td>{current.state === "observed" ? t("En écoute", "Listening") :
+            current.policyExpiry ? t("Fermée", "Closed") : t("À vérifier", "Unverified")}</td></tr>)}</tbody>
       </table></div>}
-      {current?.state === "unverified" && <p className="sm-empty" role="status">
+      {current?.policyExpiry && <div className="sm-empty" role="alert">
+        <p>{t(`La politique VPN (révision ${current.policyExpiry.revision}) a expiré le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Le moteur fonctionne en mode administration seule.`,
+          `VPN policy revision ${current.policyExpiry.revision} expired on ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. The engine is in administration-only mode.`)}</p>
+        {current.policyExpiry.authorityId && onOpenPolicies ? <button type="button" className="secondary" disabled={disabled}
+          onClick={onOpenPolicies}>{t("Ouvrir les politiques signées", "Open signed policies")}</button> :
+          <p>{t("Une politique valide doit être appliquée pour rouvrir les écoutes VPN.", "Apply a valid policy to reopen the VPN listeners.")}</p>}
+      </div>}
+      {current?.state === "unverified" && !current.policyExpiry && <p className="sm-empty" role="status">
         {t("Les ouvertures restent à vérifier sur le service moteur avant tout ajout.",
           "Verify open listeners on the engine service before adding a port.")}</p>}
       {form && <form className="sm-create" onSubmit={event => void add(event)}>

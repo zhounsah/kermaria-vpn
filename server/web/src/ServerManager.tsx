@@ -24,7 +24,7 @@ type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
 export type ManagerPage = "networks" | "incoming" | "network" | "settings";
 type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<number | null>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
-  administrator?: string; startFirstSetup?: boolean; engineSetupAllowed?: boolean };
+  administrator?: string; startFirstSetup?: boolean; engineSetupAllowed?: boolean; onOpenPolicies?: () => void };
 type EditorTarget = { advanced?: boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 const hubSections = [
   ["users", "Utilisateurs", "Users"],
@@ -48,7 +48,7 @@ function text(value: unknown): string { return typeof value === "string" || type
 function display(row?: Row): string { return text(row?.name || row?.description || row?.id); }
 
 export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit, page = "networks", availableModules = [], catalogAvailable = true, administrator = "",
-  startFirstSetup = false, engineSetupAllowed = false }: Props) {
+  startFirstSetup = false, engineSetupAllowed = false, onOpenPolicies }: Props) {
   const { t } = useLanguage();
   const draft = parseDraft(value);
   const firstSetup = startFirstSetup && engineSetupAllowed && page === "networks" &&
@@ -297,7 +297,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     {page === "incoming" && (engineSetupAllowed ?
       <Suspense fallback={<p role="status">{t("Lecture des écoutes du moteur…", "Reading engine listeners…")}</p>}>
         <EngineListenersPanel organizations={organizations.map(item => ({ id: text(item.id), name: display(item) }))}
-          token={token ?? ""} disabled={disabled || dirty || committing} onEditingChange={setAccessEditing}/>
+          token={token ?? ""} disabled={disabled || dirty || committing} onEditingChange={setAccessEditing} onOpenPolicies={onOpenPolicies}/>
       </Suspense> : <p className="sm-empty" role="status">
         {t("La gestion des écoutes du moteur est indisponible pour cette installation.", "Engine listener management is unavailable for this installation.")}
       </p>)}

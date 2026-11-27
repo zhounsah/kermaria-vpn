@@ -233,7 +233,7 @@ export default function CommercialApp() {
         <button type="button" aria-pressed={page === "clients"} disabled={navigationLocked} onClick={() => navigate("clients")}>{t("Clients", "Clients")}</button>
       </div>}
       {config&&managerPage&&<ServerManager key={managerPage} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator}
-        startFirstSetup={firstSetupRequested} engineSetupAllowed={engineSetupAllowed} />}
+        startFirstSetup={firstSetupRequested} engineSetupAllowed={engineSetupAllowed} onOpenPolicies={() => navigate("policies")} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}

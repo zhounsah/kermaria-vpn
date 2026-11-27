@@ -97,11 +97,20 @@ public static partial class EngineProvisionApi
             var scope = ReadEngineObservationScope(root);
             bool canAdd = HasStandaloneRenewalAuthority(root, store) && scope.Listeners.Length < MaxCommercialTlsListeners;
             using var service = new ServiceController(ServiceName);
-            bool observed = service.Status == ServiceControllerStatus.Running &&
+            bool running = service.Status == ServiceControllerStatus.Running;
+            bool observed = running &&
                 await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, stop);
+            var expired = running && !observed
+                ? await CommercialSessionsApi.ReadExpiredStatus(scope.Organization, scope.Port, scope.ReadTokenFile, stop) : null;
+            var expiry = expired is null ? null : new
+            {
+                revision = expired.PolicyRevision,
+                expiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(long.Parse(expired.PolicyExpiresAt, CultureInfo.InvariantCulture)),
+                authorityId = InstalledCatalogAuthority(root, scope.Organization)
+            };
             return Results.Ok(new { state = observed ? "observed" : "unverified", organizationId = scope.Organization,
                 revision = scope.ListenerRevision.ToString(CultureInfo.InvariantCulture), canAdd = canAdd && observed,
-                primaryAddress = scope.Listeners[0].Address.ToString(),
+                primaryAddress = scope.Listeners[0].Address.ToString(), policyExpiry = expiry,
                 listeners = scope.Listeners.Select(endpoint => new { address = endpoint.Address.ToString(), endpoint.Port }) });
         }
         catch (Exception failure) when (Known(failure) || failure is FormatException)
