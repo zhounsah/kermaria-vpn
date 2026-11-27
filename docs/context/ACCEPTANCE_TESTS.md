@@ -1,0 +1,23 @@
+# Recette fonctionnelle — scénarios à exécuter
+
+Ce document définit des critères de validation, pas des résultats acquis. Codex doit adapter les commandes/tests au code et à l'environnement constatés. Relever la version, l'environnement, les preuves et le verdict PASS / FAIL / BLOCKED / NOT RUN. Les scénarios impliquant production sont à exécuter en qualification avant autorisation de déploiement.
+
+| ID | Scénario | Résultat attendu |
+|---|---|---|
+| AUTH-01 | Installation, création d'un hub, création d'un utilisateur Password depuis le Web, connexion d'un client neuf | Connexion autorisée selon ACL avec identifiant/mot de passe et certificat serveur validé ; aucun certificat client ni action dans politiques signées. |
+| AUTH-02 | Mauvais mot de passe, tentatives répétées, certificat serveur invalide | Échec ; protections contre tentatives ; aucune fuite de secret. |
+| AUTH-03 | Changer le mot de passe, désactiver le compte | Ancien mot de passe refusé ; nouvelles connexions bloquées après désactivation ; comportement des sessions actives conforme à la politique. |
+| AUTH-04 | AD parent/enfant, groupes autorisés et non autorisés | Identités correctes, accès autorisé seulement aux membres prévus ; panne AD traitée sans accès indu. |
+| AUTH-05 | RADIUS et modes certificat | Authentification réelle par mode ; refus des certificats expirés, non approuvés, révoqués selon politique ; preuve de possession. |
+| NET-01 | L2 Ethernet sur pilote officiel | ARP, trafic IPv4/IPv6, broadcast et multicast ; fonctionnement bidirectionnel et isolation. |
+| NET-02 | VLAN access et trunk, dont VLAN 61 en qualification | Captures des deux côtés confirmant les tags attendus ; VLAN non autorisé refusé ; pas de fuite inter-hubs. |
+| NET-03 | L3 Wintun | Échanges IP, routes et ACL conformes ; trafic refusé hors périmètre. |
+| NET-04 | Pont, charge, MTU, reconnexion | Pas de boucle, comportement MTU mesuré, débit/latence/pertes documentés, stabilité ; aucun changement de production implicite. |
+| CONF-01 | Modifier utilisateur, groupe, VLAN ou ACL | Application effective au moteur depuis le Web ; affichage d'état vérifié ; aucune action cryptographique manuelle ordinaire. |
+| CONF-02 | Échec d'application, redémarrage, expiration/renouvellement | État d'erreur explicite, conservation sûre des droits, pas de rétablissement des droits révoqués ; renouvellement automatique normal si politiques signées conservées. |
+| SEC-01 | Politique falsifiée, rejeu/rollback, checkpoint divergent | Refus ou procédure de récupération sécurisée selon le modèle de confiance ; aucune validation fictive. |
+| OPS-01 | Installer/mettre à jour/désinstaller sur Windows 11 et Server 2025 | Pilotes signés, Secure Boot/HVCI maintenus quand activés ; migration et restauration sûres. |
+| OPS-02 | Coexistence SSTP/SoftEther, écouteurs et HA | Services existants préservés ; bascule vérifiée, délai et effet sur sessions mesurés, pas de collision de ports. |
+| UX-01 | Opérations courantes de bout en bout | Administrateur n'ouvre jamais la page Politiques signées ; champs contextuels ; erreurs compréhensibles ; FR/EN cohérents. |
+
+Aucun GO production en cas de régression critique, contournement d'authentification, fuite de VLAN, absence de preuve de compatibilité ou impossibilité de rollback sûr. Les seuils de performance doivent être convenus après mesure de référence, pas inventés.

@@ -1,0 +1,23 @@
+# Registre des décisions
+
+Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
+
+| Date | Statut | Décision et justification |
+|---|---|---|
+| 13–14/11/2026 | VALIDÉ | TLS 1.3/TCP 443 prioritaire ; QUIC/UDP en pause. Coexistence avec les services existants à vérifier. |
+| 18/11/2026 | HISTORIQUE | CAB KVD2 0.8.1.2 préparé mais non signé/non soumis ; absence de certificat EV utilisable constatée à ce moment. |
+| 18/11/2026 | VALIDÉ | Le propriétaire accepte de ne pas utiliser son propre pilote ; rechercher un pilote open source déjà signé. |
+| 18/11/2026 | ORIENTATION | TAP-Windows6 L2 et Wintun L3 ; conserver KVD2 en archive. Compatibilité, licence et VLAN trunk à qualifier ; ne pas figer les versions sans vérifier les distributions. |
+| 25–26/11/2026 | VALIDÉ | SoftEther VPN Server Manager comme référence de simplicité et de fonctionnalités ; interface Web principale. |
+| 26/11/2026 | VALIDÉ | Password local doit fonctionner sans certificat client ni empreinte obligatoire ; certificat client selon Auth Type ou stratégie choisie. |
+| 26/11/2026 | VALIDÉ | Les détails cryptographiques ne doivent pas être à la charge de l'administrateur lors des opérations courantes. |
+| 26/11/2026 | PROPOSITION | Automatiser l'application/renouvellement des politiques, ou simplifier l'architecture si les garanties sont préservées. Le modèle de confiance et le traitement des checkpoints doivent être vérifiés. |
+| 27/11/2026 | VALIDÉ | Référentiel permanent dans le projet privé. Le propriétaire décide des choix structurants. Son ChatGPT est le référent fonctionnel et architectural. Codex développe, intègre et tient les preuves à jour. |
+
+## Décisions à lire ensemble
+
+- **Transport et identité.** La réorientation du 14 novembre a retenu TLS 1.3/TCP et décrivait alors mTLS. Le 16 novembre, le propriétaire a précisé que le client choisit L2 ou L3 et que l’authentification AD peut utiliser les identifiants sans certificat client obligatoire. Le 26 novembre, il a précisé le même principe pour Password local. TLS avec validation du serveur reste obligatoire. Le port d’écoute reste configurable pour la coexistence avec SSTP.
+- **Premier déploiement et neutralité.** Le mandat V1 du 24 novembre retient l’option A, achever et qualifier le périmètre initial avant production. HOME.BZH fournit la cible de recette. L’installation vierge du produit générique demeure vide d’objets métier et indépendante de cette infrastructure. Les jalons du plan de conformité sont des jalons techniques.
+- **Publication et confiance.** L’objectif UX est l’application des droits depuis les opérations métier. Les garanties de confiance et de révocation demeurent applicables. Un changement de l’indépendance de la garde, des conditions de reprise ou de la topologie HA nécessite un arbitrage explicite.
+
+Pour chaque nouvel arbitrage, ajouter date, statut, décision, raison, impact et preuves si disponibles. Une décision supersédée doit être explicitement signalée, pas effacée silencieusement.

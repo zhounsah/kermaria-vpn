@@ -1,5 +1,7 @@
 # Kermaria VPN — prototype de laboratoire
 
+Le [référentiel permanent](docs/context/README.md) contient la vision actuelle, les exigences, les décisions, les critères de recette et le plan de conformité. Pour connaître le niveau de preuve des capacités actuelles, consulter [l’état du projet](docs/context/PROJECT_STATE.md). Le tableau historique ci-dessous décrit le prototype initial.
+
 > **Décision active du 14 novembre 2026 : SSL-VPN/TLS 1.3 sur TCP 443 devient le transport principal.** Développement QUIC/UDP suspendu, code conservé. Les anciennes preuves QUIC ne qualifient pas ce transport. Les phases 11/12 restent ouvertes jusqu'à la recette native complète ; aucun déploiement en production. Voir [décision, implémentation et critères](docs/REORIENTATION_SSL_TLS_20261114.md).
 
 > **État validé au 4 novembre 2026 :** deux miniports Windows DATA_TRIAL ont transporté de vraies trames Ethernet via QUIC dans un laboratoire Hyper-V privé ; le client WPF a piloté Connecter/Déconnecter avec état natif, et QUAL/C2 ont obtenu des sessions simultanées. Cela **ne qualifie pas le produit en production**. La phase 10E de robustesse est temporairement suspendue. Prochain objectif : [Web Admin réel + enrôlement de clients](docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le tableau historique qui suit décrit la progression initiale et n'est pas un inventaire actuel.
