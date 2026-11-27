@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices;
+using System.Management;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.Json;
 using Kermaria.Configuration;
 using Microsoft.Win32;
 
@@ -10,7 +13,8 @@ return ClientMsiMaintenance.Run(args);
 internal static class ClientMsiMaintenance
 {
     private const string Family = "{D708401E-830A-47A6-B8F0-C0B74B3935B4}";
-    private static readonly string[] LocalConfiguration = ["profiles.json", "imported-profiles", "client-access.json", "service-runtime.json"];
+    private static readonly string[] LocalConfiguration = ["profiles.json", "imported-profiles", "service-runtime.json"];
+    private static string DataRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Client");
     private static readonly (string Component, string Path)[] Components =
     [
         ("{806AF8EE-C3FA-504F-B2B4-8F995174BD49}", @"host\Kermaria.ServiceHost.exe"),
@@ -32,6 +36,9 @@ internal static class ClientMsiMaintenance
         {
             if (args is ["preflight", var installPath, var previousProduct, var version])
                 CheckUpgrade(installPath, previousProduct, version);
+            else if (args is [var accessCommand, var accessProduct, var sid] && Guid.TryParseExact(accessProduct, "B", out var accessCode) &&
+                accessCode != Guid.Empty && accessCommand is "authorize" or "undo-access" or "commit-access")
+                ChangeInstallerAccess(accessCommand, accessCode, sid);
             else if (args is [var command, var product] && Guid.TryParseExact(product, "B", out var productCode) && productCode != Guid.Empty)
                 ChangeConfiguration(command, productCode);
             else throw new InvalidDataException("Unrecognized client MSI maintenance action.");
@@ -104,10 +111,8 @@ internal static class ClientMsiMaintenance
 
     private static void ChangeConfiguration(string command, Guid product)
     {
-        using var identity = WindowsIdentity.GetCurrent();
-        if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true)
-            throw new InvalidOperationException("Windows Installer system context required.");
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Client");
+        RequireSystem();
+        string root = DataRoot;
         if (AttributesIfPresent(root) is not { } rootAttributes) return;
         if (!rootAttributes.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client data directory.");
         RejectRedirectedPath(root);
@@ -148,6 +153,90 @@ internal static class ClientMsiMaintenance
                 break;
             default: throw new InvalidDataException("Unrecognized client configuration action.");
         }
+    }
+
+    private static void RequireSystem()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true)
+            throw new InvalidOperationException("Windows Installer system context required.");
+    }
+
+    private static void ChangeInstallerAccess(string command, Guid product, string value)
+    {
+        RequireSystem();
+        var sid = new SecurityIdentifier(value);
+        if (sid.Value != value || sid.AccountDomainSid is null)
+            throw new InvalidDataException("A Windows user account is required.");
+        string root = DataRoot;
+        string authorization = Path.Combine(root, "client-access.json");
+        string journal = Path.Combine(root, ".msi-client-access-" + product.ToString("N") + ".json");
+        if (command == "authorize")
+        {
+            StorageSecurity.EnsurePrivateDirectory(root, machineOwned: true);
+            if (AttributesIfPresent(authorization) is { } existing)
+            {
+                if (existing.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client authorization file.");
+                StorageSecurity.Verify(authorization, confidential: false);
+                if (AttributesIfPresent(journal) is { } stale)
+                {
+                    if (stale.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client authorization journal.");
+                    StorageSecurity.Verify(journal, confidential: true);
+                    File.Delete(journal);
+                }
+                return;
+            }
+            if (AttributesIfPresent(journal) is not null)
+                throw new InvalidDataException("A previous client authorization operation requires recovery.");
+            byte[] contents = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                schema = "kermaria-client-control-v1", machineUuid = ReadMachineUuid(), allowedUserSids = new[] { sid.Value }
+            });
+            WritePrivateFile(journal, contents);
+            string temporary = authorization + "." + Guid.NewGuid().ToString("N") + ".pending";
+            try
+            {
+                WritePrivateFile(temporary, contents);
+                File.Move(temporary, authorization);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            return;
+        }
+        if (AttributesIfPresent(journal) is not { } backup) return;
+        if (backup.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client authorization journal.");
+        StorageSecurity.Verify(journal, confidential: true);
+        if (command == "undo-access" && AttributesIfPresent(authorization) is { } attributes)
+        {
+            if (attributes.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client authorization file.");
+            StorageSecurity.Verify(authorization, confidential: true);
+            var saved = new FileInfo(journal);
+            var current = new FileInfo(authorization);
+            if (saved.Length is < 1 or > 32768 || current.Length != saved.Length ||
+                !File.ReadAllBytes(authorization).AsSpan().SequenceEqual(File.ReadAllBytes(journal)))
+                throw new InvalidDataException("The client authorization changed during installation.");
+            // Roll back only the authorization created by this MSI operation.
+            File.Delete(authorization);
+        }
+        File.Delete(journal);
+    }
+
+    private static Guid ReadMachineUuid()
+    {
+        using var query = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct");
+        using var products = query.Get();
+        var ids = products.Cast<ManagementObject>().Select(product =>
+            Guid.TryParse(product["UUID"] as string, out var id) ? id : Guid.Empty).Take(2).ToArray();
+        if (ids.Length != 1 || ids[0] == Guid.Empty)
+            throw new InvalidDataException("The machine identity could not be determined.");
+        return ids[0];
+    }
+
+    private static void WritePrivateFile(string path, byte[] contents)
+    {
+        using var stream = new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None,
+            4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity());
+        stream.Write(contents);
+        stream.Flush(flushToDisk: true);
     }
 
     private static IEnumerable<string> ConfigurationEntries(string root)

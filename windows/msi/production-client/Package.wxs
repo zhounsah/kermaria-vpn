@@ -16,8 +16,9 @@
     <Property Id="INSTALLFOLDER" Secure="yes" />
     <Property Id="KERMARIA_REUSE_DATA" Secure="yes" />
     <Property Id="KERMARIA_CLIENT_CONFIG" Secure="yes" />
+    <Property Id="KERMARIA_ENABLE_CLIENT_ACCESS" Secure="yes" />
     <Property Id="KERMARIA_EXISTING_CLIENT_DATA" Secure="yes"><DirectorySearch Id="ExistingClientDataDirectory" Path="[CommonAppDataFolder]KermariaVPN\Client\" Depth="0" AssignToProperty="yes" /></Property>
-    <Launch Condition="Installed OR NOT RollbackDisabled OR NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;)" Message="La mise à jour ou la réinitialisation des profils nécessite le retour arrière de Windows Installer." />
+    <Launch Condition="Installed OR NOT RollbackDisabled OR NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot; OR KERMARIA_ENABLE_CLIENT_ACCESS = 1)" Message="La mise à jour, la réinitialisation des profils et le rétablissement de l’accès nécessitent le retour arrière de Windows Installer." />
     <SetProperty Id="INSTALLFOLDER" Action="InitializeClientInstallFolder" Value="[ProgramFiles64Folder]Kermaria VPN\Client\" Before="AppSearch" Sequence="both" Condition="NOT INSTALLFOLDER" />
     <Property Id="KERMARIA_CLIENTROOT_OCCUPIED" Secure="yes"><DirectorySearch Id="ExistingClientInstallDirectory" Path="[INSTALLFOLDER]" Depth="0" AssignToProperty="yes" /></Property>
     <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_CLIENTROOT_OCCUPIED" Message="Le répertoire cible existe déjà. Choisissez un répertoire neuf ou une maintenance de cette installation." />
@@ -41,6 +42,12 @@
                   ExeCommand="reset [ProductCode]" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="CommitClientConfigurationReset" BinaryRef="ClientMsiMaintenance"
                   ExeCommand="commit [ProductCode]" Execute="commit" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RollbackInstallerClientAccess" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="undo-access [ProductCode] [UserSID]" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="AuthorizeInstallerClientAccess" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="authorize [ProductCode] [UserSID]" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="CommitInstallerClientAccess" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="commit-access [ProductCode] [UserSID]" Execute="commit" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="RequireClientConfigurationChoice" Before="InstallInitialize"
               Condition="NOT Installed AND (KERMARIA_CLIENT_CONFIG OR KERMARIA_EXISTING_CLIENT_DATA OR WIX_UPGRADE_DETECTED) AND NOT (KERMARIA_CLIENT_CONFIG = &quot;KEEP&quot; OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;)" />
@@ -48,6 +55,10 @@
       <Custom Action="RestoreClientConfiguration" After="StopServices" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
       <Custom Action="StageClientConfigurationReset" After="RestoreClientConfiguration" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
       <Custom Action="CommitClientConfigurationReset" After="StageClientConfigurationReset" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
+      <Custom Action="RollbackInstallerClientAccess" After="CommitClientConfigurationReset" Condition="NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1" />
+      <Custom Action="AuthorizeInstallerClientAccess" After="RollbackInstallerClientAccess" Condition="NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1" />
+      <Custom Action="CommitInstallerClientAccess" After="AuthorizeInstallerClientAccess" Condition="NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1" />
+      <StartServices Condition="NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1" />
     </InstallExecuteSequence>
     <MediaTemplate EmbedCab="yes" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
@@ -62,7 +73,7 @@
         <ServiceDependency Id="KermariaVpnClientPolicy" />
         <ServiceDependency Id="KermariaVpnClientTrayManager" />
       </ServiceInstall>
-      <ServiceControl Id="RemoveSupervisor" Name="KermariaVpnClientService" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="RemoveSupervisor" Name="KermariaVpnClientService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
       <ServiceInstall Id="InstallPolicy" Name="KermariaVpnClientPolicy" DisplayName="Kermaria VPN — politique" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--role policy">
       </ServiceInstall>
       <ServiceControl Id="RemovePolicy" Name="KermariaVpnClientPolicy" Stop="both" Remove="uninstall" Wait="yes" />
@@ -75,7 +86,7 @@
       <ServiceInstall Id="InstallTunnel" Name="KermariaVpnClientTunnel" DisplayName="Kermaria VPN — tunnel" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--service-tunnel">
         <ServiceDependency Id="KermariaVpnClientPolicy" />
       </ServiceInstall>
-      <ServiceControl Id="RemoveTunnel" Name="KermariaVpnClientTunnel" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="RemoveTunnel" Name="KermariaVpnClientTunnel" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
     <Component Id="UpdaterService" Directory="UPDATERDIR" Guid="C9D193FA-577D-5DAB-BD94-DA2D90647432">
       <File Id="UpdateExe" Source="$(var.PayloadDir)\updater\Kermaria.Update.Service.exe" KeyPath="yes" />

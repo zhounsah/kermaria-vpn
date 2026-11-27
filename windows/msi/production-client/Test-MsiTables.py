@@ -80,7 +80,7 @@ try:
     assert directories['INSTALLFOLDER'] == ('PRODUCTFOLDER', 'Client')
     assert not any(any(word in name.casefold() for word in ('lab_only', 'production candidate', 'qualification')) for _, name in directories.values())
     controls = rows('SELECT `Name`, `Event` FROM `ServiceControl`', 2)
-    assert all(not int(event) & 1 for _,event in controls)
+    assert {name for name,event in controls if int(event) & 1} == {'KermariaVpnClientService','KermariaVpnClientTunnel'}
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}
     assert actions['AppSearch'][1] < actions['LaunchConditions'][1] < actions['InstallInitialize'][1]
     ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
@@ -92,7 +92,12 @@ try:
     assert all('RESET' in actions[action][0] and 'NOT Installed' in actions[action][0]
                for action in ('RestoreClientConfiguration', 'StageClientConfigurationReset', 'CommitClientConfigurationReset'))
     assert {value for [value] in rows("SELECT `Value` FROM `RadioButton` WHERE `Property`='KERMARIA_CLIENT_CONFIG'", 1)} == {'KEEP', 'RESET'}
+    assert ['KERMARIA_ENABLE_CLIENT_ACCESS','1'] in rows('SELECT `Property`, `Value` FROM `CheckBox`', 2)
+    assert actions['StageClientConfigurationReset'][1] < actions['RollbackInstallerClientAccess'][1] < actions['AuthorizeInstallerClientAccess'][1] < actions['CommitInstallerClientAccess'][1] < actions['StartServices'][1]
+    assert all('NOT Installed' in actions[action][0] and 'KERMARIA_ENABLE_CLIENT_ACCESS = 1' in actions[action][0]
+               for action in ('RollbackInstallerClientAccess', 'AuthorizeInstallerClientAccess', 'CommitInstallerClientAccess', 'StartServices'))
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
+    assert custom['AuthorizeInstallerClientAccess'][2] == 'authorize [ProductCode] [UserSID]'
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)

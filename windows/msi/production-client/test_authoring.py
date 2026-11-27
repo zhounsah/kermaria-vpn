@@ -64,7 +64,8 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(pkg.find("w:Property[@Id='VpnAdmissionDefault']",NS).get('Value'),'DENY')
   self.assertIsNotNone(pkg.find("w:Property[@Id='KERMARIA_CLIENTROOT_OCCUPIED']/w:DirectorySearch",NS))
   self.assertEqual(pkg.find("w:SetProperty[@Id='INSTALLFOLDER']",NS).get('Before'),'AppSearch')
-  self.assertFalse(pkg.findall('.//w:ServiceControl[@Start]',NS))
+  self.assertEqual({s.get('Name') for s in pkg.findall('.//w:ServiceControl[@Start="install"]',NS)}, {'KermariaVpnClientService','KermariaVpnClientTunnel'})
+  self.assertEqual(pkg.find(".//w:StartServices",NS).get('Condition'),'NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1')
   self.assertFalse(pkg.findall('.//w:RegistryValue[@Key="Software\\Microsoft\\Windows\\CurrentVersion\\Run"]',NS))
   self.assertTrue(all(s.get('Start') in ('demand','disabled') for s in pkg.findall('.//w:ServiceInstall',NS)))
   names={s.get('Name') for s in pkg.findall('.//w:ServiceInstall',NS)}
@@ -87,6 +88,12 @@ class AuthoringTests(unittest.TestCase):
   updater=pkg.find(".//w:ServiceInstall[@Id='InstallUpdater']",NS); self.assertEqual(updater.get('Start'),'disabled')
   control=pkg.find(".//w:ServiceControl[@Name='KermariaVpnClientUpdater']",NS); self.assertIsNone(control.get('Start'))
   self.assertEqual({x.get('Name') for x in pkg.findall('.//w:ServiceInstall',NS)},{'KermariaVpnClientService','KermariaVpnClientPolicy','KermariaVpnClientTrayManager','KermariaVpnClientTunnel','KermariaVpnClientUpdater'})
+ def test_reset_keeps_windows_authorization(self):
+  source=(BASE/'Maintenance/Program.cs').read_text(encoding='utf-8')
+  entries=source.split('LocalConfiguration = [',1)[1].split('];',1)[0]
+  self.assertIn('"profiles.json"',entries)
+  self.assertIn('"imported-profiles"',entries)
+  self.assertNotIn('"client-access.json"',entries)
  def test_payload_deterministic_and_refuses_secrets(self):
   with tempfile.TemporaryDirectory(dir=BASE.parents[2]/'.codex') as tmp:
    d=Path(tmp); src=d/'payload';src.mkdir();(src/'Kermaria.L3Active.Client.exe').write_bytes(b'x');(src/'a.dll').write_bytes(b'x')

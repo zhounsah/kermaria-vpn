@@ -13,7 +13,9 @@
         <Control Id="Title" Type="Text" X="15" Y="6" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Installation de Kermaria VPN" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="Client Windows" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
-        <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="122" NoPrefix="yes" Text="Cet assistant installe le client Kermaria VPN. Les services restent arrêtés.&#13;&#10;&#13;&#10;Pour Ethernet (L2), choisissez une interface TAP-Windows6 signée et installée séparément. Le mode IP (L3) utilise Wintun.&#13;&#10;&#13;&#10;Une configuration et des autorisations valides sont requises pour connecter un tunnel. Vous pourrez désinstaller le client depuis les paramètres Windows." />
+        <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="109" NoPrefix="yes" Text="Cet assistant installe le client Kermaria VPN.&#13;&#10;&#13;&#10;Pour Ethernet (L2), choisissez une interface TAP-Windows6 signée et installée séparément. Le mode IP (L3) utilise Wintun.&#13;&#10;&#13;&#10;L’option ci-dessous démarre les services locaux. Si l’autorisation Windows est absente, elle est créée pour le compte qui lance ce MSI." />
+        <Control Id="EnableClientAccess" Type="CheckBox" Property="KERMARIA_ENABLE_CLIENT_ACCESS" CheckBoxValue="1"
+                 X="24" Y="179" Width="320" Height="40" Text="Rétablir mon accès Windows si nécessaire et démarrer les services du client" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant" />
@@ -33,7 +35,7 @@
             <RadioButton Value="RESET" X="0" Y="24" Width="318" Height="16" Text="Supprimer les profils et réglages VPN locaux" />
           </RadioButtonGroup>
         </Control>
-        <Control Id="ResetHelp" Type="Text" X="24" Y="132" Width="320" Height="70" NoPrefix="yes" Text="Supprimer efface les profils VPN locaux et les réglages d’accès et de démarrage du client. Il faudra importer ou créer de nouveaux profils pour se reconnecter." />
+        <Control Id="ResetHelp" Type="Text" X="24" Y="132" Width="320" Height="70" NoPrefix="yes" Text="Supprimer efface les profils VPN locaux et les réglages de démarrage du client. Les autorisations des comptes Windows sont conservées. Il faudra importer ou créer de nouveaux profils pour se reconnecter." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant">
