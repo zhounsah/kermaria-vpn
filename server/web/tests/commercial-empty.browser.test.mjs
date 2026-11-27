@@ -234,8 +234,74 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await fillPassword("Nouveau mot de passe (facultatif)");
   await submit("PUT", accountsPath, button("Enregistrer", userDialog));
   await userDialog.waitFor({ state: "hidden" });
+
+  await button("Groupes et accès").click();
+  const localGroup = page.getByRole("row").filter({ hasText: "Groupe recette" });
+  await button("Modifier", localGroup).click();
+  const rightsDialog = page.getByRole("dialog", { name: "Modifier le groupe local" });
+  await rightsDialog.getByLabel("Accès Ethernet (L2)").selectOption("allow");
+  const groupPreparationPath = "/api/v1/policy-authoring/local-rights/prepare-current";
+  const [groupPreparation] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === groupPreparationPath),
+    submit("PUT", accountsPath, button("Enregistrer", rightsDialog)),
+  ]);
+  assert.equal(groupPreparation.status(), 409);
+  assert.equal((await groupPreparation.json()).error, "local_rights_engine_unavailable");
+  await page.getByText("Les droits du groupe restent à appliquer.", { exact: true }).waitFor();
+  const groupSnapshot = await page.request.get(origin + accountsPath, { headers: { Authorization: `Bearer ${credential}` } }).then(response => response.json());
+  const inherited = groupSnapshot.accounts.find(item => item.username === "compte-recette");
+  assert.equal(inherited.effective.find(mode => mode.mode === "l2").allowed, true);
+  const groupRequest = { organizationId: hub.organizationId, hubId: hub.id, accountRevision: groupSnapshot.revision,
+    group: { groupId: inherited.groupIds[0], accounts: [{ subjectId: inherited.subjectId, previousModes: [], nextModes: ["l2"] }] } };
+  assert.deepEqual(groupPreparation.request().postDataJSON(), groupRequest);
+
+  // Simulate only the external engine observation and publication to verify the browser's retry and consent.
+  const localApplication = `${origin}${accountsPath}/application`;
+  const groupConfirmPath = `${origin}/api/v1/policy-authoring/local-rights/confirm`;
+  const policyHash = "b".repeat(64), reviewHash = "c".repeat(64);
+  const otherAccount = groupSnapshot.accounts.find(item => item.username === "compte-certificat-signe");
+  let groupObserved = false, groupConfirm;
+  await page.route(localApplication, route => route.fulfill({ json: { desiredRevision: groupSnapshot.revision, state: "pending",
+    observationState: "observed", reason: "signed_rights_differ", policyRevision: groupObserved ? "2" : "1", policySha256: policyHash,
+    differences: [{ subjectId: otherAccount.subjectId, username: otherAccount.username, change: "remove", mode: "l2" },
+      ...(!groupObserved ? [{ subjectId: inherited.subjectId, username: inherited.username, change: "add", mode: "l2" }] : [])] } }));
+  await page.route(origin + groupPreparationPath, route => {
+    assert.deepEqual(route.request().postDataJSON(), groupRequest);
+    return route.fulfill({ json: { hubId: hub.id, accountRevision: groupSnapshot.revision, baseRevision: 1,
+      changes: [{ ...groupRequest.group.accounts[0], username: inherited.username, portId: 20 }],
+      blockers: [], removedRules: [], physicalBridgeVlans: [37],
+      review: { revision: 2, expiresAt: 1900000000, policySha256: policyHash, confirmationSha256: reviewHash,
+        authorityId: "fixture-authority", trustSha256: "d".repeat(64) } } });
+  });
+  await page.route(groupConfirmPath, route => {
+    groupConfirm = route.request().postDataJSON();
+    groupObserved = true;
+    return route.fulfill({ json: { policySha256: policyHash, historyPath: "fixture", serverApplication: "pending" } });
+  });
+  page.once("dialog", async dialog => {
+    assert.match(dialog.message(), /réseaux physiques des VLAN 37/);
+    await dialog.dismiss();
+  });
+  await button("Appliquer les droits", localGroup).click();
+  await page.getByText("Les droits du groupe restent à appliquer.", { exact: true }).waitFor();
+  assert.equal(groupConfirm, undefined);
   page.once("dialog", dialog => dialog.accept());
-  await submit("PUT", accountsPath, button("Désactiver", account));
+  await button("Appliquer les droits", localGroup).click();
+  await page.getByText("Le moteur confirme les droits du groupe.", { exact: true }).waitFor();
+  assert.deepEqual(groupConfirm, { confirmationSha256: reviewHash, applyToEngine: true, acceptPhysicalBridgeMembership: true });
+  await page.unroute(localApplication);
+  await page.unroute(origin + groupPreparationPath);
+  await page.unroute(groupConfirmPath);
+  await button("Utilisateurs").click();
+  await account.waitFor();
+
+  page.once("dialog", dialog => dialog.accept());
+  const [disabledPreparation] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === groupPreparationPath),
+    submit("PUT", accountsPath, button("Désactiver", account)),
+  ]);
+  assert.equal(disabledPreparation.request().postDataJSON().revokeLocalSubjectId, inherited.subjectId);
+  assert.equal(disabledPreparation.status(), 409);
   await account.getByText("Désactivé", { exact: true }).waitFor();
 
   await button("Réseau et VLAN").click();
@@ -602,11 +668,10 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
-  assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
-    "/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
-    "/api/v1/policy-authoring/local-rights/prepare-current",
-    "/api/v1/policy-authoring/local-rights/prepare-current",
-    "/api/v1/policy-authoring/local-rights/confirm"],
-    "only explicit network access and managed attachment actions request a signed preview");
+  const confirmPath = "/api/v1/policy-authoring/local-rights/confirm";
+  assert.deepEqual(policyWrites, [
+    ...Array(3).fill(groupPreparationPath), confirmPath, // Group save, cancelled retry, confirmed retry.
+    ...Array(7).fill(groupPreparationPath), confirmPath, // Account withdrawal and existing network actions.
+  ], "only the selected account, group and network actions request a signed preview");
   assert.deepEqual(errors, []);
 });

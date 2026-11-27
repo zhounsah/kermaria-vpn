@@ -58,9 +58,11 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
   const created = value.createdLocalVlan, retired = value.retiredLocalVlan;
   if (value.bridgeChanged !== undefined && typeof value.bridgeChanged !== "boolean" ||
       value.physicalBridgeVlans != null && (!Array.isArray(value.physicalBridgeVlans) || value.physicalBridgeVlans.length < 1 ||
-        value.physicalBridgeVlans.length > 16 || new Set(value.physicalBridgeVlans).size !== value.physicalBridgeVlans.length ||
-        !value.physicalBridgeVlans.every(vlan => positive(vlan) && vlan <= 4094) || !isObject(managedChanges) ||
-        Number(managedChanges.bindingsChanged) === 0 || value.bridgeChanged === true) ||
+        value.physicalBridgeVlans.length > 128 || new Set(value.physicalBridgeVlans).size !== value.physicalBridgeVlans.length ||
+        !value.physicalBridgeVlans.every(vlan => positive(vlan) && vlan <= 4094) ||
+        (!isObject(managedChanges) || Number(managedChanges.bindingsChanged) === 0) &&
+          !value.changes.some(change => !change.previousModes.includes("l2") && change.nextModes.includes("l2")) ||
+        value.bridgeChanged === true) ||
       created != null && (!positive(created) || created > 4094 || retired != null ||
         !addedBindings.some(binding => binding.vlanId === created && binding.joinsEthernetSegment)) ||
       retired != null && (!positive(retired) || retired > 4094 || !value.changes.some(change => change.nextModes.length === 0)) ||

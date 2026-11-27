@@ -19,13 +19,39 @@ public static class AutoLocalRightsTests
         return (PolicyAuthoring.Policy)plan.GetType().GetProperty("Policy")!.GetValue(plan)!;
     }
 
-    public static void WriteRevocationFixture(string previousPath, string hub, string subject, string nextPath)
+    private static object GroupSelection(string groupId, IEnumerable<string> subjects, string[] before, string[] after)
+    {
+        var type = typeof(PolicyAuthoring).GetNestedType("GroupRightsSelection", BindingFlags.NonPublic)!;
+        return JsonSerializer.Deserialize(JsonSerializer.Serialize(new
+        {
+            groupId, accounts = subjects.Select(subjectId => new { subjectId, previousModes = before, nextModes = after })
+        }), type, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    }
+
+    private static PolicyAuthoring.Policy ApplyGroup(PolicyAuthoring.Policy previous, string hub, LocalHubAccountsView desired,
+        object changes, object? network = null, object? managed = null)
+    {
+        var type = typeof(PolicyAuthoring);
+        var pending = type.GetMethod("GroupRightsSubjects", PrivateStatic)!.Invoke(null, [previous, hub, desired, changes])!;
+        var bindings = Array.CreateInstance(type.GetNestedType("NewLocalBinding", BindingFlags.NonPublic)!, 0);
+        var compiled = type.GetMethod("CompileLocalRights", PrivateStatic)!
+            .Invoke(null, [previous, hub, desired, managed, network, bindings, true, pending])!;
+        var plan = type.GetMethod("CheckGroupRightsCandidate", PrivateStatic)!
+            .Invoke(null, [previous, hub, desired, changes, pending, compiled.GetType().GetField("Item1")!.GetValue(compiled)])!;
+        return (PolicyAuthoring.Policy)plan.GetType().GetProperty("Policy")!.GetValue(plan)!;
+    }
+
+    public static void WriteRevocationFixture(string previousPath, string hub, string subject, string nextPath, bool asGroup = false)
     {
         var previous = JsonNode.Parse(File.ReadAllBytes(previousPath)) ?? throw new InvalidDataException();
         var policy = previous.Deserialize<PolicyAuthoring.Policy>(WirePolicyJson) ?? throw new InvalidDataException();
         if (!JsonNode.DeepEquals(previous, JsonSerializer.SerializeToNode(policy, WirePolicyJson)))
             throw new InvalidDataException("The applied fixture cannot be preserved outside the withdrawal.");
-        var next = Withdraw(policy, hub, subject, new("4", [], [])) with
+        var withdrawn = asGroup ? ApplyGroup(policy, hub,
+            new("4", [new("staff", "Staff", [], ["l2"])],
+                [new("fixture-user", true, ["staff"], [], [], subject, [new("l2", false, ["group:staff:deny"])])]),
+            GroupSelection("staff", [subject], ["l2"], [])) : Withdraw(policy, hub, subject, new("4", [], []));
+        var next = withdrawn with
         {
             Revision = checked(policy.Revision + 1),
             IssuedAt = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()
@@ -67,6 +93,65 @@ public static class AutoLocalRightsTests
         }
         catch (TargetInvocationException error) when (error.InnerException?.Message == "local_revocation_account_enabled") { }
         Console.WriteLine("PASS single-account withdrawal preserves unrelated signed access, ACL and bridge configuration");
+    }
+
+    public static void RunGroupApplication()
+    {
+        const string org = "org-a", hub = "hub-a", group = "staff";
+        string Subject(char key) => "local:" + new string(key, 32);
+        var networkType = typeof(PolicyAuthoring).GetNestedType("AutoLocalNetwork", BindingFlags.NonPublic)!;
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var network = JsonSerializer.Deserialize("{\"revision\":\"1\",\"vlanId\":7,\"createSegment\":true}", networkType, json);
+        LocalHubAccountView Member(char key, bool allow, string[] groups) => new($"member-{key}", true, groups, [], [],
+            Subject(key), [new("l2", allow, []), new("l3", false, [])]);
+        var others = new[] { Member('c', false, []), Member('d', true, []) };
+        var survivor = new PolicyAuthoring.SubjectBinding(org, Subject('c'), hub, 90, 8, [2, 0, 0, 0, 0, 90], ["l2"]);
+        var rule = new PolicyAuthoring.IpAccessRule(hub, "deny", "any", "0.0.0.0/0", "0.0.0.0/0", null);
+        var baseline = new PolicyAuthoring.Policy(2, false, org, 1, 100, 900, 8, 8, [], [], [], null, [survivor],
+            EthernetSegments: [new(hub, 8, null)], IpAccessRules: [rule]);
+        LocalHubAccountsView Desired(bool allow) => new("5", [new(group, "Staff", allow ? ["l2"] : [], allow ? [] : ["l2"])],
+            [Member('a', allow, [group]), Member('b', allow, [group]), .. others]);
+        object Select(char[] accounts, string[] before, string[] after) =>
+            GroupSelection(group, accounts.Select(Subject), before, after);
+        PolicyAuthoring.Policy Apply(PolicyAuthoring.Policy previous, LocalHubAccountsView desired, object changes) =>
+            ApplyGroup(previous, hub, desired, changes, network);
+        var granted = Apply(baseline, Desired(true), Select(['a', 'b'], [], ["l2"]));
+        if (!granted.SubjectBindings.Select(row => row.SubjectSid).ToHashSet().SetEquals([Subject('a'), Subject('b'), Subject('c')]) ||
+            !granted.SubjectBindings.Where(row => row.SubjectSid != survivor.SubjectSid).All(row => row.VlanId == 7) ||
+            !granted.IpAccessRules!.SequenceEqual([rule]))
+            throw new InvalidOperationException("A group grant changed a non-member or omitted the group VLAN.");
+
+        var placement = new PolicyAuthoring.ManagedAttachment("local", Subject('a'), 7, "02:00:00:00:00:10", ["l2"], JoinedEthernet: true);
+        var placements = new PolicyAuthoring.ManagedAttachments("2", [placement], []);
+        var config = ProductConfiguration.Empty with
+        {
+            Organizations = [new(org, "Fixture")], Hubs = [new(hub, org)],
+            Acl = [new("pending-acl", org, hub, "allow", "tcp", "192.0.2.0/24", "198.51.100.0/24", 443)]
+        };
+        var identities = new HubIdentitySnapshot(1, 0, [], []);
+        var managedType = typeof(PolicyAuthoring).GetNestedType("ManagedInputs", BindingFlags.NonPublic)!;
+        var managedPort = (uint)typeof(PolicyAuthoring).GetMethod("ManagedPort", PrivateStatic)!
+            .Invoke(null, [org, hub, new PolicyAuthoring.ManagedIdentity("local", Subject('a'))])!;
+        var managed = Activator.CreateInstance(managedType, config, placements, identities,
+            new HashSet<(string, string?)>(), new HashSet<uint> { managedPort })!;
+        var mixed = ApplyGroup(baseline, hub, Desired(true), Select(['a', 'b'], [], ["l2"]), network, managed);
+        if (mixed.SubjectBindings.Single(item => item.SubjectSid == Subject('a')).PortId != managedPort ||
+            mixed.SubjectBindings.Length != 3 || !mixed.IpAccessRules!.SequenceEqual([rule]))
+            throw new InvalidOperationException("The managed group attachment applied unrelated saved IP ACLs.");
+
+        var withdrawn = Apply(granted, Desired(false), Select(['a', 'b'], ["l2"], []));
+        if (!withdrawn.SubjectBindings.SequenceEqual([survivor]) ||
+            !withdrawn.EthernetSegments!.SequenceEqual(baseline.EthernetSegments!))
+            throw new InvalidOperationException("The last group rights were not withdrawn in isolation.");
+        void Reject(PolicyAuthoring.Policy previous, LocalHubAccountsView desired, object changes, string expected)
+        {
+            try { _ = Apply(previous, desired, changes); }
+            catch (TargetInvocationException error) when (error.InnerException?.Message == expected) { return; }
+            throw new InvalidOperationException("Unexpected group scope accepted.");
+        }
+        Reject(baseline, Desired(true), Select(['d'], [], ["l2"]), "local_group_membership_changed");
+        Reject(granted, Desired(false), Select(['a'], ["l3"], []), "local_group_live_rights_changed");
+        Console.WriteLine("PASS group grant and withdrawal compile only selected members from the observed policy");
     }
 
     public static void RunNetworkPreferences()
@@ -137,10 +222,10 @@ public static class AutoLocalRightsTests
         var plan = typeof(PolicyAuthoring).GetMethod("PlanLocalBindings", flags)!;
         var auto = typeof(PolicyAuthoring).GetMethod("AutoLocalBindings", flags)!;
         var port = typeof(PolicyAuthoring).GetMethod("ManagedPort", flags)!;
-        object Base(PolicyAuthoring.Policy p) => plan.Invoke(null, [p, hub, accounts, null])!;
+        object Base(PolicyAuthoring.Policy p) => plan.Invoke(null, [p, hub, accounts, null, null])!;
         object Auto(PolicyAuthoring.Policy p, ushort vlan, IReadOnlySet<uint>? reserved = null, bool create = false,
             LocalHubAccountsView? view = null) =>
-            auto.Invoke(null, [p, hub, view is null ? Base(p) : plan.Invoke(null, [p, hub, view, reserved]), vlan, reserved, create])!;
+            auto.Invoke(null, [p, hub, view is null ? Base(p) : plan.Invoke(null, [p, hub, view, reserved, null]), vlan, reserved, create])!;
         JsonElement View(object value) => JsonSerializer.SerializeToElement(value, value.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var result = View(Auto(policy, 7));
         var generated = result.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
@@ -166,17 +251,17 @@ public static class AutoLocalRightsTests
             throw new InvalidOperationException("revoked subject granted");
         var check = typeof(PolicyAuthoring).GetMethod("CheckAutoLocalBindings", flags)!;
         var active = policy with { SubjectBindings = generated.SubjectBindings };
-        check.Invoke(null, [active, hub, accounts, (ushort?)7]);
+        check.Invoke(null, [active, hub, accounts, (ushort?)7, null]);
         foreach (ushort? selected in new ushort?[] { null, 8 })
         {
-            try { check.Invoke(null, [active, hub, accounts, selected]); throw new InvalidOperationException("profile change accepted silently"); }
+            try { check.Invoke(null, [active, hub, accounts, selected, null]); throw new InvalidOperationException("profile change accepted silently"); }
             catch (TargetInvocationException e) when (e.InnerException?.Message == "local_network_existing_binding_requires_review") { }
         }
         var promoted = accounts with { Accounts = [Account('1', true, "l2", "l3")] };
-        try { check.Invoke(null, [active, hub, promoted, (ushort?)7]); throw new InvalidOperationException("L3 promotion accepted silently"); }
+        try { check.Invoke(null, [active, hub, promoted, (ushort?)7, null]); throw new InvalidOperationException("L3 promotion accepted silently"); }
         catch (TargetInvocationException e) when (e.InnerException?.Message == "local_network_existing_binding_requires_review") { }
         var disabled = accounts with { Accounts = [Account('1', false, "l2")] };
-        check.Invoke(null, [active, hub, disabled, null]);
+        check.Invoke(null, [active, hub, disabled, null, null]);
         var empty = policy with { EthernetSegments = null };
         var first = View(Auto(empty, 7, create: true));
         var firstPolicy = first.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
@@ -209,13 +294,13 @@ public static class AutoLocalRightsTests
         var networkType = typeof(PolicyAuthoring).GetNestedType("AutoLocalNetwork", BindingFlags.NonPublic)!;
         var network = JsonSerializer.Deserialize("{\"revision\":\"1\",\"vlanId\":7}", networkType, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var bindings = Array.CreateInstance(typeof(PolicyAuthoring).GetNestedType("NewLocalBinding", BindingFlags.NonPublic)!, 0);
-        var compiled = compile.Invoke(null, [policy, hub, certificateView, null, network, bindings, false])!;
+        var compiled = compile.Invoke(null, [policy, hub, certificateView, null, network, bindings, false, null])!;
         var compiledPlan = View(compiled.GetType().GetField("Item1")!.GetValue(compiled)!);
         var signedPolicy = compiledPlan.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         if (signedPolicy.SubjectBindings.Single().SignedCertificate != issuer)
             throw new InvalidOperationException("Automatic VLAN assignment lost the certificate selector");
         var updatedIdentity = certificateView with { Accounts = [certificateAccount with { SignedCertificate = issuer with { CommonName = "New Fixture Client" } }] };
-        var change = View(plan.Invoke(null, [signedPolicy, hub, updatedIdentity, null])!);
+        var change = View(plan.Invoke(null, [signedPolicy, hub, updatedIdentity, null, null])!);
         if (change.GetProperty("changes").GetArrayLength() != 1)
             throw new InvalidOperationException("A certificate identity change without a mode change was not detected");
         if (firstVlanFixture is not null)

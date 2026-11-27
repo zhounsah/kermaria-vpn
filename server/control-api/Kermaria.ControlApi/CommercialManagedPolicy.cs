@@ -32,7 +32,7 @@ public static partial class CommercialPolicyAuthoringApi
     }
     public sealed record ManagedPolicyPlan(Policy Policy, ManagedPolicyChanges Changes);
     sealed record ManagedInputs(ProductConfiguration Config, ManagedAttachments Attachments, HubIdentitySnapshot Identities,
-        IReadOnlySet<(string User, string? Group)> VerifiedMembers);
+        IReadOnlySet<(string User, string? Group)> VerifiedMembers, IReadOnlySet<uint>? ReservedPorts = null);
     sealed class ManagedPolicyRefused(string code) : Exception(code);
 
     static bool ValidAdSid(string? value) => value is { Length: > 10 and <= 120 } && value.StartsWith("S-1-5-21-", StringComparison.Ordinal) &&
@@ -254,12 +254,17 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     static async Task<ManagedInputs> CaptureManagedInputs(string root, string org, string hub,
-        ConfigurationStore product, CancellationToken stop)
+        ConfigurationStore product, CancellationToken stop, IReadOnlySet<string>? localSubjects = null)
     {
         var config = product.Read();
         var attachments = ReadManagedAttachments(root, org, hub);
         var identities = new HubIdentityDirectory(root).Read();
         var members = new HashSet<(string User, string? Group)>();
+        if (localSubjects is not null)
+            return new(config, new ManagedAttachments(attachments.Revision,
+                attachments.Attachments.Where(row => row.Kind == "local" && localSubjects.Contains(row.IdentityId)).ToArray(),
+                attachments.Retired.Where(row => row.Kind == "local" && localSubjects.Contains(row.IdentityId)).ToArray()),
+                identities, members, ManagedPorts(org, hub, attachments).Keys.ToHashSet());
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         try
@@ -519,7 +524,8 @@ public static partial class CommercialPolicyAuthoringApi
     // independent trust, signature and checkpoint before applying this result.
     public static ManagedPolicyPlan CompileManagedPolicy(Policy previous, string hub, ManagedAttachments desired,
         LocalHubAccountsView accounts, HubIdentitySnapshot identities, ProductConfiguration config,
-        IReadOnlySet<(string User, string? Group)> verifiedMembers, bool preparePhysicalMembershipReview = false)
+        IReadOnlySet<(string User, string? Group)> verifiedMembers, bool preparePhysicalMembershipReview = false,
+        bool applyIpAcl = true)
     {
         ValidateManagedAttachments(desired);
         string org = previous.OrganizationId;
@@ -706,9 +712,9 @@ public static partial class CommercialPolicyAuthoringApi
         }
 
         var oldAcl = previous.IpAccessRules ?? [];
-        var scopedAcl = CompileHubIpAcl(previous, hub, config);
-        bool aclChanged = !oldAcl.Where(rule => rule.HubId == hub).SequenceEqual(scopedAcl);
-        var acl = oldAcl.Where(rule => rule.HubId != hub).Concat(scopedAcl).ToArray();
+        var scopedAcl = applyIpAcl ? CompileHubIpAcl(previous, hub, config) : [];
+        bool aclChanged = applyIpAcl && !oldAcl.Where(rule => rule.HubId == hub).SequenceEqual(scopedAcl);
+        var acl = applyIpAcl ? oldAcl.Where(rule => rule.HubId != hub).Concat(scopedAcl).ToArray() : oldAcl;
         return new(previous with
         {
             SubjectBindings = subjects.ToArray(), Bindings = certificates.ToArray(), Rules = rules.ToArray(),

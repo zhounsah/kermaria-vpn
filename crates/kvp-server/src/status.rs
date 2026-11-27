@@ -2914,7 +2914,10 @@ mod tests {
         let ad_group = matches!(scenario, MixedTlsScenario::AdGroup).then_some("S-1-5-21-1-2-3-2001");
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
         let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
-        let revocation_compiler = renewal.then(|| std::env::var_os("KVP_TEST_ACCOUNT_REVOCATION_ASSEMBLY")).flatten();
+        let revocation_compiler = renewal.then(|| {
+            std::env::var_os("KVP_TEST_GROUP_RIGHTS_ASSEMBLY").map(|assembly| (assembly, "--plan-group-rights-fixture"))
+                .or_else(|| std::env::var_os("KVP_TEST_ACCOUNT_REVOCATION_ASSEMBLY").map(|assembly| (assembly, "--plan-revocation-fixture")))
+        }).flatten();
         let now = crate::unix_now().unwrap();
         let initial_expiry = now + if renewal { 10 } else { 600 };
         let ca_key = RcKey::generate().unwrap();
@@ -3194,12 +3197,12 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), certificate_reconnected.read_exact(&mut received)).await.unwrap().unwrap();
             assert_eq!(received, packet);
 
-            if let Some(assembly) = revocation_compiler.as_ref() {
+            if let Some((assembly, planner)) = revocation_compiler.as_ref() {
                 let current = fixture.path().join("loaded-policy.json");
                 let proposed = fixture.path().join("withdrawn-account.json");
                 std::fs::write(&current, &next_document).unwrap();
                 let result = std::process::Command::new("dotnet").arg(assembly)
-                    .arg("--plan-revocation-fixture").arg(&current).arg("hub").arg(certificate_subject).arg(&proposed)
+                    .arg(planner).arg(&current).arg("hub").arg(certificate_subject).arg(&proposed)
                     .output().expect("the .NET policy planner should run");
                 assert!(result.status.success(), "the .NET policy planner refused the fixture: {}", String::from_utf8_lossy(&result.stderr));
                 let before = signed_policy;

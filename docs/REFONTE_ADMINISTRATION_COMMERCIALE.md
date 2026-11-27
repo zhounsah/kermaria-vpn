@@ -25,6 +25,10 @@ Dans **Utilisateurs**, **Désactiver** et **Supprimer** demandent une confirmati
 
 Un essai croisé sous Windows soumet la politique calculée par le compilateur .NET de l’API à la chaîne signée de test du moteur Rust. Après un transfert Ethernet sur TLS, le moteur observe la nouvelle révision, ferme la session au certificat signé et refuse sa reconnexion. Un autre compte se reconnecte sous la nouvelle révision. Le parcours complet depuis la console sur le service Windows installé reste à qualifier.
 
+Dans **Groupes et accès**, **Enregistrer** prépare l’application des droits effectifs modifiés par le groupe. Le serveur part des liaisons confirmées par le moteur et limite le calcul aux membres concernés. Il signale les liaisons manquantes ou celles dont les coordonnées ont changé. La confirmation affiche le nombre de comptes concernés et les VLAN physiques auxquels de nouveaux droits donneraient accès. **Appliquer les droits** permet de reprendre l’opération à partir de la configuration enregistrée. La console confirme les droits du groupe après une nouvelle observation du moteur.
+
+En boucle locale sous Windows, le moteur Rust a chargé la politique produite par le compilateur de groupes .NET, déconnecté le membre révoqué et refusé sa reconnexion. Un compte hors du groupe s’est reconnecté sous la nouvelle révision. L’application depuis le service Windows installé reste à qualifier.
+
 ## Architecture à terminer
 
 1. **Décision administrative et application suivie.** Conserver les API de configuration et les contrôles de concurrence. Relier chaque demande d’application à une révision souhaitée et aux entrées concrètes de compilation. Exécuter le travail côté serveur, avec une identité interne bornée à l’organisation et l’audit de l’administrateur à l’origine du changement. Réutiliser le compilateur existant, le signataire et les contrôles de confiance. Confirmer « Appliqué » par observation du moteur et reprendre les tentatives à partir d’un journal durable.

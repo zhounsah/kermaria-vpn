@@ -13,10 +13,12 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
         bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null,
-        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
-        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null);
+    sealed record GroupRightsSelection(string GroupId, GroupAccountDelta[] Accounts);
+    sealed record GroupAccountDelta(string SubjectId, string[] PreviousModes, string[] NextModes);
     sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false,
         bool AcceptPhysicalBridgeMembership = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
@@ -110,7 +112,8 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     // Call only with a verified policy and the selected hub's persisted snapshot.
-    internal static LocalBindingPlan PlanLocalBindings(Policy previous, string hub, LocalHubAccountsView desired, IReadOnlySet<uint>? managedPorts = null)
+    internal static LocalBindingPlan PlanLocalBindings(Policy previous, string hub, LocalHubAccountsView desired,
+        IReadOnlySet<uint>? managedPorts = null, IReadOnlySet<string>? localSubjects = null)
     {
         var accounts = desired.Accounts.ToDictionary(account => account.SubjectId, StringComparer.Ordinal);
         var modes = accounts.Values.ToDictionary(account => account.SubjectId,
@@ -125,7 +128,8 @@ public static partial class CommercialPolicyAuthoringApi
 
         foreach (var binding in previous.SubjectBindings)
         {
-            if (binding.OrganizationId != previous.OrganizationId || binding.HubId != hub || !LocalHubAccounts.ValidSubjectId(binding.SubjectSid))
+            if (binding.OrganizationId != previous.OrganizationId || binding.HubId != hub || !LocalHubAccounts.ValidSubjectId(binding.SubjectSid) ||
+                (localSubjects is not null && !localSubjects.Contains(binding.SubjectSid)))
             {
                 bindings.Add(binding);
                 continue;
@@ -432,10 +436,11 @@ public static partial class CommercialPolicyAuthoringApi
 
     // Existing generated coordinates must not be silently moved or promoted to L3.
     // Disabled accounts may still pass through the normal removal path.
-    internal static void CheckAutoLocalBindings(Policy previous, string hub, LocalHubAccountsView desired, ushort? vlan)
+    internal static void CheckAutoLocalBindings(Policy previous, string hub, LocalHubAccountsView desired, ushort? vlan,
+        IReadOnlySet<string>? localSubjects = null)
     {
         foreach (var binding in previous.SubjectBindings.Where(item => item.OrganizationId == previous.OrganizationId && item.HubId == hub &&
-            LocalHubAccounts.ValidSubjectId(item.SubjectSid)))
+            LocalHubAccounts.ValidSubjectId(item.SubjectSid) && (localSubjects is null || localSubjects.Contains(item.SubjectSid))))
         {
             if (binding.PortId != ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", binding.SubjectSid)) ||
                 !binding.SourceMac.SequenceEqual(AutoLocalMac(previous.OrganizationId, hub, binding.SubjectSid))) continue;
@@ -448,13 +453,18 @@ public static partial class CommercialPolicyAuthoringApi
 
     static (LocalBindingPlan Plan, ManagedPolicyChanges? Changes) CompileLocalRights(Policy previous, string hub,
         LocalHubAccountsView accounts, ManagedInputs? managed, AutoLocalNetwork? network, NewLocalBinding[] newBindings,
-        bool preparePhysicalMembershipReview = false)
+        bool preparePhysicalMembershipReview = false, IReadOnlySet<string>? localSubjects = null)
     {
-        var managedPorts = managed is null ? null : ManagedPorts(previous.OrganizationId, hub, managed.Attachments).Keys.ToHashSet();
-        if (network is not null) CheckAutoLocalBindings(previous, hub, accounts, network.VlanId);
-        var plan = PlanLocalBindings(previous, hub, accounts, managedPorts);
+        if (localSubjects is not null)
+            accounts = accounts with { Accounts = accounts.Accounts.Where(account => localSubjects.Contains(account.SubjectId)).ToArray() };
+        var managedPorts = managed?.ReservedPorts ??
+            (managed is null ? null : ManagedPorts(previous.OrganizationId, hub, managed.Attachments).Keys.ToHashSet());
+        if (network is not null) CheckAutoLocalBindings(previous, hub, accounts, network.VlanId, localSubjects);
+        var plan = PlanLocalBindings(previous, hub, accounts, managedPorts, localSubjects);
         plan = AddLocalBindings(previous, hub, plan, newBindings);
-        if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts, network.CreateSegment);
+        if (network?.VlanId is ushort vlan && (localSubjects is null || plan.Blockers.Length != 0 ||
+            previous.EthernetSegments?.Any(segment => segment.HubId == hub && segment.VlanId == vlan) == true))
+            plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts, network.CreateSegment);
         if (plan.AddedBindings.Length > 0)
         {
             var added = plan.AddedBindings.Select(binding => binding.SubjectId).ToHashSet(StringComparer.Ordinal);
@@ -476,7 +486,7 @@ public static partial class CommercialPolicyAuthoringApi
         if (managed is null) return (plan, null);
 
         var compiled = CompileManagedPolicy(plan.Policy, hub, managed.Attachments, accounts, managed.Identities,
-            managed.Config, managed.VerifiedMembers, preparePhysicalMembershipReview);
+            managed.Config, managed.VerifiedMembers, preparePhysicalMembershipReview, applyIpAcl: localSubjects is null);
         var managedIds = managed.Attachments.Attachments.Where(item => item.Kind == "local")
             .Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
         return (plan with
@@ -487,6 +497,83 @@ public static partial class CommercialPolicyAuthoringApi
                 ? null : plan.RetiredLocalVlan,
             Blockers = plan.Blockers.Where(item => item.Reason != "binding_missing" || !managedIds.Contains(item.SubjectId)).ToArray()
         }, compiled.Changes);
+    }
+
+    static bool ValidGroupRights(GroupRightsSelection group)
+    {
+        static bool Modes(string[]? values) => values is { Length: <= 2 } && values.Distinct().Count() == values.Length &&
+            values.All(mode => mode is "l2" or "l3");
+        return Id(group.GroupId) && group.Accounts is { Length: > 0 and <= 128 } &&
+            group.Accounts.All(row => row is not null && LocalHubAccounts.ValidSubjectId(row.SubjectId) &&
+                Modes(row.PreviousModes) && Modes(row.NextModes) && !SameLocalModes(row.PreviousModes, row.NextModes)) &&
+            group.Accounts.Select(row => row.SubjectId).Distinct().Count() == group.Accounts.Length;
+    }
+
+    static bool SameLocalModes(string[] left, string[] right) => left.Length == right.Length && left.All(right.Contains);
+
+    static HashSet<string> GroupRightsSubjects(Policy previous, string hub, LocalHubAccountsView desired, GroupRightsSelection group)
+    {
+        if (!desired.Groups.Any(item => item.Id == group.GroupId)) throw new LocalBindingRefused("local_group_membership_changed");
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in group.Accounts)
+        {
+            var account = desired.Accounts.SingleOrDefault(item => item.SubjectId == row.SubjectId);
+            if (account is not { Enabled: true } || !account.GroupIds.Contains(group.GroupId) ||
+                !SameLocalModes(row.NextModes, account.Effective.Where(entry => entry.Allowed).Select(entry => entry.Mode).ToArray()))
+                throw new LocalBindingRefused("local_group_membership_changed");
+            var loaded = GroupSubjectBinding(previous, hub, row.SubjectId)?.AllowedModes ?? [];
+            if (SameLocalModes(loaded, row.NextModes)) continue;
+            if (!SameLocalModes(loaded, row.PreviousModes)) throw new LocalBindingRefused("local_group_live_rights_changed");
+            pending.Add(row.SubjectId);
+        }
+        return pending;
+    }
+
+    static SubjectBinding? GroupSubjectBinding(Policy policy, string hub, string subject) =>
+        policy.SubjectBindings.SingleOrDefault(item => item.OrganizationId == policy.OrganizationId && item.HubId == hub &&
+            item.SubjectSid == subject);
+
+    static LocalBindingPlan CheckGroupRightsCandidate(Policy previous, string hub, LocalHubAccountsView desired,
+        GroupRightsSelection group, IReadOnlySet<string> pending, LocalBindingPlan plan)
+    {
+        var changes = new List<LocalBindingChange>();
+        foreach (var row in group.Accounts.Where(row => pending.Contains(row.SubjectId)))
+        {
+            var loaded = GroupSubjectBinding(previous, hub, row.SubjectId);
+            var next = GroupSubjectBinding(plan.Policy, hub, row.SubjectId);
+            if (!SameLocalModes(row.NextModes, next?.AllowedModes ?? []))
+                throw new LocalBindingRefused("local_group_network_required");
+            if (loaded is not null && next is not null &&
+                (loaded.PortId != next.PortId || loaded.VlanId != next.VlanId || !loaded.SourceMac.SequenceEqual(next.SourceMac) ||
+                loaded.SignedCertificate != next.SignedCertificate || loaded.RequiredGroupSid != next.RequiredGroupSid ||
+                loaded.RequireDirectoryFreshness != next.RequireDirectoryFreshness ||
+                GroupNeighborChanged(previous, plan.Policy, loaded, next)))
+                throw new LocalBindingRefused("local_group_contains_attachment_change");
+            changes.Add(new(row.SubjectId, desired.Accounts.Single(item => item.SubjectId == row.SubjectId).Username,
+                next?.PortId ?? loaded!.PortId, row.PreviousModes, row.NextModes));
+        }
+
+        // An unbridged segment without any remaining grant cannot be signed.
+        var segments = plan.Policy.EthernetSegments;
+        if (segments is not null)
+            segments = segments.Where(segment => segment.HubId != hub || CommercialBridgePolicy.BridgeForVlan(segments, hub, segment.VlanId) is not null ||
+                plan.Policy.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == segment.VlanId) ||
+                plan.Policy.Bindings.Any(item => item.HubId == hub && item.VlanId == segment.VlanId)).ToArray();
+        return plan with
+        {
+            Policy = plan.Policy with { EthernetSegments = segments },
+            Changes = [.. changes],
+            RemovedRules = previous.Rules.Except(plan.Policy.Rules).ToArray(),
+            AddedRules = plan.Policy.Rules.Except(previous.Rules).ToArray()
+        };
+    }
+
+    static bool GroupNeighborChanged(Policy before, Policy after, SubjectBinding loaded, SubjectBinding next)
+    {
+        if (!loaded.AllowedModes.Contains("l3") || !next.AllowedModes.Contains("l3")) return false;
+        string? Address(Policy policy) => policy.Router?.Interfaces.SingleOrDefault(item => item.HubId == loaded.HubId && item.VlanId == loaded.VlanId)?
+            .Neighbors.SingleOrDefault(item => item.Mac.SequenceEqual(loaded.SourceMac))?.Address;
+        return Address(before) != Address(after);
     }
 
     static bool RenewalHubUnchanged(LocalBindingPlan plan, ManagedPolicyChanges? changes) =>
@@ -837,10 +924,15 @@ public static partial class CommercialPolicyAuthoringApi
             if (selection.Renew && observedRevision is null)
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
             if (selection.RevokeLocalSubjectId is { } revokedSubject &&
-                (!LocalHubAccounts.ValidSubjectId(revokedSubject) || observedRevision is null || selection.Renew ||
+                (!LocalHubAccounts.ValidSubjectId(revokedSubject) || observedRevision is null || selection.Renew || selection.Group is not null ||
                 selection.AclConfigurationRevision is not null || selection.Bridge is not null ||
                 selection.ManagedAttachmentRevision is not null || selection.NewBindings is { Length: > 0 }))
                 return Results.BadRequest(new { error = "invalid_local_revocation" });
+            if (selection.Group is { } groupSelection &&
+                (!ValidGroupRights(groupSelection) || observedRevision is null || selection.Renew ||
+                selection.AclConfigurationRevision is not null || selection.Bridge is not null ||
+                selection.ManagedAttachmentRevision is not null || selection.NewBindings is { Length: > 0 }))
+                return Results.BadRequest(new { error = "invalid_local_group_rights" });
             if (selection.AclConfigurationRevision is not null && (observedRevision is null || selection.Renew))
                 return Results.BadRequest(new { error = "acl_application_requires_current_engine" });
             if (selection.ManagedAttachmentRevision is not null && (observedRevision is null || selection.Renew ||
@@ -873,7 +965,7 @@ public static partial class CommercialPolicyAuthoringApi
             var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
             if (selection.Renew && !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "policy_renewal_unrecognized_fields" });
-            if (selection.RevokeLocalSubjectId is not null &&
+            if ((selection.RevokeLocalSubjectId is not null || selection.Group is not null) &&
                 !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "local_rights_unrecognized_policy_fields" });
             ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -898,6 +990,23 @@ public static partial class CommercialPolicyAuthoringApi
                 {
                     plan = PlanLocalRevocation(previous, selection.HubId, desired, subject);
                     managedChanges = null;
+                }
+                else if (selection.Group is { } group)
+                {
+                    var subjects = GroupRightsSubjects(previous, selection.HubId, desired, group);
+                    if (subjects.Count == 0)
+                    {
+                        plan = new(previous, [], [], [], [], []);
+                        managedChanges = null;
+                    }
+                    else
+                    {
+                        managed = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, stop, subjects);
+                        network = ReadAutoNetwork(root, selection.OrganizationId, selection.HubId);
+                        (plan, managedChanges) = CompileLocalRights(previous, selection.HubId, desired, managed, network, [],
+                            preparePhysicalMembershipReview: true, localSubjects: subjects);
+                        plan = CheckGroupRightsCandidate(previous, selection.HubId, desired, group, subjects, plan);
+                    }
                 }
                 else if (selection.Bridge is { Remove: true })
                 {
@@ -952,6 +1061,19 @@ public static partial class CommercialPolicyAuthoringApi
                     bridge.ExistingPortId is not null ? "Reconfigure physical bridge in hub " : "Create physical bridge in hub ") + selection.HubId };
             }
             var physicalMemberships = managedChanges?.PhysicalBridgeMemberships ?? [];
+            ushort[] physicalAccessVlans = physicalMemberships.Select(segment => segment.VlanId).ToArray();
+            if (selection.Group is not null)
+            {
+                var groupAccess = plan.Changes
+                    .Where(change => !change.PreviousModes.Contains("l2") && change.NextModes.Contains("l2"))
+                    .Select(change => GroupSubjectBinding(plan.Policy, selection.HubId, change.SubjectId)!)
+                    .Select(binding => (binding.VlanId,
+                        Bridge: CommercialBridgePolicy.BridgeForVlan(previous.EthernetSegments ?? [], selection.HubId, binding.VlanId)))
+                    .Where(access => access.Bridge is not null).ToArray();
+                physicalMemberships = physicalMemberships.Concat(groupAccess.Select(access => access.Bridge!))
+                    .DistinctBy(segment => segment.VlanId).OrderBy(segment => segment.VlanId).ToArray();
+                physicalAccessVlans = groupAccess.Select(access => access.VlanId).Distinct().Order().ToArray();
+            }
             if (physicalMemberships.Length != 0)
             {
                 if (observedRevision is null || !await ObserveManagedBridgeMemberships(root, selection.OrganizationId, selection.HubId,
@@ -998,7 +1120,7 @@ public static partial class CommercialPolicyAuthoringApi
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
                 bridgeChanged = selection.Bridge is not null,
-                physicalBridgeVlans = physicalMemberships.Length == 0 ? null : physicalMemberships.Select(row => row.VlanId).ToArray(),
+                physicalBridgeVlans = physicalAccessVlans.Length == 0 ? null : physicalAccessVlans,
                 renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
                     state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
@@ -1014,8 +1136,11 @@ public static partial class CommercialPolicyAuthoringApi
             var input = await Read<LocalRightsCurrentSelection>(context);
             if (input.RevokeLocalSubjectId is { } subject &&
                 (!LocalHubAccounts.ValidSubjectId(subject) || input.Renew || input.AclConfigurationRevision is not null ||
-                input.Bridge is not null || input.ManagedAttachmentRevision is not null))
+                input.Bridge is not null || input.ManagedAttachmentRevision is not null || input.Group is not null))
                 return Results.BadRequest(new { error = "invalid_local_revocation" });
+            if (input.Group is { } group && (!ValidGroupRights(group) || input.Renew || input.AclConfigurationRevision is not null ||
+                input.Bridge is not null || input.ManagedAttachmentRevision is not null))
+                return Results.BadRequest(new { error = "invalid_local_group_rights" });
             if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null) ||
                 input.ManagedAttachmentRevision is { } managedRevision &&
                     (!ValidManagedAttachmentRevision(managedRevision) || input.Renew || input.AclConfigurationRevision is not null || input.Bridge is not null) ||
@@ -1063,11 +1188,13 @@ public static partial class CommercialPolicyAuthoringApi
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
                 KeyNotFoundException or FormatException or InvalidOperationException)
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
-            string scope = (input.RevokeLocalSubjectId is null ? "Saved access configuration for hub " : "Withdraw one local account from hub ") + input.HubId;
+            string scope = (input.Group is not null ? "Apply local group rights in hub " : input.RevokeLocalSubjectId is not null
+                ? "Withdraw one local account from hub " : "Saved access configuration for hub ") + input.HubId;
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
                 authorityId, observed.PolicySha256, custodian, scope,
                 Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge,
-                ManagedAttachmentRevision: input.ManagedAttachmentRevision, RevokeLocalSubjectId: input.RevokeLocalSubjectId), state, observed.PolicyRevision);
+                ManagedAttachmentRevision: input.ManagedAttachmentRevision, RevokeLocalSubjectId: input.RevokeLocalSubjectId,
+                Group: input.Group), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>
@@ -1136,7 +1263,8 @@ public static partial class CommercialPolicyAuthoringApi
                     {
                         try
                         {
-                            var current = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, context.RequestAborted);
+                            var localSubjects = selection.Group?.Accounts.Select(item => item.SubjectId).ToHashSet(StringComparer.Ordinal);
+                            var current = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, context.RequestAborted, localSubjects);
                             if (current.Config.Revision != previous.Config.Revision || current.Attachments.Revision != previous.Attachments.Revision ||
                                 current.Identities.Revision != previous.Identities.Revision || !current.VerifiedMembers.SetEquals(previous.VerifiedMembers))
                                 return Results.Conflict(new { error = "managed_policy_inputs_changed" });

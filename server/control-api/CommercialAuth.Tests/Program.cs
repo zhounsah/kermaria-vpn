@@ -39,9 +39,11 @@ if (args is ["--export-first-vlan-fixture", var policyOutput])
     return;
 }
 
-if (args is ["--plan-revocation-fixture", var previousPolicy, var fixtureHub, var fixtureSubject, var nextPolicy])
+if (args is [var planFixture, var previousPolicy, var fixtureHub, var fixtureSubject, var nextPolicy] &&
+    planFixture is ("--plan-revocation-fixture" or "--plan-group-rights-fixture"))
 {
-    AutoLocalRightsTests.WriteRevocationFixture(previousPolicy, fixtureHub, fixtureSubject, nextPolicy);
+    AutoLocalRightsTests.WriteRevocationFixture(previousPolicy, fixtureHub, fixtureSubject, nextPolicy,
+        asGroup: planFixture == "--plan-group-rights-fixture");
     return;
 }
 
@@ -51,6 +53,7 @@ if (args.Contains("--local-rights-only"))
     AutoLocalRightsTests.Run();
     AutoLocalRightsTests.RunNetworkPreferences();
     AutoLocalRightsTests.RunTargetedRevocation();
+    AutoLocalRightsTests.RunGroupApplication();
     return;
 }
 
@@ -269,7 +272,7 @@ static void RunLocalRightsChecks()
     var desired = new LocalHubAccountsView("12", [], [Account('1', true, "l3"), Account('2', false, "l2"),
         Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false)]);
     var method = typeof(PolicyAuthoring).GetMethod("PlanLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-    var result = method.Invoke(null, [previous, hub, desired, null]) ?? throw new InvalidOperationException("Missing plan");
+    var result = method.Invoke(null, [previous, hub, desired, null, null]) ?? throw new InvalidOperationException("Missing plan");
     var view = JsonSerializer.SerializeToElement(result, result.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     var changes = view.GetProperty("changes").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
     var blockers = view.GetProperty("blockers").EnumerateArray().ToDictionary(item => item.GetProperty("subjectId").GetString()!);
@@ -298,7 +301,7 @@ static void RunLocalRightsChecks()
     };
     var configuredAccounts = new LocalHubAccountsView("13", [], [Account('1', true, "l2"), Account('2', true, "l2"),
         Account('3', true, "l2"), Account('4', true, "l2"), Account('5', false, "l2"), Account('6', true, "l3")]);
-    var basePlan = method.Invoke(null, [topology, hub, configuredAccounts, null])!;
+    var basePlan = method.Invoke(null, [topology, hub, configuredAccounts, null, null])!;
     var add = typeof(PolicyAuthoring).GetMethod("AddLocalBindings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
     var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     object AddInput(char subject, uint port, ushort vlan, string mac, bool join, uint? router, string? neighbor, uint[] from, uint[] to) =>
@@ -795,6 +798,18 @@ try{
      if (unavailable.RootElement.GetProperty("error").GetString() != "profile_engine_unavailable")
          throw new InvalidOperationException("A hub profile was offered without an engine observation");
  const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
+ var groupChange = new { groupId = "staff", accounts = new[]
+     { new { subjectId = "local:" + new string('a', 32), previousModes = Array.Empty<string>(), nextModes = new[] { "l2" } } } };
+ using (var mixedGroup = await Check("group rights cannot include an ACL edit", authenticated, prepareCurrent,
+     HttpStatusCode.BadRequest, HttpMethod.Post, JsonSerializer.Serialize(new
+     { organizationId = "qa-org", hubId = "qa-hub", accountRevision = "0", group = groupChange, aclConfigurationRevision = 2 }), true))
+     if (mixedGroup.RootElement.GetProperty("error").GetString() != "invalid_local_group_rights")
+         throw new InvalidOperationException("Scoped group application accepted an unrelated ACL edit.");
+ using (var unobservedGroup = await Check("group rights require an observed engine", authenticated, prepareCurrent,
+     HttpStatusCode.Conflict, HttpMethod.Post, JsonSerializer.Serialize(new
+     { organizationId = "qa-org", hubId = "qa-hub", accountRevision = "0", group = groupChange }), true))
+     if (unobservedGroup.RootElement.GetProperty("error").GetString() != "local_rights_engine_unavailable")
+         throw new InvalidOperationException("Scoped group application proceeded without an observed engine.");
  string revokeSubject = "local:" + new string('a', 32);
  string revokeWithOtherChange = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub",
      accountRevision = "0", revokeLocalSubjectId = revokeSubject, aclConfigurationRevision = product.Read().Revision });
