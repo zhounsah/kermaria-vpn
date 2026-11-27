@@ -72,4 +72,6 @@ Pour chaque chantier significatif : date, commit/version, cible, actions, résul
 
 **27 novembre · Retrait du service résiduel sur RDC-07.** Après accord du propriétaire, export de la clé du service et demande de suppression avec `sc.exe delete KermariaVpnClientUpdater`. Windows a marqué le service pour suppression. La fermeture de la console Services a permis de la terminer. `sc.exe query KermariaVpnClientUpdater` a renvoyé `1060` et les cinq clés de service surveillées par le MSI étaient absentes lors du contrôle local. L’installation du client n’a pas été relancée dans ce lot.
 
+**27 novembre · Remplacement de RRAS pour l’accès distant.** Le propriétaire demande un autre moteur pour IKEv2 et L2TP/IPsec. La proposition retient strongSwan avec Accel-PPP sur un hôte Linux dédié à qualifier. Les cinq tests locaux de `kvp-ipsec` ont réussi avec `cargo test -p kvp-ipsec --locked --offline --quiet`. Ils portent sur le module existant. Le fournisseur d’accès distant reste à intégrer et la recette native reste à exécuter. Aucune opération sur SRV-25. [Proposition et conditions de bascule](NATIVE_GATEWAY_REPLACEMENT.md)
+
 Prochain jalon : exécuter le lot P0 du [plan de conformité](CONFORMANCE_PLAN.md) sur des Windows isolés avec les candidats MSI identifiés. Retenir les défauts reproduits comme entrées du prochain lot de développement.

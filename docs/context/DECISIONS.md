@@ -13,6 +13,8 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 26/11/2026 | VALIDÉ | Les détails cryptographiques ne doivent pas être à la charge de l'administrateur lors des opérations courantes. |
 | 27/11/2026 | VALIDÉ | Kermaria prend en charge la publication, les points de contrôle, l’application et le renouvellement. L’administrateur configure les fonctions et confirme leurs effets dans les écrans métier. La vérification des signatures, la révocation et la protection contre le rollback restent requises. |
 | 27/11/2026 | VALIDÉ | Référentiel permanent dans le projet privé. Le propriétaire décide des choix structurants. Son ChatGPT est le référent fonctionnel et architectural. Codex développe, intègre et tient les preuves à jour. |
+| 27/11/2026 | VALIDÉ | Utiliser un autre moteur que RRAS pour les accès distants IKEv2 et L2TP/IPsec. Leur activation reste pilotée depuis **Protocoles VPN** dans la console Kermaria. |
+| 27/11/2026 | PROPOSITION | Qualifier strongSwan et Accel-PPP sur une passerelle Linux dédiée. L’hôte, les réseaux, le rattachement au courtier et le fournisseur WireGuard sans dépendance RRAS restent à décider avant bascule. Voir la [proposition d’intégration](NATIVE_GATEWAY_REPLACEMENT.md). |
 
 ## Décisions à lire ensemble
 
