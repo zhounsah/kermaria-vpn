@@ -41,12 +41,12 @@ public static partial class EngineProvisionApi
         return change;
     }
 
-    internal static bool HasPendingIndexedPolicyChange(string root) => LoadIndexedPolicyChange(root) is { Completed: false };
+    internal static bool HasPendingIndexedPolicyChange(string root) =>
+        LoadRightsApplication(root) is { Pending: true } || LoadIndexedPolicyChange(root) is { Completed: false };
 
     private static void SaveIndexedPolicyChange(string root, IndexedPolicyChange change)
     {
         if (!change.Valid || !OperatingSystem.IsWindows()) throw new Refusal("indexed_policy_change_state_invalid");
-        string path = IndexedPolicyChangePath(root);
         var previous = LoadIndexedPolicyChange(root);
         if (previous is { Completed: false } &&
             (previous != change with { Completed = false, Quiesced = previous.Quiesced } ||
@@ -55,16 +55,7 @@ public static partial class EngineProvisionApi
         if (previous is not { Completed: false } && (change.Quiesced || change.Completed))
             throw new Refusal("indexed_policy_change_state_invalid");
 
-        string temporary = Path.Combine(root, ".indexed-policy-change-" + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            Write(temporary, JsonSerializer.SerializeToUtf8Bytes(change, CommercialCheckpointClient.Json));
-            VerifyAutomaticRenewalMachineStorage(root, temporary);
-            if (!MoveIndexedFile(temporary, path, MoveReplaceExisting | MoveWriteThrough))
-                throw new IOException("Indexed policy change state was not persisted");
-            VerifyAutomaticRenewalMachineStorage(root, path);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        SaveProtectedPolicyState(root, IndexedPolicyChangePath(root), JsonSerializer.SerializeToUtf8Bytes(change, CommercialCheckpointClient.Json));
     }
 
     private static IndexedAdmissionStep IndexedAdmissionNextStep(IndexedAdmissionSnapshot baseline,

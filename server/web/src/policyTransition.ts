@@ -67,6 +67,17 @@ export async function transitionPost(path:"prepare"|"confirm"|"stage",token:stri
 export type PublishedPolicyTarget = {organizationId:string;authorityId:string;revision:number;policySha256:string;trustSha256:string};
 type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 
+export async function confirmReviewedLocalRights(confirmationSha256:string, policySha256:string, post:AuthoringPost,
+ applyToEngine = false):Promise<boolean>{
+ const result:unknown = await post("local-rights/confirm", {confirmationSha256, ...(applyToEngine ? {applyToEngine:true} : {})});
+ if(!result || typeof result!=="object" || Array.isArray(result))throw new Error("publication_unconfirmed");
+ const publication = result as Record<string, unknown>;
+ if(publication.policySha256!==policySha256 || typeof publication.historyPath!=="string" ||
+    publication.serverApplication!==undefined && (!applyToEngine || publication.serverApplication!=="pending"))
+  throw new Error("publication_unconfirmed");
+ return publication.serverApplication==="pending";
+}
+
 // Call only after an administrator approved applying this exact publication,
 // storing its checkpoint on this server and starting the engine if stopped.
 export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost,startWhenStopped=true,acceptSessionInterruption=false):Promise<TransitionResult>{

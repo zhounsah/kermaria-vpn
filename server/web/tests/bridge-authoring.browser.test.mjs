@@ -34,8 +34,11 @@ test("bridge authoring reviews the exact selection and waits for engine observat
     else if (path.endsWith("/prepare-current")) { prepared = route.request().postDataJSON(); data = { hubId: "hub", accountRevision: "3", baseRevision: 4,
       changes: [], blockers: [], addedRules: [], removedRules: [], addedBindings: [], managedChanges: null, bridgeChanged: true,
       review: { revision: 5, expiresAt: 2000000000, policySha256: nextHash, confirmationSha256: hash, authorityId: "authority", trustSha256: hash } }; }
-    else if (path.endsWith("/local-rights/confirm")) { confirmed = true; data = { policySha256: nextHash, historyPath: "fixture" }; }
-    else if (path.endsWith("/policy/stage")) data = { ok: true, mode: "indexed", staged: true, policyRevision: 5, policySha256: nextHash, engineVerified: false, applied: false, applicationState: "pending" };
+    else if (path.endsWith("/local-rights/confirm")) {
+      assert.deepEqual(route.request().postDataJSON(), { confirmationSha256: hash, applyToEngine: true });
+      confirmed = true;
+      data = { policySha256: nextHash, historyPath: "fixture", serverApplication: "pending" };
+    }
     else if (path.endsWith("/engine-policy")) data = { organizationId: "org", observationAvailable: true, applicationState: observed ? "applied" : "pending", policyRevision: observed ? "5" : "4", policySha256: observed ? nextHash : hash };
     else if (path.endsWith("/administration/ports")) {
       const bridges = [{ hubId: "hub", portId: 8, vlanId: 20, interfaceId: "22222222-2222-4222-8222-222222222222",

@@ -7,6 +7,7 @@ internal static class CheckpointClientTests
     internal static async Task RunAsync()
     {
         CheckIndexedAdmissionRecovery();
+        CheckConfirmedRightsRecovery();
         const BindingFlags allConstructors = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         var assembly = typeof(CommercialControl).Assembly;
@@ -113,6 +114,37 @@ internal static class CheckpointClientTests
         Check(drained, drained, false, "Hold");
         Check(drained, Snapshot(9, "draining", 1, 0, scope), false, "Conflict");
         Check(drained, reopened, true, "Conflict");
+    }
+
+    private static void CheckConfirmedRightsRecovery()
+    {
+        const BindingFlags methods = BindingFlags.NonPublic | BindingFlags.Static;
+        const BindingFlags constructors = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var engine = typeof(EngineProvisionApi);
+        var intentType = engine.GetNestedType("ConfirmedRightsApplication", BindingFlags.NonPublic)!;
+        var headType = typeof(CommercialPolicyAuthoringApi).GetNestedType("ConfirmedPublicationHead", BindingFlags.NonPublic)!;
+        var checkpointType = engine.Assembly.GetType("IndexedCheckpoint", throwOnError: true)!;
+        var decide = engine.GetMethod("DecideRightsApplication", methods)!;
+        string baseline = new('a', 64), policy = new('b', 64), trust = new('c', 64), publication = new('d', 64);
+        object checkpoint = Activator.CreateInstance(checkpointType, constructors, null, [4UL, publication], null)!;
+        object intent = Activator.CreateInstance(intentType, constructors, null,
+            ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved access", new string('e', 64),
+                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null], null)!;
+        void Check(ulong revision, string digest, string anchor, string floor, bool artifacts, ulong now, string expected)
+        {
+            object head = Activator.CreateInstance(headType, constructors, null, [revision, digest, anchor, floor, artifacts], null)!;
+            if (decide.Invoke(null, [intent, head, now])?.ToString() != expected)
+                throw new InvalidOperationException("Confirmed rights recovery refused the expected outcome " + expected);
+        }
+        Check(4, baseline, trust, publication, false, 99, "WaitForSigner");
+        Check(4, baseline, trust, publication, false, 100, "NotPublished");
+        Check(4, baseline, trust, publication, true, 100, "Conflict");
+        Check(4, baseline, trust, new string('0', 64), false, 100, "Conflict");
+        Check(5, policy, trust, new string('0', 64), true, 200, "Apply");
+        Check(5, baseline, trust, publication, true, 200, "Conflict");
+        Check(5, policy, baseline, publication, true, 200, "Conflict");
+        Check(6, policy, trust, publication, true, 200, "Conflict");
+        Console.WriteLine("PASS confirmed rights resumes the exact publication, fences foreign and partial candidates, and waits out signing");
     }
 
     private sealed class FixtureHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

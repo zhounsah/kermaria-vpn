@@ -38,11 +38,16 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
     ILogger<CommercialAutomaticRenewalService> logger) : BackgroundService
 {
     private volatile bool failed;
+    private readonly SemaphoreSlim wake = new(0, 1);
     internal bool Failed => failed;
+    internal void RequestRun()
+    {
+        try { wake.Release(); }
+        catch (SemaphoreFullException) { }
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {
             try { await RunCycle(stoppingToken); failed = false; }
@@ -51,11 +56,17 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             {
                 // Audit the operation separately. Do not include its paths, certificate references or payloads in logs.
                 if (!failed)
-                    logger.LogWarning("Automatic VPN renewal could not proceed ({ErrorType}).", error.GetType().Name);
+                    logger.LogWarning("Background VPN policy work could not proceed ({ErrorType}).", error.GetType().Name);
                 failed = true;
             }
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
+        while (!stoppingToken.IsCancellationRequested && await WaitForWork(stoppingToken));
+    }
+
+    private async Task<bool> WaitForWork(CancellationToken stop)
+    {
+        try { await wake.WaitAsync(TimeSpan.FromMinutes(1), stop); return true; }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
     }
 
     internal static AutomaticRenewalWork Decide(AutomaticRenewalHead head, AutomaticRenewalIntent? intent, ulong now, uint leadSeconds)
@@ -75,6 +86,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
 
     private async Task RunCycle(CancellationToken stop)
     {
+        if (await EngineProvisionApi.ResumeConfirmedRightsApplication(root, store, administrator(), stop)) return;
         if (await EngineProvisionApi.ResumePendingIndexedPolicyChange(root, store, administrator(), stop)) return;
         var settings = EngineProvisionApi.LoadAutomaticRenewalSettings(root);
         if (settings is not { Enabled: true }) return;
@@ -275,7 +287,7 @@ public static partial class EngineProvisionApi
                 {
                     string operation = Guid.NewGuid().ToString("N");
                     Audit(root, operation, "automatic-renewal-delegation-prepared", who, reason);
-                    SaveAutomaticRenewalFile(root, AutomaticRenewalConfiguration(root),
+                    SaveProtectedPolicyState(root, AutomaticRenewalConfiguration(root),
                         JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
                     Audit(root, operation, input.Enabled ? "automatic-renewal-enabled" : "automatic-renewal-disabled", who, reason);
                 }
@@ -290,18 +302,18 @@ public static partial class EngineProvisionApi
     internal static void SaveAutomaticRenewalIntent(string root, AutomaticRenewalIntent intent)
     {
         if (!OperatingSystem.IsWindows() || !intent.Valid) throw new InvalidDataException("Invalid automatic renewal state");
-        SaveAutomaticRenewalFile(root, AutomaticRenewalState(root), JsonSerializer.SerializeToUtf8Bytes(intent, CommercialCheckpointClient.Json));
+        SaveProtectedPolicyState(root, AutomaticRenewalState(root), JsonSerializer.SerializeToUtf8Bytes(intent, CommercialCheckpointClient.Json));
     }
 
-    static void SaveAutomaticRenewalFile(string root, string path, byte[] bytes)
+    static void SaveProtectedPolicyState(string root, string path, byte[] bytes)
     {
-        string temporary = Path.Combine(root, ".automatic-renewal-" + Guid.NewGuid().ToString("N") + ".tmp");
+        string temporary = Path.Combine(root, ".policy-state-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
             Write(temporary, bytes);
             VerifyAutomaticRenewalMachineStorage(root, temporary);
             if (!MoveIndexedFile(temporary, path, MoveReplaceExisting | MoveWriteThrough))
-                throw new IOException("Automatic renewal state was not persisted");
+                throw new IOException("Policy state was not persisted");
             VerifyAutomaticRenewalMachineStorage(root, path);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }

@@ -293,6 +293,11 @@ public static partial class EngineProvisionApi
     {
         if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
         EnsureNoPendingPolicyTransition(root,allowIndexedPolicyChange:true);
+        var accepted = LoadRightsApplication(root) is { Pending: true } application ? application : null;
+        if (accepted is not null && (automatic is not null || accepted.OrganizationId != input.OrganizationId ||
+            accepted.AuthorityId != input.AuthorityId || accepted.Actor != who || accepted.Revision != input.Revision ||
+            accepted.PolicySha256 != input.PolicySha256 || accepted.TrustSha256 != input.TrustSha256))
+            throw new Refusal("confirmed_rights_application_pending");
         var pending = LoadIndexedPolicyChange(root) is { Completed: false } active ? active : null;
         if (pending is not null && (automatic is not null || pending.OrganizationId != input.OrganizationId ||
             pending.AuthorityId != input.AuthorityId || pending.Actor != who ||
@@ -308,6 +313,9 @@ public static partial class EngineProvisionApi
             throw new Refusal("invalid_request");
         var owner = Owner(root); var payload = VerifyPayload();
         if (!Equal(owner.Command, Command(payload.Host, HostConfig(root)))) throw new Refusal("service_identity_changed");
+        string engineScope = AdmissionScope(owner.OperationId, owner.EngineConfigSha256, input.OrganizationId);
+        if (accepted is not null && accepted.Scope != engineScope)
+            throw new Refusal("confirmed_rights_application_scope_changed");
         byte[] configBytes = Read(EngineConfig(root), 65536, true);
         if (!Equal(Hash(configBytes), owner.EngineConfigSha256)) throw new Refusal("owned_files_changed");
         using var config = JsonDocument.Parse(configBytes); ConfigurationStore.Unique(config.RootElement);
@@ -316,7 +324,7 @@ public static partial class EngineProvisionApi
         var authority = rootConfig.GetProperty("production_authority");
         if (!authority.TryGetProperty("publication_directory", out var indexed))
         {
-            if (pending is not null) throw new Refusal("indexed_policy_change_scope_changed");
+            if (pending is not null || accepted is not null) throw new Refusal("indexed_policy_change_scope_changed");
             return new(Legacy: true, Observed: false, CustodianConfigured: false);
         }
         string directory = indexed.GetString() ?? "";
@@ -345,15 +353,21 @@ public static partial class EngineProvisionApi
             if (!File.Exists(Path.Combine(root, "checkpoint-custodian-client.json")))
                 throw new Refusal("checkpoint_custodian_configuration_required");
         }
+        var installedFloor = JsonSerializer.Deserialize<IndexedCheckpoint>(floor, CommercialCheckpointClient.Json);
+        if (installedFloor is not { Valid: true }) throw new Refusal("indexed_checkpoint_invalid");
+        var target = new IndexedCheckpoint(publication.Revision, publication.PublicationSha256);
+        if (accepted is not null)
+        {
+            if (installedFloor != accepted.Before && installedFloor != target)
+                throw new Refusal("confirmed_rights_checkpoint_changed");
+            expectedCustodianPin = accepted.CustodianPin;
+        }
         string path = Path.Combine(directory, $"revision-{publication.Revision:00000000000000000000}-{publication.PublicationSha256}.json");
         string op = Guid.NewGuid().ToString("N");
         Audit(root, op, "indexed-stage-prepared", who, input.Reason);
         StageImmutableHistory(directory, path, publication.History);
-        var installedFloor = JsonSerializer.Deserialize<IndexedCheckpoint>(floor, CommercialCheckpointClient.Json);
-        if (installedFloor is not { Valid: true }) throw new Refusal("indexed_checkpoint_invalid");
-        var target = new IndexedCheckpoint(publication.Revision, publication.PublicationSha256);
         var admin = rootConfig.GetProperty("administration");
-        var engine = new IndexedPolicyEngine(AdmissionScope(owner.OperationId, owner.EngineConfigSha256, input.OrganizationId),
+        var engine = new IndexedPolicyEngine(engineScope,
             admin.GetProperty("port").GetInt32(), admin.GetProperty("control_token_file").GetString() ?? "");
         IndexedPolicyChange? change = null;
         var custody = automatic is null ? LoadConfiguredCheckpointCustodian(root, input.OrganizationId, input.AuthorityId, checkpoint) : null;
@@ -367,6 +381,8 @@ public static partial class EngineProvisionApi
                 if (!HasStandaloneRenewalAuthority(root, store))
                     throw new Refusal("indexed_policy_change_ha_unsupported");
                 if (custody is null) throw new Refusal("indexed_policy_change_custody_unavailable");
+                if (expectedCustodianPin is not null && custody.ServerCertificateSha256 != expectedCustodianPin)
+                    throw new Refusal("indexed_policy_change_custody_changed");
                 var source = ReadInstalledIndexedAuthority(root, input.OrganizationId, input.AuthorityId)
                     ?? throw new Refusal("indexed_policy_change_scope_changed");
                 RequireConfiguredStartupCustodian(source.StartupCustodian, custody, custody.ServerCertificateSha256);
@@ -411,10 +427,15 @@ public static partial class EngineProvisionApi
         app.MapGet("/api/v1/engine-setup/policy/recovery",()=>{
             try{
                 var change=LoadIndexedPolicyChange(root);
+                var accepted=LoadRightsApplication(root);
                 object? indexedPolicyChange=change is { Completed:false } ? new{
                     change.OrganizationId,change.AuthorityId,
                     policyRevision=change.Target.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     sessionsQuiesced=change.Quiesced
+                }:accepted is { Pending:true } ? new{
+                    accepted.OrganizationId,accepted.AuthorityId,
+                    policyRevision=accepted.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    sessionsQuiesced=false
                 }:null;
                 if(!Directory.Exists(Dir(root)))return Results.Ok(new{manualReviewRequired=false,operations=Array.Empty<object>(),indexedPolicyChange});
                 StorageSecurity.Verify(Dir(root),false);

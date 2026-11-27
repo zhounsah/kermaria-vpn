@@ -3,7 +3,7 @@ import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
 import { auditHeaders } from "./auditReason";
 import { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy } from "./policyTransition";
+import { applyPublishedPolicy, confirmReviewedLocalRights } from "./policyTransition";
 import { bridgeObserved, parseBridgeOptions, type BridgeOptions } from "./bridgeOptions";
 
 type Target = { organizationId: string; hubId: string; interfaceId: string; authorityId: string; revision: number; policySha256: string };
@@ -75,13 +75,12 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
     setBusy(true); setReview(null); setMessage("");
     let published = false;
     try {
-      const response = await post("local-rights/confirm", { confirmationSha256: chosen.confirmationSha256 });
-      if (!isObject(response) || response.policySha256 !== chosen.policySha256 || typeof response.historyPath !== "string") throw new Error("publication_unconfirmed");
+      const queued = await confirmReviewedLocalRights(chosen.confirmationSha256, chosen.policySha256, post, true);
       published = true;
       const next: Target = { organizationId, hubId, interfaceId: selectedAdapter.interfaceId, authorityId: chosen.authorityId,
         revision: chosen.revision, policySha256: chosen.policySha256 };
       setTarget(next); setOpened(false); setOptions(null);
-      await applyPublishedPolicy({ organizationId, authorityId: chosen.authorityId, revision: chosen.revision,
+      if (!queued) await applyPublishedPolicy({ organizationId, authorityId: chosen.authorityId, revision: chosen.revision,
         policySha256: chosen.policySha256, trustSha256: chosen.trustSha256 }, token, reason, post, false, true);
       setMessage(t("Configuration publiée. Vérification de l’ouverture du pont en cours.", "Configuration published. Checking whether the bridge opened."));
     } catch {

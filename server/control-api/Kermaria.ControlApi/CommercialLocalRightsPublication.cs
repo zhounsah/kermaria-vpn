@@ -15,7 +15,7 @@ public static partial class CommercialPolicyAuthoringApi
         bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null);
-    sealed record LocalRightsConfirmation(string ConfirmationSha256);
+    sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
         AutoLocalNetwork? Network, RenewalInputs? Renewal);
@@ -862,7 +862,7 @@ public static partial class CommercialPolicyAuthoringApi
             string? policySha256 = ReadUniqueJson(hashResult).GetProperty("policySha256").GetString();
             if (!IsPolicyDigest(policySha256)) throw new InvalidDataException("signer returned an invalid policy hash");
             var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", "ADVANCE", state.AuthorityId, state.OrganizationId,
-                who, selection.Custodian, now, Math.Min(policy.ExpiresAt, now + 14400), policySha256!, files["profileSha256"], state.PublicKeySha256,
+                who, selection.Custodian, now, Math.Min(policy.ExpiresAt, now + 180), policySha256!, files["profileSha256"], state.PublicKeySha256,
                 checkpoint, revocationHash, revocations.ExcludedAuthoritySha256, revocations.RequiredRevokedSubjects, policy.ExpiresAt);
             var request = new AuthoringRequest("publish", null, new PublicationRequest(policy, approval, state.IssuerPath, state.PublicKeyPath,
                 files["history"], files["trustAnchor"], files["trustAnchorSha256"]));
@@ -946,6 +946,8 @@ public static partial class CommercialPolicyAuthoringApi
                 !PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
                 return Results.Conflict(new { error = "review_expired_or_changed" });
 
+            CommercialAutomaticRenewalService? worker = null;
+            bool queued = false;
             async Task<IResult> Publish()
             {
                 if (EngineProvisionApi.HasPendingIndexedPolicyChange(root))
@@ -1004,11 +1006,48 @@ public static partial class CommercialPolicyAuthoringApi
                     }
                     if (selection.Bridge is { } bridge && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
                         return Results.Conflict(new { error = "bridge_interface_unavailable" });
-                    byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
-                    return Results.Bytes(publication, "application/json");
+                    var payload = Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation);
+                    if (input.ApplyToEngine)
+                    {
+                        if (pending.ObservedRevision is null || pending.Request.Publication is not { } reviewed ||
+                            reviewed.TrustAnchorSha256 is not { } trust)
+                            return Results.Conflict(new { error = "local_rights_application_requires_current_engine" });
+                        worker = context.RequestServices.GetService<CommercialAutomaticRenewalService>();
+                        if (worker is not null)
+                        {
+                            try
+                            {
+                                queued = await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, reviewed.Approval,
+                                    reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope, context.RequestAborted);
+                            }
+                            catch (InvalidDataException) { return Results.Conflict(new { error = "confirmed_rights_application_unavailable" }); }
+                        }
+                    }
+                    if (!queued)
+                        return Results.Bytes(await Run(payload, context.RequestAborted), "application/json");
+
+                    // The administrator's acceptance is durable. Its lifetime is
+                    // now independent of the connection that submitted it.
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(45));
+                    try
+                    {
+                        byte[] publication = await Run(payload, deadline.Token);
+                        var result = JsonNode.Parse(publication)?.AsObject() ?? throw new InvalidDataException("Publication response unavailable");
+                        if (result["policySha256"]?.GetValue<string>() != pending.Request.Publication!.Approval.PolicySha256)
+                            throw new InvalidDataException("Publication response changed");
+                        result["serverApplication"] = "pending";
+                        return Results.Json(result);
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+                        InvalidOperationException or JsonException or OperationCanceledException)
+                    {
+                        return Results.Json(new { error = "confirmed_rights_publication_unconfirmed", serverApplication = "pending" }, statusCode: 409);
+                    }
                 }
             }
-            return await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted);
+            try { return await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted); }
+            finally { if (queued) worker!.RequestRun(); }
         });
     }
 }

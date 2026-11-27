@@ -5,7 +5,7 @@ import EngineConnectionWizard from "./EngineConnectionWizard";
 import LocalPasswordEditor, { type LocalPasswordChange } from "./LocalPasswordEditor";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, readTransitionRecovery } from "./policyTransition";
+import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
 import { parseHubSnapshot, type HubSession, type HubSnapshot } from "./commercialSessionSnapshot";
 import "./HubAccessManager.css";
 import { validApplication, type PolicyApplication, localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, validLocalHubSnapshot,
@@ -305,13 +305,11 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         setNotice(t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
         return;
       }
-      const publication = await post("local-rights/confirm", { confirmationSha256: review.confirmationSha256 });
-      if (!isObject(publication) || publication.policySha256 !== review.policySha256 || typeof publication.historyPath !== "string")
-        throw new Error("publication_unconfirmed");
-      const applied = await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
+      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, true);
+      const applied = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
         policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false, true);
       if (currentScope.current === scope) {
-        setNotice(applied.applicationState === "applied"
+        setNotice(applied?.applicationState === "applied"
           ? t("Compte enregistré. Droits locaux confirmés par le moteur.", "Account saved. Local permissions confirmed by the engine.")
           : t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
         void loadLocalAccounts();

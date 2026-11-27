@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 import { isObject, type LocalHubScope } from "./localHubAccountApi";
 import LocalRightsPublicationReview, { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, readTransitionRecovery } from "./policyTransition";
+import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
 
 export default function LocalCurrentRightsReview({ scope, token, disabled, onBusyChange }: { scope: LocalHubScope; token: string; disabled: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useLanguage();
@@ -51,12 +51,11 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
     let published = false;
     try {
       if (applyOnServer && (await readTransitionRecovery(token)).manualReviewRequired) throw new Error("policy_transition_recovery_required");
-      const result = await post("local-rights/confirm", { confirmationSha256: review.confirmationSha256 });
-      if (!isObject(result) || result.policySha256 !== review.policySha256 || typeof result.historyPath !== "string") throw new Error("invalid_response");
+      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, applyOnServer);
       published = true;
       if (applyOnServer && review.authorityId && review.trustSha256) {
-        const applied = await applyPublishedPolicy({ organizationId: scope.organizationId, authorityId: review.authorityId, revision: review.revision, policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Local hub rights publication", post, true, true);
-        setNotice(applied.applicationState === "applied" ? t("Politique appliquée et vérifiée auprès du moteur.", "Policy applied and verified with the engine.") : t("Politique préparée. Son application par le moteur reste en attente.", "Policy staged. Engine application is pending."));
+        const applied = queued ? null : await applyPublishedPolicy({ organizationId: scope.organizationId, authorityId: review.authorityId, revision: review.revision, policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Local hub rights publication", post, true, true);
+        setNotice(applied?.applicationState === "applied" ? t("Politique appliquée et vérifiée auprès du moteur.", "Policy applied and verified with the engine.") : t("Politique préparée. Son application par le moteur reste en attente.", "Policy staged. Engine application is pending."));
       } else setNotice(t("Politique publiée. L’application au moteur n’est pas confirmée : relisez son état depuis les comptes du hub.", "Policy published. Engine application is not confirmed: check its state from the hub accounts."));
       setUncertain(true);
     } catch (error) {

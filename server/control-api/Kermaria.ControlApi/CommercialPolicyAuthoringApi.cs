@@ -406,6 +406,34 @@ public static partial class CommercialPolicyAuthoringApi
         if(File.Exists(history)&&File.Exists(legacy))throw new InvalidDataException("ambiguous publication revision");
         return File.Exists(history) ? history : legacy;
     }
+    internal sealed record ConfirmedPublicationHead(ulong Revision, string PolicySha256, string TrustSha256,
+        string PublicationSha256, bool TargetArtifactsExist);
+
+    internal static ConfirmedPublicationHead ReadConfirmedPublicationHead(string engineRoot, string organization, string authority, ulong targetRevision)
+    {
+        string root = Path.Combine(engineRoot, "policy-authority");
+        if (Catalog(root, authority).OrganizationId != organization) throw new InvalidDataException("Authority scope changed");
+        string directory = AuthorityDirectory(root, authority);
+        string publications = PublicationDirectory(directory);
+        string lockPath = Path.Combine(publications, "issuer.lock");
+        StorageSecurity.Verify(lockPath, false);
+        using var held = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var latest = JsonSerializer.SerializeToElement(LatestPublication(directory, organization, authority) ??
+            throw new InvalidDataException("Current publication unavailable"));
+        string checkpointPath = latest.GetProperty("checkpointReviewPath").GetString()!;
+        byte[] bytes = PublicFile(checkpointPath, 65536);
+        var checkpoint = ReadUniqueJson(bytes).Deserialize<Checkpoint>(CliJson) ?? throw new InvalidDataException("Checkpoint unavailable");
+        ulong revision = latest.GetProperty("revision").GetUInt64();
+        if (checkpoint.Revision != revision || !IsPolicyDigest(checkpoint.PublicationSha256) ||
+            Hash(bytes) != latest.GetProperty("checkpointReviewSha256").GetString())
+            throw new InvalidDataException("Publication checkpoint changed");
+        string revisionName = $"revision-{targetRevision:00000000000000000000}";
+        bool artifacts = Directory.EnumerateFileSystemEntries(publications).Any(path =>
+            Path.GetFileName(path).StartsWith(authority + "-" + revisionName + ".", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(path).StartsWith(revisionName + ".", StringComparison.OrdinalIgnoreCase));
+        return new(revision, latest.GetProperty("policySha256").GetString()!, latest.GetProperty("trustReviewSha256").GetString()!,
+            checkpoint.PublicationSha256, artifacts);
+    }
     static async Task<bool> VerifyIndependent(string root,TrustSelection selection,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var (floor,_)=CheckTrust(root,selection);ulong revision=floor.GetProperty("revision").GetUInt64();
@@ -953,6 +981,8 @@ public static partial class CommercialPolicyAuthoringApi
         app.MapPost("/api/v1/policy-authoring/trust/place/confirm",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var input=await Read<PlaceTrustConfirmation>(c);
             return await EngineProvisionApi.WithEnginePolicyGate(async ()=>{
+            if(EngineProvisionApi.HasPendingIndexedPolicyChange(Path.GetDirectoryName(authorityRoot)!))
+                return Results.Conflict(new{error="indexed_policy_change_pending"});
             if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
             if(!PlacementReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256)return Results.Conflict(new{error="review_expired_or_changed"});
             var plan=await PlanPlacement(authorityRoot,input.Request,runAuthority,c.RequestAborted);
@@ -990,6 +1020,8 @@ public static partial class CommercialPolicyAuthoringApi
         app.MapPost("/api/v1/policy-authoring/trust/confirm",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var input=await Read<TrustConfirmation>(c);
             return await EngineProvisionApi.WithEnginePolicyGate(async ()=>{
+            if(EngineProvisionApi.HasPendingIndexedPolicyChange(Path.GetDirectoryName(authorityRoot)!))
+                return Results.Conflict(new{error="indexed_policy_change_pending"});
             if(!TrustReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Selection,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
             _=CheckTrust(authorityRoot,input.Selection);
             await VerifyIndependent(authorityRoot,input.Selection,runAuthority,c.RequestAborted);

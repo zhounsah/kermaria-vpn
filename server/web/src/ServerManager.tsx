@@ -10,7 +10,7 @@ import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
 import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalHubScope } from "./localHubAccountApi";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, readTransitionRecovery } from "./policyTransition";
+import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
 import { auditHeaders } from "./auditReason";
 import "./ServerManager.css";
 
@@ -168,12 +168,10 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
           throw new Error("acl_review_outside_scope");
         if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Cette opération peut interrompre les sessions actives.",
           "Apply all saved rules for this hub? This operation may interrupt active sessions."))) return true;
-        const publication: unknown = await post("local-rights/confirm", { confirmationSha256: review.review.confirmationSha256 });
-        if (!isObject(publication) || publication.policySha256 !== review.review.policySha256 || typeof publication.historyPath !== "string")
-          throw new Error("acl_publication_unconfirmed");
-        const application = await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
+        const queued = await confirmReviewedLocalRights(review.review.confirmationSha256, review.review.policySha256, post, true);
+        const application = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
           policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false, true);
-        if (application.applicationState === "pending") setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
+        if (queued || application?.applicationState === "pending") setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
       } catch {
         setTrafficNotice(t("Règles enregistrées. Leur application reste à vérifier dans les diagnostics du moteur.",
           "Rules saved. Their application remains to be verified in engine diagnostics."));
