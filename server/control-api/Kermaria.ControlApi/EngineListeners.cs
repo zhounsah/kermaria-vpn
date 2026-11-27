@@ -101,7 +101,7 @@ public static partial class EngineProvisionApi
             bool observed = running &&
                 await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, stop);
             var expired = running && !observed
-                ? await CommercialSessionsApi.ReadExpiredStatus(scope.Organization, scope.Port, scope.ReadTokenFile, stop) : null;
+                ? await ObserveInstalledPolicyExpiry(root, scope.Organization, stop) : null;
             var expiry = expired is null ? null : new
             {
                 revision = expired.PolicyRevision,

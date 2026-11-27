@@ -887,6 +887,11 @@ public static partial class CommercialPolicyAuthoringApi
             if (EngineProvisionApi.InstalledCatalogAuthority(root, catalog.OrganizationId) != authorityId)
                 return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = false, applicationState = "not_configured" });
             var observation = await CommercialSessionsApi.ReadLocalPolicy(root, catalog.OrganizationId, null, context.RequestAborted);
+            if (observation is null && await EngineProvisionApi.ObserveInstalledPolicyExpiry(
+                    root, catalog.OrganizationId, context.RequestAborted) is { } expired)
+                return Results.Ok(new { organizationId = catalog.OrganizationId, authorityId, observationAvailable = true,
+                    policyRevision = expired.PolicyRevision, policySha256 = expired.PolicySha256,
+                    observedAt = DateTimeOffset.UtcNow, applicationState = "expired", engineState = expired.EngineState });
             ulong? revision = null, expiresAt = null;
             string? hash = null;
             bool verified = false;

@@ -3,12 +3,12 @@ import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
 import { auditHeaders } from "./auditReason";
 
-type Observation = { policyRevision: string; policySha256: string; observedAt: string };
+type Observation = { policyRevision: string; policySha256: string; observedAt: string; expired: boolean };
 
 type RenewalState = "waiting" | "pending" | "observed" | "error" | "unavailable" | "not_configured" | "disabled";
 
-export function AutomaticRenewalObservation({ organizationId, authorityId, token, disabled }: {
-  organizationId: string; authorityId?: string; token: string; disabled: boolean;
+export function AutomaticRenewalObservation({ organizationId, authorityId, token, disabled, enableUnavailable = false }: {
+  organizationId: string; authorityId?: string; token: string; disabled: boolean; enableUnavailable?: boolean;
 }) {
   const { t } = useLanguage();
   const [state, setState] = useState<RenewalState | null>(null);
@@ -67,7 +67,7 @@ export function AutomaticRenewalObservation({ organizationId, authorityId, token
     return () => { controller.abort(); window.clearInterval(cycle); };
   }, [organizationId, authorityId, token, refresh]);
   async function configure(enabled: boolean) {
-    if (disabled || busy || !canConfigure || !activeAuthority) return;
+    if (disabled || busy || !canConfigure || !activeAuthority || (enabled && enableUnavailable)) return;
     if (enabled && !window.confirm(requiresServiceRestart
       ? t("Autoriser le renouvellement avant expiration, à droits inchangés, ainsi que le redémarrage du service VPN ? Les sessions actives peuvent être interrompues.",
         "Authorize renewal before expiry with unchanged permissions and a VPN service restart? Active sessions may be interrupted.")
@@ -101,7 +101,9 @@ export function AutomaticRenewalObservation({ organizationId, authorityId, token
   return <section aria-label={t("Renouvellement automatique", "Automatic renewal")}>
     <h3>{t("Renouvellement automatique", "Automatic renewal")}</h3>
     <p role="status">{message}</p>
-    {canConfigure && <button type="button" className="secondary" disabled={disabled || busy} onClick={() => void configure(enable)}>
+    {enable && enableUnavailable && <p>{t("Le renouvellement peut être activé après le rétablissement des accès VPN.",
+      "Renewal can be enabled after VPN access is restored.")}</p>}
+    {canConfigure && !(enable && enableUnavailable) && <button type="button" className="secondary" disabled={disabled || busy} onClick={() => void configure(enable)}>
       {enable ? t("Activer le renouvellement", "Enable renewal") : t("Désactiver le renouvellement", "Disable renewal")}
     </button>}
     {failure && <p role="alert">{t("Modification non confirmée. Vérifiez l’état du moteur et de la politique active.",
@@ -128,7 +130,8 @@ export default function AuthorityEngineObservation({ organizationId, authorityId
           typeof value.policyRevision !== "string" || !/^[1-9][0-9]*$/.test(value.policyRevision) ||
           typeof value.policySha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.policySha256) ||
           typeof value.observedAt !== "string" || !Number.isFinite(Date.parse(value.observedAt))) throw new Error("unavailable");
-        if (!controller.signal.aborted) setState({ status: "observed", value: { policyRevision: value.policyRevision, policySha256: value.policySha256, observedAt: value.observedAt } });
+        if (!controller.signal.aborted) setState({ status: "observed", value: { policyRevision: value.policyRevision,
+          policySha256: value.policySha256, observedAt: value.observedAt, expired: value.engineState === "administration_only" } });
       } catch { if (!controller.signal.aborted) setState({ status: "unavailable" }); }
     })();
     return () => controller.abort();
@@ -137,9 +140,11 @@ export default function AuthorityEngineObservation({ organizationId, authorityId
     <h3>{t("Politique observée dans le moteur", "Policy observed in the engine")}</h3>
     {state.status === "loading" ? <p role="status">{t("Lecture en cours…", "Reading…")}</p> : state.status === "unavailable" ?
       <p role="status">{t("Observation indisponible. Le moteur peut être arrêté ou détaché.", "Observation unavailable. The engine may be stopped or detached.")}</p> :
-      <><dl><dt>{t("Révision observée", "Observed revision")}</dt><dd>{state.value.policyRevision}</dd><dt>{t("Empreinte observée", "Observed fingerprint")}</dt><dd><code>{state.value.policySha256}</code></dd><dt>{t("Date de l’observation", "Observation time")}</dt><dd>{state.value.observedAt}</dd></dl>
-      {published && Number.isSafeInteger(published.revision) && <p>{String(published.revision) === state.value.policyRevision &&
+      <>{state.value.expired && <p role="alert">{t("Le moteur fonctionne en mode administration seule. Les ports VPN sont fermés car les autorisations ont expiré.", "The engine is in administration-only mode. The VPN ports are closed because access permissions have expired.")}</p>}
+      <details><summary>{t("Détails de l’observation", "Observation details")}</summary><dl><dt>{t("Révision observée", "Observed revision")}</dt><dd>{state.value.policyRevision}</dd><dt>{t("Empreinte observée", "Observed fingerprint")}</dt><dd><code>{state.value.policySha256}</code></dd><dt>{t("Date de l’observation", "Observation time")}</dt><dd>{state.value.observedAt}</dd></dl></details>
+      {!state.value.expired && published && Number.isSafeInteger(published.revision) && <p>{String(published.revision) === state.value.policyRevision &&
         published.policySha256 === state.value.policySha256 ? t("La dernière publication est chargée.", "The latest publication is loaded.") :
         t("Le moteur signale une version différente de la dernière publication.", "The engine reports a version different from the latest publication.")}</p>}</>}
-  </section><AutomaticRenewalObservation organizationId={organizationId} authorityId={authorityId} token={token} disabled={disabled}/></>;
+  </section><AutomaticRenewalObservation organizationId={organizationId} authorityId={authorityId} token={token}
+    disabled={disabled} enableUnavailable={state.status === "observed" && state.value.expired}/></>;
 }

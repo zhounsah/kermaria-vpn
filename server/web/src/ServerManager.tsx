@@ -24,7 +24,7 @@ type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
 export type ManagerPage = "networks" | "incoming" | "network" | "settings";
 type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<number | null>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
-  administrator?: string; startFirstSetup?: boolean; engineSetupAllowed?: boolean; onOpenPolicies?: () => void };
+  administrator?: string; startFirstSetup?: boolean; engineSetupAllowed?: boolean; onOpenPolicies?: (authorityId: string) => void };
 type EditorTarget = { advanced?: boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 const hubSections = [
   ["users", "Utilisateurs", "Users"],

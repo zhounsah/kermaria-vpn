@@ -355,6 +355,25 @@ public static partial class EngineProvisionApi
             listeners.Listeners.Select(listener => new IPEndPoint(IPAddress.Parse(listener.Bind), listener.Port)).ToArray(), listeners.Revision);
     }
 
+    internal static async Task<CommercialSessionsApi.ExpiredEngineStatus?> ObserveInstalledPolicyExpiry(
+        string root, string organization, CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var service = new ServiceController(ServiceName);
+            if (service.Status != ServiceControllerStatus.Running) return null;
+            var installed = ReadOwnedEngineConfiguration(root);
+            using var document = JsonDocument.Parse(installed.Engine);
+            var profile = document.RootElement;
+            if (profile.GetProperty("policy_organization").GetString() != organization) return null;
+            var admin = profile.GetProperty("administration");
+            return await CommercialSessionsApi.ReadExpiredStatus(organization, admin.GetProperty("port").GetInt32(),
+                admin.GetProperty("read_token_file").GetString()!, stop);
+        }
+        catch (Exception error) when (Known(error)) { return null; }
+    }
+
     private static async Task<bool> VerifyRunningEngine(string root, string actor, string reason, string? expectedPolicySha256)
     {
         try

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
+import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
 
 const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 const route = "/api/v1/engine-setup/provision/listeners";
@@ -13,7 +14,7 @@ type State = { state: "unavailable" | "not_configured" } | {
 };
 type Props = {
   organizations: { id: string; name: string }[]; token: string; disabled: boolean;
-  onEditingChange: (editing: boolean) => void; onOpenPolicies?: () => void;
+  onEditingChange: (editing: boolean) => void; onOpenPolicies?: (authorityId: string) => void;
 };
 
 const validPort = (port: unknown): port is number => typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -50,6 +51,7 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
   const organization = organizations.find(item => item.id === selection)?.id ??
     (organizations.length === 1 ? organizations[0].id : "");
   const current = snapshot && "listeners" in snapshot ? snapshot : null;
+  const expiredAuthority = current?.policyExpiry?.authorityId;
 
   useEffect(() => {
     onEditingChange(busy || form || configuration !== "");
@@ -141,10 +143,10 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
             current.policyExpiry ? t("Fermée", "Closed") : t("À vérifier", "Unverified")}</td></tr>)}</tbody>
       </table></div>}
       {current?.policyExpiry && <div className="sm-empty" role="alert">
-        <p>{t(`La politique VPN (révision ${current.policyExpiry.revision}) a expiré le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Le moteur fonctionne en mode administration seule.`,
-          `VPN policy revision ${current.policyExpiry.revision} expired on ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. The engine is in administration-only mode.`)}</p>
-        {current.policyExpiry.authorityId && onOpenPolicies ? <button type="button" className="secondary" disabled={disabled}
-          onClick={onOpenPolicies}>{t("Ouvrir les politiques signées", "Open signed policies")}</button> :
+        <p>{t(`Les autorisations d’accès ont expiré le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Le moteur a fermé les ports VPN.`,
+          `Access permissions expired on ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. The engine closed the VPN ports.`)}</p>
+        {expiredAuthority && onOpenPolicies ? <button type="button" className="secondary" disabled={disabled}
+          onClick={() => onOpenPolicies(expiredAuthority)}>{t("Vérifier si les accès peuvent être rétablis", "Check if access can be restored")}</button> :
           <p>{t("Une politique valide doit être appliquée pour rouvrir les écoutes VPN.", "Apply a valid policy to reopen the VPN listeners.")}</p>}
       </div>}
       {current?.state === "unverified" && !current.policyExpiry && <p className="sm-empty" role="status">
@@ -171,6 +173,9 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
         {busy && <p role="status">{t("Ouverture et vérification du port…", "Opening and verifying the port…")}</p>}
       </form>}
     </section>
+    {current?.state === "observed" && <section className="sm-section"><div className="sm-empty">
+      <AutomaticRenewalObservation organizationId={current.organizationId} token={token} disabled={disabled || busy || form}/>
+    </div></section>}
     {configuration && <Suspense fallback={<p role="status">{t("Ouverture de la configuration du moteur…", "Opening engine configuration…")}</p>}>
       <EngineConfigurationWizard organizationId={configuration} token={token} disabled={disabled}
         onClose={() => { setConfiguration(""); setRefresh(value => value + 1); }}/>
