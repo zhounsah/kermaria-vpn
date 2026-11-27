@@ -15,6 +15,11 @@ if (args is ["--checkpoint-client-fixture"])
     await CheckpointClientTests.RunAsync();
     return;
 }
+if (args is ["--local-rights-recovery-fixture", var localRightsFixture])
+{
+    CheckpointClientTests.CheckLocalRightsReceipt(Path.GetFullPath(localRightsFixture));
+    return;
+}
 if (args is ["--initial-protection-prepare-fixture", var signer])
 {
     await InitialProtectionSignerFixture.RunAsync(Path.GetFullPath(signer));

@@ -7,16 +7,18 @@ public static partial class EngineProvisionApi
     private sealed record ConfirmedRightsApplication(
         string Schema, string OrganizationId, string AuthorityId, string Actor, string Reason, string Scope,
         IndexedCheckpoint Before, string PreviousPolicySha256, ulong Revision, string PolicySha256, string TrustSha256,
-        string CustodianPin, ulong SigningApprovalExpires, string? Outcome = null)
+        string? CustodianPin, ulong SigningApprovalExpires, string? Outcome = null, bool StartWhenStopped = false)
     {
         internal bool Pending => Outcome is null;
+        internal bool LocalCustody => CustodianPin is null;
         internal bool Valid => Schema == "kermaria-confirmed-rights-application-v1" &&
             ProductConfiguration.Id(OrganizationId) && ProductConfiguration.Id(AuthorityId) && ProductConfiguration.Id(Actor) &&
             !string.IsNullOrWhiteSpace(Reason) && Reason.Length <= 1024 && !Reason.Any(char.IsControl) &&
             ValidAdmissionScope(Scope) && Before is { Valid: true } && Before.Revision < ulong.MaxValue &&
             Revision == Before.Revision + 1 && CommercialCheckpointClient.Digest(PreviousPolicySha256) &&
             CommercialCheckpointClient.Digest(PolicySha256) && CommercialCheckpointClient.Digest(TrustSha256) &&
-            CommercialCheckpointClient.Digest(CustodianPin) && SigningApprovalExpires > 0 &&
+            (LocalCustody || CommercialCheckpointClient.Digest(CustodianPin)) && SigningApprovalExpires > 0 &&
+            (LocalCustody || !StartWhenStopped) &&
             Outcome is null or "applied" or "not_published";
     }
 
@@ -46,31 +48,38 @@ public static partial class EngineProvisionApi
     // Called under the engine policy gate and after rechecking the reviewed rights inputs.
     internal static async Task<bool> QueueConfirmedRightsApplication(string root, ConfigurationStore store,
         CommercialPolicyAuthoringApi.Approval approval, ulong revision, string previousPolicySha256, string trustSha256,
-        string actor, string reason, CancellationToken stop)
+        string actor, string reason, bool startWhenStopped, CancellationToken stop)
     {
         try
         {
             var source = ReadInstalledIndexedAuthority(root, approval.OrganizationId, approval.AuthorityId);
-            if (source is null) return false;
-            var custody = LoadConfiguredCheckpointCustodian(root, approval.OrganizationId, approval.AuthorityId, source.Checkpoint);
-            if (source.StartupCustodian is null && custody is null) return false;
-            if (custody is null || !HasStandaloneRenewalAuthority(root, store) || source.TrustAnchorSha256 != trustSha256 ||
-                approval.BaseCheckpoint is not { } reviewed || approval.Owner != actor)
+            var owner = Owner(root);
+            var local = source is null ? ReadInstalledLocalRightsSource(root, approval.OrganizationId, approval.AuthorityId, trustSha256, owner) : null;
+            var custody = source is null ? null : LoadConfiguredCheckpointCustodian(root, approval.OrganizationId, approval.AuthorityId, source.Checkpoint);
+            if (local is null && source?.StartupCustodian is null && custody is null) return false;
+            if (!HasStandaloneRenewalAuthority(root, store) || approval.BaseCheckpoint is not { } reviewed || approval.Owner != actor)
                 throw new Refusal("confirmed_rights_application_scope_changed");
             EnsureNoPendingPolicyTransition(root);
             if (LoadAutomaticRenewalSettings(root) is { Enabled: true } &&
                 LoadAutomaticRenewalIntent(root) is { Applied: false })
                 throw new Refusal("automatic_renewal_pending");
-            RequireConfiguredStartupCustodian(source.StartupCustodian, custody, custody.ServerCertificateSha256);
-            var owner = Owner(root);
             var before = new IndexedCheckpoint(reviewed.Revision, reviewed.PublicationSha256);
+            if (local is not null)
+                await RequireLocalRightsPredecessor(root, approval.OrganizationId, approval.AuthorityId, local, before, previousPolicySha256, stop);
+            else
+            {
+                if (source is null || custody is null || source.TrustAnchorSha256 != trustSha256)
+                    throw new Refusal("confirmed_rights_application_scope_changed");
+                RequireConfiguredStartupCustodian(source.StartupCustodian, custody, custody.ServerCertificateSha256);
+                await RequireRightsApplicationPredecessor(source.Checkpoint, custody, before, stop);
+            }
             var application = new ConfirmedRightsApplication("kermaria-confirmed-rights-application-v1",
                 approval.OrganizationId, approval.AuthorityId, actor, reason,
                 AdmissionScope(owner.OperationId, owner.EngineConfigSha256, approval.OrganizationId),
-                before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, custody.ServerCertificateSha256, approval.ExpiresAt);
+                before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, custody?.ServerCertificateSha256,
+                approval.ExpiresAt, StartWhenStopped: local is not null && startWhenStopped);
             if (!application.Valid || application.SigningApprovalExpires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new Refusal("confirmed_rights_application_invalid");
-            await RequireRightsApplicationPredecessor(source.Checkpoint, custody, before, stop);
             stop.ThrowIfCancellationRequested();
             SaveRightsApplication(root, application);
             return true;
@@ -119,10 +128,12 @@ public static partial class EngineProvisionApi
             if (administrator != pending.Actor || !HasStandaloneRenewalAuthority(root, store))
                 throw new Refusal("confirmed_rights_application_scope_changed");
             var owner = Owner(root);
-            if (pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId))
-                throw new Refusal("confirmed_rights_application_scope_changed");
             ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             var head = CommercialPolicyAuthoringApi.ReadConfirmedPublicationHead(root, pending.OrganizationId, pending.AuthorityId, pending.Revision);
+            if (pending.LocalCustody)
+                return await ResumeLocalRightsApplication(root, store, pending, owner, head, now, stop);
+            if (pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId))
+                throw new Refusal("confirmed_rights_application_scope_changed");
             switch (DecideRightsApplication(pending, head, now))
             {
                 case RightsApplicationWork.WaitForSigner:
@@ -136,7 +147,7 @@ public static partial class EngineProvisionApi
                         ?? throw new Refusal("confirmed_rights_application_scope_changed");
                     var custody = LoadConfiguredCheckpointCustodian(root, pending.OrganizationId, pending.AuthorityId, source.Checkpoint)
                         ?? throw new Refusal("confirmed_rights_application_scope_changed");
-                    RequireConfiguredStartupCustodian(source.StartupCustodian, custody, pending.CustodianPin);
+                    RequireConfiguredStartupCustodian(source.StartupCustodian, custody, pending.CustodianPin!);
                     await RequireRightsApplicationPredecessor(source.Checkpoint, custody, pending.Before, stop);
                     Audit(root, Guid.NewGuid().ToString("N"), "confirmed-rights-not-published", pending.Actor, pending.Reason);
                     SaveRightsApplication(root, pending with { Outcome = "not_published" });

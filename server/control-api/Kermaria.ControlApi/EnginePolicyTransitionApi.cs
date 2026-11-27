@@ -27,13 +27,14 @@ public static partial class EngineProvisionApi
         using var doc=JsonDocument.Parse(bytes.ToArray());ConfigurationStore.Unique(doc.RootElement);
         return doc.Deserialize<T>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true})??throw new InvalidDataException();
     }
-    static void EnsureNoPendingPolicyTransition(string root,bool allowIndexedPolicyChange=false){
+    static void EnsureNoPendingPolicyTransition(string root,bool allowIndexedPolicyChange=false,string? exceptTransition=null){
         if(!allowIndexedPolicyChange&&HasPendingIndexedPolicyChange(root))throw new Refusal("indexed_policy_change_pending");
         if(!Directory.Exists(Dir(root)))return;
         StorageSecurity.Verify(Dir(root),false);
         foreach(string directory in Directory.EnumerateDirectories(Dir(root),"transition-*")){
             StorageSecurity.Verify(directory,false);
-            if(File.Exists(Path.Combine(directory,"pending.json"))&&!File.Exists(Path.Combine(directory,"resolved.json")))throw new Refusal("policy_transition_recovery_required");
+            if(!string.Equals(directory,exceptTransition,StringComparison.OrdinalIgnoreCase)&&
+                File.Exists(Path.Combine(directory,"pending.json"))&&!File.Exists(Path.Combine(directory,"resolved.json")))throw new Refusal("policy_transition_recovery_required");
         }
     }
     internal static string? InstalledCatalogAuthority(string root, string organization)
@@ -294,7 +295,7 @@ public static partial class EngineProvisionApi
         if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
         EnsureNoPendingPolicyTransition(root,allowIndexedPolicyChange:true);
         var accepted = LoadRightsApplication(root) is { Pending: true } application ? application : null;
-        if (accepted is not null && (automatic is not null || accepted.OrganizationId != input.OrganizationId ||
+        if (accepted is not null && (accepted.LocalCustody || automatic is not null || accepted.OrganizationId != input.OrganizationId ||
             accepted.AuthorityId != input.AuthorityId || accepted.Actor != who || accepted.Revision != input.Revision ||
             accepted.PolicySha256 != input.PolicySha256 || accepted.TrustSha256 != input.TrustSha256))
             throw new Refusal("confirmed_rights_application_pending");
@@ -421,6 +422,146 @@ public static partial class EngineProvisionApi
         return new(Legacy: false, Observed: verified, CustodianConfigured: reconciled is not null);
     }
 
+    // Both the authenticated HTTP transition and the confirmed local application
+    // use this preflight and the same Windows service transaction.
+    private static async Task<Transition> PrepareTransitionPlan(TransitionRequest input, ConfigurationStore store,
+        string root, string who, string session, CancellationToken stop)
+    {
+        if(!store.Read().Organizations.Any(o=>o.Id==input.OrganizationId)||string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl))throw new InvalidDataException();
+        var owner=Owner(root);var payload=VerifyPayload();if(!Equal(owner.Command,Command(payload.Host,HostConfig(root))))throw new Refusal("service_identity_changed");
+        byte[] oldEngine=Read(EngineConfig(root),65536,true),oldHost=Read(HostConfig(root),16384,true),oldMarker=Read(Marker(root),8192,true);
+        var policy=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,RunPolicyAuthority,stop);
+        string policySha256=Hash(Read(policy["document"],CommercialPolicyDocumentLimit,false)).ToLowerInvariant();
+        if(input.ExpectedPolicySha256 is not null && input.ExpectedPolicySha256 != policySha256)
+            throw new Refusal("reviewed_policy_document_changed");
+        if(input.PreparedRebindId is not null&&!input.EnableDirectoryAuthentication)throw new Refusal("prepared_rebind_requires_directory_authentication");
+        byte[] next=input.PreparedRebindId is { } rebind
+            ?ReadPreparedRebind(root,rebind,who,oldEngine,input.OrganizationId,policy)
+            :CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(oldEngine,input.OrganizationId,policy);
+        using var history=JsonDocument.Parse(Read(policy["history"],16*1024*1024,false));
+        var entries=history.RootElement;byte[] statement=entries[entries.GetArrayLength()-1].GetProperty("document").EnumerateArray().Select(x=>x.GetByte()).ToArray();
+        using var decoded=JsonDocument.Parse(statement);ulong revision=decoded.RootElement.GetProperty("revision").GetUInt64();
+        string id=Guid.NewGuid().ToString("N"),directory=Path.Combine(Dir(root),"transition-"+id);StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
+        DirectoryTransition? directoryAuth=null;
+        PipeRepin? brokerPipe=null;
+        if(input.EnableDirectoryAuthentication){
+            if(input.PreparedRebindId is null)next=DirectoryCandidate(next,root,id);
+            directoryAuth=PrepareDirectoryTransition(root,input.OrganizationId,directory,next,payload);
+        }else{
+            next=RepinExistingBroker(next,payload);
+            brokerPipe=PrepareBrokerPipeRepin(root,oldEngine,oldHost,owner,payload);
+        }
+        string candidate=Path.Combine(directory,"engine.candidate.json");Write(candidate,next);
+        await CheckTransitionCandidate(payload,candidate,root,directoryAuth);CheckPolicyLifetime(next);
+        var host=RepinHost(oldHost,payload);host["engineConfigSha256"]=Hash(next);byte[] nextHost=JsonSerializer.SerializeToUtf8Bytes(host);
+        byte[] nextMarker=JsonSerializer.SerializeToUtf8Bytes(owner with{
+            OperationId=id,EngineConfigSha256=Hash(next),HostConfigSha256=Hash(nextHost),
+            TokenSha256=directoryAuth?.TokenSha256??owner.TokenSha256,
+            PipeConfigSha256=directoryAuth is not null?Hash(directoryAuth.PipeConfig):brokerPipe is not null?Hash(brokerPipe.Next):owner.PipeConfigSha256
+        });
+        string digest=Hash(Encoding.UTF8.GetBytes("KERMARIA-ENGINE-POLICY-TRANSITION-V3\0"+session+"\0"+Hash(oldEngine)+Hash(oldHost)+Hash(oldMarker)+Hash(next)+Hash(nextHost)+Hash(nextMarker)+policySha256+(input.StartWhenStopped?"1":"0")+input.Reason));
+        Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
+        return new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe);
+    }
+
+    private static async Task<IResult> ApplyTransitionPlan(Transition plan, string id, CancellationToken stop, bool confirmedLocalRights = false)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        string root = plan.Root, who = plan.Actor;
+        bool activeChanged=false,startAttempted=false,wasRunning=false,stopRequested=false,intentWritten=false;
+        try
+        {
+            if(VerifyPayload()!=plan.Package)throw new Refusal("reviewed_package_changed");
+            if(Hash(Read(EngineConfig(root),65536,true))!=Hash(plan.OldEngine)||Hash(Read(HostConfig(root),16384,true))!=Hash(plan.OldHost)||Hash(Read(Marker(root),8192,true))!=Hash(plan.OldMarker))throw new Refusal("live_configuration_changed");
+            Write(Path.Combine(plan.Directory,"engine.previous.json"),plan.OldEngine);Write(Path.Combine(plan.Directory,"host.previous.json"),plan.OldHost);Write(Path.Combine(plan.Directory,"ownership.previous.json"),plan.OldMarker);
+            if(plan.BrokerPipe is { } reviewedPipe)
+                Write(Path.Combine(plan.Directory,"broker-pipe.previous.json"),reviewedPipe.Previous);
+            var latest=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),plan.OrganizationId,plan.AuthorityId,RunPolicyAuthority,stop);
+            if(!Equal(Hash(Read(latest["document"],CommercialPolicyDocumentLimit,false)),plan.PolicySha256))
+                throw new Refusal("reviewed_policy_document_changed");
+            byte[] rebuilt=plan.PreparedRebindId is { } rebind
+                ?ReadPreparedRebind(root,rebind,who,plan.OldEngine,plan.OrganizationId,latest)
+                :CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(plan.OldEngine,plan.OrganizationId,latest);
+            if(plan.DirectoryAuth is { } auth){
+                RequireUnusedBrokerFiles(root);
+                if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=auth.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
+                if(plan.PreparedRebindId is null)rebuilt=DirectoryCandidate(rebuilt,root,id);
+            }else rebuilt=RepinExistingBroker(rebuilt,plan.Package);
+            if(Hash(rebuilt)!=Hash(plan.NewEngine))throw new Refusal("reviewed_publication_changed");
+            // Revalidate signed policy and all material immediately before disruption.
+            string candidate=Path.Combine(plan.Directory,"engine.candidate.json");
+            if(Hash(Read(candidate,65536,true))!=Hash(plan.NewEngine))throw new Refusal("candidate_configuration_changed");
+            if(VerifyPayload()!=plan.Package)throw new Refusal("reviewed_package_changed");
+            await CheckTransitionCandidate(plan.Package,candidate,root,plan.DirectoryAuth);CheckPolicyLifetime(plan.NewEngine);
+            stop.ThrowIfCancellationRequested();
+            Audit(root,id,"transition-prepared",who,plan.Reason);
+            using var service=new ServiceController(ServiceName);service.Refresh();if(service.Status is not(ServiceControllerStatus.Running or ServiceControllerStatus.Stopped))throw new Refusal("service_transition_in_progress");
+            wasRunning=service.Status==ServiceControllerStatus.Running;
+            Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=id,actor=who,wasRunning,plan.StartWhenStopped,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),oldPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Previous),newPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Next),confirmedLocalRights,policyRevision=plan.Revision,policySha256=plan.PolicySha256,replayJournalsMustNotBeRestored=true}));
+            intentWritten=true;
+            if(wasRunning){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
+            if(plan.DirectoryAuth is { } broker){
+                RequireUnusedBrokerFiles(root);
+                if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=broker.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
+                byte[] token=ReadTransitionToken(broker);
+                try{Write(Token(root),token);activeChanged=true;}
+                finally{CryptographicOperations.ZeroMemory(token);}
+                Write(PipeConfig(root),broker.PipeConfig);
+                RemoveExactIfPresent(broker.TokenCandidate,broker.TokenSha256);
+            }
+            ReplaceExact(EngineConfig(root),plan.OldEngine,plan.NewEngine);activeChanged=true;
+            if(plan.BrokerPipe is { } pipe)ReplaceExact(PipeConfig(root),pipe.Previous,pipe.Next);
+            ReplaceExact(HostConfig(root),plan.OldHost,plan.NewHost);ReplaceExact(Marker(root),plan.OldMarker,plan.NewMarker);_=Owner(root);
+            bool verified=false;
+            bool start=wasRunning||plan.StartWhenStopped;
+            if(start){
+                Write(Path.Combine(plan.Directory,"start-attempted.json"),JsonSerializer.SerializeToUtf8Bytes(new{at=DateTimeOffset.UtcNow}));startAttempted=true;service.Start();await Wait(service,ServiceControllerStatus.Running);
+                using var config=JsonDocument.Parse(plan.NewEngine);var admin=config.RootElement.GetProperty("administration");
+                verified=await CommercialSessionsApi.ProbeAndSaveConnection(root,plan.OrganizationId,admin.GetProperty("port").GetInt32(),admin.GetProperty("control_token_file").GetString()!,who,plan.Reason,CancellationToken.None,plan.Revision,plan.PolicySha256);
+            }
+            if(wasRunning&&plan.PreparedRebindId is not null&&!verified)
+                throw new Refusal("rebound_engine_not_verified");
+            if(plan.StartWhenStopped&&!verified)
+                throw new Refusal("applied_policy_not_observed");
+            Audit(root,id,verified?"transition-engine-verified":"transition-configuration-written",who,plan.Reason);
+            Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase=verified?"engine-verified":"configuration-written",at=DateTimeOffset.UtcNow,policyRevision=plan.Revision,policySha256=plan.PolicySha256,engineVerified=verified}));
+            return Results.Json(new { ok = true, configurationWritten = true, applied = verified,
+                applicationState = verified ? "applied" : "pending",
+                policyRevision = plan.Revision, policySha256 = plan.PolicySha256,
+                serviceState = start ? "Running" : "Stopped", engineVerified = verified,
+                vpnTrafficQualified = false, replayJournalsRestored = false });
+        }catch(Exception e)when(Known(e)){
+            bool restored=false,manualReview=false;
+            if((activeChanged||stopRequested)&&!startAttempted){
+                try{
+                    foreach(var file in new[]{(Path:Marker(root),Old:plan.OldMarker,New:plan.NewMarker),(Path:HostConfig(root),Old:plan.OldHost,New:plan.NewHost),(Path:EngineConfig(root),Old:plan.OldEngine,New:plan.NewEngine)}){
+                        string current=Hash(Read(file.Path,65536,true));if(current==Hash(file.New))ReplaceExact(file.Path,file.New,file.Old);else if(current!=Hash(file.Old))throw new InvalidOperationException("Concurrent modification during rollback");
+                    }
+                    if(plan.BrokerPipe is { } pipe){
+                        string current=Hash(Read(PipeConfig(root),8192,true));
+                        if(current==Hash(pipe.Next))ReplaceExact(PipeConfig(root),pipe.Next,pipe.Previous);
+                        else if(current!=Hash(pipe.Previous))throw new InvalidOperationException("Broker pipe changed during rollback");
+                    }
+                    if(plan.DirectoryAuth is { } broker&&activeChanged){
+                        RemoveExactIfPresent(PipeConfig(root),Hash(broker.PipeConfig));
+                        RemoveExactIfPresent(Token(root),broker.TokenSha256);
+                    }
+                    restored=true;
+                    if(wasRunning&&!confirmedLocalRights){await Check(VerifyPayload(),EngineConfig(root));using var previous=new ServiceController(ServiceName);previous.Refresh();if(previous.Status==ServiceControllerStatus.StopPending)await Wait(previous,ServiceControllerStatus.Stopped);previous.Refresh();if(previous.Status==ServiceControllerStatus.Stopped){previous.Start();await Wait(previous,ServiceControllerStatus.Running);}else if(previous.Status!=ServiceControllerStatus.Running)throw new Refusal("previous_service_state_unverifiable");}
+                }catch(Exception failure)when(Known(failure)){manualReview=true;}
+            }
+            // Once a new engine was started its authenticated replay state may
+            // have advanced. Never restore old journals or old policy pointers.
+            if(startAttempted||intentWritten&&!restored)manualReview=true;
+            bool outcomeAuditWritten=false;
+            if((activeChanged||stopRequested||intentWritten)){
+                try{Audit(root,Path.GetFileName(plan.Directory)["transition-".Length..],manualReview?"transition-manual-review":restored?"transition-restored":"transition-failed",plan.Actor,plan.Reason);outcomeAuditWritten=true;if(restored&&!manualReview)Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase="restored-before-start",at=DateTimeOffset.UtcNow}));}
+                catch(Exception failure)when(Known(failure)){manualReview=true;}
+            }
+            return Results.Conflict(new{ok=false,applied=false,applicationState="error",configurationRestored=restored,manualReviewRequired=manualReview,outcomeAuditWritten,replayJournalsRestored=false,reason=e is Refusal?e.Message:"policy_transition_failed"});
+        }
+    }
+
     public static void MapPolicyTransitions(WebApplication app,ConfigurationStore store,string root,Func<string> actor)
     {
         app.MapPost("/api/v1/engine-setup/policy/stage", (Delegate)((HttpContext context) => StageIndexedPolicy(context, store, root, actor)));
@@ -451,44 +592,12 @@ public static partial class EngineProvisionApi
                 if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
                 EnsureNoPendingPolicyTransition(root);
                 var input=await TransitionBody<TransitionRequest>(context);string who=actor(),session=SessionBinding(context,who);
-                if(!store.Read().Organizations.Any(o=>o.Id==input.OrganizationId)||string.IsNullOrWhiteSpace(input.Reason)||input.Reason.Length>1024||input.Reason.Any(char.IsControl))throw new InvalidDataException();
-                var owner=Owner(root);var payload=VerifyPayload();if(!Equal(owner.Command,Command(payload.Host,HostConfig(root))))throw new Refusal("service_identity_changed");
-                byte[] oldEngine=Read(EngineConfig(root),65536,true),oldHost=Read(HostConfig(root),16384,true),oldMarker=Read(Marker(root),8192,true);
-                var policy=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,RunPolicyAuthority,context.RequestAborted);
-                string policySha256=Hash(Read(policy["document"],CommercialPolicyDocumentLimit,false)).ToLowerInvariant();
-                if(input.ExpectedPolicySha256 is not null && input.ExpectedPolicySha256 != policySha256)
-                    throw new Refusal("reviewed_policy_document_changed");
-                if(input.PreparedRebindId is not null&&!input.EnableDirectoryAuthentication)throw new Refusal("prepared_rebind_requires_directory_authentication");
-                byte[] next=input.PreparedRebindId is { } rebind
-                    ?ReadPreparedRebind(root,rebind,who,oldEngine,input.OrganizationId,policy)
-                    :CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(oldEngine,input.OrganizationId,policy);
-                using var history=JsonDocument.Parse(Read(policy["history"],16*1024*1024,false));
-                var entries=history.RootElement;byte[] statement=entries[entries.GetArrayLength()-1].GetProperty("document").EnumerateArray().Select(x=>x.GetByte()).ToArray();
-                using var decoded=JsonDocument.Parse(statement);ulong revision=decoded.RootElement.GetProperty("revision").GetUInt64();
-                string id=Guid.NewGuid().ToString("N"),directory=Path.Combine(Dir(root),"transition-"+id);StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
-                DirectoryTransition? directoryAuth=null;
-                PipeRepin? brokerPipe=null;
-                if(input.EnableDirectoryAuthentication){
-                    if(input.PreparedRebindId is null)next=DirectoryCandidate(next,root,id);
-                    directoryAuth=PrepareDirectoryTransition(root,input.OrganizationId,directory,next,payload);
-                }else{
-                    next=RepinExistingBroker(next,payload);
-                    brokerPipe=PrepareBrokerPipeRepin(root,oldEngine,oldHost,owner,payload);
-                }
-                string candidate=Path.Combine(directory,"engine.candidate.json");Write(candidate,next);
-                await CheckTransitionCandidate(payload,candidate,root,directoryAuth);CheckPolicyLifetime(next);
-                var host=RepinHost(oldHost,payload);host["engineConfigSha256"]=Hash(next);byte[] nextHost=JsonSerializer.SerializeToUtf8Bytes(host);
-                byte[] nextMarker=JsonSerializer.SerializeToUtf8Bytes(owner with{
-                    OperationId=id,EngineConfigSha256=Hash(next),HostConfigSha256=Hash(nextHost),
-                    TokenSha256=directoryAuth?.TokenSha256??owner.TokenSha256,
-                    PipeConfigSha256=directoryAuth is not null?Hash(directoryAuth.PipeConfig):brokerPipe is not null?Hash(brokerPipe.Next):owner.PipeConfigSha256
-                });
-                string digest=Hash(Encoding.UTF8.GetBytes("KERMARIA-ENGINE-POLICY-TRANSITION-V3\0"+session+"\0"+Hash(oldEngine)+Hash(oldHost)+Hash(oldMarker)+Hash(next)+Hash(nextHost)+Hash(nextMarker)+policySha256+(input.StartWhenStopped?"1":"0")+input.Reason));
                 foreach(var entry in Transitions.Where(x=>x.Value.Expires<DateTimeOffset.UtcNow))Transitions.TryRemove(entry.Key,out _);
                 if(Transitions.Count>=128)return Results.StatusCode(429);
-                Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
-                Transitions[id]=new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe);
-                using var reviewed=JsonDocument.Parse(next);
+                var plan = await PrepareTransitionPlan(input, store, root, who, session, context.RequestAborted);
+                string id = Path.GetFileName(plan.Directory)["transition-".Length..];
+                Transitions[id] = plan;
+                using var reviewed=JsonDocument.Parse(plan.NewEngine);
                 var cfg=reviewed.RootElement;
                 var rebindEndpoint=input.PreparedRebindId is null?null:new
                 {
@@ -497,105 +606,22 @@ public static partial class EngineProvisionApi
                     allowedPeers=cfg.GetProperty("allowed_peers").EnumerateArray().Select(peer=>peer.GetString()).ToArray(),
                     serverCertificateSha256=cfg.GetProperty("server_certificate_sha256").GetString()
                 };
-                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=digest,policyRevision=revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),directoryMigration=directoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,rebindEndpoint,startWhenStopped=input.StartWhenStopped,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
+                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=plan.Digest,policyRevision=plan.Revision,policySha256=plan.PolicySha256,oldConfigSha256=Hash(plan.OldEngine),newConfigSha256=Hash(plan.NewEngine),directoryMigration=plan.DirectoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,rebindEndpoint,startWhenStopped=input.StartWhenStopped,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
             }catch(Exception e)when(Known(e)){return Results.Conflict(new{ok=false,reason=e is Refusal?e.Message:"policy_transition_preflight_failed"});}
             finally{Gate.Release();}
         });
         app.MapPost("/api/v1/engine-setup/policy/confirm",async(HttpContext context)=>{
             if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
-            Transition? plan=null;bool activeChanged=false,startAttempted=false,wasRunning=false,stopRequested=false,intentWritten=false;
             try{
                 if(!OperatingSystem.IsWindows())throw new InvalidDataException();
                 var input=await TransitionBody<TransitionConfirmation>(context);string who=actor(),session=SessionBinding(context,who);
-                if(!input.AcceptInterruption||!Transitions.TryRemove(input.ReviewId,out plan)||plan.Actor!=who||plan.Session!=session||plan.Expires<=DateTimeOffset.UtcNow||plan.Digest!=input.ConfirmationSha256||plan.Root!=root)throw new InvalidOperationException("Review expired or changed");
+                if(!input.AcceptInterruption||!Transitions.TryRemove(input.ReviewId,out var plan)||plan.Actor!=who||plan.Session!=session||plan.Expires<=DateTimeOffset.UtcNow||plan.Digest!=input.ConfirmationSha256||plan.Root!=root)throw new InvalidOperationException("Review expired or changed");
                 EnsureNoPendingPolicyTransition(root);_=Owner(root);
-                if(VerifyPayload()!=plan.Package)throw new Refusal("reviewed_package_changed");
-                if(Hash(Read(EngineConfig(root),65536,true))!=Hash(plan.OldEngine)||Hash(Read(HostConfig(root),16384,true))!=Hash(plan.OldHost)||Hash(Read(Marker(root),8192,true))!=Hash(plan.OldMarker))throw new Refusal("live_configuration_changed");
-                Write(Path.Combine(plan.Directory,"engine.previous.json"),plan.OldEngine);Write(Path.Combine(plan.Directory,"host.previous.json"),plan.OldHost);Write(Path.Combine(plan.Directory,"ownership.previous.json"),plan.OldMarker);
-                if(plan.BrokerPipe is { } reviewedPipe)
-                    Write(Path.Combine(plan.Directory,"broker-pipe.previous.json"),reviewedPipe.Previous);
-                var latest=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),plan.OrganizationId,plan.AuthorityId,RunPolicyAuthority,context.RequestAborted);
-                if(!Equal(Hash(Read(latest["document"],CommercialPolicyDocumentLimit,false)),plan.PolicySha256))
-                    throw new Refusal("reviewed_policy_document_changed");
-                byte[] rebuilt=plan.PreparedRebindId is { } rebind
-                    ?ReadPreparedRebind(root,rebind,who,plan.OldEngine,plan.OrganizationId,latest)
-                    :CommercialPolicyAuthoringApi.BuildPolicyTransitionCandidate(plan.OldEngine,plan.OrganizationId,latest);
-                if(plan.DirectoryAuth is { } auth){
-                    RequireUnusedBrokerFiles(root);
-                    if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=auth.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
-                    if(plan.PreparedRebindId is null)rebuilt=DirectoryCandidate(rebuilt,root,input.ReviewId);
-                }else rebuilt=RepinExistingBroker(rebuilt,plan.Package);
-                if(Hash(rebuilt)!=Hash(plan.NewEngine))throw new Refusal("reviewed_publication_changed");
-                // Revalidate signed policy and all material immediately before disruption.
-                string candidate=Path.Combine(plan.Directory,"engine.candidate.json");
-                if(Hash(Read(candidate,65536,true))!=Hash(plan.NewEngine))throw new Refusal("candidate_configuration_changed");
-                if(VerifyPayload()!=plan.Package)throw new Refusal("reviewed_package_changed");
-                await CheckTransitionCandidate(plan.Package,candidate,root,plan.DirectoryAuth);CheckPolicyLifetime(plan.NewEngine);
-                Audit(root,input.ReviewId,"transition-prepared",who,plan.Reason);
-                using var service=new ServiceController(ServiceName);service.Refresh();if(service.Status is not(ServiceControllerStatus.Running or ServiceControllerStatus.Stopped))throw new Refusal("service_transition_in_progress");
-                wasRunning=service.Status==ServiceControllerStatus.Running;
-                Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=input.ReviewId,actor=who,wasRunning,plan.StartWhenStopped,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),oldPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Previous),newPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Next),replayJournalsMustNotBeRestored=true}));
-                intentWritten=true;
-                if(wasRunning){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
-                if(plan.DirectoryAuth is { } broker){
-                    RequireUnusedBrokerFiles(root);
-                    if(RequireDirectoryConfiguration(root,plan.OrganizationId).Revision!=broker.ConfigurationRevision)throw new Refusal("directory_configuration_changed");
-                    byte[] token=ReadTransitionToken(broker);
-                    try{Write(Token(root),token);activeChanged=true;}
-                    finally{CryptographicOperations.ZeroMemory(token);}
-                    Write(PipeConfig(root),broker.PipeConfig);
-                    RemoveExactIfPresent(broker.TokenCandidate,broker.TokenSha256);
-                }
-                ReplaceExact(EngineConfig(root),plan.OldEngine,plan.NewEngine);activeChanged=true;
-                if(plan.BrokerPipe is { } pipe)ReplaceExact(PipeConfig(root),pipe.Previous,pipe.Next);
-                ReplaceExact(HostConfig(root),plan.OldHost,plan.NewHost);ReplaceExact(Marker(root),plan.OldMarker,plan.NewMarker);_=Owner(root);
-                bool verified=false;
-                bool start=wasRunning||plan.StartWhenStopped;
-                if(start){
-                    Write(Path.Combine(plan.Directory,"start-attempted.json"),JsonSerializer.SerializeToUtf8Bytes(new{at=DateTimeOffset.UtcNow}));startAttempted=true;service.Start();await Wait(service,ServiceControllerStatus.Running);
-                    using var config=JsonDocument.Parse(plan.NewEngine);var admin=config.RootElement.GetProperty("administration");
-                    verified=await CommercialSessionsApi.ProbeAndSaveConnection(root,plan.OrganizationId,admin.GetProperty("port").GetInt32(),admin.GetProperty("control_token_file").GetString()!,who,plan.Reason,CancellationToken.None,plan.Revision,plan.PolicySha256);
-                }
-                if(wasRunning&&plan.PreparedRebindId is not null&&!verified)
-                    throw new Refusal("rebound_engine_not_verified");
-                if(plan.StartWhenStopped&&!verified)
-                    throw new Refusal("applied_policy_not_observed");
-                Audit(root,input.ReviewId,verified?"transition-engine-verified":"transition-configuration-written",who,plan.Reason);
-                Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase=verified?"engine-verified":"configuration-written",at=DateTimeOffset.UtcNow,policyRevision=plan.Revision,policySha256=plan.PolicySha256,engineVerified=verified}));
-                return Results.Json(new { ok = true, configurationWritten = true, applied = verified,
-                    applicationState = verified ? "applied" : "pending",
-                    policyRevision = plan.Revision, policySha256 = plan.PolicySha256,
-                    serviceState = start ? "Running" : "Stopped", engineVerified = verified,
-                    vpnTrafficQualified = false, replayJournalsRestored = false });
+                return await ApplyTransitionPlan(plan, input.ReviewId, context.RequestAborted);
             }catch(Exception e)when(Known(e)){
-                bool restored=false,manualReview=false;
-                if(plan is not null&&(activeChanged||stopRequested)&&!startAttempted){
-                    try{
-                        foreach(var file in new[]{(Path:Marker(root),Old:plan.OldMarker,New:plan.NewMarker),(Path:HostConfig(root),Old:plan.OldHost,New:plan.NewHost),(Path:EngineConfig(root),Old:plan.OldEngine,New:plan.NewEngine)}){
-                            string current=Hash(Read(file.Path,65536,true));if(current==Hash(file.New))ReplaceExact(file.Path,file.New,file.Old);else if(current!=Hash(file.Old))throw new InvalidOperationException("Concurrent modification during rollback");
-                        }
-                        if(plan.BrokerPipe is { } pipe){
-                            string current=Hash(Read(PipeConfig(root),8192,true));
-                            if(current==Hash(pipe.Next))ReplaceExact(PipeConfig(root),pipe.Next,pipe.Previous);
-                            else if(current!=Hash(pipe.Previous))throw new InvalidOperationException("Broker pipe changed during rollback");
-                        }
-                        if(plan.DirectoryAuth is { } broker&&activeChanged){
-                            RemoveExactIfPresent(PipeConfig(root),Hash(broker.PipeConfig));
-                            RemoveExactIfPresent(Token(root),broker.TokenSha256);
-                        }
-                        restored=true;
-                        if(wasRunning){await Check(VerifyPayload(),EngineConfig(root));using var previous=new ServiceController(ServiceName);previous.Refresh();if(previous.Status==ServiceControllerStatus.StopPending)await Wait(previous,ServiceControllerStatus.Stopped);previous.Refresh();if(previous.Status==ServiceControllerStatus.Stopped){previous.Start();await Wait(previous,ServiceControllerStatus.Running);}else if(previous.Status!=ServiceControllerStatus.Running)throw new Refusal("previous_service_state_unverifiable");}
-                    }catch(Exception failure)when(Known(failure)){manualReview=true;}
-                }
-                // Once a new engine was started its authenticated replay state may
-                // have advanced. Never restore old journals or old policy pointers.
-                if(startAttempted||intentWritten&&!restored)manualReview=true;
-                bool outcomeAuditWritten=false;
-                if(plan is not null&&(activeChanged||stopRequested||intentWritten)){
-                    try{Audit(root,Path.GetFileName(plan.Directory)["transition-".Length..],manualReview?"transition-manual-review":restored?"transition-restored":"transition-failed",plan.Actor,plan.Reason);outcomeAuditWritten=true;if(restored&&!manualReview)Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase="restored-before-start",at=DateTimeOffset.UtcNow}));}
-                    catch(Exception failure)when(Known(failure)){manualReview=true;}
-                }
-                return Results.Conflict(new{ok=false,applied=false,applicationState="error",configurationRestored=restored,manualReviewRequired=manualReview,outcomeAuditWritten,replayJournalsRestored=false,reason=e is Refusal?e.Message:"policy_transition_failed"});
+                return Results.Conflict(new{ok=false,applied=false,applicationState="error",configurationRestored=false,
+                    manualReviewRequired=false,outcomeAuditWritten=false,replayJournalsRestored=false,
+                    reason=e is Refusal?e.Message:"policy_transition_failed"});
             }finally{Gate.Release();}
         });
     }

@@ -604,6 +604,38 @@ public static partial class CommercialPolicyAuthoringApi
         var record = new TrustRegistration("kermaria-independent-trust-registration-v1", selection, actor, DateTimeOffset.UtcNow);
         ImmutablePublicFile(Path.Combine(directory, name), JsonSerializer.SerializeToUtf8Bytes(record, InputJson));
     }
+
+    internal static async Task RegisterConfirmedLocalRights(string root, string organization, string authority, ulong revision,
+        string policySha256, string trustPath, string trustSha256, string profileSha256, string checkpointPath,
+        byte[] startingCheckpoint, string scratch, string actor, Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
+    {
+        // Verify the exact predecessor against the signed prefix before moving the
+        // registration. The installed engine keeps its old checkpoint until cutover.
+        var verified = await ResolveIndexedPublication(root, organization, authority, revision, policySha256, trustPath,
+            trustSha256, profileSha256, checkpointPath, startingCheckpoint, scratch, runner, stop);
+        var request = new PlaceTrustRequest(organization, authority, revision, true, policySha256, trustSha256);
+        var plan = await PlanPlacement(root, request, runner, stop);
+        var selectedHead = ReadUniqueJson(plan.CheckpointBytes).Deserialize<Checkpoint>(CliJson);
+        if (selectedHead?.PublicationSha256 != verified.PublicationSha256 ||
+            !CryptographicOperations.FixedTimeEquals(verified.History, PublicFile(plan.HistoryPath, 16 * 1024 * 1024)) ||
+            !CryptographicOperations.FixedTimeEquals(startingCheckpoint, PublicFile(checkpointPath, 65536)) ||
+            !string.Equals(trustPath, plan.TrustPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Confirmed local policy or predecessor changed");
+        string directory = AuthorityDirectory(root, authority);
+        var prior = new TrustSelection(organization, authority, trustPath, trustSha256, checkpointPath, Hash(startingCheckpoint), true);
+        var next = new TrustSelection(organization, authority, plan.TrustPath, plan.TrustSha256, plan.CheckpointPath, plan.CheckpointSha256, true);
+        var current = LatestRegistration(directory);
+        static bool Matches(TrustSelection actual, TrustSelection expected) =>
+            string.Equals(actual.TrustPath, expected.TrustPath, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(actual.CheckpointPath, expected.CheckpointPath, StringComparison.OrdinalIgnoreCase) &&
+            actual with { TrustPath = expected.TrustPath, CheckpointPath = expected.CheckpointPath } == expected;
+        if (current is null || current.Version != "kermaria-independent-trust-registration-v1")
+            throw new InvalidDataException("Confirmed local trust registration changed");
+        if (Matches(current.Selection, next)) return;
+        if (!Matches(current.Selection, prior)) throw new InvalidDataException("Confirmed local trust registration changed");
+        await RegisterLocalTrust(root, next, plan, actor, runner, stop);
+    }
+
     static async Task<AuthorityState> InspectAuthority(string root,string authorityId,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var catalog=Catalog(root,authorityId);string dir=AuthorityDirectory(root,authorityId),keyPath=Path.Combine(dir,"issuer.pub");

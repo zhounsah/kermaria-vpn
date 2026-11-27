@@ -74,6 +74,7 @@ public static partial class EngineProvisionApi
             Equal(oldBinding.RootElement.GetProperty("engineSha256").GetString()!, package.EngineHash) &&
             nextEngine.AsSpan().SequenceEqual(oldEngine) && pipe is null)
             return false;
+        if (HasPendingIndexedPolicyChange(root)) throw new Refusal("indexed_policy_change_pending");
         host["engineConfigSha256"] = Hash(nextEngine);
         byte[] nextHost = JsonSerializer.SerializeToUtf8Bytes(host);
 

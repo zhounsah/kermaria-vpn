@@ -166,8 +166,8 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
             review.changes.length || review.blockers.length || review.addedBindings.length || review.addedRules.length || review.removedRules.length ||
             review.managedChanges.bindingsChanged || review.managedChanges.bindingsRemoved || review.managedChanges.vlanSegmentsChanged || review.bridgeChanged)
           throw new Error("acl_review_outside_scope");
-        if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Cette opération peut interrompre les sessions actives.",
-          "Apply all saved rules for this hub? This operation may interrupt active sessions."))) return true;
+        if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Le service peut redémarrer et interrompre les sessions actives.",
+          "Apply all saved rules for this hub? The service may restart and interrupt active sessions."))) return true;
         const queued = await confirmReviewedLocalRights(review.review.confirmationSha256, review.review.policySha256, post, true);
         const application = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
           policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false, true);

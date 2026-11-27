@@ -595,6 +595,17 @@ try{
      if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
          throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
  const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
+ const string confirmRights = "/api/v1/policy-authoring/local-rights/confirm";
+ string unapprovedStart = JsonSerializer.Serialize(new { confirmationSha256 = new string('a', 64), startWhenStopped = true });
+ using (var refusal = await Check("local restart requires application consent", authenticated, confirmRights,
+     HttpStatusCode.BadRequest, HttpMethod.Post, unapprovedStart, true))
+     if (refusal.RootElement.GetProperty("error").GetString() != "local_rights_application_consent_required")
+         throw new InvalidOperationException("Local restart did not require explicit application consent");
+ string missingRightsReview = JsonSerializer.Serialize(new { confirmationSha256 = new string('a', 64), applyToEngine = true, startWhenStopped = true });
+ using (await Check("local restart cannot be queued without a live reviewed policy", authenticated, confirmRights,
+     HttpStatusCode.Conflict, HttpMethod.Post, missingRightsReview, true)) { }
+ if (File.Exists(Path.Combine(root, "confirmed-rights-application.json")))
+     throw new InvalidOperationException("An unreviewed restart created a durable rights application");
  using (var unavailable = await Check("bridge options require observed engine policy", authenticated, bridgeOptions, HttpStatusCode.Conflict))
      if (unavailable.RootElement.GetProperty("error").GetString() != "bridge_engine_unavailable")
          throw new InvalidOperationException("Unobserved engine was presented as a source of bridge options");

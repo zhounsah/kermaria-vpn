@@ -429,6 +429,7 @@ public static partial class EngineProvisionApi
                     bool engineVerified=false;
                     bool packageRefreshed=false;
                     if(operation=="start"){
+                        RequireConfirmedLocalRightsStart(root,owner);
                         if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");
                         packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,who,reason);
                         await PrepareWindowsHaAddress(root);

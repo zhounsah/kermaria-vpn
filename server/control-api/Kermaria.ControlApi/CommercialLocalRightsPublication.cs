@@ -15,7 +15,7 @@ public static partial class CommercialPolicyAuthoringApi
         bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null);
-    sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false);
+    sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
         AutoLocalNetwork? Network, RenewalInputs? Renewal);
@@ -941,6 +941,8 @@ public static partial class CommercialPolicyAuthoringApi
         {
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsConfirmation>(context);
+            if (input.StartWhenStopped && !input.ApplyToEngine)
+                return Results.BadRequest(new { error = "local_rights_application_consent_required" });
             if (!PendingLocalRights.TryGetValue(session, out var pending) || pending.Actor != who ||
                 pending.Expires <= DateTimeOffset.UtcNow || input.ConfirmationSha256 != pending.ConfirmationSha256 ||
                 !PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
@@ -1018,7 +1020,8 @@ public static partial class CommercialPolicyAuthoringApi
                             try
                             {
                                 queued = await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, reviewed.Approval,
-                                    reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope, context.RequestAborted);
+                                    reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope,
+                                    input.StartWhenStopped, context.RequestAborted);
                             }
                             catch (InvalidDataException) { return Results.Conflict(new { error = "confirmed_rights_application_unavailable" }); }
                         }

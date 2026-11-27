@@ -51,7 +51,7 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
     let published = false;
     try {
       if (applyOnServer && (await readTransitionRecovery(token)).manualReviewRequired) throw new Error("policy_transition_recovery_required");
-      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, applyOnServer);
+      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, applyOnServer, applyOnServer);
       published = true;
       if (applyOnServer && review.authorityId && review.trustSha256) {
         const applied = queued ? null : await applyPublishedPolicy({ organizationId: scope.organizationId, authorityId: review.authorityId, revision: review.revision, policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Local hub rights publication", post, true, true);

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Kermaria.Configuration;
 
 internal static class CheckpointClientTests
 {
@@ -129,7 +131,7 @@ internal static class CheckpointClientTests
         object checkpoint = Activator.CreateInstance(checkpointType, constructors, null, [4UL, publication], null)!;
         object intent = Activator.CreateInstance(intentType, constructors, null,
             ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved access", new string('e', 64),
-                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null], null)!;
+                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null, false], null)!;
         void Check(ulong revision, string digest, string anchor, string floor, bool artifacts, ulong now, string expected)
         {
             object head = Activator.CreateInstance(headType, constructors, null, [revision, digest, anchor, floor, artifacts], null)!;
@@ -145,6 +147,89 @@ internal static class CheckpointClientTests
         Check(5, policy, baseline, publication, true, 200, "Conflict");
         Check(6, policy, trust, publication, true, 200, "Conflict");
         Console.WriteLine("PASS confirmed rights resumes the exact publication, fences foreign and partial candidates, and waits out signing");
+    }
+
+    internal static void CheckLocalRightsReceipt(string scratch)
+    {
+        const BindingFlags methods = BindingFlags.NonPublic | BindingFlags.Static;
+        const BindingFlags constructors = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var engine = typeof(EngineProvisionApi);
+        object Make(string name, params object?[] values)
+        {
+            var type = engine.GetNestedType(name, BindingFlags.NonPublic) ?? engine.Assembly.GetType(name, throwOnError: true)!;
+            return Activator.CreateInstance(type, constructors, null, values, null)!;
+        }
+        string Scope(string id, string engineDigest) =>
+            (string)engine.GetMethod("AdmissionScope", methods)!.Invoke(null, [id, engineDigest, "org"])!;
+        static string Digest(byte[] value) => Convert.ToHexString(SHA256.HashData(value));
+        byte[] oldEngine = "{\"config\":\"old\"}"u8.ToArray(), newEngine = "{\"config\":\"new\"}"u8.ToArray();
+        byte[] oldHost = "{\"host\":\"old\"}"u8.ToArray(), newHost = "{\"host\":\"new\"}"u8.ToArray();
+        string oldId = new('a', 32), newId = new('b', 32), policy = new('c', 64), trust = new('d', 64);
+        object Owner(string id, byte[] config, byte[] host) => Make("Owned", id, "fixture service",
+            Digest(host), Digest(config), null, null);
+        object oldOwner = Owner(oldId, oldEngine, oldHost), newOwner = Owner(newId, newEngine, newHost);
+        byte[] oldMarker = JsonSerializer.SerializeToUtf8Bytes(oldOwner), newMarker = JsonSerializer.SerializeToUtf8Bytes(newOwner);
+        object before = Make("IndexedCheckpoint", 4UL, new string('e', 64)), after = Make("IndexedCheckpoint", 5UL, new string('f', 64));
+        object Application(string scope, string actor = "actor") => Make("ConfirmedRightsApplication",
+            "kermaria-confirmed-rights-application-v1", "org", "authority", actor, "confirmed access", scope,
+            before, new string('a', 64), 5UL, policy, trust, null, 100UL, null, false);
+        object Source(string hash) => Make("InstalledLocalRightsSource", "fixture trust", trust, "fixture checkpoint",
+            new byte[] { 1 }, after, new string('b', 64), hash, 12345, "fixture control path");
+        var read = engine.GetMethod("ReadInstalledLocalTransition", methods)!;
+        string root = Path.Combine(scratch, "kvp-local-application-" + Guid.NewGuid().ToString("N"));
+        string provision = Path.Combine(root, "engine-provision"), directory = Path.Combine(provision, "transition-" + newId);
+        StorageSecurity.EnsurePrivateDirectory(directory);
+        void Write(string target, byte[] bytes)
+        {
+            using var file = DirectoryAuthenticationStore.PrivateFile(target);
+            file.Write(bytes);
+        }
+        string receiptPath = Path.Combine(directory, "pending.json");
+        void Receipt(bool wasRunning, string oldHostHash)
+        {
+            File.Delete(receiptPath);
+            Write(receiptPath, JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                schema = "kermaria-policy-transition-intent-v1", reviewId = newId, actor = "actor", wasRunning,
+                confirmedLocalRights = true, policyRevision = 5UL, policySha256 = policy, startWhenStopped = false,
+                oldEngineSha256 = Digest(oldEngine), oldHostSha256 = oldHostHash, oldMarkerSha256 = Digest(oldMarker),
+                newEngineSha256 = Digest(newEngine), newHostSha256 = Digest(newHost), newMarkerSha256 = Digest(newMarker),
+                replayJournalsMustNotBeRestored = true
+            }));
+        }
+        try
+        {
+            Write(Path.Combine(provision, "ownership.json"), newMarker);
+            Write(Path.Combine(directory, "ownership.previous.json"), oldMarker);
+            Write(Path.Combine(directory, "engine.previous.json"), oldEngine);
+            Write(Path.Combine(directory, "host.previous.json"), oldHost);
+            string scope = Scope(oldId, Digest(oldEngine));
+            object? Read(object application, object source) => read.Invoke(null, [root, application, newOwner, source]);
+            bool Restart(object? receipt) => receipt is not null &&
+                (bool)receipt.GetType().GetProperty("RestartAuthorized")!.GetValue(receipt)!;
+            Receipt(wasRunning: true, Digest(oldHost));
+            if (!Restart(Read(Application(scope), Source(policy))) ||
+                Read(Application(new string('a', 64)), Source(policy)) is not null ||
+                Read(Application(scope, "another-actor"), Source(policy)) is not null ||
+                Read(Application(scope), Source(trust)) is not null)
+                throw new InvalidOperationException("Local resume accepted mismatched intent or lost restart consent");
+            Receipt(wasRunning: false, Digest(oldHost));
+            var stopped = Read(Application(scope), Source(policy));
+            if (stopped is null || Restart(stopped))
+                throw new InvalidOperationException("A previously stopped engine gained restart consent");
+            Receipt(wasRunning: true, Digest(newHost));
+            if (Read(Application(scope), Source(policy)) is not null)
+                throw new InvalidOperationException("A changed protected host backup was accepted for recovery");
+            Console.WriteLine("PASS protected local transition receipt binds both configurations and the approved restart scope");
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(directory)) File.Delete(file);
+            Directory.Delete(directory);
+            File.Delete(Path.Combine(provision, "ownership.json"));
+            Directory.Delete(provision);
+            Directory.Delete(root);
+        }
     }
 
     private sealed class FixtureHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
