@@ -104,6 +104,22 @@ internal static class CommercialProfileImportTests
             Bytes = bytes.ToArray(); Trusts.Add(profile.Id, crl); Writes++;
         }
     }
+
+    internal static void ImportExportedHubProfile(string path)
+    {
+        byte[] document = File.ReadAllBytes(path);
+        var profile = CommercialProfileImport.Validate(document);
+        var store = new Store();
+        var import = new CommercialProfileImport(store);
+        var review = import.Review(document, null, "fixture-admin", supportsEndpointPins: true);
+        import.Confirm(review.Token, "fixture-admin");
+        var imported = CommercialProfileImport.ParseDocument(store.Bytes!).Profiles.Single();
+        if (profile.RevocationListUrl != review.CrlUrl || store.Trusts[profile.Id] != profile.RevocationListUrl ||
+            InstalledPolicy.Hash(imported) != review.ProfileHash || !imported.AutomaticTransportBinding ||
+            imported.TransportLocalIp != "0.0.0.0" || store.Writes != 1)
+            throw new InvalidOperationException("The exported hub profile did not reach the client's import format or revocation binding");
+        Console.WriteLine("PASS client imported the hub export with its scoped CRL and automatic transport binding");
+    }
     internal static void Run()
     {
         int checks = 0;

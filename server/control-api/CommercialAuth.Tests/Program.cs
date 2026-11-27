@@ -607,6 +607,15 @@ try{
  using (var acl = await Check("ACL requires a linked engine", authenticated, trafficApplication, HttpStatusCode.OK))
      if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
          throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
+ const string exportProfile = "/api/v1/hubs/qa-org/qa-hub/users/local:11111111111111111111111111111111/profile";
+ string profileInput = JsonSerializer.Serialize(new { mode = "l2", serverAddress = "192.0.2.11",
+     serverName = "vpn.example.test", adapterName = "Fixture VPN" });
+ using (await Check("anonymous hub profile export refused", anonymous, exportProfile, HttpStatusCode.Unauthorized,
+     HttpMethod.Post, profileInput, true)) { }
+ using (var unavailable = await Check("hub profile requires the observed engine", authenticated, exportProfile,
+     HttpStatusCode.Conflict, HttpMethod.Post, profileInput, true))
+     if (unavailable.RootElement.GetProperty("error").GetString() != "profile_engine_unavailable")
+         throw new InvalidOperationException("A hub profile was offered without an engine observation");
  const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
  const string confirmRights = "/api/v1/policy-authoring/local-rights/confirm";
  string unapprovedStart = JsonSerializer.Serialize(new { confirmationSha256 = new string('a', 64), startWhenStopped = true });

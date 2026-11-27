@@ -3,6 +3,7 @@ import { auditHeaders } from "./auditReason";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
 import HubAccountEditor, { type HubAccountChange, type HubAuthentication } from "./HubAccountEditor";
+import HubProfileExport, { type ProfileExportTarget } from "./HubProfileExport";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
 import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
@@ -68,6 +69,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [authType, setAuthType] = useState<AuthType | null>(null);
   const [radiusConfigured, setRadiusConfigured] = useState(false);
   const [localEdit, setLocalEdit] = useState<LocalAccount | null>(null);
+  const [profileExport, setProfileExport] = useState<ProfileExportTarget | null>(null);
   const [localAccounts, setLocalAccounts] = useState<LocalHubSnapshot | null>(null);
   const accountReads = useRef(0);
   const [passwordNetwork, setPasswordNetwork] = useState<LocalNetworkSelection | null>(null);
@@ -91,7 +93,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const currentApplication = application?.desiredRevision === localAccounts?.revision ? application : null;
   const applicationState = applicationError || currentApplication?.observationState === "error" ? "error"
     : currentApplication?.observationState === "not_configured" ? "not_configured" : currentApplication?.state ?? "checking";
-  useEffect(() => { onEditingChange?.(editing || busy || engineOpen || localEditing); return () => onEditingChange?.(false); }, [editing, busy, engineOpen, localEditing, onEditingChange]);
+  useEffect(() => { onEditingChange?.(editing || busy || engineOpen || localEditing || profileExport !== null); return () => onEditingChange?.(false); },
+    [editing, busy, engineOpen, localEditing, profileExport, onEditingChange]);
   const scope = `${organizationId}\u0000${hubId}`;
   const currentScope = useRef(scope); currentScope.current = scope;
   const sessionPath = `/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/sessions`;
@@ -444,6 +447,10 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
           <td>{account.groupIds.map(id => localAccounts.groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{account.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
           <td className="ham-actions">
+            {account.enabled && account.effective.some(entry => entry.allowed) && <button type="button" className="secondary"
+              disabled={disabled || busy || editing || profileExport !== null}
+              onClick={() => setProfileExport({ id: account.subjectId, name: account.fullName ?? account.username,
+                modes: account.effective.filter(entry => entry.allowed).map(entry => entry.mode) })}>{t("Exporter le profil", "Export profile")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => { setEditError(""); setLocalEdit(account); }}>{t("Modifier", "Edit")}</button>
             {account.enabled && <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
@@ -462,7 +469,10 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         {users.map(user => <tr key={user.id}><td>{user.displayName}</td><td>{t("Certificat client", "Client certificate")}</td>
           <td>{user.groupIds.map(id => groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{user.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
-          <td className="ham-actions"><button type="button" className="secondary" disabled={disabled || busy || editing}
+          <td className="ham-actions">{user.enabled && <button type="button" className="secondary"
+            disabled={disabled || busy || editing || profileExport !== null}
+            onClick={() => setProfileExport({ id: user.id, name: user.displayName, modes: ["l2", "l3"] })}>{t("Exporter le profil", "Export profile")}</button>}
+            <button type="button" className="secondary" disabled={disabled || busy || editing}
             onClick={() => openEditor("user", user)}>{t("Modifier", "Edit")}</button>
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => void removeRow("user", user.id)}>{t("Supprimer", "Delete")}</button></td>
@@ -506,6 +516,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     </>}
     {tab === "users" && <details><summary>{t("Outils avancés", "Advanced tools")}</summary><button type="button" className="secondary" disabled={disabled || busy || editing || localEditing}
       onClick={() => setEngineOpen(true)}>{t("Relier le moteur et l’annuaire", "Link engine and directory")}</button></details>}
+    {profileExport && <HubProfileExport organizationId={organizationId} hubId={hubId} token={token} target={profileExport}
+      disabled={disabled} onClose={() => setProfileExport(null)}/>}
     {editing && <div className="ham-overlay"><div role="dialog" aria-modal="true" aria-labelledby="ham-editor-title" className="ham-dialog">
       <h3 id="ham-editor-title">{localEdit || editor?.originalId ? t("Modifier", "Edit") : t("Créer", "Create")}{" "}
         {editor?.kind === "group" ? t("un groupe de certificat", "a certificate group") : t("un utilisateur", "a user")}</h3>

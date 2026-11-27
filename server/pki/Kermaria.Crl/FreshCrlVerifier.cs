@@ -52,15 +52,23 @@ public static class FreshCrlVerifier
 
     internal static void ValidateDistributionPoint(X509Certificate2 leaf, string url)
     {
+        if (string.IsNullOrEmpty(url) || url.Length > 4096 ||
+            DistributionPointUrls(leaf).Count(point => string.Equals(point, url, StringComparison.Ordinal)) != 1)
+            throw new CryptographicException("Point de distribution CRL absent ou ambigu dans le certificat.");
+    }
+
+    public static IReadOnlyList<string> DistributionPointUrls(X509Certificate2 leaf)
+    {
         var extensions = leaf.Extensions.Cast<X509Extension>().Where(x => x.Oid?.Value == "2.5.29.31").ToArray();
         if (extensions.Length != 1) throw new CryptographicException("Point de distribution CRL absent ou ambigu.");
         try
         {
-            if (string.IsNullOrEmpty(url) || url.Length > 4096 || extensions[0].RawData.Length > 32768)
+            if (extensions[0].RawData.Length > 32768)
                 throw new CryptographicException("Point de distribution CRL invalide ou trop volumineux.");
             var reader = new AsnReader(extensions[0].RawData, AsnEncodingRules.DER);
             var points = reader.ReadSequence();
-            int pointCount = 0, nameCount = 0, matches = 0;
+            int pointCount = 0;
+            var urls = new List<string>();
             while (points.HasData)
             {
                 if (++pointCount > 32) throw new CryptographicException("Trop de points de distribution CRL.");
@@ -70,15 +78,15 @@ public static class FreshCrlVerifier
                 if (!fullName.HasData) throw new CryptographicException("Point de distribution CRL vide.");
                 while (fullName.HasData)
                 {
-                    if (++nameCount > 32) throw new CryptographicException("Trop de noms de distribution CRL.");
+                    if (urls.Count >= 32) throw new CryptographicException("Trop de noms de distribution CRL.");
                     string certificateUrl = fullName.ReadCharacterString(UniversalTagNumber.IA5String, new Asn1Tag(TagClass.ContextSpecific, 6));
                     if (certificateUrl.Length is 0 or > 4096) throw new CryptographicException("Nom de distribution CRL invalide.");
-                    if (string.Equals(certificateUrl, url, StringComparison.Ordinal)) matches++;
+                    urls.Add(certificateUrl);
                 }
                 distributionPoint.ThrowIfNotEmpty(); point.ThrowIfNotEmpty();
             }
             reader.ThrowIfNotEmpty();
-            if (matches != 1) throw new CryptographicException("Point de distribution CRL absent ou ambigu dans le certificat.");
+            return urls;
         }
         catch (AsnContentException ex) { throw new CryptographicException("Point de distribution CRL invalide ou non pris en charge.", ex); }
     }

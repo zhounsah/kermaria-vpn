@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args is ["--import-exported-hub-profile", var exportedProfile])
+{
+    CommercialProfileImportTests.ImportExportedHubProfile(Path.GetFullPath(exportedProfile));
+    return;
+}
 if (args.Contains("--direct-ethernet"))
 {
     await DirectEthernetContractTests.Run();

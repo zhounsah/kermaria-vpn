@@ -249,6 +249,18 @@ test("commercial console saves a hub, password accounts and ACL through its real
   const ethernet = (await savedAccounts.json()).accounts.find(item => item.username === "compte-ethernet");
   assert.deepEqual(ethernet.groupIds, []);
   assert.deepEqual(ethernet.allowModes, ["l2"]);
+  const ethernetRow = page.getByRole("row").filter({ hasText: "compte-ethernet" });
+  await button("Exporter le profil", ethernetRow).click();
+  const exportDialog = page.getByRole("dialog", { name: /Exporter le profil VPN/ });
+  await exportDialog.getByLabel("Adresse IPv4 du serveur utilisée par le client").fill("192.0.2.15");
+  await exportDialog.getByLabel("Nom DNS du certificat serveur").fill("vpn.example.test");
+  const [exportResponse] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/profile"), { timeout: 10_000 }),
+    button("Télécharger le profil VPN", exportDialog).click()
+  ]);
+  assert.equal(exportResponse.status(), 409);
+  await exportDialog.getByRole("alert").filter({ hasText: /L’observation du moteur VPN est indisponible/ }).waitFor();
+  await button("Fermer", exportDialog).click();
 
   await button("Règles de trafic").click();
   await button("Ajouter").click();

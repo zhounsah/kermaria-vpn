@@ -86,7 +86,8 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TlsServerCertificateSha256=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? Authentication=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RevocationListUrl=null);
     sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
     sealed record PendingProfile(string Actor,string Digest,string ProfileId,string ProfileSha256,byte[] Document,ProfileInput Input,DateTimeOffset Expires);
     sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);
@@ -185,7 +186,8 @@ public static partial class CommercialPolicyAuthoringApi
             (input.Authentication=="CommercialCertificate"&&input.ClientCertificatePath is null&&input.ClientCertificateDerBase64 is null)||
             !Mac(input.LocalMac))throw new InvalidDataException("invalid profile fields");
         ValidateProfileAddressing(input);
-        _=Ip(input.TransportLocalIp);_=Ip(input.TransportRemoteIp);
+        if(!input.AutomaticTransportBinding||input.TransportLocalIp!="0.0.0.0")_=Ip(input.TransportLocalIp);
+        _=Ip(input.TransportRemoteIp);
         var rootSelection=ChooseCertificate(input.RootCertificatePath,input.RootCertificateDerBase64,true);
         var root=rootSelection.Metadata??throw new InvalidDataException();
         string? embeddedRoot=input.EmbedRoot?Convert.ToBase64String(rootSelection.Der):null;

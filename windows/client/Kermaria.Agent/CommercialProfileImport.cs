@@ -57,7 +57,9 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             p.Protocol != VpnProtocols.Kermaria || p.LabAuthorization is not null || p.WssEndpoint is not null || p.HttpProxy is not null ||
             p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is not null || p.DnsServers is { Length: > 0 } ||
             !Text(p.ServerName, 253) || Uri.CheckHostName(p.ServerName) != UriHostNameType.Dns || !Text(p.AdapterName, 127) ||
-            !Ip(p.TransportLocalIp) || !Ip(p.TransportRemoteIp) || p.TransportRemotePort == 0 || p.Port == 0 ||
+            (!Ip(p.TransportLocalIp) && !(p.AutomaticTransportBinding && p.TransportLocalIp == "0.0.0.0")) ||
+            !Ip(p.TransportRemoteIp) || p.TransportRemotePort == 0 || p.Port == 0 ||
+            (p.RevocationListUrl is not null && !CommercialProfileImportInput.ValidCrlUrl(p.RevocationListUrl)) ||
             p.Vlan is < 1 or > 4094 || p.Revision == 0 || !Mac(p.LocalMac) || !Digest(p.RootSha256) || !Digest(p.TlsServerCertificateSha256) ||
             (p.Authentication == "CommercialCertificate" ? !Digest(p.ClientSha256) : p.ClientSha256 != "" && !Digest(p.ClientSha256)))
             throw new InvalidDataException("Profil commercial TLS direct invalide.");
@@ -98,7 +100,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             var current = store.ReadProfiles();
             if (current is not null && ParseDocument(current).Profiles.Any(p => p.Id == profile.Id))
                 throw new CommercialProfileImportException("profile_exists");
-            crlUrl ??= store.ExistingCrl(profile);
+            crlUrl ??= profile.RevocationListUrl ?? store.ExistingCrl(profile);
             if (!CommercialProfileImportInput.ValidCrlUrl(crlUrl)) throw new CommercialProfileImportException("revocation_required");
             using var root = ProfileTrustRoot.Load(profile);
             var review = new CommercialProfileImportReview(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Now.AddMinutes(2),
