@@ -5,6 +5,9 @@ using Kermaria.Configuration;
 
 public static partial class CommercialCertificateSelectionApi
 {
+    internal sealed record SelectedCertificate(bool Available, string CertificatePath, string Sha256, string Subject, string Issuer,
+        DateTime NotAfter, bool KeyAccessPerformed, bool ChainValidationPerformed, bool Activated);
+
     static bool Suitable(X509Certificate2 certificate)
     {
         if(!certificate.HasPrivateKey||certificate.NotBefore.ToUniversalTime()>DateTime.UtcNow||certificate.NotAfter.ToUniversalTime()<=DateTime.UtcNow)return false;
@@ -41,7 +44,25 @@ public static partial class CommercialCertificateSelectionApi
         });
     }
 
-    private static object SelectCertificate(string root,X509Certificate2 selected,string actor,string reason,bool chainVerified=false)
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static SelectedCertificate PrepareCertificateActivation(string root, string hash, string serverName, string actor, string reason)
+    {
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        var certificates = store.Certificates;
+        try
+        {
+            var found = certificates.Cast<X509Certificate2>()
+                .Where(cert => cert.GetCertHashString(HashAlgorithmName.SHA256).Equals(hash, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (found.Length != 1 || !Suitable(found[0]) ||
+                !CommercialPolicyAuthoringApi.SupportsServerCertificateForProfile(found[0], serverName))
+                throw new InvalidDataException("Certificate is unsuitable for the existing VPN name or profile.");
+            return SelectCertificate(root, found[0], actor, reason);
+        }
+        finally { foreach (var certificate in certificates) certificate.Dispose(); }
+    }
+
+    private static SelectedCertificate SelectCertificate(string root,X509Certificate2 selected,string actor,string reason,bool chainVerified=false)
     {
         string hash=selected.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
         string directory=Path.Combine(root,"selected-server-certificates");StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
@@ -50,6 +71,6 @@ public static partial class CommercialCertificateSelectionApi
         else WriteNewCertificateArtifact(path,selected.RawData);
         string audit=Path.Combine(directory,"selection-"+Guid.NewGuid().ToString("N")+".json");
         WriteNewCertificateArtifact(audit,JsonSerializer.SerializeToUtf8Bytes(new{actor,reason,at=DateTimeOffset.UtcNow,sha256=hash,privateKeyExported=false,activated=false}));
-        return new{available=true,certificatePath=path,sha256=hash,subject=selected.Subject,issuer=selected.Issuer,notAfter=selected.NotAfter.ToUniversalTime(),keyAccessPerformed=chainVerified,chainValidationPerformed=chainVerified,activated=false};
+        return new(true,path,hash,selected.Subject,selected.Issuer,selected.NotAfter.ToUniversalTime(),chainVerified,chainVerified,false);
     }
 }

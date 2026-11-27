@@ -10,6 +10,7 @@
 .sc-advanced summary { cursor: pointer; font-weight: 600; color: #315c83; }
 .sc-advanced > button { margin-top: 10px; }
 .sc-advanced code { overflow-wrap: anywhere; font-size: .85em; }
+.sc-section .sc-confirm { display: flex; align-items: baseline; gap: 8px; max-width: none; }
 @media (max-width: 650px) {
   .sc-section { padding: 14px; }
 }

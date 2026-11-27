@@ -1,10 +1,19 @@
 export type ProtocolContract = {id:string; implementation:"available"|"unavailable"; qualification:"unverified"; reason:string};
-export type UnavailableMetric="connections_accepted"|"admissions_rejected"|"connections_dropped";
-export type ObservedListener = {id:string;instanceId:string;type:"tls_tcp"|"quic_udp"|"wss_data";bind:string;port:number;state:"listening"|"draining"|"disabled"|"stopped";metricsUnavailable?:UnavailableMetric[];activeSessions:string;framesSent:string;framesReceived:string;bytesSent:string;bytesReceived:string};
+const listenerCounters = { activeSessions: "active_sessions", framesSent: "frames_sent", framesReceived: "frames_received",
+  bytesSent: "bytes_sent", bytesReceived: "bytes_received" } as const;
+export type UnavailableMetric="connections_accepted"|"admissions_rejected"|"connections_dropped"|typeof listenerCounters[keyof typeof listenerCounters];
+export type ObservedListener = {id:string;instanceId:string;type:"tls_tcp"|"quic_udp"|"wss_data";bind:string;port:number;state:"listening"|"draining"|"disabled"|"stopped";metricsUnavailable?:UnavailableMetric[];activeSessions:string|null;framesSent:string|null;framesReceived:string|null;bytesSent:string|null;bytesReceived:string|null};
 export type ProtocolOrganization = {organizationId:string;state:"observed"|"unconfigured"|"unavailable";data:{revision:string;listeners:ObservedListener[]}|null};
 export type ProtocolSnapshot = {protocols:ProtocolContract[];organizations:ProtocolOrganization[]|null;runtimeAvailable:boolean;reason:string|null};
 const id=(x:unknown,max:number)=>typeof x==="string"&&new RegExp(`^[A-Za-z0-9_-]{1,${max}}$`).test(x);
 const counter=(x:unknown)=>typeof x==="string"&&/^(0|[1-9][0-9]{0,19})$/.test(x)&&BigInt(x)<=18446744073709551615n;
+const knownMetrics = ["connections_accepted", "admissions_rejected", "connections_dropped", ...Object.values(listenerCounters)];
+function validMetrics(listener: Record<string, unknown>): boolean {
+ const missing = listener.metricsUnavailable === undefined ? [] : listener.metricsUnavailable;
+ return Array.isArray(missing) && missing.length <= knownMetrics.length && new Set(missing).size === missing.length &&
+  missing.every(metric => knownMetrics.includes(metric)) &&
+  Object.entries(listenerCounters).every(([field, metric]) => missing.includes(metric) ? listener[field] === null : counter(listener[field]));
+}
 export function parseProtocolSnapshot(value:unknown):ProtocolSnapshot {
  if(!value||typeof value!=="object")throw new Error("invalid response");
  const d=value as Record<string,unknown>;
@@ -22,7 +31,7 @@ export function parseProtocolSnapshot(value:unknown):ProtocolSnapshot {
   if(!counter(data.revision)||data.revision==="0"||!Array.isArray(data.listeners)||data.listeners.length>96)throw new Error("invalid observation");
   const instances=new Set<string>();
   for(const item of data.listeners){if(!item||typeof item!=="object")throw new Error("invalid listener");const l=item as Record<string,unknown>;
-   if(!id(l.id,64)||!id(l.instanceId,160)||instances.has(l.instanceId as string)||!["tls_tcp","quic_udp","wss_data"].includes(l.type as string)||typeof l.bind!=="string"||l.bind.length<1||l.bind.length>128||!Number.isInteger(l.port)||Number(l.port)<1||Number(l.port)>65535||!["listening","draining","disabled","stopped"].includes(l.state as string)||![l.activeSessions,l.framesSent,l.framesReceived,l.bytesSent,l.bytesReceived].every(counter)||l.metricsUnavailable!==undefined&&(!Array.isArray(l.metricsUnavailable)||l.metricsUnavailable.length>3||new Set(l.metricsUnavailable).size!==l.metricsUnavailable.length||l.metricsUnavailable.some((metric:unknown)=>!["connections_accepted","admissions_rejected","connections_dropped"].includes(metric as string))))throw new Error("invalid listener");instances.add(l.instanceId as string);
+   if(!id(l.id,64)||!id(l.instanceId,160)||instances.has(l.instanceId as string)||!["tls_tcp","quic_udp","wss_data"].includes(l.type as string)||typeof l.bind!=="string"||l.bind.length<1||l.bind.length>128||!Number.isInteger(l.port)||Number(l.port)<1||Number(l.port)>65535||!["listening","draining","disabled","stopped"].includes(l.state as string)||!validMetrics(l))throw new Error("invalid listener");instances.add(l.instanceId as string);
   }
  }
  const organizations=d.organizations as ProtocolOrganization[]|null;

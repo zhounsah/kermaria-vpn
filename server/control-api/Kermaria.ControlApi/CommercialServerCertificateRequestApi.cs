@@ -22,7 +22,7 @@ public static partial class CommercialCertificateSelectionApi
     private static IEnumerable<string> IncompleteRequests(string catalog) => Directory.EnumerateDirectories(catalog)
         .Where(directory => !File.Exists(Path.Combine(directory, "issued.der")));
 
-    private static string? CanonicalServerDnsName(string? value)
+    internal static string? CanonicalServerDnsName(string? value)
     {
         if (value is not { Length: > 0 and <= 253 } || value != value.Trim() || Uri.CheckHostName(value) != UriHostNameType.Dns)
             return null;

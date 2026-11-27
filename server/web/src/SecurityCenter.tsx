@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useLanguage, translate } from "./i18n";
 import EngineConnectionWizard from "./EngineConnectionWizard";
 import ServerCertificateRequest from "./ServerCertificateRequest";
+import ServerCertificateActivation from "./ServerCertificateActivation";
 import { isObject } from "./localHubAccountApi";
 import "./SecurityCenter.css";
 
@@ -94,6 +95,8 @@ export default function SecurityCenter({ organizations, token = "", canManageCer
   const [refresh, setRefresh] = useState(0);
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
+  const [activationOpen, setActivationOpen] = useState(false);
+  const [activationNotice, setActivationNotice] = useState("");
   const [wizard, setWizard] = useState<"configuration" | "connection" | null>(null);
   const locked = disabled || requestBusy || wizard !== null;
 
@@ -137,7 +140,9 @@ export default function SecurityCenter({ organizations, token = "", canManageCer
       <section className="panel sc-section" aria-labelledby="sc-engine-certificate">
         <h2 id="sc-engine-certificate">{t("Certificat des écoutes VPN", "VPN listener certificate")}</h2>
         {organizations.length > 1 && <label>{t("Organisation", "Organization")}
-          <select value={organization} disabled={locked} onChange={event => setSelection(event.target.value)}>
+          <select value={organization} disabled={locked} onChange={event => {
+            setSelection(event.target.value); setActivationOpen(false); setActivationNotice("");
+          }}>
             {organizations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>}
@@ -148,12 +153,17 @@ export default function SecurityCenter({ organizations, token = "", canManageCer
           </button>}
           {canManageCertificates && organization && <button type="button" className="secondary" disabled={locked}
             onClick={() => setWizard("configuration")}>{t("Configuration du moteur", "Engine configuration")}</button>}
+          {canManageCertificates && observation?.matchesSaved === true && <button type="button" className="secondary"
+            aria-expanded={activationOpen} disabled={locked} onClick={() => { setActivationOpen(value => !value); setActivationNotice(""); }}>
+            {activationOpen ? t("Fermer le remplacement", "Close replacement") : t("Remplacer le certificat actif", "Replace active certificate")}
+          </button>}
           {organization && <button type="button" className="secondary" disabled={loading || locked}
-            onClick={() => setRefresh(value => value + 1)}>{t("Actualiser", "Refresh")}</button>}
+            onClick={() => { setActivationOpen(false); setActivationNotice(""); setRefresh(value => value + 1); }}>{t("Actualiser", "Refresh")}</button>}
         </div>
         {!organization && <p>{t("Créez un hub pour configurer les écoutes de son organisation.", "Create a hub to configure its organization’s listeners.")}</p>}
         {loading && <p role="status">{t("Lecture du certificat du moteur…", "Reading the engine certificate…")}</p>}
         {error && <p role="status">{error}</p>}
+        {activationNotice && <p role="status">{activationNotice}</p>}
         {snapshot && <>
           {observation && observation.matchesSaved === false ? <p role="alert">
             {t("Le certificat chargé sur les écoutes actives diffère du profil enregistré.",
@@ -165,6 +175,14 @@ export default function SecurityCenter({ organizations, token = "", canManageCer
               t("Chargement du certificat sur les écoutes à vérifier.", "Certificate loading on the listeners remains to be verified.")}
           </p>}
           <CertificateSummary certificate={snapshot.serverCertificate}/>
+          {canManageCertificates && activationOpen && observation?.matchesSaved === true &&
+            <ServerCertificateActivation key={`${organization}:${observation.sha256}`} organizationId={organization}
+              currentSha256={observation.sha256} token={token} disabled={locked} onBusy={setRequestBusy}
+              onActivated={() => {
+                setActivationOpen(false); setRefresh(value => value + 1);
+                setActivationNotice(t("Le moteur confirme le nouveau certificat sur les écoutes VPN.",
+                  "The engine confirms the new certificate on the VPN listeners."));
+              }}/>}
           <details className="sc-advanced"><summary>{t("Détails du certificat et révocation", "Certificate and revocation details")}</summary>
             {snapshot.serverCertificate.available && <>
               <p>{t("Numéro de série du profil", "Profile serial number")} <code>{snapshot.serverCertificate.serialNumber}</code></p>

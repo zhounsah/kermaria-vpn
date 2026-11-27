@@ -99,10 +99,10 @@ public static partial class EngineProvisionApi
         }
     }
 
-    private static void RequireEngineRestartAvailable(string root, ConfigurationStore store)
+    private static void RequireEngineRestartAvailable(string root, ConfigurationStore store, string? exceptTransition = null)
     {
         if (!HasStandaloneRenewalAuthority(root, store)) throw new Refusal("engine_restart_requires_standalone");
-        EnsureNoPendingPolicyTransition(root);
+        EnsureNoPendingPolicyTransition(root, exceptTransition: exceptTransition);
         if (LoadRightsApplication(root) is { Pending: true }) throw new Refusal("confirmed_rights_application_pending");
     }
 
@@ -131,7 +131,7 @@ public static partial class EngineProvisionApi
     {
         var policy = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, cancellation);
         if (policy is null ||
-            !await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ControlTokenFile, scope.Listeners, cancellation))
+            !await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, cancellation))
             return null;
         var loaded = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, cancellation);
         return loaded?.PolicyRevision == policy.PolicyRevision && loaded.PolicySha256 == policy.PolicySha256
@@ -139,7 +139,7 @@ public static partial class EngineProvisionApi
     }
 
     private static async Task<bool> WaitForObservedEngine(EngineObservationScope scope,
-        (string Revision, string Sha256)? expected = null)
+        (string Revision, string Sha256)? expected = null, string? expectedCertificate = null)
     {
         using var observation = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         try
@@ -147,7 +147,10 @@ public static partial class EngineProvisionApi
             while (!observation.IsCancellationRequested)
             {
                 if (await ObserveRestartPolicy(scope, observation.Token) is { } loaded &&
-                    (expected is null || loaded == expected.Value)) return true;
+                    (expected is null || loaded == expected.Value) &&
+                    (expectedCertificate is null || Equal(expectedCertificate,
+                        await CommercialSessionsApi.ReadBoundServerCertificate(scope.Organization, scope.Port, scope.ReadTokenFile, observation.Token) ?? "")))
+                    return true;
                 await Task.Delay(250, observation.Token);
             }
         }

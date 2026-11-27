@@ -342,7 +342,7 @@ public static partial class EngineProvisionApi
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
         var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
     }
-    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, IPEndPoint[] Listeners);
+    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, string ReadTokenFile, IPEndPoint[] Listeners);
 
     private static EngineObservationScope ReadEngineObservationScope(string root)
     {
@@ -354,7 +354,7 @@ public static partial class EngineProvisionApi
             endpoints.Add(new(IPAddress.Parse((config.TryGetProperty("certificate_bind_ip", out var certificateBind)
                 ? certificateBind : config.GetProperty("bind_ip")).GetString()!), certificatePort.GetInt32()));
         return new(config.GetProperty("policy_organization").GetString()!, admin.GetProperty("port").GetInt32(),
-            admin.GetProperty("control_token_file").GetString()!, endpoints.ToArray());
+            admin.GetProperty("control_token_file").GetString()!, admin.GetProperty("read_token_file").GetString()!, endpoints.ToArray());
     }
 
     private static async Task<bool> VerifyRunningEngine(string root, string actor, string reason, string? expectedPolicySha256)
@@ -372,7 +372,7 @@ public static partial class EngineProvisionApi
             {
                 var policy = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, observation.Token);
                 if (policy?.PolicySha256 == expectedPolicySha256 && ulong.TryParse(policy.PolicyRevision, out ulong revision) &&
-                    await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ControlTokenFile, scope.Listeners, observation.Token) &&
+                    await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, observation.Token) &&
                     await CommercialSessionsApi.ProbeAndSaveConnection(root, scope.Organization, scope.Port, scope.ControlTokenFile,
                         actor, reason, observation.Token, revision, expectedPolicySha256)) return true;
                 await Task.Delay(250, observation.Token);
@@ -409,6 +409,7 @@ public static partial class EngineProvisionApi
     {
         MapIngressProvisioning(app,root,actor);
         MapEngineRestart(app,store,root,actor);
+        MapEngineCertificateActivation(app,store,root,actor);
         MapEngineAutomaticStartup(app,store,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;

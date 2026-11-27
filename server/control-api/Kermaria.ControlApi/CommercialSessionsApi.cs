@@ -41,7 +41,7 @@ public static class CommercialSessionsApi
         string Reason, string PolicyRevision, string PolicyExpiresAt, string PolicySha256);
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
     private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
-    private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong FramesSent, [property:JsonPropertyName("frames_received")] ulong FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong BytesSent, [property:JsonPropertyName("bytes_received")] ulong BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
+    private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong? ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong? FramesSent, [property:JsonPropertyName("frames_received")] ulong? FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong? BytesSent, [property:JsonPropertyName("bytes_received")] ulong? BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
     private sealed record ListenerSnapshot(int Version, string Mode, [property:JsonPropertyName("organization_id")] string OrganizationId, ulong Revision, ListenerItem[] Listeners, ListenerConfig Configuration, [property:JsonPropertyName("last_attempts")] JsonElement LastAttempts, [property:JsonPropertyName("audit_error")] JsonElement AuditError);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 12 };
     private static readonly JsonSerializerOptions RuntimeJson = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 16 };
@@ -258,6 +258,18 @@ public static class CommercialSessionsApi
     internal sealed record RuntimeOrganization(string OrganizationId, string State, object? Data);
     private static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     private static bool ValidListenerId(string? id) => id is { Length: > 0 and <= 160 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    private static bool ValidListenerMetrics(ListenerItem listener)
+    {
+        string[] missing = listener.MetricsUnavailable ?? [];
+        return missing.Length <= 8 && missing.Distinct(StringComparer.Ordinal).Count() == missing.Length &&
+            missing.All(metric => metric is "connections_accepted" or "admissions_rejected" or "connections_dropped" or
+                "active_sessions" or "frames_sent" or "frames_received" or "bytes_sent" or "bytes_received") &&
+            MissingCounterMatches(listener.ActiveSessions, "active_sessions") && MissingCounterMatches(listener.FramesSent, "frames_sent") &&
+            MissingCounterMatches(listener.FramesReceived, "frames_received") && MissingCounterMatches(listener.BytesSent, "bytes_sent") &&
+            MissingCounterMatches(listener.BytesReceived, "bytes_received");
+
+        bool MissingCounterMatches(ulong? counter, string metric) => (counter is null) == missing.Contains(metric, StringComparer.Ordinal);
+    }
     private static bool DecimalCounter(string? x) => ulong.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n.ToString(CultureInfo.InvariantCulture) == x;
     internal static async Task<bool> ObserveBoundTlsListeners(string organization, int controlPort, string tokenFile,
         IPEndPoint[] expected, CancellationToken cancellation)
@@ -314,14 +326,14 @@ public static class CommercialSessionsApi
                 var v = json.Deserialize<ListenerSnapshot>(RuntimeJson);
                 if (v is null || v.Version != 1 || !ValidMode(v.Mode) || v.OrganizationId != org || v.Revision == 0 || v.Listeners is null || v.Listeners.Length > 96 || v.Configuration is null || v.Configuration.SchemaVersion != 1 || v.Configuration.Revision != v.Revision || v.Configuration.Listeners is null || v.Configuration.Listeners.Length > 32 || v.LastAttempts.ValueKind != JsonValueKind.Array || v.LastAttempts.GetArrayLength() > 256 || v.AuditError.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)) return null;
                 if (v.Configuration.Listeners.Any(x => x is null || !ValidId(x.Id) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || x.CertificateRef != "configured") || v.Configuration.Listeners.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=v.Configuration.Listeners.Length) return null;
-                if (v.Listeners.Any(x => x is null || !ValidId(x.Id) || !ValidListenerId(x.InstanceId) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || (x.State is not ("listening" or "draining" or "disabled")&&!(v.Mode=="COMMERCIAL"&&x.State=="stopped")) || x.LastError is { Length: > 1024 } || x.MetricsUnavailable is not null&&(x.MetricsUnavailable.Length>3||x.MetricsUnavailable.Distinct(StringComparer.Ordinal).Count()!=x.MetricsUnavailable.Length||x.MetricsUnavailable.Any(metric=>metric is not("connections_accepted" or "admissions_rejected" or "connections_dropped")))) || v.Listeners.Select(x=>x.InstanceId).Distinct(StringComparer.Ordinal).Count()!=v.Listeners.Length) return null;
+                if (v.Listeners.Any(x => x is null || !ValidId(x.Id) || !ValidListenerId(x.InstanceId) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || (x.State is not ("listening" or "draining" or "disabled")&&!(v.Mode=="COMMERCIAL"&&x.State=="stopped")) || x.LastError is { Length: > 1024 } || !ValidListenerMetrics(x)) || v.Listeners.Select(x=>x.InstanceId).Distinct(StringComparer.Ordinal).Count()!=v.Listeners.Length) return null;
                 if (expectedTls is not null)
                 {
                     var live = v.Listeners.Where(listener => listener.Type == "tls_tcp" && listener.State == "listening").ToArray();
                     return v.Mode == "COMMERCIAL" && live.Length == expectedTls.Length && expectedTls.All(endpoint =>
                         live.Count(listener => listener.Port == endpoint.Port && IPAddress.Parse(listener.Bind).Equals(endpoint.Address)) == 1);
                 }
-                return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived.ToString(CultureInfo.InvariantCulture) }).ToArray() };
+                return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions?.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent?.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived?.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent?.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived?.ToString(CultureInfo.InvariantCulture) }).ToArray() };
             }
             var s = json.Deserialize<StatusSnapshot>(RuntimeJson);
             if (s is null || s.Version != 2 || !ValidMode(s.Mode) || s.Organization != org || s.EngineState != "available" || s.Hubs is null || s.Hubs.Length > 256 || s.Sessions is null || s.Sessions.Length > 256 || s.LocalPorts is null || s.LocalPorts.Length > 256) return null;
