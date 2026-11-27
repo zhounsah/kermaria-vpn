@@ -68,10 +68,11 @@ export type PublishedPolicyTarget = {organizationId:string;authorityId:string;re
 type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 
 export async function confirmReviewedLocalRights(confirmationSha256:string, policySha256:string, post:AuthoringPost,
- applyToEngine = false, startWhenStopped = false):Promise<boolean>{
- if(startWhenStopped&&!applyToEngine)throw new Error("invalid_application_consent");
+ applyToEngine = false, startWhenStopped = false, acceptPhysicalBridgeMembership = false):Promise<boolean>{
+ if((startWhenStopped||acceptPhysicalBridgeMembership)&&!applyToEngine)throw new Error("invalid_application_consent");
  const result:unknown = await post("local-rights/confirm", {confirmationSha256,
-  ...(applyToEngine ? {applyToEngine:true} : {}), ...(startWhenStopped ? {startWhenStopped:true} : {})});
+  ...(applyToEngine ? {applyToEngine:true} : {}), ...(startWhenStopped ? {startWhenStopped:true} : {}),
+  ...(acceptPhysicalBridgeMembership ? {acceptPhysicalBridgeMembership:true} : {})});
  if(!result || typeof result!=="object" || Array.isArray(result))throw new Error("publication_unconfirmed");
  const publication = result as Record<string, unknown>;
  if(publication.policySha256!==policySha256 || typeof publication.historyPath!=="string" ||

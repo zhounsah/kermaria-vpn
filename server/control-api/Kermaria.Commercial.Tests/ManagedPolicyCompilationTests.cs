@@ -226,13 +226,49 @@ internal static class ManagedPolicyCompilationTests
         var closed = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, retired, accounts, identities, config, members);
         check(closed.Changes.BindingsRemoved == 3 && closed.Changes.VlanSegmentsChanged && closed.Policy.EthernetSegments!.Length == 0);
 
+        var bridge = new PolicyAuthoring.EthernetSegment(hub, 55, new(11, Guid.NewGuid().ToString("D")));
+        var bridged = previous with { EthernetSegments = [bridge] };
         try
         {
-            var bridged = previous with { EthernetSegments = [new(hub, 55, new(11, Guid.NewGuid().ToString("D")))] };
             _ = PolicyAuthoring.CompileManagedPolicy(bridged, hub, placements, accounts, identities, config, members);
             check(false);
         }
         catch (Exception error) { check(error.Message == "managed_physical_bridge_requires_explicit_policy"); }
+        var bridgedPlan = PolicyAuthoring.CompileManagedPolicy(bridged, hub, placements, accounts, identities, config, members,
+            preparePhysicalMembershipReview: true);
+        check(bridgedPlan.Policy.EthernetSegments!.Single() == bridge && bridgedPlan.Policy.SubjectBindings.Length == 2);
+        check(bridgedPlan.Changes.PhysicalBridgeMemberships!.Single() == bridge);
+        var noBridgeChanges = PolicyAuthoring.CompileManagedPolicy(bridgedPlan.Policy, hub, placements, accounts, identities, config, members);
+        check(noBridgeChanges.Changes == new PolicyAuthoring.ManagedPolicyChanges(0, 0, false, false));
+        var widened = PolicyAuthoring.CompileManagedPolicy(bridgedPlan.Policy, hub, direct, accounts, identities, config,
+            checkedAccount, preparePhysicalMembershipReview: true);
+        check(widened.Changes.PhysicalBridgeMemberships!.Single() == bridge);
+        try
+        {
+            _ = PolicyAuthoring.CompileManagedPolicy(bridged, hub, placements with { Attachments = [localItem with { JoinedEthernet = false }] },
+                accounts, identities, config, members, preparePhysicalMembershipReview: true);
+            check(false);
+        }
+        catch (Exception error) { check(error.Message == "managed_physical_bridge_requires_explicit_policy"); }
+        const System.Reflection.BindingFlags membersOnly = System.Reflection.BindingFlags.NonPublic;
+        var portType = typeof(CommercialSessionsApi).GetNestedType("StatusBridge", membersOnly)!;
+        var countersType = typeof(CommercialSessionsApi).GetNestedType("BridgeCounters", membersOnly)!;
+        var observationsMatch = typeof(PolicyAuthoring).GetMethod("ManagedBridgeObservationsMatch",
+            System.Reflection.BindingFlags.Static | membersOnly)!;
+        bool BridgeObserved(string state, bool allowIdle, string? revision = null, string? adapter = null, ushort vlan = 55)
+        {
+            var reports = Array.CreateInstance(portType, 1);
+            object? counters = revision is null ? null : Activator.CreateInstance(countersType, revision, "0", "0");
+            reports.SetValue(Activator.CreateInstance(portType, hub, bridge.Bridge!.PortId, adapter ?? bridge.Bridge.InterfaceId, state, counters, vlan), 0);
+            return observationsMatch.Invoke(null, [hub, "2", new[] { bridge }, reports, allowIdle]) is true;
+        }
+        check(BridgeObserved("idle", true));
+        check(!BridgeObserved("idle", false));
+        check(BridgeObserved("open", false, "2"));
+        check(!BridgeObserved("open", false, "3"));
+        check(!BridgeObserved("open", false, "2", Guid.NewGuid().ToString("D")));
+        check(!BridgeObserved("open", false, "2", vlan: 56));
+        check(!BridgeObserved("blocked", true, "2"));
 
         try
         {

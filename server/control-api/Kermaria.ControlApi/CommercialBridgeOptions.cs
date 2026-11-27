@@ -6,6 +6,28 @@ using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
 {
+    internal static bool ManagedBridgeObservationsMatch(string hub, string policyRevision, EthernetSegment[] expected,
+        CommercialSessionsApi.StatusBridge[]? observed, bool allowIdle) => expected.Length == 0 || observed is not null && expected.All(segment =>
+            segment.HubId == hub && segment.Bridge is { } bridge && observed.Any(row => row.HubId == hub &&
+                row.VlanId == segment.VlanId && row.PortId == bridge.PortId && row.InterfaceId == bridge.InterfaceId &&
+                (row.State == "open" && row.Counters?.PolicyRevision == policyRevision || allowIdle && row.State == "idle" && row.Counters is null)));
+
+    private static async Task<bool> ObserveManagedBridgeMemberships(string root, string organization, string hub, string policyRevision,
+        string policySha256, EthernetSegment[] expected, bool allowIdle, CancellationToken stop)
+    {
+        if (expected.Length == 0) return true;
+        try
+        {
+            if (expected.Any(segment => segment.Bridge is null || !CommercialBridgePolicy.InterfacePresent(segment.Bridge.InterfaceId)))
+                return false;
+            var bridgeState = await CommercialSessionsApi.ReadBridgeObservations(root, organization, stop);
+            var policy = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop);
+            return policy?.PolicyRevision == policyRevision && policy.PolicySha256 == policySha256 &&
+                ManagedBridgeObservationsMatch(hub, policyRevision, expected, bridgeState, allowIdle);
+        }
+        catch (Exception error) when (ProtectionStorageFailure(error) || error is NetworkInformationException) { return false; }
+    }
+
     public static void MapBridgeOptions(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {

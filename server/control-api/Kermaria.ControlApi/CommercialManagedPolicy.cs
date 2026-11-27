@@ -21,7 +21,8 @@ public static partial class CommercialPolicyAuthoringApi
     }
     sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments, bool ConfirmAutomaticMembership = false);
     sealed record ManagedAttachmentFile(string OrganizationId, string HubId, ManagedAttachments State, string Actor, string Reason, DateTimeOffset At);
-    public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged)
+    public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged,
+        [property:JsonIgnore] EthernetSegment[]? PhysicalBridgeMemberships = null)
     {
         internal bool Any => BindingsChanged > 0 || BindingsRemoved > 0 || VlanSegmentsChanged || IpAclChanged;
     }
@@ -277,7 +278,8 @@ public static partial class CommercialPolicyAuthoringApi
                 return false;
             presentDirectoryAccounts.Add((item.IdentityId, item.GroupSid));
         }
-        var plan = CompileManagedPolicy(policy, hub, desired, accounts, identities, configuration, presentDirectoryAccounts);
+        var plan = CompileManagedPolicy(policy, hub, desired, accounts, identities, configuration, presentDirectoryAccounts,
+            preparePhysicalMembershipReview: true);
         return plan.Changes is { BindingsChanged: 0, BindingsRemoved: 0, VlanSegmentsChanged: false } &&
             plan.Policy.Rules.ToHashSet().SetEquals(policy.Rules);
     }
@@ -356,6 +358,19 @@ public static partial class CommercialPolicyAuthoringApi
                 if (ReadManagedAttachments(root, org, hub).Revision != desiredRevision || product.Read().Revision != configuration.Revision ||
                     directory.Read(org, hub).Revision != accounts.Revision || identities.Read().Revision != identitySnapshot.Revision)
                     return Result("pending", "configuration_changed_during_observation");
+                if (applied)
+                {
+                    var ports = desired.EffectiveAttachments.Where(row => row.JoinedEthernet).Select(Identity)
+                        .Select(identity => ManagedPort(org, hub, identity)).ToHashSet();
+                    var vlanIds = policy.SubjectBindings.Where(row => row.HubId == hub && ports.Contains(row.PortId) && row.AllowedModes.Contains("l2"))
+                        .Select(row => row.VlanId).Concat(policy.Bindings.Where(row => row.HubId == hub && ports.Contains(row.PortId) &&
+                            (policy.CertificateModeGrants ?? []).Any(grant => grant.HubId == hub && grant.AllowedModes.Contains("l2") &&
+                                grant.CertificateSha256 == Hash(row.CertificateDer.Select(value => checked((byte)value)).ToArray())))
+                            .Select(row => row.VlanId)).ToHashSet();
+                    var physical = (policy.EthernetSegments ?? []).Where(row => row.HubId == hub && row.Bridge is not null && vlanIds.Contains(row.VlanId)).ToArray();
+                    if (!await ObserveManagedBridgeMemberships(root, org, hub, loaded.PolicyRevision, loaded.PolicySha256,
+                        physical, allowIdle: false, stop)) return Result("pending", "managed_bridge_not_open");
+                }
                 return applied ? Result("applied", "engine_attachments_match") : Result("pending", "engine_attachments_differ");
             }
             catch (Exception error) when (error is ManagedPolicyRefused || ProtectionStorageFailure(error))
@@ -453,7 +468,7 @@ public static partial class CommercialPolicyAuthoringApi
     // independent trust, signature and checkpoint before applying this result.
     public static ManagedPolicyPlan CompileManagedPolicy(Policy previous, string hub, ManagedAttachments desired,
         LocalHubAccountsView accounts, HubIdentitySnapshot identities, ProductConfiguration config,
-        IReadOnlySet<(string User, string? Group)> verifiedMembers)
+        IReadOnlySet<(string User, string? Group)> verifiedMembers, bool preparePhysicalMembershipReview = false)
     {
         ValidateManagedAttachments(desired);
         string org = previous.OrganizationId;
@@ -469,6 +484,7 @@ public static partial class CommercialPolicyAuthoringApi
         var priorCertificates = new Dictionary<uint, Binding>();
         var priorSubjects = new Dictionary<uint, SubjectBinding>();
         var priorModes = new Dictionary<uint, string[]>();
+        var physicalMemberships = new Dictionary<ushort, EthernetSegment>();
         int changed = 0, removed = 0;
         bool vlanChanged = false;
 
@@ -539,9 +555,18 @@ public static partial class CommercialPolicyAuthoringApi
             int[]? oldMac = oldSubject?.SourceMac ?? oldCertificate?.SourceMac;
             string[] oldModes = oldSubject?.AllowedModes ?? priorModes.GetValueOrDefault(port) ?? [];
             bool coordinatesChanged = oldVlan != item.VlanId || oldMac is null || !oldMac.SequenceEqual(sourceMac);
-            if (enabled.Contains("l2") && segments.Any(segment => segment.HubId == hub && segment.VlanId == item.VlanId && segment.Bridge is not null) &&
-                (coordinatesChanged || !oldModes.Contains("l2")))
-                throw new ManagedPolicyRefused("managed_physical_bridge_requires_explicit_policy");
+            var signedCertificate = identity.Kind == "local"
+                ? accounts.Accounts.Single(account => account.SubjectId == identity.IdentityId).SignedCertificate : null;
+            bool requireDirectoryFreshness = identity.Kind == "ad" && item.GroupSid is null;
+            bool authenticationChanged = oldSubject?.RequiredGroupSid != item.GroupSid || oldSubject?.SignedCertificate != signedCertificate ||
+                (oldSubject?.RequireDirectoryFreshness ?? false) != requireDirectoryFreshness;
+            if (enabled.Contains("l2") && (coordinatesChanged || !oldModes.Contains("l2") || authenticationChanged) &&
+                segments.SingleOrDefault(row => row.HubId == hub && row.VlanId == item.VlanId && row.Bridge is not null) is { } physical)
+            {
+                if (!preparePhysicalMembershipReview || !item.JoinedEthernet)
+                    throw new ManagedPolicyRefused("managed_physical_bridge_requires_explicit_policy");
+                physicalMemberships.TryAdd(physical.VlanId, physical);
+            }
             bool neighborChanged = false;
             if (enabled.Contains("l3"))
             {
@@ -555,11 +580,7 @@ public static partial class CommercialPolicyAuthoringApi
                 routes[position] = AddLocalNeighbor(target, item.NeighborAddress, sourceMac);
             }
 
-            var signedCertificate = identity.Kind == "local"
-                ? accounts.Accounts.Single(account => account.SubjectId == identity.IdentityId).SignedCertificate : null;
-            bool requireDirectoryFreshness = identity.Kind == "ad" && item.GroupSid is null;
-            if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || oldSubject?.RequiredGroupSid != item.GroupSid ||
-                oldSubject?.SignedCertificate != signedCertificate || (oldSubject?.RequireDirectoryFreshness ?? false) != requireDirectoryFreshness)
+            if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || authenticationChanged)
             {
                 changed++;
                 resetPorts.Add(port);
@@ -643,7 +664,8 @@ public static partial class CommercialPolicyAuthoringApi
             EthernetSegments = segments.Count == 0 && previous.EthernetSegments is null ? null : segments.ToArray(),
             Router = previous.Router is null ? null : previous.Router with { Interfaces = routes },
             IpAccessRules = acl.Length == 0 ? previous.IpAccessRules : acl,
-        }, new(changed, removed, vlanChanged, aclChanged));
+        }, new(changed, removed, vlanChanged, aclChanged, physicalMemberships.Count == 0 ? null :
+            physicalMemberships.Values.OrderBy(row => row.VlanId).ToArray()));
     }
 
     static IpAccessRule[] CompileHubIpAcl(Policy previous, string hub, ProductConfiguration config)

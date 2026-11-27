@@ -17,10 +17,11 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
         string? ManagedAttachmentRevision = null);
-    sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false);
+    sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false,
+        bool AcceptPhysicalBridgeMembership = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
-        AutoLocalNetwork? Network, RenewalInputs? Renewal);
+        AutoLocalNetwork? Network, RenewalInputs? Renewal, EthernetSegment[] PhysicalBridgeMemberships);
     sealed record RenewalInputs(ulong ConfigurationRevision, ulong IdentityRevision, RenewalHub[] Hubs);
     sealed record RenewalHub(string HubId, string AttachmentRevision, AutoLocalNetwork Network,
         IReadOnlySet<(string User, string? Group)> VerifiedMembers);
@@ -400,7 +401,8 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     static (LocalBindingPlan Plan, ManagedPolicyChanges? Changes) CompileLocalRights(Policy previous, string hub,
-        LocalHubAccountsView accounts, ManagedInputs? managed, AutoLocalNetwork? network, NewLocalBinding[] newBindings)
+        LocalHubAccountsView accounts, ManagedInputs? managed, AutoLocalNetwork? network, NewLocalBinding[] newBindings,
+        bool preparePhysicalMembershipReview = false)
     {
         var managedPorts = managed is null ? null : ManagedPorts(previous.OrganizationId, hub, managed.Attachments).Keys.ToHashSet();
         if (network is not null) CheckAutoLocalBindings(previous, hub, accounts, network.VlanId);
@@ -428,7 +430,7 @@ public static partial class CommercialPolicyAuthoringApi
         if (managed is null) return (plan, null);
 
         var compiled = CompileManagedPolicy(plan.Policy, hub, managed.Attachments, accounts, managed.Identities,
-            managed.Config, managed.VerifiedMembers);
+            managed.Config, managed.VerifiedMembers, preparePhysicalMembershipReview);
         var managedIds = managed.Attachments.Attachments.Where(item => item.Kind == "local")
             .Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
         return (plan with
@@ -844,7 +846,7 @@ public static partial class CommercialPolicyAuthoringApi
                         network = ReadAutoNetwork(root, selection.OrganizationId, selection.HubId);
                     }
                     (plan, managedChanges) = CompileLocalRights(previous, selection.HubId, desired, managed, network,
-                        selection.NewBindings ?? []);
+                        selection.NewBindings ?? [], preparePhysicalMembershipReview: selection.ManagedAttachmentRevision is not null);
                 }
             }
             catch (LocalBindingRefused error) { return Results.BadRequest(new { error = error.Message }); }
@@ -880,6 +882,15 @@ public static partial class CommercialPolicyAuthoringApi
                 try { plan = plan with { Policy = CommercialBridgePolicy.Prepare(previous, bridge) }; }
                 catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
             }
+            var physicalMemberships = managedChanges?.PhysicalBridgeMemberships ?? [];
+            if (physicalMemberships.Length != 0)
+            {
+                if (observedRevision is null || !await ObserveManagedBridgeMemberships(root, selection.OrganizationId, selection.HubId,
+                    observedRevision, selection.BasePolicySha256, physicalMemberships, allowIdle: true, stop))
+                    return Results.Conflict(new { error = "managed_bridge_observation_unavailable" });
+                selection = selection with { RevocationScope = selection.RevocationScope + " on existing bridged VLANs " +
+                    string.Join(", ", physicalMemberships.Select(row => row.VlanId)) };
+            }
             if (!selection.Renew && selection.Bridge is null && plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                     plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, review = (object?)null });
@@ -914,10 +925,11 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal, physicalMemberships);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
                 bridgeChanged = selection.Bridge is not null,
+                physicalBridgeVlans = physicalMemberships.Length == 0 ? null : physicalMemberships.Select(row => row.VlanId).ToArray(),
                 renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
                     state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
@@ -991,8 +1003,12 @@ public static partial class CommercialPolicyAuthoringApi
             if (input.StartWhenStopped && !input.ApplyToEngine)
                 return Results.BadRequest(new { error = "local_rights_application_consent_required" });
             if (!PendingLocalRights.TryGetValue(session, out var pending) || pending.Actor != who ||
-                pending.Expires <= DateTimeOffset.UtcNow || input.ConfirmationSha256 != pending.ConfirmationSha256 ||
-                !PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
+                pending.Expires <= DateTimeOffset.UtcNow || input.ConfirmationSha256 != pending.ConfirmationSha256)
+                return Results.Conflict(new { error = "review_expired_or_changed" });
+            if ((pending.PhysicalBridgeMemberships.Length != 0) != input.AcceptPhysicalBridgeMembership ||
+                input.AcceptPhysicalBridgeMembership && !input.ApplyToEngine)
+                return Results.BadRequest(new { error = "managed_bridge_membership_consent_required" });
+            if (!PendingLocalRights.TryRemove(new KeyValuePair<string, LocalRightsReview>(session, pending)))
                 return Results.Conflict(new { error = "review_expired_or_changed" });
 
             CommercialAutomaticRenewalService? worker = null;
@@ -1055,6 +1071,10 @@ public static partial class CommercialPolicyAuthoringApi
                     }
                     if (selection.Bridge is { } bridge && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
                         return Results.Conflict(new { error = "bridge_interface_unavailable" });
+                    if (pending.PhysicalBridgeMemberships.Length != 0 && (pending.ObservedRevision is not { } revision ||
+                        !await ObserveManagedBridgeMemberships(root, selection.OrganizationId, selection.HubId, revision,
+                            selection.BasePolicySha256, pending.PhysicalBridgeMemberships, allowIdle: true, context.RequestAborted)))
+                        return Results.Conflict(new { error = "managed_bridge_observation_unavailable" });
                     var payload = Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation);
                     if (input.ApplyToEngine)
                     {

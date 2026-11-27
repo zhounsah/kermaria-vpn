@@ -324,6 +324,11 @@ public static class CommercialSessionsApi
             try { var data = await FetchRuntime(connection,org,listeners,deadline.Token); cancellation.ThrowIfCancellationRequested(); return new RuntimeOrganization(org,data is null?"unavailable":"observed",data); } finally { gate.Release(); }
         }));
     }
+    internal static async Task<StatusBridge[]?> ReadBridgeObservations(string root, string organization, CancellationToken stop)
+    {
+        var connection = new ConnectionStore(root).Get(organization);
+        return connection is null ? null : (await FetchRuntime(connection, organization, listeners: false, stop) as PortRuntime)?.Bridges;
+    }
     // Reuse the same protected connection store, bearer token and strict engine response validation as the hub API.
     internal static async Task<AdministrationOrganization[]> ReadAdministrationSessions(ConfigurationStore store, string directory, CancellationToken cancellation)
     {

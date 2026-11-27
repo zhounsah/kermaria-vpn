@@ -15,6 +15,9 @@ test("ordinary rights confirmation delegates only an explicitly approved, verifi
  assert.deepEqual(request.pop().body,{confirmationSha256:h});
  assert.equal(await confirmReviewedLocalRights(h,h,post(publication),true,true),false);
  assert.deepEqual(request.pop().body,{confirmationSha256:h,applyToEngine:true,startWhenStopped:true});
+ assert.equal(await confirmReviewedLocalRights(h,h,post(publication),true,false,true),false);
+ assert.deepEqual(request.pop().body,{confirmationSha256:h,applyToEngine:true,acceptPhysicalBridgeMembership:true});
+ await assert.rejects(confirmReviewedLocalRights(h,h,post(publication),false,false,true),/invalid_application_consent/);
  await assert.rejects(confirmReviewedLocalRights(h,h,post(publication),false,true),/invalid_application_consent/);
  await assert.rejects(confirmReviewedLocalRights(h,h,post({...publication,serverApplication:"pending"})),/publication_unconfirmed/);
  await assert.rejects(confirmReviewedLocalRights(h,h,post({...publication,serverApplication:"applied"}),true),/publication_unconfirmed/);

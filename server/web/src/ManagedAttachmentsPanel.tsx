@@ -121,9 +121,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
       const target = preview.review;
       if (!target) return;
       if (!target.authorityId || !target.trustSha256) throw new Error("application_unavailable");
-      if (!window.confirm(t("Appliquer les liaisons enregistrées de ce hub ? Le service VPN peut redémarrer et interrompre les sessions actives.",
-        "Apply the saved attachments for this hub? The VPN service may restart and interrupt active sessions."))) return;
-      const queued = await confirmReviewedLocalRights(target.confirmationSha256, target.policySha256, post, true);
+      const physical = preview.physicalBridgeVlans ?? [];
+      const warning = physical.length ? t(
+        `Autoriser les liaisons enregistrées à rejoindre les réseaux physiques reliés aux VLAN ${physical.join(", ")} ?`,
+        `Allow the saved attachments to join the physical networks bridged to VLANs ${physical.join(", ")}?`) :
+        t("Appliquer les liaisons enregistrées de ce hub ?", "Apply the saved attachments for this hub?");
+      if (!window.confirm(`${warning} ${t("Le service VPN peut redémarrer et interrompre les sessions actives.",
+        "The VPN service may restart and interrupt active sessions.")}`)) return;
+      const queued = await confirmReviewedLocalRights(target.confirmationSha256, target.policySha256, post, true, false, physical.length > 0);
       if (!queued) await applyPublishedPolicy({ organizationId, authorityId: target.authorityId, revision: target.revision,
         policySha256: target.policySha256, trustSha256: target.trustSha256 }, token, reason, post, false, true);
       setNotice(t("Demande d’application transmise. L’état est vérifié auprès du moteur.", "Application requested. Checking the state with the engine."));
@@ -132,6 +137,8 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
       setNotice(code === "managed_application_contains_other_changes" ? t("Les liaisons sont enregistrées. D’autres changements sont en attente dans ce hub. Consultez la revue des accès.",
         "Attachments are saved. Other changes are pending in this hub. Check the hub access review.") : code === "managed_attachments_changed" ?
         t("Les liaisons ont changé depuis l’enregistrement. Rechargez leur dernière version pour l’appliquer.", "Attachments have changed since the save. Reload their latest version to apply it.") :
+        code === "managed_bridge_observation_unavailable" ? t("Les liaisons sont enregistrées. Vérifiez le pont dans Réseau et VLAN avant de réessayer.",
+          "Attachments are saved. Check the bridge under Network and VLAN before retrying.") :
         t("Les liaisons sont enregistrées. Leur application au moteur reste à confirmer.", "Attachments are saved. Engine application is still unconfirmed."));
     } finally { setObservation(value => value + 1); }
   }
@@ -200,7 +207,9 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
     <h3>{t("Liaisons VPN par utilisateur", "VPN user attachments")}</h3>
     {application && <p role="status">{t("Application au moteur", "Engine application")} · <strong>{states[application.state]}</strong></p>}
     {application?.reason === "directory_group_refresh_in_progress" && <p role="status">{t("Synchronisation des groupes AD en cours.", "Active Directory group synchronization in progress.")}</p>}
-    <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation existante, sous réserve des ACL IP. Sans raccordement au segment, les permissions entre ports restent explicites.", "Joining the Ethernet segment permits exchange with its members using existing switching, subject to IP ACLs. Without joining the segment, inter-port permissions remain explicit.")}</p><p>{t("L’admission de nouveaux ports sur un pont physique procédural est refusée. La gestion du pont physique est traitée séparément.", "Admission of new ports to a procedural physical bridge is refused. Physical bridge management is handled separately.")}</p>
+    {application?.reason === "managed_bridge_not_open" && <p role="status">{t("Le moteur ne confirme pas encore l’ouverture du pont physique.", "The engine has yet to confirm that the physical bridge is open.")}</p>}
+    <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation et les ACL du hub. L’accès à un réseau physique déjà relié demande une confirmation.",
+      "Joining an Ethernet segment allows traffic through the hub’s switching and ACLs. Access to an existing bridged physical network requires confirmation.")}</p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!snapshot && !error && <p role="status">{t("Chargement des liaisons…", "Loading attachments…")}</p>}
     <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger les liaisons", "Reload attachments")}</button>

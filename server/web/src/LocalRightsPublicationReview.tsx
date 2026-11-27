@@ -21,6 +21,7 @@ export type LocalRightsPreview = {
   retiredLocalVlan?: number | null;
   managedChanges?: ManagedChanges | null;
   bridgeChanged?: boolean;
+  physicalBridgeVlans?: number[] | null;
   renewalReviewedHubs?: number | null;
   review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string; authorityId?: string; trustSha256?: string } | null;
 };
@@ -56,6 +57,10 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
   const managedChanged = isObject(managedChanges) && (Number(managedChanges.bindingsChanged) > 0 || Number(managedChanges.bindingsRemoved) > 0 || managedChanges.vlanSegmentsChanged === true || managedChanges.ipAclChanged === true);
   const created = value.createdLocalVlan, retired = value.retiredLocalVlan;
   if (value.bridgeChanged !== undefined && typeof value.bridgeChanged !== "boolean" ||
+      value.physicalBridgeVlans != null && (!Array.isArray(value.physicalBridgeVlans) || value.physicalBridgeVlans.length < 1 ||
+        value.physicalBridgeVlans.length > 16 || new Set(value.physicalBridgeVlans).size !== value.physicalBridgeVlans.length ||
+        !value.physicalBridgeVlans.every(vlan => positive(vlan) && vlan <= 4094) || !isObject(managedChanges) ||
+        Number(managedChanges.bindingsChanged) === 0 || value.bridgeChanged === true) ||
       created != null && (!positive(created) || created > 4094 || retired != null ||
         !addedBindings.some(binding => binding.vlanId === created && binding.joinsEthernetSegment)) ||
       retired != null && (!positive(retired) || retired > 4094 || !value.changes.some(change => change.nextModes.length === 0)) ||
@@ -77,6 +82,7 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
     <h3>{t("Droits locaux du hub", "Local rights for the hub")}{!simple && <> · {preview.hubId}</>}</h3>
     {!simple && <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>}
     {preview.bridgeChanged && <p>{t("Raccordement à une interface physique", "Connection to a physical interface")}</p>}
+    {preview.physicalBridgeVlans?.length && <p>{t("Accès aux réseaux physiques reliés", "Access to bridged physical networks")} · VLAN {preview.physicalBridgeVlans.join(", ")}</p>}
     {preview.createdLocalVlan != null && <p>{t("Création du segment Ethernet", "Create Ethernet segment")} · VLAN {preview.createdLocalVlan}</p>}
     {preview.retiredLocalVlan != null && <p>{t("Fermeture du segment Ethernet vide", "Close empty Ethernet segment")} · VLAN {preview.retiredLocalVlan}</p>}
     {preview.renewalReviewedHubs && <p>{t("Hubs contrôlés pour le renouvellement", "Hubs checked for renewal")} {preview.renewalReviewedHubs}</p>}

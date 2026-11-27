@@ -418,6 +418,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
     return route.fulfill({ json: { hubId: hub.id, accountRevision: selection.accountRevision, baseRevision: 1,
       managedAttachmentRevision: attachmentsSaved.revision, changes: [], blockers: [], removedRules: [], addedRules: [], addedBindings: [],
       managedChanges: { bindingsChanged: 1, bindingsRemoved: 0, vlanSegmentsChanged: true, ipAclChanged: unrelatedChange },
+      physicalBridgeVlans: [37],
       review: { revision: 2, expiresAt: 4102444800, policySha256, confirmationSha256, authorityId: "fixture-authority", trustSha256: "c".repeat(64) } } });
   });
   await page.route(`${origin}/api/v1/policy-authoring/local-rights/confirm`, route => {
@@ -429,10 +430,13 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await attachments.getByText(/D’autres changements sont en attente/).waitFor();
   assert.equal(managedConfirmation, undefined);
   unrelatedChange = false;
-  page.once("dialog", dialog => dialog.accept());
+  page.once("dialog", async dialog => {
+    assert.match(dialog.message(), /réseaux physiques reliés aux VLAN 37/);
+    await dialog.accept();
+  });
   await button("Appliquer les liaisons enregistrées", attachments).click();
   await attachments.getByRole("status").filter({ hasText: /Application au moteur.*Appliqué/ }).waitFor();
-  assert.deepEqual(managedConfirmation, { confirmationSha256, applyToEngine: true });
+  assert.deepEqual(managedConfirmation, { confirmationSha256, applyToEngine: true, acceptPhysicalBridgeMembership: true });
   await button("Exporter le profil Active Directory", attachments).click();
   const directoryExport = page.getByRole("dialog", { name: /Exporter le profil VPN.*Active Directory/ });
   await directoryExport.getByLabel("Adresse IPv4 du serveur utilisée par le client").fill("192.0.2.15");

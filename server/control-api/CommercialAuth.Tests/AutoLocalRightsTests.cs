@@ -146,7 +146,7 @@ public static class AutoLocalRightsTests
         var networkType = typeof(PolicyAuthoring).GetNestedType("AutoLocalNetwork", BindingFlags.NonPublic)!;
         var network = JsonSerializer.Deserialize("{\"revision\":\"1\",\"vlanId\":7}", networkType, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var bindings = Array.CreateInstance(typeof(PolicyAuthoring).GetNestedType("NewLocalBinding", BindingFlags.NonPublic)!, 0);
-        var compiled = compile.Invoke(null, [policy, hub, certificateView, null, network, bindings])!;
+        var compiled = compile.Invoke(null, [policy, hub, certificateView, null, network, bindings, false])!;
         var compiledPlan = View(compiled.GetType().GetField("Item1")!.GetValue(compiled)!);
         var signedPolicy = compiledPlan.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         if (signedPolicy.SubjectBindings.Single().SignedCertificate != issuer)

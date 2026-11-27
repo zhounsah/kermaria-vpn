@@ -20,6 +20,10 @@ test("managed-only review describes VLAN, ACL and attachment changes without tec
   assert.match(html, /Liaisons ajoutées ou modifiées/); assert.match(html, /Liaisons retirées/);
   assert.match(html, /Segments VLAN/); assert.match(html, /Règles ACL IP des hubs/);
   for (const value of [digest, "private-hub-id", "10003", "20002", "20003"]) assert.ok(!html.includes(value), value);
+  const physical = { ...preview, physicalBridgeVlans: [37] };
+  assert.deepEqual(parsePreview(physical, preview.hubId, preview.accountRevision, preview.baseRevision).physicalBridgeVlans, [37]);
+  assert.throws(() => parsePreview({ ...physical, physicalBridgeVlans: [37, 37] }, preview.hubId, preview.accountRevision, preview.baseRevision));
+  assert.throws(() => parsePreview({ ...physical, bridgeChanged: true }, preview.hubId, preview.accountRevision, preview.baseRevision));
 });
 after(async () => { await server?.close(); });
 
