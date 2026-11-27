@@ -248,6 +248,7 @@ impl StatusService {
             app.route("/internal/v1/hubs", post(create_hub))
                 .route("/internal/v1/hubs/delete", post(delete_hub))
                 .route("/internal/v1/hub-local-policy", get(hub_local_policy))
+                .route("/internal/v1/server-certificate", get(server_certificate_status))
                 .route("/internal/v1/admission-observation", get(admission_observation))
                 .route("/internal/v1/admission-maintenance", get(admission_maintenance).put(change_admission_maintenance))
         } else if self.state.active {
@@ -1249,6 +1250,26 @@ fn listener_read_authorized(
         return Err(StatusCode::FORBIDDEN);
     }
     Ok(())
+}
+
+async fn server_certificate_status(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use std::sync::atomic::Ordering;
+    listener_read_authorized(&source, &query, &headers)?;
+    let engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let certificate = engine.commercial_listener.as_ref()
+        .filter(|entry| entry.live.load(Ordering::Acquire) && entry.admission_loop.load(Ordering::Acquire))
+        .and_then(|entry| entry.certificate_sha256.as_deref())
+        .filter(|_| engine.policy.issued_at <= now && now < engine.policy.expires_at)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(serde_json::json!({
+        "version": 1, "mode": source.mode, "organization": source.organization_id,
+        "certificateSha256": certificate
+    })))
 }
 
 // These are local engine observations for a future HA readiness decision.

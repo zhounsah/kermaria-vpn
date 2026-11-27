@@ -743,6 +743,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         vec![CertificateDer::from(cert)],
         &c.server_certificate_sha256,
     )?;
+    let listener_certificate = identity.cert.first().cloned().ok_or("commercial TLS identity unavailable")?;
     let certificate_mode = c.authentication.kind == "certificate";
     let mixed_mode = c.authentication.kind == "mixed";
     let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
@@ -774,7 +775,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         (None, Some(endpoint)) => vec![endpoint.local_addr()?],
         _ => return Err("commercial listener unavailable".into()),
     };
-    server.register_commercial_listeners(listeners, &bound_addresses)?;
+    server.register_commercial_tls_listeners(listeners, &bound_addresses, &listener_certificate)?;
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
         organization_id: c.policy_organization.clone(),

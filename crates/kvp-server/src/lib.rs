@@ -146,6 +146,7 @@ impl State {
 #[derive(Clone)]
 pub(crate) struct CommercialListener {
     config: listeners::ListenerConfig,
+    certificate_sha256: Option<String>,
     metrics: Arc<kvp_transport_quic::transport::Metrics>,
     live: Arc<std::sync::atomic::AtomicBool>,
     admission_loop: Arc<std::sync::atomic::AtomicBool>,
@@ -820,6 +821,17 @@ impl Server {
         self.register_commercial_listeners(config, &[address])
     }
     pub fn register_commercial_listeners(&mut self, config: listeners::ListenerConfig, addresses: &[std::net::SocketAddr]) -> Result<(), ServerError> {
+        self.register_commercial_listeners_inner(config, addresses, None)
+    }
+
+    /// Record the leaf identity supplied to the TLS resolver for these bound sockets.
+    pub fn register_commercial_tls_listeners(&mut self, config: listeners::ListenerConfig, addresses: &[std::net::SocketAddr],
+        certificate: &CertificateDer<'_>) -> Result<(), ServerError> {
+        self.register_commercial_listeners_inner(config, addresses, Some(kvp_policy::fingerprint(certificate.as_ref())))
+    }
+
+    fn register_commercial_listeners_inner(&mut self, config: listeners::ListenerConfig, addresses: &[std::net::SocketAddr],
+        certificate_sha256: Option<String>) -> Result<(), ServerError> {
         if addresses.is_empty() || addresses.len() > 2 || addresses.iter().any(|a| a.port() == 0)
             || (addresses.len() == 2 && addresses[0].port() == addresses[1].port()) { return Err(ServerError::InvalidPolicy); }
         let mut expected = listeners::ListenerConfig::ssl_tls(addresses);
@@ -829,6 +841,7 @@ impl Server {
         if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
         state.commercial_listener = Some(CommercialListener {
             config,
+            certificate_sha256,
             metrics: Arc::new(Default::default()),
             live: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             admission_loop: Arc::new(std::sync::atomic::AtomicBool::new(false)),

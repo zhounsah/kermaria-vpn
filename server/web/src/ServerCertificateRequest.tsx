@@ -15,7 +15,7 @@ function pendingRequest(value: unknown): value is PendingRequest {
 
 export default function ServerCertificateRequest({ token, disabled, reason, onBusy, onSelected }: {
   token: string; disabled: boolean; reason: string; onBusy: (busy: boolean) => void;
-  onSelected: (path: string, sha256: string) => Promise<void>;
+  onSelected?: (path: string, sha256: string) => Promise<void>;
 }) {
   const { t } = useLanguage();
   const [requests, setRequests] = useState<PendingRequest[]>([]);
@@ -23,6 +23,7 @@ export default function ServerCertificateRequest({ token, disabled, reason, onBu
   const [dnsName, setDnsName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const retry = useRef<string | null>(null);
   const selected = requests.find(request => request.requestId === selection);
@@ -51,7 +52,7 @@ export default function ServerCertificateRequest({ token, disabled, reason, onBu
 
   async function create(resume?: PendingRequest) {
     if (disabled || loading || (!resume && !dnsName.trim())) return;
-    onBusy(true); setError("");
+    onBusy(true); setError(""); setNotice("");
     try {
       retry.current ??= crypto.randomUUID();
       const requestId = resume?.requestId ?? retry.current;
@@ -77,7 +78,7 @@ export default function ServerCertificateRequest({ token, disabled, reason, onBu
 
   async function install() {
     if (disabled || loading || !selected?.requestPem || !file) return;
-    onBusy(true); setError("");
+    onBusy(true); setError(""); setNotice("");
     try {
       if (file.size < 1 || file.size > 24_576) throw new Error("invalid_issued_certificate");
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -88,7 +89,9 @@ export default function ServerCertificateRequest({ token, disabled, reason, onBu
       const result = await post(`${path}/${selected.requestId}/certificate`, { certificateBase64: btoa(der) });
       if (!isObject(result) || result.available !== true || result.activated !== false || result.chainValidationPerformed !== true ||
           typeof result.certificatePath !== "string" || typeof result.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sha256)) throw new Error();
-      await onSelected(result.certificatePath, result.sha256);
+      if (onSelected) await onSelected(result.certificatePath, result.sha256);
+      else setNotice(t("Certificat ajouté au magasin Windows. Il est disponible pour une prochaine configuration du moteur.",
+        "Certificate added to the Windows certificate store. It is available for a subsequent engine configuration."));
       setRequests(current => current.filter(request => request.requestId !== selected.requestId));
       setSelection(""); setFile(null);
     } catch (failure) {
@@ -120,9 +123,11 @@ export default function ServerCertificateRequest({ token, disabled, reason, onBu
       <label>{t("Certificat public émis", "Issued public certificate")}<input key={selection} type="file" accept=".cer,.der,.crt,.pem"
         onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
       <button type="button" className="secondary" disabled={disabled || !file} onClick={() => void install()}>
-        {t("Installer et sélectionner le certificat", "Install and select certificate")}</button>
+        {onSelected ? t("Installer et sélectionner le certificat", "Install and select certificate")
+          : t("Ajouter au magasin Windows", "Add to the Windows store")}</button>
     </> : <button type="button" className="secondary" disabled={disabled} onClick={() => void create(selected)}>
       {t("Reprendre la demande", "Resume request")}</button>)}
     {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
   </section>;
 }

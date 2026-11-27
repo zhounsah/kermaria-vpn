@@ -267,6 +267,31 @@ public static class CommercialSessionsApi
         return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) is true;
     }
 
+    private sealed record EngineServerCertificate(int Version, string Mode, string Organization, string CertificateSha256);
+
+    internal static async Task<string?> ReadBoundServerCertificate(string organization, int port, string readTokenFile, CancellationToken cancellation)
+    {
+        if (!ProductConfiguration.Id(organization) || port is < 1 or > 65535) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var token = ReadToken(readTokenFile);
+            using var request = Request(HttpMethod.Get, new Connection(port, readTokenFile),
+                "/internal/v1/server-certificate?organization=" + Uri.EscapeDataString(organization), token.Value);
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            var observed = await ReadResponse<EngineServerCertificate>(response, 4096, deadline.Token);
+            return observed.Version == 1 && observed.Mode == "COMMERCIAL" && observed.Organization == organization &&
+                LowerHex(observed.CertificateSha256, 64) ? observed.CertificateSha256 : null;
+        }
+        catch (Exception error) when (StorageFailure(error) || error is HttpRequestException or JsonException or OperationCanceledException or ArgumentException)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
     private static async Task<object?> FetchRuntime(Connection connection, string org, bool listeners, CancellationToken cancellation,
         IPEndPoint[]? expectedTls = null)
     {

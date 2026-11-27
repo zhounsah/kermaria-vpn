@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "rea
 import { Activity, ArrowDownToLine, ClipboardList, LayoutDashboard, Network, Settings, ShieldCheck, RefreshCw, Server, Stethoscope, Radio, Route, GitMerge, FileCheck, SlidersHorizontal, Laptop } from "lucide-react";
 import { auditHeaders } from "./auditReason";
 import ServerManager, { type ManagerPage } from "./ServerManager";
-import SecurityCenter from "./SecurityCenter";
 import ObservedConnections from "./ObservedConnections";
 import ModuleManifestPicker from "./ModuleManifestPicker";
 import { editableConfiguration } from "./ConfigurationEditor";
@@ -22,6 +21,7 @@ const IngressRuntimePanel = lazy(() => import("./IngressRuntimePanel"));
 const IngressPreferencePanel = lazy(() => import("./IngressPreferencePanel"));
 const EngineAdmissionMaintenancePanel = lazy(() => import("./EngineAdmissionMaintenancePanel"));
 const CommercialConfigurationAudit = lazy(() => import("./CommercialConfigurationAudit"));
+const SecurityCenter = lazy(() => import("./SecurityCenter"));
 
 type Configuration = { schemaVersion: number; revision: number; organizations: {id:string;name:string}[]; hubs: {id:string;name?:string;organizationId:string;layer:string}[]; addressPools: {id:string;organizationId:string;prefix:string;name?:string}[]; routes: unknown[]; acl: unknown[]; transports: unknown[]; modules: {id:string;version:string;enabled:boolean}[]; pkiProviders: unknown[]; trustAnchors: unknown[] };
 type Product = { productName:string;configured:boolean;administratorConfigured:boolean;authenticationMode:"password"|"legacy_token"|"unconfigured";dataAdmission:string;networkObjectsCreatedAutomatically:boolean;standaloneIpsec?:boolean };
@@ -77,11 +77,10 @@ export default function CommercialApp() {
   const [modulesAvailable,setModulesAvailable] = useState(false), [modules,setModules] = useState<Module[]>([]);
   const [catalog,setCatalog] = useState<{id:string;version:string}[]>([]);
   const [catalogAvailable,setCatalogAvailable] = useState(false);
-  const [securityOpen,setSecurityOpen] = useState(false);
   const [pickerEditing,setPickerEditing] = useState(false);
   const savedEditor = config ? JSON.stringify(editableConfiguration(config),null,2) : "";
   const dirty = !!config && editor !== savedEditor;
-  const navigationLocked = busy || formOpen || pickerEditing || securityOpen;
+  const navigationLocked = busy || formOpen || pickerEditing;
   const engineSetupAllowed = !!administrator && haAdministrationMode === "windows-engine" && product?.standaloneIpsec !== true;
   function navigate(next: Page) {
     if (next === page) return;
@@ -266,7 +265,10 @@ export default function CommercialApp() {
             hubs={config.hubs} token={legacyToken} disabled={busy || dirty || formOpen}
             administrator={administrator} ipsecPolicyScope={ipsecPolicyScope}/>
         </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
-      {config&&page==="security"&&<section className="panel"><div className="panel-heading"><h2>{t("Certificats et sécurité","Certificates and security")}</h2><button type="button" className="primary" disabled={busy||dirty} onClick={()=>setSecurityOpen(true)}>{t("Ouvrir la gestion des certificats","Open certificate management")}</button></div><p className="panel-note">{t("Consultez les certificats du profil du moteur et les méthodes de gestion disponibles. Les capacités non implémentées restent indisponibles.","Review engine profile certificates and available management methods. Unimplemented capabilities remain unavailable.")}</p>{dirty&&<p className="panel-note">{t("Enregistrez ou rechargez le brouillon avant d’ouvrir les actions de sécurité.","Save or reload the draft before opening security actions.")}</p>}</section>}
+      {config && page === "security" && <Suspense fallback={<p role="status">{t("Ouverture des certificats serveur…", "Opening server certificates…")}</p>}>
+        <SecurityCenter organizations={config.organizations} token={legacyToken} canManageCertificates={engineSetupAllowed}
+          disabled={busy || dirty || pickerEditing} onEditingChange={setFormOpen}/>
+      </Suspense>}
       {config && page === "logs" && <Suspense fallback={<p role="status">{t("Chargement des journaux…", "Loading logs…")}</p>}><CommercialConfigurationAudit token={legacyToken}/></Suspense>}
       {config&&page==="settings"&&<section className="panel"><div className="panel-heading"><h2>{t("État des modules","Module states")}</h2></div>{!modulesAvailable?<p className="empty">{t("État des modules indisponible.","Module states unavailable.")}</p>:modules.length===0?<p className="empty">{t("Aucun module configuré. Choisissez les capacités et leurs dépendances explicitement.","No module configured. Explicitly choose capabilities and dependencies.")}</p>:modules.map(module=><div className="commercial-module" key={module.id}><span>{module.id} · {module.version} · {module.state}</span><button className="secondary" disabled={navigationLocked||dirty||!module.configured} onClick={()=>void moduleOperation(module.id,"activate")}>{t("Activer","Activate")}</button><button className="secondary" disabled={navigationLocked||dirty} onClick={()=>void moduleOperation(module.id,"deactivate")}>{t("Désactiver","Deactivate")}</button></div>)}</section>}
       {config && dirty && !formOpen && <footer className="commercial-draft">
@@ -276,7 +278,6 @@ export default function CommercialApp() {
           <button type="button" className="primary" disabled={navigationLocked} onClick={() => void save()}>{t("Enregistrer", "Save")}</button>
         </div>
       </footer>}
-      {config&&securityOpen&&<SecurityCenter organizations={config.organizations} token={legacyToken} onClose={()=>setSecurityOpen(false)}/>}
     </main></div>
   </div></div>;
 }

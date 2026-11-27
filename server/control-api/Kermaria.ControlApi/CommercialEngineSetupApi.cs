@@ -16,6 +16,11 @@ public static class CommercialEngineSetupApi
     private static readonly SemaphoreSlim Gate=new(1,1);
     private sealed record Input(string? OrganizationId,string? ExpectedConfigSha256,string? Reason,bool Restart);
     private sealed record Target(string Organization,string State,string Command,string HostPath,string HostHash,string ConfigPath,byte[] Config,int Port,string TokenFile,bool Linked,bool Commercial);
+    private sealed record CertificateProfile(string Subject, string Issuer, string Sha256, string SerialNumber,
+        DateTime NotBefore, DateTime NotAfter, bool DateValid)
+    {
+        public bool Available => true;
+    }
     private sealed class Refusal(string reason):Exception(reason);
     [StructLayout(LayoutKind.Sequential)]
     private struct ServiceConfig { public uint Type,Start,Error; public IntPtr Binary,Group;public uint Tag;public IntPtr Dependencies,Account,Display; }
@@ -29,13 +34,17 @@ public static class CommercialEngineSetupApi
             try{
                 var input=await ReadInput(context);var target=Inspect(input.OrganizationId,store,dataDirectory);
                 using var document=JsonDocument.Parse(target.Config);var config=document.RootElement;
-                object Certificate(string field){
+                CertificateProfile? Certificate(string field){
                     try{
                         string? path=config.TryGetProperty(field,out var direct)?direct.GetString():field=="client_ca_der"&&config.TryGetProperty("client_pki",out var pki)&&pki.ValueKind==JsonValueKind.Object?pki.GetProperty("ca_der").GetString():null;
                         byte[] bytes=ReadProtected(path??"",1048576,false);
                         using var certificate=X509CertificateLoader.LoadCertificate(bytes);
-                        return new{available=true,subject=certificate.Subject,issuer=certificate.Issuer,sha256=certificate.GetCertHashString(HashAlgorithmName.SHA256),serialNumber=certificate.SerialNumber,notBefore=certificate.NotBefore.ToUniversalTime(),notAfter=certificate.NotAfter.ToUniversalTime(),dateValid=certificate.NotBefore.ToUniversalTime()<=DateTime.UtcNow&&certificate.NotAfter.ToUniversalTime()>DateTime.UtcNow};
-                    }catch(Exception e)when(Known(e)){return new{available=false};}
+                        var notBefore=certificate.NotBefore.ToUniversalTime();
+                        var notAfter=certificate.NotAfter.ToUniversalTime();
+                        var now=DateTime.UtcNow;
+                        return new(certificate.Subject,certificate.Issuer,certificate.GetCertHashString(HashAlgorithmName.SHA256),
+                            certificate.SerialNumber,notBefore,notAfter,notBefore<=now&&notAfter>now);
+                    }catch(Exception e)when(Known(e)){return null;}
                 }
                 object Crl(string field){
                     JsonElement path;
@@ -50,7 +59,22 @@ public static class CommercialEngineSetupApi
                         return new{configured=true,available=true,sha256=Hash(bytes),bytes=bytes.Length};
                     }catch(Exception e)when(Known(e)){return new{configured=true,available=false};}
                 }
-                return Results.Json(new{available=true,organizationId=target.Organization,serviceState=target.State,identityDirectoryLinked=target.Linked,serverCertificate=Certificate("server_certificate_der"),clientAuthority=Certificate("client_ca_der"),baseCrl=Crl("client_base_crl_der"),deltaCrl=Crl("client_delta_crl_der"),source="configured_engine_profile",chainValidationPerformed=false,configurationEditable=false});
+                var serverCertificate=Certificate("server_certificate_der");
+                string? loadedCertificate=null;
+                if (target.Commercial && target.State == "Running" && config.GetProperty("administration").TryGetProperty("read_token_file",out var readToken) &&
+                    readToken.ValueKind == JsonValueKind.String && readToken.GetString() is { } readTokenFile)
+                    loadedCertificate=await CommercialSessionsApi.ReadBoundServerCertificate(target.Organization,target.Port,readTokenFile,context.RequestAborted);
+                var certificateObservation=loadedCertificate is null ? null : new
+                {
+                    sha256=loadedCertificate,
+                    matchesSaved=serverCertificate is null ? (bool?)null : serverCertificate.Sha256.Equals(loadedCertificate,StringComparison.OrdinalIgnoreCase),
+                    observedAt=DateTimeOffset.UtcNow
+                };
+                return Results.Json(new{available=true,organizationId=target.Organization,serviceState=target.State,
+                    identityDirectoryLinked=target.Linked,serverCertificate=(object?)serverCertificate??new{available=false},
+                    clientAuthority=(object?)Certificate("client_ca_der")??new{available=false},
+                    serverCertificateObservation=certificateObservation,baseCrl=Crl("client_base_crl_der"),deltaCrl=Crl("client_delta_crl_der"),
+                    source="configured_engine_profile",chainValidationPerformed=false,configurationEditable=false});
             }catch(Exception e)when(Known(e)){return Results.Json(new{available=false,reason=Reason(e)});}
         });
         app.MapPost("/api/v1/engine-setup/inspect",async(HttpContext context)=>{
