@@ -17,7 +17,7 @@ public static partial class EngineProvisionApi
 {
     private const string ServiceName="KermariaVpnServerEngine";
     private static readonly SemaphoreSlim Gate=new(1,1);
-    private sealed record Input(string? EngineConfigPath,string? Reason);
+    private sealed record Input(string? EngineConfigPath,string? Reason,bool StartImmediately=false,string? OrganizationId=null);
     private sealed record Owned(string OperationId,string Command,string HostConfigSha256,string EngineConfigSha256,string? TokenSha256,string? PipeConfigSha256);
     private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash,
         string Management,string ManagementHash);
@@ -341,6 +341,47 @@ public static partial class EngineProvisionApi
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
         var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
     }
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static async Task<(bool EngineVerified, bool PackageRefreshed)> StartOwnedEngine(string root, Owned owner,
+        ServiceController service, string id, string actor, string reason, string? expectedPolicySha256 = null)
+    {
+        RequireConfirmedLocalRightsStart(root,owner);
+        if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");
+        bool packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,actor,reason);
+        await PrepareWindowsHaAddress(root);
+        service.Start();await Wait(service,ServiceControllerStatus.Running);
+        try
+        {
+            _=Owner(root);
+            using var engine=JsonDocument.Parse(Read(EngineConfig(root),65536,true));
+            var config=engine.RootElement;
+            string organization=config.GetProperty("policy_organization").GetString()!;
+            var admin=config.GetProperty("administration");
+            int port=admin.GetProperty("port").GetInt32();
+            string token=admin.GetProperty("control_token_file").GetString()!;
+            if(expectedPolicySha256 is null)
+                return (await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,actor,reason,CancellationToken.None),packageRefreshed);
+
+            var endpoints=new List<IPEndPoint> { new(IPAddress.Parse(config.GetProperty("bind_ip").GetString()!),config.GetProperty("port").GetInt32()) };
+            if(config.TryGetProperty("certificate_port",out var certificatePort))
+                endpoints.Add(new(IPAddress.Parse((config.TryGetProperty("certificate_bind_ip",out var certificateBind)
+                    ? certificateBind : config.GetProperty("bind_ip")).GetString()!),certificatePort.GetInt32()));
+            var expectedEndpoints=endpoints.ToArray();
+            using var observation=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            while(!observation.IsCancellationRequested)
+            {
+                var policy=await CommercialSessionsApi.ReadBoundLocalPolicy(organization,port,token,observation.Token);
+                if(policy?.PolicySha256==expectedPolicySha256 && ulong.TryParse(policy.PolicyRevision,out ulong revision) &&
+                    await CommercialSessionsApi.ObserveBoundTlsListeners(organization,port,token,expectedEndpoints,observation.Token) &&
+                    await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,actor,reason,observation.Token,
+                        revision,expectedPolicySha256))
+                    return (true,packageRefreshed);
+                await Task.Delay(250,observation.Token);
+            }
+        }
+        catch(Exception failure)when(Known(failure)){}
+        return (false,packageRefreshed);
+    }
     private static bool Known(Exception e)=>e is Refusal or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or Win32Exception or JsonException or ArgumentException or System.Security.SecurityException or KeyNotFoundException or CryptographicException or OperationCanceledException;
     public static async Task<byte[]> RunPolicyAuthority(byte[] input,CancellationToken stop)
     {
@@ -354,7 +395,7 @@ public static partial class EngineProvisionApi
             return await CommercialPolicyAuthoringApi.RunVerified(tool,hash,payload.Signer,input,stop);
         }catch(Exception e)when(Known(e)){throw new InvalidDataException("Commercial policy authority unavailable or untrusted",e);}
     }
-    public static void Map(WebApplication app,string root,Func<string> actor)
+    public static void Map(WebApplication app,ConfigurationStore store,string root,Func<string> actor)
     {
         MapIngressProvisioning(app,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
@@ -393,11 +434,34 @@ public static partial class EngineProvisionApi
         });
         app.MapPost("/api/v1/engine-setup/provision/install",async(HttpContext c)=>{
             if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
-            var created=new List<string>();string? command=null;bool serviceCreated=false;string op=Guid.NewGuid().ToString("N");
+            var created=new List<string>();string? command=null;bool serviceCreated=false;bool installed=false;string op=Guid.NewGuid().ToString("N");
             try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();byte[] source=EngineSource(input.EngineConfigPath??"",root);var payload=VerifyPayload();
                 if(Exists()||File.Exists(HostConfig(root))||File.Exists(EngineConfig(root))||File.Exists(Marker(root))||File.Exists(Token(root))||File.Exists(PipeConfig(root)))throw new Refusal("existing_service_or_runtime_files");
-                Audit(root,op,"prepared",who,reason);StorageSecurity.EnsurePrivateDirectory(Dir(root),machineOwned:true);
                 using var engineDoc=JsonDocument.Parse(source);
+                string? expectedPolicySha256=null;
+                ulong? expectedRevision=null;
+                if(input.StartImmediately)
+                {
+                    if(!ulong.TryParse(c.Request.Headers.IfMatch.ToString(),out ulong revision)||revision!=store.Read().Revision||
+                        input.OrganizationId!=engineDoc.RootElement.GetProperty("policy_organization").GetString())
+                        throw new Refusal("configuration_revision_conflict");
+                    string preparation=Path.GetDirectoryName(input.EngineConfigPath!)!;
+                    const string prefix="engine-preparation-";
+                    string name=Path.GetFileName(preparation);
+                    if(!Equal(Path.GetDirectoryName(preparation)??"",Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)))||
+                        !Equal(Path.GetFileName(input.EngineConfigPath!),"engine.json")||
+                        !name.StartsWith(prefix,StringComparison.Ordinal)||!Guid.TryParseExact(name[prefix.Length..],"N",out _))
+                        throw new Refusal("managed_preparation_required");
+                    using var receipt=JsonDocument.Parse(Read(Path.Combine(preparation,"READY.json"),4096,true));
+                    var prepared=receipt.RootElement;
+                    if(prepared.GetProperty("revision").GetUInt64()!=revision||prepared.GetProperty("actor").GetString()!=who||
+                        !Equal(prepared.GetProperty("engineConfigSha256").GetString()??"",Hash(source)))
+                        throw new Refusal("preparation_changed");
+                    expectedRevision=revision;
+                    EnsureNoPendingPolicyTransition(root);
+                    expectedPolicySha256=Hash(Read(engineDoc.RootElement.GetProperty("policy_document").GetString()!,16*1024*1024,false)).ToLowerInvariant();
+                }
+                Audit(root,op,"prepared",who,reason);StorageSecurity.EnsurePrivateDirectory(Dir(root),machineOwned:true);
                 bool directoryMode=UsesDirectoryBroker(engineDoc.RootElement.GetProperty("authentication").GetProperty("type").GetString());
                 string? tokenHash=null,pipeHash=null;
                 if(directoryMode){
@@ -417,9 +481,33 @@ public static partial class EngineProvisionApi
                 Write(Marker(root),JsonSerializer.SerializeToUtf8Bytes(owned));created.Add(Marker(root));
                 // Reverify immediately before SCM creation; never replace an existing service.
                 var current=VerifyPayload();if(current!=payload)throw new Refusal("payload_changed");
+                if(expectedRevision is ulong checkedRevision&&store.Read().Revision!=checkedRevision)throw new Refusal("configuration_revision_conflict");
                 Create(command);serviceCreated=true;AssertService(command);Audit(root,op,"installed",who,reason);
+                installed=true;
+                if(input.StartImmediately)
+                {
+                    using var service=new ServiceController(ServiceName);
+                    Audit(root,op,"starting",who,reason);
+                    var started=await StartOwnedEngine(root,Owner(root),service,op,who,reason,expectedPolicySha256);
+                    service.Refresh();
+                    string state=service.Status.ToString();
+                    bool verified=started.EngineVerified&&service.Status==ServiceControllerStatus.Running;
+                    Audit(root,op,verified?"start-verified":"start-unverified",who,reason);
+                    return Results.Json(new{ok=true,operationId=op,serviceState=state,engineVerified=verified,
+                        reason=verified?null:"engine_observation_unavailable",vpnConnected=false});
+                }
                 return Results.Json(new{ok=true,operationId=op,serviceState="Stopped",vpnConnected=false});
             }catch(Exception e)when(Known(e)){
+                if(installed)
+                {
+                    string state="Unverifiable";
+                    try{_=Owner(root);using var service=new ServiceController(ServiceName);state=service.Status.ToString();}
+                    catch(Exception failure)when(Known(failure)){}
+                    try{Audit(root,op,"start-failed",actor(),e is Refusal?e.Message:"service_start_failed");}
+                    catch(Exception failure)when(Known(failure)){}
+                    return Results.Json(new{ok=true,operationId=op,serviceState=state,engineVerified=false,
+                        reason=e is Refusal?e.Message:"service_start_failed",vpnConnected=false});
+                }
                 if(serviceCreated&&command is not null){try{Delete(command);serviceCreated=false;}catch(Exception failure)when(Known(failure)){}}
                 if(!serviceCreated){foreach(string path in created.AsEnumerable().Reverse())try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}
                 return Results.Json(new{ok=false,operationId=op,reason=e is Refusal?e.Message:"installation_failed",cleanupIncomplete=serviceCreated},statusCode:409);
@@ -433,21 +521,7 @@ public static partial class EngineProvisionApi
                     bool engineVerified=false;
                     bool packageRefreshed=false;
                     if(operation=="start"){
-                        RequireConfirmedLocalRightsStart(root,owner);
-                        if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");
-                        packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,who,reason);
-                        await PrepareWindowsHaAddress(root);
-                        service.Start();await Wait(service,ServiceControllerStatus.Running);
-                        // SCM Running alone is not evidence of engine readiness. The
-                        // existing authenticated session probe binds the UI only if
-                        // it observes the configured organization on the engine.
-                        try{
-                            _=Owner(root);using var engine=JsonDocument.Parse(Read(EngineConfig(root),65536,true));
-                            string organization=engine.RootElement.GetProperty("policy_organization").GetString()??"";
-                            var admin=engine.RootElement.GetProperty("administration");
-                            int port=admin.GetProperty("port").GetInt32();string token=admin.GetProperty("control_token_file").GetString()??"";
-                            engineVerified=await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,who,reason,CancellationToken.None);
-                        }catch(Exception failure)when(Known(failure)){engineVerified=false;}
+                        (engineVerified,packageRefreshed)=await StartOwnedEngine(root,owner,service,id,who,reason);
                     }
                     else if(operation=="stop"){if(service.Status!=ServiceControllerStatus.Running)throw new Refusal("service_not_running");service.Stop();await Wait(service,ServiceControllerStatus.Stopped);}
                     else {if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");Delete(owner.Command);service.Dispose();foreach(string f in new[]{Marker(root),HostConfig(root),EngineConfig(root)})File.Delete(f);if(owner.PipeConfigSha256 is not null)File.Delete(PipeConfig(root));if(owner.TokenSha256 is not null)File.Delete(Token(root));}

@@ -469,6 +469,29 @@ try{
  results.Add(new{name="wire commercial stopped listener and unavailable metrics",kind="wire_fixture",accepted=true});
  if(parseRuntime.Invoke(null,[wire,"other-org",true]) is not null)throw new InvalidOperationException("Cross-organization status accepted");
  results.Add(new{name="wire cross-organization listener refused",kind="wire_fixture",accepted=false});
+ var parsePreparedListeners=typeof(CommercialSessionsApi).GetMethod("ParseRuntimeCore",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
+ var expectedEndpoint=new IPEndPoint(IPAddress.Parse("192.0.2.1"),443);
+ bool ListenerVerified(byte[] status, string org, params IPEndPoint[] endpoints) =>
+     parsePreparedListeners.Invoke(null,[status,org,true,endpoints]) is true;
+ var startupWire=System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(wire))!;
+ startupWire["listeners"]![0]!["state"]="listening";
+ byte[] listening=JsonSerializer.SerializeToUtf8Bytes(startupWire);
+ if(!ListenerVerified(listening,"qa-org",expectedEndpoint)||ListenerVerified(wire,"qa-org",expectedEndpoint)||
+     ListenerVerified(listening,"other-org",expectedEndpoint)||ListenerVerified(listening,"qa-org",new IPEndPoint(expectedEndpoint.Address,444))||
+     ListenerVerified(listening,"qa-org",new IPEndPoint(IPAddress.IPv6Loopback,443))||
+     ListenerVerified(listening,"qa-org",expectedEndpoint,new IPEndPoint(expectedEndpoint.Address,444)))
+     throw new InvalidOperationException("Prepared TLS listener observation scope was not enforced");
+ var secondListener=startupWire["listeners"]![0]!.DeepClone();
+ secondListener["id"]="two";secondListener["instance_id"]="commercial-tls-two";secondListener["port"]=444;
+ startupWire["listeners"]!.AsArray().Add(secondListener);
+ var secondEndpoint=new IPEndPoint(expectedEndpoint.Address,444);
+ byte[] bothListening=JsonSerializer.SerializeToUtf8Bytes(startupWire);
+ if(!ListenerVerified(bothListening,"qa-org",expectedEndpoint,secondEndpoint)||ListenerVerified(bothListening,"qa-org",expectedEndpoint))
+     throw new InvalidOperationException("Mixed listeners must be observed together");
+ startupWire["mode"]="PRODUCTION_TARGET";
+ if(ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
+     throw new InvalidOperationException("Lab status cannot confirm a commercial startup");
+ results.Add(new{name="wire startup requires exact bound commercial TLS listeners",kind="wire_fixture",accepted=true});
  byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null, ushort? vlanId = null) => JsonSerializer.SerializeToUtf8Bytes(new {
      version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
      hubs=Array.Empty<object>(), sessions=Array.Empty<object>(), localPorts=Array.Empty<object>(),
@@ -519,6 +542,8 @@ try{
  foreach(string path in new[]{"/api/v1/administration/capabilities","/api/v1/administration/diagnostics","/api/v1/administration/clients","/api/v1/administration/protocols","/api/v1/admin/session","/api/v1/engine-setup/server-certificates","/api/v1/engine-setup/policy/recovery","/api/v1/policy-authoring/state","/api/v1/directory-authentication/qa-org/users?query=qa"})
   using(await Check("anonymous denied "+path,anonymous,path,HttpStatusCode.Unauthorized)){}
  using(await Check("anonymous authority denied",anonymous,"/api/v1/policy-authoring/prepare",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
+ using(await Check("anonymous combined installation denied",anonymous,"/api/v1/engine-setup/provision/install",HttpStatusCode.Unauthorized,
+     HttpMethod.Post,"{\"startImmediately\":true}")){}
  foreach(string action in new[]{"prepare","confirm"})using(await Check("anonymous policy transition denied "+action,anonymous,"/api/v1/engine-setup/policy/"+action,HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
  using(await Check("invalid policy transition review refused",authenticated,"/api/v1/engine-setup/policy/confirm",HttpStatusCode.Conflict,HttpMethod.Post,"{\"reviewId\":\"missing\",\"confirmationSha256\":\"invalid\",\"acceptInterruption\":true}")){}
  using(await Check("anonymous update mutation denied",anonymous,"/api/v1/administration/updates/qa-org/configure",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}

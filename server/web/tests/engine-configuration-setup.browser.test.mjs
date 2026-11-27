@@ -35,7 +35,8 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.on("pageerror", error => console.error(error));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   const first = "a".repeat(64), second = "b".repeat(64);
-  let preparation, initialization;
+  let preparation, initialization, installation;
+  let engineVerified = false;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/engine-setup/initial-protection")) {
@@ -46,6 +47,12 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     if (path.endsWith("/provision/prepare")) {
       preparation = route.request().postDataJSON();
       await route.fulfill({ json: { ok: true, engineConfigPath: "C:\\fixture\\engine.json", serviceInstalled: false } });
+      return;
+    }
+    if (path.endsWith("/provision/install")) {
+      assert.equal(route.request().headers()["if-match"], "1");
+      installation = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true, serviceState: "Running", engineVerified } });
       return;
     }
     const data = path.endsWith("/configuration") ? { revision: 1 }
@@ -67,14 +74,19 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.deepEqual(initialization, { organizationId: "org-test", expectedConfigurationRevision: 1, confirmLocalCustody: true });
   assert.equal(await page.getByLabel("Politique publiée et vérifiée").isVisible(), false);
   const selection = page.getByLabel("Certificat existant dans le magasin machine");
-  await selection.selectOption(first);
-  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  const selectCertificate = async sha256 => {
+    await selection.selectOption(sha256);
+    await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+    await page.getByText("Certificat public sélectionné pour la préparation", { exact: true }).waitFor();
+  };
+  await selectCertificate(first);
+  await page.getByText("Installation manuelle avancée", { exact: true }).click();
   const prepare = page.getByRole("button", { name: "Préparer et enregistrer cette configuration" });
   assert.equal(await prepare.isEnabled(), true);
   await selection.selectOption(second);
   assert.equal(await prepare.isDisabled(), true);
   assert.equal(await page.getByText("Certificat public sélectionné pour la préparation").count(), 0);
-  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  await selectCertificate(second);
   assert.equal(await prepare.isEnabled(), true);
   await page.getByLabel("Fichier public existant — mode expert").check();
   assert.equal(await prepare.isDisabled(), true);
@@ -82,8 +94,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await page.getByLabel("Fichier public existant — mode expert").uncheck();
   assert.equal(await selection.inputValue(), "");
   assert.equal(await prepare.isDisabled(), true);
-  await selection.selectOption(first);
-  await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
+  await selectCertificate(first);
   await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
   await page.getByLabel("Port TLS/TCP VPN").fill("443");
   assert.equal(await page.getByLabel("Port de contrôle local — facultatif").isVisible(), false);
@@ -122,4 +133,25 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.deepEqual(preparation.indexedCustody, { providerIdentity: "c".repeat(64), publicationDirectory: "C:\\fixture\\publications", serverCaDer: "C:\\fixture\\ca.der", serverCrlDer: "C:\\fixture\\ca.crl", clientCertificateDer: "C:\\fixture\\client.der" });
   await page.getByLabel("Utiliser des fichiers existants — mode expert").check();
   assert.equal(await page.getByLabel("Utiliser le dépositaire configuré et les publications indexées").isChecked(), false);
+
+  await page.getByLabel("Utiliser des fichiers existants — mode expert").uncheck();
+  const activate = page.getByRole("button", { name: "Installer et démarrer le moteur VPN" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await activate.click();
+  assert.equal(installation, undefined);
+  page.once("dialog", dialog => dialog.accept());
+  await activate.click();
+  await page.getByRole("alert").filter({ hasText: "L’ouverture des écoutes VPN n’a pas été confirmée" }).waitFor();
+  assert.deepEqual(installation, { engineConfigPath: "C:\\fixture\\engine.json", reason: preparation.reason,
+    organizationId: "org-test", startImmediately: true });
+  assert.equal(await page.getByText(/Moteur VPN prêt/).count(), 0);
+
+  engineVerified = true;
+  await page.reload();
+  await selectCertificate(first);
+  await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
+  await page.getByLabel("Port TLS/TCP VPN").fill("443");
+  page.once("dialog", dialog => dialog.accept());
+  await activate.click();
+  await page.getByRole("status").filter({ hasText: /Moteur VPN prêt/ }).waitFor();
 });

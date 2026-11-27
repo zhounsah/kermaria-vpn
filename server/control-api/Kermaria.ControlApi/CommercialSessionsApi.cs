@@ -250,7 +250,16 @@ public static class CommercialSessionsApi
     private static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     private static bool ValidListenerId(string? id) => id is { Length: > 0 and <= 160 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     private static bool DecimalCounter(string? x) => ulong.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n.ToString(CultureInfo.InvariantCulture) == x;
-    private static async Task<object?> FetchRuntime(Connection connection, string org, bool listeners, CancellationToken cancellation)
+    internal static async Task<bool> ObserveBoundTlsListeners(string organization, int controlPort, string tokenFile,
+        IPEndPoint[] expected, CancellationToken cancellation)
+    {
+        if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || expected.Length is < 1 or > 2)
+            throw new InvalidDataException("Exact TLS listener scope required");
+        return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) is true;
+    }
+
+    private static async Task<object?> FetchRuntime(Connection connection, string org, bool listeners, CancellationToken cancellation,
+        IPEndPoint[]? expectedTls = null)
     {
         try {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
@@ -260,10 +269,11 @@ public static class CommercialSessionsApi
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 262144) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
             byte[] bytes = await ReadBounded(stream, 262144, deadline.Token);
-            return ParseRuntime(bytes, org, listeners);
+            return ParseRuntimeCore(bytes, org, listeners, expectedTls);
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
-    private static object? ParseRuntime(byte[] bytes, string org, bool listeners)
+    private static object? ParseRuntime(byte[] bytes, string org, bool listeners) => ParseRuntimeCore(bytes, org, listeners, null);
+    private static object? ParseRuntimeCore(byte[] bytes, string org, bool listeners, IPEndPoint[]? expectedTls)
     {
             using var json = JsonDocument.Parse(bytes); ConfigurationStore.Unique(json.RootElement);
             if (listeners) {
@@ -271,6 +281,12 @@ public static class CommercialSessionsApi
                 if (v is null || v.Version != 1 || !ValidMode(v.Mode) || v.OrganizationId != org || v.Revision == 0 || v.Listeners is null || v.Listeners.Length > 96 || v.Configuration is null || v.Configuration.SchemaVersion != 1 || v.Configuration.Revision != v.Revision || v.Configuration.Listeners is null || v.Configuration.Listeners.Length > 32 || v.LastAttempts.ValueKind != JsonValueKind.Array || v.LastAttempts.GetArrayLength() > 256 || v.AuditError.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)) return null;
                 if (v.Configuration.Listeners.Any(x => x is null || !ValidId(x.Id) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || x.CertificateRef != "configured") || v.Configuration.Listeners.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=v.Configuration.Listeners.Length) return null;
                 if (v.Listeners.Any(x => x is null || !ValidId(x.Id) || !ValidListenerId(x.InstanceId) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || (x.State is not ("listening" or "draining" or "disabled")&&!(v.Mode=="COMMERCIAL"&&x.State=="stopped")) || x.LastError is { Length: > 1024 } || x.MetricsUnavailable is not null&&(x.MetricsUnavailable.Length>3||x.MetricsUnavailable.Distinct(StringComparer.Ordinal).Count()!=x.MetricsUnavailable.Length||x.MetricsUnavailable.Any(metric=>metric is not("connections_accepted" or "admissions_rejected" or "connections_dropped")))) || v.Listeners.Select(x=>x.InstanceId).Distinct(StringComparer.Ordinal).Count()!=v.Listeners.Length) return null;
+                if (expectedTls is not null)
+                {
+                    var live = v.Listeners.Where(listener => listener.Type == "tls_tcp" && listener.State == "listening").ToArray();
+                    return v.Mode == "COMMERCIAL" && live.Length == expectedTls.Length && expectedTls.All(endpoint =>
+                        live.Count(listener => listener.Port == endpoint.Port && IPAddress.Parse(listener.Bind).Equals(endpoint.Address)) == 1);
+                }
                 return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived.ToString(CultureInfo.InvariantCulture) }).ToArray() };
             }
             var s = json.Deserialize<StatusSnapshot>(RuntimeJson);
