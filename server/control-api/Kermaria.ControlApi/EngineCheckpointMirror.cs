@@ -9,8 +9,9 @@ public static partial class EngineProvisionApi
 {
     private const uint MoveReplaceExisting = 1;
     private const uint MoveWriteThrough = 8;
+    internal sealed record InstalledStartupCustodian(string Host, int Port, string ServerCertificateSha256, string ClientCertificateSha256);
     internal sealed record InstalledIndexedAuthority(string History, string Directory, string TrustAnchor,
-        string TrustAnchorSha256, string Checkpoint, string ProfileSha256);
+        string TrustAnchorSha256, string Checkpoint, string ProfileSha256, InstalledStartupCustodian? StartupCustodian);
     private sealed record IndexedCheckpointIntent(string OrganizationId, string AuthorityId, IndexedCheckpoint Current,
         IndexedCheckpoint Successor, string PolicySha256);
 
@@ -31,9 +32,12 @@ public static partial class EngineProvisionApi
         {
             var owner = Owner(root);
             if (!Equal(Hash(config), owner.EngineConfigSha256)) throw new InvalidDataException("Installed policy scope changed");
+            var startup = parsed.RootElement.TryGetProperty("startup_checkpoint_custodian", out var custodian) ?
+                new InstalledStartupCustodian(custodian.GetProperty("host").GetString() ?? "", custodian.GetProperty("port").GetInt32(),
+                    custodian.GetProperty("server_certificate_sha256").GetString() ?? "", custodian.GetProperty("client_certificate_sha256").GetString() ?? "") : null;
             return new(history, directory.GetString() ?? "", authority.GetProperty("trust_anchor").GetString() ?? "",
                 authority.GetProperty("trust_anchor_sha256").GetString() ?? "", authority.GetProperty("checkpoint").GetString() ?? "",
-                authority.GetProperty("profile_sha256").GetString() ?? "");
+                authority.GetProperty("profile_sha256").GetString() ?? "", startup);
         }
         catch (Refusal error) { throw new InvalidDataException("Indexed policy scope unavailable", error); }
     }
@@ -42,38 +46,48 @@ public static partial class EngineProvisionApi
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool MoveIndexedFile(string currentPath, string newPath, uint flags);
 
-    internal static bool UnchangedIndexedRenewal(byte[] history, ulong now)
+    private static (byte[] Previous, byte[] Next)? IndexedPolicyPair(byte[] history)
     {
         using var parsed = JsonDocument.Parse(history);
         var entries = parsed.RootElement;
-        if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() < 2) return false;
-        const int policyLimit = 1_048_576;
+        if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() < 2) return null;
 
-        static JsonObject Policy(JsonElement entry)
+        static byte[] Decode(JsonElement bytes, int limit)
         {
-            byte[] Decode(JsonElement bytes, int limit)
-            {
-                if (bytes.ValueKind != JsonValueKind.Array || bytes.GetArrayLength() is < 1 || bytes.GetArrayLength() > limit)
-                    throw new InvalidDataException("Invalid signed renewal history");
-                return bytes.EnumerateArray().Select(item => item.GetByte()).ToArray();
-            }
+            if (bytes.ValueKind != JsonValueKind.Array || bytes.GetArrayLength() < 1 || bytes.GetArrayLength() > limit)
+                throw new InvalidDataException("Invalid signed renewal history");
+            return bytes.EnumerateArray().Select(item => item.GetByte()).ToArray();
+        }
+
+        static byte[] Policy(JsonElement entry)
+        {
             using var statement = JsonDocument.Parse(Decode(entry.GetProperty("document"), 8 * 1024 * 1024));
-            Kermaria.Configuration.ConfigurationStore.Unique(statement.RootElement);
-            byte[] document = Decode(statement.RootElement.GetProperty("policy_document"), policyLimit);
+            ConfigurationStore.Unique(statement.RootElement);
+            return Decode(statement.RootElement.GetProperty("policy_document"), 1_048_576);
+        }
+
+        return (Policy(entries[entries.GetArrayLength() - 2]), Policy(entries[entries.GetArrayLength() - 1]));
+    }
+
+    private static bool IsIndexedTimeOnlyChange(byte[] before, byte[] after, ulong now, bool allowExpiredPredecessor)
+    {
+        static JsonObject ReadPolicy(byte[] document)
+        {
             using var policy = JsonDocument.Parse(document);
-            Kermaria.Configuration.ConfigurationStore.Unique(policy.RootElement);
+            ConfigurationStore.Unique(policy.RootElement);
             return JsonNode.Parse(document)?.AsObject() ?? throw new InvalidDataException("Invalid renewal policy");
         }
 
-        var previous = Policy(entries[entries.GetArrayLength() - 2]);
-        var next = Policy(entries[entries.GetArrayLength() - 1]);
+        var previous = ReadPolicy(before);
+        var next = ReadPolicy(after);
         ulong oldRevision = previous["revision"]!.GetValue<ulong>();
         ulong previousIssued = previous["issued_at"]!.GetValue<ulong>();
         ulong previousExpiry = previous["expires_at"]!.GetValue<ulong>();
         ulong nextIssued = next["issued_at"]!.GetValue<ulong>();
+        ulong nextExpiry = next["expires_at"]!.GetValue<ulong>();
         if (oldRevision == ulong.MaxValue || next["revision"]!.GetValue<ulong>() != oldRevision + 1 ||
-            previousExpiry <= now || nextIssued > now || nextIssued < previousIssued ||
-            next["expires_at"]!.GetValue<ulong>() <= previousExpiry)
+            (!allowExpiredPredecessor && previousExpiry <= now) || nextIssued > now || nextIssued < previousIssued ||
+            nextIssued >= previousExpiry || nextExpiry <= previousExpiry || nextExpiry <= now)
             return false;
         foreach (string key in new[] { "revision", "issued_at", "expires_at" })
         {
@@ -83,10 +97,16 @@ public static partial class EngineProvisionApi
         return JsonNode.DeepEquals(previous, next);
     }
 
-    /// <summary>Mirrors an observed independent decision after staging the exact signed history.</summary>
-    static async Task<byte[]?> ReconcileIndexedCheckpoint(string root, string organization, string authorityId, string checkpoint,
-        byte[] expectedFloor, byte[] expectedEngineConfiguration, CommercialPolicyAuthoringApi.IndexedPublication publication,
-        string operation, string actor, string reason, CancellationToken stop)
+    internal static bool UnchangedIndexedRenewal(byte[] history, ulong now) =>
+        IndexedPolicyPair(history) is { } pair && IsIndexedTimeOnlyChange(pair.Previous, pair.Next, now, allowExpiredPredecessor: false);
+
+    internal static bool MatchesIndexedAutomaticRenewal(byte[] history, AutomaticRenewalTarget target, ulong now) =>
+        IndexedPolicyPair(history) is { } pair &&
+        Hash(pair.Previous).ToLowerInvariant() == target.PreviousPolicySha256 &&
+        Hash(pair.Next).ToLowerInvariant() == target.PolicySha256 &&
+        IsIndexedTimeOnlyChange(pair.Previous, pair.Next, now, allowExpiredPredecessor: true);
+
+    static CommercialCheckpointSettings? LoadConfiguredCheckpointCustodian(string root, string organization, string authorityId, string checkpoint)
     {
         string settingsPath = Path.Combine(root, "checkpoint-custodian-client.json");
         if (!File.Exists(settingsPath)) return null;
@@ -96,6 +116,59 @@ public static partial class EngineProvisionApi
         if (settings.OrganizationId != organization || settings.AuthorityId != authorityId ||
             !string.Equals(Path.GetFullPath(settings.CheckpointPath), Path.GetFullPath(checkpoint), StringComparison.OrdinalIgnoreCase))
             throw new Refusal("checkpoint_custodian_scope_mismatch");
+        return settings;
+    }
+
+    internal static async Task RequireCurrentAutomaticCheckpoint(string root, AutomaticRenewalSettings delegation,
+        AutomaticRenewalTarget target, CancellationToken stop)
+    {
+        var indexed = ReadInstalledIndexedAuthority(root, delegation.OrganizationId, delegation.AuthorityId)
+            ?? throw new Refusal("automatic_renewal_requires_indexed_custody");
+        if (indexed.TrustAnchorSha256 != delegation.TrustAnchorSha256)
+            throw new Refusal("automatic_renewal_authority_mismatch");
+        var settings = LoadConfiguredCheckpointCustodian(root, delegation.OrganizationId, delegation.AuthorityId, indexed.Checkpoint)
+            ?? throw new Refusal("checkpoint_custodian_configuration_required");
+        RequireConfiguredStartupCustodian(indexed.StartupCustodian, settings, delegation.CustodianServerCertificateSha256);
+        byte[] local = Read(indexed.Checkpoint, 65536, false);
+        var expected = JsonSerializer.Deserialize<IndexedCheckpoint>(local, CommercialCheckpointClient.Json);
+        if (expected is not { Valid: true } || expected.Revision != target.PreviousRevision)
+            throw new Refusal("checkpoint_mirror_invalid");
+        using var identity = CommercialHaConfiguration.OpenCertificate(settings.ClientCertificateSha256);
+        using var client = new CommercialCheckpointClient(settings, identity);
+        if (await client.ReadAsync(stop) != expected ||
+            !CryptographicOperations.FixedTimeEquals(local, Read(indexed.Checkpoint, 65536, false)))
+            throw new Refusal("checkpoint_custodian_divergence");
+    }
+
+    private static void RequireConfiguredStartupCustodian(InstalledStartupCustodian? startup,
+        CommercialCheckpointSettings settings, string expectedServerPin)
+    {
+        var endpoint = settings.Validate();
+        if (startup is null || settings.ServerCertificateSha256 != expectedServerPin ||
+            !Equal(startup.ServerCertificateSha256, settings.ServerCertificateSha256) ||
+            !Equal(startup.ClientCertificateSha256, settings.ClientCertificateSha256) ||
+            startup.Port != endpoint.Port ||
+            !(string.Equals(startup.Host, endpoint.IdnHost, StringComparison.OrdinalIgnoreCase) ||
+                System.Net.IPAddress.TryParse(startup.Host, out var installed) &&
+                System.Net.IPAddress.TryParse(endpoint.IdnHost, out var configured) && installed.Equals(configured)))
+            throw new Refusal("automatic_renewal_custody_changed");
+    }
+
+    /// <summary>Mirrors an observed independent decision after staging the exact signed history.</summary>
+    static async Task<byte[]?> ReconcileIndexedCheckpoint(string root, string organization, string authorityId, string checkpoint,
+        byte[] expectedFloor, byte[] expectedEngineConfiguration, CommercialPolicyAuthoringApi.IndexedPublication publication,
+        string operation, string actor, string reason, CancellationToken stop, string? expectedCustodianPin = null,
+        AutomaticRenewalTarget? automatic = null)
+    {
+        var settings = LoadConfiguredCheckpointCustodian(root, organization, authorityId, checkpoint);
+        if (expectedCustodianPin is not null)
+        {
+            if (settings is null) throw new Refusal("checkpoint_custodian_configuration_required");
+            var indexed = ReadInstalledIndexedAuthority(root, organization, authorityId)
+                ?? throw new Refusal("automatic_renewal_requires_indexed_custody");
+            RequireConfiguredStartupCustodian(indexed.StartupCustodian, settings, expectedCustodianPin);
+        }
+        if (settings is null) return null;
 
         var before = JsonSerializer.Deserialize<IndexedCheckpoint>(expectedFloor, CommercialCheckpointClient.Json)
             ?? throw new Refusal("checkpoint_mirror_invalid");
@@ -105,8 +178,11 @@ public static partial class EngineProvisionApi
         using var client = new CommercialCheckpointClient(settings, identity);
         try
         {
+            ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            bool timeOnly = automatic is null ? UnchangedIndexedRenewal(publication.History, now) :
+                MatchesIndexedAutomaticRenewal(publication.History, automatic, now);
             if (before.Revision != ulong.MaxValue && target.Revision == before.Revision + 1 &&
-                UnchangedIndexedRenewal(publication.History, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())))
+                timeOnly)
             {
                 var intent = new IndexedCheckpointIntent(organization, authorityId, before, target, publication.PolicySha256);
                 string intentPath = Path.Combine(root, $"indexed-checkpoint-intent-{target.PublicationSha256}.json");

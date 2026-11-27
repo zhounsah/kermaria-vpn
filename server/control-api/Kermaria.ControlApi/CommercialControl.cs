@@ -131,6 +131,12 @@ public static class CommercialControl
             registry.RestoreConfiguredPackages(store.Read());
             builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store, logger: services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
             builder.Services.AddHostedService(_ => windowsHa);
+            if (OperatingSystem.IsWindows())
+            {
+                builder.Services.AddSingleton(services => new CommercialAutomaticRenewalService(directory, store,
+                    () => administratorId, services.GetRequiredService<ILogger<CommercialAutomaticRenewalService>>()));
+                builder.Services.AddHostedService(services => services.GetRequiredService<CommercialAutomaticRenewalService>());
+            }
         }
         if (configurationAuthority is { ReplicatesLocalHubAccounts: true } localAccountAuthority)
             builder.Services.AddHostedService(services => new CommercialDirectoryPipeService(directory, store, () => localAccountAuthority.Lease, services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
@@ -262,6 +268,7 @@ public static class CommercialControl
         EngineProvisionApi.Map(app,directory,()=>administratorId!);
         EngineProvisionApi.MapWindowsHa(app,windowsHa!,()=>administratorId!);
         EngineProvisionApi.MapPolicyTransitions(app,store,directory,()=>administratorId!);
+        EngineProvisionApi.MapAutomaticRenewalStatus(app,directory,store,()=>administratorId!);
         EnginePreparationApi.Map(app,store,directory,()=>administratorId!);
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);
         CommercialAdministrationApi.Map(app,store,directory,()=>administratorId!);

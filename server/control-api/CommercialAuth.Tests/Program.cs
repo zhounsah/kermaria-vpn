@@ -547,10 +547,22 @@ try{
  using (await Check("unknown hub returns no application state", authenticated, localApplication, HttpStatusCode.NotFound)) { }
  const string trafficApplication = "/api/v1/hubs/qa-org/qa-hub/traffic-rules/application";
  const string bridgeOptions = "/api/v1/hubs/qa-org/qa-hub/bridge-options";
+ const string automaticRenewal = "/api/v1/engine-setup/policy/automatic-renewal";
  using (await Check("anonymous ACL application denied", anonymous, trafficApplication, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no ACL application", authenticated, trafficApplication, HttpStatusCode.NotFound)) { }
  using (await Check("anonymous bridge options denied", anonymous, bridgeOptions, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no bridge options", authenticated, bridgeOptions, HttpStatusCode.NotFound)) { }
+ using (await Check("anonymous automatic renewal status denied", anonymous, automaticRenewal, HttpStatusCode.Unauthorized)) { }
+ string armRenewal = JsonSerializer.Serialize(new { organizationId = "qa-org", authorityId = "qa-authority", enabled = true });
+ using (await Check("anonymous automatic renewal enable refused", anonymous, automaticRenewal,
+     HttpStatusCode.Unauthorized, HttpMethod.Put, armRenewal, true)) { }
+ using (var renewal = await Check("fresh installation has no automatic renewal delegation", authenticated, automaticRenewal, HttpStatusCode.OK))
+     if (renewal.RootElement.GetProperty("state").GetString() != "not_configured")
+         throw new InvalidOperationException("Fresh installation activated renewal automatically");
+ using (await Check("automatic renewal requires an installed indexed authority", authenticated, automaticRenewal,
+     HttpStatusCode.Conflict, HttpMethod.Put, armRenewal, true)) { }
+ if (File.Exists(Path.Combine(root, "automatic-renewal.json")))
+     throw new InvalidOperationException("Unqualified authority could provision automatic renewal");
  var product = new ConfigurationStore(root);
  var current = product.Read();
  product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },

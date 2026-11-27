@@ -12,6 +12,29 @@ internal static class ManagedPolicyCompilationTests
         string State(ulong? revision, string? published, ulong? expiry, bool trusted, string? observed, string? actual) =>
             (string)applicationState.Invoke(null, [revision, published, expiry, trusted, observed, actual, 100UL])!;
         string firstHash = new('a', 64), otherHash = new('b', 64);
+        var settingsType = typeof(PolicyAuthoring).Assembly.GetType("AutomaticRenewalSettings") ?? throw new InvalidOperationException();
+        var checkDelegation = typeof(PolicyAuthoring).GetMethod("CheckAutomaticRenewalDelegation",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) ?? throw new InvalidOperationException();
+        object Settings(string organization = "org", string authority = "authority", string owner = "owner", string custodian = "custodian",
+            string? anchor = null, string? checkpoint = null, bool enabled = true, uint lead = 3600) =>
+            Activator.CreateInstance(settingsType, "kermaria-automatic-renewal-v1", enabled, organization, authority, owner, custodian,
+                anchor ?? firstHash, checkpoint ?? firstHash, lead)!;
+        var authorized = Settings();
+        checkDelegation.Invoke(null, [authorized, Settings()]);
+        check(true);
+        foreach (var changed in new[] { Settings(organization: "other"), Settings(authority: "other"), Settings(owner: "other"),
+            Settings(custodian: "other"), Settings(anchor: otherHash), Settings(checkpoint: otherHash), Settings(enabled: false), Settings(lead: 3601) })
+        {
+            try { checkDelegation.Invoke(null, [authorized, changed]); check(false); }
+            catch (System.Reflection.TargetInvocationException error) { check(error.InnerException is InvalidDataException); }
+        }
+        var protectedStorage = typeof(EngineProvisionApi).GetMethod("VerifyAutomaticRenewalMachineStorage",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) ?? throw new InvalidOperationException();
+        foreach (var invalid in new[] { ("relative", "relative/file"), (Path.GetFullPath("."), Path.GetFullPath("../outside.json")) })
+        {
+            try { protectedStorage.Invoke(null, [invalid.Item1, invalid.Item2]); check(false); }
+            catch (System.Reflection.TargetInvocationException error) { check(error.InnerException is InvalidDataException); }
+        }
         check(State(null, null, null, false, null, null) == "not_configured");
         check(State(5, firstHash, 200, true, "5", firstHash) == "applied");
         check(State(5, firstHash, 200, true, "4", otherHash) == "pending");

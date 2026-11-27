@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="../Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs" Link="CommercialPolicyAuthoringApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialLocalRightsPublication.cs" Link="CommercialLocalRightsPublication.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialAutomaticRenewal.cs" Link="CommercialAutomaticRenewal.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialManagedPolicy.cs" Link="CommercialManagedPolicy.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialBridgePolicy.cs" Link="CommercialBridgePolicy.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialBridgeOptions.cs" Link="CommercialBridgeOptions.cs" />

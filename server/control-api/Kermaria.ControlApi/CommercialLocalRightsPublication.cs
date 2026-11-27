@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -437,6 +439,147 @@ public static partial class CommercialPolicyAuthoringApi
             pair.First.HubId == pair.Second.HubId && pair.First.AttachmentRevision == pair.Second.AttachmentRevision &&
             pair.First.Network == pair.Second.Network && pair.First.VerifiedMembers.SetEquals(pair.Second.VerifiedMembers));
 
+    internal sealed record AutomaticRenewalResult(string Status, ulong PreviousRevision, string PreviousPolicySha256,
+        AutomaticRenewalTarget? Target);
+
+    static void CheckAutomaticRenewalDelegation(AutomaticRenewalSettings expected, AutomaticRenewalSettings actual)
+    {
+        if (!expected.Valid || !expected.Enabled || expected != actual)
+            throw new InvalidDataException("automatic_renewal_delegation_mismatch");
+    }
+
+    // Keep the delegation open through signing so it cannot be replaced concurrently.
+    static (FileStream Handle, AutomaticRenewalSettings Delegation) OpenAutomaticRenewalDelegation(string root)
+    {
+        string path = Path.Combine(root, "automatic-renewal.json");
+        EngineProvisionApi.VerifyAutomaticRenewalMachineStorage(root, path);
+        var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            EngineProvisionApi.VerifyAutomaticRenewalMachineStorage(root, path);
+            if (handle.Length is < 2 or > 8192) throw new InvalidDataException("automatic_renewal_delegation_invalid");
+            byte[] bytes = new byte[checked((int)handle.Length)];
+            handle.ReadExactly(bytes);
+            var delegation = ReadUniqueJson(bytes).Deserialize<AutomaticRenewalSettings>(CommercialCheckpointClient.Json)
+                ?? throw new InvalidDataException("automatic_renewal_delegation_invalid");
+            if (!delegation.Valid || !delegation.Enabled) throw new InvalidDataException("automatic_renewal_delegation_invalid");
+            return (handle, delegation);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    internal static async Task<AutomaticRenewalResult> SignAutomaticRenewal(
+        string root, ConfigurationStore product, AutomaticRenewalSettings expected,
+        Func<byte[], CancellationToken, Task<byte[]>> runAuthority,
+        Func<AutomaticRenewalTarget, CancellationToken, Task> beforePublish, CancellationToken cancellationToken)
+    {
+        if (expected is not { Valid: true, Enabled: true })
+            throw new InvalidDataException("automatic_renewal_request_invalid");
+        string organizationId = expected.OrganizationId, authorityId = expected.AuthorityId, owner = expected.Owner,
+            custodian = expected.Custodian, trustSha256 = expected.TrustAnchorSha256;
+        uint renewalLeadSeconds = expected.RenewBeforeSeconds;
+        ArgumentNullException.ThrowIfNull(runAuthority);
+        ArgumentNullException.ThrowIfNull(beforePublish);
+        var (delegationHandle, delegation) = OpenAutomaticRenewalDelegation(root);
+        using (delegationHandle)
+        {
+            CheckAutomaticRenewalDelegation(expected, delegation);
+            if (!EngineProvisionApi.HasStandaloneRenewalAuthority(root, product))
+                throw new InvalidDataException("automatic_renewal_ha_unsupported");
+
+            AutomaticRenewalResult? result = null;
+            await EngineProvisionApi.WithEnginePolicyGate(async () =>
+            {
+                string authorityRoot = Path.Combine(root, "policy-authority");
+                var directory = new LocalHubAccounts(root);
+                var hubs = product.Read().Hubs.Where(h => h.OrganizationId == organizationId)
+                    .Select(h => h.Id).Order(StringComparer.Ordinal).ToArray();
+                if (hubs.Length == 0) throw new InvalidDataException("automatic_renewal_hub_required");
+                string hub = hubs[0];
+                string revision = directory.Read(organizationId, hub).Revision;
+                using var accountLock = directory.LockForRevision(organizationId, hub, revision, product);
+                if (EngineProvisionApi.InstalledCatalogAuthority(root, organizationId) != authorityId)
+                    throw new InvalidDataException("automatic_renewal_authority_changed");
+                var observed = await CommercialSessionsApi.ReadLocalPolicy(root, organizationId, hub, cancellationToken)
+                    ?? throw new InvalidDataException("automatic_renewal_engine_unavailable");
+                var state = await InspectAuthority(authorityRoot, authorityId, runAuthority, cancellationToken);
+                var files = ResolveEnginePolicySnapshot(state, organizationId, authorityId);
+                var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
+                byte[] document = PublicFile(files["document"], 1048576);
+                string priorHash = Hash(document);
+                var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
+                ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                if (files["trustAnchorSha256"] != trustSha256 || previous.OrganizationId != organizationId ||
+                    previous.Revision != latest.GetProperty("revision").GetUInt64() ||
+                    previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64() || previous.ExpiresAt <= now + 180 ||
+                    priorHash != latest.GetProperty("policySha256").GetString() || priorHash != observed.PolicySha256 ||
+                    observed.PolicyRevision != previous.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
+                    throw new InvalidDataException("automatic_renewal_current_policy_unverified");
+                byte[] history = PublicFile(files["history"], 16 * 1024 * 1024);
+                if (Hash(history) != latest.GetProperty("historySha256").GetString())
+                    throw new InvalidDataException("automatic_renewal_history_changed");
+                var entries = ReadUniqueJson(history);
+                var statement = ReadUniqueJson(JsonOctets(entries[entries.GetArrayLength() - 1].GetProperty("document"), 8 * 1024 * 1024));
+                if (statement.GetProperty("owner").GetString() != owner || statement.GetProperty("custodian").GetString() != custodian)
+                    throw new InvalidDataException("automatic_renewal_delegation_mismatch");
+                if (previous.ExpiresAt - now > (ulong)renewalLeadSeconds)
+                {
+                    result = new("not_due", previous.Revision, priorHash, null);
+                    return Results.Ok();
+                }
+                var snapshot = await CaptureRenewalInputs(root, hub, revision, previous, product, directory, cancellationToken);
+                var policy = RenewUnchangedPolicy(previous, now);
+                var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
+                var checkpoint = trust.GetProperty("checkpoint").Deserialize<Checkpoint>(InputJson) ?? throw new InvalidDataException("checkpoint required");
+                var revocations = new RevocationReview("Automatic time-only renewal", DigestList(trust.GetProperty("excludedAuthoritySha256")),
+                    DigestList(trust.GetProperty("requiredRevokedSubjects")));
+                async Task<byte[]> Run(object payload) => await runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), cancellationToken);
+                var hashed = ReadUniqueJson(await Run(new { action = "hash_policy", policy }));
+                string policyHash = hashed.GetProperty("policySha256").GetString() ?? "";
+                if (!IsPolicyDigest(policyHash)) throw new InvalidDataException("automatic_renewal_hash_invalid");
+                var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", "ADVANCE", authorityId, organizationId,
+                    owner, custodian, now, Math.Min(policy.ExpiresAt, now + 14400), policyHash, files["profileSha256"], state.PublicKeySha256,
+                    checkpoint, HashRevocationReview(revocations), revocations.ExcludedAuthoritySha256, revocations.RequiredRevokedSubjects, policy.ExpiresAt);
+                var request = new AuthoringRequest("publish", null, new PublicationRequest(policy, approval, state.IssuerPath, state.PublicKeyPath,
+                    files["history"], files["trustAnchor"], trustSha256));
+                var prepared = ReadUniqueJson(await Run(Payload(request, authorityRoot, owner, false, null)));
+                string confirmation = prepared.GetProperty("confirmationSha256").GetString() ?? "";
+                if (!IsPolicyDigest(confirmation) || prepared.GetProperty("policySha256").GetString() != policyHash)
+                    throw new InvalidDataException("automatic_renewal_signer_review_changed");
+                var target = new AutomaticRenewalTarget(previous.Revision, priorHash, policy.Revision, policyHash, trustSha256);
+                await beforePublish(target, cancellationToken);
+                var current = await CaptureRenewalInputs(root, hub, revision, previous, product, directory, cancellationToken);
+                if (!SameRenewalInputs(snapshot.Inputs, current.Inputs)) throw new InvalidDataException("policy_renewal_inputs_changed");
+                if (!EngineProvisionApi.HasStandaloneRenewalAuthority(root, product))
+                    throw new InvalidDataException("automatic_renewal_ha_unsupported");
+                var reobserved = await CommercialSessionsApi.ReadLocalPolicy(root, organizationId, hub, cancellationToken);
+                if (reobserved is null || reobserved.PolicyRevision != observed.PolicyRevision || reobserved.PolicySha256 != priorHash ||
+                    EngineProvisionApi.InstalledCatalogAuthority(root, organizationId) != authorityId)
+                    throw new InvalidDataException("automatic_renewal_current_policy_changed");
+                var currentState = await InspectAuthority(authorityRoot, authorityId, runAuthority, cancellationToken);
+                var currentFiles = ResolveEnginePolicySnapshot(currentState, organizationId, authorityId);
+                var currentHead = JsonSerializer.SerializeToElement(currentState.LatestPublication);
+                if (currentFiles["trustAnchorSha256"] != trustSha256 || currentHead.GetProperty("revision").GetUInt64() != previous.Revision ||
+                    currentHead.GetProperty("policySha256").GetString() != priorHash || currentHead.GetProperty("historySha256").GetString() != Hash(history))
+                    throw new InvalidDataException("automatic_renewal_current_policy_changed");
+                var published = ReadUniqueJson(await Run(Payload(request, authorityRoot, owner, true, confirmation)));
+                if (published.GetProperty("policySha256").GetString() != policyHash)
+                    throw new InvalidDataException("automatic_renewal_publication_unconfirmed");
+                result = new("signed", previous.Revision, priorHash, target);
+                return Results.Ok();
+            }, cancellationToken);
+            return result ?? throw new InvalidOperationException("operation_in_progress");
+        }
+    }
+
+    internal static async Task<AutomaticRenewalTarget?> TrySignAutomaticRenewal(string root, ConfigurationStore product,
+        AutomaticRenewalSettings settings, Func<AutomaticRenewalTarget, CancellationToken, Task> beforePublish, CancellationToken stop)
+    {
+        var result = await SignAutomaticRenewal(root, product, settings, EngineProvisionApi.RunPolicyAuthority, beforePublish, stop);
+        return result.Target;
+    }
+
     public static void MapLocalRights(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {
@@ -824,5 +967,24 @@ public static partial class CommercialPolicyAuthoringApi
             return pending.ObservedRevision is null ? await Publish() :
                 await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted);
         });
+    }
+}
+
+public static partial class EngineProvisionApi
+{
+    internal static void VerifyAutomaticRenewalMachineStorage(string root, string path)
+    {
+        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(root) || !Path.IsPathFullyQualified(path) ||
+            root.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),
+                Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("automatic_renewal_protected_storage_required");
+        StorageSecurity.Verify(root, false);
+        StorageSecurity.Verify(path, true);
+        static bool MachineOwner(FileSystemSecurity security) =>
+            security.AreAccessRulesProtected && security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier sid &&
+            (sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid));
+        if (!MachineOwner(new DirectoryInfo(root).GetAccessControl()) || !MachineOwner(new FileInfo(path).GetAccessControl()))
+            throw new InvalidDataException("automatic_renewal_protected_storage_required");
     }
 }

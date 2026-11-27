@@ -4,8 +4,38 @@ using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
 internal static class OrganizationRenewalTests
 {
+    static void CheckScheduler()
+    {
+        var assembly = typeof(CommercialControl).Assembly;
+        Type Type(string name) => assembly.GetType(name, true)!;
+        object Value(string name, params object?[] values) => Activator.CreateInstance(Type(name), values)!;
+        var decide = Type("CommercialAutomaticRenewalService").GetMethod("Decide", BindingFlags.Static | BindingFlags.NonPublic)!;
+        string prior = new('a', 64), next = new('b', 64), pin = new('c', 64);
+        object settings = Value("AutomaticRenewalSettings", "kermaria-automatic-renewal-v1", true,
+            "fixture-org", "fixture-authority", "fixture-owner", "fixture-custodian", pin, prior, 600U);
+        object target = Value("AutomaticRenewalTarget", 1UL, prior, 2UL, next, pin);
+        object pending = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, false, null);
+        object observed = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, true, DateTimeOffset.UtcNow);
+
+        void Check(ulong revision, string hash, ulong expiry, object? intent, string expected)
+        {
+            object head = Value("AutomaticRenewalHead", revision, hash, expiry);
+            if (decide.Invoke(null, [head, intent, 1000UL, 600U])?.ToString() != expected)
+                throw new InvalidOperationException("Unexpected automatic renewal plan " + expected);
+        }
+        Check(1, prior, 2000, null, "Wait");
+        Check(1, prior, 1600, null, "Sign");
+        Check(1, prior, 1000, null, "Expired");
+        Check(1, prior, 1600, pending, "Sign");
+        Check(2, next, 5000, pending, "Resume");
+        Check(2, prior, 5000, pending, "Conflict");
+        Check(3, next, 5000, pending, "Conflict");
+        Check(2, next, 5000, observed, "Wait");
+    }
+
     internal static async Task RunAsync(string fixtureDirectory)
     {
+        CheckScheduler();
         const string org = "fixture-org", selected = "primary-hub", secondary = "secondary-hub";
         string root = Path.Combine(Path.GetFullPath(fixtureDirectory), "organization-renewal-" + Guid.NewGuid().ToString("N"));
         StorageSecurity.EnsurePrivateDirectory(root);
@@ -56,7 +86,7 @@ internal static class OrganizationRenewalTests
                 Acl = [new("secondary-filter", org, secondary, "deny", "any", "192.0.2.0/24", "198.51.100.0/24", null)]
             }, config.Revision, "fixture", "Change an ACL outside the selected hub");
             await Reject(checkpointPolicy, "policy_renewal_pending_access_changes");
-            Console.WriteLine("PASS renewal snapshots both configured hubs and refuses a pending change outside the selected hub");
+            Console.WriteLine("PASS renewal selects signing or exact resume and refuses a pending ACL change outside the selected hub");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

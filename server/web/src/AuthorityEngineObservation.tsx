@@ -1,11 +1,101 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
+import { auditHeaders } from "./auditReason";
 
 type Observation = { policyRevision: string; policySha256: string; observedAt: string };
 
-export default function AuthorityEngineObservation({ organizationId, authorityId, token, published }: {
-  organizationId: string; authorityId: string; token: string; published?: { revision: number; policySha256: string }
+type RenewalState = "waiting" | "pending" | "observed" | "error" | "unavailable" | "not_configured" | "disabled";
+
+function AutomaticRenewalObservation({ organizationId, authorityId, token, disabled }: {
+  organizationId: string; authorityId: string; token: string; disabled: boolean;
+}) {
+  const { t } = useLanguage();
+  const [state, setState] = useState<RenewalState | null>(null);
+  const [canConfigure, setCanConfigure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const path = "/api/v1/engine-setup/policy/automatic-renewal";
+  useEffect(() => {
+    const controller = new AbortController();
+    let reading = false;
+    setState(null);
+    setCanConfigure(false);
+    async function readStatus() {
+      if (reading || document.hidden) return;
+      reading = true;
+      try {
+        const query = new URLSearchParams({ organizationId, authorityId });
+        const response = await fetch(`${path}?${query}`, {
+          credentials: "same-origin", cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!response.ok) throw new Error("renewal_status_unavailable");
+        const value: unknown = await response.json();
+        if (!isObject(value) || typeof value.state !== "string") throw new Error("invalid_renewal_status");
+        if (controller.signal.aborted) return;
+        if (value.state === "unavailable" || value.state === "not_configured") {
+          setCanConfigure(value.state === "not_configured" && value.canConfigure === true);
+          setState(value.state);
+        }
+        else if (value.organizationId !== organizationId || value.authorityId !== authorityId)
+          { setCanConfigure(false); setState(null); }
+        else if (value.state === "waiting" || value.state === "pending" || value.state === "observed" || value.state === "error" || value.state === "disabled") {
+          setCanConfigure(true);
+          setState(value.state);
+        }
+        else throw new Error("invalid_renewal_status");
+      } catch {
+        if (!controller.signal.aborted) { setCanConfigure(false); setState("unavailable"); }
+      } finally { reading = false; }
+    }
+    void readStatus();
+    const cycle = window.setInterval(() => void readStatus(), 15_000);
+    return () => { controller.abort(); window.clearInterval(cycle); };
+  }, [organizationId, authorityId, token, refresh]);
+  async function configure(enabled: boolean) {
+    if (disabled || busy || !canConfigure) return;
+    if (enabled && !window.confirm(t("Autoriser ce serveur à renouveler cette politique avant son expiration, à droits inchangés ?",
+      "Allow this server to renew this policy before expiry with the same permissions?"))) return;
+    const reason = enabled ? t("Activation du renouvellement automatique", "Enable automatic renewal") :
+      t("Désactivation du renouvellement automatique", "Disable automatic renewal");
+    setBusy(true); setFailure(false);
+    try {
+      const response = await fetch(path, {
+        method: "PUT", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ organizationId, authorityId, enabled }),
+      });
+      if (!response.ok) throw new Error("renewal_configuration_refused");
+    } catch { setFailure(true); }
+    finally { setRefresh(value => value + 1); setBusy(false); }
+  }
+  if (!state) return null;
+  const message = {
+    waiting: t("Programmation active.", "Schedule active."),
+    pending: t("Renouvellement en attente de confirmation du moteur.", "Renewal awaiting engine confirmation."),
+    observed: t("Dernier renouvellement confirmé par le moteur.", "Last renewal confirmed by the engine."),
+    error: t("Échec de la dernière vérification. Consultez les journaux du serveur.", "The last check failed. Check the server logs."),
+    unavailable: t("État indisponible.", "Status unavailable."),
+    not_configured: t("Non configuré.", "Not configured."),
+    disabled: t("Désactivé.", "Disabled."),
+  }[state];
+  const enable = state === "not_configured" || state === "disabled";
+  return <section aria-label={t("Renouvellement automatique", "Automatic renewal")}>
+    <h3>{t("Renouvellement automatique", "Automatic renewal")}</h3>
+    <p role="status">{message}</p>
+    {canConfigure && <button type="button" className="secondary" disabled={disabled || busy} onClick={() => void configure(enable)}>
+      {enable ? t("Activer le renouvellement", "Enable renewal") : t("Désactiver le renouvellement", "Disable renewal")}
+    </button>}
+    {failure && <p role="alert">{t("Modification non confirmée. Vérifiez la politique active et le dépositaire.",
+      "Change unconfirmed. Check the active policy and the custodian.")}</p>}
+  </section>;
+}
+
+export default function AuthorityEngineObservation({ organizationId, authorityId, token, published, disabled = false }: {
+  organizationId: string; authorityId: string; token: string; published?: { revision: number; policySha256: string }; disabled?: boolean;
 }) {
   const { t } = useLanguage();
   const [state, setState] = useState<{ status: "loading" } | { status: "unavailable" } | { status: "observed"; value: Observation }>({ status: "loading" });
@@ -28,7 +118,7 @@ export default function AuthorityEngineObservation({ organizationId, authorityId
     })();
     return () => controller.abort();
   }, [organizationId, authorityId, token]);
-  return <section aria-label={t("Observation de la politique du moteur", "Engine policy observation")}>
+  return <><section aria-label={t("Observation de la politique du moteur", "Engine policy observation")}>
     <h3>{t("Politique observée dans le moteur", "Policy observed in the engine")}</h3>
     {state.status === "loading" ? <p role="status">{t("Lecture en cours…", "Reading…")}</p> : state.status === "unavailable" ?
       <p role="status">{t("Observation indisponible. Le moteur peut être arrêté ou détaché.", "Observation unavailable. The engine may be stopped or detached.")}</p> :
@@ -36,5 +126,5 @@ export default function AuthorityEngineObservation({ organizationId, authorityId
       {published && Number.isSafeInteger(published.revision) && <p>{String(published.revision) === state.value.policyRevision &&
         published.policySha256 === state.value.policySha256 ? t("La dernière publication est chargée.", "The latest publication is loaded.") :
         t("Le moteur signale une version différente de la dernière publication.", "The engine reports a version different from the latest publication.")}</p>}</>}
-  </section>;
+  </section><AutomaticRenewalObservation organizationId={organizationId} authorityId={authorityId} token={token} disabled={disabled}/></>;
 }
