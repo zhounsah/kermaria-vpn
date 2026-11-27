@@ -10,6 +10,7 @@ use std::{collections::BTreeSet, fs::OpenOptions, io::Write, path::Path};
 use thiserror::Error;
 
 pub mod custody;
+pub mod checkpoint_custodian;
 pub const DOMAIN: &[u8] = b"KERMARIA-PRODUCTION-NEW-INSTALLATION-1\n";
 const MODE: &str = "PRODUCTION_NEW_INSTALLATION";
 const MAX_HISTORY: usize = 256;

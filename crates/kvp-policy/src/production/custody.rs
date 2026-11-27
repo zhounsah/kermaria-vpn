@@ -17,6 +17,15 @@
 
 use std::path::Path;
 
+/// Run a checkpoint transaction in an explicitly provisioned private directory.
+/// All paths inside this directory are fixed by the implementation.
+pub(super) fn with_checkpoint_store<T>(
+    root: &Path,
+    action: impl FnOnce(&str, &[u8], &[u8], &[u8]) -> Result<(Option<Vec<u8>>, T), super::Error>,
+) -> Result<T, super::Error> {
+    platform::with_checkpoint_store(root, action)
+}
+
 pub fn create(path: &Path, approval: &super::ApprovedAction) -> Result<Vec<u8>, super::Error> {
     if !matches!(approval.operation(), super::Operation::CreateIssuer) {
         return Err(super::Error::Approval);
@@ -67,6 +76,9 @@ pub fn with_publication_store<T>(
 #[cfg(not(windows))]
 mod platform {
     use std::path::Path;
+    pub fn with_checkpoint_store<T>(_: &Path, _: impl FnOnce(&str, &[u8], &[u8], &[u8]) -> Result<(Option<Vec<u8>>, T), super::super::Error>) -> Result<T, super::super::Error> {
+        Err(super::super::Error::Storage)
+    }
     pub fn validate_new_issuer_storage(_: &Path, _: &super::super::ApprovedAction) -> Result<(), super::super::Error> {
         Err(super::super::Error::Storage)
     }
@@ -166,6 +178,9 @@ mod platform {
     }
     #[link(name = "kernel32")]
     extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        #[cfg(test)]
+        fn CreateDirectoryW(path: *const u16, security: *const c_void) -> i32;
         fn CreateFileW(
             name: *const u16,
             access: u32,
@@ -622,6 +637,89 @@ mod platform {
         // any key. Existing files and directory ACLs are never changed here.
         validate(file.as_raw_handle().cast(), id, false, true)?;
         Ok(file)
+    }
+
+    pub fn with_checkpoint_store<T>(
+        root: &Path,
+        action: impl FnOnce(&str, &[u8], &[u8], &[u8]) -> Result<(Option<Vec<u8>>, T), Error>,
+    ) -> Result<T, Error> {
+        let id = Identity::current()?;
+        let lock_path = root.join("custodian.lock");
+        let _directories = directories(&lock_path, &id)?;
+        checkpoint_store_locked(root, &id, action)
+    }
+
+    fn checkpoint_store_locked<T>(
+        root: &Path,
+        id: &Identity,
+        action: impl FnOnce(&str, &[u8], &[u8], &[u8]) -> Result<(Option<Vec<u8>>, T), Error>,
+    ) -> Result<T, Error> {
+        use ring::rand::SecureRandom;
+        let lock_path = root.join("custodian.lock");
+        let _lock = file(&lock_path, &id, false)?;
+        let read_private = |name: &str, limit: u64| -> Result<Vec<u8>, Error> {
+            let mut input = file(&root.join(name), &id, false)?;
+            let mut bytes = Vec::new();
+            (&mut input).take(limit + 1).read_to_end(&mut bytes).map_err(|_| Error::Storage)?;
+            if bytes.is_empty() || bytes.len() as u64 > limit { return Err(Error::Storage); }
+            Ok(bytes)
+        };
+        let config = read_private("custodian.json", 4096)?;
+        let trust = read_private("trust.json", 65536)?;
+        let checkpoint = read_private("checkpoint.json", 4096)?;
+        let (replacement, result) = action(&id.user_sid_string()?, &config, &trust, &checkpoint)?;
+        if let Some(bytes) = replacement {
+            let mut nonce = [0u8; 16];
+            SystemRandom::new().fill(&mut nonce).map_err(|_| Error::Storage)?;
+            let name = nonce.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let temporary = root.join(format!("checkpoint-{name}.tmp"));
+            let mut output = file(&temporary, &id, true)?;
+            output.write_all(&bytes).and_then(|_| output.sync_all()).map_err(|_| Error::Storage)?;
+            drop(output);
+            let source: Vec<u16> = temporary.as_os_str().encode_wide().chain(Some(0)).collect();
+            let target: Vec<u16> = root.join("checkpoint.json").as_os_str().encode_wide().chain(Some(0)).collect();
+            // The flushed replacement has a private explicit DACL. WRITE_THROUGH
+            // asks Windows to complete the move before reporting success.
+            if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 0x1 | 0x8) } == 0 {
+                return Err(Error::Storage);
+            }
+        }
+        Ok(result)
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn checkpoint_store_excludes_concurrent_writers_and_replaces_complete_file() {
+        use std::sync::{Arc, Barrier};
+        let id = Identity::current().unwrap();
+        let root = std::env::temp_dir().join(format!("kvp-checkpoint-fixture-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let descriptor = id.private_descriptor().unwrap();
+        let attributes = SecurityAttributes { length: size_of::<SecurityAttributes>() as u32, descriptor: descriptor.0, inherit_handle: 0 };
+        let name: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
+        assert_ne!(unsafe { CreateDirectoryW(name.as_ptr(), (&attributes as *const SecurityAttributes).cast()) }, 0);
+        for (name, contents) in [("custodian.lock", b"lock".as_slice()), ("custodian.json", b"config"), ("trust.json", b"trust"), ("checkpoint.json", b"old")] {
+            let mut output = file(&root.join(name), &id, true).unwrap();
+            output.write_all(contents).unwrap();
+            output.sync_all().unwrap();
+        }
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let (worker_root, worker_entered, worker_release) = (root.clone(), entered.clone(), release.clone());
+        let worker = std::thread::spawn(move || checkpoint_store_locked(&worker_root, &Identity::current().unwrap(), |_, _, _, checkpoint| {
+            assert_eq!(checkpoint, b"old");
+            worker_entered.wait();
+            worker_release.wait();
+            Ok((Some(b"new complete checkpoint".to_vec()), ()))
+        }));
+        entered.wait();
+        assert!(checkpoint_store_locked(&root, &id, |_, _, _, _| Ok((None, ()))).is_err());
+        release.wait();
+        worker.join().unwrap().unwrap();
+        assert_eq!(checkpoint_store_locked(&root, &id, |_, _, _, checkpoint| Ok((None, checkpoint.to_vec()))).unwrap(), b"new complete checkpoint");
+        std::fs::remove_file(root.join("trust.json")).unwrap();
+        assert!(checkpoint_store_locked(&root, &id, |_, _, _, _| Ok((None, ()))).is_err());
+        for name in ["custodian.lock", "custodian.json", "checkpoint.json"] { std::fs::remove_file(root.join(name)).unwrap(); }
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[cfg(test)]

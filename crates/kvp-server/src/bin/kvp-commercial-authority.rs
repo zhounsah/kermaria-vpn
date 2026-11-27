@@ -47,6 +47,13 @@ enum Input {
         files: production::ProductionPolicyFiles,
     },
 }
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum CustodianInput {
+    Read,
+    Advance { request: production::checkpoint_custodian::AdvanceRequest },
+}
 fn now() -> Result<u64, Error> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -228,6 +235,24 @@ fn publish(r: GenesisRequest, confirmed: &str) -> Result<serde_json::Value, Erro
     })
 }
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    if !arguments.is_empty() {
+        if arguments.len() != 2 || arguments[0] != "checkpoint-custodian" {
+            return Err(Error::Invalid.into());
+        }
+        let root = Path::new(&arguments[1]);
+        let mut bytes = Vec::new();
+        io::stdin().lock().take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
+            return Err(Error::Invalid.into());
+        }
+        let result = match serde_json::from_slice::<CustodianInput>(&bytes)? {
+            CustodianInput::Read => serde_json::to_value(production::checkpoint_custodian::read(root)?)?,
+            CustodianInput::Advance { request } => serde_json::to_value(production::checkpoint_custodian::advance(root, &request, now()?)?)?,
+        };
+        println!("{result}");
+        return Ok(());
+    }
     let mut bytes = Vec::new();
     io::stdin().lock().take(1_048_577).read_to_end(&mut bytes)?;
     if bytes.is_empty() || bytes.len() > 1_048_576 {

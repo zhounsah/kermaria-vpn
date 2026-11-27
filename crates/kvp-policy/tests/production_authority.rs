@@ -397,6 +397,45 @@ fn monotone_chain_checkpoint_replay_and_equivocation() {
 }
 
 #[test]
+fn checkpoint_custodian_requires_exact_predecessor_and_signed_successor() {
+    use kvp_policy::production::checkpoint_custodian::{verify_advance, AdvanceRequest};
+    let fixture = Fixture::new();
+    let (mut history, trust, first) = fixture.genesis();
+    let doc = fixture.policy(2, 20, 110, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let approval = fixture.approval(Operation::Advance, &doc, Some(first.clone()), 20);
+    let second = fixture.issue(&approval, &doc, &history, Some(&trust), 20).unwrap();
+    let second_checkpoint = second.checkpoint().unwrap();
+    history.push(second);
+    let request = AdvanceRequest { expected: first.clone(), history: history.clone() };
+    let result = verify_advance(&trust, &"a".repeat(64), &first, &request, 21).unwrap();
+    assert!(result.advanced);
+    assert_eq!(result.checkpoint, second_checkpoint);
+    let retry = verify_advance(&trust, &"a".repeat(64), &second_checkpoint, &request, 111).unwrap();
+    assert!(!retry.advanced);
+    assert!(verify_advance(&trust, &"a".repeat(64), &first, &request, 111).is_err());
+    assert!(verify_advance(&trust, &"c".repeat(64), &first, &request, 21).is_err());
+    let foreign = Fixture::new();
+    let (_, foreign_trust, _) = foreign.genesis();
+    assert!(verify_advance(&foreign_trust, &"a".repeat(64), &first, &request, 21).is_err());
+    let missing = AdvanceRequest { expected: first.clone(), history: vec![] };
+    assert!(verify_advance(&trust, &"a".repeat(64), &first, &missing, 21).is_err());
+    let fake_first = Checkpoint { revision: first.revision, publication_sha256: "0".repeat(64) };
+    let mismatch = AdvanceRequest { expected: fake_first, history: history.clone() };
+    assert!(verify_advance(&trust, &"a".repeat(64), &first, &mismatch, 21).is_err());
+    let mut corrupted = history.clone();
+    corrupted[1].signature[0] ^= 1;
+    let bad = AdvanceRequest { expected: first.clone(), history: corrupted };
+    assert!(verify_advance(&trust, &"a".repeat(64), &first, &bad, 21).is_err());
+    assert!(verify_advance(&trust, &"a".repeat(64), &second_checkpoint, &mismatch, 21).is_err());
+
+    let fork_doc = fixture.policy(2, 21, 111, vec![HISTORICAL_REVOKED_SUBJECT.into()]);
+    let fork_approval = fixture.approval(Operation::Advance, &fork_doc, Some(first.clone()), 21);
+    let fork = fixture.issue(&fork_approval, &fork_doc, &history[..1], Some(&trust), 21).unwrap();
+    let fork_request = AdvanceRequest { expected: first.clone(), history: vec![history[0].clone(), fork] };
+    assert!(verify_advance(&trust, &"a".repeat(64), &second_checkpoint, &fork_request, 22).is_err());
+}
+
+#[test]
 fn checkpoint_selects_exact_immutable_history_without_legacy_fallback() {
     let f = Fixture::new();
     let (mut history, trust, first) = f.genesis();
