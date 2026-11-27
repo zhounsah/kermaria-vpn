@@ -37,6 +37,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryPipeService.cs" Link="CommercialDirectoryPipeService.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs" Link="CommercialDirectoryAuthenticationApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialDirectoryGroupRefresh.cs" Link="CommercialDirectoryGroupRefresh.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialRadSecClient.cs" Link="CommercialRadSecClient.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialRadiusApi.cs" Link="CommercialRadiusApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIdentityApi.cs" Link="CommercialIdentityApi.cs" />

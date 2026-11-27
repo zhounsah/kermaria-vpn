@@ -10,7 +10,8 @@ public static partial class CommercialPolicyAuthoringApi
 {
     public sealed record ManagedAttachment(string Kind, string IdentityId, ushort VlanId, string SourceMac, string[] AllowedModes,
         string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false,
-        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupDisplayName = null);
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupDisplayName = null,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticMembership = false);
     public sealed record ManagedIdentity(string Kind, string IdentityId, string? CertificateSha256 = null);
     public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired,
         [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManagedAttachment[]? GroupMembers = null)
@@ -18,7 +19,7 @@ public static partial class CommercialPolicyAuthoringApi
         [JsonIgnore]
         internal IEnumerable<ManagedAttachment> EffectiveAttachments => Attachments.Where(row => row.Kind != "ad_group").Concat(GroupMembers ?? []);
     }
-    sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments);
+    sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments, bool ConfirmAutomaticMembership = false);
     sealed record ManagedAttachmentFile(string OrganizationId, string HubId, ManagedAttachments State, string Actor, string Reason, DateTimeOffset At);
     public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged)
     {
@@ -88,7 +89,7 @@ public static partial class CommercialPolicyAuthoringApi
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
                 (entry.GroupSid is not null && (entry.Kind != "ad" || !ValidAdSid(entry.GroupSid))) ||
-                entry.GroupDisplayName is not null ||
+                entry.GroupDisplayName is not null || entry.AutomaticMembership ||
                 (entry.Kind == "certificate" ? entry.CertificateDerBase64 is not { Length: > 0 and <= 10924 } : entry.CertificateDerBase64 is not null) ||
                 entry.AllowedModes.Contains("l3") != (entry.NeighborAddress is not null))
                 throw new InvalidDataException("invalid_managed_attachment");
@@ -132,17 +133,20 @@ public static partial class CommercialPolicyAuthoringApi
     static string ManagedAttachmentPath(string root, string org, string hub) =>
         Path.Combine(root, "vpn-policy-attachments-" + Hash(Encoding.UTF8.GetBytes(org + "\0" + hub)) + ".json");
 
-    internal static ManagedAttachments ReadManagedAttachments(string root, string org, string hub)
+    static ManagedAttachmentFile? ReadManagedAttachmentFile(string root, string org, string hub)
     {
         if (!Id(org) || !Id(hub)) throw new InvalidDataException("invalid_managed_hub");
         string path = ManagedAttachmentPath(root, org, hub);
-        if (!File.Exists(path)) return new("0", [], []);
+        if (!File.Exists(path)) return null;
         var doc = ReadUniqueJson(PublicFile(path, 2 * 1024 * 1024));
         var value = doc.Deserialize<ManagedAttachmentFile>(InputJson) ?? throw new InvalidDataException("invalid_managed_attachments");
         if (value.OrganizationId != org || value.HubId != hub) throw new InvalidDataException("invalid_managed_hub");
         ValidateManagedAttachments(value.State);
-        return value.State;
+        return value;
     }
+
+    internal static ManagedAttachments ReadManagedAttachments(string root, string org, string hub) =>
+        ReadManagedAttachmentFile(root, org, hub)?.State ?? new("0", [], []);
 
     internal static ManagedAttachments ResolveManagedGroupAttachments(string org, string hub, ManagedAttachments previous,
         ManagedAttachment[] requested, IReadOnlyDictionary<string, (string[] Members, string? DisplayName)> groupMembers)
@@ -166,19 +170,28 @@ public static partial class CommercialPolicyAuthoringApi
         // Allocate together so manual addresses and every generated address are reserved once.
         var allocatorInput = requested.Where(row => row.Kind != "ad_group").Concat(expanded).ToArray();
         var allocated = AssignManagedSourceMacs(org, hub, previous, allocatorInput);
-        var currentKeys = allocated.Select(Identity).ToHashSet();
-        var retired = previous.Retired.Concat(previous.EffectiveAttachments.Select(Identity))
-            .Where(key => !currentKeys.Contains(key)).Distinct().ToArray();
-        ulong revision = checked(ulong.Parse(previous.Revision, CultureInfo.InvariantCulture) + 1);
         int definedCount = allocatorInput.Length - expanded.Count;
         int index = 0;
         var definitions = requested.Select(row => row.Kind == "ad_group"
             ? row with { GroupDisplayName = groupMembers[row.IdentityId].DisplayName } : allocated[index++]).ToArray();
-        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), definitions, retired,
-            expanded.Count == 0 ? null : allocated[definedCount..]);
+        return NextManagedAttachments(previous, definitions, expanded.Count == 0 ? [] : allocated[definedCount..]);
+    }
+
+    static ManagedAttachments NextManagedAttachments(ManagedAttachments previous, ManagedAttachment[] definitions, ManagedAttachment[] members)
+    {
+        var currentKeys = definitions.Where(row => row.Kind != "ad_group").Concat(members).Select(Identity).ToHashSet();
+        var retired = previous.Retired.Concat(previous.EffectiveAttachments.Select(Identity))
+            .Where(key => !currentKeys.Contains(key)).Distinct().ToArray();
+        ulong revision = checked(ulong.Parse(previous.Revision, CultureInfo.InvariantCulture) + 1);
+        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), definitions, retired, members.Length == 0 ? null : members);
         ValidateManagedAttachments(next);
         return next;
     }
+
+    internal static bool RequiresAutomaticMembershipConsent(ManagedAttachments previous, ManagedAttachment[] requested) =>
+        requested.Any(row => row.Kind == "ad_group" && row.AutomaticMembership && !previous.Attachments.Any(old =>
+            old.Kind == "ad_group" && old.IdentityId == row.IdentityId && old.AutomaticMembership &&
+            old.VlanId == row.VlanId && old.JoinedEthernet == row.JoinedEthernet));
 
     static void SaveAttachments(string root, string org, string hub, ManagedAttachments next, string actor, string reason)
     {
@@ -321,6 +334,8 @@ public static partial class CommercialPolicyAuthoringApi
                 var desired = ReadManagedAttachments(root, org, hub);
                 desiredRevision = desired.Revision;
                 if (desiredRevision == "0") return Result("not_configured", "no_managed_attachments");
+                if (EngineProvisionApi.IsDirectoryGroupRefreshPending(root, org, hub))
+                    return Result("pending", "directory_group_refresh_in_progress");
                 var stop = context.RequestAborted;
                 var observation = await CommercialSessionsApi.ObserveLocalPolicy(root, org, hub, stop);
                 if (observation.Policy is not { } loaded) return Result(observation.Status, "engine_policy_unavailable");
@@ -363,6 +378,14 @@ public static partial class CommercialPolicyAuthoringApi
                 if (previous.Revision != input.ExpectedRevision)
                     return Results.Conflict(new { error = "managed_attachments_changed" });
                 ValidateManagedAttachments(new(previous.Revision, input.Attachments, []), allowUnassignedMac: true);
+                if (EngineProvisionApi.IsDirectoryGroupRefreshPending(root, org, hub))
+                    return Results.Conflict(new { error = "managed_group_refresh_pending" });
+                if (RequiresAutomaticMembershipConsent(previous, input.Attachments))
+                {
+                    if (!input.ConfirmAutomaticMembership) return Results.BadRequest(new { error = "managed_group_refresh_consent_required" });
+                    if (!await EngineProvisionApi.CanEnableDirectoryGroupRefresh(root, product, org, who, context.RequestAborted))
+                        return Results.Conflict(new { error = "managed_group_refresh_unavailable" });
+                }
                 var groups = new Dictionary<string, (string[] Members, string? DisplayName)>(StringComparer.Ordinal);
                 using var groupDeadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
                 groupDeadline.CancelAfter(TimeSpan.FromSeconds(30));

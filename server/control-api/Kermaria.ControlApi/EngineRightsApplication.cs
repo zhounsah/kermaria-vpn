@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kermaria.Configuration;
 
 public static partial class EngineProvisionApi
@@ -8,7 +9,8 @@ public static partial class EngineProvisionApi
         string Schema, string OrganizationId, string AuthorityId, string Actor, string Reason, string Scope,
         IndexedCheckpoint Before, string PreviousPolicySha256, ulong Revision, string PolicySha256, string TrustSha256,
         string? CustodianPin, ulong SigningApprovalExpires, string? Outcome = null, bool StartWhenStopped = false,
-        AutomaticRenewalSettings? Renewal = null, DateTimeOffset? RenewalPreparedAt = null)
+        AutomaticRenewalSettings? Renewal = null, DateTimeOffset? RenewalPreparedAt = null,
+        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? DirectoryRefresh = null)
     {
         internal bool Pending => Outcome is null;
         internal bool LocalCustody => CustodianPin is null;
@@ -26,6 +28,7 @@ public static partial class EngineProvisionApi
                 LocalCustody && !StartWhenStopped && RenewalPreparedAt.HasValue &&
                 Renewal is { Valid: true, Enabled: true, LocalCustody: true } && Renewal.OrganizationId == OrganizationId &&
                 Renewal.AuthorityId == AuthorityId && Renewal.Owner == Actor && Renewal.TrustAnchorSha256 == TrustSha256) &&
+            (DirectoryRefresh is null || DirectoryRefresh.Valid && LocalCustody && !StartWhenStopped && Renewal is null) &&
             Outcome is null or "applied" or "not_published";
     }
 
@@ -38,24 +41,33 @@ public static partial class EngineProvisionApi
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         VerifyAutomaticRenewalMachineStorage(root, path);
-        var application = JsonSerializer.Deserialize<ConfirmedRightsApplication>(Read(path, 16384, true), CommercialCheckpointClient.Json);
+        var application = JsonSerializer.Deserialize<ConfirmedRightsApplication>(Read(path, 262144, true), CommercialCheckpointClient.Json);
         if (application is not { Valid: true }) throw new Refusal("confirmed_rights_application_invalid");
         return application;
     }
 
+    internal static bool IsDirectoryGroupRefreshPending(string root, string organization, string hub) =>
+        LoadRightsApplication(root) is { Pending: true, DirectoryRefresh: { } refresh } pending &&
+        pending.OrganizationId == organization && refresh.HubId == hub;
+
     private static void SaveRightsApplication(string root, ConfirmedRightsApplication next)
     {
         var previous = LoadRightsApplication(root);
-        if (!OperatingSystem.IsWindows() || !next.Valid ||
-            (previous is { Pending: true } ? next.Pending || previous != next with { Outcome = null } : !next.Pending))
+        if (!OperatingSystem.IsWindows() || !RightsApplicationUpdateAllowed(previous, next))
             throw new Refusal("confirmed_rights_application_conflict");
         SaveProtectedPolicyState(root, RightsApplicationPath(root), JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
     }
 
+    private static bool RightsApplicationUpdateAllowed(ConfirmedRightsApplication? previous, ConfirmedRightsApplication next) =>
+        next.Valid && (previous is { Pending: true } ? !next.Pending && JsonNode.DeepEquals(
+            JsonSerializer.SerializeToNode(previous, CommercialCheckpointClient.Json),
+            JsonSerializer.SerializeToNode(next with { Outcome = null }, CommercialCheckpointClient.Json)) : next.Pending);
+
     // Called under the engine policy gate and after rechecking the reviewed rights inputs.
     internal static async Task<bool> QueueConfirmedRightsApplication(string root, ConfigurationStore store,
         CommercialPolicyAuthoringApi.Approval approval, ulong revision, string previousPolicySha256, string trustSha256,
-        string actor, string reason, bool startWhenStopped, CancellationToken stop, AutomaticRenewalSettings? renewal = null)
+        string actor, string reason, bool startWhenStopped, CancellationToken stop, AutomaticRenewalSettings? renewal = null,
+        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? directoryRefresh = null)
     {
         try
         {
@@ -69,6 +81,8 @@ public static partial class EngineProvisionApi
             if (renewal is not null && (local is null || LoadAutomaticRenewalSettings(root) != renewal ||
                 approval.Custodian != renewal.Custodian || startWhenStopped))
                 throw new Refusal("automatic_renewal_scope_changed");
+            if (directoryRefresh is not null && (local is null || startWhenStopped || renewal is not null))
+                throw new Refusal("directory_group_refresh_scope_changed");
             EnsureNoPendingPolicyTransition(root);
             if (LoadAutomaticRenewalSettings(root) is { Enabled: true } &&
                 LoadAutomaticRenewalIntent(root) is { Applied: false })
@@ -88,7 +102,7 @@ public static partial class EngineProvisionApi
                 AdmissionScope(owner.OperationId, owner.EngineConfigSha256, approval.OrganizationId),
                 before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, custody?.ServerCertificateSha256,
                 approval.ExpiresAt, StartWhenStopped: local is not null && startWhenStopped,
-                Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow);
+                Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow, DirectoryRefresh: directoryRefresh);
             if (!application.Valid || application.SigningApprovalExpires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new Refusal("confirmed_rights_application_invalid");
             stop.ThrowIfCancellationRequested();

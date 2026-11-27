@@ -138,6 +138,11 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   async function save(refreshGroups = false) {
     if (!snapshot || disabled || busy || uncertain || !dirty && !refreshGroups) return;
     if (!draft.every(validAttachmentDraft) || new Set(draft.map(row => `${row.kind}:${row.identityId}`)).size !== draft.length) { setError(t("Vérifiez les identités, le VLAN et les modes autorisés. Une adresse MAC saisie doit être unicast et une IPv4 de routage doit être valide.", "Check the identities, VLAN and allowed modes. An entered MAC address must be unicast, and a routing IPv4 address must be valid.")); return; }
+    const consent = draft.some(row => row.kind === "ad_group" && row.automaticMembership && !snapshot.attachments.some(old =>
+      old.kind === "ad_group" && old.identityId === row.identityId && old.automaticMembership && old.vlanId === row.vlanId &&
+      old.joinedEthernet === row.joinedEthernet));
+    if (consent && !window.confirm(t("Autoriser la mise à jour automatique des accès de ces groupes AD dans les VLAN indiqués ? Le service pourra redémarrer et interrompre les sessions actives.",
+      "Allow automatic access updates for these AD groups on the selected VLANs? The service may restart and interrupt active sessions."))) return;
     setBusy(true); setError(""); setNotice("");
     try {
       for (const row of draft) {
@@ -147,12 +152,13 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
           if (!identity || !row.certificateDerBase64 || (await certificateFingerprint(row.certificateDerBase64)) !== identity.certificateSha256.toLowerCase()) throw new Error("certificate_mismatch");
         }
       }
-      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft }) });
+      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft, ...(consent ? { confirmAutomaticMembership: true } : {}) }) });
       if (!response.ok) {
         const refused: unknown = await response.json().catch(() => null);
         const code = isObject(refused) && typeof refused.error === "string" ? refused.error : "";
         if (code === "managed_directory_unavailable" || code === "managed_security_group_unavailable" ||
-            code === "managed_group_member_limit" || code === "managed_group_members_overlap") throw new Error(code);
+            code === "managed_group_member_limit" || code === "managed_group_members_overlap" || code === "managed_group_refresh_pending" ||
+            code === "managed_group_refresh_unavailable") throw new Error(code);
         if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true);
         throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused");
       }
@@ -171,7 +177,11 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         : code === "managed_group_member_limit" ? t("Ce groupe dépasse la capacité de cette configuration. La limite est de 128 liaisons effectives par hub.",
           "This group exceeds the capacity of this configuration. The limit is 128 effective attachments per hub.")
         : code === "managed_group_members_overlap" ? t("Au moins un compte est présent dans plusieurs liaisons. Vérifiez les groupes et les liaisons individuelles.",
-          "At least one account appears in multiple attachments. Check the groups and individual attachments.") : null;
+          "At least one account appears in multiple attachments. Check the groups and individual attachments.")
+        : code === "managed_group_refresh_pending" ? t("La synchronisation du groupe est en cours. Rechargez les liaisons avant de les modifier.",
+          "Group synchronization is in progress. Reload the attachments before editing them.")
+        : code === "managed_group_refresh_unavailable" ? t("La synchronisation exige un moteur actif en garde locale et le compte propriétaire de sa politique.",
+          "Synchronization requires a running locally managed engine and the policy owner’s account.") : null;
       if (groupError) { setError(groupError); return; }
       if (!["local_identity_unavailable", "certificate_mismatch", "save_refused", "revision_changed"].includes(code)) setUncertain(true);
       setError(code === "local_identity_unavailable" ? t("Compte local indisponible ou désactivé.", "Local account unavailable or disabled.") : code === "certificate_mismatch" ? t("Le certificat public ne correspond pas à l’identité choisie, ou celle-ci est indisponible.", "The public certificate does not match the selected identity, or the identity is unavailable.") : code === "revision_changed" ? t("Les liaisons ont changé. Rechargez avant de recommencer.", "Attachments changed. Reload before retrying.") : t("Enregistrement refusé ou résultat inconnu. Vérifiez et rechargez les liaisons avant de reprendre.", "Save refused or outcome unknown. Check and reload the attachments before continuing."));
@@ -189,6 +199,7 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   return <section className="panel ham" aria-label={t("Liaisons VPN par utilisateur", "VPN user attachments")}>
     <h3>{t("Liaisons VPN par utilisateur", "VPN user attachments")}</h3>
     {application && <p role="status">{t("Application au moteur", "Engine application")} · <strong>{states[application.state]}</strong></p>}
+    {application?.reason === "directory_group_refresh_in_progress" && <p role="status">{t("Synchronisation des groupes AD en cours.", "Active Directory group synchronization in progress.")}</p>}
     <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation existante, sous réserve des ACL IP. Sans raccordement au segment, les permissions entre ports restent explicites.", "Joining the Ethernet segment permits exchange with its members using existing switching, subject to IP ACLs. Without joining the segment, inter-port permissions remain explicit.")}</p><p>{t("L’admission de nouveaux ports sur un pont physique procédural est refusée. La gestion du pont physique est traitée séparément.", "Admission of new ports to a procedural physical bridge is refused. Physical bridge management is handled separately.")}</p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!snapshot && !error && <p role="status">{t("Chargement des liaisons…", "Loading attachments…")}</p>}
@@ -213,6 +224,8 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         {row.allowedModes.includes("l3") && <label>{t("IPv4 voisine", "Neighbor IPv4")}<input value={row.neighborAddress ?? ""} onChange={e => update(index, { neighborAddress: e.target.value })}/></label>}
         </>}
         <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>
+        {row.kind === "ad_group" && <label><input type="checkbox" checked={row.automaticMembership === true}
+          onChange={event => update(index, { automaticMembership: event.target.checked })}/>{t("Synchroniser automatiquement les membres", "Automatically synchronize members")}</label>}
         {row.kind === "ad" && !dirty && application?.state === "applied" && (row.joinedEthernet || row.allowedModes.includes("l3")) &&
           <button type="button" onClick={() => setProfileExport({ id: row.identityId, name: "Active Directory", directoryAccount: true,
             modes: row.allowedModes.filter(mode => mode === "l3" || row.joinedEthernet), usesClientCertificate: false, sourceMac: row.sourceMac })}>

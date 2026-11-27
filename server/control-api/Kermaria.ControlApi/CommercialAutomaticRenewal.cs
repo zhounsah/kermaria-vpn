@@ -40,6 +40,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
     ILogger<CommercialAutomaticRenewalService> logger) : BackgroundService
 {
     private volatile bool failed;
+    private bool directoryRefreshFailed;
     private readonly SemaphoreSlim wake = new(0, 1);
     internal bool Failed => failed;
     internal void RequestRun()
@@ -91,7 +92,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
         if (await EngineProvisionApi.ResumeConfirmedRightsApplication(root, store, administrator(), stop)) return;
         if (await EngineProvisionApi.ResumePendingIndexedPolicyChange(root, store, administrator(), stop)) return;
         var settings = EngineProvisionApi.LoadAutomaticRenewalSettings(root);
-        if (settings is not { Enabled: true }) return;
+        if (settings is not { Enabled: true }) { await RefreshDirectoryGroups(stop); return; }
         if (administrator() != settings.Owner || !EngineProvisionApi.HasStandaloneRenewalAuthority(root, store))
             throw new InvalidDataException("Automatic renewal delegation does not match the active management owner");
 
@@ -106,7 +107,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             throw new InvalidDataException("Published policy does not match the pending renewal");
         if (work == AutomaticRenewalWork.Expired)
             throw new InvalidDataException("Policy expired before automatic renewal could be signed");
-        if (work == AutomaticRenewalWork.Wait) return;
+        if (work == AutomaticRenewalWork.Wait) { await RefreshDirectoryGroups(stop); return; }
 
         AutomaticRenewalTarget? queuedLocal = null;
         async Task BeforePublish(AutomaticRenewalTarget target, CommercialPolicyAuthoringApi.Approval approval, CancellationToken cancellation)
@@ -148,6 +149,23 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             return;
         if (await EngineProvisionApi.StageAutomaticRenewal(root, store, settings, pending.Target, stop))
             EngineProvisionApi.SaveAutomaticRenewalIntent(root, pending with { Applied = true, ObservedAt = DateTimeOffset.UtcNow });
+    }
+
+    private async Task RefreshDirectoryGroups(CancellationToken stop)
+    {
+        if (administrator() is not { } actor) return;
+        try
+        {
+            if (await CommercialPolicyAuthoringApi.TrySynchronizeDirectoryGroup(root, store, actor, stop)) RequestRun();
+            directoryRefreshFailed = false;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+        catch (Exception error) when (CommercialPolicyAuthoringApi.ProtectionStorageFailure(error) ||
+            error is OperationCanceledException or HttpRequestException)
+        {
+            if (!directoryRefreshFailed) logger.LogWarning("Automatic AD group synchronization could not proceed ({ErrorType}).", error.GetType().Name);
+            directoryRefreshFailed = true;
+        }
     }
 }
 

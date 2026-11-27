@@ -77,7 +77,7 @@ public static partial class EngineProvisionApi
             if (work != RightsApplicationWork.Apply || receipt is null || source.Floor.PublicationSha256 != head.PublicationSha256)
                 throw new Refusal("confirmed_rights_application_scope_changed");
             if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop))
-                CompleteLocalRightsApplication(root, pending);
+                CompleteLocalRightsApplication(root, store, pending);
             return true;
         }
 
@@ -98,6 +98,8 @@ public static partial class EngineProvisionApi
                 SaveRightsApplication(root, pending with { Outcome = "not_published" });
                 return true;
             case RightsApplicationWork.Apply:
+                if (pending.DirectoryRefresh is { } refresh)
+                    CommercialPolicyAuthoringApi.RequireDirectoryGroupRefreshSource(root, pending.OrganizationId, refresh, pending.Actor);
                 await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
                     pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
                     pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
@@ -118,7 +120,7 @@ public static partial class EngineProvisionApi
                 if (installedReceipt is null || installed.Floor.PublicationSha256 != head.PublicationSha256)
                     throw new Refusal("confirmed_rights_application_scope_changed");
                 if (await ObserveLocalRightsTransition(root, pending, installedOwner, installed, installedReceipt, stop))
-                    CompleteLocalRightsApplication(root, pending);
+                    CompleteLocalRightsApplication(root, store, pending);
                 return true;
             default:
                 throw new Refusal("confirmed_rights_application_invalid");
@@ -131,8 +133,10 @@ public static partial class EngineProvisionApi
             throw new InvalidDataException("Automatic renewal must preserve all rights");
     }
 
-    private static void CompleteLocalRightsApplication(string root, ConfirmedRightsApplication application)
+    private static void CompleteLocalRightsApplication(string root, ConfigurationStore store, ConfirmedRightsApplication application)
     {
+        if (application.DirectoryRefresh is { } refresh)
+            CommercialPolicyAuthoringApi.CompleteDirectoryGroupRefresh(root, store, application.OrganizationId, refresh, application.Actor, application.Reason);
         if (application.Renewal is { } renewal && application.RenewalTarget is { } target && application.RenewalPreparedAt is { } prepared)
             SaveAutomaticRenewalIntent(root, new AutomaticRenewalIntent(renewal, target, prepared, Applied: true, ObservedAt: DateTimeOffset.UtcNow));
         SaveRightsApplication(root, application with { Outcome = "applied" });

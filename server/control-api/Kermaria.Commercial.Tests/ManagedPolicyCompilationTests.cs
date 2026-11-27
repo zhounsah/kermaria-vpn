@@ -157,6 +157,46 @@ internal static class ManagedPolicyCompilationTests
         directoryGroups[group] = (Enumerable.Range(2000, 129).Select(number => "S-1-5-21-1-2-3-" + number).ToArray(), "Groupe de recette");
         try { _ = Resolve(empty, groupRow); check(false); }
         catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "managed_group_member_limit"); }
+
+        var automatic = groupRow with { AutomaticMembership = true };
+        const string fixedGroup = "S-1-5-21-1-2-3-3001", fixedMember = "S-1-5-21-1-2-3-3002";
+        var fixedRow = groupRow with { IdentityId = fixedGroup, VlanId = 55 };
+        directoryGroups[group] = ([ad, anotherMember], "Groupe automatique");
+        directoryGroups[fixedGroup] = ([fixedMember], "Groupe manuel");
+        var syncBaseline = Resolve(empty, automatic, fixedRow);
+        var syncBefore = PolicyAuthoring.CompileManagedPolicy(previous, hub, syncBaseline, accounts, identities, config,
+            new HashSet<(string, string?)> { (ad, group), (anotherMember, group), (fixedMember, fixedGroup) }).Policy;
+        directoryGroups[group] = ([ad], "Groupe automatique");
+        var syncNext = Resolve(syncBaseline, automatic, fixedRow);
+        var syncAfter = PolicyAuthoring.CompileManagedPolicy(syncBefore, hub, syncNext, accounts, identities, config,
+            new HashSet<(string, string?)> { (ad, group), (fixedMember, fixedGroup) }).Policy;
+        var scope = typeof(PolicyAuthoring).GetMethod("DirectoryGroupRefreshPolicyInScope",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool InScope(PolicyAuthoring.Policy next) => scope.Invoke(null, [syncBefore, next, hub, syncBaseline, syncNext]) is true;
+        check(InScope(syncAfter));
+        check(!InScope(syncAfter with { IpAccessRules = [] }));
+        check(!InScope(syncAfter with { SubjectBindings = syncAfter.SubjectBindings.Where(binding => binding.SubjectSid != fixedMember).ToArray() }));
+        check(!InScope(syncAfter with { SubjectBindings = syncAfter.SubjectBindings.Select(binding => binding.SubjectSid == ad
+            ? binding with { AllowedModes = ["l3"] } : binding).ToArray() }));
+        var scopeWithNewMember = scope.Invoke(null, [syncAfter, syncBefore, hub, syncNext, syncBaseline]);
+        check(scopeWithNewMember is true);
+        check(syncBefore.SubjectBindings.All(binding => binding.SubjectSid != anotherMember || binding.RequiredGroupSid == group));
+
+        var consent = typeof(PolicyAuthoring).GetMethod("RequiresAutomaticMembershipConsent",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool Consent(PolicyAuthoring.ManagedAttachments saved, params PolicyAuthoring.ManagedAttachment[] requested) =>
+            consent.Invoke(null, [saved, requested]) is true;
+        check(Consent(empty, automatic));
+        check(!Consent(syncBaseline, automatic, fixedRow));
+        check(Consent(syncBaseline, automatic with { VlanId = 57 }, fixedRow));
+        var refreshType = typeof(PolicyAuthoring).GetNestedType("DirectoryGroupRefresh", System.Reflection.BindingFlags.NonPublic)!;
+        var snapshot = typeof(PolicyAuthoring).GetMethod("DirectoryGroupRefreshSnapshot",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        object Refresh(string revision, PolicyAuthoring.ManagedAttachment[] members) => Activator.CreateInstance(refreshType, hub, revision, 1UL, members)!;
+        var resumed = (PolicyAuthoring.ManagedAttachments)snapshot.Invoke(null, [syncBaseline, Refresh(syncBaseline.Revision, syncNext.GroupMembers!)])!;
+        check(resumed.Revision == syncNext.Revision && resumed.Retired.Single().IdentityId == anotherMember && resumed.GroupMembers!.Length == 2);
+        try { _ = snapshot.Invoke(null, [syncBaseline, Refresh(syncBaseline.Revision, syncNext.GroupMembers!.Where(row => row.GroupSid == group).ToArray())]); check(false); }
+        catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "directory_group_refresh_contains_other_changes"); }
         var direct = placements with { Attachments = [localItem, adItem with { GroupSid = null }, certItem] };
         var checkedAccount = new HashSet<(string User, string? Group)> { (ad, null) };
         var directPolicy = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, direct, accounts, identities, config, checkedAccount);

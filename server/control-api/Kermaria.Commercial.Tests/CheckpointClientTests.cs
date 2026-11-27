@@ -131,7 +131,7 @@ internal static class CheckpointClientTests
         object checkpoint = Activator.CreateInstance(checkpointType, constructors, null, [4UL, publication], null)!;
         object intent = Activator.CreateInstance(intentType, constructors, null,
             ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved access", new string('e', 64),
-                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null, false, null, null], null)!;
+                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null, false, null, null, null], null)!;
         void Check(ulong revision, string digest, string anchor, string floor, bool artifacts, ulong now, string expected)
         {
             object head = Activator.CreateInstance(headType, constructors, null, [revision, digest, anchor, floor, artifacts], null)!;
@@ -146,6 +146,22 @@ internal static class CheckpointClientTests
         Check(5, baseline, trust, publication, true, 200, "Conflict");
         Check(5, policy, baseline, publication, true, 200, "Conflict");
         Check(6, policy, trust, publication, true, 200, "Conflict");
+        var groupRefresh = typeof(CommercialPolicyAuthoringApi).GetNestedType("DirectoryGroupRefresh", BindingFlags.NonPublic)!;
+        var members = new[] { new CommercialPolicyAuthoringApi.ManagedAttachment("ad", "S-1-5-21-1-2-3-1001", 7,
+            "02:00:00:00:00:01", ["l2"], GroupSid: "S-1-5-21-1-2-3-2001", JoinedEthernet: true) };
+        object refresh = Activator.CreateInstance(groupRefresh, constructors, null, ["hub", "1", 1UL, members], null)!;
+        object groupIntent = Activator.CreateInstance(intentType, constructors, null,
+            ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved groups", new string('e', 64),
+                checkpoint, baseline, 5UL, policy, trust, null, 100UL, null, false, null, null, refresh], null)!;
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var restored = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(groupIntent, options))!.AsObject();
+        restored["outcome"] = "applied";
+        var update = engine.GetMethod("RightsApplicationUpdateAllowed", methods)!;
+        if (update.Invoke(null, [groupIntent, restored.Deserialize(intentType, options)]) is not true)
+            throw new InvalidOperationException("A restored group member snapshot did not match its queued application");
+        restored["directoryRefresh"]!["members"]![0]!["sourceMac"] = "02:00:00:00:00:03";
+        if (update.Invoke(null, [groupIntent, restored.Deserialize(intentType, options)]) is not false)
+            throw new InvalidOperationException("The completed application allowed an altered group member snapshot");
         Console.WriteLine("PASS confirmed rights resumes the exact publication, fences foreign and partial candidates, and waits out signing");
     }
 
@@ -172,7 +188,7 @@ internal static class CheckpointClientTests
         object before = Make("IndexedCheckpoint", 4UL, new string('e', 64)), after = Make("IndexedCheckpoint", 5UL, new string('f', 64));
         object Application(string scope, string actor = "actor") => Make("ConfirmedRightsApplication",
             "kermaria-confirmed-rights-application-v1", "org", "authority", actor, "confirmed access", scope,
-            before, new string('a', 64), 5UL, policy, trust, null, 100UL, null, false, null, null);
+            before, new string('a', 64), 5UL, policy, trust, null, 100UL, null, false, null, null, null);
         object Source(string hash) => Make("InstalledLocalRightsSource", "fixture trust", trust, "fixture checkpoint",
             new byte[] { 1 }, after, new string('b', 64), hash, 12345, "fixture control path");
         var read = engine.GetMethod("ReadInstalledLocalTransition", methods)!;

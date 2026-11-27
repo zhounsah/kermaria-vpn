@@ -458,6 +458,23 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await directoryGroup.getByRole("combobox", { name: /^Groupe de sécurité AD/ }).selectOption(groupSid);
   await directoryGroup.getByLabel("VLAN", { exact: true }).fill("37");
   assert.equal(await directoryGroup.getByLabel("Adresse MAC source").count(), 0);
+  const refusedConsent = await page.request.put(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}`, Origin: origin,
+    "X-Change-Reason": "Directory synchronization fixture" }, data: { expectedRevision: attachmentsSaved.revision, attachments: [directAccount,
+      { kind: "ad_group", identityId: groupSid, sourceMac: "", vlanId: 37, allowedModes: ["l2"], joinedEthernet: true, automaticMembership: true }] } });
+  assert.equal(refusedConsent.status(), 400);
+  assert.equal((await refusedConsent.json()).error, "managed_group_refresh_consent_required");
+  await directoryGroup.getByRole("checkbox", { name: "Synchroniser automatiquement les membres" }).check();
+  const [unavailableSynchronization] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === attachmentsPath && response.request().method() === "PUT"),
+    (async () => {
+      page.once("dialog", async dialog => { assert.match(dialog.message(), /redémarrer/); await dialog.accept(); });
+      await button("Enregistrer les liaisons", attachments).click();
+    })(),
+  ]);
+  assert.equal(unavailableSynchronization.status(), 409);
+  assert.equal(unavailableSynchronization.request().postDataJSON().confirmAutomaticMembership, true);
+  assert.equal((await unavailableSynchronization.json()).error, "managed_group_refresh_unavailable");
+  await directoryGroup.getByRole("checkbox", { name: "Synchroniser automatiquement les membres" }).uncheck();
   const [unavailableGroup] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === attachmentsPath && response.request().method() === "PUT"),
     button("Enregistrer les liaisons", attachments).click(),
@@ -482,13 +499,18 @@ test("commercial console saves a hub, password accounts and ACL through its real
     attachments: [{ kind: "ad_group", identityId: groupSid, groupDisplayName: "Utilisateurs VPN", sourceMac: "", vlanId: 37,
       allowedModes: ["l2"], joinedEthernet: true }], groupMemberCounts: { [groupSid]: 1 } } }));
   await page.unroute(verifyAttachments);
+  let synchronizationPending = true;
   await page.route(verifyAttachments, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
-    desiredRevision: groupRevision, state: "applied", reason: "engine_attachments_match" } }));
+    desiredRevision: groupRevision, state: synchronizationPending ? "pending" : "applied",
+    reason: synchronizationPending ? "directory_group_refresh_in_progress" : "engine_attachments_match" } }));
   await page.route(`${memberPath}?revision=${groupRevision}`, route => route.fulfill({ json: { organizationId: hub.organizationId,
     hubId: hub.id, revision: groupRevision, groupSid, members: [{ subjectId: adSubject, principal: "recette@example.test",
       displayName: "Membre VPN de recette", sourceMac: directAccount.sourceMac }] } }));
   await button("Retirer la liaison", directoryGroup).click();
   page.once("dialog", dialog => dialog.accept());
+  await button("Recharger les liaisons", attachments).click();
+  await attachments.getByText("Synchronisation des groupes AD en cours.", { exact: true }).waitFor();
+  synchronizationPending = false;
   await button("Recharger les liaisons", attachments).click();
   await button("Exporter le profil d’un membre", attachments).click();
   const memberPicker = page.getByRole("dialog", { name: /Choisir un membre.*Utilisateurs VPN/ });
