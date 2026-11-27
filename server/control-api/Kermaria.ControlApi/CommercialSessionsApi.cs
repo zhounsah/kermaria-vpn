@@ -44,7 +44,9 @@ public static class CommercialSessionsApi
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
     private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
     private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong? ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong? FramesSent, [property:JsonPropertyName("frames_received")] ulong? FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong? BytesSent, [property:JsonPropertyName("bytes_received")] ulong? BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);
-    private sealed record ListenerSnapshot(int Version, string Mode, [property:JsonPropertyName("organization_id")] string OrganizationId, ulong Revision, ListenerItem[] Listeners, ListenerConfig Configuration, [property:JsonPropertyName("last_attempts")] JsonElement LastAttempts, [property:JsonPropertyName("audit_error")] JsonElement AuditError);
+    private sealed record ListenerSnapshot(int Version, string Mode, [property:JsonPropertyName("organization_id")] string OrganizationId, ulong Revision, ListenerItem[] Listeners, ListenerConfig Configuration, [property:JsonPropertyName("last_attempts")] JsonElement LastAttempts, [property:JsonPropertyName("audit_error")] JsonElement AuditError,
+        [property:JsonPropertyName("hot_add_available")] bool HotAddAvailable = false);
+    internal sealed record ObservedTlsListeners(ulong Revision, bool HotAddAvailable);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 12 };
     private static readonly JsonSerializerOptions RuntimeJson = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 16 };
     private static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -275,10 +277,41 @@ public static class CommercialSessionsApi
     private static bool DecimalCounter(string? x) => ulong.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n.ToString(CultureInfo.InvariantCulture) == x;
     internal static async Task<bool> ObserveBoundTlsListeners(string organization, int controlPort, string tokenFile,
         IPEndPoint[] expected, CancellationToken cancellation)
+        => await ReadBoundTlsListeners(organization, controlPort, tokenFile, expected, cancellation) is not null;
+
+    internal static async Task<ObservedTlsListeners?> ReadBoundTlsListeners(string organization, int controlPort, string tokenFile,
+        IPEndPoint[] expected, CancellationToken cancellation)
     {
         if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || expected.Length is < 1 or > 32)
             throw new InvalidDataException("Exact TLS listener scope required");
-        return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) is true;
+        return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) as ObservedTlsListeners;
+    }
+
+    internal static async Task<string?> AppendTlsListener(string organization, int controlPort, string controlTokenFile,
+        byte[] configuration)
+    {
+        if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || configuration.Length is < 1 or > 16384)
+            throw new InvalidDataException("Exact TLS listener configuration required");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var token = ReadToken(controlTokenFile);
+            using var request = Request(HttpMethod.Put, new Connection(controlPort, controlTokenFile),
+                "/internal/v1/listeners?organization=" + Uri.EscapeDataString(organization), token.Value);
+            request.Content = new ByteArrayContent(configuration);
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.IsSuccessStatusCode) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var error = JsonDocument.Parse(await ReadBounded(stream, 4096, deadline.Token));
+            var code = error.RootElement.GetProperty("error").GetString();
+            return code is "listeners_changed_or_invalid" or "listener_address_in_use" or "listener_address_unavailable"
+                or "listener_bind_denied" or "listener_config_unavailable" or "listener_persistence_failed"
+                or "listener_engine_unavailable" or "listener_bind_failed" ? code : "listener_configuration_rejected";
+        }
+        catch (Exception error) when (StorageFailure(error) || error is HttpRequestException or JsonException
+            or OperationCanceledException or ArgumentException or KeyNotFoundException or InvalidOperationException)
+        { return "listener_result_unknown"; }
     }
 
     private sealed record EngineServerCertificate(int Version, string Mode, string Organization, string CertificateSha256);
@@ -333,7 +366,8 @@ public static class CommercialSessionsApi
                 {
                     var live = v.Listeners.Where(listener => listener.Type == "tls_tcp" && listener.State == "listening").ToArray();
                     return v.Mode == "COMMERCIAL" && live.Length == expectedTls.Length && expectedTls.All(endpoint =>
-                        live.Count(listener => listener.Port == endpoint.Port && IPAddress.Parse(listener.Bind).Equals(endpoint.Address)) == 1);
+                        live.Count(listener => listener.Port == endpoint.Port && IPAddress.Parse(listener.Bind).Equals(endpoint.Address)) == 1)
+                        ? new ObservedTlsListeners(v.Revision, v.HotAddAvailable) : null;
                 }
                 return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions?.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent?.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived?.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent?.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived?.ToString(CultureInfo.InvariantCulture) }).ToArray() };
             }

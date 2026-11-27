@@ -121,6 +121,7 @@ impl Endpoint {
     pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self { self.proxy_protocol_v2 = enabled; self }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr() }
     pub fn local_addrs(&self) -> Result<Vec<SocketAddr>, Error> { self.listener.local_addrs() }
+    pub fn listening_sockets(&self) -> Arc<TlsListeners> { self.listener.clone() }
     pub fn authority_sha256(&self) -> &str { &self.client_authority_sha256 }
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }

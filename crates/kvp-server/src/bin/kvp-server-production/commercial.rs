@@ -706,8 +706,10 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let signature = read_file(&c.policy_signature, 1, 4096)?;
     let key = read_file(&c.policy_public_key, 32, 256)?;
     let journal_key = read_file(&c.policy_journal_key, 32, 32)?;
-    let _ = read_file(&c.policy_state, 0, 16 * 1024 * 1024)?;
-    let _ = read_file(&c.administration.journal_file, 0, 16 * 1024 * 1024)?;
+    if operation != "--check-listener-config" {
+        let _ = read_file(&c.policy_state, 0, 16 * 1024 * 1024)?;
+        let _ = read_file(&c.administration.journal_file, 0, 16 * 1024 * 1024)?;
+    }
     let read = token(&c.administration.read_token_file, 32, 256)?;
     let control = token(&c.administration.control_token_file, 32, 256)?;
     if read == control {
@@ -829,8 +831,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         (None, Some(endpoint)) => endpoint.local_addrs()?,
         _ => return Err("commercial listener unavailable".into()),
     };
-    let listener_revision = listeners.revision;
     server.register_commercial_tls_listeners(listeners, &bound_addresses, &listener_certificate)?;
+    let primary_sockets = directory_endpoint.as_ref().map(|endpoint| endpoint.listening_sockets())
+        .or_else(|| certificate_endpoint.as_ref().map(|endpoint| endpoint.listening_sockets()))
+        .ok_or("commercial listener unavailable")?;
+    let listener_config = c.clone();
+    let validation_config = listener_config.clone();
+    server.enable_commercial_listener_append(c.listeners_file.clone(), primary_sockets,
+        move |next| validation_config.listener_addresses(next).is_ok())?;
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
         organization_id: c.policy_organization.clone(),
@@ -916,10 +924,13 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         // Recheck the exact configured publication before switching to TCP rejection.
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
         if let Ok(info) = verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
+            let data = read_file(&listener_config.listeners_file, 1, 16384)?;
+            let current: ListenerConfig = serde_json::from_slice(&data)?;
+            let addresses = listener_config.listener_addresses(&current)?;
             return run_expired_status(ExpiredStatus {
                 organization: c.policy_organization, token: read,
                 revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
-                listener_revision, bound_listeners: Vec::new(),
+                listener_revision: current.revision, bound_listeners: Vec::new(),
             }, c.administration.port, &addresses, stopped).await;
         }
     }

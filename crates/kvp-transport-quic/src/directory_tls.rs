@@ -165,6 +165,7 @@ impl Endpoint {
         self.listener.local_addr()
     }
     pub fn local_addrs(&self) -> Result<Vec<SocketAddr>, Error> { self.listener.local_addrs() }
+    pub fn listening_sockets(&self) -> Arc<TlsListeners> { self.listener.clone() }
     /// `allowed_peers` empty means any address, never an authentication bypass.
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<DirectoryRequest, Error> {
         self.accept_with_organization(allowed_peers, None).await
@@ -272,8 +273,8 @@ mod tests {
         let additional = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let additional_addr = additional.local_addr().unwrap();
         drop((reservation, additional));
-        let endpoint = Endpoint::bind_listeners(&[addr, additional_addr], identity, None, false).await.unwrap();
-        assert_eq!(endpoint.local_addrs().unwrap(), [addr, additional_addr]);
+        let endpoint = Endpoint::bind_listeners(&[addr], identity, None, false).await.unwrap();
+        assert_eq!(endpoint.local_addrs().unwrap(), [addr]);
         assert!(matches!(endpoint.clone().with_proxy_protocol_v2(true).accept(&[]).await, Err(Error::Unauthorized)));
         let rejected_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
         let rejected = tokio::spawn(async move { rejected_endpoint.accept(&["127.0.0.2".parse().unwrap()]).await });
@@ -288,6 +289,8 @@ mod tests {
             assert!(task.await.unwrap().is_err());
         }
         let mut roots = rustls::RootCertStore::empty();
+        endpoint.listening_sockets().add_bound(tokio::net::TcpListener::bind(additional_addr).await.unwrap());
+        assert_eq!(endpoint.local_addrs().unwrap(), [addr, additional_addr]);
         roots.add(cert.der().clone()).unwrap();
         let mut config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
         config.alpn_protocols = vec![ALPN.to_vec()];

@@ -10,7 +10,7 @@ use std::{
     collections::BTreeSet,
     io::Write,
     net::{IpAddr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -118,6 +118,74 @@ impl ListenerConfig {
         }
         Ok(())
     }
+}
+
+type CommercialListenerValidator = dyn Fn(&ListenerConfig) -> bool + Send + Sync;
+
+#[derive(Clone)]
+pub(crate) struct CommercialListenerAppend {
+    pub path: PathBuf,
+    pub sockets: Arc<kvp_transport_quic::TlsListeners>,
+    pub validate: Arc<CommercialListenerValidator>,
+}
+
+impl CommercialListenerAppend {
+    pub fn apply(&self, current: &ListenerConfig, next: &ListenerConfig) -> Result<(), &'static str> {
+        if next.listeners.len() != current.listeners.len() + 1
+            || !next.listeners.starts_with(&current.listeners)
+            || current.revision.checked_add(1) != Some(next.revision)
+            || !(self.validate)(next)
+        {
+            return Err("listeners_changed_or_invalid");
+        }
+        let metadata = std::fs::symlink_metadata(&self.path).map_err(|_| "listener_config_unavailable")?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > 16384 {
+            return Err("listener_config_unavailable");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err("listener_config_unavailable");
+            }
+        }
+        let stored: ListenerConfig = serde_json::from_slice(
+            &std::fs::read(&self.path).map_err(|_| "listener_config_unavailable")?
+        ).map_err(|_| "listener_config_unavailable")?;
+        if stored != *current {
+            return Err("listeners_changed_or_invalid");
+        }
+        let spec = next.listeners.last().ok_or("listeners_changed_or_invalid")?;
+        let socket = std::net::TcpListener::bind(SocketAddr::new(spec.bind, spec.port)).map_err(|error| match error.kind() {
+            std::io::ErrorKind::AddrInUse => "listener_address_in_use",
+            std::io::ErrorKind::AddrNotAvailable => "listener_address_unavailable",
+            std::io::ErrorKind::PermissionDenied => "listener_bind_denied",
+            _ => "listener_bind_failed",
+        })?;
+        socket.set_nonblocking(true).map_err(|_| "listener_bind_failed")?;
+        let socket = tokio::net::TcpListener::from_std(socket).map_err(|_| "listener_bind_failed")?;
+        let mut suffix = [0u8; 16];
+        use ring::rand::SecureRandom as _;
+        ring::rand::SystemRandom::new().fill(&mut suffix).map_err(|_| "listener_persistence_failed")?;
+        let temporary = self.path.with_extension(format!("listener-{}.tmp", kvp_policy::fingerprint(&suffix)));
+        let data = serde_json::to_vec_pretty(next).map_err(|_| "listener_persistence_failed")?;
+        // Socket binding precedes persistence. A failed write drops only the
+        // staged socket. On restart a committed file is loaded normally.
+        persist_listener_config(&self.path, &temporary, &data).map_err(|_| "listener_persistence_failed")?;
+        self.sockets.add_bound(socket);
+        Ok(())
+    }
+}
+
+fn persist_listener_config(path: &Path, temporary: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new().create_new(true).write(true).open(temporary)?;
+    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    let result = result.and_then(|_| std::fs::rename(temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
 }
 pub struct Identity {
     pub certificate: Arc<rustls::sign::CertifiedKey>,
@@ -452,21 +520,7 @@ impl ListenerController {
         let mut temporary = manager.path.clone();
         temporary.set_extension(format!("revision-{}.tmp", current.config.revision));
         let data = serde_json::to_vec_pretty(&current.config).map_err(|e| e.to_string())?;
-        let mut temporary_owned = false;
-        let persisted = (|| -> std::io::Result<()> {
-            let mut file = std::fs::OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .open(&temporary)?;
-            temporary_owned = true;
-            file.write_all(&data)?;
-            file.sync_all()?;
-            std::fs::rename(&temporary, &manager.path)
-        })();
-        if let Err(error) = persisted {
-            if temporary_owned {
-                let _ = std::fs::remove_file(&temporary);
-            }
+        if let Err(error) = persist_listener_config(&manager.path, &temporary, &data) {
             let message = format!("configuration non activée : {error}");
             let audit_error = audit(
                 &mut manager.audit,

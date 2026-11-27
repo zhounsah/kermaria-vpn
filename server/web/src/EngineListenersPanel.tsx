@@ -9,7 +9,7 @@ const route = "/api/v1/engine-setup/provision/listeners";
 type PolicyExpiry = { revision: string; expiresAtUtc: string };
 type State = { state: "unavailable" | "not_configured" } | {
   state: "observed" | "unverified"; organizationId: string; revision: string; primaryAddress: string;
-  canAdd: boolean; canStart: boolean; listeners: { address: string; port: number; bound?: boolean }[];
+  canAdd: boolean; canStart: boolean; requiresRestart: boolean; listeners: { address: string; port: number; bound?: boolean }[];
   policyExpiry: PolicyExpiry | null;
 };
 type Props = {
@@ -24,6 +24,7 @@ function readSnapshot(value: unknown): State {
   if ((value.state !== "observed" && value.state !== "unverified") || typeof value.organizationId !== "string" ||
     typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || typeof value.primaryAddress !== "string" ||
     typeof value.canAdd !== "boolean" || (value.canStart !== undefined && typeof value.canStart !== "boolean") ||
+    (value.requiresRestart !== undefined && typeof value.requiresRestart !== "boolean") ||
     !Array.isArray(value.listeners) || value.listeners.length === 0 || value.listeners.length > 32 ||
     !value.listeners.every(row => isObject(row) && typeof row.address === "string" && validPort(row.port) &&
       (row.bound === undefined || typeof row.bound === "boolean"))) throw new Error();
@@ -33,7 +34,8 @@ function readSnapshot(value: unknown): State {
     typeof expiry.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(expiry.revision) ||
     typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)))) throw new Error();
   return { state: value.state, organizationId: value.organizationId, revision: value.revision, primaryAddress: value.primaryAddress,
-    canAdd: value.canAdd, canStart: value.canStart === true, listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
+    canAdd: value.canAdd, canStart: value.canStart === true, requiresRestart: value.requiresRestart !== false,
+    listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
 }
 
 export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange }: Props) {
@@ -76,14 +78,14 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const added = Number(port);
-    if (!current?.canAdd || disabled || busy || !accept || !address.trim() || !validPort(added)) return;
+    if (!current?.canAdd || disabled || busy || (current.requiresRestart && !accept) || !address.trim() || !validPort(added)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch(route, { method: "POST", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...auditHeaders(t("Ajout d’une écoute TLS du moteur VPN", "Add a VPN engine TLS listener")) },
         body: JSON.stringify({ organizationId: current.organizationId, expectedRevision: current.revision, address: address.trim(),
-          port: added, acceptSessionInterruption: true }),
+          port: added, acceptSessionInterruption: current.requiresRestart && accept }),
       });
       const result: unknown = await response.json();
       if (!isObject(result)) throw new Error();
@@ -102,6 +104,17 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
           t("Ce port est déjà utilisé dans la configuration du moteur.", "This port is already used in the engine configuration.") :
         result.reason === "invalid_listener_request" ?
           t("Vérifie l’adresse IP et le numéro de port.", "Check the IP address and port number.") :
+        result.reason === "listener_address_in_use" ?
+          t("Cette adresse et ce port sont déjà utilisés sur le serveur.", "This address and port are already in use on the server.") :
+        result.reason === "listener_address_unavailable" ?
+          t("Cette adresse IP n’est pas disponible sur le serveur.", "This IP address is unavailable on the server.") :
+        result.reason === "listener_bind_denied" ?
+          t("Windows a refusé l’ouverture de ce port. Vérifie les réservations TCP du serveur.",
+            "Windows refused to open this port. Check the server’s TCP reservations.") :
+        result.reason === "listener_restart_consent_required" ?
+          t("Le moteur a changé d’état. Actualise les écoutes avant de réessayer.", "The engine state changed. Refresh listeners before retrying.") :
+        result.status === "pending" ?
+          t("Ouverture non confirmée. Actualise les écoutes avant de réessayer.", "Opening is unconfirmed. Refresh listeners before retrying.") :
           t("Ajout refusé. Relis les écoutes et vérifie les diagnostics du moteur.", "Addition refused. Refresh listeners and check engine diagnostics."));
       }
     } catch {
@@ -188,11 +201,11 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
             "The new listener uses the primary listener’s authentication.")}</p>
           {current?.policyExpiry && <p>{t("Le port s’ouvrira en TCP. Les connexions VPN resteront suspendues.",
             "The port will open for TCP. VPN connections will remain suspended.")}</p>}
-          <label><input type="checkbox" required checked={accept} onChange={event => setAccept(event.target.checked)}/>
+          {current?.requiresRestart && <label><input type="checkbox" required checked={accept} onChange={event => setAccept(event.target.checked)}/>
             {t("J’autorise le redémarrage du moteur et l’interruption des sessions actives.",
-              "I authorize restarting the engine and interrupting active sessions.")}</label>
+              "I authorize restarting the engine and interrupting active sessions.")}</label>}
           <div className="sm-actions">
-            <button type="submit" className="primary" disabled={!accept || !current?.canAdd}>{t("Appliquer", "Apply")}</button>
+            <button type="submit" className="primary" disabled={!current?.canAdd || (current.requiresRestart && !accept)}>{t("Appliquer", "Apply")}</button>
             <button type="button" className="secondary" onClick={() => setForm(false)}>{t("Annuler", "Cancel")}</button>
           </div>
         </fieldset>

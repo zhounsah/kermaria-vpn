@@ -1464,7 +1464,8 @@ async fn listener_status(
                 "metrics_unavailable":["active_sessions","frames_sent","frames_received","bytes_sent","bytes_received","connections_accepted","admissions_rejected","connections_dropped"]
             })).collect();
             return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
-                "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,"listeners":listeners})));
+                "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,"listeners":listeners,
+                "hot_add_available":entry.append.is_some()})));
         }
         let spec = &entry.config.listeners[0];
         let counts = entry.metrics.snapshot();
@@ -1473,6 +1474,7 @@ async fn listener_status(
         let draining = engine.control.as_ref().is_some_and(|control| control.admission_mode() == crate::control::AdmissionMode::Draining);
         return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
             "revision":entry.config.revision,"configuration":entry.config,"last_attempts":[],"audit_error":null,
+            "hot_add_available":entry.append.is_some(),
             "listeners":[{"id":spec.id,"instance_id":"commercial-tls","type":spec.transport,"bind":spec.bind,"port":spec.port,
                 "state":if !listening {"stopped"} else if draining {"draining"} else {"listening"},"last_error":null,"active_sessions":active,
                 "metrics_unavailable":["connections_accepted","admissions_rejected","connections_dropped"],
@@ -1499,7 +1501,7 @@ async fn update_listeners(
     Json(config): Json<crate::listeners::ListenerConfig>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     let controller = {
-        let engine = source.engine.lock().map_err(|_| {
+        let mut engine = source.engine.lock().map_err(|_| {
             (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Json(serde_json::json!({"error":"engine_unavailable"})),
@@ -1516,6 +1518,19 @@ async fn update_listeners(
                 StatusCode::FORBIDDEN,
                 Json(serde_json::json!({"error":"organization_denied"})),
             ));
+        }
+        if let Some(entry) = engine.commercial_listener.as_mut().filter(|entry| entry.append.is_some()) {
+            use std::sync::atomic::Ordering;
+            if !entry.live.load(Ordering::Acquire) || !entry.admission_loop.load(Ordering::Acquire) {
+                return Err((StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({"error":"listener_engine_unavailable"}))));
+            }
+            let append = entry.append.as_ref().expect("checked commercial append support");
+            append.apply(&entry.config, &config).map_err(|error| {
+                (StatusCode::CONFLICT, Json(serde_json::json!({"error":error})))
+            })?;
+            entry.config = config;
+            return Ok(Json(serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,
+                "revision":entry.config.revision,"configuration":entry.config})));
         }
         engine.listeners.clone().ok_or((
             StatusCode::NOT_IMPLEMENTED,

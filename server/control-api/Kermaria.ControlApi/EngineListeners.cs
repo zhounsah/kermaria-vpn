@@ -16,7 +16,7 @@ public static partial class EngineProvisionApi
     private sealed record StoredListenerConfiguration([property: JsonPropertyName("schema_version")] int SchemaVersion,
         ulong Revision, StoredListener[] Listeners);
     private sealed record AddListenerInput(string OrganizationId, string ExpectedRevision, string Address, int Port,
-        bool AcceptSessionInterruption);
+        bool AcceptSessionInterruption = false);
 
     private static bool ValidCommercialBind(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetwork
@@ -66,7 +66,7 @@ public static partial class EngineProvisionApi
             try
             {
                 var input = await TransitionBody<AddListenerInput>(context);
-                if (!ProductConfiguration.Id(input.OrganizationId) || !input.AcceptSessionInterruption ||
+                if (!ProductConfiguration.Id(input.OrganizationId) ||
                     input.Port is < 1 or > 65535 || !IPAddress.TryParse(input.Address, out var address) || !ValidCommercialBind(address) ||
                     !ulong.TryParse(input.ExpectedRevision, NumberStyles.None, CultureInfo.InvariantCulture, out ulong revision) ||
                     revision == 0 || revision == ulong.MaxValue)
@@ -76,7 +76,7 @@ public static partial class EngineProvisionApi
                 string reason = CommercialAuditReason.Read(context);
                 if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
                 return await AddEngineListener(root, store, input.OrganizationId, revision, new IPEndPoint(address, input.Port),
-                    administrator, reason, context.RequestAborted);
+                    input.AcceptSessionInterruption, administrator, reason, context.RequestAborted);
             }
             catch (Exception failure) when (Known(failure) || failure is FormatException)
             {
@@ -116,8 +116,10 @@ public static partial class EngineProvisionApi
             using var service = new ServiceController(ServiceName);
             var serviceState = service.Status;
             bool running = serviceState == ServiceControllerStatus.Running;
-            bool observed = running &&
-                await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, stop);
+            var runtime = running
+                ? await CommercialSessionsApi.ReadBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, stop)
+                : null;
+            bool observed = runtime?.Revision == scope.ListenerRevision;
             var expired = running && !observed
                 ? await ObserveInstalledPolicyExpiry(root, scope.Organization, stop) : null;
             var expiredBindings = ExpiredListenerBindings(expired, scope);
@@ -130,6 +132,7 @@ public static partial class EngineProvisionApi
             return Results.Ok(new { state = observed ? "observed" : "unverified", organizationId = scope.Organization,
                 revision = scope.ListenerRevision.ToString(CultureInfo.InvariantCulture),
                 canAdd = standalone && scope.Listeners.Length < MaxCommercialTlsListeners && (observed || expiredBindings is not null),
+                requiresRestart = !observed || runtime?.HotAddAvailable != true,
                 canStart = standalone && serviceState == ServiceControllerStatus.Stopped,
                 primaryAddress = scope.Listeners[0].Address.ToString(), policyExpiry = expiry,
                 listeners = scope.Listeners.Select(endpoint => new { address = endpoint.Address.ToString(), endpoint.Port,
@@ -141,7 +144,7 @@ public static partial class EngineProvisionApi
 
     [SupportedOSPlatform("windows")]
     private static async Task<IResult> AddEngineListener(string root, ConfigurationStore store, string organization,
-        ulong revision, IPEndPoint endpoint, string administrator, string reason, CancellationToken stop)
+        ulong revision, IPEndPoint endpoint, bool acceptSessionInterruption, string administrator, string reason, CancellationToken stop)
     {
         RequireEngineRestartAvailable(root, store);
         var previous = ReadOwnedEngineConfiguration(root);
@@ -156,18 +159,27 @@ public static partial class EngineProvisionApi
         var current = ReadCommercialListenerConfiguration(document.RootElement);
         if (current.Revision != revision) throw new Refusal("listeners_changed");
 
+        var added = new StoredListener(FormattableString.Invariant($"ssl-tls-{current.Listeners.Length}"), true,
+            "tls_tcp", endpoint.Address.ToString(), endpoint.Port, "configured");
+        var next = current with { Revision = revision + 1, Listeners = [.. current.Listeners, added] };
+        var nextScope = scope with { Listeners = [.. scope.Listeners, endpoint], ListenerRevision = next.Revision };
+        var runtime = await CommercialSessionsApi.ReadBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile,
+            scope.Listeners, stop);
+        if (runtime?.HotAddAvailable == true)
+        {
+            if (runtime.Revision != scope.ListenerRevision) throw new Refusal("listeners_changed");
+            return await AddObservedTlsListener(root, scope, nextScope, endpoint, next, administrator, reason, stop);
+        }
+        if (!acceptSessionInterruption) throw new Refusal("listener_restart_consent_required");
+
         string operation = Guid.NewGuid().ToString("N");
         string directory = Path.Combine(Dir(root), "transition-" + operation);
         StorageSecurity.EnsurePrivateDirectory(directory, machineOwned: true);
         string listenersPath = Path.Combine(directory, "listeners.json");
-        var added = new StoredListener(FormattableString.Invariant($"ssl-tls-{current.Listeners.Length}"), true,
-            "tls_tcp", endpoint.Address.ToString(), endpoint.Port, "configured");
-        var next = current with { Revision = revision + 1, Listeners = [.. current.Listeners, added] };
         Write(listenersPath, JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
         var candidate = JsonNode.Parse(previous.Engine)!.AsObject();
         candidate["listeners_file"] = listenersPath;
         string certificate = document.RootElement.GetProperty("server_certificate_sha256").GetString()!;
-        var nextScope = scope with { Listeners = [.. scope.Listeners, endpoint], ListenerRevision = next.Revision };
         var change = new ObservedEngineConfigurationChange("listener-addition", operation, previous, package, scope, nextScope,
             JsonSerializer.SerializeToUtf8Bytes(candidate), certificate, certificate,
             new { address = endpoint.Address.ToString(), endpoint.Port, previousRevision = revision, nextRevision = next.Revision },
@@ -177,5 +189,28 @@ public static partial class EngineProvisionApi
             ? Results.Json(new { ok = true, status = outcome.Status, operationId = operation, address = endpoint.Address.ToString(), endpoint.Port,
                 outcome.VpnAccessSuspended })
             : Results.Conflict(new { ok = false, status = outcome.Status, operationId = operation, reason = outcome.Reason });
+    }
+
+    private static async Task<IResult> AddObservedTlsListener(string root, EngineObservationScope scope, EngineObservationScope nextScope,
+        IPEndPoint endpoint, StoredListenerConfiguration next, string actor, string reason, CancellationToken stop)
+    {
+        string operation = Guid.NewGuid().ToString("N");
+        stop.ThrowIfCancellationRequested();
+        Audit(root, operation, "listener-hot-add-requested", actor, reason);
+        var error = await CommercialSessionsApi.AppendTlsListener(scope.Organization, scope.Port, scope.ControlTokenFile,
+            JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
+        using var verification = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var observed = await CommercialSessionsApi.ReadBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile,
+            nextScope.Listeners, verification.Token);
+        if (observed?.Revision == nextScope.ListenerRevision)
+        {
+            Audit(root, operation, "listener-hot-add-applied", actor, reason);
+            return Results.Json(new { ok = true, status = "applied", operationId = operation,
+                address = endpoint.Address.ToString(), endpoint.Port, vpnAccessSuspended = false });
+        }
+        bool uncertain = error is null or "listener_result_unknown";
+        Audit(root, operation, uncertain ? "listener-hot-add-unconfirmed" : "listener-hot-add-refused", actor, reason);
+        return Results.Conflict(new { ok = false, status = uncertain ? "pending" : "refused", operationId = operation,
+            reason = error ?? "listener_result_unknown" });
     }
 }

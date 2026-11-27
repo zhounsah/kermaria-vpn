@@ -146,6 +146,7 @@ impl State {
 #[derive(Clone)]
 pub(crate) struct CommercialListener {
     config: listeners::ListenerConfig,
+    append: Option<listeners::CommercialListenerAppend>,
     certificate_sha256: Option<String>,
     metrics: Arc<kvp_transport_quic::transport::Metrics>,
     live: Arc<std::sync::atomic::AtomicBool>,
@@ -844,11 +845,25 @@ impl Server {
         if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
         state.commercial_listener = Some(CommercialListener {
             config,
+            append: None,
             certificate_sha256,
             metrics: Arc::new(Default::default()),
             live: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             admission_loop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         });
+        Ok(())
+    }
+
+    /// Allow authenticated management to append sockets to the existing TLS
+    /// endpoint. Configuration checks and TLS identity come from bootstrap.
+    pub fn enable_commercial_listener_append(&mut self, path: PathBuf,
+        sockets: Arc<kvp_transport_quic::TlsListeners>,
+        validate: impl Fn(&listeners::ListenerConfig) -> bool + Send + Sync + 'static) -> Result<(), ServerError> {
+        if !path.is_absolute() { return Err(ServerError::InvalidPolicy); }
+        let mut state = self.state.lock().map_err(|_| ServerError::InvalidPolicy)?;
+        let entry = state.commercial_listener.as_mut().ok_or(ServerError::InvalidPolicy)?;
+        if entry.append.is_some() || !validate(&entry.config) { return Err(ServerError::InvalidPolicy); }
+        entry.append = Some(listeners::CommercialListenerAppend { path, sockets, validate: Arc::new(validate) });
         Ok(())
     }
     /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
