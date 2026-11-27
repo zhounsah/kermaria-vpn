@@ -4,8 +4,8 @@ import { translate, useLanguage } from "./i18n";
 import { localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, readLocalNetworkSelection,
   type LocalGroup, type LocalNetworkSelection } from "./localHubAccountApi";
 
-export default function HubPasswordNetwork({ organizationId, hubId, token, disabled, onEditingChange }: {
-  organizationId: string; hubId: string; token: string; disabled: boolean; onEditingChange: (value: boolean) => void;
+export default function HubPasswordNetwork({ organizationId, hubId, token, disabled, onEditingChange, initiallyOpen = false }: {
+  organizationId: string; hubId: string; token: string; disabled: boolean; onEditingChange: (value: boolean) => void; initiallyOpen?: boolean;
 }) {
   const { t } = useLanguage();
   const path = localNetworkPath(organizationId, hubId);
@@ -18,6 +18,7 @@ export default function HubPasswordNetwork({ organizationId, hubId, token, disab
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [open, setOpen] = useState(initiallyOpen);
   const changed = selection !== null && (String(selection.vlanId ?? "") !== vlan ||
     (selection.defaultGroupId ?? "") !== group || selection.applyNewAccounts !== automatic ||
     selection.createSegment !== createSegment);
@@ -58,7 +59,7 @@ export default function HubPasswordNetwork({ organizationId, hubId, token, disab
       setSelection(null);
     } finally { setBusy(false); }
   }
-  return <details className="ham">
+  return <details className="ham" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{t("Réseau des comptes locaux", "Local account network")}</summary>
     <p>{t("Choisissez le VLAN des comptes locaux qui disposent d’un accès Ethernet.",
       "Choose the VLAN for local accounts with Ethernet access.")}</p>

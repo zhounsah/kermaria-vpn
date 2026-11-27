@@ -36,6 +36,8 @@
 .sm-modal-short { width: min(580px, 100%); }
 .sm-modal-short .sm-create { margin: 0; padding: 20px; background: #fff; border: 0; }
 .sm-hub-heading { padding: 20px; }
+.sm-setup { margin: 0 20px 16px; padding: 14px; background: #f5f9fd; border: 1px solid #cbdced; border-radius: 6px; }
+.sm-setup h3 { font-size: .95rem; }
 .sm-hub-subnav { padding: 0 20px 16px; margin: 0; border-bottom: 1px solid #dbe4ef; }
 .sm-hub-content { padding: 16px 20px; min-width: 0; }
 .sm-hub-content > .sm-settings { padding-left: 0; padding-right: 0; }

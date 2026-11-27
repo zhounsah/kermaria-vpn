@@ -17,12 +17,13 @@ import "./ServerManager.css";
 const PolicyAuthoringPanel = lazy(() => import("./PolicyAuthoringPanel"));
 const LocalCurrentRightsReview = lazy(() => import("./LocalCurrentRightsReview"));
 const ManagedAttachmentsPanel = lazy(() => import("./ManagedAttachmentsPanel"));
+const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 
 type Row = Record<string, unknown>;
 type Draft = Record<string, unknown>;
 export type ManagerPage = "networks" | "incoming" | "network" | "settings";
 type Props = { value: string; onChange: (value: string) => void; baseline: unknown; disabled: boolean; token?: string; onEditingChange: (editing: boolean) => void; onCommit: (reason: string, valueOverride?: string) => Promise<number | null>; page?: ManagerPage; availableModules?: {id:string;version:string}[]; catalogAvailable?: boolean;
-  administrator?: string };
+  administrator?: string; startFirstSetup?: boolean; engineSetupAllowed?: boolean };
 type EditorTarget = { advanced?: boolean; section: string; title: string; focusId?: string; scope?: { hubId?: string; organizationId?: string } };
 const hubSections = [
   ["users", "Utilisateurs", "Users"],
@@ -45,8 +46,13 @@ function parseDraft(value: string): Draft | null {
 function text(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value) : "—"; }
 function display(row?: Row): string { return text(row?.name || row?.description || row?.id); }
 
-export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit, page = "networks", availableModules = [], catalogAvailable = true, administrator = "" }: Props) {
+export default function ServerManager({ value, onChange, baseline, disabled, token, onEditingChange, onCommit, page = "networks", availableModules = [], catalogAvailable = true, administrator = "",
+  startFirstSetup = false, engineSetupAllowed = false }: Props) {
   const { t } = useLanguage();
+  const draft = parseDraft(value);
+  const firstSetup = startFirstSetup && engineSetupAllowed && page === "networks" &&
+    (draft?.hubs as Row[] | undefined)?.length === 0;
+  const initialOrganizations = draft?.organizations as Row[] | undefined;
   const [localReview, setLocalReview] = useState<LocalHubScope>();
   const [localReviewBusy, setLocalReviewBusy] = useState(false);
   const [accessRefresh, setAccessRefresh] = useState(0);
@@ -56,11 +62,15 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [hubSection, setHubSection] = useState<HubSection>("users");
   const [trafficNotice, setTrafficNotice] = useState("");
   const [trafficRefresh, setTrafficRefresh] = useState(0);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(firstSetup);
+  const [guidedCreation, setGuidedCreation] = useState(firstSetup);
   const [hubName, setHubName] = useState("");
-  const [organizationId, setOrganizationId] = useState("");
-  const [newOrganization, setNewOrganization] = useState(false);
+  const [organizationId, setOrganizationId] = useState(() =>
+    firstSetup && initialOrganizations?.length === 1 ? String(initialOrganizations[0].id) : "");
+  const [newOrganization, setNewOrganization] = useState(() => firstSetup && initialOrganizations?.length === 0);
   const [organizationName, setOrganizationName] = useState("");
+  const [setupHubId, setSetupHubId] = useState("");
+  const [engineSetupOpen, setEngineSetupOpen] = useState(false);
   const [error, setError] = useState("");
   const [target, setTarget] = useState<EditorTarget | null>(null);
   const [pendingBeforeEditor, setPendingBeforeEditor] = useState(false);
@@ -73,8 +83,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [adEditing,setAdEditing]=useState(false);
   const [radiusEditing,setRadiusEditing]=useState(false);
   const reportEditorEditing = useCallback((editing: boolean) => setEditorEditing(editing), []);
-  useEffect(() => { onEditingChange(creating || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview); return () => onEditingChange(false); }, [creating, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, bridgeEditing, adEditing, radiusEditing, !!localReview, onEditingChange]);
-  const draft = parseDraft(value);
+  useEffect(() => { onEditingChange(creating || engineSetupOpen || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview); return () => onEditingChange(false); }, [creating, engineSetupOpen, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, bridgeEditing, adEditing, radiusEditing, !!localReview, onEditingChange]);
   if (!draft) return <div className="server-manager"><p role="alert">{t("Le brouillon est invalide. Corrigez le document avancé avant de poursuivre.", "The draft is invalid. Correct the advanced document before continuing.")}</p><textarea aria-label={t("Réparer la configuration avancée", "Repair advanced configuration")} rows={20} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} /></div>;
   const organizations = draft.organizations as Row[];
   const hubs = draft.hubs as Row[];
@@ -82,13 +91,14 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const detail = hubs.find(hub => hub.id === detailsId);
   const accessHub = detail;
   const dirty = value !== JSON.stringify(editableConfiguration(baseline), null, 2);
-  const locked = disabled || committing || creating || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview;
+  const locked = disabled || committing || creating || engineSetupOpen || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview;
+  const guided = !!detail && detail.id === setupHubId;
   const organizationLabel = (id: unknown) => {
     const org = organizations.find(row => row.id === id);
     return org ? display(org) + (organizations.filter(row => display(row) === display(org)).length > 1 ? ` (${text(id)})` : "") : text(id);
   };
   const networkLabel = (hub: Row) => `${display(hub)} · ${organizationLabel(hub.organizationId)}` + (hubs.filter(row => display(row) === display(hub) && row.organizationId === hub.organizationId).length > 1 ? ` (${text(hub.id)})` : "");
-  function resetCreation() { setCreating(false); setError(""); setHubName(""); setOrganizationId(""); setNewOrganization(false); setOrganizationName(""); }
+  function resetCreation() { setCreating(false); setGuidedCreation(false); setError(""); setHubName(""); setOrganizationId(""); setNewOrganization(false); setOrganizationName(""); }
   function cancelCreation() {
     if ((hubName || organizationName) && !window.confirm(t("Abandonner le formulaire de création du réseau VPN ?", "Discard the VPN network creation form?"))) return;
     resetCreation();
@@ -105,7 +115,12 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       const next = JSON.stringify({ ...draft, organizations: newOrganization ? [...organizations, { id: orgId, name: orgName }] : organizations, hubs: [...hubs, { id, name, organizationId: orgId, layer: "client_selected" }] }, null, 2);
       setCommitting(true);
       if (!await onCommit(t("Création du réseau VPN", "Create VPN network"), next)) { setError(t("Création refusée. Le formulaire est conservé ; vérifiez les valeurs ou rechargez après un conflit de révision.", "Creation refused. The form is preserved; check the values or reload after a revision conflict.")); return; }
-      setDetailsId(id); setHubSection("users"); resetCreation();
+      setDetailsId(id); setHubSection("users");
+      if (guidedCreation && engineSetupAllowed) {
+        setSetupHubId(id);
+        setEngineSetupOpen(true);
+      }
+      resetCreation();
     } catch { setError(t("Impossible de créer un identifiant unique. Réessayez dans un contexte sécurisé HTTPS ou local.", "Unable to create a unique identifier. Retry in a secure HTTPS or local context.")); }
     finally { setCommitting(false); }
   }
@@ -182,8 +197,29 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   }
   const networkActions = accessHub && <>
     <div className="sm-section-heading sm-hub-heading"><div><h2>{display(accessHub)}</h2><p>{organizationLabel(accessHub.organizationId)}</p></div>
-      <button type="button" className="secondary" disabled={locked} onClick={() => { setDetailsId(""); setError(""); setTrafficNotice(""); }}>{t("Tous les hubs", "All hubs")}</button>
+      <div className="sm-actions">
+        {engineSetupAllowed && !guided && <button type="button" className="secondary" disabled={locked || dirty}
+          onClick={() => setSetupHubId(text(accessHub.id))}>{t("Mise en service", "VPN setup")}</button>}
+        <button type="button" className="secondary" disabled={locked} onClick={() => { setDetailsId(""); setSetupHubId(""); setError(""); setTrafficNotice(""); }}>{t("Tous les hubs", "All hubs")}</button>
+      </div>
     </div>
+    {guided && engineSetupAllowed && <section className="sm-setup" aria-labelledby="sm-setup-title">
+      <h3 id="sm-setup-title">{t("Mise en service du VPN", "VPN setup")}</h3>
+      <div className="sm-actions">
+        <button type="button" className="secondary" disabled={locked || dirty} onClick={() => setEngineSetupOpen(true)}>
+          {t("Configurer le moteur et les écoutes", "Configure the engine and listeners")}
+        </button>
+        <button type="button" className="secondary" disabled={locked} onClick={() => setHubSection("ethernet")}>
+          {t("Régler l’accès Ethernet et le pont", "Set up Ethernet access and bridging")}
+        </button>
+        <button type="button" className="secondary" disabled={locked} onClick={() => setHubSection("users")}>
+          {t("Préparer les comptes du hub", "Set up hub accounts")}
+        </button>
+        <button type="button" className="secondary" disabled={locked} onClick={() => setSetupHubId("")}>
+          {t("Fermer le parcours", "Close setup guide")}
+        </button>
+      </div>
+    </section>}
     <div className="commercial-subnav sm-hub-subnav" role="group" aria-label={t("Administration du hub", "Hub administration")}>
       {hubSections.map(([id, fr, en]) => <button type="button" key={id} aria-pressed={hubSection === id} disabled={locked} onClick={() => { setHubSection(id); setError(""); }}>{t(fr, en)}</button>)}
     </div>
@@ -205,8 +241,8 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       onEditingChange={setAccessEditing} initialSection="acl" scope={{ hubId: text(accessHub.id), organizationId: text(accessHub.organizationId) }} compact
       onSave={saveTrafficRules} /></>}
     {hubSection === "ethernet" && <><div className="sm-settings"><button type="button" className="secondary" disabled={locked} onClick={() => openEditor({ section: "addressPools", title: t("Adresses IP et DNS", "IP addresses and DNS"), scope: { organizationId: text(accessHub.organizationId) } })}>{t("Adresses IP et DNS", "IP addresses and DNS")}</button></div>
-    {administrator && <HubPasswordNetwork key={`password-network:${accessHub.organizationId}:${accessHub.id}`}
-      organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} token={token ?? ""}
+    {administrator && <HubPasswordNetwork key={`password-network:${accessHub.organizationId}:${accessHub.id}:${guided}`}
+      organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} token={token ?? ""} initiallyOpen={guided}
       disabled={disabled || committing || dirty || adEditing || accessEditing || attachmentEditing || bridgeEditing || !!localReview}
       onEditingChange={setPasswordNetworkEditing}/>}
     <BridgeStatus token={token} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)}
@@ -244,7 +280,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
       <div className="page-title sm-list-title"><h1>{t("Hubs virtuels", "Virtual hubs")}</h1>
         {!detail && <button type="button" className="primary" disabled={locked} onClick={() => { setNewOrganization(organizations.length === 0); setOrganizationId(organizations.length === 1 ? String(organizations[0].id) : ""); setCreating(true); setError(""); }}>{t("Créer un hub", "Create hub")}</button>}
       </div>
-      {detail ? <section className="sm-section">{networkActions}</section> : <section className="sm-section sm-hub-list" aria-label={t("Hubs configurés", "Configured hubs")}>
+      {detail ? <section className="sm-section" inert={engineSetupOpen || undefined}>{networkActions}</section> : <section className="sm-section sm-hub-list" aria-label={t("Hubs configurés", "Configured hubs")}>
         {creating && <div className="sm-overlay"><div className="sm-modal sm-modal-short" role="dialog" aria-modal="true" aria-labelledby="sm-create-title"><div className="sm-modal-heading"><h2 id="sm-create-title">{t("Créer un hub", "Create hub")}</h2></div><form className="sm-create" onSubmit={createHub}><fieldset disabled={disabled || committing}><div className="sm-form-grid">
           <label>{t("Nom du hub", "Hub name")}<input autoFocus required maxLength={256} value={hubName} onChange={e => setHubName(e.target.value)} /></label>
           <label>{t("Organisation", "Organization")}<select value={newOrganization ? "new" : "existing"} onChange={e => setNewOrganization(e.target.value === "new")}><option value="existing">{t("Choisir une organisation", "Choose an organization")}</option><option value="new">{t("Créer une organisation", "Create an organization")}</option></select></label>
@@ -267,5 +303,9 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
         onSave={target.advanced ? undefined : commitEditor} availableModules={availableModules} catalogAvailable={catalogAvailable} />
       {target.advanced && <div className="sm-save-footer"><button type="button" className="primary" disabled={disabled || committing || editorEditing || !dirty} onClick={() => void commitEditor()}>{t("Enregistrer le brouillon", "Save draft")}</button></div>}
     </div></div>}
+    {engineSetupOpen && detail && engineSetupAllowed && <Suspense fallback={<p role="status">{t("Ouverture de la configuration du moteur…", "Opening engine configuration…")}</p>}>
+      <EngineConfigurationWizard organizationId={text(detail.organizationId)} token={token} disabled={disabled || committing || dirty}
+        onClose={() => setEngineSetupOpen(false)} onContinue={() => { setHubSection("ethernet"); setEngineSetupOpen(false); }} />
+    </Suspense>}
   </div>;
 }

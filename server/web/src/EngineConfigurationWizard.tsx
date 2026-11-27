@@ -6,16 +6,17 @@ import EngineStartupSettings from "./EngineStartupSettings";
 import ServerCertificateRequest from "./ServerCertificateRequest";
 import "./EngineConnectionWizard.css";
 
-type Props={organizationId:string;token?:string;disabled:boolean;onClose:(refresh:boolean)=>void};
+type Props={organizationId:string;token?:string;disabled:boolean;onClose:(refresh:boolean)=>void;onContinue?:()=>void};
 type Fields={bindAddress:string;port:string;controlPort:string;allowedPeers:string;serverCertificatePath:string;pipeName:string;document:string;signature:string;publicKey:string;history:string;trustAnchor:string;checkpoint:string;trustAnchorSha256:string;profileSha256:string};
 const initial:Fields={bindAddress:"",port:"",controlPort:"",allowedPeers:"",serverCertificatePath:"",pipeName:"",document:"",signature:"",publicKey:"",history:"",trustAnchor:"",checkpoint:"",trustAnchorSha256:"",profileSha256:""};
 type PublishedAuthority={authorityId:string;organizationId:string;publicKeyPath:string;enginePreparationReady:boolean;latestPublication:{revision:number;historyPath:string;documentPath:string;signaturePath:string;profileSha256:string;artifactIntegrityVerified:boolean};independentTrust:{trustPath:string;trustSha256:string;checkpointPath:string;pinsVerified:boolean;chainVerified:boolean}};
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
-export default function EngineConfigurationWizard({organizationId,token="",disabled,onClose}:Props){
+export default function EngineConfigurationWizard({organizationId,token="",disabled,onClose,onContinue}:Props){
  const {t}=useLanguage();const [fields,setFields]=useState<Fields>(initial),[reasonInput,setReason]=useState("");
  const reason=reasonInput.trim()||t("Action depuis l’assistant de configuration du moteur","Action from the engine configuration wizard");
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [source,setSource]=useState(""),[validated,setValidated]=useState(false),[installed,setInstalled]=useState(false),[running,setRunning]=useState<boolean|null>(null),[uncertain,setUncertain]=useState(false);
+ const [startupVerified,setStartupVerified]=useState(false);
  const [scheduleRenewal,setScheduleRenewal]=useState(true),[renewalResult,setRenewalResult]=useState<"scheduled"|"unconfirmed"|null>(null);
  const [authType,setAuthType]=useState<"certificate"|"directory_broker"|"mixed">("directory_broker");
  const [certificatePort,setCertificatePort]=useState("");
@@ -38,6 +39,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  }
  useEffect(()=>{let active=true;void fetch("/api/v1/configuration",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}}).then(async r=>{if(!r.ok)throw new Error();const data:unknown=await r.json();if(!object(data)||!Number.isSafeInteger(data.revision))throw new Error();if(active)setRevision(data.revision as number);}).catch(()=>{if(active)setError(t("Révision de configuration indisponible. Fermez puis rouvrez cet assistant.","Configuration revision unavailable. Close and reopen this wizard."));});return()=>{active=false;};},[organizationId,token]);
  async function refreshInfo(){
+  setStartupVerified(false);
   try{
    const response=await fetch("/api/v1/engine-setup/provision/info",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});
    const data:unknown=await response.json();
@@ -213,6 +215,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     setUncertain(result.serviceState!=="Running"&&result.serviceState!=="Stopped");
     if(requestRenewal)setRenewalResult(result.engineVerified&&result.serviceState==="Running"&&result.renewalState==="scheduled"?"scheduled":"unconfirmed");
     if(result.serviceState==="Running"&&result.engineVerified){
+     setStartupVerified(true);
      setNotice(t("Moteur VPN prêt. Les écoutes demandées et la configuration chargée ont été confirmées.","VPN engine ready. The requested listeners and loaded configuration were confirmed."));
     }else{
      setNotice("");
@@ -237,11 +240,12 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
   if(disabled||busy||uncertain||!installed||running!==true)return;
   if(!window.confirm(t("Redémarrer le moteur VPN ? Les sessions actives seront interrompues.",
    "Restart the VPN engine? Active sessions will be interrupted.")))return;
-  setBusy(true);setError("");setNotice(t("Redémarrage du moteur en cours…","Restarting the engine…"));
+  setBusy(true);setStartupVerified(false);setError("");setNotice(t("Redémarrage du moteur en cours…","Restarting the engine…"));
   try{
    const outcome=await request("restart",{organizationId,reason});
    setRunning(outcome.serviceState==="Running"?true:outcome.serviceState==="Stopped"?false:null);
    if(outcome.restarted===true&&outcome.configurationPreserved===true&&outcome.engineVerified===true&&outcome.serviceState==="Running"){
+    setStartupVerified(true);
     setNotice(t("Moteur redémarré. Sa configuration, la politique et les écoutes VPN ont été vérifiées.",
      "Engine restarted. Its configuration, policy and VPN listeners were verified."));
    }else{
@@ -278,6 +282,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  async function act(action:"validate"|"install"|"start"|"stop"|"rollback"){
   if(disabled||busy||!reason.trim()||uncertain)return;
   if(action!=="validate"&&!window.confirm(t(`Confirmer l’action « ${action} » sur le service moteur de cette installation ? Aucun objet métier ne sera créé.`,`Confirm '${action}' on this installation’s engine service? No business object will be created.`)))return;
+  if(action!=="validate")setStartupVerified(false);
   setBusy(true);setError("");setNotice("");try{const data=await request(action,{engineConfigPath:source||null,reason:reason.trim()});if(action==="validate"){setValidated(true);setNotice(t("Précontrôles acceptés. La clé CNG, les journaux et les écouteurs ne sont réellement ouverts qu’au démarrage.","Preflight accepted. The CNG key, journals and listeners are actually opened only at startup."));}else if(action==="install"){if(data.serviceState!=="Stopped")throw new Error(t("Installation non confirmée.","Installation not confirmed."));setInstalled(true);setRunning(false);setNotice(t("Service moteur installé et arrêté. Son démarrage reste une action séparée.","Engine service installed and stopped. Starting it remains a separate action."));}else if(action==="start"){setRunning(data.serviceState==="Running"?true:null);setNotice(t("État du service retourné : ","Returned service state: ")+String(data.serviceState)+t(". Cela ne prouve pas une connexion VPN ni du trafic.",". This does not prove a VPN connection or traffic."));}else if(action==="stop"){setRunning(false);setNotice(t("Arrêt du service confirmé.","Service stop confirmed."));}else{setInstalled(false);setRunning(null);setValidated(false);setNotice(t("Service créé par ce parcours retiré. Les journaux et politiques existants sont préservés.","Service created by this workflow removed. Existing journals and policies are preserved."));}}catch(e){if(e instanceof TypeError)setUncertain(true);setError(e instanceof Error?e.message:t("Résultat inconnu.","Unknown outcome."));}finally{setBusy(false);}
  }
  const canPrepare=revision!==null&&reason.trim().length>=3&&!!fields.serverCertificatePath&&
@@ -287,6 +292,9 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  return <div className="ecw-overlay"><div className="ecw-dialog engine-configuration-dialog" role="dialog" aria-modal="true" aria-labelledby="engine-configuration-title"><header><div><h3 id="engine-configuration-title">{t("Configurer et installer le moteur VPN","Configure and install the VPN engine")}</h3><p>{t("Choix explicites de l’administrateur ; aucun hub, utilisateur, certificat ou droit créé automatiquement.","Explicit administrator choices; no hub, user, certificate or permission is created automatically.")}</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>{if(!source&&Object.values(fields).some(Boolean)&&!window.confirm(t("Abandonner ce formulaire ?","Discard this form?")))return;onClose(installed);}}>{t("Fermer","Close")}</button></header>
  <p>{t("Les clients choisissent L2 ou L3. Leurs accès sont gérés dans chaque hub. Un compte avec mot de passe peut se connecter sans certificat client.","Clients choose L2 or L3. Manage their access in each hub. A password account can connect without a client certificate.")}</p>
  {error&&<p role="alert" className="ecw-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {onContinue&&startupVerified&&running===true&&!uncertain&&<div className="ecw-actions">
+  <button type="button" className="primary" disabled={disabled||busy} onClick={onContinue}>{t("Continuer vers le réseau du hub","Continue to the hub network")}</button>
+ </div>}
  {renewalResult==="scheduled"&&<p role="status">{t("Renouvellement automatique programmé.","Automatic renewal scheduled.")}</p>}
  {renewalResult==="unconfirmed"&&<p role="alert">{t("La programmation du renouvellement reste à vérifier dans l’état du service.","Check the service status to confirm automatic renewal.")}</p>}
  <details><summary>{t("Motif de journalisation facultatif","Optional audit reason")}</summary>

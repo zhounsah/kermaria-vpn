@@ -1,8 +1,9 @@
 import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import "./EngineConnectionWizard.css";
-import EngineConfigurationWizard from "./EngineConfigurationWizard";
+
+const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 
 type Props = { organizationId: string; token?: string; disabled: boolean; onClose: (refreshSessions: boolean) => void };
 type Inspection = { available: true; organizationId: string; serviceState: string; engineConfigSha256: string; linked: boolean; port?: number };
@@ -97,7 +98,9 @@ export default function EngineConnectionWizard({ organizationId, token = "", dis
       setResult({ applied: null, engineVerified: null, restartRequested: restart, message: translate("La réponse du serveur n’a pas été reçue.", "No response was received from the server.") }); setStep("result");
     } finally { setBusy(false); }
   }
-  if(configure)return <EngineConfigurationWizard organizationId={organizationId} token={token} disabled={disabled} onClose={refresh=>onClose(refresh)}/>;
+  if(configure)return <Suspense fallback={<p role="status">{t("Ouverture de la configuration du moteur…", "Opening engine configuration…")}</p>}>
+    <EngineConfigurationWizard organizationId={organizationId} token={token} disabled={disabled} onClose={refresh=>onClose(refresh)}/>
+  </Suspense>;
   return <div className="ecw-overlay"><div className="ecw-dialog" role="dialog" aria-modal="true" aria-labelledby="ecw-title">
     <header><div><p className="ecw-eyebrow">{t("Configuration du moteur", "Engine configuration")}</p><h3 id="ecw-title">{t("Relier l’annuaire au moteur", "Link the directory to the engine")}</h3></div><button type="button" disabled={busy} onClick={() => onClose(result?.applied === true)}>{t("Fermer", "Close")}</button></header>
     <button type="button" className="primary" disabled={busy||disabled} onClick={()=>setConfigure(true)}>{t("Configurer ou installer le moteur VPN","Configure or install the VPN engine")}</button>

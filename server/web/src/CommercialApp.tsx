@@ -57,6 +57,7 @@ const navigation = [...serverNavigation, ...maintenanceNavigation, ...advancedNa
 export default function CommercialApp() {
   const {language,setLanguage,t} = useLanguage();
   const [page,setPage] = useState<Page>("overview");
+  const [firstSetupRequested, setFirstSetupRequested] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [ipsecPolicyScope,setIpsecPolicyScope] = useState<{organizationId:string;tunnelId?:string}>();
   const [product,setProduct] = useState<Product|null>(null);
@@ -81,8 +82,10 @@ export default function CommercialApp() {
   const savedEditor = config ? JSON.stringify(editableConfiguration(config),null,2) : "";
   const dirty = !!config && editor !== savedEditor;
   const navigationLocked = busy || formOpen || pickerEditing || securityOpen;
+  const engineSetupAllowed = !!administrator && haAdministrationMode === "windows-engine" && product?.standaloneIpsec !== true;
   function navigate(next: Page) {
     if (next === page) return;
+    if (next !== "networks") setFirstSetupRequested(false);
     if (next === "policies") setAdvancedOpen(true);
     setIpsecPolicyScope(undefined);
     setNotice("");
@@ -137,7 +140,7 @@ export default function CommercialApp() {
   async function logout() {
     if((dirty||formOpen)&&!window.confirm(t("Fermer la session et abandonner les modifications non enregistrées ?","Sign out and discard unsaved changes?")))return;
     setBusy(true);
-    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");pendingSave.current=null;setLegacyToken("");setLegacyInput("");setAdminSession(null);setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
+    try { if(product?.authenticationMode==="password")await request("/api/v1/admin/logout","POST");pendingSave.current=null;setLegacyToken("");setLegacyInput("");setAdminSession(null);setConfig(null);setEditor("");setModules([]);setCatalog([]);setModulesAvailable(false);setPassword("");setFirstSetupRequested(false);setPage(product?.standaloneIpsec?"site-to-site":"overview");setNotice(t("Session fermée.","Signed out.")); }
     catch(e){setNotice((e as Error).message);}finally{setBusy(false);}
   }
   async function save(reasonOverride?:string,valueOverride?:string) {
@@ -215,8 +218,11 @@ export default function CommercialApp() {
             <div><dt>{t("Points d’écoute configurés", "Configured listeners")}</dt><dd>{config.transports.length}</dd></div>
           </dl>
           {config.hubs.length === 0 && <div className="commercial-panel-action">
-            <p>{t("Créez votre premier hub pour gérer les utilisateurs et leurs accès.", "Create your first hub to manage users and their access.")}</p>
-            <button type="button" className="primary" onClick={() => navigate("networks")}>{t("Ouvrir les hubs virtuels", "Open virtual hubs")}</button>
+            <button type="button" className="primary" disabled={navigationLocked || dirty} onClick={() => {
+              setFirstSetupRequested(engineSetupAllowed);
+              navigate("networks");
+            }}>{engineSetupAllowed ? t("Configurer mon premier VPN", "Set up my first VPN")
+              : t("Ouvrir les hubs virtuels", "Open virtual hubs")}</button>
           </div>}
         </section>
         <CommercialOverview organizations={config.organizations} token={legacyToken}/>
@@ -227,7 +233,8 @@ export default function CommercialApp() {
         <button type="button" aria-pressed={page === "connections"} disabled={navigationLocked} onClick={() => navigate("connections")}>{t("Sessions actives", "Active sessions")}</button>
         <button type="button" aria-pressed={page === "clients"} disabled={navigationLocked} onClick={() => navigate("clients")}>{t("Clients", "Clients")}</button>
       </div>}
-      {config&&managerPage&&<ServerManager key={managerPage} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator} />}
+      {config&&managerPage&&<ServerManager key={managerPage} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator}
+        startFirstSetup={firstSetupRequested} engineSetupAllowed={engineSetupAllowed} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
