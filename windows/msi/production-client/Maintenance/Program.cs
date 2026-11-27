@@ -39,8 +39,9 @@ internal static class ClientMsiMaintenance
             else if (args is [var accessCommand, var accessProduct, var sid] && Guid.TryParseExact(accessProduct, "B", out var accessCode) &&
                 accessCode != Guid.Empty && accessCommand is "authorize" or "undo-access" or "commit-access")
                 ChangeInstallerAccess(accessCommand, accessCode, sid);
-            else if (args is [var command, var product] && Guid.TryParseExact(product, "B", out var productCode) && productCode != Guid.Empty)
-                ChangeConfiguration(command, productCode);
+            else if (args is [var command, var product, var userSid] && Guid.TryParseExact(product, "B", out var productCode) &&
+                productCode != Guid.Empty && command is "reset" or "restore" or "commit")
+                ChangeConfiguration(command, productCode, userSid);
             else throw new InvalidDataException("Unrecognized client MSI maintenance action.");
             return 0;
         }
@@ -109,18 +110,23 @@ internal static class ClientMsiMaintenance
     private static RegistryKey? OpenServiceKey(string name) =>
         Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name);
 
-    private static void ChangeConfiguration(string command, Guid product)
+    private static void ChangeConfiguration(string command, Guid product, string userSid)
     {
         RequireSystem();
         string root = DataRoot;
-        if (AttributesIfPresent(root) is not { } rootAttributes) return;
-        if (!rootAttributes.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client data directory.");
-        RejectRedirectedPath(root);
-        StorageSecurity.Verify(root, confidential: false);
+        var rootAttributes = AttributesIfPresent(root);
+        if (rootAttributes is { } attributes)
+        {
+            if (!attributes.HasFlag(FileAttributes.Directory)) throw new InvalidDataException("Invalid client data directory.");
+            RejectRedirectedPath(root);
+            StorageSecurity.Verify(root, confidential: false);
+        }
         string staged = Path.Combine(root, ".msi-config-reset-" + product.ToString("N"));
+        string savedConnections = Path.Combine(staged, "ethernet-connections.json");
         switch (command)
         {
             case "reset":
+            {
                 foreach (var (service, _, _) in Services)
                 {
                     using var key = OpenServiceKey(service);
@@ -129,25 +135,40 @@ internal static class ClientMsiMaintenance
                     if (controller.Status != ServiceControllerStatus.Stopped)
                         throw new InvalidOperationException("Stop the VPN services before resetting the local configuration.");
                 }
-                if (Directory.EnumerateFileSystemEntries(root, ".msi-config-reset-*").Any())
+                if (rootAttributes is not null && Directory.EnumerateFileSystemEntries(root, ".msi-config-reset-*").Any())
                     throw new InvalidOperationException("A previous configuration reset requires Windows Installer recovery.");
                 var entries = ConfigurationEntries(root).ToArray();
-                if (entries.Length == 0) return;
+                using var registry = EthernetConnectionReset.Open(userSid);
+                var remembered = EthernetConnectionReset.Read(registry);
+                if (entries.Length == 0 && remembered.Length == 0) return;
+                if (rootAttributes is null) StorageSecurity.EnsurePrivateDirectory(root, machineOwned: true);
                 StorageSecurity.EnsurePrivateDirectory(staged, machineOwned: true);
+                if (remembered.Length != 0)
+                    WritePrivateFile(savedConnections, JsonSerializer.SerializeToUtf8Bytes(
+                        new EthernetConnectionReset.Snapshot(userSid, remembered)));
                 foreach (string entry in entries) Move(entry, Path.Combine(staged, Path.GetFileName(entry)));
+                if (registry is not null) EthernetConnectionReset.Remove(registry, remembered);
                 break;
+            }
             case "restore":
             case "commit":
                 if (AttributesIfPresent(staged) is null) return;
                 StorageSecurity.Verify(staged, confidential: true);
                 var backup = ConfigurationEntries(staged).ToArray();
-                if (Directory.EnumerateFileSystemEntries(staged).Count() != backup.Length)
+                var registryBackup = AttributesIfPresent(savedConnections) is null ? null :
+                    EthernetConnectionReset.ReadSnapshot(savedConnections, userSid);
+                if (Directory.EnumerateFileSystemEntries(staged).Count() != backup.Length + (registryBackup is null ? 0 : 1))
                     throw new InvalidDataException("Unexpected entries in the transactional backup.");
                 foreach (string entry in backup)
                 {
                     if (command == "restore") Move(entry, Path.Combine(root, Path.GetFileName(entry)));
                     else if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
                     else File.Delete(entry);
+                }
+                if (registryBackup is not null)
+                {
+                    if (command == "restore") EthernetConnectionReset.Restore(registryBackup);
+                    File.Delete(savedConnections);
                 }
                 Directory.Delete(staged, recursive: false);
                 break;

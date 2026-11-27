@@ -35,7 +35,7 @@
             <RadioButton Value="RESET" X="0" Y="24" Width="318" Height="16" Text="Supprimer les profils et réglages VPN locaux" />
           </RadioButtonGroup>
         </Control>
-        <Control Id="ResetHelp" Type="Text" X="24" Y="132" Width="320" Height="70" NoPrefix="yes" Text="Supprimer efface les profils VPN locaux et les réglages de démarrage du client. Les autorisations des comptes Windows sont conservées. Il faudra importer ou créer de nouveaux profils pour se reconnecter." />
+        <Control Id="ResetHelp" Type="Text" X="24" Y="126" Width="320" Height="84" NoPrefix="yes" Text="Supprimer efface les profils VPN locaux, les connexions Ethernet mémorisées par le compte Windows qui lance le MSI et les réglages de démarrage. Les autorisations Windows sont conservées. Il faudra importer ou créer de nouveaux profils pour se reconnecter." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant">

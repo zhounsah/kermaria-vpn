@@ -46,11 +46,11 @@
     <CustomAction Id="CheckClientUpgradeOwnership" BinaryRef="ClientMsiMaintenance"
                   ExeCommand="preflight &quot;[INSTALLFOLDER].&quot; &quot;[WIX_UPGRADE_DETECTED]&quot; [ProductVersion]" Return="check" />
     <CustomAction Id="RestoreClientConfiguration" BinaryRef="ClientMsiMaintenance"
-                  ExeCommand="restore [ProductCode]" Execute="rollback" Impersonate="no" Return="ignore" />
+                  ExeCommand="restore [ProductCode] &quot;[UserSID]&quot;" Execute="rollback" Impersonate="no" Return="ignore" />
     <CustomAction Id="StageClientConfigurationReset" BinaryRef="ClientMsiMaintenance"
-                  ExeCommand="reset [ProductCode]" Execute="deferred" Impersonate="no" Return="check" />
+                  ExeCommand="reset [ProductCode] &quot;[UserSID]&quot;" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="CommitClientConfigurationReset" BinaryRef="ClientMsiMaintenance"
-                  ExeCommand="commit [ProductCode]" Execute="commit" Impersonate="no" Return="ignore" />
+                  ExeCommand="commit [ProductCode] &quot;[UserSID]&quot;" Execute="commit" Impersonate="no" Return="ignore" />
     <CustomAction Id="RollbackInstallerClientAccess" BinaryRef="ClientMsiMaintenance"
                   ExeCommand="undo-access [ProductCode] [UserSID]" Execute="rollback" Impersonate="no" Return="ignore" />
     <CustomAction Id="AuthorizeInstallerClientAccess" BinaryRef="ClientMsiMaintenance"

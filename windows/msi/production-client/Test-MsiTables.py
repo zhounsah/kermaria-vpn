@@ -112,6 +112,8 @@ try:
     assert all('NOT Installed' in actions[action][0] and 'KERMARIA_ENABLE_CLIENT_ACCESS = 1' in actions[action][0]
                for action in ('RollbackInstallerClientAccess', 'AuthorizeInstallerClientAccess', 'CommitInstallerClientAccess', 'StartServices'))
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
+    assert all(custom[action][2] == f'{command} [ProductCode] "[UserSID]"'
+               for action, command in (('StageClientConfigurationReset', 'reset'), ('RestoreClientConfiguration', 'restore'), ('CommitClientConfigurationReset', 'commit')))
     assert custom['AuthorizeInstallerClientAccess'][2] == 'authorize [ProductCode] [UserSID]'
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
