@@ -342,6 +342,45 @@ public static partial class EngineProvisionApi
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
         var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
     }
+    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, IPEndPoint[] Listeners);
+
+    private static EngineObservationScope ReadEngineObservationScope(string root)
+    {
+        using var engine = JsonDocument.Parse(Read(EngineConfig(root), 65536, true));
+        var config = engine.RootElement;
+        var admin = config.GetProperty("administration");
+        var endpoints = new List<IPEndPoint> { new(IPAddress.Parse(config.GetProperty("bind_ip").GetString()!), config.GetProperty("port").GetInt32()) };
+        if (config.TryGetProperty("certificate_port", out var certificatePort))
+            endpoints.Add(new(IPAddress.Parse((config.TryGetProperty("certificate_bind_ip", out var certificateBind)
+                ? certificateBind : config.GetProperty("bind_ip")).GetString()!), certificatePort.GetInt32()));
+        return new(config.GetProperty("policy_organization").GetString()!, admin.GetProperty("port").GetInt32(),
+            admin.GetProperty("control_token_file").GetString()!, endpoints.ToArray());
+    }
+
+    private static async Task<bool> VerifyRunningEngine(string root, string actor, string reason, string? expectedPolicySha256)
+    {
+        try
+        {
+            _ = Owner(root);
+            var scope = ReadEngineObservationScope(root);
+            if (expectedPolicySha256 is null)
+                return await CommercialSessionsApi.ProbeAndSaveConnection(root, scope.Organization, scope.Port, scope.ControlTokenFile,
+                    actor, reason, CancellationToken.None);
+
+            using var observation = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            while (!observation.IsCancellationRequested)
+            {
+                var policy = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, observation.Token);
+                if (policy?.PolicySha256 == expectedPolicySha256 && ulong.TryParse(policy.PolicyRevision, out ulong revision) &&
+                    await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ControlTokenFile, scope.Listeners, observation.Token) &&
+                    await CommercialSessionsApi.ProbeAndSaveConnection(root, scope.Organization, scope.Port, scope.ControlTokenFile,
+                        actor, reason, observation.Token, revision, expectedPolicySha256)) return true;
+                await Task.Delay(250, observation.Token);
+            }
+        }
+        catch (Exception failure) when (Known(failure)) { }
+        return false;
+    }
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static async Task<(bool EngineVerified, bool PackageRefreshed)> StartOwnedEngine(string root, Owned owner,
         ServiceController service, string id, string actor, string reason, string? expectedPolicySha256 = null)
@@ -351,37 +390,7 @@ public static partial class EngineProvisionApi
         bool packageRefreshed=await RefreshInstalledPackage(root,owner,VerifyPayload(),service,id,actor,reason);
         await PrepareWindowsHaAddress(root);
         service.Start();await Wait(service,ServiceControllerStatus.Running);
-        try
-        {
-            _=Owner(root);
-            using var engine=JsonDocument.Parse(Read(EngineConfig(root),65536,true));
-            var config=engine.RootElement;
-            string organization=config.GetProperty("policy_organization").GetString()!;
-            var admin=config.GetProperty("administration");
-            int port=admin.GetProperty("port").GetInt32();
-            string token=admin.GetProperty("control_token_file").GetString()!;
-            if(expectedPolicySha256 is null)
-                return (await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,actor,reason,CancellationToken.None),packageRefreshed);
-
-            var endpoints=new List<IPEndPoint> { new(IPAddress.Parse(config.GetProperty("bind_ip").GetString()!),config.GetProperty("port").GetInt32()) };
-            if(config.TryGetProperty("certificate_port",out var certificatePort))
-                endpoints.Add(new(IPAddress.Parse((config.TryGetProperty("certificate_bind_ip",out var certificateBind)
-                    ? certificateBind : config.GetProperty("bind_ip")).GetString()!),certificatePort.GetInt32()));
-            var expectedEndpoints=endpoints.ToArray();
-            using var observation=new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            while(!observation.IsCancellationRequested)
-            {
-                var policy=await CommercialSessionsApi.ReadBoundLocalPolicy(organization,port,token,observation.Token);
-                if(policy?.PolicySha256==expectedPolicySha256 && ulong.TryParse(policy.PolicyRevision,out ulong revision) &&
-                    await CommercialSessionsApi.ObserveBoundTlsListeners(organization,port,token,expectedEndpoints,observation.Token) &&
-                    await CommercialSessionsApi.ProbeAndSaveConnection(root,organization,port,token,actor,reason,observation.Token,
-                        revision,expectedPolicySha256))
-                    return (true,packageRefreshed);
-                await Task.Delay(250,observation.Token);
-            }
-        }
-        catch(Exception failure)when(Known(failure)){}
-        return (false,packageRefreshed);
+        return (await VerifyRunningEngine(root, actor, reason, expectedPolicySha256), packageRefreshed);
     }
     private static bool Known(Exception e)=>e is Refusal or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or Win32Exception or JsonException or ArgumentException or System.Security.SecurityException or KeyNotFoundException or CryptographicException or OperationCanceledException;
     public static async Task<byte[]> RunPolicyAuthority(byte[] input,CancellationToken stop)
@@ -399,6 +408,7 @@ public static partial class EngineProvisionApi
     public static void Map(WebApplication app,ConfigurationStore store,string root,Func<string> actor)
     {
         MapIngressProvisioning(app,root,actor);
+        MapEngineRestart(app,store,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;
             CommercialSessionsApi.ExpiredEngineStatus? policyStatus=null;

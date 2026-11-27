@@ -35,10 +35,11 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.on("pageerror", error => console.error(error));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   const first = "a".repeat(64), second = "b".repeat(64);
-  let preparation, initialization, installation;
+  let preparation, initialization, installation, restart;
   let managedFailure = false;
   let bootstrapCalls = 0;
   let engineVerified = false;
+  let configurationPreserved = true;
   let pendingCertificate, issuedCertificate;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -62,6 +63,12 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
       installation = route.request().postDataJSON();
       const renewalState = installation.acceptAutomaticRenewalRestart ? (engineVerified ? "scheduled" : "unconfirmed") : "not_requested";
       await route.fulfill({ json: { ok: true, serviceState: "Running", engineVerified, renewalState } });
+      return;
+    }
+    if (path.endsWith("/provision/restart")) {
+      restart = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true, restarted: configurationPreserved, serviceState: "Running",
+        configurationPreserved, engineVerified: configurationPreserved } });
       return;
     }
     if (path.endsWith("/server-certificates/requests")) {
@@ -247,4 +254,23 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await page.getByRole("status").filter({ hasText: /Moteur VPN prêt/ }).waitFor();
   assert.equal("acceptAutomaticRenewalRestart" in installation, false);
   assert.equal(await page.getByText("Renouvellement automatique programmé.", { exact: true }).count(), 0);
+
+  const restartEngine = page.getByRole("button", { name: "Redémarrer le moteur" });
+  page.once("dialog", async dialog => {
+    assert.match(dialog.message(), /sessions actives seront interrompues/);
+    await dialog.dismiss();
+  });
+  await restartEngine.click();
+  assert.equal(restart, undefined);
+  page.once("dialog", dialog => dialog.accept());
+  await restartEngine.click();
+  await page.getByRole("status").filter({ hasText: "Moteur redémarré." }).waitFor();
+  assert.deepEqual(restart, { organizationId: "org-test", reason: preparation.reason });
+
+  configurationPreserved = false;
+  page.once("dialog", dialog => dialog.accept());
+  await restartEngine.click();
+  await page.getByRole("alert").filter({ hasText: "La reprise de la configuration et des écoutes reste à vérifier." }).waitFor();
+  assert.equal(await page.getByRole("status").filter({ hasText: "Moteur redémarré." }).count(), 0);
+  assert.equal(await restartEngine.isDisabled(), true);
 });

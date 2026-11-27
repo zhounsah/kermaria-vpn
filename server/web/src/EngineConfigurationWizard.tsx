@@ -232,6 +232,48 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     message||t("Préparation indisponible.","Preparation unavailable."));
   }finally{setBusy(false);}
  }
+ async function restart(){
+  if(disabled||busy||uncertain||!installed||running!==true)return;
+  if(!window.confirm(t("Redémarrer le moteur VPN ? Les sessions actives seront interrompues.",
+   "Restart the VPN engine? Active sessions will be interrupted.")))return;
+  setBusy(true);setError("");setNotice(t("Redémarrage du moteur en cours…","Restarting the engine…"));
+  try{
+   const outcome=await request("restart",{organizationId,reason});
+   setRunning(outcome.serviceState==="Running"?true:outcome.serviceState==="Stopped"?false:null);
+   if(outcome.restarted===true&&outcome.configurationPreserved===true&&outcome.engineVerified===true&&outcome.serviceState==="Running"){
+    setNotice(t("Moteur redémarré. Sa configuration, la politique et les écoutes VPN ont été vérifiées.",
+     "Engine restarted. Its configuration, policy and VPN listeners were verified."));
+   }else{
+    setUncertain(true);
+    setNotice("");
+    setError(outcome.serviceState==="Running"?
+     t("Le service est en cours d’exécution. La reprise de la configuration et des écoutes reste à vérifier. Consultez les diagnostics.",
+      "The service is running. Configuration and listener recovery still need verification. Check Diagnostics."):
+     outcome.serviceState==="Stopped"?
+      t("Le moteur est arrêté. Consultez les diagnostics avant de le démarrer.","The engine is stopped. Check Diagnostics before starting it."):
+      t("Résultat du redémarrage inconnu. Relisez l’état du service et consultez les diagnostics.",
+       "Restart outcome unknown. Read the service state again and check Diagnostics."));
+   }
+  }catch(error){
+   const message=error instanceof Error?error.message:"";
+   if(error instanceof TypeError)setUncertain(true);
+   setNotice("");
+   setError(message.includes("engine_restart_requires_standalone")?
+    t("Utilisez les commandes de haute disponibilité pour gérer ce serveur.","Use the high availability controls to manage this server."):
+    message.includes("engine_restart_package_changed")||message.includes("package_broker_identity_changed")?
+     t("Les fichiers installés ne correspondent pas à la configuration du moteur. Vérifiez les mises à jour et les diagnostics.",
+      "The installed files differ from the engine configuration. Check Updates and Diagnostics."):
+    message.includes("confirmed_rights_application_pending")||message.includes("indexed_policy_change_pending")||
+      message.includes("policy_transition_recovery_required")||message.includes("operation_in_progress")?
+     t("Une opération est en cours ou demande une reprise. Consultez son état avant de redémarrer.",
+      "An operation is in progress or requires recovery. Check its status before restarting."):
+    message.includes("invalid_engine_restart_scope")?
+     t("Sélectionnez l’organisation servie par ce moteur pour pouvoir le redémarrer.",
+      "Select the organization served by this engine to restart it."):
+    t("Le redémarrage reste à confirmer. Relisez l’état du service et consultez les diagnostics.",
+     "Restart is unconfirmed. Read the service state again and check Diagnostics."));
+  }finally{setBusy(false);}
+ }
  async function act(action:"validate"|"install"|"start"|"stop"|"rollback"){
   if(disabled||busy||!reason.trim()||uncertain)return;
   if(action!=="validate"&&!window.confirm(t(`Confirmer l’action « ${action} » sur le service moteur de cette installation ? Aucun objet métier ne sera créé.`,`Confirm '${action}' on this installation’s engine service? No business object will be created.`)))return;
@@ -303,6 +345,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  </details>}
  </fieldset></form>
  <section><button type="button" className="secondary" disabled={busy} onClick={()=>void refreshInfo()}>{t("Relire l’état réel du service","Read actual service state")}</button><h4>{t("Service VPN","VPN service")}</h4>
+ {installed&&running===true&&<button type="button" className="secondary" disabled={disabled||busy||uncertain} onClick={()=>void restart()}>{t("Redémarrer le moteur","Restart engine")}</button>}
  <details><summary>{t("Configuration existante — mode avancé","Existing configuration — advanced mode")}</summary><label>{t("Chemin de configuration commerciale existante","Existing commercial configuration path")}<input value={source} disabled={busy||installed} onChange={e=>{setSource(e.target.value);setValidated(false);}}/></label></details>
  <details><summary>{t("Actions manuelles sur le service","Manual service actions")}</summary>
  <div className="ecw-actions"><button className="secondary" disabled={disabled||busy||!source||!reason.trim()||uncertain} onClick={()=>void act("validate")}>{t("Vérifier la préparation","Check preparation")}</button><button className="primary" disabled={disabled||busy||!validated||installed||uncertain} onClick={()=>void act("install")}>{t("Installer le service arrêté","Install stopped service")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==false||uncertain} onClick={()=>void act("start")}>{t("Démarrer le moteur","Start engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==true||uncertain} onClick={()=>void act("stop")}>{t("Arrêter le moteur","Stop engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==false||uncertain} onClick={()=>void act("rollback")}>{t("Retirer le service créé","Remove created service")}</button></div>

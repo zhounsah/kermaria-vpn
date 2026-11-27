@@ -572,6 +572,18 @@ try{
  using(await Check("anonymous authority denied",anonymous,"/api/v1/policy-authoring/prepare",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
  using(await Check("anonymous combined installation denied",anonymous,"/api/v1/engine-setup/provision/install",HttpStatusCode.Unauthorized,
      HttpMethod.Post,"{\"startImmediately\":true}")){}
+ const string restartPath = "/api/v1/engine-setup/provision/restart";
+ using(await Check("anonymous engine restart denied",anonymous,restartPath,HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
+ using(var restart=await Check("engine restart requires exact scope",authenticated,restartPath,HttpStatusCode.BadRequest,
+     HttpMethod.Post,JsonSerializer.Serialize(new { reason=fixtureAuditReason }),true))
+     if(restart.RootElement.GetProperty("reason").GetString()!="invalid_engine_restart_scope")
+         throw new InvalidOperationException("Unscoped engine restart was not rejected by the request validator");
+ using(await Check("engine restart refuses configuration replacement",authenticated,restartPath,HttpStatusCode.BadRequest,HttpMethod.Post,
+     JsonSerializer.Serialize(new { organizationId="qa-org", engineConfigPath="ignored", reason=fixtureAuditReason }),true)){}
+ using(await Check("engine restart cannot provision an unconfigured instance",authenticated,restartPath,HttpStatusCode.Conflict,HttpMethod.Post,
+     JsonSerializer.Serialize(new { organizationId="qa-org", reason=fixtureAuditReason }),true)){}
+ if(Directory.Exists(Path.Combine(root,"engine-provision")))
+     throw new InvalidOperationException("Engine restart modified an unconfigured instance");
  if (OperatingSystem.IsWindows())
  {
      string renewalWithoutStart=JsonSerializer.Serialize(new { reason=fixtureAuditReason, acceptAutomaticRenewalRestart=true });
