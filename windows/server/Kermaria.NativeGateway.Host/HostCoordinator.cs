@@ -18,11 +18,15 @@ internal sealed class HostCoordinator : IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, Entry> entries = new();
     private readonly CancellationTokenSource stop = new();
     private readonly Task monitor;
+    private readonly string[] provisionedProtocols;
     private volatile bool quiescing;
     private string? fault;
     internal HostCoordinator(NativeGatewayRuntimeConfig config, HostLedger ledger, IHostAdmission admission, INativeHostTransport transport, TimeProvider? clock = null, Action<ulong,Guid>? checkInterface = null)
     {
         this.config = config; this.ledger = ledger; this.admission = admission; this.transport = transport; this.clock = clock ?? TimeProvider.System;
+        provisionedProtocols = config.EnabledProtocols is null ? ["ikev2", "l2tp_ipsec", "wireguard"] : (string[])config.EnabledProtocols.Clone();
+        if (ledger.Protocols is { } previous && previous.Enabled.Any(protocol => !provisionedProtocols.Contains(protocol, StringComparer.Ordinal)))
+            throw new InvalidDataException("Le provisionnement ne couvre plus les protocoles enregistrés.");
         this.checkInterface = checkInterface ?? HostInterfaceIdentity.Ensure;
         if (ledger.Unclosed.Length != 0) throw new InvalidDataException("Baux non clos dans le journal : reprise des preuves/ressources requise, aucun reset.");
         transport.EnsureRuntimeReady(); admission.EnsureIntact();
@@ -37,12 +41,13 @@ internal sealed class HostCoordinator : IAsyncDisposable
     public async Task<byte[]> HandleAsync(NativeBackendRequest input, bool systemCaller, CancellationToken cancellationToken)
     {
         var request = Freeze(input); ValidateRequest(request);
-        if (!systemCaller && request.Operation != "status") throw new UnauthorizedAccessException("Le broker SYSTEM local est requis.");
+        if (!systemCaller && request.Operation is not ("status" or "protocols")) throw new UnauthorizedAccessException("Le broker SYSTEM local est requis.");
         await gate.WaitAsync(cancellationToken);
         try
         {
             // Un administrateur local peut lire l'état, mais ne reçoit jamais une réponse stage mise en cache.
-            if (!systemCaller || request.Operation == "status") return Encode(Status()); // Lecture sans effet : pas de croissance du journal à chaque polling.
+            if (request.Operation == "status") return Encode(Status()); // Lecture sans effet : pas de croissance du journal à chaque polling.
+            if (request.Operation == "protocols") return Encode(ProtocolStatus());
             string digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, ManagedNativeContract.Json)));
             byte[]? cached = ledger.Begin(request.RequestId, digest);
             if (cached is not null)
@@ -66,6 +71,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
                     "renew" => await RenewAsync(request, cancellationToken),
                     "close" => await CloseRequestAsync(request.LeaseId, cancellationToken),
                     "prepare-shutdown" => await PrepareShutdownAsync(cancellationToken),
+                    "set-protocols" => SetProtocols(request),
                     _ => throw new InvalidDataException("Opération refusée.")
                 };
             }
@@ -99,7 +105,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
     private async Task<NativeBackendReply> OpenAsync(NativeBackendRequest request, CancellationToken token)
     {
         var context = request.Context!;
-        if (!HostConfiguration.AllowsProtocol(config, context.Protocol)) return new(false, "native-protocol-disabled");
+        if (!EnabledProtocols().Contains(context.Protocol, StringComparer.Ordinal)) return new(false, "native-protocol-disabled");
         RequireReady(); ValidateContext(context, TimeSpan.FromSeconds(115));
         if (entries.Count >= NativeHostLimits.CandidateGlobalLeases) return new(false, "native-capacity-one-lease");
         ledger.Lease(context.LeaseId, context.ClientId, "opening", context);
@@ -276,11 +282,39 @@ internal sealed class HostCoordinator : IAsyncDisposable
         if (entry.Proof is { } old && (old.ClientIp != proof.ClientIp || old.PeerIp != proof.PeerIp || old.InterfaceLuid != proof.InterfaceLuid || old.InterfaceGuid != proof.InterfaceGuid || old.Authenticated && old.ActualCryptoIdentity != proof.ActualCryptoIdentity)) throw new UnauthorizedAccessException("Identité de session/interface modifiée.");
     }
     private static bool Same(NativeBackendContext a, NativeBackendContext b) => a.LeaseId == b.LeaseId && a.Organization == b.Organization && a.ClientId == b.ClientId && a.Hub == b.Hub && a.Protocol == b.Protocol && a.MachineId == b.MachineId && a.SubjectSid == b.SubjectSid && a.ClientCertificateSha256 == b.ClientCertificateSha256 && a.PolicyRevision == b.PolicyRevision && a.TransportClientIp == b.TransportClientIp && a.AllowedPrefixes.SequenceEqual(b.AllowedPrefixes) && a.DnsServers.SequenceEqual(b.DnsServers);
-    private static NativeBackendRequest Freeze(NativeBackendRequest r) => r with { Context = r.Context is null ? null : r.Context with { AllowedPrefixes = (string[])r.Context.AllowedPrefixes.Clone(), DnsServers = (string[])r.Context.DnsServers.Clone() } };
+    private string[] EnabledProtocols() => ledger.Protocols?.Enabled ?? provisionedProtocols;
+
+    private NativeBackendReply ProtocolStatus()
+    {
+        var status = Status();
+        return status with { ProtocolSelection = new(ledger.Protocols?.Revision ?? 1, provisionedProtocols,
+            EnabledProtocols(), status.Success && entries.IsEmpty && !ledger.Failed, config.ServerMachineId, config.Organization, config.Hub) };
+    }
+
+    private NativeBackendReply SetProtocols(NativeBackendRequest request)
+    {
+        var status = ProtocolStatus();
+        if (!status.Success) return status;
+        if (!status.ProtocolSelection!.CanChange) return new(false, "native-protocols-in-use");
+        if (status.ProtocolSelection.Revision != request.ExpectedProtocolRevision) return new(false, "native-protocols-changed");
+        var requested = request.EnabledProtocols!;
+        if (requested.Any(protocol => !provisionedProtocols.Contains(protocol, StringComparer.Ordinal)))
+            return new(false, "native-protocol-not-provisioned");
+        if (!requested.ToHashSet(StringComparer.Ordinal).SetEquals(EnabledProtocols()))
+            ledger.SaveProtocols(status.ProtocolSelection.Revision, requested.Order(StringComparer.Ordinal).ToArray());
+        return ProtocolStatus();
+    }
+
+    private static NativeBackendRequest Freeze(NativeBackendRequest r) => r with {
+        Context = r.Context is null ? null : r.Context with { AllowedPrefixes = (string[])r.Context.AllowedPrefixes.Clone(), DnsServers = (string[])r.Context.DnsServers.Clone() },
+        EnabledProtocols = r.EnabledProtocols is null ? null : (string[])r.EnabledProtocols.Clone(),
+    };
     private static void ValidateRequest(NativeBackendRequest r)
     {
-        if (r.RequestId == Guid.Empty || r.Operation is not ("status" or "open" or "confirm" or "renew" or "close" or "prepare-shutdown")) throw new InvalidDataException("Requête Host invalide.");
-        if (r.Operation is "status" or "prepare-shutdown") { if (r.LeaseId != Guid.Empty || r.Context is not null || r.ClientIp is not null || r.LocalIp is not null) throw new InvalidDataException("Paramètres de contrôle inattendus."); return; }
+        if (r.RequestId == Guid.Empty || r.Operation is not ("status" or "open" or "confirm" or "renew" or "close" or "prepare-shutdown" or "protocols" or "set-protocols")) throw new InvalidDataException("Requête Host invalide.");
+        if (r.Operation == "set-protocols" ? r.ExpectedProtocolRevision is not (> 0) || !HostLedger.ValidProtocols(r.EnabledProtocols)
+            : r.ExpectedProtocolRevision is not null || r.EnabledProtocols is not null) throw new InvalidDataException("Paramètres de protocoles inattendus.");
+        if (r.Operation is "status" or "prepare-shutdown" or "protocols" or "set-protocols") { if (r.LeaseId != Guid.Empty || r.Context is not null || r.ClientIp is not null || r.LocalIp is not null) throw new InvalidDataException("Paramètres de contrôle inattendus."); return; }
         if (r.LeaseId == Guid.Empty || r.Context is not null && r.Context.LeaseId != r.LeaseId) throw new InvalidDataException("Bail hors contexte.");
         if (r.Operation is "open" or "confirm" or "renew" && r.Context is null) throw new InvalidDataException("Contexte absent.");
         if (r.Operation is "confirm" or "renew") { _ = ManagedNativeContract.Address(r.ClientIp ?? ""); _ = ManagedNativeContract.Address(r.LocalIp ?? ""); }

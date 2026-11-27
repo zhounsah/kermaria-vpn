@@ -39,12 +39,17 @@ public sealed record NativeBackendContext(Guid LeaseId, string Organization, str
     long PolicyRevision, string[] AllowedPrefixes, string[] DnsServers, DateTimeOffset ExpiresAt,
     string TransportClientIp);
 public sealed record NativeBackendRequest(string Operation, Guid RequestId, Guid LeaseId,
-    NativeBackendContext? Context = null, string? ClientIp = null, string? LocalIp = null);
+    NativeBackendContext? Context = null, string? ClientIp = null, string? LocalIp = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedProtocolRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null);
 public sealed record NativeBackendStage(string PeerIp, string ClientPool, string? AssignedClientIp,
     ushort EndpointPort, string ServerCertificateThumbprint, string? UserName, string? Domain,
     string? WireGuardPeerPublicKey, byte[] SecretMaterial);
 public sealed record NativeBackendReply(bool Success, string State, NativeBackendStage? Stage = null,
-    string? ClientIp = null, string? PeerIp = null, ulong? InterfaceLuid = null);
+    string? ClientIp = null, string? PeerIp = null, ulong? InterfaceLuid = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeProtocolSelection? ProtocolSelection = null);
+public sealed record NativeProtocolSelection(long Revision, string[] Provisioned, string[] Enabled, bool CanChange,
+    Guid ServerMachineId, string Organization, string Hub);
 public sealed record NativeGatewayRuntimeConfig(string Schema, string Mode, Guid ServerMachineId,
     string Organization, string Hub, string ServerName, string PhysicalAddress, string PipeName,
     string StateRoot, ushort ControlPort, string ServerCertificateThumbprint,

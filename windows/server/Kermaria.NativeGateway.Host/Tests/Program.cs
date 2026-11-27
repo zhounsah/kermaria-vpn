@@ -68,7 +68,8 @@ Reject(()=>tornLedger.Begin(Guid.NewGuid(),digest),"instance non durable défini
 
 var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
 var ikeProvider = new FixtureTransport(ikeOnly, clock, new());
-var ikeLedger = new HostLedger(new MemoryStore(), HostConfiguration.StateDigest(ikeOnly));
+var ikeStore = new MemoryStore();
+var ikeLedger = new HostLedger(ikeStore, HostConfiguration.StateDigest(ikeOnly));
 await using (var ikeHost = new HostCoordinator(ikeOnly, ikeLedger, new FixtureAdmission(new()), ikeProvider, clock))
 {
     foreach (var protocol in new[] { "wireguard", "l2tp_ipsec" })
@@ -82,9 +83,31 @@ await using (var ikeHost = new HostCoordinator(ikeOnly, ikeLedger, new FixtureAd
     var opened = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), ike.LeaseId, ike), true, default));
     Check(opened is { Success: true, State: "staged" } && ikeProvider.OpenedProtocol == "ikev2",
         "IKEv2 atteint le fournisseur sélectionné sans repli");
+    var disable = new NativeBackendRequest("set-protocols", Guid.NewGuid(), Guid.Empty, ExpectedProtocolRevision: 1, EnabledProtocols: []);
+    var inUse = Reply(await ikeHost.HandleAsync(disable, true, default));
+    Check(inUse is { Success: false, State: "native-protocols-in-use" } && ikeProvider.Closes == 0,
+        "la sélection ne coupe aucun bail existant");
     var closed = Reply(await ikeHost.HandleAsync(new("close", Guid.NewGuid(), ike.LeaseId), true, default));
     Check(closed.Success && ikeLedger.IsClosed(ike.LeaseId), "fermeture du bail IKEv2 avant changement de sélection");
+    var protocols = Reply(await ikeHost.HandleAsync(new("protocols", Guid.NewGuid(), Guid.Empty), false, default));
+    Check(protocols.ProtocolSelection is { Revision: 1, CanChange: true } read && read.Provisioned.SequenceEqual(["ikev2"]),
+        "lecture locale de la sélection et du provisionnement");
+    await RejectAsync(() => ikeHost.HandleAsync(disable with { RequestId = Guid.NewGuid() }, false, default),
+        "écriture de sélection refusée hors SYSTEM");
+    var missingProtocol = Reply(await ikeHost.HandleAsync(disable with { RequestId = Guid.NewGuid(), EnabledProtocols = ["wireguard"] }, true, default));
+    Check(missingProtocol is { Success: false, State: "native-protocol-not-provisioned" },
+        "protocole non provisionné refusé");
+    var applied = Reply(await ikeHost.HandleAsync(disable with { RequestId = Guid.NewGuid() }, true, default));
+    Check(applied.ProtocolSelection is { Revision: 2, Enabled.Length: 0 }, "désactivation appliquée et relue");
+    var rejectedStale = Reply(await ikeHost.HandleAsync(disable with { RequestId = Guid.NewGuid(), EnabledProtocols = ["ikev2"] }, true, default));
+    Check(rejectedStale is { Success: false, State: "native-protocols-changed" }, "ancienne révision de sélection refusée");
+    var disabledAgain = Fixture.Context(clock, Guid.NewGuid()) with { Protocol = "ikev2" };
+    var rejectedOpen = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), disabledAgain.LeaseId, disabledAgain), true, default));
+    Check(rejectedOpen is { Success: false, State: "native-protocol-disabled" } && ikeProvider.Opens == 1,
+        "le changement Web s’applique avant la prochaine admission");
 }
+Check(new HostLedger(ikeStore, HostConfiguration.StateDigest(ikeOnly)).Protocols is { Revision: 2, Enabled.Length: 0 },
+    "la sélection survit à la réouverture du journal");
 var hostLedger=new HostLedger(new MemoryStore(),digest);
 await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
 {

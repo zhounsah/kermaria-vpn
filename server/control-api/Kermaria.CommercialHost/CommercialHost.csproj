@@ -43,6 +43,8 @@
     <Compile Include="../Kermaria.ControlApi/CommercialIdentityApi.cs" Link="CommercialIdentityApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialSessionsApi.cs" Link="CommercialSessionsApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAdministrationApi.cs" Link="CommercialAdministrationApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialNativeGatewayApi.cs" Link="CommercialNativeGatewayApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/ManagedNativePipeClient.cs" Link="ManagedNativePipeClient.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialUpdatesApi.cs" Link="CommercialUpdatesApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePreparationApi.cs" Link="EnginePreparationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePolicyTransitionApi.cs" Link="EnginePolicyTransitionApi.cs" />
@@ -70,6 +72,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialServerCertificateRequestApi.cs" Link="CommercialServerCertificateRequestApi.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
+    <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../pki/Kermaria.Crl/Kermaria.Crl.csproj" />
     <ProjectReference Include="../../tcp-ingress/TcpIngress/TcpIngress.csproj" />
     <ProjectReference Include="../Kermaria.ControlApi/CommercialUpdateLegacy/CommercialUpdateLegacy.csproj" Aliases="legacy" PrivateAssets="all" />

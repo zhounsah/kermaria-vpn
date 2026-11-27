@@ -281,6 +281,7 @@ public static class CommercialControl
         EnginePreparationApi.Map(app,store,directory,()=>administratorId!);
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);
         CommercialAdministrationApi.Map(app,store,directory,()=>administratorId!);
+        EngineProvisionApi.MapNativeGateway(app,store,directory,()=>administratorId!);
         CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.Map(app,store,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.MapLocalRights(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);

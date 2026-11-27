@@ -4,13 +4,16 @@ using Kermaria.NetworkAccess;
 
 internal sealed class ManagedNativePipeClient(string name)
 {
-    internal async Task<NativeBackendReply> Call(NativeBackendRequest request, CancellationToken stop)
+    internal async Task<NativeBackendReply> Call(NativeBackendRequest request, CancellationToken stop,
+        Func<Microsoft.Win32.SafeHandles.SafePipeHandle, bool>? authorizeServer = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(20));
         using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous,
             System.Security.Principal.TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(deadline.Token);
+        if (authorizeServer is not null && !authorizeServer(pipe.SafePipeHandle))
+            throw new UnauthorizedAccessException("Identité du service natif refusée.");
         byte[] body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request, ManagedNativeContract.Json);
         if (body.Length > 131072) throw new InvalidDataException("Commande native trop grande");
         byte[] header = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(header, checked((uint)body.Length));

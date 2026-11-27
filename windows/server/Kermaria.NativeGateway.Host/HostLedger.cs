@@ -1,12 +1,15 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.NetworkAccess;
 
 namespace Kermaria.NativeGateway.Host;
 
 internal sealed record LedgerRequest(Guid RequestId, string Digest, string State, byte[]? ProtectedReply);
 internal sealed record LedgerLease(Guid LeaseId, string ClientId, string State, NativeBackendContext? Context = null, NativeBackendStage? Stage = null, NativeHostCryptoBinding? Proof = null);
-internal sealed record LedgerDocument(string Schema, Guid Identity, string ConfigDigest, long Epoch, long Sequence, LedgerRequest[] Requests, LedgerLease[] Leases);
+internal sealed record LedgerProtocols(long Revision, string[] Enabled);
+internal sealed record LedgerDocument(string Schema, Guid Identity, string ConfigDigest, long Epoch, long Sequence, LedgerRequest[] Requests, LedgerLease[] Leases,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LedgerProtocols? Protocols = null);
 internal interface IHostLedgerStore { bool Exists(string name); byte[] Read(string name); void Write(string name, byte[] bytes); byte[] Protect(byte[] bytes); byte[] Unprotect(byte[] bytes); }
 internal sealed class FileHostLedgerStore(string root) : IHostLedgerStore
 {
@@ -29,6 +32,7 @@ internal sealed class HostLedger
     public long Sequence { get { lock (gate) return data.Sequence; } }
     public bool IsClosed(Guid id) { lock(gate) return data.Leases.Any(l => l.LeaseId == id && l.State == "closed"); }
     public LedgerLease[] Unclosed { get { lock (gate) return data.Leases.Where(l => l.State != "closed").ToArray(); } }
+    internal LedgerProtocols? Protocols { get { lock (gate) return data.Protocols; } }
     internal HostLedger(IHostLedgerStore store, string configDigest)
     {
         this.store = store;
@@ -56,7 +60,23 @@ internal sealed class HostLedger
         var value = document.Deserialize<LedgerDocument>(ManagedNativeContract.Json) ?? throw new InvalidDataException("Journal vide.");
         if (value.Schema != "kermaria-native-host-ledger-v1" || value.Identity == Guid.Empty || value.Epoch <= 0 || value.Sequence < 0 || value.Requests.Length > 65536 || value.Leases.Length > 65536 || value.Requests.Select(x => x.RequestId).Distinct().Count() != value.Requests.Length || value.Leases.Select(x => x.LeaseId).Distinct().Count() != value.Leases.Length || value.Requests.Any(r => r.RequestId == Guid.Empty || !ManagedNativeContract.Hash(r.Digest) || r.State is not ("pending" or "completed") || r.State == "completed" && r.ProtectedReply is null) || value.Leases.Any(l => l.LeaseId == Guid.Empty || !ManagedNativeContract.Id(l.ClientId) || l.State is not ("opening" or "staged" or "active" or "closing" or "closed")))
             throw new InvalidDataException("Journal incohérent.");
+        if (value.Protocols is { } protocols && (protocols.Revision <= 1 || !ValidProtocols(protocols.Enabled)))
+            throw new InvalidDataException("Sélection des protocoles incohérente.");
         return value;
+    }
+    internal static bool ValidProtocols(string[]? protocols) => protocols is { Length: <= 3 } &&
+        protocols.All(ManagedNativeContract.Protocol) && protocols.Distinct(StringComparer.Ordinal).Count() == protocols.Length;
+
+    internal void SaveProtocols(long expected, string[] enabled)
+    {
+        lock (gate)
+        {
+            Healthy();
+            if (expected != (data.Protocols?.Revision ?? 1) || !ValidProtocols(enabled))
+                throw new InvalidDataException("Sélection des protocoles modifiée ou invalide.");
+            data = data with { Sequence = checked(data.Sequence + 1), Protocols = new(checked(expected + 1), (string[])enabled.Clone()) };
+            Persist();
+        }
     }
     public byte[]? Begin(Guid requestId, string digest)
     {

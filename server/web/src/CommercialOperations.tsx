@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { readCommercialCapabilities, type CommercialFeature, type CommercialFeatureId } from "./commercialCapabilities";
 import { useLanguage } from "./i18n";
+import NativeGatewayProtocols from "./NativeGatewayProtocols";
 import { protocolRuntime, readProtocolSnapshot, type ProtocolSnapshot, type UnavailableMetric } from "./commercialProtocols";
 
 const metricLabels: Record<UnavailableMetric, [string, string]> = {
@@ -144,6 +145,7 @@ export default function CommercialOperations({ featureId, token, navigate }: { f
     {detailError && <p className="panel-note" role="alert">{t("Détails indisponibles ou réponse du serveur invalide.", "Details unavailable or invalid server response.")}</p>}
     {detail?.kind === "diagnostics" && <><h3>{t("Processus d’administration", "Management process")}</h3><dl className="commercial-facts"><div><dt>{t("Système", "System")}</dt><dd>{detail.value.os}</dd></div><div><dt>Architecture</dt><dd>{detail.value.architecture}</dd></div><div><dt>{t("Durée du processus", "Process uptime")}</dt><dd>{detail.value.processUptimeSeconds} s</dd></div><div><dt>{t("Observation", "Observed at")}</dt><dd className="commercial-observed-at"><time dateTime={detail.value.observedAt}>{new Date(detail.value.observedAt).toLocaleString(language === "fr" ? "fr-FR" : "en-GB", { dateStyle: "short", timeStyle: "short" })}</time></dd></div></dl><p className="panel-note">{t("État du moteur et connectivité VPN : indisponibles.", "Engine state and VPN connectivity: unavailable.")}</p></>}
     {detail?.kind === "protocols" && <ProtocolDetails snapshot={detail.value}/>}
+    {protocols && <NativeGatewayProtocols token={token} refresh={attempt}/>}
     {!protocols && <p className="panel-note">{featureId === "updates" ? t("Un état configuré ne prouve pas la livraison des mises à jour.", "A configured state does not prove update delivery.") : t("Cette vue n’expose pas encore d’opération commerciale pour cette capacité. Un état configuré ne prouve pas son fonctionnement.", "This view does not yet expose a commercial operation for this capability. A configured state does not prove it is working.")}</p>}
     {protocols && navigate && <p><button type="button" className="secondary" onClick={() => navigate("incoming")}>{t("Gérer les ports d’écoute", "Manage listening ports")}</button></p>}
     {featureId === "network" && navigate && <p><button type="button" className="secondary" onClick={() => navigate("networks")}>{t("Voir la configuration des réseaux VPN", "View VPN network configuration")}</button></p>}
