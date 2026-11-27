@@ -2850,7 +2850,7 @@ mod tests {
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
         use kvp_policy::production::{self, ApprovedAction, Checkpoint, Operation, ProductionPolicyFiles};
         use ring::signature::{Ed25519KeyPair, KeyPair};
-        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
         use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use std::time::Duration;
@@ -2866,6 +2866,7 @@ mod tests {
         let issue = |name: &str, usage| {
             let key = RcKey::generate().unwrap();
             let mut params = CertificateParams::new(vec![name.into()]).unwrap();
+            params.distinguished_name.push(DnType::CommonName, name);
             params.extended_key_usages = vec![usage];
             (params.signed_by(&key, &ca, &ca_key).unwrap().der().clone(), PrivatePkcs8KeyDer::from(key.serialize_der()))
         };
@@ -2881,6 +2882,16 @@ mod tests {
             "subject_bindings":[{"organization_id":"org-a","hub_id":"hub","subject_sid":sid,"port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}],
             "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
             "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
+        let certificate_subject = "local:abcdef0123456789abcdef0123456789";
+        if renewal {
+            signed_policy["bindings"] = serde_json::json!([]);
+            signed_policy["certificate_mode_grants"] = serde_json::json!([]);
+            signed_policy["subject_bindings"].as_array_mut().unwrap().push(serde_json::json!({
+                "organization_id":"org-a", "hub_id":"hub", "subject_sid":certificate_subject,
+                "port_id":1, "vlan_id":10, "source_mac":[2,0,0,0,0,1], "allowed_modes":["l2"],
+                "signed_certificate":{"authority_sha256":kvp_policy::fingerprint(ca.der().as_ref()), "common_name":"client"}
+            }));
+        }
         let document = serde_json::to_vec(&signed_policy).unwrap();
         let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
         let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
@@ -3032,19 +3043,41 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), reconnected.read_exact(&mut reply)).await.unwrap().unwrap();
             assert_eq!(u64::from_be_bytes(reply[41..49].try_into().unwrap()), 2);
             assert_eq!(u64::from_be_bytes(reply[49..57].try_into().unwrap()), renewed_expiry);
+            let certificate_request = |nonce| {
+                let mut request = b"KVP5\0\x05\x02\x05\x03".to_vec();
+                request.extend_from_slice(&[nonce; 16]);
+                request.extend_from_slice(b"org-ahub");
+                request
+            };
+            let mut certificate_reconnected = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+            certificate_reconnected.write_all(&certificate_request(8)).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), certificate_reconnected.read_exact(&mut reply)).await.unwrap().unwrap();
+            assert_eq!(&reply[..4], b"KVA5");
+            reconnected.write_all(&packet).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), certificate_reconnected.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, packet);
 
             signed_policy["revision"] = 3.into();
             signed_policy["issued_at"] = crate::unix_now().unwrap().into();
             signed_policy["expires_at"] = (renewed_expiry + 60).into();
+            signed_policy["subject_bindings"].as_array_mut().unwrap().retain(|binding| binding["subject_sid"] != certificate_subject);
+            let revoked = kvp_policy::subject_hash("org-a", certificate_subject).unwrap();
+            signed_policy["revoked_subjects"] = serde_json::json!([revoked.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]);
             signed_policy["rules"] = serde_json::json!([]);
             publish(&signed_policy);
             assert!(tokio::time::timeout(Duration::from_secs(5), reconnected.read_exact(&mut received)).await
                 .expect("a rights change must close the former session").is_err());
+            assert!(tokio::time::timeout(Duration::from_secs(5), certificate_reconnected.read_exact(&mut received)).await
+                .expect("revocation must close the signed certificate session").is_err());
             let state = engine_state.lock().unwrap();
             assert_eq!(state.policy.revision, 3);
             assert_ne!(state.epoch, original_epoch);
             assert!(state.sessions.is_empty());
             drop(state);
+            let mut after_revocation = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+            after_revocation.write_all(&certificate_request(9)).await.unwrap();
+            assert!(tokio::time::timeout(Duration::from_secs(5), after_revocation.read_exact(&mut reply)).await
+                .expect("the revoked account must be denied on a fresh TLS connection").is_err());
             // This historical checkpoint still resolves to a valid signed chain,
             // but the running engine has already durably accepted its successor.
             std::fs::write(&pending_checkpoint, serde_json::to_vec(&history[1].checkpoint().unwrap()).unwrap()).unwrap();
