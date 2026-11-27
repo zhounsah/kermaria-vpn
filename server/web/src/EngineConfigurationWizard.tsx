@@ -14,6 +14,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  const reason=reasonInput.trim()||t("Action depuis l’assistant de configuration du moteur","Action from the engine configuration wizard");
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [source,setSource]=useState(""),[validated,setValidated]=useState(false),[installed,setInstalled]=useState(false),[running,setRunning]=useState<boolean|null>(null),[uncertain,setUncertain]=useState(false);
+ const [scheduleRenewal,setScheduleRenewal]=useState(true),[renewalResult,setRenewalResult]=useState<"scheduled"|"unconfirmed"|null>(null);
  const [authType,setAuthType]=useState<"certificate"|"directory_broker"|"mixed">("directory_broker");
  const [certificatePort,setCertificatePort]=useState("");
  const [directoryCertificate,setDirectoryCertificate]=useState<"none"|"optional"|"required">("none");
@@ -149,11 +150,15 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
      indexedCustody&&(expertPolicy||prepareReplacement||!provider||providerChoice!==provider.identity||provider.organizationId!==organizationId||provider.authorityId!==authorityChoice))return;
   const startImmediately=!prepareReplacement&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")!=="prepare";
   const managed=startImmediately?managedProtection:null;
-  if(startImmediately&&!window.confirm(managed==="initial_local"?t(
+  const requestRenewal=!!managed&&scheduleRenewal;
+  const installationConfirmation=managed==="initial_local"?t(
    "Initialiser la protection sur ce serveur, installer le service VPN et ouvrir les ports sélectionnés ? Les accès VPN restent fermés tant que vous n’avez accordé aucun droit. Pour une protection contre la restauration du serveur entier, utilisez un dépositaire indépendant.",
    "Set up protection on this server, install the VPN service and open the selected ports? VPN access stays closed until you grant access. To protect against rollback of the entire server, use an independent custodian."):
-   t("Installer le service VPN et ouvrir les ports d’écoute sélectionnés ?","Install the VPN service and open the selected listening ports?")))return;
-  setBusy(true);setError("");setNotice("");
+   t("Installer le service VPN et ouvrir les ports d’écoute sélectionnés ?","Install the VPN service and open the selected listening ports?");
+  const renewalConsent=requestRenewal?" "+t("Le renouvellement conservera les droits et pourra redémarrer le service VPN, ce qui peut interrompre les sessions actives.",
+   "Renewal keeps permissions unchanged and can restart the VPN service, which may interrupt active sessions."):"";
+  if(startImmediately&&!window.confirm(installationConfirmation+renewalConsent))return;
+  setBusy(true);setError("");setNotice("");setRenewalResult(null);
   try {
    const selected=authorities?.find(row=>row.authorityId===authorityChoice);
    const {document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}=fields;
@@ -194,7 +199,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
      return;
     }
     setNotice(t("Configuration préparée. Installation et démarrage du service VPN…","Configuration prepared. Installing and starting the VPN service…"));
-    const result=await request("install",{engineConfigPath:data.engineConfigPath,reason:reason.trim(),organizationId,startImmediately:true});
+    const result=await request("install",{engineConfigPath:data.engineConfigPath,reason:reason.trim(),organizationId,startImmediately:true,
+     ...(requestRenewal?{acceptAutomaticRenewalRestart:true}:{})});
     if(typeof result.engineVerified!=="boolean"||typeof result.serviceState!=="string"){
      setUncertain(true);
      throw new Error(t("Résultat d’installation non confirmé. Relisez l’état du service.","Installation outcome unconfirmed. Read the service state again."));
@@ -202,6 +208,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     setInstalled(true);
     setRunning(result.serviceState==="Running"?true:result.serviceState==="Stopped"?false:null);
     setUncertain(result.serviceState!=="Running"&&result.serviceState!=="Stopped");
+    if(requestRenewal)setRenewalResult(result.engineVerified&&result.serviceState==="Running"&&result.renewalState==="scheduled"?"scheduled":"unconfirmed");
     if(result.serviceState==="Running"&&result.engineVerified){
      setNotice(t("Moteur VPN prêt. Les écoutes demandées et la configuration chargée ont été confirmées.","VPN engine ready. The requested listeners and loaded configuration were confirmed."));
     }else{
@@ -235,6 +242,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  return <div className="ecw-overlay"><div className="ecw-dialog engine-configuration-dialog" role="dialog" aria-modal="true" aria-labelledby="engine-configuration-title"><header><div><h3 id="engine-configuration-title">{t("Configurer et installer le moteur VPN","Configure and install the VPN engine")}</h3><p>{t("Choix explicites de l’administrateur ; aucun hub, utilisateur, certificat ou droit créé automatiquement.","Explicit administrator choices; no hub, user, certificate or permission is created automatically.")}</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>{if(!source&&Object.values(fields).some(Boolean)&&!window.confirm(t("Abandonner ce formulaire ?","Discard this form?")))return;onClose(installed);}}>{t("Fermer","Close")}</button></header>
  <p>{t("Les clients choisissent L2 ou L3. Leurs accès sont gérés dans chaque hub. Un compte avec mot de passe peut se connecter sans certificat client.","Clients choose L2 or L3. Manage their access in each hub. A password account can connect without a client certificate.")}</p>
  {error&&<p role="alert" className="ecw-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {renewalResult==="scheduled"&&<p role="status">{t("Renouvellement automatique programmé.","Automatic renewal scheduled.")}</p>}
+ {renewalResult==="unconfirmed"&&<p role="alert">{t("La programmation du renouvellement reste à vérifier dans l’état du service.","Check the service status to confirm automatic renewal.")}</p>}
  <details><summary>{t("Motif de journalisation facultatif","Optional audit reason")}</summary>
   <label>{t("Motif de l’opération","Operation reason")}<input value={reasonInput} onChange={e=>{setReason(e.target.value);invalidatePreparation();}} disabled={busy} minLength={3} maxLength={200}/></label>
  </details>
@@ -280,6 +289,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  </details>
  </details>
  <h4>{t("4. Authentification et préparation","4. Authentication and preparation")}</h4><details><summary>{t("Paramètres de communication avancés","Advanced communication settings")}</summary>{field("controlPort","Port de contrôle local — facultatif","Local control port — optional","number",false)}{authType!=="certificate"&&field("pipeName","Nom du canal Windows local — facultatif","Local Windows pipe name — optional","text",false)}</details>
+ {managedProtection&&!installed&&<label className="ecw-check"><input type="checkbox" checked={scheduleRenewal} onChange={event=>setScheduleRenewal(event.target.checked)}/>{t("Programmer le renouvellement automatique des protections d’accès","Schedule automatic renewal of access protection")}</label>}
  <button className="primary" type="submit" disabled={!canPrepare||!managedProtection&&!hasExplicitProtection}>{prepareReplacement?t("Préparer la reprise AD","Prepare AD recovery"):t("Installer et démarrer le moteur VPN","Install and start VPN engine")}</button>
  {!prepareReplacement&&<details><summary>{t("Installation manuelle avancée","Advanced manual installation")}</summary>
   <button className="secondary" type="submit" value="prepare" disabled={!canPrepare||!hasExplicitProtection}>{t("Préparer et enregistrer cette configuration","Prepare and save this configuration")}</button>

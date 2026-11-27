@@ -256,6 +256,48 @@ public static partial class EngineProvisionApi
         return state;
     }
 
+    // Both the wizard and the renewal API call this with the engine policy gate held.
+    private static async Task<AutomaticRenewalSettings?> ConfigureAutomaticRenewal(string root, ConfigurationStore store,
+        AutomaticRenewalChange input, string actor, string reason, Action persisted, CancellationToken stop)
+    {
+        var previous = LoadAutomaticRenewalSettings(root);
+        if (previous is not null && (previous.OrganizationId != input.OrganizationId ||
+            previous.AuthorityId != input.AuthorityId || previous.Owner != actor))
+            throw new Refusal("automatic_renewal_scope_changed");
+        if (!input.Enabled && previous is null) return null;
+        if (LoadRightsApplication(root) is { Pending: true, Renewal: not null })
+            throw new Refusal("automatic_renewal_application_pending");
+
+        AutomaticRenewalSettings next;
+        if (input.Enabled)
+        {
+            if (!HasStandaloneRenewalAuthority(root, store)) throw new Refusal("automatic_renewal_ha_unsupported");
+            var source = ReadAutomaticRenewalSource(root, input.OrganizationId, input.AuthorityId)
+                ?? throw new Refusal("automatic_renewal_requires_managed_custody");
+            if ((source.CustodianPin is null) != input.AcceptServiceRestart)
+                throw new Refusal("automatic_renewal_restart_consent_mismatch");
+            string custodian = await CommercialPolicyAuthoringApi.VerifyAutomaticRenewalOwner(root, input.OrganizationId,
+                input.AuthorityId, actor, source.TrustSha256, stop);
+            next = new("kermaria-automatic-renewal-v1", true, input.OrganizationId, input.AuthorityId,
+                actor, custodian, source.TrustSha256, source.CustodianPin,
+                previous?.RenewBeforeSeconds ?? DefaultRenewalLeadSeconds, AllowServiceRestart: input.AcceptServiceRestart);
+            if (LoadAutomaticRenewalIntent(root) is { Applied: false } pending && pending.Delegation != next)
+                throw new Refusal("automatic_renewal_pending_delegation_conflict");
+        }
+        else next = previous! with { Enabled = false };
+        if (!next.Valid) throw new Refusal("invalid_automatic_renewal_delegation");
+        if (next != previous)
+        {
+            string operation = Guid.NewGuid().ToString("N");
+            Audit(root, operation, "automatic-renewal-delegation-prepared", actor, reason);
+            SaveProtectedPolicyState(root, AutomaticRenewalConfiguration(root),
+                JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
+            persisted();
+            Audit(root, operation, input.Enabled ? "automatic-renewal-enabled" : "automatic-renewal-disabled", actor, reason);
+        }
+        return next;
+    }
+
     internal static void MapAutomaticRenewalStatus(WebApplication app, string root, ConfigurationStore store, Func<string> actor)
     {
         const string route = "/api/v1/engine-setup/policy/automatic-renewal";
@@ -312,41 +354,8 @@ public static partial class EngineProvisionApi
                 if (!ProductConfiguration.Id(input.OrganizationId) || !ProductConfiguration.Id(input.AuthorityId) ||
                     !store.Read().Organizations.Any(org => org.Id == input.OrganizationId))
                     return Results.BadRequest(new { error = "invalid_automatic_renewal_scope" });
-                var previous = LoadAutomaticRenewalSettings(root);
-                if (previous is not null && (previous.OrganizationId != input.OrganizationId ||
-                    previous.AuthorityId != input.AuthorityId || previous.Owner != who))
-                    throw new Refusal("automatic_renewal_scope_changed");
-                if (!input.Enabled && previous is null) return Results.Ok(new { state = "not_configured" });
-                if (LoadRightsApplication(root) is { Pending: true, Renewal: not null })
-                    throw new Refusal("automatic_renewal_application_pending");
-
-                AutomaticRenewalSettings next;
-                if (input.Enabled)
-                {
-                    if (!HasStandaloneRenewalAuthority(root, store)) throw new Refusal("automatic_renewal_ha_unsupported");
-                    var source = ReadAutomaticRenewalSource(root, input.OrganizationId, input.AuthorityId)
-                        ?? throw new Refusal("automatic_renewal_requires_managed_custody");
-                    if ((source.CustodianPin is null) != input.AcceptServiceRestart)
-                        throw new Refusal("automatic_renewal_restart_consent_mismatch");
-                    string custodian = await CommercialPolicyAuthoringApi.VerifyAutomaticRenewalOwner(root, input.OrganizationId,
-                        input.AuthorityId, who, source.TrustSha256, context.RequestAborted);
-                    next = new("kermaria-automatic-renewal-v1", true, input.OrganizationId, input.AuthorityId,
-                        who, custodian, source.TrustSha256, source.CustodianPin,
-                        previous?.RenewBeforeSeconds ?? DefaultRenewalLeadSeconds, AllowServiceRestart: input.AcceptServiceRestart);
-                    if (LoadAutomaticRenewalIntent(root) is { Applied: false } pending && pending.Delegation != next)
-                        throw new Refusal("automatic_renewal_pending_delegation_conflict");
-                }
-                else next = previous! with { Enabled = false };
-                if (!next.Valid) throw new Refusal("invalid_automatic_renewal_delegation");
-                if (next != previous)
-                {
-                    string operation = Guid.NewGuid().ToString("N");
-                    Audit(root, operation, "automatic-renewal-delegation-prepared", who, reason);
-                    SaveProtectedPolicyState(root, AutomaticRenewalConfiguration(root),
-                        JsonSerializer.SerializeToUtf8Bytes(next, CommercialCheckpointClient.Json));
-                    changed = true;
-                    Audit(root, operation, input.Enabled ? "automatic-renewal-enabled" : "automatic-renewal-disabled", who, reason);
-                }
+                var next = await ConfigureAutomaticRenewal(root, store, input, who, reason, () => changed = true, context.RequestAborted);
+                if (next is null) return Results.Ok(new { state = "not_configured" });
                 return Results.Ok(new { state = input.Enabled ? "waiting" : "disabled", requiresServiceRestart = next.LocalCustody,
                     input.OrganizationId, input.AuthorityId });
             }

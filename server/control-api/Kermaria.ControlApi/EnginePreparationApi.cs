@@ -251,7 +251,8 @@ public static class EnginePreparationApi
                 if(input.ClientPki is not null)configNode["client_pki"]=new System.Text.Json.Nodes.JsonObject{["ca_der"]=input.ClientPki.CaPath,["base_crl_der"]=input.ClientPki.BaseCrlPath};
                 if(input.OptionalDirectoryClientCertificate)configNode["optional_directory_client_certificate"]=true;
                 byte[] configBytes=JsonSerializer.SerializeToUtf8Bytes(configNode,Json);Write(source,configBytes);
-                JsonFile(ready,new{actor=who,reason,revision,requestSha256=requestHash,engineConfigSha256=Hash(configBytes),at=DateTimeOffset.UtcNow,serviceInstalled=false});
+                JsonFile(ready,new{actor=who,reason,revision,requestSha256=requestHash,engineConfigSha256=Hash(configBytes),at=DateTimeOffset.UtcNow,
+                    serviceInstalled=false,managedProtection=input.ManagedProtection});
                 return Results.Json(new{ok=true,engineConfigPath=source,configurationPrepared=true,serviceInstalled=false,replayed=false});
             }finally{Gate.Release();}
         });

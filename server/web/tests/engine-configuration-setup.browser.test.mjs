@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
 
-test("initial protection is explicit and certificate changes require reselection", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
+test("VPN setup applies protection and schedules renewal only with confirmed startup and consent", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const vite = await createServer({
     server: { host: "127.0.0.1", port: 0 },
@@ -59,7 +59,8 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     if (path.endsWith("/provision/install")) {
       assert.equal(route.request().headers()["if-match"], "1");
       installation = route.request().postDataJSON();
-      await route.fulfill({ json: { ok: true, serviceState: "Running", engineVerified } });
+      const renewalState = installation.acceptAutomaticRenewalRestart ? (engineVerified ? "scheduled" : "unconfirmed") : "not_requested";
+      await route.fulfill({ json: { ok: true, serviceState: "Running", engineVerified, renewalState } });
       return;
     }
     const data = path.endsWith("/configuration") ? { revision: 1 }
@@ -154,8 +155,10 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.equal(preparation.managedProtection, "existing");
   assert.equal("policy" in preparation || "authorityId" in preparation, false);
   assert.deepEqual(installation, { engineConfigPath: "C:\\fixture\\engine.json", reason: preparation.reason,
-    organizationId: "org-test", startImmediately: true });
+    organizationId: "org-test", startImmediately: true, acceptAutomaticRenewalRestart: true });
   assert.equal(await page.getByText(/Moteur VPN prêt/).count(), 0);
+  await page.getByRole("alert").filter({ hasText: /programmation du renouvellement reste à vérifier/ }).waitFor();
+  assert.equal(await page.getByText("Renouvellement automatique programmé.", { exact: true }).count(), 0);
 
   engineVerified = true;
   initialization = undefined;
@@ -165,8 +168,11 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await selectCertificate(first);
   await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
   await page.getByLabel("Port TLS/TCP VPN").fill("443");
+  const renewal = page.getByLabel("Programmer le renouvellement automatique des protections d’accès");
+  assert.equal(await renewal.isChecked(), true);
   page.once("dialog", async dialog => {
     assert.match(dialog.message(), /Initialiser la protection/);
+    assert.match(dialog.message(), /redémarrer le service VPN/);
     await dialog.accept();
   });
   await activate.click();
@@ -179,4 +185,20 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.once("dialog", dialog => dialog.accept());
   await activate.click();
   await page.getByRole("status").filter({ hasText: /Moteur VPN prêt/ }).waitFor();
+  await page.getByRole("status").filter({ hasText: /Renouvellement automatique programmé/ }).waitFor();
+
+  installation = undefined;
+  await page.reload();
+  await selectCertificate(first);
+  await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
+  await page.getByLabel("Port TLS/TCP VPN").fill("443");
+  await renewal.uncheck();
+  page.once("dialog", async dialog => {
+    assert.doesNotMatch(dialog.message(), /redémarrer le service VPN/);
+    await dialog.accept();
+  });
+  await activate.click();
+  await page.getByRole("status").filter({ hasText: /Moteur VPN prêt/ }).waitFor();
+  assert.equal("acceptAutomaticRenewalRestart" in installation, false);
+  assert.equal(await page.getByText("Renouvellement automatique programmé.", { exact: true }).count(), 0);
 });

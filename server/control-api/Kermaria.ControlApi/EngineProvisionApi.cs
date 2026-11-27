@@ -17,7 +17,8 @@ public static partial class EngineProvisionApi
 {
     private const string ServiceName="KermariaVpnServerEngine";
     private static readonly SemaphoreSlim Gate=new(1,1);
-    private sealed record Input(string? EngineConfigPath,string? Reason,bool StartImmediately=false,string? OrganizationId=null);
+    private sealed record Input(string? EngineConfigPath,string? Reason,bool StartImmediately=false,string? OrganizationId=null,
+        bool AcceptAutomaticRenewalRestart=false);
     private sealed record Owned(string OperationId,string Command,string HostConfigSha256,string EngineConfigSha256,string? TokenSha256,string? PipeConfigSha256);
     private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash,
         string Management,string ManagementHash);
@@ -435,7 +436,15 @@ public static partial class EngineProvisionApi
         app.MapPost("/api/v1/engine-setup/provision/install",async(HttpContext c)=>{
             if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
             var created=new List<string>();string? command=null;bool serviceCreated=false;bool installed=false;string op=Guid.NewGuid().ToString("N");
-            try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();byte[] source=EngineSource(input.EngineConfigPath??"",root);var payload=VerifyPayload();
+            bool requestRenewal=false,renewalChanged=false;
+            try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();
+                requestRenewal=input.AcceptAutomaticRenewalRestart;
+                if(requestRenewal)
+                {
+                    _=SessionBinding(c,who);
+                    if(!input.StartImmediately)throw new Refusal("automatic_renewal_requires_verified_start");
+                }
+                byte[] source=EngineSource(input.EngineConfigPath??"",root);var payload=VerifyPayload();
                 if(Exists()||File.Exists(HostConfig(root))||File.Exists(EngineConfig(root))||File.Exists(Marker(root))||File.Exists(Token(root))||File.Exists(PipeConfig(root)))throw new Refusal("existing_service_or_runtime_files");
                 using var engineDoc=JsonDocument.Parse(source);
                 string? expectedPolicySha256=null;
@@ -457,6 +466,9 @@ public static partial class EngineProvisionApi
                     if(prepared.GetProperty("revision").GetUInt64()!=revision||prepared.GetProperty("actor").GetString()!=who||
                         !Equal(prepared.GetProperty("engineConfigSha256").GetString()??"",Hash(source)))
                         throw new Refusal("preparation_changed");
+                    if(requestRenewal&&(!prepared.TryGetProperty("managedProtection",out var protection)||
+                        protection.GetString() is not ("initial_local" or "existing")))
+                        throw new Refusal("automatic_renewal_requires_managed_custody");
                     expectedRevision=revision;
                     EnsureNoPendingPolicyTransition(root);
                     expectedPolicySha256=Hash(Read(engineDoc.RootElement.GetProperty("policy_document").GetString()!,16*1024*1024,false)).ToLowerInvariant();
@@ -493,8 +505,25 @@ public static partial class EngineProvisionApi
                     string state=service.Status.ToString();
                     bool verified=started.EngineVerified&&service.Status==ServiceControllerStatus.Running;
                     Audit(root,op,verified?"start-verified":"start-unverified",who,reason);
+                    string renewalState=requestRenewal?"unconfirmed":"not_requested";
+                    if(verified&&requestRenewal)
+                    {
+                        try
+                        {
+                            string organization=input.OrganizationId!;
+                            string authority=InstalledCatalogAuthority(root,organization)??throw new Refusal("automatic_renewal_requires_managed_custody");
+                            using var renewalDeadline=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                            var settings=await ConfigureAutomaticRenewal(root,store,new(organization,authority,true,AcceptServiceRestart:true),
+                                who,reason,()=>renewalChanged=true,renewalDeadline.Token);
+                            if(settings is { Enabled:true, LocalCustody:true })renewalState="scheduled";
+                        }
+                        catch(Exception error)when(Known(error)||error is FormatException)
+                        {
+                            app.Logger.LogWarning("VPN engine installation could not confirm automatic policy renewal ({FailureType}).",error.GetType().Name);
+                        }
+                    }
                     return Results.Json(new{ok=true,operationId=op,serviceState=state,engineVerified=verified,
-                        reason=verified?null:"engine_observation_unavailable",vpnConnected=false});
+                        renewalState,reason=verified?null:"engine_observation_unavailable",vpnConnected=false});
                 }
                 return Results.Json(new{ok=true,operationId=op,serviceState="Stopped",vpnConnected=false});
             }catch(Exception e)when(Known(e)){
@@ -506,12 +535,15 @@ public static partial class EngineProvisionApi
                     try{Audit(root,op,"start-failed",actor(),e is Refusal?e.Message:"service_start_failed");}
                     catch(Exception failure)when(Known(failure)){}
                     return Results.Json(new{ok=true,operationId=op,serviceState=state,engineVerified=false,
-                        reason=e is Refusal?e.Message:"service_start_failed",vpnConnected=false});
+                        renewalState=requestRenewal?"unconfirmed":"not_requested",reason=e is Refusal?e.Message:"service_start_failed",vpnConnected=false});
                 }
                 if(serviceCreated&&command is not null){try{Delete(command);serviceCreated=false;}catch(Exception failure)when(Known(failure)){}}
                 if(!serviceCreated){foreach(string path in created.AsEnumerable().Reverse())try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}
                 return Results.Json(new{ok=false,operationId=op,reason=e is Refusal?e.Message:"installation_failed",cleanupIncomplete=serviceCreated},statusCode:409);
-            }finally{Gate.Release();}
+            }finally{
+                Gate.Release();
+                if(renewalChanged)app.Services.GetService<CommercialAutomaticRenewalService>()?.RequestRun();
+            }
         });
         foreach(string action in new[]{"start","stop","rollback"}){string operation=action;
             app.MapPost("/api/v1/engine-setup/provision/"+operation,async(HttpContext c)=>{

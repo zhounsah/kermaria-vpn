@@ -546,6 +546,15 @@ try{
  using(await Check("anonymous authority denied",anonymous,"/api/v1/policy-authoring/prepare",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
  using(await Check("anonymous combined installation denied",anonymous,"/api/v1/engine-setup/provision/install",HttpStatusCode.Unauthorized,
      HttpMethod.Post,"{\"startImmediately\":true}")){}
+ if (OperatingSystem.IsWindows())
+ {
+     string renewalWithoutStart=JsonSerializer.Serialize(new { reason=fixtureAuditReason, acceptAutomaticRenewalRestart=true });
+     using var refused=await Check("initial renewal requires a verified startup operation",authenticated,"/api/v1/engine-setup/provision/install",
+         HttpStatusCode.Conflict,HttpMethod.Post,renewalWithoutStart,true);
+     if(refused.RootElement.GetProperty("reason").GetString()!="automatic_renewal_requires_verified_start"||
+         File.Exists(Path.Combine(root,"automatic-renewal.json")))
+         throw new InvalidOperationException("Installation without startup could request a renewal delegation");
+ }
  foreach(string action in new[]{"prepare","confirm"})using(await Check("anonymous policy transition denied "+action,anonymous,"/api/v1/engine-setup/policy/"+action,HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
  using(await Check("invalid policy transition review refused",authenticated,"/api/v1/engine-setup/policy/confirm",HttpStatusCode.Conflict,HttpMethod.Post,"{\"reviewId\":\"missing\",\"confirmationSha256\":\"invalid\",\"acceptInterruption\":true}")){}
  using(await Check("anonymous update mutation denied",anonymous,"/api/v1/administration/updates/qa-org/configure",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
