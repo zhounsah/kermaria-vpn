@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { once } from "node:events";
@@ -114,6 +114,15 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(await page.title(), "Kermaria VPN");
   const initial = await readConfig();
   assert.equal(initial.revision, 0);
+  const initializeProtection = (body, authenticated = true) => page.request.post(origin + "/api/v1/engine-setup/initial-protection", {
+    headers: authenticated ? { Authorization: `Bearer ${credential}` } : {},
+    data: body,
+  });
+  const initialRequest = { organizationId: "missing", expectedConfigurationRevision: 0, confirmLocalCustody: true };
+  assert.equal((await initializeProtection(initialRequest, false)).status(), 401);
+  const missingHub = await initializeProtection(initialRequest);
+  assert.equal(missingHub.status(), 409);
+  assert.equal((await missingHub.json()).error, "initial_protection_requires_hub");
   for (const name of ["organizations", "hubs", "addressPools", "routes", "acl", "transports", "modules", "pkiProviders", "trustAnchors"])
     assert.deepEqual(initial[name], [], name);
   assert.equal(await button("Politiques signées").isVisible(), false);
@@ -124,8 +133,21 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await hubDialog.getByLabel("Nom de l’organisation").fill("Organisation de test");
   await submit("PUT", "/api/v1/configuration", button("Créer", hubDialog));
   await page.getByRole("heading", { name: "Hub de la recette locale" }).waitFor();
-  const hub = (await readConfig()).hubs[0];
+  const configurationWithHub = await readConfig();
+  const hub = configurationWithHub.hubs[0];
   assert.equal(hub.name, "Hub de la recette locale");
+  const protection = { organizationId: hub.organizationId, expectedConfigurationRevision: configurationWithHub.revision, confirmLocalCustody: true };
+  const unconfirmed = await initializeProtection({ ...protection, confirmLocalCustody: false });
+  assert.equal(unconfirmed.status(), 409);
+  assert.equal((await unconfirmed.json()).error, "initial_protection_confirmation_required");
+  const stale = await initializeProtection({ ...protection, expectedConfigurationRevision: 0 });
+  assert.equal(stale.status(), 409);
+  assert.equal((await stale.json()).error, "configuration_revision_changed");
+  await mkdir(resolve(data, "engine-preparation-fixture"));
+  const previousSetup = await initializeProtection(protection);
+  assert.equal(previousSetup.status(), 409);
+  assert.equal((await previousSetup.json()).error, process.platform === "win32" ? "initial_protection_existing_trust" : "windows_required");
+  await assert.rejects(stat(resolve(data, "policy-authority")), { code: "ENOENT" });
   const accountsPath = `/api/v1/local-hub-accounts/${hub.organizationId}/${hub.id}`;
 
   await button("Groupes et accès").click();

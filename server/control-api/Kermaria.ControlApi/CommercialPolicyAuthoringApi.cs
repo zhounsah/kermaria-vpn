@@ -556,6 +556,26 @@ public static partial class CommercialPolicyAuthoringApi
         using(var f=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){f.Write(data);f.Flush(true);}
         StorageSecurity.Verify(path,false);
     }
+    private static async Task RegisterLocalTrust(string root, TrustSelection selection, PlacementPlan plan, string actor,
+        Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
+    {
+        foreach (string file in new[] { plan.TrustPath, plan.CheckpointPath })
+        {
+            string parent = Path.GetDirectoryName(file)!;
+            StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(parent)!, machineOwned: true);
+            StorageSecurity.EnsurePrivateDirectory(parent, machineOwned: true);
+        }
+        // A retry accepts only identical bytes if writing the files was interrupted.
+        ImmutablePublicFile(plan.TrustPath, plan.TrustBytes);
+        ImmutablePublicFile(plan.CheckpointPath, plan.CheckpointBytes);
+        _ = CheckTrust(root, selection);
+        await VerifyIndependent(root, selection, runner, stop);
+        string directory = AuthorityDirectory(root, selection.AuthorityId);
+        string name = "trust-registration-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfffffff",
+            System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + ".json";
+        var record = new TrustRegistration("kermaria-independent-trust-registration-v1", selection, actor, DateTimeOffset.UtcNow);
+        ImmutablePublicFile(Path.Combine(directory, name), JsonSerializer.SerializeToUtf8Bytes(record, InputJson));
+    }
     static async Task<AuthorityState> InspectAuthority(string root,string authorityId,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var catalog=Catalog(root,authorityId);string dir=AuthorityDirectory(root,authorityId),keyPath=Path.Combine(dir,"issuer.pub");
@@ -884,30 +904,20 @@ public static partial class CommercialPolicyAuthoringApi
             byte[] bytes=await capture;using var parsed=JsonDocument.Parse(bytes);ConfigurationStore.Unique(parsed.RootElement);return bytes;
         }catch{StopHelper(process);try{await capture;}catch{}throw;}
     }
-    public static void Map(WebApplication app,string authorityRoot,Func<string> actor,Func<byte[],CancellationToken,Task<byte[]>> runAuthority)
+    public static void Map(WebApplication app,ConfigurationStore store,string authorityRoot,Func<string> actor,Func<byte[],CancellationToken,Task<byte[]>> runAuthority)
     {
         async Task<IResult> Run(object payload,HttpContext context)=>Results.Bytes(await runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload,CliJson),context.RequestAborted),"application/json");
+        MapInitialProtection(app,store,authorityRoot,actor,runAuthority);
         app.MapPost("/api/v1/policy-authoring/authorities/prepare",async(HttpContext c)=>{
             string who=actor();_=Session(c,who);var input=await Read<AuthoritySelection>(c);
-            try{
-            if(!OperatingSystem.IsWindows()||!Id(input.AuthorityId)||!Id(input.OrganizationId))throw new InvalidDataException("explicit organization and authority required");
-            StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
-            string catalogDir=Path.Combine(authorityRoot,"authorities");StorageSecurity.EnsurePrivateDirectory(catalogDir,machineOwned:true);
-            string dir=AuthorityDirectory(authorityRoot,input.AuthorityId);StorageSecurity.EnsurePrivateDirectory(dir,machineOwned:true);
-            string catalog=Path.Combine(dir,"authority.json");
-            if(File.Exists(catalog)){var existing=Catalog(authorityRoot,input.AuthorityId);if(existing.OrganizationId!=input.OrganizationId)throw new InvalidDataException("authority belongs to another organization");}
-            else {byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(new AuthorityCatalog("kermaria-authority-catalog-v1",input.OrganizationId,input.AuthorityId,who),InputJson);
-                using var f=new FileInfo(catalog).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity());f.Write(bytes);f.Flush(true);}
-            string issuerPath=AuthorityIssuerPath(dir),custody=Path.GetDirectoryName(issuerPath)!;
-            if(!File.Exists(Path.Combine(dir,"issuer.dpapi"))&&Directory.Exists(Path.Combine(dir,"publications")))throw new InvalidDataException("Legacy publication storage requires explicit administrative review; no automatic migration");
-            CustodianStorage(custody,true,!File.Exists(issuerPath));
-            if(File.Exists(issuerPath))CustodianStorage(issuerPath,false,false);
-            string publications=PublicationDirectory(dir);CustodianStorage(publications,true,true);
-            string lockPath=Path.Combine(publications,"issuer.lock");CustodianStorage(lockPath,false,true);
-            return Results.Ok(new{input.OrganizationId,input.AuthorityId,issuerPath,publicKeyPath=Path.Combine(dir,"issuer.pub"),publications,issuerCreated=false,trustInstalled=false});
-            }catch(InvalidDataException e)when(e.Message.StartsWith("Unsafe custodian storage",StringComparison.Ordinal)||e.Message.StartsWith("Legacy publication storage",StringComparison.Ordinal)||e.Message.StartsWith("Ambiguous legacy",StringComparison.Ordinal)){
-                return Results.BadRequest(new{error="custodian_storage_requires_review",detail=e.Message});
-            }
+            return await EngineProvisionApi.WithEnginePolicyGate(()=>{
+                try{
+                    var (issuerPath, publicKeyPath, publications) = PrepareAuthorityStorage(authorityRoot,input,who);
+                    return Task.FromResult(Results.Ok(new{input.OrganizationId,input.AuthorityId,issuerPath,publicKeyPath,publications,issuerCreated=false,trustInstalled=false}));
+                }catch(InvalidDataException e)when(e.Message.StartsWith("Unsafe custodian storage",StringComparison.Ordinal)||e.Message.StartsWith("Legacy publication storage",StringComparison.Ordinal)||e.Message.StartsWith("Ambiguous legacy",StringComparison.Ordinal)){
+                    return Task.FromResult(Results.BadRequest(new{error="custodian_storage_requires_review",detail=e.Message}));
+                }
+            },c.RequestAborted);
         });
         app.MapGet("/api/v1/policy-authoring/state",async(HttpContext c)=>{
             _=Session(c,actor());string catalogDir=Path.Combine(authorityRoot,"authorities");
@@ -942,25 +952,16 @@ public static partial class CommercialPolicyAuthoringApi
         });
         app.MapPost("/api/v1/policy-authoring/trust/place/confirm",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var input=await Read<PlaceTrustConfirmation>(c);
+            return await EngineProvisionApi.WithEnginePolicyGate(async ()=>{
             if(!OperatingSystem.IsWindows())throw new InvalidDataException("Windows required");
             if(!PlacementReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256)return Results.Conflict(new{error="review_expired_or_changed"});
             var plan=await PlanPlacement(authorityRoot,input.Request,runAuthority,c.RequestAborted);
             if(pending.RequestSha256!=PlacementDigest(input.Request,plan))return Results.Conflict(new{error="review_expired_or_changed"});
-            string trustParent=Path.GetDirectoryName(plan.TrustPath)??throw new InvalidDataException();
-            string floorParent=Path.GetDirectoryName(plan.CheckpointPath)??throw new InvalidDataException();
-            StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(trustParent)!,machineOwned:true);StorageSecurity.EnsurePrivateDirectory(trustParent,machineOwned:true);
-            StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(floorParent)!,machineOwned:true);StorageSecurity.EnsurePrivateDirectory(floorParent,machineOwned:true);
-            // Immutable outputs may remain after a partial failure; a subsequent
-            // explicitly reviewed retry only accepts existing identical bytes.
-            ImmutablePublicFile(plan.TrustPath,plan.TrustBytes);ImmutablePublicFile(plan.CheckpointPath,plan.CheckpointBytes);
             var selection=new TrustSelection(input.Request.OrganizationId,input.Request.AuthorityId,plan.TrustPath,plan.TrustSha256,plan.CheckpointPath,plan.CheckpointSha256,true);
-            _=CheckTrust(authorityRoot,selection);await VerifyIndependent(authorityRoot,selection,runAuthority,c.RequestAborted);
-            string dir=AuthorityDirectory(authorityRoot,input.Request.AuthorityId);
-            string name="trust-registration-"+DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfffffff",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N")+".json";
-            string receipt=Path.Combine(dir,name);byte[] record=JsonSerializer.SerializeToUtf8Bytes(new TrustRegistration("kermaria-independent-trust-registration-v1",selection,who,DateTimeOffset.UtcNow),InputJson);
-            ImmutablePublicFile(receipt,record);
+            await RegisterLocalTrust(authorityRoot,selection,plan,who,runAuthority,c.RequestAborted);
             return Results.Ok(new{registered=true,selection,plan.ProfileSha256,plan.PolicySha256,engineModified=false,pinsVerified=true,chainVerified=true,
                 independentCustodyVerified=false,externalCustodyVerified=false});
+            },c.RequestAborted);
         });
         app.MapPost("/api/v1/policy-authoring/trust/inspect",async(HttpContext c)=>{
             _=Session(c,actor());var input=await Read<TrustFileSelection>(c);byte[] bytes=PublicFile(input.Path,65536);var doc=ReadUniqueJson(bytes);
@@ -988,6 +989,7 @@ public static partial class CommercialPolicyAuthoringApi
         });
         app.MapPost("/api/v1/policy-authoring/trust/confirm",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var input=await Read<TrustConfirmation>(c);
+            return await EngineProvisionApi.WithEnginePolicyGate(async ()=>{
             if(!TrustReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Selection,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
             _=CheckTrust(authorityRoot,input.Selection);
             await VerifyIndependent(authorityRoot,input.Selection,runAuthority,c.RequestAborted);
@@ -998,15 +1000,18 @@ public static partial class CommercialPolicyAuthoringApi
             byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(record,InputJson);
             using(var f=new FileInfo(path).Create(FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.WriteThrough,StorageSecurity.CreateMachineCredentialSecurity())){f.Write(bytes);f.Flush(true);}
             StorageSecurity.Verify(path,false);return Results.Ok(new{registered=true,chainVerified=true});
+            },c.RequestAborted);
         });
-        app.MapPost("/api/v1/policy-authoring/storage/prepare",(HttpContext c)=>{
+        app.MapPost("/api/v1/policy-authoring/storage/prepare",async(HttpContext c)=>{
             _=Session(c,actor());
+            return await EngineProvisionApi.WithEnginePolicyGate(()=>{
             if(!OperatingSystem.IsWindows()||!Path.IsPathFullyQualified(authorityRoot)||authorityRoot.StartsWith(@"\\"))throw new InvalidDataException("local Windows authority root required");
             StorageSecurity.Verify(Path.GetDirectoryName(Path.GetFullPath(authorityRoot))??throw new InvalidDataException(),false);
             StorageSecurity.EnsurePrivateDirectory(authorityRoot,machineOwned:true);
             string publications=Path.Combine(authorityRoot,"publications");CustodianStorage(publications,true,true);
             string lockPath=Path.Combine(publications,"issuer.lock");CustodianStorage(lockPath,false,true);
-            return Results.Ok(new{authorityRoot,publications,storagePrepared=true,issuerCreated=false,trustInstalled=false});
+            return Task.FromResult(Results.Ok(new{authorityRoot,publications,storagePrepared=true,issuerCreated=false,trustInstalled=false}));
+            },c.RequestAborted);
         });
         app.MapPost("/api/v1/policy-authoring/context",(HttpContext c)=>{
             string who=actor();_=Session(c,who);
@@ -1096,7 +1101,7 @@ public static partial class CommercialPolicyAuthoringApi
                     pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Request,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
                 return await Run(Payload(input.Request,authorityRoot,who,true,pending.CliSha256??throw new InvalidDataException()),c);
             }
-            return input.Request.Publication is null?await Confirm():await EngineProvisionApi.WithEnginePolicyGate(Confirm,c.RequestAborted);
+            return await EngineProvisionApi.WithEnginePolicyGate(Confirm,c.RequestAborted);
         });
     }
 }

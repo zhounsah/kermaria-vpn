@@ -38,6 +38,9 @@ public static partial class EngineProvisionApi
     private static string Marker(string root)=>Path.Combine(Dir(root),"ownership.json");
     private static string Token(string root)=>Path.Combine(root,"engine-authentication.token");
     private static string PipeConfig(string root)=>Path.Combine(root,"engine-authentication-pipe.json");
+    internal static bool HasEngineProvisioning(string root) =>
+        Directory.Exists(Dir(root)) || File.Exists(Token(root)) || File.Exists(PipeConfig(root)) ||
+        Directory.EnumerateDirectories(root, "engine-preparation-*").Any() || Exists();
     private static string PipeSuffix(string fullName)
     {
         const string prefix=@"\\.\pipe\";

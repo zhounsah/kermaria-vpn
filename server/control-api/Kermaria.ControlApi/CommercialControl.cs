@@ -273,7 +273,7 @@ public static class CommercialControl
         CommercialCertificateSelectionApi.Map(app,directory,()=>administratorId!);
         CommercialAdministrationApi.Map(app,store,directory,()=>administratorId!);
         CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
-        CommercialPolicyAuthoringApi.Map(app,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
+        CommercialPolicyAuthoringApi.Map(app,store,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.MapLocalRights(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         app.MapPost("/api/v1/configuration/export-legacy",(HttpContext context)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});

@@ -15,6 +15,11 @@ if (args is ["--checkpoint-client-fixture"])
     await CheckpointClientTests.RunAsync();
     return;
 }
+if (args is ["--initial-protection-prepare-fixture", var signer])
+{
+    await InitialProtectionSignerFixture.RunAsync(Path.GetFullPath(signer));
+    return;
+}
 if (args is ["--organization-renewal-fixture", var renewalFixture])
 {
     await OrganizationRenewalTests.RunAsync(Path.GetFullPath(renewalFixture));

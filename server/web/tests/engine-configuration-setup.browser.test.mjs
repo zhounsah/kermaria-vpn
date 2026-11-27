@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
 
-test("changing the server certificate requires confirming the new selection", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
+test("initial protection is explicit and certificate changes require reselection", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const vite = await createServer({
     server: { host: "127.0.0.1", port: 0 },
@@ -35,9 +35,14 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.on("pageerror", error => console.error(error));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   const first = "a".repeat(64), second = "b".repeat(64);
-  let preparation;
+  let preparation, initialization;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/engine-setup/initial-protection")) {
+      initialization = route.request().postDataJSON();
+      await route.fulfill({ json: { state: "ready_for_preparation", authorityId: "auth", engineApplied: false } });
+      return;
+    }
     if (path.endsWith("/provision/prepare")) {
       preparation = route.request().postDataJSON();
       await route.fulfill({ json: { ok: true, engineConfigPath: "C:\\fixture\\engine.json", serviceInstalled: false } });
@@ -46,14 +51,21 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     const data = path.endsWith("/configuration") ? { revision: 1 }
       : path.endsWith("/provision/info") ? { ok: true, serviceInstalled: false }
       : path.endsWith("/provision/checkpoint-provider") ? { available: true, identity: "c".repeat(64), organizationId: "org-test", authorityId: "auth", endpoint: "https://custodian.example/v1/checkpoint" }
-      : path.endsWith("/policy-authoring/state") ? { authorities: [{ authorityId: "auth", organizationId: "org-test", publicKeyPath: "key", enginePreparationReady: true, latestPublication: { revision: 1, historyPath: "history", documentPath: "policy", signaturePath: "sig", profileSha256: "profile", artifactIntegrityVerified: true }, independentTrust: { trustPath: "trust", trustSha256: "hash", checkpointPath: "checkpoint", pinsVerified: true, chainVerified: true } }] }
+      : path.endsWith("/policy-authoring/state") ? { authorities: initialization ? [{ authorityId: "auth", organizationId: "org-test", publicKeyPath: "key", enginePreparationReady: true, latestPublication: { revision: 1, historyPath: "history", documentPath: "policy", signaturePath: "sig", profileSha256: "profile", artifactIntegrityVerified: true }, independentTrust: { trustPath: "trust", trustSha256: "hash", checkpointPath: "checkpoint", pinsVerified: true, chainVerified: true } }] : [] }
       : path.endsWith("/server-certificates/select") ? { available: true, sha256: route.request().postDataJSON().sha256, certificatePath: "C:\\fixture\\server.der", activated: false }
       : { available: true, certificates: [first, second].map((sha256, index) => ({ sha256, subject: `Certificate ${index}`, issuer: "Fixture", notAfter: "2099-01-01T00:00:00Z" })) };
     await route.fulfill({ json: data });
   });
   await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/setup-test`);
-  await page.getByLabel("Politique publiée et vérifiée").waitFor();
-  await page.waitForFunction(() => document.querySelector('select[required]')?.value === 'auth');
+  const initialize = page.getByRole("button", { name: "Initialiser la protection du serveur" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await initialize.click();
+  assert.equal(initialization, undefined);
+  page.once("dialog", dialog => dialog.accept());
+  await initialize.click();
+  await page.getByText("Protection initiale vérifiée. Vous pouvez préparer le service VPN.").waitFor();
+  assert.deepEqual(initialization, { organizationId: "org-test", expectedConfigurationRevision: 1, confirmLocalCustody: true });
+  assert.equal(await page.getByLabel("Politique publiée et vérifiée").isVisible(), false);
   const selection = page.getByLabel("Certificat existant dans le magasin machine");
   await selection.selectOption(first);
   await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();
@@ -84,6 +96,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.equal(preparation.policy.document, "policy");
   assert.equal(preparation.policy.trustAnchorSha256, "hash");
   assert.equal("indexedCustody" in preparation, false);
+  await page.getByText("Protection existante et options avancées").click();
   await page.getByText("Protection indépendante au démarrage").click();
   await page.getByLabel("Utiliser le dépositaire configuré et les publications indexées").check();
   const provider = page.getByLabel("Dépositaire existant");
