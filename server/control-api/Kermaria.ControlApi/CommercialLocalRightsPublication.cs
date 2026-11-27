@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Net;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -934,8 +933,7 @@ public static partial class CommercialPolicyAuthoringApi
             var input = await Read<LocalRightsCurrentSelection>(context);
             if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null) ||
                 input.ManagedAttachmentRevision is { } managedRevision &&
-                    (!ulong.TryParse(managedRevision, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed == 0 ||
-                     parsed.ToString(CultureInfo.InvariantCulture) != managedRevision || input.Renew || input.AclConfigurationRevision is not null || input.Bridge is not null) ||
+                    (!ValidManagedAttachmentRevision(managedRevision) || input.Renew || input.AclConfigurationRevision is not null || input.Bridge is not null) ||
                 ((input.Bridge is not null || input.ExpectedPolicySha256 is not null) && !IsPolicyDigest(input.ExpectedPolicySha256)))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             PendingLocalRights.TryRemove(session, out _);

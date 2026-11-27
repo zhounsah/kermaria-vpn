@@ -3,12 +3,21 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { parseAdResults } from "./adAttachmentSearch.ts";
+import { parseAdResults, readDirectoryGroupMembers } from "./adAttachmentSearch.ts";
 
 const userSid = "S-1-5-21-10-20-30-1001", groupSid = "S-1-5-21-10-20-30-2001";
 const scope = { available: true, source: "active_directory", organizationId: "org", authorizationCreated: false };
 const users = [{ subjectId: userSid, principal: "alice@example.test", displayName: "Alice", enabled: true }];
 const groups = [{ groupSid, displayName: "VPN users" }];
+test("profile member listing is scoped to the saved group revision", () => {
+  const target = { organizationId: "org", hubId: "hub", groupSid, revision: "12" };
+  const member = { subjectId: userSid, principal: "alice@example.test", displayName: "Alice", sourceMac: "02:00:00:00:00:01" };
+  const response = { ...target, members: [member] };
+  assert.deepEqual(readDirectoryGroupMembers(response, target), [member]);
+  for (const change of [{ revision: "13" }, { hubId: "other" }, { groupSid: userSid }, { members: [member, member] },
+      { members: [{ ...member, sourceMac: "03:00:00:00:00:01" }] }])
+    assert.throws(() => readDirectoryGroupMembers({ ...response, ...change }, target));
+});
 test("AD searches accept only verified scope and their expected identity shape", () => {
   assert.deepEqual(parseAdResults({ ...scope, users }, "org", "users"), users);
   assert.deepEqual(parseAdResults({ ...scope, groups }, "org", "groups"), groups);

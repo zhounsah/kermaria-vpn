@@ -131,6 +131,27 @@ internal static class ManagedPolicyCompilationTests
         var shrunk = Resolve(groupSnapshot, groupRow);
         check(shrunk.Retired.Single().IdentityId == anotherMember && shrunk.GroupMembers!.Single().SourceMac ==
             groupSnapshot.GroupMembers!.Single(member => member.IdentityId == ad).SourceMac);
+        var activeMember = typeof(PolicyAuthoring).Assembly.GetType("CommercialAdPolicyMembershipCore+EnabledGroupMember")!;
+        var activeNames = Array.CreateInstance(activeMember, 2);
+        activeNames.SetValue(Activator.CreateInstance(activeMember, ad, "member@example.test", "Membre actif"), 0);
+        activeNames.SetValue(Activator.CreateInstance(activeMember, anotherMember, "other@example.test", "Autre membre"), 1);
+        var readMembers = typeof(PolicyAuthoring).GetMethod("SavedActiveGroupMembers",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var listed = (Array)readMembers.Invoke(null, [shrunk, group, activeNames])!;
+        check(listed.Length == 1 && listed.GetValue(0)!.GetType().GetProperty("SubjectId")!.GetValue(listed.GetValue(0))?.Equals(ad) == true);
+        var remainingNames = Array.CreateInstance(activeMember, 1);
+        remainingNames.SetValue(activeNames.GetValue(0), 0);
+        check(((Array)readMembers.Invoke(null, [groupSnapshot, group, remainingNames])!).Length == 1);
+        var selectMember = typeof(PolicyAuthoring).GetMethod("SelectSavedDirectoryAttachment",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        check(selectMember.Invoke(null, [shrunk, ad, group, shrunk.Revision]) is PolicyAuthoring.ManagedAttachment chosen &&
+            chosen.SourceMac == shrunk.GroupMembers!.Single().SourceMac);
+        foreach (var rejected in new[] { new[] { anotherMember, group, shrunk.Revision }, new[] { ad, group, groupSnapshot.Revision },
+            new[] { ad, "S-1-5-21-1-2-3-1301", shrunk.Revision } })
+        {
+            try { _ = selectMember.Invoke(null, [shrunk, .. rejected]); check(false); }
+            catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "profile_group_membership_changed"); }
+        }
         try { _ = Resolve(empty, groupRow, adItem); check(false); }
         catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "managed_group_members_overlap"); }
         directoryGroups[group] = (Enumerable.Range(2000, 129).Select(number => "S-1-5-21-1-2-3-" + number).ToArray(), "Groupe de recette");

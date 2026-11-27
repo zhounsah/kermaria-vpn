@@ -7,7 +7,7 @@ using ProfileApi = CommercialPolicyAuthoringApi;
 
 internal static class HubProfileExportTests
 {
-    internal static void Run(string output, string? splitOutput = null, string? directoryOutput = null)
+    internal static void Run(string output, string? splitOutput = null, string? directoryOutput = null, string? groupOutput = null)
     {
         const string organization = "fixture-org", hub = "fixture-hub";
         const string dns = "vpn.example.test", revocation = "http://pki.example.test/root.crl";
@@ -64,7 +64,7 @@ internal static class HubProfileExportTests
         object Identity(ushort vlan, string pin = "", byte[]? storedClient = null) => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
             "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray(), null);
         object Request(string mode, string server = dns, string? crl = null, string? clientDer = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
-            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null, false);
+            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null, false, null, null);
         object Endpoint(byte[]? clientCa) => PrivateRecord(typeof(EngineProvisionApi), "ClientProfileEndpoint", (ushort)443, serverDer, clientCa);
         ProfileApi.ActiveProfile Build(object identity, object request, object endpoint) =>
             (ProfileApi.ActiveProfile)build.Invoke(null, [policy, organization, hub, identity, endpoint, request])!;
@@ -112,6 +112,27 @@ internal static class HubProfileExportTests
         {
             using var directoryFile = new FileStream(directoryOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             JsonSerializer.Serialize(directoryFile, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { directoryClient } });
+        }
+        if (groupOutput is not null)
+        {
+            const string group = "S-1-5-21-1-2-3-2001";
+            var groupDefinition = new ProfileApi.ManagedAttachment("ad_group", group, 7, "", ["l2"], JoinedEthernet: true);
+            var resolve = typeof(ProfileApi).GetMethod("ResolveManagedGroupAttachments", methods)!;
+            var resolved = (ProfileApi.ManagedAttachments)resolve.Invoke(null, [organization, hub,
+                new ProfileApi.ManagedAttachments("0", [], []), new[] { groupDefinition },
+                new Dictionary<string, (string[] Members, string? DisplayName)> { [group] = ([ad], "Fixture group") }])!;
+            var groupPolicy = ProfileApi.CompileManagedPolicy(policy with { SubjectBindings = [] }, hub, resolved,
+                new LocalHubAccountsView("0", [], []), HubIdentitySnapshot.Empty, config, new HashSet<(string, string?)> { (ad, group) }).Policy;
+            var selectSaved = typeof(ProfileApi).GetMethod("SelectSavedDirectoryAttachment", methods)!;
+            var groupMember = (ProfileApi.ManagedAttachment)selectSaved.Invoke(null, [resolved, ad, group, resolved.Revision])!;
+            var groupedClient = (ProfileApi.ActiveProfile)build.Invoke(null,
+                [groupPolicy, organization, hub, SelectDirectory(groupPolicy, groupMember), Endpoint(null), Request("l2")])!;
+            if (groupedClient.Authentication != "DirectoryPassword" || groupedClient.ClientSha256 != "" ||
+                groupedClient.LocalMac != groupMember.SourceMac.Replace(":", "").ToUpperInvariant() || !groupedClient.EthernetDhcp)
+                throw new InvalidOperationException("Group profile lost the selected member's Ethernet identity or authentication");
+            using var groupFile = new FileStream(groupOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(groupFile, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { groupedClient } });
+            Console.WriteLine("PASS compiled group attachment exports the exact signed Ethernet identity of the selected member");
         }
         Console.WriteLine("PASS AD profile uses the automatically allocated MAC and exact signed password access");
         var l3 = Build(Identity(8), Request("l3"), Endpoint(null));

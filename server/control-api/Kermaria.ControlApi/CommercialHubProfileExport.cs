@@ -12,11 +12,26 @@ public static partial class CommercialPolicyAuthoringApi
 {
     private sealed record HubProfileRequest(string Mode, string ServerAddress, string ServerName, string AdapterName,
         ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null,
-        string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null, bool DirectoryAccount = false);
+        string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null, bool DirectoryAccount = false,
+        string? DirectoryGroupSid = null, string? ManagedAttachmentRevision = null);
     private sealed record HubProfileIdentity(string Name, string Authentication, uint Port, ushort Vlan,
         int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null, string? ClientAuthoritySha256 = null);
 
     private sealed class ProfileExportRefused(string reason) : Exception(reason);
+
+    private static ManagedAttachment SelectSavedDirectoryAttachment(ManagedAttachments saved, string identity,
+        string? groupSid, string? revision)
+    {
+        if (groupSid is not null)
+        {
+            if (saved.Revision != revision || !saved.Attachments.Any(row => row.Kind == "ad_group" && row.IdentityId == groupSid))
+                throw new ProfileExportRefused("profile_group_membership_changed");
+            return (saved.GroupMembers ?? []).SingleOrDefault(row => row.GroupSid == groupSid && row.IdentityId == identity) ??
+                throw new ProfileExportRefused("profile_group_membership_changed");
+        }
+        return saved.EffectiveAttachments.SingleOrDefault(row => row.Kind == "ad" && row.IdentityId == identity) ??
+            throw new ProfileExportRefused("profile_access_not_applied");
+    }
 
     private static HubProfileIdentity SelectManagedDirectoryProfile(string organization, string hub, string mode,
         Policy policy, ManagedAttachment attachment)
@@ -306,6 +321,9 @@ public static partial class CommercialPolicyAuthoringApi
             if (request.Mode is not ("l2" or "l3")) return Results.BadRequest(new { error = "profile_mode_invalid" });
             if (request.DirectoryAccount && (!ValidAdSid(identity) || request.ClientCertificateDerBase64 is not null || request.ClientRevocationListUrl is not null))
                 return Results.BadRequest(new { error = "profile_directory_request_invalid" });
+            if ((request.DirectoryGroupSid is not null || request.ManagedAttachmentRevision is not null) &&
+                (!request.DirectoryAccount || !ValidAdSid(request.DirectoryGroupSid) || !ValidManagedAttachmentRevision(request.ManagedAttachmentRevision)))
+                return Results.BadRequest(new { error = "profile_directory_request_invalid" });
             return await EngineProvisionApi.WithEnginePolicyGate(async () =>
             {
                 try
@@ -314,6 +332,8 @@ public static partial class CommercialPolicyAuthoringApi
                     var accounts = new LocalHubAccounts(root);
                     var accountView = accounts.Read(organization, hub);
                     using var gate = accounts.LockForRevision(organization, hub, accountView.Revision, product);
+                    var attachment = request.DirectoryAccount ? SelectSavedDirectoryAttachment(ReadManagedAttachments(root, organization, hub),
+                        identity, request.DirectoryGroupSid, request.ManagedAttachmentRevision) : null;
                     var observed = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop) ??
                         throw new ProfileExportRefused("profile_engine_unavailable");
                     string authority = EngineProvisionApi.InstalledCatalogAuthority(root, organization) ??
@@ -325,10 +345,8 @@ public static partial class CommercialPolicyAuthoringApi
                         Hash(document) != observed.PolicySha256 || policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                         throw new ProfileExportRefused("profile_access_not_applied");
                     HubProfileIdentity selected;
-                    if (request.DirectoryAccount)
+                    if (attachment is not null)
                     {
-                        var attachment = ReadManagedAttachments(root, organization, hub).EffectiveAttachments.SingleOrDefault(item =>
-                            item.Kind == "ad" && item.IdentityId == identity) ?? throw new ProfileExportRefused("profile_access_not_applied");
                         selected = SelectManagedDirectoryProfile(organization, hub, request.Mode, policy, attachment);
                         var access = await CommercialAdPolicyMembership.ResolveAsync(organization, identity, attachment.GroupSid, product, root, stop);
                         if (access != CommercialAdPolicyMembershipCore.Decision.Allowed)

@@ -467,9 +467,47 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await attachments.getByRole("alert").filter({ hasText: /L’annuaire n’a pas confirmé le groupe/ }).waitFor();
   const afterRefusal = await page.request.get(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}` } });
   assert.equal((await afterRefusal.json()).revision, attachmentsSaved.revision);
+  const memberPath = `${origin}${attachmentsPath}/directory-groups/${groupSid}/members`;
+  const unsavedGroup = await page.request.get(`${memberPath}?revision=${attachmentsSaved.revision}`, { headers: { Authorization: `Bearer ${credential}` } });
+  assert.equal(unsavedGroup.status(), 404);
+  const unsignedRead = await page.request.get(`${memberPath}?revision=${attachmentsSaved.revision}`);
+  assert.equal(unsignedRead.status(), 401);
+  const wrongRevision = await page.request.get(`${memberPath}?revision=999999`, { headers: { Authorization: `Bearer ${credential}` } });
+  assert.equal(wrongRevision.status(), 409);
+
+  // A saved group and its live directory records are simulated for the browser.
+  // The export request still uses the real API and must reject this unsaved snapshot.
+  const groupRevision = String(Number(attachmentsSaved.revision) + 1);
+  await page.route(origin + attachmentsPath, route => route.fulfill({ json: { revision: groupRevision,
+    attachments: [{ kind: "ad_group", identityId: groupSid, groupDisplayName: "Utilisateurs VPN", sourceMac: "", vlanId: 37,
+      allowedModes: ["l2"], joinedEthernet: true }], groupMemberCounts: { [groupSid]: 1 } } }));
+  await page.unroute(verifyAttachments);
+  await page.route(verifyAttachments, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
+    desiredRevision: groupRevision, state: "applied", reason: "engine_attachments_match" } }));
+  await page.route(`${memberPath}?revision=${groupRevision}`, route => route.fulfill({ json: { organizationId: hub.organizationId,
+    hubId: hub.id, revision: groupRevision, groupSid, members: [{ subjectId: adSubject, principal: "recette@example.test",
+      displayName: "Membre VPN de recette", sourceMac: directAccount.sourceMac }] } }));
   await button("Retirer la liaison", directoryGroup).click();
   page.once("dialog", dialog => dialog.accept());
   await button("Recharger les liaisons", attachments).click();
+  await button("Exporter le profil d’un membre", attachments).click();
+  const memberPicker = page.getByRole("dialog", { name: /Choisir un membre.*Utilisateurs VPN/ });
+  await memberPicker.getByRole("combobox", { name: /Membre Active Directory/ }).selectOption({ label: "Membre VPN de recette · recette@example.test" });
+  await button("Configurer le profil du membre", memberPicker).click();
+  const memberExport = page.getByRole("dialog", { name: /Exporter le profil VPN.*Membre VPN de recette/ });
+  await memberExport.getByLabel("Adresse IPv4 du serveur utilisée par le client").fill("192.0.2.15");
+  await memberExport.getByLabel("Nom DNS du certificat serveur").fill("vpn.example.test");
+  const [scopedProfile] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/${adSubject}/profile`)),
+    button("Télécharger le profil VPN", memberExport).click(),
+  ]);
+  const profileRequest = scopedProfile.request().postDataJSON();
+  assert.equal(profileRequest.directoryGroupSid, groupSid);
+  assert.equal(profileRequest.managedAttachmentRevision, groupRevision);
+  assert.equal(profileRequest.mode, "l2");
+  assert.equal(scopedProfile.status(), 409);
+  assert.equal((await scopedProfile.json()).error, "profile_group_membership_changed");
+  await button("Fermer", memberExport).click();
   await page.unroute(groupLookup);
   await page.unroute(directoryPath);
   await page.getByLabel("Langue").selectOption("en");

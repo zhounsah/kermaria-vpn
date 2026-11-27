@@ -33,6 +33,11 @@ if (args is ["--ad-profile-export-fixture", var localProfile, var directoryProfi
     HubProfileExportTests.Run(Path.GetFullPath(localProfile), directoryOutput: Path.GetFullPath(directoryProfile));
     return;
 }
+if (args is ["--ad-group-profile-export-fixture", var baselineProfile, var groupMemberProfile])
+{
+    HubProfileExportTests.Run(Path.GetFullPath(baselineProfile), groupOutput: Path.GetFullPath(groupMemberProfile));
+    return;
+}
 if (args is ["--hub-profile-export-fixture", var serverAuthorityProfile, var splitAuthorityProfile])
 {
     HubProfileExportTests.Run(Path.GetFullPath(serverAuthorityProfile), Path.GetFullPath(splitAuthorityProfile));

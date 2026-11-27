@@ -360,8 +360,9 @@ public static class CommercialAdPolicyMembershipCore
     static readonly SemaphoreSlim Permits = new(8, 8);
     static readonly TimeSpan Budget = TimeSpan.FromSeconds(15);
     internal const int MaximumManagedGroupMembers = 128;
+    internal sealed record EnabledGroupMember(string SubjectId, string Principal, string DisplayName);
 
-    internal static async Task<(string[] Members, string? DisplayName)> ListEnabledGroupMembers(string organizationId, string groupSid,
+    internal static async Task<(EnabledGroupMember[] Members, string? DisplayName)> ListEnabledGroupMembers(string organizationId, string groupSid,
         ConfigurationStore product, string dataRoot, CancellationToken cancellation)
     {
         if (!OperatingSystem.IsWindows() || !product.Read().Organizations.Any(org => org.Id == organizationId))
@@ -392,7 +393,7 @@ public static class CommercialAdPolicyMembershipCore
     }
 
     [SupportedOSPlatform("windows")]
-    static (string[] Members, string? DisplayName) QueryGroupMembers(DirectoryAuthentication config, string group, CancellationToken cancellation)
+    static (EnabledGroupMember[] Members, string? DisplayName) QueryGroupMembers(DirectoryAuthentication config, string group, CancellationToken cancellation)
     {
         try
         {
@@ -401,7 +402,7 @@ public static class CommercialAdPolicyMembershipCore
                 throw new InvalidDataException("managed_security_group_unavailable");
             string filter = "(&(objectCategory=person)(objectClass=user)(userPrincipalName=*@" + Escape(config.Domain) +
                 ")(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=" + Escape(target.DistinguishedName) + "))";
-            var query = new SearchRequest(config.SearchBase, filter, SearchScope.Subtree, "objectSid", "userPrincipalName", "userAccountControl")
+            var query = new SearchRequest(config.SearchBase, filter, SearchScope.Subtree, "objectSid", "userPrincipalName", "userAccountControl", "displayName")
                 { SizeLimit = MaximumManagedGroupMembers + 1, TimeLimit = TimeSpan.FromSeconds(5) };
             var response = (SearchResponse)ldap.SendRequest(query, TimeSpan.FromSeconds(5));
             cancellation.ThrowIfCancellationRequested();
@@ -410,24 +411,31 @@ public static class CommercialAdPolicyMembershipCore
             if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
                 throw new InvalidDataException("managed_directory_unavailable");
             if (response.Entries.Count > MaximumManagedGroupMembers) throw new InvalidDataException("managed_group_member_limit");
-            var members = new HashSet<string>(StringComparer.Ordinal);
+            var members = new Dictionary<string, EnabledGroupMember>(StringComparer.Ordinal);
             foreach (SearchResultEntry entry in response.Entries)
             {
                 if (entry.Attributes["objectSid"]?.Count != 1 || entry.Attributes["objectSid"][0] is not byte[] sidBytes)
                     throw new InvalidDataException("managed_directory_unavailable");
                 string user = new SecurityIdentifier(sidBytes, 0).Value;
-                if (!ValidPair(user, group) || EnabledPrincipal(entry, config.Domain) is null || !members.Add(user))
+                string? principal = EnabledPrincipal(entry, config.Domain);
+                if (!ValidPair(user, group) || principal is not { Length: > 0 and <= 1024 } || principal.Any(char.IsControl))
+                    throw new InvalidDataException("managed_directory_unavailable");
+                string name = DirectoryDisplayName(entry.Attributes["displayName"]?[0] as string) ?? principal;
+                if (!members.TryAdd(user, new EnabledGroupMember(user, principal, name)))
                     throw new InvalidDataException("managed_directory_unavailable");
             }
-            string? name = target.Attributes["displayName"]?[0] as string ?? target.Attributes["name"]?[0] as string;
-            return (members.Order(StringComparer.Ordinal).ToArray(), name is { Length: > 0 and <= 1024 } &&
-                !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl) ? name : null);
+            string? groupName = DirectoryDisplayName(target.Attributes["displayName"]?[0] as string) ??
+                DirectoryDisplayName(target.Attributes["name"]?[0] as string);
+            return (members.Values.OrderBy(entry => entry.SubjectId, StringComparer.Ordinal).ToArray(), groupName);
         }
         catch (DirectoryOperationException error) when (error.Response?.ResultCode == ResultCode.SizeLimitExceeded)
         { throw new InvalidDataException("managed_group_member_limit"); }
         catch (Exception error) when (error is DirectoryOperationException or LdapException or ArgumentException)
         { throw new InvalidDataException("managed_directory_unavailable"); }
     }
+
+    private static string? DirectoryDisplayName(string? name) => name is { Length: > 0 and <= 1024 } &&
+        !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl) ? name : null;
 
     // The injected query is a test seam; production callers use the overload below.
     public static async Task<Decision> ResolveAsync(string organizationId, string userSid, string? groupSid,

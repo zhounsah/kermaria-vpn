@@ -8,6 +8,7 @@ import { localRightsPreview } from "./LocalRightsPublicationReview";
 import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
 import { useLanguage } from "./i18n";
 import AdAttachmentSelector from "./AdAttachmentSelector";
+import DirectoryGroupMemberPicker from "./DirectoryGroupMemberPicker";
 import HubProfileExport, { type ProfileExportTarget } from "./HubProfileExport";
 
 type Identity = { id: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; enabled: boolean };
@@ -29,10 +30,11 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [observedApplication, setObservedApplication] = useState<(ManagedAttachmentApplication & { revision: string }) | null>(null);
   const [profileExport, setProfileExport] = useState<ProfileExportTarget | null>(null);
+  const [groupProfile, setGroupProfile] = useState<{ sid: string; name: string; revision: string } | null>(null);
   const [observation, setObservation] = useState(0);
   const path = attachmentPath(organizationId, hubId);
-  useEffect(() => { onEditingChange(dirty || busy || uncertain || profileExport !== null); return () => onEditingChange(false); },
-    [dirty, busy, uncertain, profileExport, onEditingChange]);
+  useEffect(() => { onEditingChange(dirty || busy || uncertain || profileExport !== null || groupProfile !== null); return () => onEditingChange(false); },
+    [dirty, busy, uncertain, profileExport, groupProfile, onEditingChange]);
   useEffect(() => {
     if (!startAdAttachment || !snapshot || disabled || busy || uncertain) return;
     setDraft(current => [...current, { ...blank(), kind: "ad" }]);
@@ -215,6 +217,10 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
           <button type="button" onClick={() => setProfileExport({ id: row.identityId, name: "Active Directory", directoryAccount: true,
             modes: row.allowedModes.filter(mode => mode === "l3" || row.joinedEthernet), usesClientCertificate: false, sourceMac: row.sourceMac })}>
             {t("Exporter le profil Active Directory", "Export Active Directory profile")}</button>}
+        {row.kind === "ad_group" && row.joinedEthernet && !dirty && application?.state === "applied" && !!snapshot.groupMemberCounts?.[row.identityId] &&
+          <button type="button" onClick={() => setGroupProfile({ sid: row.identityId, revision: snapshot.revision,
+            name: row.groupDisplayName ?? t("Groupe Active Directory", "Active Directory group") })}>
+            {t("Exporter le profil d’un membre", "Export a member profile")}</button>}
         <button type="button" onClick={() => { setDraft(rows => rows.filter((_, i) => i !== index)); setRowGeneration(v => v + 1); setDirty(true); }}>{t("Retirer la liaison", "Remove attachment")}</button>
       </fieldset>)}
       <button type="button" onClick={() => { setDraft(rows => [...rows, blank()]); setDirty(true); }}>{t("Ajouter une liaison", "Add attachment")}</button>{" "}
@@ -223,6 +229,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         {t("Actualiser les membres AD", "Refresh AD members")}</button>}{" "}
       <button type="submit" className="primary" disabled={!dirty}>{t("Enregistrer les liaisons", "Save attachments")}</button>
     </fieldset></form>}
+    {groupProfile && <DirectoryGroupMemberPicker organizationId={organizationId} hubId={hubId} groupSid={groupProfile.sid}
+      groupName={groupProfile.name} revision={groupProfile.revision} token={token}
+      disabled={disabled || busy || application?.state !== "applied" || savedRevision !== groupProfile.revision}
+      onClose={() => setGroupProfile(null)} onSelect={member => {
+        setProfileExport({ id: member.subjectId, name: member.displayName, modes: ["l2"], usesClientCertificate: false,
+          directoryAccount: true, directoryGroup: { sid: groupProfile.sid, revision: groupProfile.revision }, sourceMac: member.sourceMac });
+        setGroupProfile(null);
+      }}/>}
     {profileExport && <HubProfileExport organizationId={organizationId} hubId={hubId} token={token} target={profileExport}
       disabled={disabled || busy} onClose={() => setProfileExport(null)}/>}
     {onReviewPolicy && <><p>{t("La revue présente les droits locaux, les liaisons et les changements VLAN et ACL IP avant toute confirmation.", "The review presents local rights, attachments, VLAN and IP ACL changes before confirmation.")}</p><button type="button" disabled={!snapshot || disabled || busy || dirty || uncertain} onClick={() => void review()}>{t("Ouvrir la revue des accès du hub", "Open hub access review")}</button></>}

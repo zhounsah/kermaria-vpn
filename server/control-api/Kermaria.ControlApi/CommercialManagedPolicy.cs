@@ -227,7 +227,7 @@ public static partial class CommercialPolicyAuthoringApi
                 try
                 {
                     var enabled = await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, group.IdentityId, product, root, deadline.Token);
-                    var present = enabled.Members.ToHashSet(StringComparer.Ordinal);
+                    var present = enabled.Members.Select(member => member.SubjectId).ToHashSet(StringComparer.Ordinal);
                     foreach (var member in (attachments.GroupMembers ?? []).Where(row => row.GroupSid == group.IdentityId && present.Contains(row.IdentityId)))
                         members.Add((member.IdentityId, group.IdentityId));
                 }
@@ -285,6 +285,27 @@ public static partial class CommercialPolicyAuthoringApi
             if (!Exists(org, hub)) return Results.NotFound();
             var state = ReadManagedAttachments(root, org, hub);
             return Response(state);
+        });
+
+        app.MapGet(route + "/directory-groups/{groupSid}/members", async (string org, string hub, string groupSid, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            if (!Exists(org, hub) || !ValidAdSid(groupSid)) return Results.NotFound();
+            string revision = context.Request.Query["revision"].ToString();
+            if (!ValidManagedAttachmentRevision(revision)) return Results.BadRequest(new { error = "managed_attachment_revision_required" });
+            try
+            {
+                var desired = ReadManagedAttachments(root, org, hub);
+                if (desired.Revision != revision) return Results.Conflict(new { error = "managed_attachments_changed" });
+                if (!desired.Attachments.Any(row => row.Kind == "ad_group" && row.IdentityId == groupSid)) return Results.NotFound();
+                var directory = await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, groupSid, product, root, context.RequestAborted);
+                var members = SavedActiveGroupMembers(desired, groupSid, directory.Members);
+                if (ReadManagedAttachments(root, org, hub).Revision != revision || !Exists(org, hub))
+                    return Results.Conflict(new { error = "managed_attachments_changed" });
+                return Results.Ok(new { organizationId = org, hubId = hub, groupSid, revision, members });
+            }
+            catch (Exception error) when (ProtectionStorageFailure(error))
+            { return Results.Conflict(new { error = "managed_directory_unavailable" }); }
         });
 
         app.MapGet(route + "/application", async (string org, string hub, HttpContext context) =>
@@ -349,8 +370,11 @@ public static partial class CommercialPolicyAuthoringApi
                 var directorySettings = requestedGroups.Length == 0 ? null : new DirectoryAuthenticationStore(root);
                 var directoryAtStart = directorySettings?.Read(org);
                 foreach (var group in requestedGroups)
-                    groups.Add(group.IdentityId, await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, group.IdentityId,
-                        product, root, groupDeadline.Token));
+                {
+                    var directoryGroup = await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, group.IdentityId,
+                        product, root, groupDeadline.Token);
+                    groups.Add(group.IdentityId, (directoryGroup.Members.Select(member => member.SubjectId).ToArray(), directoryGroup.DisplayName));
+                }
                 if (directorySettings?.Read(org) != directoryAtStart)
                     return Results.Conflict(new { error = "managed_directory_unavailable" });
                 var next = ResolveManagedGroupAttachments(org, hub, previous, input.Attachments, groups);
@@ -375,6 +399,22 @@ public static partial class CommercialPolicyAuthoringApi
             catch (Exception error) when (error is IOException or InvalidOperationException)
             { return Results.Conflict(new { error = "managed_attachments_unavailable" }); }
         });
+    }
+
+    static bool ValidManagedAttachmentRevision(string? revision) => ulong.TryParse(revision, NumberStyles.None, CultureInfo.InvariantCulture,
+        out ulong number) && number > 0 && number.ToString(CultureInfo.InvariantCulture) == revision;
+
+    private sealed record SavedGroupMember(string SubjectId, string Principal, string DisplayName, string SourceMac);
+
+    private static SavedGroupMember[] SavedActiveGroupMembers(ManagedAttachments desired, string groupSid,
+        CommercialAdPolicyMembershipCore.EnabledGroupMember[] directory)
+    {
+        var saved = (desired.GroupMembers ?? []).Where(row => row.GroupSid == groupSid)
+            .ToDictionary(row => row.IdentityId, StringComparer.Ordinal);
+        return directory.Where(member => saved.ContainsKey(member.SubjectId))
+            .Select(member => new SavedGroupMember(member.SubjectId, member.Principal, member.DisplayName, saved[member.SubjectId].SourceMac))
+            .OrderBy(member => member.DisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(member => member.Principal, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     static IReadOnlyDictionary<uint, ManagedIdentity> ManagedPorts(string org, string hub, ManagedAttachments desired)
