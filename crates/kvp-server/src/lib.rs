@@ -466,10 +466,19 @@ struct ProductionPolicySource {
 }
 impl ProductionPolicySource {
     fn verify(&self, now: u64) -> Result<(kvp_policy::production::TrustAnchor, VerifiedPolicy), kvp_policy::production::Error> {
-        match self.guard {
-            Some(guard) => self.files.verify_checked(now, |history| guard(&self.files, history)),
-            None => self.files.verify(now),
-        }
+        self.verify_selected(now, None)
+    }
+
+    fn verify_selected(&self, now: u64, expected: Option<&std::path::Path>) -> Result<(kvp_policy::production::TrustAnchor, VerifiedPolicy), kvp_policy::production::Error> {
+        self.files.verify_checked(now, |history| {
+            if expected.is_some_and(|selected| selected != history) {
+                return Err(kvp_policy::production::Error::Replay);
+            }
+            if let Some(guard) = self.guard {
+                guard(&self.files, history)?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -481,7 +490,7 @@ impl PolicySource {
         state_path: PathBuf,
         journal_secret: &[u8],
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
-        Self::open_production_source(ProductionPolicySource { files, guard: None }, state_path, journal_secret)
+        Self::open_production_source(ProductionPolicySource { files, guard: None }, state_path, journal_secret, None)
     }
 
     /// Use the host's protected-storage check for the exact selected history
@@ -492,15 +501,34 @@ impl PolicySource {
         journal_secret: &[u8],
         guard: ProductionMaterialGuard,
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
-        Self::open_production_source(ProductionPolicySource { files, guard: Some(guard) }, state_path, journal_secret)
+        Self::open_production_guarded_at_checkpoint(files, state_path, journal_secret, guard, None)
+    }
+
+    /// For a startup with an independently observed checkpoint, bind the
+    /// first journal commit to the history selected by that exact checkpoint.
+    pub fn open_production_guarded_at_checkpoint(
+        files: kvp_policy::production::ProductionPolicyFiles,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+        guard: ProductionMaterialGuard,
+        checkpoint: Option<&kvp_policy::production::Checkpoint>,
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        let expected = if let Some(checkpoint) = checkpoint {
+            let directory = files.publication_directory.as_deref().ok_or(kvp_policy::Error::Invalid)?;
+            Some(kvp_policy::production::publication_history_path(directory, checkpoint)
+                .map_err(|_| kvp_policy::Error::Invalid)?)
+        } else { None };
+        Self::open_production_source(ProductionPolicySource { files, guard: Some(guard) },
+            state_path, journal_secret, expected.as_deref())
     }
 
     fn open_production_source(
         production: ProductionPolicySource,
         state_path: PathBuf,
         journal_secret: &[u8],
+        expected_history: Option<&std::path::Path>,
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
-        let (trust, policy) = production.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
+        let (trust, policy) = production.verify_selected(unix_now().ok_or(kvp_policy::Error::Time)?, expected_history)
             .map_err(|_| kvp_policy::Error::Invalid)?;
         let mut store = kvp_policy::RevisionStore::open(&state_path, &trust.organization_id,
             &trust.issuer_public_key, journal_secret)?;
@@ -2786,6 +2814,32 @@ mod production_source_tests {
         std::fs::write(&f.files.checkpoint, floor).unwrap();
         std::fs::write(&f.files.trust_anchor, b"{}").unwrap();
         assert!(matches!(source.reload(None), Err(kvp_policy::Error::Store)));
+    }
+
+    #[test]
+    fn startup_checkpoint_selects_exact_history_before_committing_revision() {
+        let f = production_fixture::Fixture::new();
+        let mut files = f.files.clone();
+        let directory = f.directory.path().join("indexed");
+        std::fs::create_dir(&directory).unwrap();
+        let checkpoint = kvp_policy::production::read_json(&files.checkpoint, 4096).unwrap();
+        let history = kvp_policy::production::publication_history_path(&directory, &checkpoint).unwrap();
+        std::fs::copy(&files.history, history).unwrap();
+        files.publication_directory = Some(directory);
+        let state = f.directory.path().join("fixture-only-state");
+        std::fs::write(&state, b"").unwrap();
+
+        let mut foreign = checkpoint.clone();
+        foreign.publication_sha256 = "9".repeat(64);
+        assert!(PolicySource::open_production_guarded_at_checkpoint(
+            files.clone(), state.clone(), &[7; 32], |_, _| Ok(()), Some(&foreign),
+        ).is_err());
+        assert!(std::fs::read(&state).unwrap().is_empty());
+
+        let (_, verified) = PolicySource::open_production_guarded_at_checkpoint(
+            files, state, &[7; 32], |_, _| Ok(()), Some(&checkpoint),
+        ).unwrap();
+        assert_eq!(verified.document(), f.policy);
     }
 }
 

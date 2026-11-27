@@ -5,6 +5,8 @@ use kvp_server::{
     StatusConfig,
 };
 use kvp_policy::production::{self as authority, ProductionPolicyFiles};
+#[path = "startup_checkpoint.rs"]
+mod startup_checkpoint;
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use serde::Deserialize;
 use std::{
@@ -34,6 +36,8 @@ struct Config {
     policy_public_key: PathBuf,
     policy_organization: String,
     production_authority: kvp_policy::production::ProductionPolicyFiles,
+    #[serde(default)]
+    startup_checkpoint_custodian: Option<startup_checkpoint::Settings>,
     policy_state: PathBuf,
     policy_journal_key: PathBuf,
     listeners_file: PathBuf,
@@ -104,6 +108,12 @@ impl Config {
             return Err("commercial configuration invalid".into());
         }
         c.production_authority.validate_paths()?;
+        if let Some(settings) = &c.startup_checkpoint_custodian {
+            if c.production_authority.publication_directory.is_none() {
+                return Err("startup checkpoint requires indexed policy".into());
+            }
+            settings.validate()?;
+        }
         if c.client_pki.as_ref().is_some_and(|p| !p.ca_der.is_absolute() || !p.base_crl_der.is_absolute()) {
             return Err("absolute client PKI paths required".into());
         }
@@ -185,6 +195,16 @@ fn mixed_config_requires_distinct_ports_pki_and_broker() {
     let mut indexed = value.clone();
     indexed["production_authority"]["publication_directory"] = serde_json::json!("C:\\fixture\\publications");
     assert!(parse(&indexed));
+    indexed["startup_checkpoint_custodian"] = serde_json::json!({
+        "host":"custodian.example", "port":443, "server_certificate_sha256":"e".repeat(64),
+        "server_ca_der":"C:\\fixture\\custodian-ca.der", "server_crl_der":"C:\\fixture\\custodian.crl",
+        "client_certificate_der":"C:\\fixture\\custodian-client.der", "client_certificate_sha256":"f".repeat(64)
+    });
+    assert!(parse(&indexed));
+    let mut legacy = indexed.clone();
+    legacy["production_authority"].as_object_mut().unwrap().remove("publication_directory");
+    assert!(!parse(&legacy));
+    let mut invalid = indexed.clone(); invalid["startup_checkpoint_custodian"]["host"] = serde_json::json!("https://custodian.example"); assert!(!parse(&invalid));
     indexed["production_authority"]["publication_directory"] = serde_json::json!("relative");
     assert!(!parse(&indexed));
     for port in [0, 443, 445] {
@@ -676,6 +696,9 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             Some(verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now)?),
         Err(error) => return Err(error.into()),
     };
+    let startup_checkpoint = if let Some(settings) = &c.startup_checkpoint_custodian {
+        Some(startup_checkpoint::check(settings, &c.production_authority.checkpoint).await?)
+    } else { None };
     if operation == "--check-config" {
         println!("commercial configuration and signed policy verified; no listener started");
         return Ok(());
@@ -691,11 +714,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         }, c.administration.port, stopped).await;
     }
     let (source, verified) = if c.production_authority.publication_directory.is_some() {
-        PolicySource::open_production_guarded(c.production_authority.clone(), c.policy_state.clone(),
-            &journal_key, check_indexed_policy_material)?
+        PolicySource::open_production_guarded_at_checkpoint(c.production_authority.clone(), c.policy_state.clone(),
+            &journal_key, check_indexed_policy_material, startup_checkpoint.as_ref())?
     } else {
         PolicySource::open_production(c.production_authority.clone(), c.policy_state.clone(), &journal_key)?
     };
+    if let Some(expected) = startup_checkpoint {
+        startup_checkpoint::ensure_local(&c.production_authority.checkpoint, &expected)?;
+    }
     let identity = kvp_transport_quic::server_identity::from_cng(
         vec![CertificateDer::from(cert)],
         &c.server_certificate_sha256,

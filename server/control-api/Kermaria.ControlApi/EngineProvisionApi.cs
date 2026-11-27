@@ -123,7 +123,7 @@ public static partial class EngineProvisionApi
         string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
         if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
            r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not
-              ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file" or "certificate_bind_ip" or "certificate_port"))||
+              ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file" or "certificate_bind_ip" or "certificate_port" or "startup_checkpoint_custodian"))||
            r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
         if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out var bindAddress)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
            r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
@@ -186,6 +186,24 @@ public static partial class EngineProvisionApi
         foreach(string name in new[]{"history","trust_anchor","checkpoint"})_=FileField(authority,name,false);
         foreach(string name in new[]{"trust_anchor_sha256","profile_sha256"}){string hash=authority.GetProperty(name).GetString()??"";if(hash.Length!=64||!hash.All(Uri.IsHexDigit))throw new Refusal("invalid_authority");}
         if(!Equal(Hash(Read(authority.GetProperty("trust_anchor").GetString()??"",65536,false)),authority.GetProperty("trust_anchor_sha256").GetString()??""))throw new Refusal("authority_anchor_mismatch");
+        if(r.TryGetProperty("startup_checkpoint_custodian",out var startupCustodian))
+        {
+            string[] expected={"host","port","server_certificate_sha256","server_ca_der","server_crl_der","client_certificate_der","client_certificate_sha256"};
+            if(!authority.TryGetProperty("publication_directory",out _)||startupCustodian.ValueKind!=JsonValueKind.Object||
+                startupCustodian.EnumerateObject().Count()!=expected.Length||
+                expected.Any(field=>!startupCustodian.TryGetProperty(field,out _)))
+                throw new Refusal("invalid_startup_checkpoint_custodian");
+            string host=startupCustodian.GetProperty("host").GetString()??"";
+            string serverPin=startupCustodian.GetProperty("server_certificate_sha256").GetString()??"";
+            string clientPin=startupCustodian.GetProperty("client_certificate_sha256").GetString()??"";
+            if(host.Length is <1 or >253||host.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('.' or '-' or ':'))||
+                Uri.CheckHostName(host)==UriHostNameType.Unknown||
+                !startupCustodian.GetProperty("port").TryGetInt32(out int checkpointPort)||checkpointPort is <1 or >65535||
+                serverPin.Length!=64||clientPin.Length!=64||!serverPin.All(Uri.IsHexDigit)||!clientPin.All(Uri.IsHexDigit)||
+                Equal(serverPin,clientPin))
+                throw new Refusal("invalid_startup_checkpoint_custodian");
+            foreach(string name in new[]{"server_ca_der","server_crl_der","client_certificate_der"})_=FileField(startupCustodian,name,false);
+        }
         var admin=r.GetProperty("administration");
         if(admin.ValueKind!=JsonValueKind.Object||admin.EnumerateObject().Count()!=4||!admin.GetProperty("port").TryGetInt32(out int adminPort)||adminPort is <1 or >65535||adminPort==port)throw new Refusal("invalid_administration");
         foreach(string name in new[]{"read_token_file","control_token_file","journal_file"})_=FileField(admin,name,true);
