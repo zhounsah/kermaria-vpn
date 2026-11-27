@@ -72,6 +72,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             WintunIpConfigActive.ValidatePair(IPAddress.Parse(p.LocalIp), IPAddress.Parse(p.PeerIp));
         }
         using var root = ProfileTrustRoot.Load(p);
+        using var clientIssuer = ProfileTrustRoot.LoadClientIssuer(p);
         if (root.HasPrivateKey || root.NotBefore.ToUniversalTime() > DateTime.UtcNow || root.NotAfter.ToUniversalTime() <= DateTime.UtcNow ||
             !root.Extensions.OfType<X509BasicConstraintsExtension>().Any(e => e.CertificateAuthority))
             throw new InvalidDataException("Autorité publique invalide ou expirée.");
@@ -103,9 +104,13 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             crlUrl ??= profile.RevocationListUrl ?? store.ExistingCrl(profile);
             if (!CommercialProfileImportInput.ValidCrlUrl(crlUrl)) throw new CommercialProfileImportException("revocation_required");
             using var root = ProfileTrustRoot.Load(profile);
+            using var clientIssuer = ProfileTrustRoot.LoadClientIssuer(profile);
+            var clientReview = clientIssuer is not null && profile.ClientCertificateAuthority is { } client
+                ? new CommercialProfileClientAuthorityReview(clientIssuer.Subject, client.IssuerSha256, client.RevocationListUrl)
+                : null;
             var review = new CommercialProfileImportReview(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Now.AddMinutes(2),
                 profile.Id, profile.DisplayName, profile.ServerName, profile.Organization, profile.Hub, profile.Authentication!, profile.EthernetDhcp,
-                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview);
+                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview, clientReview);
             pending.Add(review.Token, new(actor, review, profile, State(current)));
             return review;
         }

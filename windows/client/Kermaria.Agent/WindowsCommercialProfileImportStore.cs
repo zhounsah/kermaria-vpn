@@ -50,21 +50,35 @@ internal sealed class WindowsCommercialProfileImportStore(string root) : ICommer
         return config.CrlUrl;
     }
 
-    internal static string SelectCheckpoint(string root, L3ActiveProfile profile, IEnumerable<CandidateVpnTrust> configurations)
+    internal static string SelectCheckpoint(string root, L3ActiveProfile profile, IEnumerable<CandidateVpnTrust> configurations) =>
+        SelectCheckpoint(root, profile.RootSha256, configurations).Path;
+
+    private static (string Path, bool ExistsInConfiguration) SelectCheckpoint(string root, string issuer, IEnumerable<CandidateVpnTrust> configurations)
     {
-        var matching = configurations.Where(c => string.Equals(c.IssuerSha256, profile.RootSha256, StringComparison.OrdinalIgnoreCase)).ToArray();
-        foreach (var trust in matching)
+        if (issuer is not { Length: 64 } || !issuer.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Empreinte de l’autorité CRL invalide.");
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trust in configurations)
         {
-            CandidateVpnRevocation.ValidateTrust(profile with { DeploymentScope = trust.Scope }, trust);
-            if (!Path.IsPathFullyQualified(trust.CheckpointDirectory) || trust.CheckpointDirectory.StartsWith('\\'))
-                throw new InvalidDataException("Journal CRL local absolu requis.");
+            Add(trust.IssuerSha256, trust.CrlUrl, trust.CheckpointDirectory);
+            if (trust.ClientRevocation is { } client) Add(client.IssuerSha256, client.CrlUrl, client.CheckpointDirectory);
+
+            void Add(string pin, string url, string directory)
+            {
+                if (!string.Equals(pin, issuer, StringComparison.OrdinalIgnoreCase)) return;
+                if (trust.Schema != "kermaria-candidate-trust-v1" || !CandidateVpnRevocation.ValidScope(trust.Scope) ||
+                    !Kermaria.ServiceProtocol.CommercialProfileImportInput.ValidCrlUrl(url) ||
+                    !Path.IsPathFullyQualified(directory) || directory.StartsWith(Path.DirectorySeparatorChar))
+                    throw new InvalidDataException("Confiance CRL ou journal local absolu invalide.");
+                paths.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
+            }
         }
-        var paths = matching.Select(c => Path.GetFullPath(c.CheckpointDirectory)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (paths.Length > 1) throw new CommercialProfileImportException("configuration_changed");
-        if (paths.Length == 1) return paths[0]; // Preserve established issuer history.
-        return Path.Combine(root, "crl-checkpoints", profile.RootSha256.ToUpperInvariant());
+        if (paths.Count > 1) throw new CommercialProfileImportException("configuration_changed");
+        if (paths.Count == 1) return (paths.Single(), true);
+        return (Path.Combine(root, "crl-checkpoints", issuer.ToUpperInvariant()), false);
     }
-    string ResolveCheckpoint(L3ActiveProfile profile)
+
+    private List<CandidateVpnTrust> ReadTrustConfigurations()
     {
         var configs = new List<CandidateVpnTrust>();
         void Add(string path)
@@ -83,10 +97,14 @@ internal sealed class WindowsCommercialProfileImportStore(string root) : ICommer
             if (directories.Length > 256) throw new InvalidDataException("Trop de configurations de confiance.");
             foreach (var directory in directories) Add(Path.Combine(directory, "candidate-trust.json"));
         }
-        string selected = SelectCheckpoint(root, profile, configs);
-        if (configs.Any(c => string.Equals(c.IssuerSha256, profile.RootSha256, StringComparison.OrdinalIgnoreCase)))
-            PilotProfilesLab.CheckDirectory(new(selected));
-        return selected;
+        return configs;
+    }
+
+    private string ResolveCheckpoint(string issuer, List<CandidateVpnTrust> configurations)
+    {
+        var selected = SelectCheckpoint(root, issuer, configurations);
+        if (selected.ExistsInConfiguration) PilotProfilesLab.CheckDirectory(new(selected.Path));
+        return selected.Path;
     }
 
     internal static byte[] ReadSource(string path)
@@ -142,9 +160,15 @@ internal sealed class WindowsCommercialProfileImportStore(string root) : ICommer
         string trustDir = TrustDirectory(root, added.Id), trustPath = TrustPath(root, added.Id);
         string importedDirectory = Path.Combine(root, "imported-profiles"), profilePath = Path.Combine(importedDirectory, added.Id + ".json");
         if (Path.Exists(profilePath)) throw new CommercialProfileImportException("profile_exists");
+        var configurations = ReadTrustConfigurations();
+        var clientRevocation = added.ClientCertificateAuthority is { } client
+            ? new ClientCertificateRevocation(client.IssuerSha256, client.RevocationListUrl, ResolveCheckpoint(client.IssuerSha256, configurations))
+            : null;
         var desired = new CandidateVpnTrust("kermaria-candidate-trust-v1", added.DeploymentScope!, added.RootSha256,
-            crlUrl, ResolveCheckpoint(added));
+            crlUrl, ResolveCheckpoint(added.RootSha256, configurations), ClientRevocation: clientRevocation);
         CandidateVpnRevocation.ValidateTrust(added, desired);
+        byte[] trustDocument = JsonSerializer.SerializeToUtf8Bytes(desired, TrustJson);
+        if (trustDocument.Length > 8192) throw new CommercialProfileImportException("import_unavailable");
         // Never replace trust or a checkpoint left by an earlier import attempt.
         if (File.Exists(trustPath))
         {
@@ -154,7 +178,8 @@ internal sealed class WindowsCommercialProfileImportStore(string root) : ICommer
         Audit(actor, InstalledPolicy.Hash(added), "approved");
         EnsurePrivate(Path.Combine(root, "profile-trust")); EnsurePrivate(trustDir);
         EnsurePrivate(desired.CheckpointDirectory); EnsurePrivate(importedDirectory);
-        if (!File.Exists(trustPath)) WriteNew(trustPath, JsonSerializer.SerializeToUtf8Bytes(desired, TrustJson));
+        if (clientRevocation is not null) EnsurePrivate(clientRevocation.CheckpointDirectory);
+        if (!File.Exists(trustPath)) WriteNew(trustPath, trustDocument);
         string temporary = Path.Combine(root, ".profile-import-" + Guid.NewGuid().ToString("N") + ".tmp");
         bool committed = false;
         try

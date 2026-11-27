@@ -29,7 +29,10 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
 public sealed record CommercialProfileImportReview(string Token, DateTimeOffset ExpiresAt, string ProfileId,
     string Name, string Server, string Organization, string Hub, string Authentication, bool EthernetDhcp,
     string RootSubject, string RootSha256, string ServerCertificateSha256, string ProfileHash, string CrlUrl,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileClientAuthorityReview? ClientCertificateAuthority = null);
+
+public sealed record CommercialProfileClientAuthorityReview(string Subject, string IssuerSha256, string CrlUrl);
 
 public sealed record CommercialProfileEndpointReview(string Address, ushort Port, string ServerCertificateSha256,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? AdditionalServerCertificateSha256 = null);

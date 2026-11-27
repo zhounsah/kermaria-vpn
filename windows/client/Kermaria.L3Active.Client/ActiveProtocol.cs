@@ -130,6 +130,10 @@ internal static class ActiveProtocol
                     !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) || !ValidEndpointReview(review) ||
                     !ValidId(review.ProfileId) || !ValidId(review.Organization) || !ValidId(review.Hub) || !ValidText(review.Name, 100) ||
                     !ValidText(review.Server, 253) || !ValidText(review.RootSubject, 2048) || !CommercialProfileImportInput.ValidCrlUrl(review.CrlUrl) ||
+                    review.ClientCertificateAuthority is { } clientAuthority &&
+                        (!ValidText(clientAuthority.Subject, 2048) || !ValidHash(clientAuthority.IssuerSha256) ||
+                         string.Equals(clientAuthority.IssuerSha256, review.RootSha256, StringComparison.OrdinalIgnoreCase) ||
+                         !CommercialProfileImportInput.ValidCrlUrl(clientAuthority.CrlUrl)) ||
                     review.Authentication is not ("DirectoryPassword" or "CommercialCertificate") || review.ExpiresAt <= DateTimeOffset.UtcNow || review.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(3))
                     throw new InvalidDataException("Revue d’import invalide.");
             }

@@ -96,6 +96,11 @@ internal sealed class CommercialProfileImportWindow : Window
                     (endpoint.AdditionalServerCertificateSha256 is { } pins ? "\n" + string.Join("\n", pins) : "")))
                 : $"Certificat du serveur : {review.ServerCertificateSha256}";
             fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\n{serverPins}\n\nProfil : {review.ProfileHash}";
+            if (review.ClientCertificateAuthority is { } clientAuthority)
+            {
+                summary.Text += $"\nAutorité du certificat client : {clientAuthority.Subject}\nURL CRL du certificat client : {clientAuthority.CrlUrl}";
+                fingerprints.Text += $"\nAutorité du certificat client : {clientAuthority.IssuerSha256}";
+            }
             approve.IsChecked = false; status.Text = "Vérifiez ces informations auprès de votre administrateur avant d’approuver.";
             expiryTimer.Start(); CheckExpiry();
         }

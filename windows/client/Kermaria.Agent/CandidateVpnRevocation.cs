@@ -3,13 +3,17 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Crl;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
-internal sealed record CandidateVpnTrust(string Schema,string Scope,string IssuerSha256,string CrlUrl,string CheckpointDirectory,string? SourceDistributionPoint=null);
-internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
+internal sealed record ClientCertificateRevocation(string IssuerSha256, string CrlUrl, string CheckpointDirectory);
+internal sealed record CandidateVpnTrust(string Schema,string Scope,string IssuerSha256,string CrlUrl,string CheckpointDirectory,string? SourceDistributionPoint=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ClientCertificateRevocation? ClientRevocation=null);
+internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings, ProfileClientAuthority? clientAuthority = null)
 {
     private readonly SemaphoreSlim gate=new(1,1);
+    private readonly ProfileClientAuthority? splitAuthority = clientAuthority;
     // Scoped to this verifier and the worker's execution context, never shared
     // between sessions. Transports still call CheckAsync with None.
     private readonly AsyncLocal<CancellationToken?> sessionToken = new();
@@ -54,7 +58,14 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
         var config=json.Deserialize<CandidateVpnTrust>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true})??throw new InvalidDataException("Confiance absente");
         ValidateTrust(profile, config);
         var directory=new DirectoryInfo(config.CheckpointDirectory);PilotProfilesLab.CheckDirectory(directory);L3ServiceLab.RequireDacl(directory.GetAccessControl());
-        return new(config);
+        if (config.ClientRevocation is { } client)
+        {
+            var clientDirectory = new DirectoryInfo(client.CheckpointDirectory);
+            PilotProfilesLab.CheckDirectory(clientDirectory);
+            L3ServiceLab.RequireDacl(clientDirectory.GetAccessControl());
+        }
+        using var clientIssuer = ProfileTrustRoot.LoadClientIssuer(profile);
+        return new(config, profile.ClientCertificateAuthority);
     }
     // LAB_ONLY is reserved for signed lab authorization, never a commercial scope.
     internal static bool ValidScope(string? scope) => L3ActiveProfiles.ValidId(scope) && scope != "LAB_ONLY";
@@ -67,6 +78,25 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
             !Uri.TryCreate(config.CrlUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttp ||
             url.UserInfo.Length != 0 || url.Fragment.Length != 0 || string.IsNullOrWhiteSpace(config.CheckpointDirectory))
             throw new InvalidDataException("Confiance non liée au profil");
+        if (profile.ClientCertificateAuthority is { } expected)
+        {
+            if (config.ClientRevocation is not { } client ||
+                !string.Equals(client.IssuerSha256, expected.IssuerSha256, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(client.IssuerSha256, config.IssuerSha256, StringComparison.OrdinalIgnoreCase) ||
+                client.CrlUrl != expected.RevocationListUrl || !CommercialProfileImportInput.ValidCrlUrl(client.CrlUrl) ||
+                !Path.IsPathFullyQualified(client.CheckpointDirectory) || client.CheckpointDirectory.StartsWith('\\') ||
+                string.Equals(Path.GetFullPath(client.CheckpointDirectory).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(config.CheckpointDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Confiance et journal CRL du certificat client non liés au profil");
+        }
+        else if (config.ClientRevocation is not null)
+            throw new InvalidDataException("Autorité de révocation cliente inattendue");
+    }
+
+    internal static void ValidateClientCertificate(X509Certificate2 certificate, X509Certificate2 serverIssuer, CandidateVpnRevocation? fresh)
+    {
+        using var clientIssuer = fresh?.splitAuthority is { } client ? ProfileTrustRoot.LoadClientIssuer(client) : null;
+        QuicTransportActive.ValidateCertificate(certificate, clientIssuer ?? serverIssuer, "1.3.6.1.5.5.7.3.2");
     }
     internal async Task CheckAsync(X509Certificate2? client,X509Certificate2 server,X509Certificate2 issuer,CancellationToken token)
     {
@@ -76,7 +106,16 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
             string checkpoint=Path.Combine(settings.CheckpointDirectory,"vpn-crl.v1.json");
-            if (client is not null) await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
+            if (settings.ClientRevocation is { } clientRevocation)
+            {
+                if (client is null || splitAuthority is null) throw new InvalidDataException("Certificat ou autorité du client indisponible");
+                using var clientIssuer = ProfileTrustRoot.LoadClientIssuer(splitAuthority);
+                await FreshCrlVerifier.VerifyLeafAsync(client, clientIssuer.RawData, clientRevocation.IssuerSha256,
+                    clientRevocation.CrlUrl, Path.Combine(clientRevocation.CheckpointDirectory, "vpn-crl.v1.json"),
+                    TimeSpan.FromSeconds(3), token).ConfigureAwait(false);
+            }
+            else if (client is not null)
+                await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
             await FreshCrlVerifier.VerifyLeafAsync(server,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
         }finally{gate.Release();}
     }

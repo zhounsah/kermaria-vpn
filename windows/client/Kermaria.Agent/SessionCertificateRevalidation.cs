@@ -46,7 +46,7 @@ internal static class SessionCertificateRevalidation
         RunOwnedAsync(client, server, issuer, async (snapshot, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
-            QuicTransportActive.ValidateCertificate(snapshot.Client, snapshot.Issuer, "1.3.6.1.5.5.7.3.2");
+            CandidateVpnRevocation.ValidateClientCertificate(snapshot.Client, snapshot.Issuer, fresh);
             cancellation.ThrowIfCancellationRequested();
             QuicTransportActive.ValidateCertificate(snapshot.Server, snapshot.Issuer, "1.3.6.1.5.5.7.3.1");
             cancellation.ThrowIfCancellationRequested();

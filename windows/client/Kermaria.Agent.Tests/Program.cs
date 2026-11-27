@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args is ["--separate-client-revocation", var separateClientScratch])
+{
+    await SeparateClientRevocationTests.RunAsync(Path.GetFullPath(separateClientScratch));
+    return;
+}
 if (args is ["--import-exported-hub-profile", var exportedProfile])
 {
     CommercialProfileImportTests.ImportExportedHubProfile(Path.GetFullPath(exportedProfile));

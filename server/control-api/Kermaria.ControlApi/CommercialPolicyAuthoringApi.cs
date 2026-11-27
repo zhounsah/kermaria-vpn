@@ -74,6 +74,7 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record ProfileEndpoint(string Address,ushort Port,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ServerCertificateSha256=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string[]? AdditionalServerCertificateSha256=null);
+    public sealed record ProfileClientAuthority(string IssuerSha256, string IssuerDerBase64, string RevocationListUrl);
     // Property order and null handling match Kermaria.Agent.L3ActiveProfile and
     // InstalledPolicy.Hash. This is a wire DTO; the client remains authoritative.
     public sealed record ActiveProfile(string Id,string DisplayName,string LocalMac,string PeerMac,string LocalIp,string PeerIp,
@@ -87,7 +88,8 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? Authentication=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RevocationListUrl=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RevocationListUrl=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ProfileClientAuthority? ClientCertificateAuthority=null);
     sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
     sealed record PendingProfile(string Actor,string Digest,string ProfileId,string ProfileSha256,byte[] Document,ProfileInput Input,DateTimeOffset Expires);
     sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);

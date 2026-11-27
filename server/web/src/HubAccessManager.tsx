@@ -215,7 +215,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     } catch { setEditError(t("Impossible de lire le certificat public.", "Unable to read the public certificate.")); }
     finally { setBusy(false); }
   }
-  async function readAccountCertificate(file: File): Promise<string> {
+  async function readAccountCertificate(file: File): Promise<{ sha256: string; derBase64: string }> {
     if (!file.size || file.size > 8192) throw new Error("certificate_size");
     const data = new Uint8Array(await file.arrayBuffer());
     const certificateDerBase64 = btoa(Array.from(data, byte => String.fromCharCode(byte)).join(""));
@@ -224,7 +224,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     });
     if (!isObject(result) || typeof result.certificateSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.certificateSha256))
       throw new Error("certificate_invalid");
-    return result.certificateSha256;
+    return { sha256: result.certificateSha256, derBase64: certificateDerBase64 };
   }
   function accountInput(account: LocalAccount): HubAccountChange {
     const { username, enabled, groupIds, allowModes, denyModes } = account;
@@ -450,7 +450,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
             {account.enabled && account.effective.some(entry => entry.allowed) && <button type="button" className="secondary"
               disabled={disabled || busy || editing || profileExport !== null}
               onClick={() => setProfileExport({ id: account.subjectId, name: account.fullName ?? account.username,
-                modes: account.effective.filter(entry => entry.allowed).map(entry => entry.mode) })}>{t("Exporter le profil", "Export profile")}</button>}
+                modes: account.effective.filter(entry => entry.allowed).map(entry => entry.mode),
+                usesClientCertificate: account.authenticationType === "certificate_password" })}>{t("Exporter le profil", "Export profile")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => { setEditError(""); setLocalEdit(account); }}>{t("Modifier", "Edit")}</button>
             {account.enabled && <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
@@ -471,7 +472,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
           <td>{user.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
           <td className="ham-actions">{user.enabled && <button type="button" className="secondary"
             disabled={disabled || busy || editing || profileExport !== null}
-            onClick={() => setProfileExport({ id: user.id, name: user.displayName, modes: ["l2", "l3"] })}>{t("Exporter le profil", "Export profile")}</button>}
+            onClick={() => setProfileExport({ id: user.id, name: user.displayName, modes: ["l2", "l3"], usesClientCertificate: true })}>{t("Exporter le profil", "Export profile")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing}
             onClick={() => openEditor("user", user)}>{t("Modifier", "Edit")}</button>
             <button type="button" className="secondary" disabled={disabled || busy || editing}

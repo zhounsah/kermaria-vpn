@@ -2,7 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import { isObject, type LocalMode } from "./localHubAccountApi";
 
-export type ProfileExportTarget = { id: string; name: string; modes: LocalMode[] };
+export type ProfileExportTarget = { id: string; name: string; modes: LocalMode[]; usesClientCertificate: boolean };
+
+async function publicCertificate(file: File | null, limit: number, error: string): Promise<string | undefined> {
+  if (!file) return undefined;
+  if (file.size < 1 || file.size > limit) throw new Error(error);
+  return btoa(Array.from(new Uint8Array(await file.arrayBuffer()), value => String.fromCharCode(value)).join(""));
+}
 
 export default function HubProfileExport({ organizationId, hubId, target, token, disabled, onClose }: {
   organizationId: string; hubId: string; target: ProfileExportTarget; token: string; disabled: boolean; onClose: () => void;
@@ -15,6 +21,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
   const [port, setPort] = useState("");
   const [root, setRoot] = useState<File | null>(null);
   const [revocationUrl, setRevocationUrl] = useState("");
+  const [clientCertificate, setClientCertificate] = useState<File | null>(null);
+  const [clientRevocationUrl, setClientRevocationUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [failed, setFailed] = useState(false);
@@ -32,8 +40,14 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         "The server certificate chain could not be verified. Select its public root certificate.");
       case "profile_revocation_url_unavailable": return t("Sélectionnez un point de distribution HTTP inscrit dans le certificat du serveur.",
         "Select an HTTP revocation distribution point listed in the server certificate.");
-      case "profile_client_ca_not_supported": return t("Ce format de profil exige une racine commune pour les certificats du client et du serveur.",
-        "This profile format requires a common root for the client and server certificates.");
+      case "profile_client_certificate_required": return t("Ajoutez le certificat client public associé à ce compte dans les options avancées.",
+        "Add the account’s public client certificate in advanced options.");
+      case "profile_client_certificate_mismatch": return t("Le certificat fourni doit correspondre au certificat associé au compte.",
+        "The uploaded certificate must match the account’s configured certificate.");
+      case "profile_client_chain_unverified": return t("La chaîne du certificat client ne correspond pas à l’autorité configurée sur l’écoute VPN.",
+        "The client certificate chain does not match the authority configured on the VPN listener.");
+      case "profile_client_revocation_url_unavailable": return t("Vérifiez le point HTTP de révocation inscrit dans le certificat client.",
+        "Check the HTTP revocation distribution point listed in the client certificate.");
       case "profile_network_not_supported": return t("Le réseau de ce compte doit fournir un segment Ethernet ou une liaison IPv4 L3 /30.",
         "The account network must provide an Ethernet segment or an IPv4 L3 /30 link.");
       case "profile_radius_unavailable": return t("Configurez le fournisseur RADIUS de ce hub avant l’export.", "Configure the hub’s RADIUS provider before export.");
@@ -48,10 +62,10 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
     if (busy || disabled) return;
     setBusy(true); setNotice(""); setFailed(false);
     try {
-      if (root && (root.size < 1 || root.size > 12288)) throw new Error("profile_server_chain_unverified");
-      const rootCertificateDerBase64 = root
-        ? btoa(Array.from(new Uint8Array(await root.arrayBuffer()), value => String.fromCharCode(value)).join(""))
-        : undefined;
+      const [rootCertificateDerBase64, clientCertificateDerBase64] = await Promise.all([
+        publicCertificate(root, 12288, "profile_server_chain_unverified"),
+        publicCertificate(clientCertificate, 8192, "profile_client_certificate_mismatch")
+      ]);
       const path = `/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/users/${encodeURIComponent(target.id)}/profile`;
       const response = await fetch(path, {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -59,7 +73,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ mode, serverAddress: address.trim(), serverName: serverName.trim(), adapterName: adapter.trim(),
           externalPort: port === "" ? undefined : Number(port), rootCertificateDerBase64,
-          revocationListUrl: revocationUrl.trim() || undefined })
+          revocationListUrl: revocationUrl.trim() || undefined, clientCertificateDerBase64,
+          clientRevocationListUrl: clientRevocationUrl.trim() || undefined })
       });
       if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
@@ -108,6 +123,12 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
           <input type="file" accept=".cer,.der,application/pkix-cert" onChange={event => setRoot(event.target.files?.[0] ?? null)}/></label>
         <label>{t("Point de distribution HTTP si le certificat en indique plusieurs", "HTTP revocation URL when the certificate lists several")}
           <input type="url" maxLength={2048} value={revocationUrl} onChange={event => setRevocationUrl(event.target.value)}/></label>
+        {target.usesClientCertificate && <>
+          <label>{t("Certificat client public DER, si nécessaire", "Public DER client certificate, if needed")}
+            <input type="file" accept=".cer,.der,application/pkix-cert" onChange={event => setClientCertificate(event.target.files?.[0] ?? null)}/></label>
+          <label>{t("Point HTTP de révocation du certificat client, si nécessaire", "HTTP revocation URL for the client certificate, if needed")}
+            <input type="url" maxLength={2048} value={clientRevocationUrl} onChange={event => setClientRevocationUrl(event.target.value)}/></label>
+        </>}
       </details>
       <button className="primary" type="submit">{t("Télécharger le profil VPN", "Download VPN profile")}</button>
     </fieldset></form>

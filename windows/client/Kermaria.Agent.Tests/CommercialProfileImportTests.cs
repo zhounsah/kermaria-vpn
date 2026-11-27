@@ -118,6 +118,11 @@ internal static class CommercialProfileImportTests
             InstalledPolicy.Hash(imported) != review.ProfileHash || !imported.AutomaticTransportBinding ||
             imported.TransportLocalIp != "0.0.0.0" || store.Writes != 1)
             throw new InvalidOperationException("The exported hub profile did not reach the client's import format or revocation binding");
+        if (profile.ClientCertificateAuthority is { } client &&
+            (review.ClientCertificateAuthority is not { } confirmed || confirmed.IssuerSha256 != client.IssuerSha256 ||
+             confirmed.CrlUrl != client.RevocationListUrl ||
+             imported.ClientCertificateAuthority != client))
+            throw new InvalidOperationException("The exported client issuer did not survive reviewed import");
         Console.WriteLine("PASS client imported the hub export with its scoped CRL and automatic transport binding");
     }
     internal static void Run()
@@ -212,6 +217,9 @@ internal static class CommercialProfileImportTests
         var oldTrust = new CandidateVpnTrust("kermaria-candidate-trust-v1", "old-scope", profile.RootSha256, review.CrlUrl, Path.Combine(fixtureRoot, "old-journal"));
         Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, [oldTrust]) == oldTrust.CheckpointDirectory);
         Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, other, [oldTrust]) == oldTrust.CheckpointDirectory);
+        var earlierClient = oldTrust with { IssuerSha256 = new string(profile.RootSha256[0] == 'A' ? 'B' : 'A', 64),
+            ClientRevocation = new ClientCertificateRevocation(profile.RootSha256, oldTrust.CrlUrl, oldTrust.CheckpointDirectory) };
+        Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, [earlierClient]) == oldTrust.CheckpointDirectory);
         Reject(() => WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, [oldTrust, oldTrust with { CheckpointDirectory = Path.Combine(fixtureRoot, "other-journal") }]), "configuration_changed");
         Check(WindowsCommercialProfileImportStore.SelectCheckpoint(fixtureRoot, profile, []).EndsWith(profile.RootSha256, StringComparison.Ordinal));
         Check(!Directory.Exists(fixtureRoot)); // Pure selection creates no journal.

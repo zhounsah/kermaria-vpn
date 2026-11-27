@@ -7,7 +7,7 @@ using ProfileApi = CommercialPolicyAuthoringApi;
 
 internal static class HubProfileExportTests
 {
-    internal static void Run(string output)
+    internal static void Run(string output, string? splitOutput = null)
     {
         const string organization = "fixture-org", hub = "fixture-hub";
         const string dns = "vpn.example.test", revocation = "http://pki.example.test/root.crl";
@@ -61,10 +61,10 @@ internal static class HubProfileExportTests
         Deny(account with { Enabled = false }, policy, Observation(true));
         Deny(account, policy, Observation(false));
         Deny(account, policy with { SubjectBindings = [] }, Observation(true));
-        object Identity(ushort vlan, string pin = "") => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
-            "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, null);
-        object Request(string mode, string server = dns, string? crl = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
-            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl);
+        object Identity(ushort vlan, string pin = "", byte[]? storedClient = null) => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
+            "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray());
+        object Request(string mode, string server = dns, string? crl = null, string? clientDer = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
+            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null);
         object Endpoint(byte[]? clientCa) => PrivateRecord(typeof(EngineProvisionApi), "ClientProfileEndpoint", (ushort)443, serverDer, clientCa);
         ProfileApi.ActiveProfile Build(object identity, object request, object endpoint) =>
             (ProfileApi.ActiveProfile)build.Invoke(null, [policy, organization, hub, identity, endpoint, request])!;
@@ -88,12 +88,63 @@ internal static class HubProfileExportTests
         string certPin = new('a', 64);
         if (Build(Identity(7, certPin), Request("l2"), Endpoint(issuerDer)).ClientSha256 != certPin.ToUpperInvariant())
             throw new InvalidOperationException("Dual-proof account export lost its certificate reference");
-        Refuse(Identity(7, certPin), Request("l2"), Endpoint(serverDer), "profile_client_ca_not_supported");
+        Refuse(Identity(7, certPin), Request("l2"), Endpoint(serverDer), "profile_client_certificate_required");
         Refuse(Identity(8), Request("l2"), Endpoint(null), "profile_network_not_supported");
         Refuse(Identity(7), Request("l2", "other.example.test"), Endpoint(null), "profile_server_name_mismatch");
         Refuse(Identity(7), Request("l2", crl: "http://other.example.test/crl"), Endpoint(null), "profile_revocation_url_unavailable");
         using var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         JsonSerializer.Serialize(file, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { ethernet } });
         Console.WriteLine("PASS hub profile export preserves L2/L3, TLS name, certificate scope and CRL from the supported source");
+        if (splitOutput is not null)
+        {
+            const string clientRevocation = "http://client-pki.example.test/client.crl";
+            using var clientIssuerKey = RSA.Create(2048);
+            var clientIssuerRequest = new CertificateRequest("CN=Client profile fixture authority", clientIssuerKey,
+                HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            clientIssuerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+            clientIssuerRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+            using var clientIssuer = clientIssuerRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddDays(1));
+            using var clientKey = RSA.Create(2048);
+            var clientRequest = new CertificateRequest("CN=Profile fixture client", clientKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            clientRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+            clientRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.2") }, true));
+            clientRequest.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([clientRevocation]));
+            using var client = clientRequest.Create(clientIssuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1),
+                RandomNumberGenerator.GetBytes(16));
+            string clientPin = Convert.ToHexStringLower(SHA256.HashData(client.RawData));
+            string storedRoot = Path.Combine(Path.GetDirectoryName(output)!, "kvp-public-cert-" + Guid.NewGuid().ToString("N"));
+            StorageSecurity.EnsurePrivateDirectory(storedRoot);
+            ProfileApi.ActiveProfile split;
+            try
+            {
+                var configuration = new ConfigurationStore(storedRoot);
+                configuration.Commit(ProductConfiguration.Empty with
+                {
+                    Organizations = [new(organization, "Profile fixture")], Hubs = [new(hub, organization)]
+                }, 0, "fixture", "Configure the isolated profile hub");
+                var accounts = new LocalHubAccounts(storedRoot);
+                var result = accounts.Commit(organization, hub, new([], [new("fixture-account", true, [], ["l2"], [],
+                    "fixture-secret-1234", AuthenticationType: "certificate_password",
+                    ClientCertificateSha256: JsonSerializer.SerializeToElement(clientPin),
+                    ClientCertificateDerBase64: JsonSerializer.SerializeToElement(Convert.ToBase64String(client.RawData)))]),
+                    0, configuration, "fixture", "Associate the fixture public certificate");
+                var persisted = new LocalHubAccounts(storedRoot).ReadClientCertificateDer(organization, hub, result.Accounts.Single().SubjectId, clientPin);
+                if (persisted is null || !persisted.SequenceEqual(client.RawData))
+                    throw new InvalidOperationException("The account did not retain its exact public certificate for export");
+                split = Build(Identity(7, clientPin, persisted), Request("l2"), Endpoint(clientIssuer.RawData));
+            }
+            finally { Directory.Delete(storedRoot, recursive: true); }
+            var olderAccount = Build(Identity(7, clientPin), Request("l2", clientDer: Convert.ToBase64String(client.RawData)), Endpoint(clientIssuer.RawData));
+            if (split.RevocationListUrl != revocation || split.ClientSha256 != clientPin.ToUpperInvariant() ||
+                split.ClientCertificateAuthority?.RevocationListUrl != clientRevocation ||
+                split.ClientCertificateAuthority.IssuerSha256 != Convert.ToHexString(SHA256.HashData(clientIssuer.RawData)) ||
+                olderAccount.ClientCertificateAuthority != split.ClientCertificateAuthority)
+                throw new InvalidOperationException("Export did not separate client authority and revocation");
+            Refuse(Identity(7, clientPin), Request("l2", clientDer: Convert.ToBase64String(serverDer)), Endpoint(clientIssuer.RawData),
+                "profile_client_certificate_mismatch");
+            using var second = new FileStream(splitOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(second, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { split } });
+            Console.WriteLine("PASS distinct client issuer profile and exact public certificate association");
+        }
     }
 }

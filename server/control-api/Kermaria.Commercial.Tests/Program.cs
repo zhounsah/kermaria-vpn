@@ -13,6 +13,11 @@ if (args is ["--hub-profile-export-fixture", var profileExportFixture])
     HubProfileExportTests.Run(Path.GetFullPath(profileExportFixture));
     return;
 }
+if (args is ["--hub-profile-export-fixture", var serverAuthorityProfile, var splitAuthorityProfile])
+{
+    HubProfileExportTests.Run(Path.GetFullPath(serverAuthorityProfile), Path.GetFullPath(splitAuthorityProfile));
+    return;
+}
 
 if (args is ["--radsec-fixture"])
 {

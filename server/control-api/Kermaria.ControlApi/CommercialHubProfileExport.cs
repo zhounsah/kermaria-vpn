@@ -10,7 +10,8 @@ using Kermaria.Crl;
 public static partial class CommercialPolicyAuthoringApi
 {
     private sealed record HubProfileRequest(string Mode, string ServerAddress, string ServerName, string AdapterName,
-        ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null);
+        ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null,
+        string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null);
     private sealed record HubProfileIdentity(string Name, string Authentication, uint Port, ushort Vlan,
         int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null);
 
@@ -35,7 +36,10 @@ public static partial class CommercialPolicyAuthoringApi
             string certificate = account.AuthenticationType == "certificate_password" ? account.ClientCertificateSha256 ?? "" : "";
             if (account.AuthenticationType == "certificate_password" && !IsPolicyDigest(certificate))
                 throw new ProfileExportRefused("profile_client_certificate_unavailable");
-            return new(account.Username, "DirectoryPassword", binding.PortId, binding.VlanId, binding.SourceMac, certificate);
+            byte[]? der = certificate.Length == 0 ? null :
+                new LocalHubAccounts(root).ReadClientCertificateDer(organization, hub, identity, certificate);
+            return new(account.Username, "DirectoryPassword", binding.PortId, binding.VlanId, binding.SourceMac, certificate,
+                der?.Select(value => (int)value).ToArray());
         }
 
         var user = identities.Users.SingleOrDefault(item => item.OrganizationId == organization && item.HubId == hub &&
@@ -75,6 +79,11 @@ public static partial class CommercialPolicyAuthoringApi
         if (Uri.CheckHostName(serverName) != UriHostNameType.Dns ||
             !server.MatchesHostname(serverName, allowWildcards: true, allowCommonName: false))
             throw new ProfileExportRefused("profile_server_name_mismatch");
+        return VerifyDirectCertificateChain(server, suppliedRoot, "1.3.6.1.5.5.7.3.1", "profile_server_chain_unverified");
+    }
+
+    private static byte[] VerifyDirectCertificateChain(X509Certificate2 leaf, byte[]? suppliedRoot, string purpose, string reason)
+    {
         using var chain = new X509Chain();
         using var proposed = suppliedRoot is null ? null : X509CertificateLoader.LoadCertificate(suppliedRoot);
         if (proposed is not null)
@@ -86,24 +95,55 @@ public static partial class CommercialPolicyAuthoringApi
         // client still performs its normal TLS and revocation checks on connect.
         chain.ChainPolicy.DisableCertificateDownloads = true;
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
-        if (!chain.Build(server) || chain.ChainElements.Count != 2)
-            throw new ProfileExportRefused("profile_server_chain_unverified");
+        chain.ChainPolicy.ApplicationPolicy.Add(new Oid(purpose));
+        if (!chain.Build(leaf) || chain.ChainElements.Count != 2 ||
+            suppliedRoot is not null && !CryptographicOperations.FixedTimeEquals(suppliedRoot, chain.ChainElements[^1].Certificate.RawData))
+            throw new ProfileExportRefused(reason);
         return chain.ChainElements[^1].Certificate.RawData;
     }
 
-    private static string SelectProfileRevocationUrl(X509Certificate2 server, string? proposed)
+    private static string SelectProfileRevocationUrl(X509Certificate2 certificate, string? proposed, string reason = "profile_revocation_url_unavailable")
     {
         try
         {
-            var urls = FreshCrlVerifier.DistributionPointUrls(server).Where(value =>
+            var urls = FreshCrlVerifier.DistributionPointUrls(certificate).Where(value =>
                 value.Length <= 2048 && Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
                 uri.Scheme == Uri.UriSchemeHttp && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0).ToArray();
             if (proposed is null && urls.Length == 1) return urls[0];
             if (proposed is not null && urls.Count(url => url == proposed) == 1) return proposed;
         }
         catch (CryptographicException) { }
-        throw new ProfileExportRefused("profile_revocation_url_unavailable");
+        throw new ProfileExportRefused(reason);
+    }
+
+    private static ProfileClientAuthority? ResolveClientAuthority(HubProfileIdentity identity, EngineProvisionApi.ClientProfileEndpoint endpoint,
+        HubProfileRequest request, byte[] serverRoot, string serverRevocationUrl)
+    {
+        if (identity.ClientCertificateSha256.Length == 0) return null;
+        if (endpoint.ClientCaDer is not { } clientCa) throw new ProfileExportRefused("profile_listener_unavailable");
+        bool distinct = !CryptographicOperations.FixedTimeEquals(serverRoot, clientCa);
+        byte[]? clientDer = identity.ClientCertificateDer?.Select(value => checked((byte)value)).ToArray();
+        if (clientDer is null && request.ClientCertificateDerBase64 is { Length: > 0 and <= 10924 } supplied)
+            clientDer = Convert.FromBase64String(supplied);
+        if (clientDer is null)
+        {
+            if (distinct) throw new ProfileExportRefused("profile_client_certificate_required");
+            if (request.ClientRevocationListUrl is not null && request.ClientRevocationListUrl != serverRevocationUrl)
+                throw new ProfileExportRefused("profile_client_revocation_url_unavailable");
+            return null; // Historical accounts stored the pin only.
+        }
+        if (clientDer.Length is < 1 or > 8192 ||
+            !string.Equals(Hash(clientDer), identity.ClientCertificateSha256, StringComparison.OrdinalIgnoreCase))
+            throw new ProfileExportRefused("profile_client_certificate_mismatch");
+        using var client = X509CertificateLoader.LoadCertificate(clientDer);
+        if (!CryptographicOperations.FixedTimeEquals(clientDer, client.RawData) || client.HasPrivateKey)
+            throw new ProfileExportRefused("profile_client_certificate_mismatch");
+        _ = VerifyDirectCertificateChain(client, clientCa, "1.3.6.1.5.5.7.3.2", "profile_client_chain_unverified");
+        if (!distinct && request.ClientRevocationListUrl is not null && request.ClientRevocationListUrl != serverRevocationUrl)
+            throw new ProfileExportRefused("profile_client_revocation_url_unavailable");
+        string revocation = SelectProfileRevocationUrl(client,
+            distinct ? request.ClientRevocationListUrl : serverRevocationUrl, "profile_client_revocation_url_unavailable");
+        return distinct ? new(Hash(clientCa).ToUpperInvariant(), Convert.ToBase64String(clientCa), revocation) : null;
     }
 
     private static ActiveProfile BuildHubProfile(Policy policy, string organization, string hub, HubProfileIdentity identity,
@@ -124,9 +164,7 @@ public static partial class CommercialPolicyAuthoringApi
         using var server = X509CertificateLoader.LoadCertificate(endpoint.ServerCertificateDer);
         byte[] root = VerifyProfileServerRoot(server, request.ServerName, suppliedRoot);
         string revocationUrl = SelectProfileRevocationUrl(server, request.RevocationListUrl);
-        if (identity.ClientCertificateSha256.Length > 0 && (endpoint.ClientCaDer is null ||
-            !CryptographicOperations.FixedTimeEquals(root, endpoint.ClientCaDer)))
-            throw new ProfileExportRefused("profile_client_ca_not_supported");
+        var clientAuthority = ResolveClientAuthority(identity, endpoint, request, root, revocationUrl);
         var network = ProfileNetwork(policy, hub, identity, request.Mode);
         string name = identity.Name.Length <= 100 ? identity.Name : identity.Name[..100];
         var input = new ProfileInput(name, organization, hub, organization,
@@ -142,7 +180,8 @@ public static partial class CommercialPolicyAuthoringApi
         return BuildProfile(input).Profile with
         {
             ClientSha256 = identity.ClientCertificateSha256.ToUpperInvariant(),
-            RevocationListUrl = revocationUrl
+            RevocationListUrl = revocationUrl,
+            ClientCertificateAuthority = clientAuthority
         };
     }
 

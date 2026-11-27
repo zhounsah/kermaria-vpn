@@ -14,6 +14,7 @@ export type HubAccountChange = LocalRules & {
   authenticationType?: HubAuthentication;
   radiusUsername?: string | null;
   clientCertificateSha256?: string;
+  clientCertificateDerBase64?: string;
 };
 
 export default function HubAccountEditor({ account, groups, authentication, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan,
@@ -25,7 +26,7 @@ export default function HubAccountEditor({ account, groups, authentication, disa
   defaultGroupId: string | null;
   automaticActivation: boolean;
   defaultEthernetVlan: number | null;
-  onReadCertificate: (file: File) => Promise<string>;
+  onReadCertificate: (file: File) => Promise<{ sha256: string; derBase64: string }>;
   onSave: (change: HubAccountChange, activate: boolean) => Promise<void>;
 }) {
   const { t } = useLanguage();
@@ -40,6 +41,7 @@ export default function HubAccountEditor({ account, groups, authentication, disa
   });
   const [error, setError] = useState("");
   const [certificate, setCertificate] = useState(account?.clientCertificateSha256 ?? "");
+  const [certificateDer, setCertificateDer] = useState<string>();
   const [importing, setImporting] = useState(false);
   const usesOnlyDefaultGroup = !account && !!defaultGroupId && groupIds.length === 1 && groupIds[0] === defaultGroupId &&
     rules.allowModes.length === 0 && rules.denyModes.length === 0;
@@ -72,15 +74,21 @@ export default function HubAccountEditor({ account, groups, authentication, disa
     await onSave({ username, enabled, groupIds, fullName, description, ...rules,
       ...(password ? { password } : {}),
       ...(radius ? { authenticationType: "radius", radiusUsername } : {}),
-      ...(combined ? { authenticationType: "certificate_password", clientCertificateSha256: certificate } : {}) },
+      ...(combined ? { authenticationType: "certificate_password", clientCertificateSha256: certificate,
+        clientCertificateDerBase64: certificateDer } : {}) },
       !usesOnlyDefaultGroup || automaticActivation);
   }
   async function readCertificate(file?: File) {
     if (!file || importing) return;
     setCertificate("");
+    setCertificateDer(undefined);
     setError("");
     setImporting(true);
-    try { setCertificate(await onReadCertificate(file)); }
+    try {
+      const result = await onReadCertificate(file);
+      setCertificate(result.sha256);
+      setCertificateDer(result.derBase64);
+    }
     catch { setError(t("Choisissez un certificat client public au format DER.", "Choose a DER-encoded public client certificate.")); }
     finally { setImporting(false); }
   }

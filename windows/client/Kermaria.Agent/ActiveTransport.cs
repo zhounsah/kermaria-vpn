@@ -135,7 +135,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
         ValidateEndpoint(local, remote, name, labAuthorization);
         if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
         if (client is null && directoryCredential is null || commercialCertificate && (client is null || directoryCredential is not null)) throw new AuthenticationException("Identité client absente ou incompatible");
-        if (client is not null) QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        if (client is not null) CandidateVpnRevocation.ValidateClientCertificate(client, root, fresh);
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         SslStream? tls = null;
         X509Certificate2? server = null;
@@ -214,7 +214,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
 
     public void CheckRevocation()
     {
-        if (client is not null) QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        if (client is not null) CandidateVpnRevocation.ValidateClientCertificate(client, root, fresh);
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh?.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }

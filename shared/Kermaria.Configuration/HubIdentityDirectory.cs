@@ -87,7 +87,7 @@ public sealed class HubIdentityDirectory
         }
     }
 
-    private static void ValidateCertificate(string encoded, string thumbprint)
+    internal static void ValidateCertificate(string encoded, string thumbprint)
     {
         if (encoded.Length is 0 or > 10924) throw new InvalidDataException("Invalid certificate size");
         try
