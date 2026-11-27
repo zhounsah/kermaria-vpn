@@ -162,6 +162,8 @@ public sealed class ConfigurationStore
     private static void ValidateReplicationScope(ConfigurationHistory history)
     {
         foreach(var entry in history.Entries)ValidateReplicationScope(entry.Configuration);
+        if (history.LocalHubAccounts is { } snapshot && LocalHubAccounts.HasRadiusAccounts(snapshot))
+            throw new InvalidDataException("RADIUS accounts require standalone configuration");
     }
     public ConfigurationHistoryImage ExportForReplication(HaRoleLease lease)
     {
@@ -492,6 +494,11 @@ public sealed class ConfigurationStore
         {
             if(history.LocalHubAccounts is not null)throw new InvalidOperationException("HA local accounts require configuration authority.");
             new LocalHubAccounts(directory).ValidateScopes(next);
+            var radius = new RadiusHubSettingsStore(directory);
+            var retainedHubs = next.Hubs.Select(hub => (hub.OrganizationId, hub.Id)).ToHashSet();
+            if (current.Hubs.Any(hub => !retainedHubs.Contains((hub.OrganizationId, hub.Id)) &&
+                radius.Read(hub.OrganizationId, hub.Id)?.Settings is not null))
+                throw new InvalidDataException("Remove the RADIUS provider before removing its hub");
         }
         var updated=new ConfigurationHistory([..history.Entries,new(actor,reason,DateTimeOffset.UtcNow,next,operation)]) { LocalHubAccounts=history.LocalHubAccounts };
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(updated,Options);if(bytes.Length>16777216)throw new InvalidDataException("Configuration history bound exceeded");
@@ -549,6 +556,8 @@ public sealed class ConfigurationStore
             throw new InvalidOperationException("Exactly one standalone source and no archive are required.");
         var product=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
         LocalHubAccounts.ValidateSnapshot(source,product);
+        if (LocalHubAccounts.HasRadiusAccounts(source))
+            throw new InvalidDataException("RADIUS accounts cannot be migrated to HA");
         HubIdentityDirectory.Validate(new HubIdentityDirectory(directory).Read(),product);
         return new(product.Revision,HistoryDigest(history),source.Revision,LocalHubAccounts.SnapshotSha256(source));
     }
@@ -668,9 +677,21 @@ public sealed class ConfigurationStore
             else snapshot = accounts.ReadStandaloneSnapshot();
             var configuration = history.Entries.LastOrDefault()?.Configuration ?? ProductConfiguration.Empty;
             bool organizationExists = configuration.Organizations.Any(item => item.Id == org);
+            var radius = new RadiusHubSettingsStore(directory);
+            var providerRevisions = new Dictionary<string, ulong?>(StringComparer.Ordinal);
+            ulong? RadiusRevision(string hub)
+            {
+                if (ha) return null;
+                if (providerRevisions.TryGetValue(hub, out ulong? existing)) return existing;
+                var configured = radius.Read(org, hub);
+                ulong? revision = configured?.Settings is null ? null : configured.Revision;
+                providerRevisions.Add(hub, revision);
+                return revision;
+            }
             var result = checks.Select(check => organizationExists &&
                 configuration.Hubs.Any(hub => hub.OrganizationId == org && hub.Id == check.HubId) &&
-                LocalHubAccounts.AllowsSubject(snapshot, org, check.HubId, check.SubjectId, check.Layer, check.SessionEpoch)).ToArray();
+                LocalHubAccounts.AllowsSubject(snapshot, org, check.HubId, check.SubjectId, check.Layer, check.SessionEpoch,
+                    () => RadiusRevision(check.HubId))).ToArray();
             if (ha != RequiresAuthority() || !authenticate())
                 throw new ConfigurationAuthorityUnavailableException("Authorization unavailable.");
             return result;
@@ -699,7 +720,7 @@ public sealed class ConfigurationStore
             var history=History();ValidateReplicationScope(history);
             var product=history.Entries.LastOrDefault()?.Configuration??ProductConfiguration.Empty;
             var current=history.LocalHubAccounts??new LocalHubAccounts.Snapshot(1,0,[]);
-            var next=accounts.BuildChange(current,org,hub,input,expected,product);
+            var next=accounts.BuildChange(current,org,hub,input,expected,product,allowRadius:false);
             if(next.Revision!=checked(current.Revision+1))throw new InvalidDataException("Invalid local accounts revision.");
             LocalHubAccounts.ValidateSnapshot(next,product);
             var updatedProduct=product with { Revision=checked(product.Revision+1) };

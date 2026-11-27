@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Runtime.Versioning;
@@ -90,8 +92,13 @@ public static class CommercialDirectoryAuthenticationApi
         return response;
     }
 
-    internal static async Task<byte[]> VerifyPipeRequest(byte[] body, ConfigurationStore product, string dataRoot,
-        Func<HaRoleLease?>? localAccountAuthority)
+    internal static Task<byte[]> VerifyPipeRequest(byte[] body, ConfigurationStore product, string dataRoot,
+        Func<HaRoleLease?>? localAccountAuthority) =>
+        VerifyPipeRequestCore(body, product, dataRoot, localAccountAuthority, AuthenticateRadius);
+
+    internal static async Task<byte[]> VerifyPipeRequestCore(byte[] body, ConfigurationStore product, string dataRoot,
+        Func<HaRoleLease?>? localAccountAuthority,
+        Func<RadiusHubProvider, string, string, Task<RadSecDecision>> radiusAuthenticate)
     {
         static byte[] Denied()=>JsonSerializer.SerializeToUtf8Bytes(new{authenticated=false});
         try {
@@ -113,11 +120,16 @@ public static class CommercialDirectoryAuthenticationApi
             var config = local ? null : new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);
             if (!local && (config is not { Enabled: true } || !OperatingSystem.IsWindows())) return Denied();
             var now=DateTimeOffset.UtcNow;
-            string keyInput = local
+            lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
+            var accounts = local && !haManaged ? new LocalHubAccounts(dataRoot) : null;
+            string mode = login.Layer == 2 ? "l2" : "l3";
+            var radius = accounts?.PrepareRadiusAuthentication(login.OrganizationId, login.HubId!, localName, mode);
+            string keyInput = radius is not null
+                ? login.OrganizationId+"\0radius\0"+login.HubId+"\0"+radius.ProviderUsername.ToUpperInvariant()
+                : local
                 ? login.OrganizationId+"\0local\0"+login.HubId+"\0"+localName.ToUpperInvariant()
                 : login.OrganizationId+"\0"+(login.Username.Contains('@') ? login.Username : login.Username+"@"+config!.Domain).ToUpperInvariant();
             string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(keyInput)));
-            lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
             lock(LastAttempts){
                 if(LastAttempts.TryGetValue(key,out var previous)&&previous>now.AddSeconds(-3))return Denied();
                 if(LastAttempts.Count>=4096){foreach(var entry in LastAttempts.Where(e=>e.Value<now.AddMinutes(-10)))LastAttempts.TryRemove(entry.Key,out _);if(LastAttempts.Count>=4096)return Denied();}
@@ -127,12 +139,23 @@ public static class CommercialDirectoryAuthenticationApi
             try{
                 if (local)
                 {
-                    string mode = login.Layer == 2 ? "l2" : "l3";
-                    var authentication = await Task.Run(() =>
+                    LocalHubAccounts.Authentication? authentication;
+                    if (radius is not null)
+                    {
+                        if (product.RequiresAuthority() ||
+                            await radiusAuthenticate(radius.Provider, radius.ProviderUsername, login.Password) != RadSecDecision.Accepted)
+                            return Denied();
+                        var check = new ConfigurationStore.LocalAuthorizationCheck(login.HubId!, radius.Account.SubjectId,
+                            login.Layer!.Value, radius.Account.SessionEpoch);
+                        // Recheck under the account/provider write lock after the remote call.
+                        // Removing or replacing the provider changes the epoch.
+                        authentication = product.CheckLocalAuthorizations(login.OrganizationId, [check], null,
+                            () => VerifyToken(dataRoot, login.Token))[0] ? radius.Account : null;
+                    }
+                    else authentication = await Task.Run(() =>
                     {
                         if (!product.RequiresAuthority())
-                            return new LocalHubAccounts(dataRoot).VerifySession(login.OrganizationId, login.HubId!, localName,
-                                login.Password, mode);
+                            return accounts?.VerifySession(login.OrganizationId, login.HubId!, localName, login.Password, mode);
                         return accountLease is null ? null : product.VerifyHaLocalSession(accountLease, login.OrganizationId,
                             login.HubId!, localName, login.Password, mode);
                     });
@@ -144,7 +167,15 @@ public static class CommercialDirectoryAuthenticationApi
                 var identity=await Task.Run(()=>Authenticate(config!,login.Username,login.Password));
                 return identity is null || product.RequiresAuthority()?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
             }finally{Permits.Release();}
-        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException){return Denied();}
+        }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or
+            LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException or
+            AuthenticationException or CryptographicException or SocketException or OperationCanceledException){return Denied();}
+    }
+    private static async Task<RadSecDecision> AuthenticateRadius(RadiusHubProvider provider, string username, string password)
+    {
+        using var identity = CommercialHaConfiguration.OpenCertificate(provider.ClientCertificateId);
+        var client = new CommercialRadSecClient(new RadSecEndpoint(provider.Host, provider.Port, provider.NasIdentifier), identity);
+        return await client.AuthenticateAsync(username, password, CancellationToken.None);
     }
     sealed record AuthorizationRequest(string Token, string OrganizationId, AuthorizationCheck[] Checks);
     sealed record AuthorizationCheck(string HubId, string SubjectId, int Layer, string? RequiredGroupSid = null, string? SessionEpoch = null);

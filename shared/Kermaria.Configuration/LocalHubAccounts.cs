@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,11 +11,15 @@ public sealed record LocalHubGroup(string Id, string Name, string[] AllowModes, 
 public sealed record LocalHubAccountInput(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
     string? Password = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement FullName = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Description = default);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Description = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement RadiusUsername = default);
 public sealed record LocalHubAccountChange(LocalHubGroup[] Groups, LocalHubAccountInput[] Accounts);
 public sealed record LocalHubEffectiveMode(string Mode, bool Allowed, string[] Sources);
 public sealed record LocalHubAccountView(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
-    string SubjectId, LocalHubEffectiveMode[] Effective, string? FullName = null, string? Description = null);
+    string SubjectId, LocalHubEffectiveMode[] Effective, string? FullName = null, string? Description = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RadiusUsername = null);
 public sealed record LocalHubAccountsView(string Revision, LocalHubGroup[] Groups, LocalHubAccountView[] Accounts);
 
 public sealed class LocalHubAccounts
@@ -40,6 +45,10 @@ public sealed class LocalHubAccounts
         public string? FullName { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Description { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? AuthenticationType { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RadiusUsername { get; init; }
     }
     internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
     internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
@@ -87,6 +96,19 @@ public sealed class LocalHubAccounts
         Convert.ToHexStringLower(SHA256.HashData(account.Salt))[..32];
 
     public sealed record Authentication(string SubjectId, string SessionEpoch);
+    public sealed record RadiusAuthentication(string ProviderUsername, Authentication Account, RadiusHubProvider Provider);
+    internal static bool HasRadiusAccounts(Snapshot snapshot) =>
+        snapshot.Hubs.Any(hub => hub.Accounts.Any(account => account.AuthenticationType == "radius"));
+
+    private static string RadiusSessionEpoch(Account account, ulong providerRevision) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(
+            FormattableString.Invariant($"KERMARIA-RADIUS-SESSION-V1\0{SessionEpoch(account)}\0{providerRevision}"))))[..32];
+
+    private static bool ValidRadiusUsername(string? value)
+    {
+        try { return ValidPresentation(value, 253) && (value is null || new UTF8Encoding(false, true).GetByteCount(value) <= 253); }
+        catch (EncoderFallbackException) { return false; }
+    }
 
     static LocalHubEffectiveMode Resolve(Account account, LocalHubGroup[] groups, string mode)
     {
@@ -144,6 +166,18 @@ public sealed class LocalHubAccounts
             !ConfigurationStore.IsHaManaged(root) ? result : null;
     }
 
+    public RadiusAuthentication? PrepareRadiusAuthentication(string org, string hub, string username, string mode)
+    {
+        if (!ValidUsername(username) || mode is not ("l2" or "l3") || ConfigurationStore.IsHaManaged(root)) return null;
+        var snapshot = LoadStandalone();
+        var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
+        var account = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+        if (account is not { AuthenticationType: "radius" } || !Resolve(account, scope!.Groups, mode).Allowed) return null;
+        var configured = new RadiusHubSettingsStore(root).Read(org, hub);
+        if (configured?.Settings is not { } provider) return null;
+        return new(account.RadiusUsername ?? account.Username, new(SubjectId(account), RadiusSessionEpoch(account, configured.Revision)), provider);
+    }
+
     internal static string? VerifySnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
         => VerifySessionSnapshot(snapshot, org, hub, username, password, mode)?.SubjectId;
 
@@ -152,6 +186,7 @@ public sealed class LocalHubAccounts
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+        if (entry is { AuthenticationType: "radius" }) return null;
         // Missing users incur Argon2 work and cannot authenticate. Legacy PBKDF2
         // has a different cost, so this does not guarantee account timing anonymity.
         if (entry?.PasswordAlgorithm is not null && entry.PasswordAlgorithm != LocalPasswordHash.Algorithm) return null;
@@ -169,14 +204,16 @@ public sealed class LocalHubAccounts
 
 
     // This is a revocation filter, never a substitute for signed policy admission.
-    internal static bool AllowsSubject(Snapshot snapshot, string org, string hub, string subject, int layer, string sessionEpoch)
+    internal static bool AllowsSubject(Snapshot snapshot, string org, string hub, string subject, int layer, string sessionEpoch,
+        Func<ulong?>? radiusRevision = null)
     {
         if (layer is not (2 or 3)) return false;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var account = scope?.Accounts.SingleOrDefault(item => SubjectId(item) == subject);
-        return account is not null && scope is not null &&
-            SessionEpoch(account) == sessionEpoch &&
-            Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed;
+        if (account is null || scope is null || !Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed) return false;
+        return account.AuthenticationType == "radius"
+            ? radiusRevision?.Invoke() is ulong revision && RadiusSessionEpoch(account, revision) == sessionEpoch
+            : SessionEpoch(account) == sessionEpoch;
     }
 
     internal Snapshot ReadStandaloneSnapshot() => LoadStandalone();
@@ -293,7 +330,7 @@ public sealed class LocalHubAccounts
     }
 
     internal Snapshot BuildChange(Snapshot current, string org, string hub, LocalHubAccountChange input, ulong expected,
-        ProductConfiguration product)
+        ProductConfiguration product, bool allowRadius = true)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(input);
@@ -316,15 +353,30 @@ public sealed class LocalHubAccounts
         var accounts = input.Accounts.Select(next =>
         {
             existing.TryGetValue(next.Username, out var old);
-            if (old is null && next.Password is null) throw new InvalidDataException("New account requires a password");
+            string authentication = next.AuthenticationType ?? old?.AuthenticationType ?? "password";
+            if (authentication is not ("password" or "radius") || authentication == "radius" && (!allowRadius || next.Password is not null))
+                throw new InvalidDataException("Invalid account authentication method");
+            bool radius = authentication == "radius";
+            bool changedMethod = old is not null && (old.AuthenticationType == "radius") != radius;
+            if (!radius && next.Password is null && (old is null || changedMethod))
+                throw new InvalidDataException("Local password required");
+            if (radius && (old is null || changedMethod || next.Enabled && !old.Enabled) &&
+                new RadiusHubSettingsStore(root).Read(org, hub)?.Settings is null)
+                throw new InvalidDataException("Configured RADIUS provider required");
             string? fullName = ReadPresentation(next.FullName, old?.FullName, 128);
             string? description = ReadPresentation(next.Description, old?.Description, 512);
-            byte[] salt = next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
-            byte[] hash = next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
+            string? radiusName = ReadPresentation(next.RadiusUsername, radius ? old?.RadiusUsername : null, 253);
+            if (!ValidRadiusUsername(radiusName) || !radius && radiusName is not null)
+                throw new InvalidDataException("Invalid provider username");
+            byte[] salt = radius ? [] : next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
+            byte[] hash = radius ? [] : next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
             return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash)
             {
-                PasswordAlgorithm = next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
-                SessionEpoch = old is null || next.Password is not null || (old.Enabled && !next.Enabled)
+                AuthenticationType = radius ? "radius" : null,
+                RadiusUsername = radiusName,
+                PasswordAlgorithm = radius ? null : next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
+                SessionEpoch = old is null || changedMethod || next.Password is not null || old.Enabled && !next.Enabled ||
+                    radius && (old.RadiusUsername != radiusName || radiusName is null && old.Username != next.Username)
                     ? Guid.NewGuid() : old.SessionEpoch,
                 FullName = fullName,
                 Description = description
@@ -382,7 +434,7 @@ public sealed class LocalHubAccounts
         if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
         var accounts = scope.Accounts.Select(account => new LocalHubAccountView(account.Username, account.Enabled, account.GroupIds,
             account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray(),
-            account.FullName, account.Description)).ToArray();
+            account.FullName, account.Description, account.AuthenticationType, account.RadiusUsername)).ToArray();
         return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
     }
 
@@ -439,12 +491,20 @@ public sealed class LocalHubAccounts
             var ids = hub.Groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
             if (hub.Accounts is not { Length: <= 128 } || hub.Accounts.Any(account => account is null || !ValidUsername(account.Username) ||
                 !ValidPresentation(account.FullName, 128) || !ValidPresentation(account.Description, 512) ||
-                account.Id == Guid.Empty || account.SessionEpoch == Guid.Empty || !subjects.Add(account.Id) || account.Salt is not { Length: 32 } ||
-                account.PasswordHash is not { Length: 32 } ||
-                (account.PasswordAlgorithm is not null && account.PasswordAlgorithm != LocalPasswordHash.Algorithm)) ||
+                account.Id == Guid.Empty || account.SessionEpoch == Guid.Empty || !subjects.Add(account.Id) ||
+                !ValidStoredCredentials(account)) ||
                 hub.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hub.Accounts.Length)
                 throw new InvalidDataException("Invalid local accounts");
             foreach (var account in hub.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, ids);
         }
     }
+
+    private static bool ValidStoredCredentials(Account account) => account.AuthenticationType switch
+    {
+        null => account.Salt is { Length: 32 } && account.PasswordHash is { Length: 32 } &&
+            (account.PasswordAlgorithm is null or LocalPasswordHash.Algorithm) && account.RadiusUsername is null,
+        "radius" => account.Salt is { Length: 0 } && account.PasswordHash is { Length: 0 } &&
+            account.PasswordAlgorithm is null && account.SessionEpoch is not null && ValidRadiusUsername(account.RadiusUsername),
+        _ => false
+    };
 }

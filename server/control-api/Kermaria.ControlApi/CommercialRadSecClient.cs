@@ -5,14 +5,11 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Kermaria.Configuration;
 
 internal sealed record RadSecEndpoint(string Host, int Port, string NasIdentifier)
 {
-    internal bool Valid => Host is { Length: >= 1 and <= 253 } &&
-        Uri.CheckHostName(Host) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6 &&
-        Host.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '.' or ':') &&
-        Port is >= 1 and <= 65535 && NasIdentifier is { Length: >= 1 and <= 253 } &&
-        NasIdentifier.All(character => character is >= '!' and <= '~');
+    internal bool Valid => RadiusHubProvider.ValidEndpoint(Host, Port, NasIdentifier);
 }
 
 internal enum RadSecDecision { Accepted, Rejected, ChallengeRequired }

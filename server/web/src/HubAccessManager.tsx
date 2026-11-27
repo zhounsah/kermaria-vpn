@@ -2,7 +2,7 @@ import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
-import LocalPasswordEditor, { type LocalPasswordChange } from "./LocalPasswordEditor";
+import HubAccountEditor, { type HubAccountChange } from "./HubAccountEditor";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
 import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
@@ -18,7 +18,7 @@ type Props = { organizationId: string; hubId: string; disabled: boolean; token?:
   onReviewPolicy?: (scope: LocalHubScope) => void; onUsersChanged?: () => void; onCreateAdAttachment?: () => void };
 type Group = { id: string; organizationId: string; hubId: string; name: string; enabled: boolean; [key: string]: unknown };
 type User = { id: string; organizationId: string; hubId: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; groupIds: string[]; enabled: boolean; [key: string]: unknown };
-type AuthType = "password" | "certificate" | "ad";
+type AuthType = "password" | "certificate" | "ad" | "radius";
 type Directory = { schemaVersion: 1; revision: number; groups: Group[]; users: User[]; [key: string]: unknown };
 type Editor = { kind: "user"; originalId: string | null; originalFingerprint: string | null; value: User } | { kind: "group"; originalId: string | null; originalFingerprint: string | null; value: Group };
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -66,6 +66,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [directoryError, setDirectoryError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [authType, setAuthType] = useState<AuthType | null>(null);
+  const [radiusConfigured, setRadiusConfigured] = useState(false);
   const [localEdit, setLocalEdit] = useState<LocalAccount | null>(null);
   const [localAccounts, setLocalAccounts] = useState<LocalHubSnapshot | null>(null);
   const accountReads = useRef(0);
@@ -182,9 +183,13 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     if (disabled || busy) return;
     setBusy(true);
     try {
-      const network = await readLocalNetwork(localNetworkPath(organizationId, hubId), token).catch(() => null);
+      const [network, radius] = await Promise.all([
+        readLocalNetwork(localNetworkPath(organizationId, hubId), token).catch(() => null),
+        request(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/radius`, token).catch(() => null)
+      ]);
       if (currentScope.current !== scope) return;
       setPasswordNetwork(network);
+      setRadiusConfigured(isObject(radius) && radius.organizationId === organizationId && radius.hubId === hubId && isObject(radius.settings));
       changeAuthType("password");
     } finally { setBusy(false); }
   }
@@ -207,11 +212,11 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     } catch { setEditError(t("Impossible de lire le certificat public.", "Unable to read the public certificate.")); }
     finally { setBusy(false); }
   }
-  function accountInput(account: LocalAccount): LocalPasswordChange {
+  function accountInput(account: LocalAccount): HubAccountChange {
     const { username, enabled, groupIds, allowModes, denyModes } = account;
     return { username, enabled, groupIds, allowModes, denyModes };
   }
-  async function saveAccounts(accounts: LocalPasswordChange[], reason: string): Promise<LocalHubSnapshot | null> {
+  async function saveAccounts(accounts: HubAccountChange[], reason: string): Promise<LocalHubSnapshot | null> {
     if (!localAccounts || disabled || busy) return null;
     ++accountReads.current;
     setBusy(true); setEditError(""); setNotice("");
@@ -233,7 +238,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       return null;
     } finally { setBusy(false); }
   }
-  async function saveLocalAccount(change: LocalPasswordChange, activate: boolean, target: LocalAccount | null = localEdit) {
+  async function saveLocalAccount(change: HubAccountChange, activate: boolean, target: LocalAccount | null = localEdit) {
     if (!localAccounts) return;
     if (!target && localAccounts.accounts.some(account => account.username.toLowerCase() === change.username.toLowerCase())) {
       setEditError(t("Cet identifiant existe déjà dans ce hub.", "This username already exists in this hub."));
@@ -422,7 +427,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       <div className="table-wrap"><table><thead><tr><th>{t("Utilisateur", "User")}</th><th>{t("Authentification", "Authentication")}</th>
         <th>{t("Groupes", "Groups")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>
         {localAccounts?.accounts.map(account => <tr key={account.subjectId}>
-          <td>{account.username}{account.fullName && <span className="ham-secondary-text">{account.fullName}</span>}</td><td>{t("Mot de passe local", "Local password")}</td>
+          <td>{account.username}{account.fullName && <span className="ham-secondary-text">{account.fullName}</span>}</td>
+          <td>{account.authenticationType === "radius" ? "RADIUS" : t("Mot de passe local", "Local password")}</td>
           <td>{account.groupIds.map(id => localAccounts.groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{account.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
           <td className="ham-actions">
@@ -496,12 +502,14 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         <option value="password">{t("Mot de passe local", "Local password")}</option>
         <option value="certificate">{t("Certificat individuel", "Individual certificate")}</option>
         {onCreateAdAttachment && <option value="ad">Active Directory</option>}
-        <option disabled>{t("RADIUS — indisponible", "RADIUS — unavailable")}</option>
+        <option value="radius" disabled={!radiusConfigured}>{radiusConfigured ? "RADIUS" :
+          t("RADIUS — fournisseur à configurer", "RADIUS — provider setup required")}</option>
         <option disabled>{t("Certificat signé — indisponible", "Signed certificate — unavailable")}</option>
         <option disabled>{t("Certificat et mot de passe — indisponible", "Certificate and password — unavailable")}</option>
       </select></label>}
-      {(authType === "password" || localEdit) && (localAccounts ?
-        <LocalPasswordEditor account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
+      {(authType === "password" || authType === "radius" || localEdit) && (localAccounts ?
+        <HubAccountEditor key={authType ?? localEdit?.subjectId} account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
+          radius={authType === "radius" || localEdit?.authenticationType === "radius"}
           defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true}
           defaultEthernetVlan={defaultEthernetVlan} onSave={saveLocalAccount}/> :
         <p role="status">{t("Les comptes locaux doivent être chargés avant l’enregistrement.", "Local accounts must be loaded before saving.")}</p>)}

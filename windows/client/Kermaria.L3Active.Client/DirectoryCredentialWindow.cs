@@ -25,7 +25,7 @@ internal sealed class DirectoryCredentialWindow : Window
         if (!string.IsNullOrEmpty(profile.Organization)) target += $"\nOrganisation : {profile.Organization}";
         panel.Children.Add(new TextBlock { Text = target, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) });
         accountType.Items.Add("Compte VPN existant ou Active Directory");
-        accountType.Items.Add("Compte local du hub");
+        accountType.Items.Add("Compte du hub (local ou RADIUS)");
         accountType.SelectedIndex = 0;
         panel.Children.Add(new TextBlock { Text = "Type de compte" }); panel.Children.Add(accountType);
         username.Text = initialUsername;

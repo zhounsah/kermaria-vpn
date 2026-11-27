@@ -155,6 +155,17 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal((await previousSetup.json()).error, process.platform === "win32" ? "initial_protection_existing_trust" : "windows_required");
   await assert.rejects(stat(resolve(data, "policy-authority")), { code: "ENOENT" });
   const accountsPath = `/api/v1/local-hub-accounts/${hub.organizationId}/${hub.id}`;
+  const radiusFixture = spawn("dotnet", [initializer, "--browser-radius-provider-fixture", data, hub.organizationId, hub.id],
+    { windowsHide: true, stdio: ["ignore", "ignore", "inherit"], env });
+  assert.equal((await once(radiusFixture, "exit"))[0], 0);
+  await button("Créer un utilisateur").click();
+  const radiusDialog = page.getByRole("dialog");
+  await radiusDialog.getByLabel("Type d’authentification").selectOption("radius");
+  await radiusDialog.getByLabel("Identifiant", { exact: true }).fill("compte-radius");
+  await radiusDialog.getByLabel("Identifiant chez le fournisseur (facultatif)").fill("compte@radius.example");
+  assert.equal(await radiusDialog.locator('input[type="password"]').count(), 0);
+  await submit("PUT", accountsPath, button("Enregistrer", radiusDialog));
+  await page.getByRole("row").filter({ hasText: "compte-radius" }).getByRole("cell", { name: "RADIUS", exact: true }).waitFor();
 
   await button("Groupes et accès").click();
   await button("Créer un groupe local").click();
@@ -255,6 +266,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
     { vlanId: 37, createSegment: true, canApplyNewAccounts: true });
   await button("Hubs virtuels").click();
   await button("Gérer Hub de la recette locale").click();
+  await page.getByRole("row").filter({ hasText: "compte-radius" }).getByRole("cell", { name: "RADIUS", exact: true }).waitFor();
   await account.getByText("Désactivé", { exact: true }).waitFor();
   await account.getByText("Compte de la recette", { exact: true }).waitFor();
   await button("Sessions").click();

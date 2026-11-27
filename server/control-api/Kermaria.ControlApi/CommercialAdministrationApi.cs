@@ -25,7 +25,7 @@ public static class CommercialAdministrationApi
                 FeatureState("ports", "available", portsRuntime, "engine_policy_admission_not_connectivity"),
                 FeatureState("network", "unavailable", "unavailable", "configured_objects_do_not_prove_runtime"),
                 FeatureState("bridges", "available", bridgesRuntime, "bridge_handle_observation_not_connectivity"),
-                FeatureState("radius", "unavailable", "unavailable", "no_commercial_radius_provider")
+                FeatureState("radius", "available", CommercialRadiusApi.Runtime(store, root), "radius_1_1_configuration_not_admission")
             }});
         });
         group.MapGet("/diagnostics", () => Results.Json(new {

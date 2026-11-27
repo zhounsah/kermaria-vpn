@@ -2,23 +2,26 @@ import { useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import type { LocalAccount, LocalGroup, LocalRules } from "./localHubAccountApi";
 
-export type LocalPasswordChange = LocalRules & {
+export type HubAccountChange = LocalRules & {
   username: string;
   fullName?: string | null;
   description?: string | null;
   enabled: boolean;
   groupIds: string[];
   password?: string;
+  authenticationType?: "radius" | "password";
+  radiusUsername?: string | null;
 };
 
-export default function LocalPasswordEditor({ account, groups, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan, onSave }: {
+export default function HubAccountEditor({ account, groups, radius, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan, onSave }: {
   account: LocalAccount | null;
   groups: LocalGroup[];
+  radius: boolean;
   disabled: boolean;
   defaultGroupId: string | null;
   automaticActivation: boolean;
   defaultEthernetVlan: number | null;
-  onSave: (change: LocalPasswordChange, activate: boolean) => Promise<void>;
+  onSave: (change: HubAccountChange, activate: boolean) => Promise<void>;
 }) {
   const { t } = useLanguage();
   const [username, setUsername] = useState(account?.username ?? "");
@@ -43,26 +46,34 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
     const confirmation = String(fields.get("confirmation") ?? "");
     const fullName = String(fields.get("fullName") ?? "").trim() || null;
     const description = String(fields.get("description") ?? "").trim() || null;
+    const radiusUsername = String(fields.get("radiusUsername") ?? "").trim() || null;
     if (password !== confirmation) {
       setError(t("Les mots de passe diffèrent.", "The passwords do not match."));
       return;
     }
-    if ((!account || password !== "") && (password.length < 12 || password.length > 128)) {
+    if (!radius && (!account || password !== "") && (password.length < 12 || password.length > 128)) {
       setError(t("Saisissez un mot de passe de 12 à 128 caractères.", "Enter a password of 12 to 128 characters."));
       return;
     }
     setError("");
-    await onSave({ username, enabled, groupIds, fullName, description, ...rules, ...(password ? { password } : {}) },
+    if (radiusUsername && new TextEncoder().encode(radiusUsername).length > 253) {
+      setError(t("L’identifiant du fournisseur dépasse la taille autorisée.", "The provider username exceeds the maximum size."));
+      return;
+    }
+    await onSave({ username, enabled, groupIds, fullName, description, ...rules,
+      ...(radius ? { authenticationType: "radius", radiusUsername } : password ? { password } : {}) },
       !usesOnlyDefaultGroup || automaticActivation);
   }
   return <form onSubmit={event => void submit(event)}>
     <fieldset disabled={disabled}>
       <label>{t("Identifiant", "Username")}<input required readOnly={!!account} autoComplete="off" maxLength={64}
         value={username} onChange={event => setUsername(event.target.value)}/></label>
+      {radius ? <label>{t("Identifiant chez le fournisseur (facultatif)", "Provider username (optional)")}
+        <input name="radiusUsername" autoComplete="off" maxLength={253} defaultValue={account?.radiusUsername ?? ""}/></label> : <>
       <label>{account ? t("Nouveau mot de passe (facultatif)", "New password (optional)") : t("Mot de passe", "Password")}
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
       <label>{t("Confirmer le mot de passe", "Confirm password")}
-        <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label>
+        <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label></>}
       {defaultEthernetVlan !== null && <label><input type="checkbox" checked={rules.allowModes.includes("l2")}
         onChange={event => {
           const allowed = event.target.checked;

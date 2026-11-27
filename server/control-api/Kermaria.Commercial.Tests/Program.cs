@@ -11,6 +11,22 @@ if (args is ["--radsec-fixture"])
     await RadSecClientTests.RunAsync();
     return;
 }
+if (args is ["--radsec-fixture", var brokerScratch])
+{
+    await RadSecClientTests.RunAsync(Path.GetFullPath(brokerScratch));
+    return;
+}
+if (args is ["--browser-radius-provider-fixture", var browserFixture, var fixtureOrganization, var fixtureHub])
+{
+    string fixture = Path.GetFullPath(browserFixture);
+    if (!File.Exists(Path.Combine(fixture, "browser-fixture.token")))
+        throw new InvalidDataException("Browser test data directory required");
+    var product = new ConfigurationStore(fixture);
+    new RadiusHubSettingsStore(fixture).Commit(product, fixtureOrganization, fixtureHub, 0,
+        new RadiusHubProvider("localhost", 65534, "browser-fixture", new string('a', 64)),
+        "fixture", "Configure an isolated browser test provider");
+    return;
+}
 if (args is ["--admission-client-contract"])
 {
     await AdmissionClientContractTests.RunAsync();
