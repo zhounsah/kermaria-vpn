@@ -305,7 +305,7 @@ public static class CommercialDirectoryAuthenticationApi
         var sid=new SecurityIdentifier(sidBytes,0);
         return (actual,sid.Value);
     }
-    static async Task<byte[]> ReadBody(HttpContext context,int maximum)
+    internal static async Task<byte[]> ReadBody(HttpContext context,int maximum)
     {
         if(!context.Request.HasJsonContentType()||context.Request.ContentLength is null or <1||context.Request.ContentLength>maximum)throw new InvalidDataException("Bounded JSON required");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);deadline.CancelAfter(TimeSpan.FromSeconds(10));

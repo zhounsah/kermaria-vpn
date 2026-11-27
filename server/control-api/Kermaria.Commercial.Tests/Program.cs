@@ -5,6 +5,12 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+
+if (args is ["--radsec-fixture"])
+{
+    await RadSecClientTests.RunAsync();
+    return;
+}
 if (args is ["--admission-client-contract"])
 {
     await AdmissionClientContractTests.RunAsync();

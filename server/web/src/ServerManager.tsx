@@ -5,7 +5,7 @@ import HubPasswordNetwork from "./HubPasswordNetwork";
 import HubTrafficRulesStatus, { readHubTrafficRulesStatus } from "./HubTrafficRulesStatus";
 import BridgeStatus from "./BridgeStatus";
 import ADDirectorySettings from "./ADDirectorySettings";
-import CommercialOperations from "./CommercialOperations";
+import RadiusSettings from "./RadiusSettings";
 import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
 import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalHubScope } from "./localHubAccountApi";
@@ -71,8 +71,9 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [passwordNetworkEditing, setPasswordNetworkEditing] = useState(false);
   const [bridgeEditing, setBridgeEditing] = useState(false);
   const [adEditing,setAdEditing]=useState(false);
+  const [radiusEditing,setRadiusEditing]=useState(false);
   const reportEditorEditing = useCallback((editing: boolean) => setEditorEditing(editing), []);
-  useEffect(() => { onEditingChange(creating || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || !!localReview); return () => onEditingChange(false); }, [creating, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, bridgeEditing, adEditing, !!localReview, onEditingChange]);
+  useEffect(() => { onEditingChange(creating || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview); return () => onEditingChange(false); }, [creating, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, bridgeEditing, adEditing, radiusEditing, !!localReview, onEditingChange]);
   const draft = parseDraft(value);
   if (!draft) return <div className="server-manager"><p role="alert">{t("Le brouillon est invalide. Corrigez le document avancé avant de poursuivre.", "The draft is invalid. Correct the advanced document before continuing.")}</p><textarea aria-label={t("Réparer la configuration avancée", "Repair advanced configuration")} rows={20} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} /></div>;
   const organizations = draft.organizations as Row[];
@@ -81,7 +82,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const detail = hubs.find(hub => hub.id === detailsId);
   const accessHub = detail;
   const dirty = value !== JSON.stringify(editableConfiguration(baseline), null, 2);
-  const locked = disabled || committing || creating || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || !!localReview;
+  const locked = disabled || committing || creating || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || radiusEditing || !!localReview;
   const organizationLabel = (id: unknown) => {
     const org = organizations.find(row => row.id === id);
     return org ? display(org) + (organizations.filter(row => display(row) === display(org)).length > 1 ? ` (${text(id)})` : "") : text(id);
@@ -189,8 +190,9 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     <div className="sm-hub-content">
     {hubSection === "authentication" && <>
       <ADDirectorySettings key={`ad:${accessHub.organizationId}`} organizationId={text(accessHub.organizationId)} token={token}
-        disabled={disabled || dirty || !!localReview} onEditingChange={setAdEditing} />
-      <CommercialOperations featureId="radius" token={token ?? ""}/>
+        disabled={disabled || dirty || radiusEditing || !!localReview} onEditingChange={setAdEditing} />
+      <RadiusSettings key={`radius:${accessHub.organizationId}:${accessHub.id}`} organizationId={text(accessHub.organizationId)}
+        hubId={text(accessHub.id)} token={token} disabled={disabled || dirty || adEditing || !!localReview} onEditingChange={setRadiusEditing}/>
     </>}
     {(hubSection === "users" || hubSection === "groups" || hubSection === "sessions") && <HubAccessManager key={`${accessHub.organizationId}:${accessHub.id}:${accessRefresh}:${hubSection}`} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} view={hubSection}
       disabled={disabled || committing || dirty || adEditing || attachmentEditing || passwordNetworkEditing || !!localReview} token={token} onEditingChange={setAccessEditing}

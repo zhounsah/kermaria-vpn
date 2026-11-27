@@ -136,6 +136,12 @@ test("commercial console saves a hub, password accounts and ACL through its real
   const configurationWithHub = await readConfig();
   const hub = configurationWithHub.hubs[0];
   assert.equal(hub.name, "Hub de la recette locale");
+  await button("Authentification").click();
+  await page.getByRole("heading", { name: "Fournisseur RADIUS" }).waitFor();
+  assert.equal(await page.getByLabel("Serveur RADIUS", { exact: true }).inputValue(), "");
+  assert.equal(await button("Enregistrer le fournisseur").isDisabled(), true);
+  assert.equal(await button("Tester le transport").count(), 0);
+  await button("Utilisateurs").click();
   const protection = { organizationId: hub.organizationId, expectedConfigurationRevision: configurationWithHub.revision, confirmLocalCustody: true };
   const unconfirmed = await initializeProtection({ ...protection, confirmLocalCustody: false });
   assert.equal(unconfirmed.status(), 409);

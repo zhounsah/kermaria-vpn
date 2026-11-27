@@ -263,6 +263,7 @@ public static class CommercialControl
         app.MapCommercialIdentityApi(store,new HubIdentityDirectory(directory),()=>administratorId!);
         app.MapLocalHubAccounts(store,directory,()=>administratorId!);
         CommercialDirectoryAuthenticationApi.Map(app,store,directory,()=>administratorId!);
+        CommercialRadiusApi.Map(app,store,directory,()=>administratorId!);
         CommercialSessionsApi.MapCommercialSessionsApi(app,store,directory,()=>administratorId!);
         CommercialEngineSetupApi.MapCommercialEngineSetupApi(app,store,directory,()=>administratorId!);
         EngineProvisionApi.Map(app,directory,()=>administratorId!);

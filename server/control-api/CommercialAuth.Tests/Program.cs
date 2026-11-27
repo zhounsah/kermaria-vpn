@@ -592,6 +592,18 @@ try{
  var current = product.Read();
  product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },
      current.Revision, "qa-admin", "isolated hub accounts fixture");
+ const string radius = "/api/v1/hubs/qa-org/qa-hub/radius";
+ using (await Check("anonymous RADIUS settings read refused", anonymous, radius, HttpStatusCode.Unauthorized)) { }
+ using (var freshRadius = await Check("RADIUS unset on a new hub", authenticated, radius, HttpStatusCode.OK))
+     if (freshRadius.RootElement.GetProperty("revision").GetString() != "0" ||
+         freshRadius.RootElement.GetProperty("settings").ValueKind != JsonValueKind.Null)
+         throw new InvalidOperationException("An unconfigured hub has a RADIUS provider");
+ using (await Check("RADIUS configuration requires an existing hub", authenticated,
+     "/api/v1/hubs/qa-org/no-hub/radius", HttpStatusCode.NotFound)) { }
+ using (await Check("RADIUS settings reject unknown password fields", authenticated, radius, HttpStatusCode.BadRequest, HttpMethod.Put,
+     "{\"settings\":null,\"password\":\"fixture\"}", true, "0")) { }
+ using (await Check("RADIUS transport test requires a saved provider", authenticated, radius + "/verify-transport",
+     HttpStatusCode.Conflict, HttpMethod.Post, null, true, "0")) { }
  using (var acl = await Check("ACL requires a linked engine", authenticated, trafficApplication, HttpStatusCode.OK))
      if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
          throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
