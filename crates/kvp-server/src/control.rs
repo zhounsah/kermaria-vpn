@@ -97,13 +97,33 @@ pub(crate) enum AdmissionMode {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AdmissionPolicyExpectation {
+    pub revision: u64,
+    pub sha256: String,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct AdmissionMaintenanceRequest {
     pub organization: String,
     pub base_revision: u64,
     pub admission: AdmissionMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disconnect_existing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_policy: Option<AdmissionPolicyExpectation>,
     pub reason_hash: String,
     pub key: String,
+}
+
+impl AdmissionMaintenanceRequest {
+    pub(crate) fn valid_options(&self) -> bool {
+        (!self.disconnect_existing || self.admission == AdmissionMode::Draining)
+            && self.expected_policy.as_ref().is_none_or(|policy| {
+                self.admission == AdmissionMode::Open && policy.revision != 0 && hex_hash(&policy.sha256)
+            })
+    }
 }
 
 pub(crate) struct ControlStore {
@@ -273,6 +293,7 @@ fn replay_control_journal(bytes: &[u8], organization: &str) -> std::io::Result<C
                         || request.organization != organization
                         || request.key != p.key
                         || !hex_hash(&request.reason_hash)
+                        || !request.valid_options()
                         || request.base_revision != admission_revision
                         || request.admission == admission_mode
                         || admission_revision.checked_add(1).is_none()
@@ -449,6 +470,7 @@ impl ControlStore {
         if !super::valid_id(&request.organization)
             || !hex_hash(&request.reason_hash)
             || !valid_key(&request.key)
+            || !request.valid_options()
         {
             return Err(400);
         }
@@ -1020,6 +1042,8 @@ mod admission_tests {
             organization: "org-a".into(),
             base_revision: 0,
             admission: AdmissionMode::Draining,
+            disconnect_existing: false,
+            expected_policy: None,
             reason_hash: sha(b"reason"),
             key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
         }
@@ -1164,6 +1188,41 @@ mod admission_tests {
         let store = ControlStore::open(config(&path)).unwrap();
         assert_eq!(store.admission_revision(), 2);
         assert!(store.admission_mode() == AdmissionMode::Open);
+    }
+    #[test]
+    fn disconnect_admission_survives_restart_and_replay_is_fenced() {
+        let (_dir, cfg) = setup();
+        let path = cfg.journal_path.clone();
+        let mut store = ControlStore::open(cfg).unwrap();
+        let legacy = request();
+        assert!(!serde_json::to_string(&legacy).unwrap().contains("disconnectExisting"));
+        store.change_admission(&legacy).unwrap();
+        let mut open = request();
+        open.base_revision = 1;
+        open.admission = AdmissionMode::Open;
+        open.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into();
+        store.change_admission(&open).unwrap();
+        let mut disconnect = request();
+        disconnect.base_revision = 2;
+        disconnect.key = "391a568f-bec0-4924-badd-94c5fa0b8cac".into();
+        disconnect.disconnect_existing = true;
+        store.change_admission(&disconnect).unwrap();
+        drop(store);
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.admission_revision(), 3);
+        assert!(store.admission_mode() == AdmissionMode::Draining);
+        assert_eq!(store.change_admission(&disconnect), Ok(()));
+        open.base_revision = 3;
+        open.key = "391a568f-bec0-4924-badd-94c5fa0b8cad".into();
+        store.change_admission(&open).unwrap();
+        assert_eq!(store.change_admission(&disconnect), Err(409));
+        open.disconnect_existing = true;
+        assert_eq!(store.change_admission(&open), Err(400));
+        drop(store);
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.admission_revision(), 4);
+        assert!(store.admission_mode() == AdmissionMode::Open);
+        assert_eq!(store.change_admission(&disconnect), Err(409));
     }
     #[test]
     fn admission_failed_write_poison_and_validation() {

@@ -1315,9 +1315,31 @@ async fn change_admission_maintenance(
     let mut engine = source.engine.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     authorize_control(&engine, &headers, &query.organization)?;
     if !maintenance_listener_running(&engine) { return Err(StatusCode::SERVICE_UNAVAILABLE); }
+    if !request.valid_options() { return Err(StatusCode::BAD_REQUEST); }
+    if let Some(expected) = &request.expected_policy {
+        let now = crate::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        if engine.policy.revision != expected.revision || now < engine.policy.issued_at || now >= engine.policy.expires_at ||
+            kvp_policy::fingerprint(&engine.policy_document) != expected.sha256 {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
     let control = engine.control.as_mut().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     control.change_admission(&request)
         .map_err(|code| StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if request.disconnect_existing {
+        let keys: Vec<_> = engine.sessions.iter()
+            .filter(|(_, session)| session.listener_id == "commercial-tls" && session.transport == "tls_tcp")
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            // Dropping the session closes its transport while the engine lock is held.
+            engine.sessions.remove(&key);
+            if let Ok(hub) = engine.fabric.hub_mut(&key.0, &key.0, &key.1) {
+                let purged = hub.forget_port(key.2).unwrap_or(0);
+                eprintln!("{}", serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":key.2, "entries":purged, "mode":source.mode}));
+            }
+        }
+    }
     let control = engine.control.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(maintenance_snapshot(&source, &engine, control))
 }
@@ -2373,6 +2395,7 @@ mod tests {
         assert_eq!(initial["listenerBound"], true);
         assert_eq!(initial["admissionLoopRunning"], false);
         let (stop, shutdown) = tokio::sync::oneshot::channel();
+        let engine_state = server.state.clone();
         let engine_task = tokio::spawn(server.run_commercial_certificate(endpoint, vec![], async move { let _ = shutdown.await; }));
         let observed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
@@ -2466,7 +2489,47 @@ mod tests {
         let mut c = tokio::time::timeout(deadline, start_client(&client_tls[2], address, 4)).await.unwrap();
         tokio::time::timeout(deadline, c.read_exact(&mut admission)).await.unwrap().unwrap();
         assert_eq!(&admission[..4], b"KVA5");
-        drop(c);
+        let mut a = tokio::time::timeout(deadline, start_client(&client_tls[0], address, 5)).await.unwrap();
+        tokio::time::timeout(deadline, a.read_exact(&mut admission)).await.unwrap().unwrap();
+        // Hold one real TLS session in the pending state to exercise its close handle.
+        engine_state.lock().unwrap().sessions.get_mut(&("org-a".into(), "hub".into(), 3)).unwrap().admitted = false;
+        let before = body_json(get_request(status_address, &control_token, maintenance_path).await);
+        assert_eq!(before["activeSessions"], 1);
+        assert_eq!(before["pendingSessions"], 1);
+        let invalid = serde_json::json!({"organization":"org-a","baseRevision":2,"admission":"open",
+            "disconnectExisting":true,"reasonHash":"a".repeat(64),"key":"40000000-0000-0000-0000-000000000003"}).to_string();
+        assert!(body_request("PUT", status_address, &control_token, maintenance_path, &invalid).await.starts_with("HTTP/1.1 400"));
+        let disconnect = serde_json::json!({"organization":"org-a","baseRevision":2,"admission":"draining",
+            "disconnectExisting":true,"reasonHash":"f".repeat(64),"key":"40000000-0000-0000-0000-000000000004"}).to_string();
+        assert!(body_request("PUT", status_address, &token, maintenance_path, &disconnect).await.starts_with("HTTP/1.1 401"));
+        let disconnected = body_json(body_request("PUT", status_address, &control_token, maintenance_path, &disconnect).await);
+        assert_eq!(disconnected["revision"], 3);
+        assert_eq!(disconnected["admission"], "draining");
+        assert_eq!(disconnected["activeSessions"], 0);
+        assert_eq!(disconnected["pendingSessions"], 0);
+        assert_eq!(body_json(body_request("PUT", status_address, &control_token, maintenance_path, &disconnect).await), disconnected);
+        for stream in [&mut a, &mut c] {
+            assert!(tokio::time::timeout(deadline, stream.read_exact(&mut admission)).await.unwrap().is_err());
+        }
+        let mut refused = tokio::time::timeout(deadline, start_client(&client_tls[1], address, 6)).await.unwrap();
+        assert!(tokio::time::timeout(deadline, refused.read_exact(&mut admission)).await.unwrap().is_err());
+        let mut reopen_again = serde_json::json!({"organization":"org-a","baseRevision":3,"admission":"open",
+            "reasonHash":"a".repeat(64),"key":"40000000-0000-0000-0000-000000000005",
+            "expectedPolicy":{"revision":1,"sha256":"e".repeat(64)}});
+        assert!(body_request("PUT", status_address, &control_token, maintenance_path, &reopen_again.to_string()).await.starts_with("HTTP/1.1 409"));
+        assert_eq!(body_json(get_request(status_address, &control_token, maintenance_path).await)["admission"], "draining");
+        reopen_again["expectedPolicy"]["sha256"] = kvp_policy::fingerprint(&document).into();
+        assert_eq!(body_json(body_request("PUT", status_address, &control_token, maintenance_path, &reopen_again.to_string()).await)["revision"], 4);
+        let mut newer = tokio::time::timeout(deadline, start_client(&client_tls[1], address, 7)).await.unwrap();
+        tokio::time::timeout(deadline, newer.read_exact(&mut admission)).await.unwrap().unwrap();
+        assert!(body_request("PUT", status_address, &control_token, maintenance_path, &disconnect).await.starts_with("HTTP/1.1 409"));
+        assert_eq!(body_json(get_request(status_address, &control_token, maintenance_path).await)["activeSessions"], 1);
+        let mut peer = tokio::time::timeout(deadline, start_client(&client_tls[0], address, 8)).await.unwrap();
+        tokio::time::timeout(deadline, peer.read_exact(&mut admission)).await.unwrap().unwrap();
+        peer.write_all(&packet).await.unwrap();
+        tokio::time::timeout(deadline, newer.read_exact(&mut received)).await.unwrap().unwrap();
+        assert_eq!(received, packet);
+        drop((a, c, newer, peer));
         println!("PASS KVP5 commercial drain: two admitted sessions relayed Ethernet, new client refused, zero observed, reopen admits client");
         stop.send(()).unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(2), engine_task).await.unwrap().unwrap();
