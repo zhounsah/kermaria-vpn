@@ -188,6 +188,30 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await submit("PUT", accountsPath, button("Désactiver", account));
   await account.getByText("Désactivé", { exact: true }).waitFor();
 
+  await button("Réseau et VLAN").click();
+  await page.getByText("Réseau des comptes locaux", { exact: true }).click();
+  const networkPath = `/api/v1/policy-authoring/local-network/${hub.organizationId}/${hub.id}`;
+  await page.getByLabel("VLAN", { exact: true }).fill("37");
+  await page.getByLabel(/Créer le segment Ethernet si ce VLAN est libre/).check();
+  await page.getByLabel(/Proposer l’accès Ethernet à ce VLAN/).check();
+  await submit("PUT", networkPath, button("Enregistrer le réglage réseau"));
+  await page.getByText("Réglage réseau enregistré.", { exact: true }).waitFor();
+  await button("Utilisateurs").click();
+  await button("Créer un utilisateur").click();
+  await userDialog.getByLabel("Identifiant", { exact: true }).fill("compte-ethernet");
+  assert.equal(await userDialog.getByLabel("Accès Ethernet · VLAN 37", { exact: true }).isChecked(), true);
+  await fillPassword("Mot de passe");
+  const preview = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/policy-authoring/local-rights/prepare-current");
+  await submit("PUT", accountsPath, button("Enregistrer", userDialog));
+  const unavailable = await preview;
+  assert.equal(unavailable.status(), 409);
+  assert.equal((await unavailable.json()).error, "local_rights_engine_unavailable");
+  await page.getByText(/Droits en attente. Vérifiez que le moteur VPN est configuré/).waitFor();
+  const savedAccounts = await page.request.get(origin + accountsPath, { headers: { Authorization: `Bearer ${credential}` } });
+  const ethernet = (await savedAccounts.json()).accounts.find(item => item.username === "compte-ethernet");
+  assert.deepEqual(ethernet.groupIds, []);
+  assert.deepEqual(ethernet.allowModes, ["l2"]);
+
   await button("Règles de trafic").click();
   await button("Ajouter").click();
   await page.getByRole("combobox", { name: /^Action/ }).selectOption("deny");
@@ -214,6 +238,9 @@ test("commercial console saves a hub, password accounts and ACL through its real
   const restarted = await readConfig();
   assert.equal(restarted.hubs[0].id, hub.id);
   assert.equal(restarted.acl[0].hubId, hub.id);
+  const network = await page.request.get(origin + networkPath, { headers: { Authorization: `Bearer ${credential}` } });
+  assert.deepEqual(await network.json().then(({ vlanId, createSegment, canApplyNewAccounts }) => ({ vlanId, createSegment, canApplyNewAccounts })),
+    { vlanId: 37, createSegment: true, canApplyNewAccounts: true });
   await button("Hubs virtuels").click();
   await button("Gérer Hub de la recette locale").click();
   await account.getByText("Désactivé", { exact: true }).waitFor();
@@ -223,6 +250,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
-  assert.deepEqual(policyWrites, [], "saved configuration and password-only changes do not publish policy writes");
+  assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current"],
+    "only the account authorized for Ethernet requested a preview");
   assert.deepEqual(errors, []);
 });

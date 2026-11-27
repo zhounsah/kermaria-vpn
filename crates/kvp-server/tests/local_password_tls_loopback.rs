@@ -16,7 +16,6 @@ const PASSWORD: &str = "fixture-password";
 type Client = tokio_rustls::client::TlsStream<tokio::net::TcpStream>;
 
 fn policy() -> VerifiedPolicy {
-    let signer = Ed25519KeyPair::from_seed_unchecked(&[45; 32]).unwrap();
     let document = serde_json::to_vec(&serde_json::json!({
         "version":2, "lab_only":false, "organization_id":"org-a", "revision":1,
         "issued_at":10, "expires_at":4102444800_u64, "max_sessions":4, "queue_capacity":4,
@@ -25,12 +24,17 @@ fn policy() -> VerifiedPolicy {
             "port_id":7, "vlan_id":2, "source_mac":[2,0,0,0,0,1], "allowed_modes":["l2"]}]
     }))
     .unwrap();
+    verify_fixture(&document, 20)
+}
+
+fn verify_fixture(document: &[u8], now: u64) -> VerifiedPolicy {
+    let signer = Ed25519KeyPair::from_seed_unchecked(&[45; 32]).unwrap();
     VerifiedPolicy::verify_active_candidate_readonly(
-        &document,
-        signer.sign(&document).as_ref(),
+        document,
+        signer.sign(document).as_ref(),
         signer.public_key().as_ref(),
         "org-a",
-        20,
+        now,
         |_| Ok(()),
     )
     .unwrap()
@@ -79,7 +83,7 @@ fn authenticate(username: &str, password: &[u8]) -> Option<&'static str> {
     (username == "local\\alice" && password == PASSWORD.as_bytes()).then_some(SUBJECT)
 }
 
-async fn handle(endpoint: Endpoint, verified: VerifiedPolicy) -> bool {
+async fn handle(endpoint: Endpoint, verified: VerifiedPolicy, now: u64) -> bool {
     let request = endpoint
         .accept(&["127.0.0.1".parse().unwrap()])
         .await
@@ -93,14 +97,14 @@ async fn handle(endpoint: Endpoint, verified: VerifiedPolicy) -> bool {
         &request.hub_id,
         subject,
         SubjectMode::L2,
-        20,
+        now,
     ) else {
         return false;
     };
     let admission = Admission {
         session_id: [2; 16],
-        policy_revision: 1,
-        expires_at: 4102444800,
+        policy_revision: verified.policy().revision,
+        expires_at: verified.policy().expires_at,
         port: binding.port_id,
         vlan: binding.vlan_id,
         source_mac: binding.source_mac,
@@ -118,6 +122,24 @@ async fn handle(endpoint: Endpoint, verified: VerifiedPolicy) -> bool {
 
 #[tokio::test]
 async fn local_password_without_client_certificate_admission_traffic_and_refusals() {
+    exercise_tls(policy(), 20).await;
+}
+
+#[tokio::test]
+#[ignore = "requires a policy exported by CommercialAuth.Tests --export-first-vlan-fixture"]
+async fn first_vlan_from_commercial_console_compiler_admits_and_transports_frames() {
+    let path = std::env::var_os("KVP_FIRST_VLAN_FIXTURE").expect("KVP_FIRST_VLAN_FIXTURE is required");
+    let policy = verify_fixture(&std::fs::read(path).unwrap(), 900);
+    let segment = &policy.policy().ethernet_segments[0];
+    assert_eq!(policy.policy().revision, 2);
+    assert_eq!(segment.hub_id, "hub-a");
+    assert_eq!(segment.vlan_id, 7);
+    assert!(segment.bridge.is_none());
+    let _engine = kvp_server::Server::new_commercial(policy.clone()).unwrap();
+    exercise_tls(policy, 900).await;
+}
+
+async fn exercise_tls(verified: VerifiedPolicy, now: u64) {
     let key = KeyPair::generate().unwrap();
     let cert = CertificateParams::new(vec!["localhost".into()])
         .unwrap()
@@ -132,9 +154,11 @@ async fn local_password_without_client_certificate_admission_traffic_and_refusal
     let addr = reservation.local_addr().unwrap();
     drop(reservation);
     let endpoint = Endpoint::bind(addr, identity, None).await.unwrap();
-    let verified = policy();
+    let binding = verified.authorize_subject("org-a", "hub-a", SUBJECT, SubjectMode::L2, now).unwrap();
+    let expected_port = binding.port_id;
+    let expected_vlan = binding.vlan_id;
 
-    let task = tokio::spawn(handle(endpoint.clone(), verified.clone()));
+    let task = tokio::spawn(handle(endpoint.clone(), verified.clone(), now));
     let mut tls = client(addr, cert.der().clone(), "hub-a", PASSWORD).await;
     let mut admission = vec![0; 101 + "org-a".len() + "hub-a".len()];
     tokio::time::timeout(Duration::from_secs(5), tls.read_exact(&mut admission))
@@ -143,8 +167,8 @@ async fn local_password_without_client_certificate_admission_traffic_and_refusal
         .unwrap();
     assert_eq!(&admission[..9], b"KVA4\0\x04\x02\x05\x05");
     assert_eq!(&admission[9..25], &[1; 16]);
-    assert_eq!(&admission[57..61], &7_u32.to_be_bytes());
-    assert_eq!(&admission[61..63], &2_u16.to_be_bytes());
+    assert_eq!(&admission[57..61], &expected_port.to_be_bytes());
+    assert_eq!(&admission[61..63], &expected_vlan.to_be_bytes());
     let frame = vec![0x5a; 60];
     tls.write_all(&(frame.len() as u16).to_be_bytes())
         .await
@@ -160,7 +184,7 @@ async fn local_password_without_client_certificate_admission_traffic_and_refusal
     assert!(task.await.unwrap());
 
     for (hub, password) in [("hub-a", "wrong-password"), ("other", PASSWORD)] {
-        let task = tokio::spawn(handle(endpoint.clone(), verified.clone()));
+        let task = tokio::spawn(handle(endpoint.clone(), verified.clone(), now));
         let mut tls = client(addr, cert.der().clone(), hub, password).await;
         let mut byte = [0];
         let read = tokio::time::timeout(Duration::from_secs(5), tls.read(&mut byte))

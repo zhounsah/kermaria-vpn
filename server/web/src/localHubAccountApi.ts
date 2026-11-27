@@ -12,7 +12,8 @@ export type LocalAccount = LocalRules & {
   effective: { mode: LocalMode; allowed: boolean; sources: string[] }[];
 };
 export type LocalHubSnapshot = { revision: string; groups: LocalGroup[]; accounts: LocalAccount[] };
-export type LocalNetworkSelection = { revision: string; vlanId: number | null; defaultGroupId: string | null; applyNewAccounts: boolean; canApplyNewAccounts: boolean };
+export type LocalNetworkSelection = { revision: string; vlanId: number | null; defaultGroupId: string | null;
+  applyNewAccounts: boolean; createSegment: boolean; canApplyNewAccounts: boolean };
 
 export const localHubAccountsPath = (organizationId: string, hubId: string) =>
   `/api/v1/local-hub-accounts/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}`;
@@ -50,9 +51,11 @@ export function readLocalNetworkSelection(value: unknown): LocalNetworkSelection
       value.vlanId < 1 || value.vlanId > 4094)) throw new Error("invalid_local_network");
   const group = value.defaultGroupId ?? null;
   const apply = value.applyNewAccounts ?? false;
+  const create = value.createSegment ?? false;
   if (group !== null && (typeof group !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(group)) ||
-    typeof apply !== "boolean" || apply && (group === null || value.vlanId === null)) throw new Error("invalid_local_network");
-  return { revision: value.revision, vlanId: value.vlanId, defaultGroupId: group, applyNewAccounts: apply,
+    typeof apply !== "boolean" || typeof create !== "boolean" || (apply || create) && value.vlanId === null)
+    throw new Error("invalid_local_network");
+  return { revision: value.revision, vlanId: value.vlanId, defaultGroupId: group, applyNewAccounts: apply, createSegment: create,
     canApplyNewAccounts: apply && value.canApplyNewAccounts === true };
 }
 

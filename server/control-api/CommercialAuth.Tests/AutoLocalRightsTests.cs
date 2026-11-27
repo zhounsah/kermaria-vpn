@@ -43,8 +43,14 @@ public static class AutoLocalRightsTests
         Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"defaultGroupId\":\"missing\"}", "local_network_group_invalid");
         Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"defaultGroupId\":\"missing-allow\"}", "local_network_group_invalid");
         Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"defaultGroupId\":\"deny\"}", "local_network_group_invalid");
-        Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"applyNewAccounts\":true}", "local_network_apply_requires_group_and_vlan");
-        Reject("{\"expectedRevision\":\"4\",\"vlanId\":null,\"defaultGroupId\":\"good\",\"applyNewAccounts\":true}", "local_network_apply_requires_group_and_vlan");
+        var first = View(Next(oldRequest, "{\"expectedRevision\":\"4\",\"vlanId\":7,\"applyNewAccounts\":true,\"createSegment\":true}"));
+        if (!first.GetProperty("createSegment").GetBoolean() || !first.GetProperty("applyNewAccounts").GetBoolean() ||
+            first.GetProperty("defaultGroupId").ValueKind != JsonValueKind.Null ||
+            legacyView.GetProperty("createSegment").GetBoolean())
+            throw new InvalidOperationException("first VLAN or optional group preferences changed");
+        Reject("{\"expectedRevision\":\"4\",\"vlanId\":null,\"defaultGroupId\":\"good\",\"applyNewAccounts\":true}", "local_network_vlan_required");
+        Reject("{\"expectedRevision\":\"4\",\"vlanId\":null,\"createSegment\":true}", "local_network_vlan_required");
+        Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"createSegment\":null}", "local_network_create_segment_invalid");
         Reject("{\"expectedRevision\":\"4\",\"vlanId\":7,\"defaultGroupId\":\"good\",\"applyNewAccounts\":null}", "local_network_apply_invalid");
         var cleared = View(Next(selected, "{\"expectedRevision\":\"5\",\"vlanId\":7,\"defaultGroupId\":null,\"applyNewAccounts\":false}"));
         if (cleared.GetProperty("defaultGroupId").ValueKind != JsonValueKind.Null || cleared.GetProperty("applyNewAccounts").GetBoolean())
@@ -54,10 +60,10 @@ public static class AutoLocalRightsTests
         Console.WriteLine("PASS local network preference legacy, explicit group, L2 denial and stale eligibility");
     }
 
-    public static void Run()
+    public static void Run(string? firstVlanFixture = null)
     {
-        const string org = "fixture-org", hub = "fixture-hub";
-        string Subject(char c) => "local:" + new string(c, 32);
+        const string org = "org-a", hub = "hub-a";
+        string Subject(char c) => c == '1' ? "local:0123456789abcdef0123456789abcdef" : "local:" + new string(c, 32);
         LocalHubAccountView Account(char c, bool enabled, params string[] modes) => new("fixture-" + c, enabled, [], [], [],
             Subject(c), [new("l2", modes.Contains("l2"), []), new("l3", modes.Contains("l3"), [])]);
         var policy = new PolicyAuthoring.Policy(2, false, org, 1, 800, 1600, 8, 8, [], [], [], null, [],
@@ -69,7 +75,9 @@ public static class AutoLocalRightsTests
         var auto = typeof(PolicyAuthoring).GetMethod("AutoLocalBindings", flags)!;
         var port = typeof(PolicyAuthoring).GetMethod("ManagedPort", flags)!;
         object Base(PolicyAuthoring.Policy p) => plan.Invoke(null, [p, hub, accounts, null])!;
-        object Auto(PolicyAuthoring.Policy p, ushort vlan, IReadOnlySet<uint>? reserved = null) => auto.Invoke(null, [p, hub, Base(p), vlan, reserved])!;
+        object Auto(PolicyAuthoring.Policy p, ushort vlan, IReadOnlySet<uint>? reserved = null, bool create = false,
+            LocalHubAccountsView? view = null) =>
+            auto.Invoke(null, [p, hub, view is null ? Base(p) : plan.Invoke(null, [p, hub, view, reserved]), vlan, reserved, create])!;
         JsonElement View(object value) => JsonSerializer.SerializeToElement(value, value.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var result = View(Auto(policy, 7));
         var generated = result.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
@@ -106,6 +114,26 @@ public static class AutoLocalRightsTests
         catch (TargetInvocationException e) when (e.InnerException?.Message == "local_network_existing_binding_requires_review") { }
         var disabled = accounts with { Accounts = [Account('1', false, "l2")] };
         check.Invoke(null, [active, hub, disabled, null]);
-        Console.WriteLine("PASS auto local rights: explicit L2, missing segment, collision, reservation, revocation and profile changes");
+        var empty = policy with { EthernetSegments = null };
+        var first = View(Auto(empty, 7, create: true));
+        var firstPolicy = first.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        if (first.GetProperty("createdLocalVlan").GetInt32() != 7 || firstPolicy.EthernetSegments?.Single() != new PolicyAuthoring.EthernetSegment(hub, 7, null) ||
+            firstPolicy.SubjectBindings.Single().SubjectSid != Subject('1'))
+            throw new InvalidOperationException("first VLAN candidate broadened access or did not include the first account");
+        if (View(Auto(empty, 7, create: true, view: disabled)).GetProperty("createdLocalVlan").ValueKind != JsonValueKind.Null)
+            throw new InvalidOperationException("empty VLAN created without an eligible account");
+        var existing = empty with { SubjectBindings = [new(org, "S-1-5-21-10-20-30-40", hub, 21, 7, [2,0,0,0,0,21], ["l2"])] };
+        try { _ = Auto(existing, 7, create: true); throw new InvalidOperationException("existing VLAN silently converted"); }
+        catch (TargetInvocationException e) when (e.InnerException?.Message == "local_network_vlan_in_use") { }
+        var retired = View(Auto(firstPolicy, 7, create: true, view: disabled));
+        if (retired.GetProperty("retiredLocalVlan").GetInt32() != 7 ||
+            retired.GetProperty("policy").GetProperty("ethernetSegments").GetArrayLength() != 0)
+            throw new InvalidOperationException("the last disabled account left an empty VLAN in the policy");
+        if (firstVlanFixture is not null)
+        {
+            using var output = new FileStream(firstVlanFixture, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(output, firstPolicy with { Revision = 2 }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
+        }
+        Console.WriteLine("PASS auto local rights: first VLAN and last-member removal, occupied VLAN, collision, revocation and profile changes");
     }
 }

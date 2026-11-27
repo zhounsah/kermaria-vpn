@@ -4,10 +4,10 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-let server, Review, LanguageProvider;
+let server, Review, parsePreview, LanguageProvider;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
-  ({ default: Review } = await server.ssrLoadModule("/src/LocalRightsPublicationReview.tsx"));
+  ({ default: Review, localRightsPreview: parsePreview } = await server.ssrLoadModule("/src/LocalRightsPublicationReview.tsx"));
   ({ LanguageProvider } = await server.ssrLoadModule("/src/i18n.tsx"));
 });
 
@@ -36,4 +36,22 @@ test("daily review renders rights and blockers without exposing technical policy
   assert.match(daily, /Alice/); assert.match(daily, /Bob/); assert.match(daily, /L2/); assert.match(daily, /Liaison réseau à définir/);
   assert.match(daily, /règles de trafic seront retirées/);
   assert.ok(render(false).includes(digest));
+});
+
+test("the first VLAN review requires a matching Ethernet attachment", () => {
+  const subjectId = `local:${"1".repeat(32)}`;
+  const candidate = {
+    hubId: "test-hub", accountRevision: "1", baseRevision: 1,
+    changes: [{ subjectId, username: "Alice", portId: 27, previousModes: [], nextModes: ["l2"] }],
+    blockers: [], removedRules: [], addedRules: [], createdLocalVlan: 37,
+    addedBindings: [{ subjectId, portId: 27, vlanId: 37, sourceMac: "02:00:00:00:00:01", joinsEthernetSegment: true,
+      routerPortId: null, neighborAddress: null }],
+    review: { revision: 2, expiresAt: 2000000000, policySha256: "a".repeat(64), confirmationSha256: "b".repeat(64) }
+  };
+  const parse = value => parsePreview(value, "test-hub", "1", 1);
+  const preview = parse(candidate);
+  const html = renderToStaticMarkup(React.createElement(LanguageProvider, null, React.createElement(Review, { preview, simple: true })));
+  assert.match(html, /Création du segment Ethernet · VLAN 37/);
+  assert.throws(() => parse({ ...candidate, createdLocalVlan: 38 }), /invalid_review/);
+  assert.throws(() => parse({ ...candidate, addedBindings: [] }), /invalid_review/);
 });

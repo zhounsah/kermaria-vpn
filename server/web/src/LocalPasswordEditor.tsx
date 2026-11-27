@@ -11,12 +11,13 @@ export type LocalPasswordChange = LocalRules & {
   password?: string;
 };
 
-export default function LocalPasswordEditor({ account, groups, disabled, defaultGroupId, automaticActivation, onSave }: {
+export default function LocalPasswordEditor({ account, groups, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan, onSave }: {
   account: LocalAccount | null;
   groups: LocalGroup[];
   disabled: boolean;
   defaultGroupId: string | null;
   automaticActivation: boolean;
+  defaultEthernetVlan: number | null;
   onSave: (change: LocalPasswordChange, activate: boolean) => Promise<void>;
 }) {
   const { t } = useLanguage();
@@ -24,7 +25,7 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
   const [enabled, setEnabled] = useState(account?.enabled ?? true);
   const [groupIds, setGroupIds] = useState(account?.groupIds ?? (defaultGroupId ? [defaultGroupId] : []));
   const [rules, setRules] = useState<LocalRules>({
-    allowModes: account?.allowModes ?? [],
+    allowModes: account?.allowModes ?? (defaultEthernetVlan !== null ? ["l2"] : []),
     denyModes: account?.denyModes ?? []
   });
   const [error, setError] = useState("");
@@ -62,6 +63,14 @@ export default function LocalPasswordEditor({ account, groups, disabled, default
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
       <label>{t("Confirmer le mot de passe", "Confirm password")}
         <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label>
+      {defaultEthernetVlan !== null && <label><input type="checkbox" checked={rules.allowModes.includes("l2")}
+        onChange={event => {
+          const allowed = event.target.checked;
+          setRules(current => ({
+            allowModes: [...current.allowModes.filter(mode => mode !== "l2"), ...(allowed ? ["l2" as const] : [])],
+            denyModes: current.denyModes.filter(mode => !allowed || mode !== "l2")
+          }));
+        }}/>{t("Accès Ethernet", "Ethernet access")} · VLAN {defaultEthernetVlan}</label>}
       <details>
         <summary>{t("Informations facultatives", "Optional details")}</summary>
         <label>{t("Nom complet", "Full name")}<input name="fullName" defaultValue={account?.fullName ?? ""} maxLength={128}/></label>

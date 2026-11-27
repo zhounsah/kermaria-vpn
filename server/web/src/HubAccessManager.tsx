@@ -37,7 +37,7 @@ const validDirectory = (x: unknown): x is Directory => {
   const common = (v: unknown): v is Record<string, unknown> => isObject(v) && typeof v.id === "string" && typeof v.organizationId === "string" && typeof v.hubId === "string" && typeof v.enabled === "boolean";
   return x.groups.every((v: unknown) => common(v) && typeof v.name === "string") && x.users.every((v: unknown) => common(v) && typeof v.displayName === "string" && typeof v.certificateSha256 === "string" && Array.isArray(v.groupIds) && v.groupIds.every((id: unknown) => typeof id === "string"));
 };
-class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+class ApiError extends Error { constructor(public status: number, message: string, readonly code?: string) { super(message); } }
 function message(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) return translate("Connexion administrateur requise. Reconnectez-vous.", "Administrator sign-in required. Please sign in again.");
   if (error instanceof ApiError && error.status === 409) return translate("La révision ou la session a changé. Rechargez les données avant de réessayer ; votre saisie est conservée.", "The revision or session changed. Reload before retrying; your input is preserved.");
@@ -53,7 +53,8 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
   try { data = await response.json(); } catch { data = null; }
   if (!response.ok) {
     if (response.status === 503 && isObject(data) && data.available === false) throw new ApiError(503, data.reason === "unconfigured" ? translate("Moteur non configuré : les sessions sont indisponibles.", "Engine not configured: sessions unavailable.") : data.reason === "unreachable" || data.reason === "unreachable_or_invalid_engine_response" ? translate("Moteur inaccessible ou réponse invalide : les sessions sont indisponibles.", "Engine unreachable or invalid response: sessions unavailable.") : translate("Service indisponible.", "Service unavailable."));
-    throw new ApiError(response.status, `${translate("Service indisponible ou requête refusée", "Service unavailable or request denied")} (HTTP ${response.status}).`);
+    const code = isObject(data) && typeof data.error === "string" ? data.error : undefined;
+    throw new ApiError(response.status, `${translate("Service indisponible ou requête refusée", "Service unavailable or request denied")} (HTTP ${response.status}).`, code);
   }
   return data;
 }
@@ -286,9 +287,20 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       const review = preview.review;
       if (!onlyAccount || !review?.authorityId || !review.trustSha256 || currentScope.current !== scope)
         throw new Error("hub_review_required");
-      if (!window.confirm(t(
-        "Appliquer les droits maintenant ? Cette opération peut interrompre les sessions actives.",
-        "Apply access now? This operation may interrupt active sessions."
+      const binding = preview.addedBindings.find(item => item.subjectId === savedAccount.subjectId);
+      const networkChange = preview.createdLocalVlan != null
+        ? t(`Créer le segment Ethernet du VLAN ${preview.createdLocalVlan} et y autoriser ce compte ?`,
+          `Create the Ethernet segment for VLAN ${preview.createdLocalVlan} and grant this account access?`)
+        : preview.retiredLocalVlan != null
+        ? t(`Retirer l’accès et fermer le segment Ethernet vide du VLAN ${preview.retiredLocalVlan} ?`,
+          `Remove access and close the empty Ethernet segment for VLAN ${preview.retiredLocalVlan}?`)
+        : binding?.joinsEthernetSegment
+        ? t(`Accorder à ce compte l’accès Ethernet au VLAN ${binding.vlanId} ?`,
+          `Grant this account Ethernet access to VLAN ${binding.vlanId}?`)
+        : t("Appliquer les droits maintenant ?", "Apply access now?");
+      if (!window.confirm(networkChange + " " + t(
+        "Le service peut redémarrer et interrompre les sessions actives.",
+        "The service may restart and interrupt active sessions."
       ))) {
         setNotice(t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
         return;
@@ -296,20 +308,30 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       const publication = await post("local-rights/confirm", { confirmationSha256: review.confirmationSha256 });
       if (!isObject(publication) || publication.policySha256 !== review.policySha256 || typeof publication.historyPath !== "string")
         throw new Error("publication_unconfirmed");
-      await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
+      const applied = await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
         policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false, true);
       if (currentScope.current === scope) {
-        setNotice(t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
+        setNotice(applied.applicationState === "applied"
+          ? t("Compte enregistré. Droits locaux confirmés par le moteur.", "Account saved. Local permissions confirmed by the engine.")
+          : t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
         void loadLocalAccounts();
       }
-    } catch {
-      if (currentScope.current === scope)
-        setNotice(t("Compte enregistré. L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Account saved. Access application was not confirmed. Check hub permissions and active sessions."));
+    } catch (error) {
+      if (currentScope.current === scope) {
+        const code = error instanceof ApiError ? error.code : undefined;
+        setNotice(code === "local_rights_engine_unavailable"
+          ? t("Compte enregistré. Droits en attente. Vérifiez que le moteur VPN est configuré et démarré.", "Account saved. Access is pending. Check that the VPN engine is configured and running.")
+          : code === "local_network_vlan_in_use" || code === "local_network_signed_segment_unavailable"
+          ? t("Compte enregistré. Vérifiez le VLAN et le segment Ethernet dans les réglages réseau du hub.", "Account saved. Check the VLAN and Ethernet segment in the hub network settings.")
+          : t("Compte enregistré. L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Account saved. Access application was not confirmed. Check hub permissions and active sessions."));
+      }
     } finally { setBusy(false); }
   }
   const defaultGroup = !localEdit && passwordNetwork?.defaultGroupId &&
     localAccounts?.groups.some(group => group.id === passwordNetwork.defaultGroupId && group.allowModes.includes("l2") && !group.denyModes.includes("l2"))
     ? passwordNetwork.defaultGroupId : null;
+  const defaultEthernetVlan = !localEdit && passwordNetwork?.canApplyNewAccounts && !passwordNetwork.defaultGroupId
+    ? passwordNetwork.vlanId : null;
   async function saveDirectory(next: Directory, changeReason: string): Promise<boolean> {
     setBusy(true); setEditError("");
     try {
@@ -482,7 +504,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       </select></label>}
       {(authType === "password" || localEdit) && (localAccounts ?
         <LocalPasswordEditor account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
-          defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true} onSave={saveLocalAccount}/> :
+          defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true}
+          defaultEthernetVlan={defaultEthernetVlan} onSave={saveLocalAccount}/> :
         <p role="status">{t("Les comptes locaux doivent être chargés avant l’enregistrement.", "Local accounts must be loaded before saving.")}</p>)}
       {authType === "ad" && <><p>{t("Choisis un utilisateur et son groupe de sécurité dans l’annuaire Active Directory.", "Choose a user and security group from Active Directory.")}</p>
         <button type="button" className="primary" disabled={disabled || busy} onClick={() => { closeEditor(); onCreateAdAttachment?.(); }}>{t("Choisir dans Active Directory", "Choose from Active Directory")}</button></>}

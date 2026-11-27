@@ -32,6 +32,12 @@ if (args is ["--ha-account-broker", var accountBrokerFixture])
     return;
 }
 
+if (args is ["--export-first-vlan-fixture", var policyOutput])
+{
+    AutoLocalRightsTests.Run(Path.GetFullPath(policyOutput));
+    return;
+}
+
 if (args.Contains("--local-rights-only"))
 {
     RunLocalRightsChecks();

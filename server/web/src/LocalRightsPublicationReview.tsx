@@ -17,6 +17,8 @@ export type LocalRightsPreview = {
   removedRules: Rule[];
   addedRules: Rule[];
   addedBindings: Attachment[];
+  createdLocalVlan?: number | null;
+  retiredLocalVlan?: number | null;
   managedChanges?: ManagedChanges | null;
   bridgeChanged?: boolean;
   renewalReviewedHubs?: number | null;
@@ -52,7 +54,11 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
       !Number.isSafeInteger(managedChanges.bindingsRemoved) || Number(managedChanges.bindingsRemoved) < 0 ||
       typeof managedChanges.vlanSegmentsChanged !== "boolean" || typeof managedChanges.ipAclChanged !== "boolean")) throw new Error("invalid_review");
   const managedChanged = isObject(managedChanges) && (Number(managedChanges.bindingsChanged) > 0 || Number(managedChanges.bindingsRemoved) > 0 || managedChanges.vlanSegmentsChanged === true || managedChanges.ipAclChanged === true);
+  const created = value.createdLocalVlan, retired = value.retiredLocalVlan;
   if (value.bridgeChanged !== undefined && typeof value.bridgeChanged !== "boolean" ||
+      created != null && (!positive(created) || created > 4094 || retired != null ||
+        !addedBindings.some(binding => binding.vlanId === created && binding.joinsEthernetSegment)) ||
+      retired != null && (!positive(retired) || retired > 4094 || !value.changes.some(change => change.nextModes.length === 0)) ||
       value.renewalReviewedHubs != null && (!positive(value.renewalReviewedHubs) || value.renewalReviewedHubs > 1024))
     throw new Error("invalid_review");
   const hasReviewableChange = value.changes.length > 0 || managedChanged || value.bridgeChanged === true || value.renewalReviewedHubs != null;
@@ -71,6 +77,8 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
     <h3>{t("Droits locaux du hub", "Local rights for the hub")}{!simple && <> · {preview.hubId}</>}</h3>
     {!simple && <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>}
     {preview.bridgeChanged && <p>{t("Raccordement à une interface physique", "Connection to a physical interface")}</p>}
+    {preview.createdLocalVlan != null && <p>{t("Création du segment Ethernet", "Create Ethernet segment")} · VLAN {preview.createdLocalVlan}</p>}
+    {preview.retiredLocalVlan != null && <p>{t("Fermeture du segment Ethernet vide", "Close empty Ethernet segment")} · VLAN {preview.retiredLocalVlan}</p>}
     {preview.renewalReviewedHubs && <p>{t("Hubs contrôlés pour le renouvellement", "Hubs checked for renewal")} {preview.renewalReviewedHubs}</p>}
     {preview.changes.length === 0 ? <p>{t("Aucun changement de droits locaux.", "No local rights changes.")}</p> :
       <ul>{preview.changes.map(change => {
@@ -78,7 +86,9 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
         return <li key={change.subjectId}>
           {change.username ?? (simple ? t("Compte sans nom disponible", "Account name unavailable") : change.subjectId)}{!simple && <> · {t("port", "port")} {change.portId}</>} · {displayModes(change.previousModes)} → {displayModes(change.nextModes)}
           {binding && !simple && <div>VLAN {binding.vlanId} · MAC {binding.sourceMac}
-            {binding.joinsEthernetSegment && <> · {t("segment Ethernet existant", "existing Ethernet segment")}</>}
+            {binding.joinsEthernetSegment && <> · {preview.createdLocalVlan === binding.vlanId
+              ? t("nouveau segment Ethernet", "new Ethernet segment")
+              : t("segment Ethernet existant", "existing Ethernet segment")}</>}
             {binding.routerPortId !== null && <> · {t("port de routage", "routing port")} {binding.routerPortId} · IPv4 {binding.neighborAddress}</>}
           </div>}
         </li>;

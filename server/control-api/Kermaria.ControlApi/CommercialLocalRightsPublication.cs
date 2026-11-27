@@ -22,9 +22,10 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record RenewalInputs(ulong ConfigurationRevision, ulong IdentityRevision, RenewalHub[] Hubs);
     sealed record RenewalHub(string HubId, string AttachmentRevision, AutoLocalNetwork Network,
         IReadOnlySet<(string User, string Group)> VerifiedMembers);
-    sealed record AutoLocalNetwork(string Revision, ushort? VlanId, string? DefaultGroupId = null, bool ApplyNewAccounts = false);
+    sealed record AutoLocalNetwork(string Revision, ushort? VlanId, string? DefaultGroupId = null, bool ApplyNewAccounts = false, bool CreateSegment = false);
     // Undefined means an old client omitted the property; JSON null explicitly clears the group.
-    sealed record SaveAutoLocalNetwork(string ExpectedRevision, ushort? VlanId, JsonElement DefaultGroupId = default, JsonElement ApplyNewAccounts = default);
+    sealed record SaveAutoLocalNetwork(string ExpectedRevision, ushort? VlanId, JsonElement DefaultGroupId = default,
+        JsonElement ApplyNewAccounts = default, JsonElement CreateSegment = default);
     sealed record AutoLocalNetworkFile(string OrganizationId, string HubId, AutoLocalNetwork State, string Actor, string Reason, DateTimeOffset At);
     internal sealed record LocalBindingChange(string SubjectId, string? Username, uint PortId, string[] PreviousModes, string[] NextModes);
     internal sealed record LocalBindingBlocker(string SubjectId, string Username, string[] Modes, string Reason);
@@ -33,7 +34,7 @@ public static partial class CommercialPolicyAuthoringApi
     internal sealed record AddedLocalBinding(string SubjectId, uint PortId, ushort VlanId, string SourceMac, bool JoinsEthernetSegment,
         uint? RouterPortId, string? NeighborAddress);
     internal sealed record LocalBindingPlan(Policy Policy, LocalBindingChange[] Changes, LocalBindingBlocker[] Blockers,
-        Rule[] RemovedRules, AddedLocalBinding[] AddedBindings, Rule[] AddedRules);
+        Rule[] RemovedRules, AddedLocalBinding[] AddedBindings, Rule[] AddedRules, ushort? CreatedLocalVlan = null, ushort? RetiredLocalVlan = null);
     sealed class LocalBindingRefused(string code) : Exception(code);
 
     static readonly ConcurrentDictionary<string, LocalRightsReview> PendingLocalRights = new();
@@ -183,8 +184,9 @@ public static partial class CommercialPolicyAuthoringApi
             .Concat(existingInterfaces.Select(item => (item.PortId, item.VlanId, SourceMac: item.Mac))).ToArray();
         var segments = (previous.EthernetSegments ?? []).Where(item => item.HubId == hub).ToDictionary(item => item.VlanId);
         var reservedPorts = reserved.Select(item => item.PortId).Concat(segments.Values.Where(item => item.Bridge is not null)
-            .Select(item => item.Bridge!.PortId)).ToHashSet();
-        var reservedMacs = reserved.Select(item => (item.VlanId, MacHex(item.SourceMac))).ToHashSet();
+            .Select(item => item.Bridge!.PortId)).Concat(plan.AddedBindings.Select(item => item.PortId)).ToHashSet();
+        var reservedMacs = reserved.Select(item => (item.VlanId, MacHex(item.SourceMac)))
+            .Concat(plan.AddedBindings.Select(item => (item.VlanId, item.SourceMac.Replace(":", "").ToUpperInvariant()))).ToHashSet();
         var peers = plan.Policy.Bindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId))
             .Concat(plan.Policy.SubjectBindings.Where(item => item.HubId == hub).Select(item => (item.PortId, item.VlanId)))
             .Concat(existingInterfaces.Select(item => (item.PortId, item.VlanId))).ToDictionary(item => item.PortId, item => item.VlanId);
@@ -245,7 +247,7 @@ public static partial class CommercialPolicyAuthoringApi
         {
             Policy = plan.Policy with { SubjectBindings = [.. subjects], Rules = [.. plan.Policy.Rules, .. addedRules], Router = router },
             Changes = [.. changes], Blockers = plan.Blockers.Where(item => !addedSubjects.Contains(item.SubjectId)).ToArray(),
-            AddedBindings = [.. addedBindings], AddedRules = [.. addedRules]
+            AddedBindings = [.. plan.AddedBindings, .. addedBindings], AddedRules = [.. plan.AddedRules, .. addedRules]
         };
     }
 
@@ -283,7 +285,7 @@ public static partial class CommercialPolicyAuthoringApi
         if (file.OrganizationId != org || file.HubId != hub || file.State is null ||
             !ulong.TryParse(file.State.Revision, out _) || file.State.VlanId is < 1 or > 4094 ||
             !ValidAutoNetworkGroupId(file.State.DefaultGroupId) ||
-            file.State.ApplyNewAccounts && (file.State.VlanId is null || file.State.DefaultGroupId is null))
+            (file.State.ApplyNewAccounts || file.State.CreateSegment) && file.State.VlanId is null)
             throw new InvalidDataException("local_network_invalid");
         return file.State;
     }
@@ -304,19 +306,21 @@ public static partial class CommercialPolicyAuthoringApi
             JsonValueKind.String => input.DefaultGroupId.GetString(),
             _ => throw new InvalidDataException("local_network_group_invalid")
         };
-        bool apply = input.ApplyNewAccounts.ValueKind switch
+        static bool ReadFlag(JsonElement value, bool prior, string error) => value.ValueKind switch
         {
-            JsonValueKind.Undefined => old.ApplyNewAccounts,
+            JsonValueKind.Undefined => prior,
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            _ => throw new InvalidDataException("local_network_apply_invalid")
+            _ => throw new InvalidDataException(error)
         };
+        bool apply = ReadFlag(input.ApplyNewAccounts, old.ApplyNewAccounts, "local_network_apply_invalid");
+        bool create = ReadFlag(input.CreateSegment, old.CreateSegment, "local_network_create_segment_invalid");
         if (!ValidAutoNetworkGroupId(group) || group is not null && !EligibleAutoNetworkGroup(accounts, group))
             throw new InvalidDataException("local_network_group_invalid");
-        if (apply && (group is null || input.VlanId is null))
-            throw new InvalidDataException("local_network_apply_requires_group_and_vlan");
+        if ((apply || create) && input.VlanId is null)
+            throw new InvalidDataException("local_network_vlan_required");
         return new(checked(ulong.Parse(old.Revision, System.Globalization.CultureInfo.InvariantCulture) + 1)
-            .ToString(System.Globalization.CultureInfo.InvariantCulture), input.VlanId, group, apply);
+            .ToString(System.Globalization.CultureInfo.InvariantCulture), input.VlanId, group, apply, create);
     }
 
     static int[] AutoLocalMac(string org, string hub, string subject)
@@ -327,15 +331,46 @@ public static partial class CommercialPolicyAuthoringApi
         return digest.Take(6).Select(value => (int)value).ToArray();
     }
 
-    // Selection creates no segment or grant: it refers to a segment in the signed policy.
-    internal static LocalBindingPlan AutoLocalBindings(Policy previous, string hub, LocalBindingPlan plan, ushort vlan, IReadOnlySet<uint>? managedPorts)
+    internal static LocalBindingPlan AutoLocalBindings(Policy previous, string hub, LocalBindingPlan plan, ushort vlan,
+        IReadOnlySet<uint>? managedPorts, bool createSegment = false)
     {
-        if ((previous.EthernetSegments ?? []).Count(segment => segment.HubId == hub && segment.VlanId == vlan) != 1)
-            throw new LocalBindingRefused("local_network_signed_segment_unavailable");
+        var segments = plan.Policy.EthernetSegments ?? [];
+        var segment = segments.SingleOrDefault(item => item.HubId == hub && item.VlanId == vlan);
         var candidates = plan.Blockers.Where(item => item.Reason == "binding_missing" &&
             item.Modes.Length == 1 && item.Modes[0] == "l2" &&
             managedPorts?.Contains(ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", item.SubjectId))) != true)
             .OrderBy(item => item.SubjectId, StringComparer.Ordinal).ToArray();
+        if (candidates.Length == 0)
+        {
+            // An isolated VLAN created for these accounts can be retired with its last member.
+            if (createSegment && segment is { Bridge: null } &&
+                !plan.Policy.Bindings.Any(item => item.HubId == hub && item.VlanId == vlan) &&
+                !plan.Policy.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan) &&
+                previous.Router?.Interfaces.Any(item => item.HubId == hub && item.VlanId == vlan) != true &&
+                previous.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan) &&
+                previous.SubjectBindings.Where(item => item.HubId == hub && item.VlanId == vlan).All(item =>
+                    LocalHubAccounts.ValidSubjectId(item.SubjectSid) &&
+                    plan.Changes.Any(change => change.PortId == item.PortId && change.NextModes.Length == 0) &&
+                    item.PortId == ManagedPort(previous.OrganizationId, hub, new ManagedIdentity("local", item.SubjectSid)) &&
+                    item.SourceMac.SequenceEqual(AutoLocalMac(previous.OrganizationId, hub, item.SubjectSid))))
+                return plan with { Policy = plan.Policy with { EthernetSegments = segments.Where(item => item != segment).ToArray() },
+                    RetiredLocalVlan = vlan };
+            if (segment is null && !createSegment) throw new LocalBindingRefused("local_network_signed_segment_unavailable");
+            return plan;
+        }
+        if (segment is null)
+        {
+            if (!createSegment) throw new LocalBindingRefused("local_network_signed_segment_unavailable");
+            // Turning a used VLAN into a switched segment would silently broaden connectivity.
+            if (segments.Length >= 256 || previous.Bindings.Any(item => item.HubId == hub && item.VlanId == vlan) ||
+                previous.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan) ||
+                plan.Policy.SubjectBindings.Any(item => item.HubId == hub && item.VlanId == vlan) ||
+                previous.Router?.Interfaces.Any(item => item.HubId == hub && item.VlanId == vlan) == true)
+                throw new LocalBindingRefused("local_network_vlan_in_use");
+            var withSegment = new EthernetSegment(hub, vlan, null);
+            previous = previous with { EthernetSegments = [.. segments, withSegment] };
+            plan = plan with { Policy = plan.Policy with { EthernetSegments = previous.EthernetSegments }, CreatedLocalVlan = vlan };
+        }
         var requests = candidates.Select(item =>
         {
             string mac = string.Join(":", AutoLocalMac(previous.OrganizationId, hub, item.SubjectId).Select(value => value.ToString("x2")));
@@ -368,7 +403,7 @@ public static partial class CommercialPolicyAuthoringApi
         if (network is not null) CheckAutoLocalBindings(previous, hub, accounts, network.VlanId);
         var plan = PlanLocalBindings(previous, hub, accounts, managedPorts);
         plan = AddLocalBindings(previous, hub, plan, newBindings);
-        if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts);
+        if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts, network.CreateSegment);
         if (managed is null) return (plan, null);
 
         var compiled = CompileManagedPolicy(plan.Policy, hub, managed.Attachments, accounts, managed.Identities,
@@ -378,6 +413,9 @@ public static partial class CommercialPolicyAuthoringApi
         return (plan with
         {
             Policy = compiled.Policy,
+            RetiredLocalVlan = plan.RetiredLocalVlan is ushort retired &&
+                (compiled.Policy.EthernetSegments ?? []).Any(item => item.HubId == hub && item.VlanId == retired)
+                ? null : plan.RetiredLocalVlan,
             Blockers = plan.Blockers.Where(item => item.Reason != "binding_missing" || !managedIds.Contains(item.SubjectId)).ToArray()
         }, compiled.Changes);
     }
@@ -640,8 +678,9 @@ public static partial class CommercialPolicyAuthoringApi
                 var state = ReadAutoNetwork(root, org, hub);
                 var accounts = directory.Read(org, hub);
                 bool eligible = EligibleAutoNetworkGroup(accounts, state.DefaultGroupId);
-                return Results.Ok(new { state.Revision, state.VlanId, state.DefaultGroupId, state.ApplyNewAccounts,
-                    defaultGroupEligible = eligible, canApplyNewAccounts = state.ApplyNewAccounts && state.VlanId is not null && eligible,
+                return Results.Ok(new { state.Revision, state.VlanId, state.DefaultGroupId, state.ApplyNewAccounts, state.CreateSegment,
+                    defaultGroupEligible = eligible, canApplyNewAccounts = state.ApplyNewAccounts && state.VlanId is not null &&
+                        (state.DefaultGroupId is null || eligible),
                     accountRevision = accounts.Revision });
             }
             catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
@@ -843,7 +882,8 @@ public static partial class CommercialPolicyAuthoringApi
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
             PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, bridgeChanged = selection.Bridge is not null,
+                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
+                bridgeChanged = selection.Bridge is not null,
                 renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
                     state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
