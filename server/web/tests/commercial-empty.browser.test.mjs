@@ -252,6 +252,15 @@ test("commercial console saves a hub, password accounts and ACL through its real
   ]);
   assert.equal(unavailableBridge.status(), 409);
   await page.getByText(/Configurez et démarrez le moteur VPN avant de créer le pont/).waitFor();
+  const runtimePorts = `${origin}/api/v1/administration/ports`;
+  await page.route(runtimePorts, route => route.fulfill({ json: { available: true, source: "engine_status", organizations: [{
+    organizationId: hub.organizationId, state: "observed", data: { bridges: [{ hubId: hub.id, portId: 7, vlanId: 37,
+      interfaceId: "b9612b15-de1c-47b3-9334-fdf681f7e2d0", state: "idle", counters: null,
+      trunk: { allowedVlans: [37, 38], nativeVlan: null } }] } }] } }));
+  await page.getByRole("heading", { name: "Ponts physiques" }).locator("..").getByRole("button", { name: "Actualiser" }).click();
+  await page.getByText("Trunk · VLAN 37, 38", { exact: true }).waitFor();
+  await page.getByText("Trames non taggées refusées.", { exact: true }).waitFor();
+  await page.unroute(runtimePorts);
   await button("Utilisateurs").click();
   await button("Créer un utilisateur").click();
   await userDialog.getByLabel("Identifiant", { exact: true }).fill("compte-ethernet");

@@ -32,7 +32,9 @@ public static class CommercialSessionsApi
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
     private sealed record StatusLocalPort(string HubId, uint PortId, [property:JsonPropertyName("type")] string Type);
     internal sealed record BridgeCounters(string PolicyRevision, string CapturedFrames, string InjectedFrames);
-    internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null, ushort? VlanId = null);
+    internal sealed record BridgeTrunkStatus(ushort[] AllowedVlans, ushort? NativeVlan);
+    internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null,
+        ushort? VlanId = null, [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] BridgeTrunkStatus? Trunk = null);
     internal sealed record PortRuntime(object[] Hubs, StatusBridge[]? Bridges, string Semantics);
     private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts, StatusBridge[]? Bridges = null);
     internal sealed record ExpiredEngineStatus(int Version, string Mode, string Organization, string EngineState,
@@ -305,6 +307,10 @@ public static class CommercialSessionsApi
                     !Guid.TryParseExact(b.InterfaceId, "D", out var id) || id == Guid.Empty || id.ToString("D") != b.InterfaceId ||
                     b.VlanId is < 1 or > 4094 || b.State is not ("open" or "blocked" or "unavailable" or "idle") ||
                     b.State == "idle" && (b.Counters is not null || b.VlanId is null) ||
+                    b.Trunk is { } trunk && (trunk.AllowedVlans is not { Length: > 0 and <= 256 } ||
+                        trunk.AllowedVlans.Any(vlan => vlan is < 1 or > 4094) || trunk.AllowedVlans.Distinct().Count() != trunk.AllowedVlans.Length ||
+                        b.VlanId is not ushort anchor || !trunk.AllowedVlans.Contains(anchor) ||
+                        trunk.NativeVlan is ushort native && !trunk.AllowedVlans.Contains(native)) ||
                     b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
                         || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;

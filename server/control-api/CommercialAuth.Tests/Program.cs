@@ -494,10 +494,10 @@ try{
  if(ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
      throw new InvalidOperationException("Lab status cannot confirm a commercial startup");
  results.Add(new{name="wire startup requires exact bound commercial TLS listeners",kind="wire_fixture",accepted=true});
- byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null, ushort? vlanId = null) => JsonSerializer.SerializeToUtf8Bytes(new {
+ byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null, ushort? vlanId = null, object? trunk = null) => JsonSerializer.SerializeToUtf8Bytes(new {
      version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
      hubs=Array.Empty<object>(), sessions=Array.Empty<object>(), localPorts=Array.Empty<object>(),
-     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state, counters, vlanId } }
+     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state, counters, vlanId, trunk } }
  });
  const string bridgeInterface="b9612b15-de1c-47b3-9334-fdf681f7e2d0";
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface),"qa-org",false]) is null)
@@ -526,6 +526,18 @@ try{
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,new { bridgeCounters.policyRevision, capturedFrames="18446744073709551616", bridgeCounters.injectedFrames }),"qa-org",false]) is not null)
      throw new InvalidOperationException("Overflowing bridge counter accepted");
  results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
+ object? Trunk(int[] vlans, int? native) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, bridgeCounters, 7,
+     new { allowedVlans=vlans, nativeVlan=native }), "qa-org", false]);
+ var observedTrunk = Trunk([7, 8], null) ?? throw new InvalidOperationException("A valid tagged-only trunk was refused");
+ using (var json = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(observedTrunk, new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+ {
+     var scope = json.RootElement.GetProperty("bridges")[0].GetProperty("trunk");
+     if (!scope.GetProperty("allowedVlans").EnumerateArray().Select(vlan => vlan.GetInt32()).SequenceEqual([7, 8]) ||
+         scope.GetProperty("nativeVlan").ValueKind != JsonValueKind.Null) throw new InvalidOperationException("Trunk scope was changed by the API");
+ }
+ if (Trunk([7, 8], 8) is null || Trunk([7, 7], null) is not null || Trunk([8], null) is not null || Trunk([7, 8], 9) is not null)
+     throw new InvalidOperationException("The engine trunk observation contract was not enforced");
+ results.Add(new { name="wire bridge trunk scope preserves allowed and native VLANs", kind="wire_fixture", accepted=true });
  var sessionType=typeof(CommercialSessionsApi).GetNestedType("EngineSession",System.Reflection.BindingFlags.NonPublic)??throw new InvalidOperationException();
  var validate=typeof(CommercialSessionsApi).GetMethod("ValidSessionIdentity",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)??throw new InvalidOperationException();
  string hash=new('a',64);

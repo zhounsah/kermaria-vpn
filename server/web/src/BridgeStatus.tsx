@@ -4,7 +4,8 @@ import BridgeAuthoring from "./BridgeAuthoring";
 
 type Counters = { policyRevision: string; capturedFrames: string; injectedFrames: string };
 type Bridge = { hubId: string; portId: number; interfaceId: string; vlanId?: number | null;
-  state: "open" | "blocked" | "unavailable" | "idle"; counters?: Counters | null };
+  state: "open" | "blocked" | "unavailable" | "idle"; counters?: Counters | null;
+  trunk?: { allowedVlans: number[]; nativeVlan: number | null } | null };
 type Organization = { organizationId: string; state: string; data: { bridges: Bridge[] | null } | null };
 
 function validOrganization(row: Organization) {
@@ -15,6 +16,11 @@ function validOrganization(row: Organization) {
     && Number.isSafeInteger(bridge.portId) && bridge.portId > 0
     && ["open", "blocked", "unavailable", "idle"].includes(bridge.state)
     && (bridge.vlanId == null || Number.isInteger(bridge.vlanId) && bridge.vlanId >= 1 && bridge.vlanId <= 4094)
+    && (bridge.trunk == null || bridge.vlanId != null && Array.isArray(bridge.trunk.allowedVlans) &&
+      bridge.trunk.allowedVlans.length > 0 && bridge.trunk.allowedVlans.length <= 256 &&
+      bridge.trunk.allowedVlans.every(vlan => Number.isInteger(vlan) && vlan >= 1 && vlan <= 4094) &&
+      new Set(bridge.trunk.allowedVlans).size === bridge.trunk.allowedVlans.length && bridge.trunk.allowedVlans.includes(bridge.vlanId) &&
+      (bridge.trunk.nativeVlan === null || bridge.trunk.allowedVlans.includes(bridge.trunk.nativeVlan)))
     && (bridge.state !== "idle" || bridge.vlanId != null && bridge.counters == null)
     && validCounters(bridge.counters));
 }
@@ -71,11 +77,15 @@ export default function BridgeStatus({ token, organizationId, hubId, disabled, o
             {!bridges ? <p>{t("État des ponts indisponible.", "Bridge status unavailable.")}</p>
               : bridges.length === 0 ? <p>{t("Aucun pont dans la politique effective.", "The effective policy contains no bridge.")}</p>
               : <ul>{bridges.map(bridge => <li key={bridge.interfaceId}>
-                {!hubId && <strong>{bridge.hubId} · </strong>} {bridge.vlanId == null ? <code>{bridge.interfaceId}</code> : <strong>VLAN {bridge.vlanId}</strong>} · {bridge.state === "open"
+                {!hubId && <strong>{bridge.hubId} · </strong>}
+                {bridge.trunk ? <strong>Trunk · VLAN {bridge.trunk.allowedVlans.join(", ")}</strong> :
+                  bridge.vlanId == null ? <code>{bridge.interfaceId}</code> : <strong>VLAN {bridge.vlanId}</strong>} · {bridge.state === "open"
                   ? t("Interface ouverte par le moteur", "Interface opened by the engine")
                   : bridge.state === "blocked" ? t("Commutation bloquée", "Forwarding blocked")
                   : bridge.state === "idle" ? t("En veille, aucun accès rattaché", "Idle, no access bindings")
                   : t("Interface indisponible", "Interface unavailable")}
+                {bridge.trunk && <p>{bridge.trunk.nativeVlan === null ? t("Trames non taggées refusées.", "Untagged frames are refused.") :
+                  t(`VLAN natif ${bridge.trunk.nativeVlan}`, `Native VLAN ${bridge.trunk.nativeVlan}`)}</p>}
                 {bridge.counters
                   ? <p>{t("Révision", "Revision")} {count(bridge.counters.policyRevision)} · {t("Trames capturées vers le hub", "Frames captured for the hub")} {count(bridge.counters.capturedFrames)} · {t("Trames injectées vers le réseau", "Frames injected into the network")} {count(bridge.counters.injectedFrames)}</p>
                   : bridge.state !== "idle" && <p>{t("Compteurs indisponibles.", "Frame counters unavailable.")}</p>}

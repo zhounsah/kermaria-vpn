@@ -95,6 +95,15 @@ struct BridgeStatus {
     interface_id: String,
     state: &'static str,
     counters: Option<BridgeCounters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trunk: Option<BridgeTrunkStatus>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeTrunkStatus {
+    allowed_vlans: Vec<u16>,
+    native_vlan: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -1647,6 +1656,9 @@ async fn status(
                     Some(_) => "open",
                 },
                 counters,
+                trunk: bridge.trunk.as_ref().map(|trunk| BridgeTrunkStatus {
+                    allowed_vlans: trunk.allowed_vlans.clone(), native_vlan: trunk.native_vlan,
+                }),
             })
         }).collect()
     });

@@ -287,7 +287,7 @@ internal static class ManagedPolicyCompilationTests
         {
             var reports = Array.CreateInstance(portType, 1);
             object? counters = revision is null ? null : Activator.CreateInstance(countersType, revision, "0", "0");
-            reports.SetValue(Activator.CreateInstance(portType, hub, bridge.Bridge!.PortId, adapter ?? bridge.Bridge.InterfaceId, state, counters, vlan), 0);
+            reports.SetValue(Activator.CreateInstance(portType, hub, bridge.Bridge!.PortId, adapter ?? bridge.Bridge.InterfaceId, state, counters, vlan, null), 0);
             return observationsMatch.Invoke(null, [hub, "2", new[] { bridge }, reports, allowIdle]) is true;
         }
         check(BridgeObserved("idle", true));

@@ -9,7 +9,7 @@ public static partial class CommercialPolicyAuthoringApi
     internal static bool ManagedBridgeObservationsMatch(string hub, string policyRevision, EthernetSegment[] expected,
         CommercialSessionsApi.StatusBridge[]? observed, bool allowIdle) => expected.Length == 0 || observed is not null && expected.All(segment =>
             segment.HubId == hub && segment.Bridge is { } bridge && observed.Any(row => row.HubId == hub &&
-                row.VlanId == segment.VlanId && row.PortId == bridge.PortId && row.InterfaceId == bridge.InterfaceId &&
+                row.Trunk is null && row.VlanId == segment.VlanId && row.PortId == bridge.PortId && row.InterfaceId == bridge.InterfaceId &&
                 (row.State == "open" && row.Counters?.PolicyRevision == policyRevision || allowIdle && row.State == "idle" && row.Counters is null)));
 
     private static async Task<bool> ObserveManagedBridgeMemberships(string root, string organization, string hub, string policyRevision,

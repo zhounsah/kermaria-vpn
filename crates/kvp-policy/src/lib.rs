@@ -134,6 +134,17 @@ pub struct EthernetBridge {
     pub port_id: u32,
     /// Canonical lowercase Windows interface GUID, without braces.
     pub interface_id: String,
+    /// A single bridge port can carry several signed segments of its hub.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub trunk: Option<EthernetBridgeTrunk>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EthernetBridgeTrunk {
+    pub allowed_vlans: Vec<u16>,
+    /// Untagged traffic is refused when no native VLAN has been configured.
+    pub native_vlan: Option<u16>,
 }
 /// A canonical AD or local identity bound by the signed policy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1808,17 +1819,14 @@ fn validate_document(
     let mut segments = BTreeSet::new();
     let mut bridge_interfaces = BTreeSet::new();
     let mut bridge_ports = BTreeSet::new();
+    let mut bridged_vlans = BTreeSet::new();
     if p.ethernet_segments.len() > 256 || expected_lab && !p.ethernet_segments.is_empty() {
         return Err(Error::Invalid);
     }
     for segment in &p.ethernet_segments {
         let hub = &segment.hub_id;
         let vlan = segment.vlan_id;
-        if !valid_id(hub) || !(1..=4094).contains(&vlan) || !segments.insert((hub, vlan))
-            || segment.bridge.is_none()
-                && !p.bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
-                && !subject_bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
-        {
+        if !valid_id(hub) || !(1..=4094).contains(&vlan) || !segments.insert((hub, vlan)) {
             return Err(Error::Invalid);
         }
         if let Some(bridge) = &segment.bridge {
@@ -1837,7 +1845,28 @@ fn validate_document(
             {
                 return Err(Error::Invalid);
             }
+            if let Some(trunk) = &bridge.trunk {
+                if trunk.allowed_vlans.is_empty() || trunk.allowed_vlans.len() > 256 ||
+                    !trunk.allowed_vlans.contains(&vlan) ||
+                    trunk.native_vlan.is_some_and(|native| !trunk.allowed_vlans.contains(&native)) ||
+                    trunk.allowed_vlans.iter().any(|vlan| !(1..=4094).contains(vlan) || !bridged_vlans.insert((hub, *vlan)))
+                {
+                    return Err(Error::Invalid);
+                }
+            } else if !bridged_vlans.insert((hub, vlan)) {
+                return Err(Error::Invalid);
+            }
         }
+    }
+    // Every allowed VLAN has its own signed segment. A covered segment may
+    // remain configured when its last client is removed, as for an access bridge.
+    if !bridged_vlans.is_subset(&segments) || p.ethernet_segments.iter().any(|segment| {
+        let hub = &segment.hub_id;
+        let vlan = segment.vlan_id;
+        !bridged_vlans.contains(&(hub, vlan)) && !p.bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan) &&
+            !subject_bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
+    }) {
+        return Err(Error::Invalid);
     }
     for r in &p.rules {
         if r.organization_id != p.organization_id

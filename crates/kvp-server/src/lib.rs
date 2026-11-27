@@ -300,6 +300,15 @@ fn configure_ethernet_segments(
     subjects: &[kvp_policy::SubjectBinding],
 ) -> Result<(), ServerError> {
     let org = &policy.organization_id;
+    let mut bridges = BTreeMap::new();
+    for segment in &policy.ethernet_segments {
+        if let Some(bridge) = &segment.bridge {
+            let vlans = bridge.trunk.as_ref().map_or(std::slice::from_ref(&segment.vlan_id), |trunk| trunk.allowed_vlans.as_slice());
+            for &vlan in vlans {
+                bridges.insert((segment.hub_id.as_str(), vlan), bridge);
+            }
+        }
+    }
     for segment in &policy.ethernet_segments {
         let clients = policy.bindings.iter()
             .filter(|b| b.hub_id == segment.hub_id && b.vlan_id == segment.vlan_id)
@@ -326,9 +335,17 @@ fn configure_ethernet_segments(
             hub.reserve_mac(segment.vlan_id, interface.mac, interface.port_id)
                 .map_err(|_| ServerError::InvalidPolicy)?;
         }
-        if let Some(bridge) = &segment.bridge {
-            hub.attach_port(bridge.port_id, Port::access(PortKind::Bridge, segment.vlan_id))
-                .map_err(|_| ServerError::InvalidPolicy)?;
+        if let Some(bridge) = bridges.get(&(segment.hub_id.as_str(), segment.vlan_id)) {
+            if hub.port(bridge.port_id).is_none() {
+                let mut port = Port::access(PortKind::Bridge, segment.vlan_id);
+                if let Some(trunk) = &bridge.trunk {
+                    port.vlan = kvp_switch::VlanPolicy::Trunk {
+                        allowed: trunk.allowed_vlans.iter().copied().collect(),
+                        pvid: trunk.native_vlan,
+                    };
+                }
+                hub.attach_port(bridge.port_id, port).map_err(|_| ServerError::InvalidPolicy)?;
+            }
             ports.push(bridge.port_id);
         }
         for &from in &ports {
@@ -2587,6 +2604,97 @@ mod generation_tests {
         let legacy = Server::new_commercial(verify(&policy).unwrap()).unwrap();
         assert!(legacy.state.lock().unwrap().fabric.hub("org", "org", "hub").unwrap().port(9).is_none());
     }
+    #[test]
+    fn signed_physical_trunk_carries_only_its_vlans_and_preserves_access_ports() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[44; 32]).unwrap();
+        let binding = |port: u8, vlan| serde_json::json!({"certificate_der":[port],"organization_id":"org",
+            "hub_id":"hub","port_id":port,"vlan_id":vlan,"source_mac":[2,0,0,0,0,port]});
+        let policy = serde_json::json!({"version":2,"lab_only":false,"organization_id":"org","revision":1,
+            "issued_at":10,"expires_at":100,"max_sessions":8,"queue_capacity":8,"revoked_subjects":[],"rules":[],
+            "bindings":[binding(1,7),binding(2,8),binding(3,9)],
+            "ethernet_segments":[{"hub_id":"hub","vlan_id":7,"bridge":{"port_id":9,
+                "interface_id":"b9612b15-de1c-47b3-9334-fdf681f7e2d0","trunk":{"allowed_vlans":[7,8],"native_vlan":null}}},
+                {"hub_id":"hub","vlan_id":8,"bridge":null},{"hub_id":"hub","vlan_id":9,"bridge":null}]});
+        let verify = |value: &serde_json::Value| {
+            let bytes = serde_json::to_vec(value).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(&bytes, signer.sign(&bytes).as_ref(),
+                signer.public_key().as_ref(), "org", 20, |_| Ok(()))
+        };
+        let frame = |source: u8, vlan: Option<u16>| {
+            let mut bytes = vec![255; 6];
+            bytes.extend_from_slice(&[2, 0, 0, 0, 0, source]);
+            if let Some(vlan) = vlan {
+                bytes.extend_from_slice(&[0x81, 0]);
+                bytes.extend_from_slice(&vlan.to_be_bytes());
+            }
+            bytes.extend_from_slice(&[0x88, 0xb5]);
+            bytes.resize(60 + usize::from(vlan.is_some()) * 4, 0);
+            bytes
+        };
+        for native in [None, Some(7)] {
+            let mut document = policy.clone();
+            document["ethernet_segments"][0]["bridge"]["trunk"]["native_vlan"] = serde_json::json!(native);
+            let server = Server::new_commercial(verify(&document).unwrap()).unwrap();
+            let mut state = server.state.lock().unwrap();
+            let mut clients: BTreeMap<_, _> = (1..=3).map(|port| {
+                let (sender, receiver) = mpsc::channel(8);
+                state.sessions.insert(("org".into(), "hub".into(), port), ActiveSession {
+                    sender, generation: [port as u8; 16], certificate_sha256: None,
+                    identity: SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None }, admitted: true,
+                    admission_expires_at: None, closer: None, transport: "tls_tcp", listener_id: "listener".into(),
+                });
+                (port, receiver)
+            }).collect();
+            let (bridge_tx, mut bridge_rx) = mpsc::channel(8);
+            state.bridge_senders.insert(("org".into(), "hub".into(), 9), bridge_tx);
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16], frame(99, Some(8)), 1, "physical_ethernet");
+            assert_eq!(clients.get_mut(&2).unwrap().try_recv().unwrap(), frame(99, None));
+            assert!(clients.values_mut().all(|receiver| receiver.try_recv().is_err()));
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16], frame(99, None), 2, "physical_ethernet");
+            if native.is_some() { assert_eq!(clients.get_mut(&1).unwrap().try_recv().unwrap(), frame(99, None)); }
+            assert!(clients.values_mut().all(|receiver| receiver.try_recv().is_err()));
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 9, [0;16], frame(99, Some(9)), 3, "physical_ethernet");
+            assert!(clients.values_mut().all(|receiver| receiver.try_recv().is_err()));
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame(1, None), 4, "tls_tcp");
+            let outgoing = bridge_rx.try_recv().unwrap().bytes;
+            assert_eq!(outgoing, frame(1, if native.is_some() { None } else { Some(7) }));
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], frame(2, None), 5, "tls_tcp");
+            assert_eq!(bridge_rx.try_recv().unwrap().bytes, frame(2, Some(8)));
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame(1, Some(8)), 6, "tls_tcp");
+            assert!(bridge_rx.try_recv().is_err());
+            assert!(clients.values_mut().all(|receiver| receiver.try_recv().is_err()));
+        }
+
+        let mut invalid = policy.clone();
+        invalid["ethernet_segments"][0]["bridge"]["trunk"]["allowed_vlans"] = serde_json::json!([7,8,8]);
+        assert!(verify(&invalid).is_err());
+        invalid["ethernet_segments"][0]["bridge"]["trunk"]["allowed_vlans"] = serde_json::json!([7,10]);
+        assert!(verify(&invalid).is_err());
+        invalid["ethernet_segments"][0]["bridge"]["trunk"]["allowed_vlans"] = serde_json::json!([7,8]);
+        invalid["ethernet_segments"][0]["bridge"]["trunk"]["native_vlan"] = 9.into();
+        assert!(verify(&invalid).is_err());
+        invalid["ethernet_segments"][0]["bridge"]["trunk"]["native_vlan"] = serde_json::Value::Null;
+        invalid["ethernet_segments"][1]["bridge"] = serde_json::json!({"port_id":10,"interface_id":"36d6dc63-f889-45f7-b75c-a0c17c994781"});
+        assert!(verify(&invalid).is_err());
+        let mut widened = policy.clone();
+        widened["ethernet_segments"][0]["bridge"]["trunk"]["allowed_vlans"] = serde_json::json!([7,8,9]);
+        assert!(verify(&widened).is_ok());
+        let signature = signer.sign(&serde_json::to_vec(&policy).unwrap());
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&serde_json::to_vec(&widened).unwrap(),
+            signature.as_ref(), signer.public_key().as_ref(), "org", 20, |_| Ok(())).is_err());
+
+        let mut secondary_only = policy.clone();
+        secondary_only["bindings"] = serde_json::json!([binding(2,8),binding(3,9)]);
+        let server = Server::new_commercial(verify(&secondary_only).unwrap()).unwrap();
+        let state = server.state.lock().unwrap();
+        assert!(state.fabric.hub("org", "org", "hub").unwrap().port(9).is_some());
+        let mut no_members = policy;
+        no_members["bindings"] = serde_json::json!([binding(3,9)]);
+        let server = Server::new_commercial(verify(&no_members).unwrap()).unwrap();
+        assert!(server.state.lock().unwrap().fabric.hub("org", "org", "hub").unwrap().port(9).is_none());
+    }
+
     #[test]
     fn verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
