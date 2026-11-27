@@ -21,6 +21,10 @@ En garde locale, le serveur vérifie la chaîne jusqu’à l’ancien point de c
 
 La révocation des sessions locales utilise une génération liée au compte. Le moteur et le broker doivent être mis à niveau ensemble. Les comptes historiques sont relus sans réécriture. Une ancienne version peut refuser les champs qu’une nouvelle version a enregistrés ou répliqués. Toute mise à niveau HA et tout retour à une version antérieure doivent être qualifiés avec les données du déploiement concerné et leurs sauvegardes, en préservant les révocations.
 
+Dans **Utilisateurs**, **Désactiver** et **Supprimer** demandent une confirmation et lancent le retrait des droits du compte sélectionné. Le serveur calcule cette révocation à partir de la politique effectivement chargée. Il retire la liaison et ses règles de trafic, conserve les autres droits et préserve un éventuel pont physique. La console confirme le retrait après observation du moteur, même si d’autres modifications du hub sont en attente. Si le moteur est indisponible, l’enregistrement du compte et l’application de ses droits gardent des états distincts.
+
+Un essai croisé sous Windows soumet la politique calculée par le compilateur .NET de l’API à la chaîne signée de test du moteur Rust. Après un transfert Ethernet sur TLS, le moteur observe la nouvelle révision, ferme la session au certificat signé et refuse sa reconnexion. Un autre compte se reconnecte sous la nouvelle révision. Le parcours complet depuis la console sur le service Windows installé reste à qualifier.
+
 ## Architecture à terminer
 
 1. **Décision administrative et application suivie.** Conserver les API de configuration et les contrôles de concurrence. Relier chaque demande d’application à une révision souhaitée et aux entrées concrètes de compilation. Exécuter le travail côté serveur, avec une identité interne bornée à l’organisation et l’audit de l’administrateur à l’origine du changement. Réutiliser le compilateur existant, le signataire et les contrôles de confiance. Confirmer « Appliqué » par observation du moteur et reprendre les tentatives à partir d’un journal durable.

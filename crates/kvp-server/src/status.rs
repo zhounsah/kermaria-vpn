@@ -2914,6 +2914,7 @@ mod tests {
         let ad_group = matches!(scenario, MixedTlsScenario::AdGroup).then_some("S-1-5-21-1-2-3-2001");
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
         let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
+        let revocation_compiler = renewal.then(|| std::env::var_os("KVP_TEST_ACCOUNT_REVOCATION_ASSEMBLY")).flatten();
         let now = crate::unix_now().unwrap();
         let initial_expiry = now + if renewal { 10 } else { 600 };
         let ca_key = RcKey::generate().unwrap();
@@ -2952,6 +2953,7 @@ mod tests {
                 "signed_certificate":{"authority_sha256":kvp_policy::fingerprint(ca.der().as_ref()), "common_name":"client"}
             }));
         }
+        if revocation_compiler.is_some() { signed_policy["router"] = serde_json::Value::Null; }
         let document = serde_json::to_vec(&signed_policy).unwrap();
         let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
         let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
@@ -3192,13 +3194,29 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), certificate_reconnected.read_exact(&mut received)).await.unwrap().unwrap();
             assert_eq!(received, packet);
 
-            signed_policy["revision"] = 3.into();
-            signed_policy["issued_at"] = crate::unix_now().unwrap().into();
-            signed_policy["expires_at"] = (renewed_expiry + 60).into();
-            signed_policy["subject_bindings"].as_array_mut().unwrap().retain(|binding| binding["subject_sid"] != certificate_subject);
-            let revoked = kvp_policy::subject_hash("org-a", certificate_subject).unwrap();
-            signed_policy["revoked_subjects"] = serde_json::json!([revoked.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]);
-            signed_policy["rules"] = serde_json::json!([]);
+            if let Some(assembly) = revocation_compiler.as_ref() {
+                let current = fixture.path().join("loaded-policy.json");
+                let proposed = fixture.path().join("withdrawn-account.json");
+                std::fs::write(&current, &next_document).unwrap();
+                let result = std::process::Command::new("dotnet").arg(assembly)
+                    .arg("--plan-revocation-fixture").arg(&current).arg("hub").arg(certificate_subject).arg(&proposed)
+                    .output().expect("the .NET policy planner should run");
+                assert!(result.status.success(), "the .NET policy planner refused the fixture: {}", String::from_utf8_lossy(&result.stderr));
+                let before = signed_policy;
+                signed_policy = serde_json::from_slice(&std::fs::read(proposed).unwrap()).unwrap();
+                assert_eq!(signed_policy["subject_bindings"], serde_json::json!([before["subject_bindings"][0].clone()]));
+                assert_eq!(signed_policy["revoked_subjects"], before["revoked_subjects"]);
+                assert_eq!(signed_policy["expires_at"], before["expires_at"]);
+                assert_eq!(signed_policy["rules"], serde_json::json!([]));
+            } else {
+                signed_policy["revision"] = 3.into();
+                signed_policy["issued_at"] = crate::unix_now().unwrap().into();
+                signed_policy["expires_at"] = (renewed_expiry + 60).into();
+                signed_policy["subject_bindings"].as_array_mut().unwrap().retain(|binding| binding["subject_sid"] != certificate_subject);
+                let revoked = kvp_policy::subject_hash("org-a", certificate_subject).unwrap();
+                signed_policy["revoked_subjects"] = serde_json::json!([revoked.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]);
+                signed_policy["rules"] = serde_json::json!([]);
+            }
             publish(&signed_policy);
             assert!(tokio::time::timeout(Duration::from_secs(5), reconnected.read_exact(&mut received)).await
                 .expect("a rights change must close the former session").is_err());
@@ -3213,6 +3231,13 @@ mod tests {
             after_revocation.write_all(&certificate_request(9)).await.unwrap();
             assert!(tokio::time::timeout(Duration::from_secs(5), after_revocation.read_exact(&mut reply)).await
                 .expect("the revoked account must be denied on a fresh TLS connection").is_err());
+            if revocation_compiler.is_some() {
+                let mut preserved = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+                preserved.write_all(&password_request("hub", "password", 10)).await.unwrap();
+                tokio::time::timeout(Duration::from_secs(5), preserved.read_exact(&mut reply)).await.unwrap().unwrap();
+                assert_eq!(&reply[..4], b"KVA4");
+                assert_eq!(u64::from_be_bytes(reply[41..49].try_into().unwrap()), 3);
+            }
             // This historical checkpoint still resolves to a valid signed chain,
             // but the running engine has already durably accepted its successor.
             std::fs::write(&pending_checkpoint, serde_json::to_vec(&history[1].checkpoint().unwrap()).unwrap()).unwrap();

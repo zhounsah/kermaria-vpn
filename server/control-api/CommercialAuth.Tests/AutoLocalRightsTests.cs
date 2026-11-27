@@ -1,11 +1,74 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kermaria.Configuration;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
 // Standalone fixture entry point; does not start a service or create an authority.
 public static class AutoLocalRightsTests
 {
+    private const BindingFlags PrivateStatic = BindingFlags.Static | BindingFlags.NonPublic;
+
+    private static JsonSerializerOptions WirePolicyJson =>
+        (JsonSerializerOptions)typeof(PolicyAuthoring).GetField("PolicyJson", PrivateStatic)!.GetValue(null)!;
+
+    private static PolicyAuthoring.Policy Withdraw(PolicyAuthoring.Policy policy, string hub, string subject, LocalHubAccountsView desired)
+    {
+        var plan = typeof(PolicyAuthoring).GetMethod("PlanLocalRevocation", PrivateStatic)!
+            .Invoke(null, [policy, hub, desired, subject])!;
+        return (PolicyAuthoring.Policy)plan.GetType().GetProperty("Policy")!.GetValue(plan)!;
+    }
+
+    public static void WriteRevocationFixture(string previousPath, string hub, string subject, string nextPath)
+    {
+        var previous = JsonNode.Parse(File.ReadAllBytes(previousPath)) ?? throw new InvalidDataException();
+        var policy = previous.Deserialize<PolicyAuthoring.Policy>(WirePolicyJson) ?? throw new InvalidDataException();
+        if (!JsonNode.DeepEquals(previous, JsonSerializer.SerializeToNode(policy, WirePolicyJson)))
+            throw new InvalidDataException("The applied fixture cannot be preserved outside the withdrawal.");
+        var next = Withdraw(policy, hub, subject, new("4", [], [])) with
+        {
+            Revision = checked(policy.Revision + 1),
+            IssuedAt = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        };
+        using var output = new FileStream(nextPath, FileMode.CreateNew);
+        JsonSerializer.Serialize(output, next, WirePolicyJson);
+    }
+
+    public static void RunTargetedRevocation()
+    {
+        const string org = "org-a", hub = "hub-a", otherHub = "hub-b";
+        string Subject(char c) => "local:" + new string(c, 32);
+        var target = new PolicyAuthoring.SubjectBinding(org, Subject('a'), hub, 10, 7, [2, 0, 0, 0, 0, 1], ["l2"],
+            SignedCertificate: new(new string('a', 64), "Fixture Client"));
+        var survivor = new PolicyAuthoring.SubjectBinding(org, Subject('b'), hub, 11, 8, [2, 0, 0, 0, 0, 2], ["l3"]);
+        var other = target with { HubId = otherHub };
+        var targetsVlan = new PolicyAuthoring.EthernetSegment(hub, 7, null);
+        var outside = new PolicyAuthoring.EthernetSegment(otherHub, 7, null);
+        var acl = new PolicyAuthoring.IpAccessRule(hub, "deny", "any", "0.0.0.0/0", "0.0.0.0/0", null);
+        var policy = new PolicyAuthoring.Policy(2, false, org, 1, 800, 1600, 8, 8, [], [], [], null, [target, survivor, other],
+            EthernetSegments: [targetsVlan, outside], IpAccessRules: [acl]);
+        var staleDesired = new LocalHubAccountView("another-pending-account", true, [], ["l2"], [], Subject('c'), [new("l2", true, [])]);
+        var view = new LocalHubAccountsView("3", [], [staleDesired]);
+        var withdrawn = Withdraw(policy, hub, target.SubjectSid, view);
+        if (!withdrawn.SubjectBindings.SequenceEqual([survivor, other]) ||
+            !withdrawn.EthernetSegments!.SequenceEqual([outside]) || !withdrawn.IpAccessRules!.SequenceEqual([acl]) ||
+            withdrawn.RevokedSubjects.Length != 0)
+            throw new InvalidOperationException("The withdrawal changed unrelated signed access or left an empty Ethernet segment.");
+
+        var bridged = policy with { EthernetSegments = [targetsVlan with { Bridge = new(30, "11111111-1111-4111-8111-111111111111") }, outside] };
+        if (!Withdraw(bridged, hub, target.SubjectSid, view).EthernetSegments!.SequenceEqual(bridged.EthernetSegments))
+            throw new InvalidOperationException("The withdrawal changed the physical bridge.");
+        if (!ReferenceEquals(Withdraw(withdrawn, hub, target.SubjectSid, view), withdrawn))
+            throw new InvalidOperationException("An already withdrawn account changed the loaded policy again.");
+        try
+        {
+            _ = Withdraw(policy, hub, target.SubjectSid, view with { Accounts = [staleDesired with { SubjectId = target.SubjectSid }] });
+            throw new InvalidOperationException("An enabled account was accepted by the withdrawal planner.");
+        }
+        catch (TargetInvocationException error) when (error.InnerException?.Message == "local_revocation_account_enabled") { }
+        Console.WriteLine("PASS single-account withdrawal preserves unrelated signed access, ACL and bridge configuration");
+    }
+
     public static void RunNetworkPreferences()
     {
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;

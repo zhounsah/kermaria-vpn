@@ -86,6 +86,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const sessionReads = useRef(0);
   const [notice, setNotice] = useState("");
+  const [revocationObservation, setRevocationObservation] = useState<{ revision: string; subjectId: string; savedLabel: string } | null>(null);
   const disconnectReason = "Déconnexion administrative de session depuis la console";
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
@@ -94,6 +95,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const currentApplication = application?.desiredRevision === localAccounts?.revision ? application : null;
   const applicationState = applicationError || currentApplication?.observationState === "error" ? "error"
     : currentApplication?.observationState === "not_configured" ? "not_configured" : currentApplication?.state ?? "checking";
+  const observedRevocation = revocationObservation !== null && currentApplication?.desiredRevision === revocationObservation.revision &&
+    currentApplication.policyRevision !== null && !currentApplication.differences.some(item => item.subjectId === revocationObservation.subjectId);
   useEffect(() => { onEditingChange?.(editing || busy || engineOpen || localEditing || profileExport !== null); return () => onEditingChange?.(false); },
     [editing, busy, engineOpen, localEditing, profileExport, onEditingChange]);
   const scope = `${organizationId}\u0000${hubId}`;
@@ -140,7 +143,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     }
     finally { if (currentScope.current === scope && sessionReads.current === generation) setSessionsLoading(false); }
   }, [hubId, scope, sessionPath, token]);
-  useEffect(() => { setDirectory(null); setSessions(null); setEditor(null); setNotice(""); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
+  useEffect(() => { setDirectory(null); setSessions(null); setEditor(null); setNotice(""); setRevocationObservation(null); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
   useEffect(() => { setLocalAccounts(null); setAuthType(null); setLocalEdit(null); void loadLocalAccounts(); }, [loadLocalAccounts]);
   useEffect(() => {
     setApplication(null); setObservedAt(null); setApplicationError(false);
@@ -238,7 +241,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   async function saveAccounts(accounts: HubAccountChange[], reason: string): Promise<LocalHubSnapshot | null> {
     if (!localAccounts || disabled || busy) return null;
     ++accountReads.current;
-    setBusy(true); setEditError(""); setNotice("");
+    setBusy(true); setEditError(""); setNotice(""); setRevocationObservation(null);
     try {
       const state = await request(localPath, token, { method: "PUT",
         headers: { "If-Match": localAccounts.revision, ...auditHeaders(reason) },
@@ -257,7 +260,107 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       return null;
     } finally { setBusy(false); }
   }
-  async function saveLocalAccount(change: HubAccountChange, activate: boolean, target: LocalAccount | null = localEdit) {
+  async function applySavedAccountRights(saved: LocalHubSnapshot, target: LocalAccount | null, savedAccount: LocalAccount | null,
+    acceptInterruption = false) {
+    const revoking = !!target && !savedAccount?.enabled;
+    const subjectId = savedAccount?.subjectId ?? target?.subjectId;
+    if (!subjectId) return;
+    const savedLabel = !savedAccount ? t("Compte supprimé.", "Account deleted.") : revoking
+      ? t("Compte désactivé.", "Account disabled.") : t("Compte enregistré.", "Account saved.");
+    const confirmed = revoking
+      ? t("Le moteur confirme le retrait des droits de ce compte.", "The engine confirms this account's access was withdrawn.")
+      : t("Droits locaux confirmés par le moteur.", "Local permissions confirmed by the engine.");
+    const before = (target?.effective ?? []).filter(mode => mode.allowed).map(mode => mode.mode);
+    const after = (savedAccount?.effective ?? []).filter(mode => mode.allowed).map(mode => mode.mode);
+    const sameModes = (left: string[], right: string[]) => left.length === right.length && left.every(mode => right.includes(mode));
+    const sameCertificate = target?.signedCertificate?.authoritySha256 === savedAccount?.signedCertificate?.authoritySha256 &&
+      target?.signedCertificate?.commonName === savedAccount?.signedCertificate?.commonName;
+    if (!revoking && sameModes(before, after) && (after.length === 0 || sameCertificate)) {
+      setNotice(savedLabel);
+      return;
+    }
+    setBusy(true);
+    if (revoking) setRevocationObservation({ revision: saved.revision, subjectId, savedLabel });
+    setNotice(savedLabel + " " + t("Application des droits en cours…", "Applying access permissions…"));
+    try {
+      const post = (path: string, body: unknown) => request(`/api/v1/policy-authoring/${path}`, token,
+        { method: "POST", body: JSON.stringify(body) });
+      if ((await readTransitionRecovery(token)).manualReviewRequired) throw new Error("engine_recovery_pending");
+      const result = await post("local-rights/prepare-current", { organizationId, hubId, accountRevision: saved.revision,
+        ...(revoking ? { revokeLocalSubjectId: subjectId } : {}) });
+      if (!isObject(result) || typeof result.baseRevision !== "number" || !Number.isSafeInteger(result.baseRevision))
+        throw new Error("invalid_review");
+      const preview = localRightsPreview(result, hubId, saved.revision, result.baseRevision);
+      if (preview.changes.length === 0 && !preview.review) {
+        const observed = await request(`${localPath}/application`, token);
+        if (!validApplication(observed) || observed.desiredRevision !== saved.revision) throw new Error("status_unavailable");
+        if (currentScope.current === scope) {
+          setApplication(observed);
+          const observedWithdrawal = revoking && observed.policyRevision !== null &&
+            !observed.differences.some(difference => difference.subjectId === subjectId);
+          setNotice(savedLabel + " " + (observed.state === "applied" || observedWithdrawal ? confirmed :
+            t("L’application des droits reste en attente.", "Access application remains pending.")));
+        }
+        return;
+      }
+      // The account action can authorize only this account's delta. A hub change
+      // that also contains other identities, ACLs or VLANs needs its own review.
+      const reviewed = preview.changes.length === 1 ? preview.changes[0] : null;
+      const onlyAccount = !preview.bridgeChanged && !preview.renewalReviewedHubs && reviewed?.subjectId === subjectId &&
+        (revoking ? reviewed.previousModes.length > 0 && reviewed.nextModes.length === 0 && preview.addedBindings.length === 0 &&
+          preview.createdLocalVlan == null && preview.removedRules.every(rule => rule.fromPort === reviewed.portId || rule.toPort === reviewed.portId) :
+          sameModes(reviewed.previousModes, before) && sameModes(reviewed.nextModes, after) &&
+          preview.addedBindings.every(binding => binding.subjectId === subjectId) && preview.removedRules.length === 0) &&
+        preview.blockers.length === 0 && preview.addedRules.length === 0 &&
+        !preview.managedChanges?.bindingsChanged && !preview.managedChanges?.bindingsRemoved &&
+        !preview.managedChanges?.vlanSegmentsChanged && !preview.managedChanges?.ipAclChanged;
+      const review = preview.review;
+      if (!onlyAccount || !review?.authorityId || !review.trustSha256 || currentScope.current !== scope)
+        throw new Error("hub_review_required");
+      const binding = preview.addedBindings.find(item => item.subjectId === subjectId);
+      const networkChange = preview.createdLocalVlan != null
+        ? t(`Créer le segment Ethernet du VLAN ${preview.createdLocalVlan} et y autoriser ce compte ?`,
+          `Create the Ethernet segment for VLAN ${preview.createdLocalVlan} and grant this account access?`)
+        : preview.retiredLocalVlan != null
+        ? t(`Retirer l’accès et fermer le segment Ethernet vide du VLAN ${preview.retiredLocalVlan} ?`,
+          `Remove access and close the empty Ethernet segment for VLAN ${preview.retiredLocalVlan}?`)
+        : binding?.joinsEthernetSegment
+        ? t(`Accorder à ce compte l’accès Ethernet au VLAN ${binding.vlanId} ?`,
+          `Grant this account Ethernet access to VLAN ${binding.vlanId}?`)
+        : revoking ? t("Retirer les droits de ce compte du moteur VPN ?", "Withdraw this account’s access from the VPN engine?")
+        : t("Appliquer les droits maintenant ?", "Apply access now?");
+      if (!acceptInterruption && !window.confirm(networkChange + " " + t(
+        "Le service peut redémarrer et interrompre les sessions actives.",
+        "The service may restart and interrupt active sessions."
+      ))) {
+        setNotice(savedLabel + " " + t("L’application des droits reste en attente.", "Access application remains pending."));
+        return;
+      }
+      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, true);
+      const applied = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
+        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token,
+        revoking ? "Retrait des droits d’un compte VPN local" : "Activation d’un compte VPN local", post, false, true);
+      if (currentScope.current === scope) {
+        setNotice(savedLabel + " " + (applied?.applicationState === "applied" ? confirmed :
+          t("Vérification des droits du moteur en cours.", "Checking engine access permissions.")));
+        void loadLocalAccounts();
+      }
+    } catch (error) {
+      if (currentScope.current === scope) {
+        const code = error instanceof ApiError ? error.code : undefined;
+        setNotice(savedLabel + " " + (code === "local_rights_engine_unavailable"
+          ? t("Droits en attente. Vérifiez que le moteur VPN est configuré et démarré.", "Access is pending. Check that the VPN engine is configured and running.")
+          : code === "local_binding_trunk_requires_managed_membership"
+          ? t("Autorisez son accès au trunk dans Groupes et accès.", "Authorize its trunk access under Groups and access.")
+          : code === "local_network_vlan_in_use" || code === "local_network_signed_segment_unavailable"
+          ? t("Vérifiez le VLAN et le segment Ethernet dans les réglages réseau du hub.", "Check the VLAN and Ethernet segment in the hub network settings.")
+          : t("L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Access application was not confirmed. Check hub permissions and active sessions.")));
+        if (revoking) void loadLocalAccounts();
+      }
+    } finally { setBusy(false); }
+  }
+  async function saveLocalAccount(change: HubAccountChange, activate: boolean, target: LocalAccount | null = localEdit,
+    acceptInterruption = false) {
     if (!localAccounts) return;
     if (!target && localAccounts.accounts.some(account => account.username.toLowerCase() === change.username.toLowerCase())) {
       setEditError(t("Cet identifiant existe déjà dans ce hub.", "This username already exists in this hub."));
@@ -269,89 +372,26 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     if (!saved) return;
     closeEditor();
     const savedAccount = saved.accounts.find(account => account.username.toLowerCase() === change.username.toLowerCase());
+    if (target && (savedAccount?.subjectId !== target.subjectId || savedAccount.enabled !== change.enabled)) {
+      setEditError(t("L’état du compte n’a pas été confirmé. Actualisez les utilisateurs.", "The account state was not confirmed. Refresh users."));
+      return;
+    }
     if (!activate || !savedAccount) {
       setNotice(t("Compte enregistré. L’application des droits reste à vérifier.", "Account saved. Access application remains to be verified."));
       return;
     }
-    const before = (target?.effective ?? []).filter(mode => mode.allowed).map(mode => mode.mode);
-    const after = savedAccount.effective.filter(mode => mode.allowed).map(mode => mode.mode);
-    const sameModes = (left: string[], right: string[]) => left.length === right.length && left.every(mode => right.includes(mode));
-    const sameCertificate = target?.signedCertificate?.authoritySha256 === savedAccount.signedCertificate?.authoritySha256 &&
-      target?.signedCertificate?.commonName === savedAccount.signedCertificate?.commonName;
-    if (sameModes(before, after) && (after.length === 0 || sameCertificate)) {
-      setNotice(t("Compte enregistré.", "Account saved."));
+    await applySavedAccountRights(saved, target, savedAccount, acceptInterruption);
+  }
+  async function deleteLocalAccount(account: LocalAccount) {
+    if (!localAccounts) return;
+    const remaining = localAccounts.accounts.filter(item => item.subjectId !== account.subjectId).map(accountInput);
+    const saved = await saveAccounts(remaining, "Suppression d’un compte VPN local");
+    if (!saved) return;
+    if (saved.accounts.some(item => item.subjectId === account.subjectId)) {
+      setEditError(t("La suppression du compte n’a pas été confirmée. Actualisez les utilisateurs.", "Account deletion was not confirmed. Refresh users."));
       return;
     }
-    setBusy(true);
-    setNotice(t("Compte enregistré. Activation de ses droits…", "Account saved. Activating its access…"));
-    try {
-      const post = (path: string, body: unknown) => request(`/api/v1/policy-authoring/${path}`, token,
-        { method: "POST", body: JSON.stringify(body) });
-      if ((await readTransitionRecovery(token)).manualReviewRequired) throw new Error("engine_recovery_pending");
-      const result = await post("local-rights/prepare-current", { organizationId, hubId, accountRevision: saved.revision });
-      if (!isObject(result) || typeof result.baseRevision !== "number" || !Number.isSafeInteger(result.baseRevision))
-        throw new Error("invalid_review");
-      const preview = localRightsPreview(result, hubId, saved.revision, result.baseRevision);
-      if (preview.changes.length === 0 && !preview.review) {
-        const observed = await request(`${localPath}/application`, token);
-        if (!validApplication(observed) || observed.desiredRevision !== saved.revision) throw new Error("status_unavailable");
-        if (currentScope.current === scope) {
-          setApplication(observed);
-          setNotice(observed.state === "applied" ? t("Compte enregistré. Droits locaux confirmés par le moteur.", "Account saved. Local permissions confirmed by the engine.") :
-            t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
-        }
-        return;
-      }
-      // The account action can authorize only this account's delta. A hub change
-      // that also contains other identities, ACLs or VLANs needs its own review.
-      const onlyAccount = !preview.bridgeChanged && !preview.renewalReviewedHubs && preview.changes.length === 1 && preview.changes.every(change => change.subjectId === savedAccount.subjectId &&
-        sameModes(change.previousModes, before) && sameModes(change.nextModes, after)) &&
-        preview.addedBindings.every(binding => binding.subjectId === savedAccount.subjectId) &&
-        preview.blockers.length === 0 && preview.addedRules.length === 0 && preview.removedRules.length === 0 &&
-        !preview.managedChanges?.bindingsChanged && !preview.managedChanges?.bindingsRemoved &&
-        !preview.managedChanges?.vlanSegmentsChanged && !preview.managedChanges?.ipAclChanged;
-      const review = preview.review;
-      if (!onlyAccount || !review?.authorityId || !review.trustSha256 || currentScope.current !== scope)
-        throw new Error("hub_review_required");
-      const binding = preview.addedBindings.find(item => item.subjectId === savedAccount.subjectId);
-      const networkChange = preview.createdLocalVlan != null
-        ? t(`Créer le segment Ethernet du VLAN ${preview.createdLocalVlan} et y autoriser ce compte ?`,
-          `Create the Ethernet segment for VLAN ${preview.createdLocalVlan} and grant this account access?`)
-        : preview.retiredLocalVlan != null
-        ? t(`Retirer l’accès et fermer le segment Ethernet vide du VLAN ${preview.retiredLocalVlan} ?`,
-          `Remove access and close the empty Ethernet segment for VLAN ${preview.retiredLocalVlan}?`)
-        : binding?.joinsEthernetSegment
-        ? t(`Accorder à ce compte l’accès Ethernet au VLAN ${binding.vlanId} ?`,
-          `Grant this account Ethernet access to VLAN ${binding.vlanId}?`)
-        : t("Appliquer les droits maintenant ?", "Apply access now?");
-      if (!window.confirm(networkChange + " " + t(
-        "Le service peut redémarrer et interrompre les sessions actives.",
-        "The service may restart and interrupt active sessions."
-      ))) {
-        setNotice(t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
-        return;
-      }
-      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, true);
-      const applied = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
-        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false, true);
-      if (currentScope.current === scope) {
-        setNotice(applied?.applicationState === "applied"
-          ? t("Compte enregistré. Droits locaux confirmés par le moteur.", "Account saved. Local permissions confirmed by the engine.")
-          : t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
-        void loadLocalAccounts();
-      }
-    } catch (error) {
-      if (currentScope.current === scope) {
-        const code = error instanceof ApiError ? error.code : undefined;
-        setNotice(code === "local_rights_engine_unavailable"
-          ? t("Compte enregistré. Droits en attente. Vérifiez que le moteur VPN est configuré et démarré.", "Account saved. Access is pending. Check that the VPN engine is configured and running.")
-          : code === "local_binding_trunk_requires_managed_membership"
-          ? t("Compte enregistré. Autorisez son accès au trunk dans Groupes et accès.", "Account saved. Authorize its trunk access under Groups and access.")
-          : code === "local_network_vlan_in_use" || code === "local_network_signed_segment_unavailable"
-          ? t("Compte enregistré. Vérifiez le VLAN et le segment Ethernet dans les réglages réseau du hub.", "Account saved. Check the VLAN and Ethernet segment in the hub network settings.")
-          : t("Compte enregistré. L’application des droits n’a pas été confirmée. Vérifiez les droits du hub et les sessions actives.", "Account saved. Access application was not confirmed. Check hub permissions and active sessions."));
-      }
-    } finally { setBusy(false); }
+    await applySavedAccountRights(saved, account, null, true);
   }
   const defaultGroup = !localEdit && passwordNetwork?.defaultGroupId &&
     localAccounts?.groups.some(group => group.id === passwordNetwork.defaultGroupId && group.allowModes.includes("l2") && !group.denyModes.includes("l2"))
@@ -446,7 +486,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     } finally { setBusy(false); }
   }
   return <section className="ham" aria-label={t("Accès au hub", "Hub access")}>
-    {notice && <p role="status">{notice}</p>}
+    {observedRevocation ? <p role="status">{revocationObservation!.savedLabel} {t("Le moteur confirme le retrait des droits de ce compte.",
+      "The engine confirms this account's access was withdrawn.")}</p> : notice && <p role="status">{notice}</p>}
     {tab === "users" && <>
       <div className="ham-actions">
         <button type="button" className="primary" disabled={disabled || busy || editing}
@@ -489,15 +530,14 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => { setEditError(""); setLocalEdit(account); }}>{t("Modifier", "Edit")}</button>
             {account.enabled && <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
-              if (!window.confirm(t(`Désactiver ${account.username} ? Vérifiez ensuite les sessions actives.`, `Disable ${account.username}? Check active sessions afterwards.`))) return;
-              void saveLocalAccount({ ...accountInput(account), enabled: false }, true, account);
+              if (!window.confirm(t(`Désactiver ${account.username} et retirer ses droits du moteur VPN ? Le service peut redémarrer et interrompre les sessions actives.`,
+                `Disable ${account.username} and withdraw its VPN access? The service may restart and interrupt active sessions.`))) return;
+              void saveLocalAccount({ ...accountInput(account), enabled: false }, true, account, true);
             }}>{t("Désactiver", "Disable")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
-              if (!window.confirm(t("Supprimer le compte local " + account.username + " ?", "Delete local account " + account.username + "?"))) return;
-              const remaining = localAccounts.accounts.filter(item => item.subjectId !== account.subjectId).map(accountInput);
-              void saveAccounts(remaining, "Suppression d’un compte VPN local").then(saved => {
-                if (saved) setNotice(t("Compte supprimé de la configuration. Vérifiez l’application des droits et les sessions actives.", "Account removed from configuration. Check access application and active sessions."));
-              });
+              if (!window.confirm(t(`Supprimer ${account.username} et retirer ses droits du moteur VPN ? Le service peut redémarrer et interrompre les sessions actives.`,
+                `Delete ${account.username} and withdraw its VPN access? The service may restart and interrupt active sessions.`))) return;
+              void deleteLocalAccount(account);
             }}>{t("Supprimer", "Delete")}</button>
           </td>
         </tr>)}

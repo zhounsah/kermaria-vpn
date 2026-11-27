@@ -39,11 +39,18 @@ if (args is ["--export-first-vlan-fixture", var policyOutput])
     return;
 }
 
+if (args is ["--plan-revocation-fixture", var previousPolicy, var fixtureHub, var fixtureSubject, var nextPolicy])
+{
+    AutoLocalRightsTests.WriteRevocationFixture(previousPolicy, fixtureHub, fixtureSubject, nextPolicy);
+    return;
+}
+
 if (args.Contains("--local-rights-only"))
 {
     RunLocalRightsChecks();
     AutoLocalRightsTests.Run();
     AutoLocalRightsTests.RunNetworkPreferences();
+    AutoLocalRightsTests.RunTargetedRevocation();
     return;
 }
 
@@ -788,6 +795,19 @@ try{
      if (unavailable.RootElement.GetProperty("error").GetString() != "profile_engine_unavailable")
          throw new InvalidOperationException("A hub profile was offered without an engine observation");
  const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
+ string revokeSubject = "local:" + new string('a', 32);
+ string revokeWithOtherChange = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub",
+     accountRevision = "0", revokeLocalSubjectId = revokeSubject, aclConfigurationRevision = product.Read().Revision });
+ using (var invalidRevocation = await Check("single-account withdrawal refuses a simultaneous ACL change", authenticated, prepareCurrent,
+     HttpStatusCode.BadRequest, HttpMethod.Post, revokeWithOtherChange, true))
+     if (invalidRevocation.RootElement.GetProperty("error").GetString() != "invalid_local_revocation")
+         throw new InvalidOperationException("The revocation endpoint accepted an unrelated change.");
+ string revokeSelection = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub",
+     accountRevision = "0", revokeLocalSubjectId = revokeSubject });
+ using (var unavailableRevocation = await Check("single-account withdrawal requires an observed engine", authenticated, prepareCurrent,
+     HttpStatusCode.Conflict, HttpMethod.Post, revokeSelection, true))
+     if (unavailableRevocation.RootElement.GetProperty("error").GetString() != "local_rights_engine_unavailable")
+         throw new InvalidOperationException("The revocation endpoint prepared unsigned runtime state.");
  const string confirmRights = "/api/v1/policy-authoring/local-rights/confirm";
  string unapprovedStart = JsonSerializer.Serialize(new { confirmationSha256 = new string('a', 64), startWhenStopped = true });
  using (var refusal = await Check("local restart requires application consent", authenticated, confirmRights,

@@ -13,10 +13,10 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
         bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null,
-        string? ManagedAttachmentRevision = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
-        string? ManagedAttachmentRevision = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null);
     sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false,
         bool AcceptPhysicalBridgeMembership = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
@@ -173,6 +173,47 @@ public static partial class CommercialPolicyAuthoringApi
         var removedRules = previous.Rules.Where(RetiresRule).ToArray();
         return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray() },
             [.. changes], [.. blockers], removedRules, [], []);
+    }
+
+    // Compile a withdrawal from the loaded policy. No unrelated desired grants,
+    // attachments or IP ACLs participate in this single-account change.
+    internal static LocalBindingPlan PlanLocalRevocation(Policy previous, string hub, LocalHubAccountsView desired, string subject)
+    {
+        if (!LocalHubAccounts.ValidSubjectId(subject)) throw new LocalBindingRefused("invalid_local_revocation");
+        var account = desired.Accounts.SingleOrDefault(item => item.SubjectId == subject);
+        if (account is { Enabled: true }) throw new LocalBindingRefused("local_revocation_account_enabled");
+        var binding = previous.SubjectBindings.SingleOrDefault(item => item.OrganizationId == previous.OrganizationId &&
+            item.HubId == hub && item.SubjectSid == subject);
+        if (binding is null) return new(previous, [], [], [], [], []);
+
+        var remaining = previous.SubjectBindings.Where(item => item != binding).ToArray();
+        bool MatchesRule(Rule rule) => rule.OrganizationId == previous.OrganizationId && rule.HubId == hub &&
+            (rule.FromPort == binding.PortId || rule.ToPort == binding.PortId);
+        bool SharesVlan(string hubId, ushort vlan) => hubId == hub && vlan == binding.VlanId;
+        var retiredSegment = (previous.EthernetSegments ?? []).SingleOrDefault(item => SharesVlan(item.HubId, item.VlanId));
+        if (retiredSegment is not null && (CommercialBridgePolicy.BridgeForVlan(previous.EthernetSegments!, hub, binding.VlanId) is not null ||
+            previous.Bindings.Any(item => SharesVlan(item.HubId, item.VlanId)) || remaining.Any(item => SharesVlan(item.HubId, item.VlanId))))
+            retiredSegment = null;
+
+        var router = previous.Router;
+        if (router is not null && binding.AllowedModes.Contains("l3") &&
+            !previous.Bindings.Any(item => SharesVlan(item.HubId, item.VlanId) && item.SourceMac.SequenceEqual(binding.SourceMac)) &&
+            !remaining.Any(item => SharesVlan(item.HubId, item.VlanId) && item.SourceMac.SequenceEqual(binding.SourceMac)))
+        {
+            router = router with { Interfaces = router.Interfaces.Select(item => SharesVlan(item.HubId, item.VlanId)
+                ? item with { Neighbors = item.Neighbors.Where(neighbor => !neighbor.Mac.SequenceEqual(binding.SourceMac)).ToArray() }
+                : item).ToArray() };
+        }
+
+        return new(previous with
+        {
+            SubjectBindings = remaining,
+            Rules = previous.Rules.Where(rule => !MatchesRule(rule)).ToArray(),
+            EthernetSegments = retiredSegment is null ? previous.EthernetSegments :
+                previous.EthernetSegments!.Where(item => item != retiredSegment).ToArray(),
+            Router = router
+        }, [new(subject, account?.Username, binding.PortId, binding.AllowedModes, [])], [],
+            previous.Rules.Where(MatchesRule).ToArray(), [], [], RetiredLocalVlan: retiredSegment?.VlanId);
     }
 
     // The administrator supplies network coordinates and ACL directions. The
@@ -795,6 +836,11 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             if (selection.Renew && observedRevision is null)
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
+            if (selection.RevokeLocalSubjectId is { } revokedSubject &&
+                (!LocalHubAccounts.ValidSubjectId(revokedSubject) || observedRevision is null || selection.Renew ||
+                selection.AclConfigurationRevision is not null || selection.Bridge is not null ||
+                selection.ManagedAttachmentRevision is not null || selection.NewBindings is { Length: > 0 }))
+                return Results.BadRequest(new { error = "invalid_local_revocation" });
             if (selection.AclConfigurationRevision is not null && (observedRevision is null || selection.Renew))
                 return Results.BadRequest(new { error = "acl_application_requires_current_engine" });
             if (selection.ManagedAttachmentRevision is not null && (observedRevision is null || selection.Renew ||
@@ -811,6 +857,8 @@ public static partial class CommercialPolicyAuthoringApi
             var desired = directory.Read(selection.OrganizationId, selection.HubId);
             if (desired.Revision != selection.AccountRevision)
                 return Results.Conflict(new { error = "local_rights_revision_changed" });
+            if (selection.RevokeLocalSubjectId is { } target && desired.Accounts.Any(account => account.SubjectId == target && account.Enabled))
+                return Results.Conflict(new { error = "local_revocation_account_enabled" });
 
             var stop = context.RequestAborted;
             var state = observedAuthority ?? await InspectAuthority(authorityRoot, selection.AuthorityId, runAuthority, stop);
@@ -825,6 +873,9 @@ public static partial class CommercialPolicyAuthoringApi
             var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
             if (selection.Renew && !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "policy_renewal_unrecognized_fields" });
+            if (selection.RevokeLocalSubjectId is not null &&
+                !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
+                return Results.Conflict(new { error = "local_rights_unrecognized_policy_fields" });
             ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (previous.OrganizationId != selection.OrganizationId || previous.Revision != latest.GetProperty("revision").GetUInt64() ||
                 previous.ExpiresAt <= now + 180 || previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64())
@@ -842,6 +893,11 @@ public static partial class CommercialPolicyAuthoringApi
                     var reviewed = await CaptureRenewalInputs(root, selection.HubId, selection.AccountRevision,
                         previous, product, directory, stop);
                     (renewal, plan, managedChanges) = reviewed;
+                }
+                else if (selection.RevokeLocalSubjectId is { } subject)
+                {
+                    plan = PlanLocalRevocation(previous, selection.HubId, desired, subject);
+                    managedChanges = null;
                 }
                 else if (selection.Bridge is { Remove: true })
                 {
@@ -956,6 +1012,10 @@ public static partial class CommercialPolicyAuthoringApi
         {
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsCurrentSelection>(context);
+            if (input.RevokeLocalSubjectId is { } subject &&
+                (!LocalHubAccounts.ValidSubjectId(subject) || input.Renew || input.AclConfigurationRevision is not null ||
+                input.Bridge is not null || input.ManagedAttachmentRevision is not null))
+                return Results.BadRequest(new { error = "invalid_local_revocation" });
             if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null) ||
                 input.ManagedAttachmentRevision is { } managedRevision &&
                     (!ValidManagedAttachmentRevision(managedRevision) || input.Renew || input.AclConfigurationRevision is not null || input.Bridge is not null) ||
@@ -1003,10 +1063,11 @@ public static partial class CommercialPolicyAuthoringApi
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
                 KeyNotFoundException or FormatException or InvalidOperationException)
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
+            string scope = (input.RevokeLocalSubjectId is null ? "Saved access configuration for hub " : "Withdraw one local account from hub ") + input.HubId;
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
-                authorityId, observed.PolicySha256, custodian, "Saved access configuration for hub " + input.HubId,
+                authorityId, observed.PolicySha256, custodian, scope,
                 Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge,
-                ManagedAttachmentRevision: input.ManagedAttachmentRevision), state, observed.PolicyRevision);
+                ManagedAttachmentRevision: input.ManagedAttachmentRevision, RevokeLocalSubjectId: input.RevokeLocalSubjectId), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>
