@@ -71,6 +71,21 @@ try:
     replacement = [(code.upper(), action) for code, attributes, action in upgrades if not int(attributes) & 2]
     assert replacement == [(props['UpgradeCode'].upper(), 'WIX_UPGRADE_DETECTED')]
     services = rows('SELECT `Name`, `StartType` FROM `ServiceInstall`', 2)
+    service_registry_signatures = {
+        signature: key.rsplit('\\', 1)[-1]
+        for signature, key, name in rows('SELECT `Signature_`, `Key`, `Name` FROM `RegLocator`', 3)
+        if key.startswith('SYSTEM\\CurrentControlSet\\Services\\') and name == 'ImagePath'
+    }
+    service_searches = [
+        (prop, service_registry_signatures[signature])
+        for prop, signature in rows('SELECT `Property`, `Signature_` FROM `AppSearch`', 2)
+        if prop.startswith('KERMARIA_EXISTING_') and signature in service_registry_signatures
+    ]
+    assert {name for _, name in service_searches} == {name for name, _ in services}
+    messages = dict(launches)
+    for prop, name in service_searches:
+        message = messages[f'Installed OR WIX_UPGRADE_DETECTED OR NOT {prop}']
+        assert name in message and 'Applications installées' in message and 'administrateur Windows' in message
     assert dict(services).get('KermariaVpnClientUpdater') == '4'
     assert len(services) == 5
     assert all(int(start) in (3,4) for _,start in services)

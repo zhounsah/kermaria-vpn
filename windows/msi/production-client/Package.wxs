@@ -27,7 +27,16 @@
     <Property Id="KERMARIA_EXISTING_TRAYMANAGER" Secure="yes"><RegistrySearch Id="ExistingTrayManagerService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTrayManager" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_TUNNEL" Secure="yes"><RegistrySearch Id="ExistingTunnelService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTunnel" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_UPDATER" Secure="yes"><RegistrySearch Id="ExistingUpdaterService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientUpdater" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
-    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT (KERMARIA_EXISTING_SUPERVISOR OR KERMARIA_EXISTING_POLICY OR KERMARIA_EXISTING_TRAYMANAGER OR KERMARIA_EXISTING_TUNNEL OR KERMARIA_EXISTING_UPDATER)" Message="Un service du client Kermaria est déjà présent sans être attribué à cette installation. Identifiez le produit propriétaire avant de reprendre." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_EXISTING_SUPERVISOR"
+            Message="Installation bloquée : le service Windows KermariaVpnClientService existe déjà. Dans Paramètres &gt; Applications &gt; Applications installées, recherchez Kermaria VPN. Si le client apparaît, utilisez le MSI de mise à niveau correspondant. Sinon, transmettez le nom du service à votre administrateur Windows." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_EXISTING_POLICY"
+            Message="Installation bloquée : le service Windows KermariaVpnClientPolicy existe déjà. Dans Paramètres &gt; Applications &gt; Applications installées, recherchez Kermaria VPN. Si le client apparaît, utilisez le MSI de mise à niveau correspondant. Sinon, transmettez le nom du service à votre administrateur Windows." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_EXISTING_TRAYMANAGER"
+            Message="Installation bloquée : le service Windows KermariaVpnClientTrayManager existe déjà. Dans Paramètres &gt; Applications &gt; Applications installées, recherchez Kermaria VPN. Si le client apparaît, utilisez le MSI de mise à niveau correspondant. Sinon, transmettez le nom du service à votre administrateur Windows." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_EXISTING_TUNNEL"
+            Message="Installation bloquée : le service Windows KermariaVpnClientTunnel existe déjà. Dans Paramètres &gt; Applications &gt; Applications installées, recherchez Kermaria VPN. Si le client apparaît, utilisez le MSI de mise à niveau correspondant. Sinon, transmettez le nom du service à votre administrateur Windows." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_EXISTING_UPDATER"
+            Message="Installation bloquée : le service Windows KermariaVpnClientUpdater existe déjà. Dans Paramètres &gt; Applications &gt; Applications installées, recherchez Kermaria VPN. Si le client apparaît, utilisez le MSI de mise à niveau correspondant. Sinon, transmettez le nom du service à votre administrateur Windows." />
     <Binary Id="ClientMsiMaintenance" SourceFile="$(var.MaintenanceExe)" />
     <SetProperty Id="KERMARIA_CLIENT_CONFIG" Action="AdoptExplicitClientKeep" Value="KEEP" Before="RequireClientConfigurationChoice"
                  Sequence="execute" Condition="KERMARIA_REUSE_DATA = 1 AND NOT KERMARIA_CLIENT_CONFIG" />

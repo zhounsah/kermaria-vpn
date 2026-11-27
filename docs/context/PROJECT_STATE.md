@@ -40,4 +40,6 @@ Observations des échanges et des captures antérieures à l’examen du dépôt
 ## Journal à tenir
 Pour chaque chantier significatif : date, commit/version, cible, actions, résultats vérifiés, preuves, blocages, prochaine action, décision requise. Distinguer le réalisé du prévu. Ne pas modifier la vision produit sans accord explicite.
 
+**27 novembre · Message de conflit du MSI client (OPS-01).** Sur le poste observé, seul `KermariaVpnClientUpdater` était présent parmi les cinq services surveillés. Il était arrêté, son exécutable était absent et Windows Installer ne retournait aucun produit pour les trois familles MSI recherchées. Le MSI indique désormais le nom du service détecté et l’action à suivre selon qu’un client apparaît ou non dans les applications installées. Le refus d’écraser un service dont la propriété est inconnue reste applicable. Les cinq messages et leurs conditions ont été vérifiés dans les tables d’un MSI de fixture compilé avec WiX 5.0.2. L’affichage sur un MSI signé et le traitement du service résiduel sur le poste restent à vérifier. Le poste a été inspecté en lecture seule.
+
 Prochain jalon : exécuter le lot P0 du [plan de conformité](CONFORMANCE_PLAN.md) sur des Windows isolés avec les candidats MSI identifiés. Retenir les défauts reproduits comme entrées du prochain lot de développement.
