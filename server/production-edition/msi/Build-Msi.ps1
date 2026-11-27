@@ -9,9 +9,11 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
-$sourcePaths=@('crates','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
+$sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
+ 'shared/production-migration/Guard','server/pki/Kermaria.Crl','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs',
  'server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi','server/control-api/prod-standby-package',
  'server/production-edition','server/tcp-ingress/TcpIngress','server/web/src','server/web/package.json','server/web/package-lock.json',
+ 'server/web/index.html','server/web/tsconfig.json','server/web/vite.config.ts','server/web/public',
  'windows/server/Kermaria.NativeGateway.Host','windows/server/Kermaria.NativeGateway.Policy',
  'windows/server/Kermaria.NativeGateway.Transport','windows/server/Kermaria.NativeGateway.WireGuard',
  'windows/server/Kermaria.Rras','windows/client/Kermaria.NativeVpn','Directory.Build.props','Cargo.toml','Cargo.lock')
@@ -190,7 +192,15 @@ $signature=Set-AuthenticodeSignature @signatureArgs
 if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
    ($TimestampServer -and $null -eq $signature.TimeStamperCertificate)){throw 'Server MSI signing or requested timestamp failed'}
 Test-ReleaseNeutrality $out
-[ordered]@{file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit;engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true;bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD';receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration';passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;nativeTestsPerformed=$false}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
+[ordered]@{
+ file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash
+ baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit
+ engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true
+ bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD'
+ receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration'
+ managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
+ passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;nativeTestsPerformed=$false
+}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
  $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))
