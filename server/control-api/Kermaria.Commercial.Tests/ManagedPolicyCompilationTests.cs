@@ -18,7 +18,7 @@ internal static class ManagedPolicyCompilationTests
         object Settings(string organization = "org", string authority = "authority", string owner = "owner", string custodian = "custodian",
             string? anchor = null, string? checkpoint = null, bool enabled = true, uint lead = 3600) =>
             Activator.CreateInstance(settingsType, "kermaria-automatic-renewal-v1", enabled, organization, authority, owner, custodian,
-                anchor ?? firstHash, checkpoint ?? firstHash, lead, false)!;
+                anchor ?? firstHash, checkpoint ?? firstHash, lead, false, false)!;
         var authorized = Settings();
         checkDelegation.Invoke(null, [authorized, Settings()]);
         check(true);
@@ -87,14 +87,16 @@ internal static class ManagedPolicyCompilationTests
             [], [], [], null, [], IpAccessRules: [priorOtherAcl]);
         var renew = typeof(PolicyAuthoring).GetMethod("RenewUnchangedPolicy",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) ?? throw new InvalidOperationException();
-        var renewed = (PolicyAuthoring.Policy)renew.Invoke(null, [previous, 50UL])!;
+        var renewed = (PolicyAuthoring.Policy)renew.Invoke(null, [previous, 50UL, false])!;
         check(renewed == previous with { Revision = 2, IssuedAt = 50, ExpiresAt = 50 + 7 * 24 * 60 * 60 });
         foreach (var invalid in new[] { (previous, 100UL), (previous with { IssuedAt = 51 }, 50UL),
             (previous with { Revision = ulong.MaxValue }, 50UL), (previous with { ExpiresAt = 604850 }, 50UL) })
         {
-            try { _ = renew.Invoke(null, [invalid.Item1, invalid.Item2]); check(false); }
+            try { _ = renew.Invoke(null, [invalid.Item1, invalid.Item2, false]); check(false); }
             catch (System.Reflection.TargetInvocationException error) { check(error.InnerException is InvalidDataException); }
         }
+        var recovered = (PolicyAuthoring.Policy)renew.Invoke(null, [previous, 100UL, true])!;
+        check(recovered == previous with { Revision = 2, IssuedAt = 100, ExpiresAt = 100 + 7 * 24 * 60 * 60 });
         var members = new HashSet<(string User, string? Group)> { (ad, group) };
         var first = PolicyAuthoring.CompileManagedPolicy(previous, hub, placements, accounts, identities, config, members);
         check(first.Policy.SubjectBindings.Length == 2 && first.Policy.Bindings.Length == 1);
