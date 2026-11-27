@@ -16,7 +16,7 @@ export function validAttachment(x: unknown): x is ManagedAttachment {
       typeof x.sourceMac !== "string" || !mac.test(x.sourceMac) || (parseInt(x.sourceMac.slice(0, 2), 16) & 1) !== 0 || /^00(?::00){5}$/i.test(x.sourceMac) ||
       !Array.isArray(x.allowedModes) || x.allowedModes.length < 1 || x.allowedModes.length > 2 || new Set(x.allowedModes).size !== x.allowedModes.length || x.allowedModes.some(m => m !== "l2" && m !== "l3") ||
       (x.joinedEthernet !== undefined && typeof x.joinedEthernet !== "boolean")) return false;
-  if (x.kind === "ad" ? !sid.test(x.identityId) || typeof x.groupSid !== "string" || !sid.test(x.groupSid) : x.groupSid != null) return false;
+  if (x.kind === "ad" ? !sid.test(x.identityId) || x.groupSid != null && (typeof x.groupSid !== "string" || !sid.test(x.groupSid)) : x.groupSid != null) return false;
   if (x.kind === "certificate" ? typeof x.certificateDerBase64 !== "string" || x.certificateDerBase64.length < 4 || x.certificateDerBase64.length > 10924 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(x.certificateDerBase64) : x.certificateDerBase64 != null) return false;
   return x.allowedModes.includes("l3") ? typeof x.neighborAddress === "string" && ipv4(x.neighborAddress) : x.neighborAddress == null || x.neighborAddress === "";
 }

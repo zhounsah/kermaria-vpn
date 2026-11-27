@@ -19,7 +19,7 @@ public static partial class CommercialPolicyAuthoringApi
     }
     public sealed record ManagedPolicyPlan(Policy Policy, ManagedPolicyChanges Changes);
     sealed record ManagedInputs(ProductConfiguration Config, ManagedAttachments Attachments, HubIdentitySnapshot Identities,
-        IReadOnlySet<(string User, string Group)> VerifiedMembers);
+        IReadOnlySet<(string User, string? Group)> VerifiedMembers);
     sealed class ManagedPolicyRefused(string code) : Exception(code);
 
     static bool ValidAdSid(string? value) => value is { Length: > 10 and <= 120 } && value.StartsWith("S-1-5-21-", StringComparison.Ordinal) &&
@@ -59,7 +59,7 @@ public static partial class CommercialPolicyAuthoringApi
                 entry.AllowedModes.Any(mode => mode is not ("l2" or "l3")) ||
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
-                (entry.Kind == "ad" ? !ValidAdSid(entry.GroupSid) : entry.GroupSid is not null) ||
+                (entry.GroupSid is not null && (entry.Kind != "ad" || !ValidAdSid(entry.GroupSid))) ||
                 (entry.Kind == "certificate" ? entry.CertificateDerBase64 is not { Length: > 0 and <= 10924 } : entry.CertificateDerBase64 is not null) ||
                 entry.AllowedModes.Contains("l3") != (entry.NeighborAddress is not null))
                 throw new InvalidDataException("invalid_managed_attachment");
@@ -130,7 +130,7 @@ public static partial class CommercialPolicyAuthoringApi
         var config = product.Read();
         var attachments = ReadManagedAttachments(root, org, hub);
         var identities = new HubIdentityDirectory(root).Read();
-        var members = new HashSet<(string User, string Group)>();
+        var members = new HashSet<(string User, string? Group)>();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         try
@@ -138,12 +138,12 @@ public static partial class CommercialPolicyAuthoringApi
             foreach (var batch in attachments.Attachments.Where(item => item.Kind == "ad").Chunk(8))
             {
                 var verdicts = await Task.WhenAll(batch.Select(item => CommercialAdPolicyMembership.ResolveAsync(
-                    org, item.IdentityId, item.GroupSid!, product, root, deadline.Token)));
+                    org, item.IdentityId, item.GroupSid, product, root, deadline.Token)));
                 for (int i = 0; i < batch.Length; i++)
                 {
                     if (verdicts[i] == CommercialAdPolicyMembershipCore.Decision.Unavailable)
                         throw new ManagedPolicyRefused("managed_directory_unavailable");
-                    if (verdicts[i] == CommercialAdPolicyMembershipCore.Decision.Allowed) members.Add((batch[i].IdentityId, batch[i].GroupSid!));
+                    if (verdicts[i] == CommercialAdPolicyMembershipCore.Decision.Allowed) members.Add((batch[i].IdentityId, batch[i].GroupSid));
                 }
             }
         }
@@ -216,7 +216,7 @@ public static partial class CommercialPolicyAuthoringApi
     // independent trust, signature and checkpoint before applying this result.
     public static ManagedPolicyPlan CompileManagedPolicy(Policy previous, string hub, ManagedAttachments desired,
         LocalHubAccountsView accounts, HubIdentitySnapshot identities, ProductConfiguration config,
-        IReadOnlySet<(string User, string Group)> verifiedMembers)
+        IReadOnlySet<(string User, string? Group)> verifiedMembers)
     {
         ValidateManagedAttachments(desired);
         string org = previous.OrganizationId;
@@ -273,7 +273,7 @@ public static partial class CommercialPolicyAuthoringApi
                 enabled = account is { Enabled: true } ? item.AllowedModes.Where(mode =>
                     account.Effective.Any(grant => grant.Mode == mode && grant.Allowed)).ToArray() : [];
             }
-            else if (identity.Kind == "ad" && !verifiedMembers.Contains((identity.IdentityId, item.GroupSid!))) enabled = [];
+            else if (identity.Kind == "ad" && !verifiedMembers.Contains((identity.IdentityId, item.GroupSid))) enabled = [];
             else if (identity.Kind == "certificate")
             {
                 var user = identities.Users.SingleOrDefault(user => user.OrganizationId == org && user.HubId == hub && user.Id == identity.IdentityId);
@@ -320,8 +320,9 @@ public static partial class CommercialPolicyAuthoringApi
 
             var signedCertificate = identity.Kind == "local"
                 ? accounts.Accounts.Single(account => account.SubjectId == identity.IdentityId).SignedCertificate : null;
+            bool requireDirectoryFreshness = identity.Kind == "ad" && item.GroupSid is null;
             if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || oldSubject?.RequiredGroupSid != item.GroupSid ||
-                oldSubject?.SignedCertificate != signedCertificate)
+                oldSubject?.SignedCertificate != signedCertificate || (oldSubject?.RequireDirectoryFreshness ?? false) != requireDirectoryFreshness)
             {
                 changed++;
                 resetPorts.Add(port);
@@ -332,7 +333,7 @@ public static partial class CommercialPolicyAuthoringApi
                 certificates.Add(new(der, org, hub, port, item.VlanId, sourceMac, oldCertificate?.MaxUnicastFramesPerSecond));
                 modes.Add(new(hub, identity.CertificateSha256!, enabled));
             }
-            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid, signedCertificate));
+            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid, signedCertificate, requireDirectoryFreshness));
             active.Add(port);
         }
 

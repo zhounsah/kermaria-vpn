@@ -21,7 +21,7 @@ public static partial class CommercialPolicyAuthoringApi
         AutoLocalNetwork? Network, RenewalInputs? Renewal);
     sealed record RenewalInputs(ulong ConfigurationRevision, ulong IdentityRevision, RenewalHub[] Hubs);
     sealed record RenewalHub(string HubId, string AttachmentRevision, AutoLocalNetwork Network,
-        IReadOnlySet<(string User, string Group)> VerifiedMembers);
+        IReadOnlySet<(string User, string? Group)> VerifiedMembers);
     sealed record AutoLocalNetwork(string Revision, ushort? VlanId, string? DefaultGroupId = null, bool ApplyNewAccounts = false, bool CreateSegment = false);
     // Undefined means an old client omitted the property; JSON null explicitly clears the group.
     sealed record SaveAutoLocalNetwork(string ExpectedRevision, ushort? VlanId, JsonElement DefaultGroupId = default,

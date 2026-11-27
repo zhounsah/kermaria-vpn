@@ -17,7 +17,7 @@ public static class AdMembershipFixture
             if (c != config || u != user || g != group) throw new Exception("input changed");
             return Task.FromResult(CommercialAdPolicyMembershipCore.Decision.Allowed);
         };
-        async Task<CommercialAdPolicyMembershipCore.Decision> Resolve(string org, string u, string g,
+        async Task<CommercialAdPolicyMembershipCore.Decision> Resolve(string org, string u, string? g,
             Func<string, bool> exists, Func<string, DirectoryAuthentication> read,
             CommercialAdPolicyMembershipCore.DirectoryQuery query, CancellationToken stop = default) =>
             await CommercialAdPolicyMembershipCore.ResolveAsync(org, u, g, exists, read, query, stop);
@@ -28,6 +28,12 @@ public static class AdMembershipFixture
         Check(await Resolve("org", "bad", group, _ => true, _ => config, answer) == CommercialAdPolicyMembershipCore.Decision.Denied, "invalid SID");
         Check(await Resolve("org", user, group, _ => false, _ => config, answer) == CommercialAdPolicyMembershipCore.Decision.Denied, "unknown org");
         Check(calls == 1, "query called for invalid scope");
+        Check(await Resolve("org", user, null, _ => true, _ => config, (c, u, g, _) =>
+            Task.FromResult(c == config && u == user && g is null ? CommercialAdPolicyMembershipCore.Decision.Allowed :
+                CommercialAdPolicyMembershipCore.Decision.Denied)) == CommercialAdPolicyMembershipCore.Decision.Allowed, "direct account");
+        Check(await Resolve("org", user, null, _ => true, _ => config, (_, _, _, _) =>
+            Task.FromResult(CommercialAdPolicyMembershipCore.Decision.Denied)) == CommercialAdPolicyMembershipCore.Decision.Denied, "direct account disabled");
+        Check(await Resolve("org", user, "", _ => true, _ => config, answer) == CommercialAdPolicyMembershipCore.Decision.Denied, "empty group is not absent");
         Check(await Resolve("org", user, group, _ => true, _ => config, (_, _, _, _) => throw new InvalidOperationException()) == CommercialAdPolicyMembershipCore.Decision.Unavailable, "directory error");
         Check(await Resolve("org", user, group, _ => true, _ => config, (_, _, _, _) => Task.FromResult(CommercialAdPolicyMembershipCore.Decision.Denied)) == CommercialAdPolicyMembershipCore.Decision.Denied, "membership removed");
         int reads = 0;

@@ -226,7 +226,7 @@ public static class CommercialDirectoryAuthenticationApi
                 request.Checks.Any(check => check is null || !ProductConfiguration.Id(check.HubId) || check.Layer is not (2 or 3)) ||
                 !VerifyToken(root, request.Token)) return UnavailableAuthorization();
             // Preserve the original local-only behavior and lease handling exactly.
-            if (request.Checks.All(check => check.RequiredGroupSid is null))
+            if (request.Checks.All(check => check.RequiredGroupSid is null && LocalHubAccounts.ValidSubjectId(check.SubjectId)))
                 return VerifyAuthorizationRequest(body, product, root, authority);
             var config = product.Read();
             if (!config.Organizations.Any(org => org.Id == request.OrganizationId) ||
@@ -236,9 +236,9 @@ public static class CommercialDirectoryAuthenticationApi
             for (int i = 0; i < request.Checks.Length; i++)
             {
                 var check = request.Checks[i];
-                if (check.RequiredGroupSid is null)
+                if (LocalHubAccounts.ValidSubjectId(check.SubjectId))
                 {
-                    if (!LocalHubAccounts.ValidSubjectId(check.SubjectId)) return UnavailableAuthorization();
+                    if (check.RequiredGroupSid is not null) return UnavailableAuthorization();
                     var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
                     allowed[i] = product.CheckLocalAuthorizations(request.OrganizationId,
                         [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? "")],
@@ -246,6 +246,7 @@ public static class CommercialDirectoryAuthenticationApi
                 }
                 else
                 {
+                    if (check.SessionEpoch is not null) return UnavailableAuthorization();
                     var decision = await CommercialAdPolicyMembershipCore.ResolveAsync(request.OrganizationId,
                         check.SubjectId, check.RequiredGroupSid, product, root, cancellation);
                     if (decision == CommercialAdPolicyMembershipCore.Decision.Unavailable) return UnavailableAuthorization();
@@ -355,12 +356,12 @@ public static class CommercialAdPolicyMembershipCore
 {
     public enum Decision { Denied, Allowed, Unavailable }
     public delegate Task<Decision> DirectoryQuery(DirectoryAuthentication configuration, string userSid,
-        string groupSid, CancellationToken cancellation);
+        string? groupSid, CancellationToken cancellation);
     static readonly SemaphoreSlim Permits = new(8, 8);
     static readonly TimeSpan Budget = TimeSpan.FromSeconds(15);
 
     // The injected query is a test seam; production callers use the overload below.
-    public static async Task<Decision> ResolveAsync(string organizationId, string userSid, string groupSid,
+    public static async Task<Decision> ResolveAsync(string organizationId, string userSid, string? groupSid,
         Func<string, bool> organizationExists, Func<string, DirectoryAuthentication> readConfiguration,
         DirectoryQuery query, CancellationToken cancellation)
     {
@@ -384,26 +385,28 @@ public static class CommercialAdPolicyMembershipCore
         { return Decision.Unavailable; }
     }
 
-    public static Task<Decision> ResolveAsync(string organizationId, string userSid, string groupSid,
+    public static Task<Decision> ResolveAsync(string organizationId, string userSid, string? groupSid,
         ConfigurationStore product, string dataRoot, CancellationToken cancellation) =>
         ResolveAsync(organizationId, userSid, groupSid,
             org => product.Read().Organizations.Any(item => item.Id == org),
             org => new DirectoryAuthenticationStore(dataRoot).Read(org), QueryAsync, cancellation);
 
     [SupportedOSPlatform("windows")]
-    static bool ValidPair(string user, string group)
+    static bool ValidPair(string user, string? group)
     {
         try
         {
-            var u = new SecurityIdentifier(user); var g = new SecurityIdentifier(group);
-            return u.Value == user && g.Value == group && u.Value.Split('-').Length == 8 &&
-                g.Value.Split('-').Length == 8 && u.AccountDomainSid is not null &&
+            var u = new SecurityIdentifier(user);
+            if (u.Value != user || u.Value.Split('-').Length != 8 || u.AccountDomainSid is null) return false;
+            if (group is null) return true;
+            var g = new SecurityIdentifier(group);
+            return g.Value == group && g.Value.Split('-').Length == 8 &&
                 g.AccountDomainSid is not null && u.AccountDomainSid.Equals(g.AccountDomainSid) && !u.Equals(g);
         }
         catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
     }
 
-    static async Task<Decision> QueryAsync(DirectoryAuthentication config, string user, string group, CancellationToken cancellation)
+    static async Task<Decision> QueryAsync(DirectoryAuthentication config, string user, string? group, CancellationToken cancellation)
     {
         if (!OperatingSystem.IsWindows()) return Decision.Unavailable;
         if (!await Permits.WaitAsync(0, cancellation)) return Decision.Unavailable;
@@ -416,7 +419,7 @@ public static class CommercialAdPolicyMembershipCore
     }
 
     [SupportedOSPlatform("windows")]
-    static Decision Query(DirectoryAuthentication config, string user, string group, CancellationToken cancellation)
+    static Decision Query(DirectoryAuthentication config, string user, string? group, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
         using var ldap = new LdapConnection(new LdapDirectoryIdentifier(config.Host, config.Port, true, false))
@@ -426,17 +429,8 @@ public static class CommercialAdPolicyMembershipCore
         ldap.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
         ldap.Bind(); // Windows service identity; default OS TLS validation, no credentials or callback.
         string userFilter = "(objectSid=" + SidFilter(user) + ")";
-        string groupFilter = "(objectSid=" + SidFilter(group) + ")";
-        var groups = Search(ldap, config.SearchBase, groupFilter, cancellation, "objectSid", "objectCategory", "groupType");
-        if (groups.Entries.Count != 1) return Decision.Denied;
-        var entry = groups.Entries[0];
-        if (!MatchesSid(entry, group) || entry.Attributes["groupType"]?.Count != 1 ||
-            entry.Attributes["groupType"][0] is not string groupType || !int.TryParse(groupType, out int kind) ||
-            (unchecked((uint)kind) & 0x80000000u) == 0 ||
-            string.IsNullOrWhiteSpace(entry.DistinguishedName) || entry.DistinguishedName.Length > 2048)
-            return Decision.Denied;
         string filter = "(&(objectCategory=person)(objectClass=user)" + userFilter + ")";
-        var users = Search(ldap, config.SearchBase, userFilter, cancellation, "objectSid", "objectClass", "objectCategory", "userPrincipalName", "userAccountControl");
+        var users = Search(ldap, config.SearchBase, filter, cancellation, "objectSid", "userPrincipalName", "userAccountControl");
         if (users.Entries.Count != 1) return Decision.Denied;
         var person = users.Entries[0];
         if (!MatchesSid(person, user) || person.Attributes["userPrincipalName"]?.Count != 1 ||
@@ -445,6 +439,16 @@ public static class CommercialAdPolicyMembershipCore
             person.Attributes["userAccountControl"]?.Count != 1 ||
             person.Attributes["userAccountControl"][0] is not string flags ||
             !int.TryParse(flags, out int control) || (control & 2) != 0) return Decision.Denied;
+        if (group is null) return Decision.Allowed;
+        string groupFilter = "(&(objectCategory=group)(objectSid=" + SidFilter(group) + "))";
+        var groups = Search(ldap, config.SearchBase, groupFilter, cancellation, "objectSid", "groupType");
+        if (groups.Entries.Count != 1) return Decision.Denied;
+        var entry = groups.Entries[0];
+        if (!MatchesSid(entry, group) || entry.Attributes["groupType"]?.Count != 1 ||
+            entry.Attributes["groupType"][0] is not string groupType || !int.TryParse(groupType, out int kind) ||
+            (unchecked((uint)kind) & 0x80000000u) == 0 ||
+            string.IsNullOrWhiteSpace(entry.DistinguishedName) || entry.DistinguishedName.Length > 2048)
+            return Decision.Denied;
         // AD's matching-rule-in-chain covers nested memberOf links. Primary-group membership
         // is not represented by memberOf and is deliberately denied by this contract.
         string nested = "(&" + filter + "(memberOf:1.2.840.113556.1.4.1941:=" + Escape(entry.DistinguishedName) + "))";

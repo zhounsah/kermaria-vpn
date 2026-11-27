@@ -4,6 +4,11 @@ import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachmen
 
 const local = { kind: "local", identityId: `local:${"1".repeat(32)}`, vlanId: 21, sourceMac: "02:00:00:00:00:01", allowedModes: ["l2"] };
 const ad = { kind: "ad", identityId: "S-1-5-21-123-1001", groupSid: "S-1-5-21-123-2001", vlanId: 21, sourceMac: "02:00:00:00:00:02", allowedModes: ["l2", "l3"], neighborAddress: "192.0.2.10", joinedEthernet: true };
+test("a direct AD account can explicitly omit the group condition", () => {
+  assert.equal(validAttachment({ ...ad, groupSid: null }), true);
+  assert.equal(validAttachment({ ...ad, groupSid: undefined }), true);
+  assert.equal(sameAttachments([ad], [{ ...ad, groupSid: null }]), false);
+});
 const certificate = { kind: "certificate", identityId: "identity-1", certificateDerBase64: "MAE=", vlanId: 21, sourceMac: "02:00:00:00:00:03", allowedModes: ["l2"] };
 test("accepts the three scoped attachment kinds and preserves the revision", () => {
   const value = { revision: "12", attachments: [local, ad, certificate] };

@@ -73,7 +73,7 @@ internal static class ManagedPolicyConsoleFixture
                 throw new InvalidDataException("Console configuration did not round trip");
             var plan = PolicyAuthoring.CompileManagedPolicy(previous, hub, new(storedRevision, storedAttachments, []),
                 new LocalHubAccounts(data).Read(organization, hub), new HubIdentityDirectory(data).Read(), config,
-                new HashSet<(string User, string Group)>());
+                new HashSet<(string User, string? Group)>());
             if (!plan.Changes.IpAclChanged || plan.Policy.IpAccessRules?.Single().Port != 5300 ||
                 plan.Changes.BindingsChanged != 1 || !plan.Policy.Bindings.Any(attachment => attachment.HubId == hub && attachment.VlanId == 55))
                 throw new InvalidDataException("The compiler did not use the ACL, certificates and VLAN saved by the console API");

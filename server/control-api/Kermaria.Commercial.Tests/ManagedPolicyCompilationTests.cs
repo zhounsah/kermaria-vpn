@@ -81,7 +81,7 @@ internal static class ManagedPolicyCompilationTests
             try { _ = renew.Invoke(null, [invalid.Item1, invalid.Item2]); check(false); }
             catch (System.Reflection.TargetInvocationException error) { check(error.InnerException is InvalidDataException); }
         }
-        var members = new HashSet<(string User, string Group)> { (ad, group) };
+        var members = new HashSet<(string User, string? Group)> { (ad, group) };
         var first = PolicyAuthoring.CompileManagedPolicy(previous, hub, placements, accounts, identities, config, members);
         check(first.Policy.SubjectBindings.Length == 2 && first.Policy.Bindings.Length == 1);
         var signedAd = first.Policy.SubjectBindings.Single(item => item.SubjectSid == ad);
@@ -93,9 +93,17 @@ internal static class ManagedPolicyCompilationTests
         var repeated = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, identities, config, members);
         check(repeated.Changes == new PolicyAuthoring.ManagedPolicyChanges(0, 0, false, false));
         check(repeated.Policy.SubjectBindings.Single(item => item.SubjectSid == ad).PortId == signedAd.PortId);
+        var direct = placements with { Attachments = [localItem, adItem with { GroupSid = null }, certItem] };
+        var checkedAccount = new HashSet<(string User, string? Group)> { (ad, null) };
+        var directPolicy = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, direct, accounts, identities, config, checkedAccount);
+        var directGrant = directPolicy.Policy.SubjectBindings.Single(item => item.SubjectSid == ad);
+        check(directGrant.PortId == signedAd.PortId && directGrant.RequiredGroupSid is null && directGrant.RequireDirectoryFreshness);
+        check(!signedAd.RequireDirectoryFreshness && directPolicy.Changes.BindingsChanged == 1);
+        var deniedDirect = PolicyAuthoring.CompileManagedPolicy(directPolicy.Policy, hub, direct, accounts, identities, config, members);
+        check(deniedDirect.Policy.SubjectBindings.All(item => item.SubjectSid != ad) && deniedDirect.Changes.BindingsRemoved == 1);
 
         var groupDisabled = identities with { Groups = [identities.Groups[0] with { Enabled = false }] };
-        var emptyMembers = new HashSet<(string, string)>();
+        var emptyMembers = new HashSet<(string, string?)>();
         var disabled = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, groupDisabled,
             config with { Acl = [] }, emptyMembers);
         check(disabled.Policy.SubjectBindings.Single().SubjectSid == local && disabled.Policy.Bindings.Length == 0);

@@ -5,6 +5,6 @@ using Kermaria.Configuration;
 public static class CommercialAdPolicyMembership
 {
     public static Task<CommercialAdPolicyMembershipCore.Decision> ResolveAsync(string organizationId, string userSid,
-        string groupSid, ConfigurationStore product, string dataRoot, CancellationToken cancellation) =>
+        string? groupSid, ConfigurationStore product, string dataRoot, CancellationToken cancellation) =>
         CommercialAdPolicyMembershipCore.ResolveAsync(organizationId, userSid, groupSid, product, dataRoot, cancellation);
 }

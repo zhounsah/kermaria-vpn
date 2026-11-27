@@ -153,6 +153,7 @@ pub(crate) struct FixtureAccess {
     pub epoch: String,
     pub allowed_checks: usize,
     pub denied_checks: usize,
+    pub directory_enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -312,9 +313,12 @@ impl Broker {
         let (username, _, subject) = self.fixture.as_ref()?;
         let mut access = access.lock().unwrap();
         let result = checks.iter().map(|check| {
-            let allowed = organization == "org-a" && username.starts_with("local\\")
-                && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
-                && check.session_epoch.as_deref() == Some(access.epoch.as_str());
+            let allowed = organization == "org-a" && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
+                && if username.starts_with("local\\") {
+                    check.session_epoch.as_deref() == Some(access.epoch.as_str())
+                } else {
+                    access.directory_enabled && check.required_group_sid.is_none() && check.session_epoch.is_none()
+                };
             if allowed { access.allowed_checks += 1; } else { access.denied_checks += 1; }
             allowed
         }).collect();
@@ -344,8 +348,8 @@ impl Broker {
         if let Some((expected_user, expected_password, sid)) = &self.fixture {
             return if username == expected_user && password == expected_password.as_slice() &&
                 self.fixture_certificate.as_deref().is_none_or(|digest| certificate_sha256 == Some(digest)) {
-                let epoch = self.fixture_access.as_ref().map(|access| access.lock().unwrap().epoch.clone())
-                    .or_else(|| sid.starts_with("local:").then(|| "a".repeat(32)));
+                let epoch = sid.starts_with("local:").then(|| self.fixture_access.as_ref()
+                    .map(|access| access.lock().unwrap().epoch.clone()).unwrap_or_else(|| "a".repeat(32)));
                 Ok((sid.clone(), epoch, std::time::Instant::now()))
             } else { Err(()) };
         }

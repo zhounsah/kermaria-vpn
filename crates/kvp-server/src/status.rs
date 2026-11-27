@@ -2864,6 +2864,12 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
+    async fn managed_ad_account_without_group_rechecks_and_revokes_live_tls() {
+        mixed_tls_commercial_fabric(MixedTlsScenario::AdAccount).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
     async fn time_only_renewal_keeps_tls_traffic_until_original_admission_expiry() {
         mixed_tls_commercial_fabric(MixedTlsScenario::Renewal).await;
     }
@@ -2875,7 +2881,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, Renewal, SignedDisconnect }
+    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, Renewal, SignedDisconnect }
 
     #[cfg(windows)]
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
@@ -2886,6 +2892,7 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use std::time::Duration;
         let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
+        let ad_account = matches!(scenario, MixedTlsScenario::AdAccount);
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
         let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
         let now = crate::unix_now().unwrap();
@@ -2914,6 +2921,7 @@ mod tests {
             "subject_bindings":[{"organization_id":"org-a","hub_id":"hub","subject_sid":sid,"port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}],
             "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
             "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
+        if ad_account { signed_policy["subject_bindings"][0]["require_directory_freshness"] = true.into(); }
         let certificate_subject = "local:abcdef0123456789abcdef0123456789";
         if renewal || signed_disconnect {
             signed_policy["bindings"] = serde_json::json!([]);
@@ -2991,9 +2999,9 @@ mod tests {
             Some((listener.local_addr().unwrap(), tokio::spawn(service.serve(listener))))
         } else { None };
         let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
-            epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0,
+            epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0, directory_enabled: true,
         }));
-        let broker = if local_account {
+        let broker = if local_account || ad_account {
             crate::directory_broker::Broker::local_fixture(username, b"password", sid, access.clone())
         } else {
             crate::directory_broker::Broker::fixture(username, b"password", sid)
@@ -3031,6 +3039,19 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if ad_account {
+            assert!(access.lock().unwrap().allowed_checks > 0);
+            access.lock().unwrap().directory_enabled = false;
+            assert!(tokio::time::timeout(Duration::from_secs(5), dir.read_exact(&mut received)).await.unwrap().is_err());
+            assert_eq!(engine_state.lock().unwrap().sessions.len(), 1);
+            let mut rejected = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+            rejected.write_all(&password_request("hub", "password", 7)).await.unwrap();
+            assert!(tokio::time::timeout(Duration::from_secs(5), rejected.read_exact(&mut reply)).await.unwrap().is_err());
+            assert!(access.lock().unwrap().denied_checks >= 2);
+            stop.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
+            return;
+        }
         if let Some((address, status_task)) = status {
             let token = "b".repeat(32);
             let snapshot = |account| {

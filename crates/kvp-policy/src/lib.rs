@@ -152,6 +152,15 @@ pub struct SubjectBinding {
     /// Authenticated certificate subject selected through KVP5, not a password grant.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
     pub signed_certificate: Option<SignedCertificateIdentity>,
+    /// Managed accounts can require proof that the AD user remains enabled without a group constraint.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub require_directory_freshness: bool,
+}
+
+impl SubjectBinding {
+    pub fn requires_directory_check(&self) -> bool {
+        self.require_directory_freshness || self.required_group_sid.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1739,6 +1748,7 @@ fn validate_document(
             || b.required_group_sid.as_ref().is_some_and(|group|
                 ad_subject_hash(&b.organization_id, &b.subject_sid).is_err()
                     || ad_subject_hash(&b.organization_id, group).is_err())
+            || b.require_directory_freshness && (expected_lab || ad_subject_hash(&b.organization_id, &b.subject_sid).is_err())
             || b.signed_certificate.as_ref().is_some_and(|certificate|
                 expected_lab || b.required_group_sid.is_some() || !b.subject_sid.starts_with("local:") ||
                 certificate.authority_sha256.len() != 64 ||

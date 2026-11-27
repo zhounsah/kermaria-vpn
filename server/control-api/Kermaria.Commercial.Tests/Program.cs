@@ -14,6 +14,15 @@ if (args is ["--server-certificate-request-fixture"])
     return;
 }
 
+if (args is ["--managed-policy-compilation"])
+{
+    ManagedPolicyCompilationTests.Run(result =>
+    {
+        if (!result) throw new InvalidOperationException("Managed policy compilation invariant failed");
+    });
+    return;
+}
+
 if (args is ["--hub-profile-export-fixture", var profileExportFixture])
 {
     HubProfileExportTests.Run(Path.GetFullPath(profileExportFixture));

@@ -54,11 +54,11 @@ export default function AdAttachmentSelector({ organizationId, token, userSid, g
     <label>{t("Rechercher un groupe de sécurité AD par nom", "Search AD security groups by name")}<input value={groupQuery} maxLength={128} onChange={event => { clearGroupSearch(); setGroupQuery(event.target.value); }}/></label>
     <button type="button" disabled={groupBusy || groupQuery.trim().length < 2} onClick={() => void search("groups")}>{t("Rechercher un groupe", "Search groups")}</button>
     {groupError && <p role="alert">{groupError}</p>}{groups && groups.length === 0 && <p>{t("Aucun groupe trouvé.", "No groups found.")}</p>}
-    <label>{t("Groupe de sécurité AD", "AD security group")}<select value={groupSid} onChange={event => { if (groups?.some(group => group.groupSid === event.target.value)) onGroupChange(event.target.value); }}>
-      <option value="">{t("Choisir un groupe", "Choose a group")}</option>
+    <label>{t("Groupe de sécurité AD", "AD security group")}<select value={groupSid} onChange={event => { if (!event.target.value || groups?.some(group => group.groupSid === event.target.value)) onGroupChange(event.target.value); }}>
+      <option value="">{t("Aucun groupe requis", "No group required")}</option>
       {groupSid && !selectedGroup && <option value={groupSid}>{t("Groupe AD enregistré", "Saved AD group")}</option>}
       {groups?.map(group => <option key={group.groupSid} value={group.groupSid}>{group.displayName}</option>)}
     </select></label>
-    <p>{t("La recherche ne crée aucune autorisation ; l’appartenance au groupe reste à vérifier par le serveur.", "Search creates no authorization; group membership must still be verified by the server.")}</p>
+    <p>{t("Le serveur vérifie que le compte est actif. Si un groupe est choisi, il vérifie également l’appartenance à ce groupe.", "The server checks that the account is active. When a group is selected, the server also verifies membership.")}</p>
   </>;
 }

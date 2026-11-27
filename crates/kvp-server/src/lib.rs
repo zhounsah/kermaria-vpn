@@ -90,7 +90,8 @@ impl ActiveSession {
             return false;
         }
         match &self.identity {
-            SessionIdentity::Directory { sid, required_group_sid, local_access, .. } if sid.starts_with("local:") || required_group_sid.is_some() =>
+            SessionIdentity::Directory { sid, required_group_sid, local_access, .. }
+                if sid.starts_with("local:") || required_group_sid.is_some() || local_access.is_some() =>
                 local_access.is_some_and(|window| window.is_current(now)),
             _ => true,
         }
@@ -1281,14 +1282,14 @@ impl Server {
                 continue;
             }
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
-            let Some(Ok(Some((request, sid, session_epoch, checked_at, group_check)))) = result else { continue };
+            let Some(Ok(Some((request, sid, session_epoch, checked_at, directory_check)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
             let binding = binding.clone();
             let local_access = if sid.starts_with("local:") {
                 Some(local_session_access::AuthorizationWindow::new(checked_at, self.policy.local_account_max_stale_seconds(&binding.hub_id)))
-            } else { group_check.as_ref().map(|g| local_session_access::AuthorizationWindow::new(g.2, local_session_access::AD_GROUP_MAX_STALE_SECONDS)) };
+            } else { directory_check.as_ref().map(|check| local_session_access::AuthorizationWindow::new(check.2, local_session_access::AD_MAX_STALE_SECONDS)) };
             if local_access.is_some_and(|window| !window.is_current(Instant::now())) { continue; }
             let Ok(subject_hash) = kvp_policy::subject_hash(&binding.organization_id, &sid) else { continue };
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1300,7 +1301,7 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
-                if !group_check_current(binding.required_group_sid.as_deref(), group_check.as_ref(), state.epoch) { continue; }
+                if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
@@ -1429,14 +1430,14 @@ impl Server {
                 result = pending.join_next() => result,
             };
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
-            let Some(Ok(Some((request, sid, session_epoch, checked_at, group_check)))) = result else { continue };
+            let Some(Ok(Some((request, sid, session_epoch, checked_at, directory_check)))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
             let Ok(binding) = self.policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, now) else { continue };
             let binding = binding.clone();
             let local_access = if sid.starts_with("local:") {
                 Some(local_session_access::AuthorizationWindow::new(checked_at, self.policy.local_account_max_stale_seconds(&binding.hub_id)))
-            } else { group_check.as_ref().map(|g| local_session_access::AuthorizationWindow::new(g.2, local_session_access::AD_GROUP_MAX_STALE_SECONDS)) };
+            } else { directory_check.as_ref().map(|check| local_session_access::AuthorizationWindow::new(check.2, local_session_access::AD_MAX_STALE_SECONDS)) };
             if local_access.is_some_and(|window| !window.is_current(Instant::now())) { continue; }
             let Ok(subject_hash) = kvp_policy::subject_hash(&binding.organization_id, &sid) else { continue };
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1448,7 +1449,7 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
-                if !group_check_current(binding.required_group_sid.as_deref(), group_check.as_ref(), state.epoch) { continue; }
+                if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
@@ -1950,16 +1951,20 @@ fn scoped_directory_organization(configured: Option<String>, source: &str, activ
 
 #[cfg(test)]
 mod directory_scope_tests {
-    use super::{group_check_current, scoped_directory_organization};
+    use super::{directory_check_current, scoped_directory_organization};
     #[test]
     fn group_check_must_match_policy_and_epoch_at_admission() {
-        let check = ("S-1-5-21-1-2-3-1234".to_string(), 42, std::time::Instant::now());
-        assert!(group_check_current(Some(&check.0), Some(&check), 42));
-        assert!(!group_check_current(Some(&check.0), Some(&check), 43));
-        assert!(!group_check_current(Some("S-1-5-21-1-2-3-5678"), Some(&check), 42));
-        assert!(!group_check_current(Some(&check.0), None, 42));
-        assert!(!group_check_current(None, Some(&check), 42));
-        assert!(group_check_current(None, None, 42));
+        let group = "S-1-5-21-1-2-3-1234";
+        let check = (Some(group.to_string()), 42, std::time::Instant::now());
+        assert!(directory_check_current(true, Some(group), Some(&check), 42));
+        assert!(!directory_check_current(true, Some(group), Some(&check), 43));
+        assert!(!directory_check_current(true, Some("S-1-5-21-1-2-3-5678"), Some(&check), 42));
+        assert!(!directory_check_current(true, Some(group), None, 42));
+        assert!(!directory_check_current(true, None, Some(&check), 42));
+        assert!(!directory_check_current(false, None, Some(&check), 42));
+        assert!(directory_check_current(false, None, None, 42));
+        assert!(!directory_check_current(true, None, None, 42));
+        assert!(directory_check_current(true, None, Some(&(None, 42, check.2)), 42));
     }
     #[test]
     fn signed_ad_group_is_scoped_and_cannot_be_attached_to_local_or_certificate() {
@@ -1996,6 +2001,12 @@ mod directory_scope_tests {
         let from_legacy: kvp_policy::SubjectBinding = serde_json::from_slice(old_bytes).unwrap();
         assert_eq!(serde_json::to_vec(&from_legacy).unwrap(), old_bytes);
         assert!(verify(&legacy).is_ok());
+        assert!(!from_legacy.requires_directory_check());
+        let mut direct = legacy.clone();
+        direct["subject_bindings"][0]["require_directory_freshness"] = true.into();
+        assert!(verify(&direct).unwrap().subject_bindings()[0].requires_directory_check());
+        direct["subject_bindings"][0]["subject_sid"] = "local:0123456789abcdef0123456789abcdef".into();
+        assert!(verify(&direct).is_err());
         for invalid in ["local:0123456789abcdef0123456789abcdef", "S-1-5-021-1-2", "bad"] {
             document["subject_bindings"][0]["required_group_sid"] = invalid.into();
             assert!(verify(&document).is_err());
@@ -2074,11 +2085,11 @@ mod directory_scope_tests {
     }
 }
 
-type GroupCheck = (String, u64, Instant);
-fn group_check_current(required: Option<&str>, checked: Option<&GroupCheck>, epoch: u64) -> bool {
+type DirectoryCheck = (Option<String>, u64, Instant);
+fn directory_check_current(required: bool, group: Option<&str>, checked: Option<&DirectoryCheck>, epoch: u64) -> bool {
     match (required, checked) {
-        (None, None) => true,
-        (Some(required), Some((actual, checked_epoch, _))) => required == actual && *checked_epoch == epoch,
+        (false, None) => true,
+        (true, Some((actual, checked_epoch, _))) => group == actual.as_deref() && *checked_epoch == epoch,
         _ => false,
     }
 }
@@ -2099,7 +2110,7 @@ fn commercial_certificate_binding(policy: &VerifiedPolicy, request: &kvp_transpo
         max_unicast_frames_per_second: None }, Some(binding.subject_sid.clone())))
 }
 
-fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<String>, Instant, Option<GroupCheck>)>>,
+fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<String>, Instant, Option<DirectoryCheck>)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>, state: Arc<Mutex<State>>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
@@ -2107,21 +2118,23 @@ fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transpo
             kvp_policy::fingerprint(certificate.as_ref()));
         let (sid, session_epoch, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
             &request.username, request.password.as_bytes(), certificate_sha256.as_deref()).await.ok()?;
-        let (required_group, epoch) = {
+        let (requires_check, group, epoch) = {
             let shared = state.lock().ok()?;
             let policy = shared.verified_policy.as_ref()?;
             let mode = match request.layer { 2 => kvp_policy::SubjectMode::L2, 3 => kvp_policy::SubjectMode::L3, _ => return None };
             let binding = policy.authorize_subject(&request.organization_id, &request.hub_id, &sid, mode, unix_now()?).ok()?;
-            (binding.required_group_sid.clone(), shared.epoch)
+            (binding.requires_directory_check(), binding.required_group_sid.clone(), shared.epoch)
         };
-        let group_check = if let Some(group) = required_group {
-            let started = local_session_access::initial_group_check(&request.organization_id, &request.hub_id, &sid, request.layer, &group, |check| async {
+        let directory_check = if requires_check {
+            let started = local_session_access::initial_directory_check(&request.organization_id, &request.hub_id, &sid, request.layer, group.as_deref(), |check| async {
+                #[cfg(test)]
+                if let Some(result) = broker.fixture_check(&request.organization_id, std::slice::from_ref(&check)) { return result; }
                 let mut channel = broker.open_access_channel().await?;
                 channel.check(&request.organization_id, &[check]).await
             }).await.ok()?;
             Some((group, epoch, started))
         } else { None };
-        Some((request, sid, session_epoch, checked_at, group_check))
+        Some((request, sid, session_epoch, checked_at, directory_check))
     });
 }
 

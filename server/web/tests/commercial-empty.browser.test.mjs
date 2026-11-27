@@ -363,6 +363,32 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(disconnects[2].generation, replacementGeneration);
   assert.notEqual(disconnects[2].idempotencyKey, disconnects[0].idempotencyKey);
   assert.equal(await page.getByText("Le moteur confirme la déconnexion.", { exact: true }).count(), 0);
+
+  const directoryPath = `**/api/v1/directory-authentication/${hub.organizationId}/users?query=recette`;
+  const adSubject = "S-1-5-21-1-2-3-1001";
+  await page.route(directoryPath, route => route.fulfill({ json: { available: true, source: "active_directory", authorizationCreated: false, organizationId: hub.organizationId,
+    users: [{ subjectId: adSubject, enabled: true, principal: "recette@example.test", displayName: "Compte AD de recette" }] } }));
+  await button("Utilisateurs").click();
+  await button("Créer un utilisateur").click();
+  await page.getByRole("dialog").getByLabel("Type d’authentification").selectOption("ad");
+  await button("Choisir dans Active Directory", page.getByRole("dialog")).click();
+  const attachments = page.getByRole("region", { name: "Liaisons VPN par utilisateur" });
+  await attachments.getByLabel("Rechercher un utilisateur AD par nom").fill("recette");
+  await button("Rechercher un utilisateur", attachments).click();
+  await attachments.getByRole("combobox", { name: /^Utilisateur AD/ }).selectOption(adSubject);
+  assert.equal(await attachments.getByRole("combobox", { name: /^Groupe de sécurité AD/ }).inputValue(), "");
+  await attachments.getByLabel("VLAN", { exact: true }).fill("37");
+  await attachments.getByLabel("Adresse MAC source").fill("02:00:00:00:01:07");
+  await attachments.getByRole("checkbox", { name: "Autoriser L2" }).check();
+  const attachmentsPath = `/api/v1/policy-authoring/managed-attachments/${hub.organizationId}/${hub.id}`;
+  await submit("PUT", attachmentsPath, button("Enregistrer les liaisons", attachments));
+  await attachments.getByText(/Liaisons enregistrées/).waitFor();
+  const attached = await page.request.get(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}` } });
+  const [directAccount] = (await attached.json()).attachments;
+  assert.equal(directAccount.kind, "ad");
+  assert.equal(directAccount.identityId, adSubject);
+  assert.equal(directAccount.groupSid ?? null, null);
+  await page.unroute(directoryPath);
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
