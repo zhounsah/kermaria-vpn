@@ -9,7 +9,11 @@ using Kermaria.Configuration;
 public static partial class EngineProvisionApi
 {
     private static readonly HttpClient AdmissionClient = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
-    private sealed record AdmissionInput(ulong BaseRevision, string Admission, string Key, string? ExpectedScope);
+    internal sealed record IndexedAdmissionPolicy(ulong Revision, string Sha256);
+    private sealed record AdmissionInput(ulong BaseRevision, string Admission, string Key, string? ExpectedScope,
+        bool DisconnectExisting = false, IndexedAdmissionPolicy? ExpectedPolicy = null);
+    internal sealed record IndexedAdmissionSnapshot(ulong Revision, string Mode, ulong ActiveSessions, ulong PendingSessions, string Scope);
+    private sealed class AdmissionAuditOutcome { internal bool Intent; internal bool Outcome; }
     private sealed record AdmissionState(int Version, string Mode, string Organization, ulong Revision, string Admission, ulong ActiveSessions, ulong PendingSessions);
 
     private static AdmissionInput ParseAdmissionInput(byte[] bytes)
@@ -62,7 +66,7 @@ public static partial class EngineProvisionApi
         if (string.IsNullOrWhiteSpace(actor) || actor.Length > 256 || actor.Any(char.IsControl)) throw new Refusal("invalid_actor");
         Write(Path.Combine(root, $"engine-provision-{id}-admission-{phase}.json"), JsonSerializer.SerializeToUtf8Bytes(new
         {
-            operationId = id, phase, actor, reason, organization, input.BaseRevision, input.Admission, input.Key, input.ExpectedScope,
+            operationId = id, phase, actor, reason, organization, input.BaseRevision, input.Admission, input.Key, input.ExpectedScope, input.DisconnectExisting, input.ExpectedPolicy,
             at = DateTimeOffset.UtcNow
         }));
     }
@@ -73,30 +77,55 @@ public static partial class EngineProvisionApi
         app.MapPut("/api/v1/engine-setup/admission-maintenance", (Delegate)((HttpContext c) => AdmissionMaintenance(c, root, actor, true)));
     }
 
-    private static async Task<IResult> AdmissionMaintenance(HttpContext context, string root, Func<string> actor, bool update)
+    // Callers hold Gate for the full read/modify/write operation.
+    internal static async Task<IndexedAdmissionSnapshot> GetIndexedAdmission(string root, CancellationToken cancellationToken)
     {
-        if (!await Gate.WaitAsync(0, context.RequestAborted)) return Results.Conflict(new { error = "operation_in_progress" });
-        string? auditId = null, who = null, reason = null, organization = null;
-        AdmissionInput? input = null;
-        bool intent = false, outcome = false;
+        var (state, scope) = await ExchangeAdmission(root, null, null, null, new AdmissionAuditOutcome(), cancellationToken);
+        return Snapshot(state, scope);
+    }
+
+    // The supplied snapshot binds the compare-and-set to the engine configuration that was observed.
+    internal static async Task<IndexedAdmissionSnapshot> SetIndexedAdmission(string root, IndexedAdmissionSnapshot expected,
+        string admission, Guid key, string actor, string reason, bool disconnectExisting, CancellationToken cancellationToken,
+        IndexedAdmissionPolicy? expectedPolicy = null)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (!ValidAdmissionScope(expected.Scope) || expected.Revision == ulong.MaxValue ||
+            admission is not ("open" or "draining") || key == Guid.Empty || (disconnectExisting && admission != "draining") ||
+            (expectedPolicy is not null && (admission != "open" || expectedPolicy.Revision == 0 ||
+                !CommercialCheckpointClient.Digest(expectedPolicy.Sha256))))
+            throw new Refusal("invalid_request");
+        ValidateAdmissionReason(reason);
+        var input = new AdmissionInput(expected.Revision, admission, key.ToString("D"), expected.Scope, disconnectExisting, expectedPolicy);
+        var (state, scope) = await ExchangeAdmission(root, input, actor, reason, new AdmissionAuditOutcome(), cancellationToken);
+        return Snapshot(state, scope);
+    }
+
+    private static IndexedAdmissionSnapshot Snapshot(AdmissionState state, string scope) =>
+        new(state.Revision, state.Admission, state.ActiveSessions, state.PendingSessions, scope);
+
+    private static void ValidateAdmissionReason(string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1024 || reason.Any(char.IsControl))
+            throw new InvalidDataException("Explicit audit reason required");
+    }
+
+    private static HttpContent AdmissionContent(string organization, AdmissionInput input, string reasonHash)
+    {
+        if (input.DisconnectExisting)
+            return JsonContent.Create(new { organization, input.BaseRevision, input.Admission, reasonHash, input.Key, disconnectExisting = true });
+        if (input.ExpectedPolicy is not null)
+            return JsonContent.Create(new { organization, input.BaseRevision, input.Admission, reasonHash, input.Key, input.ExpectedPolicy });
+        return JsonContent.Create(new { organization, input.BaseRevision, input.Admission, reasonHash, input.Key });
+    }
+
+    private static async Task<(AdmissionState State, string Scope)> ExchangeAdmission(string root, AdmissionInput? input,
+        string? actor, string? reason, AdmissionAuditOutcome audit, CancellationToken cancellationToken)
+    {
+        string? auditId = null, organization = null;
         try
         {
             if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
-            if (update)
-            {
-                if (!context.Request.HasJsonContentType() || context.Request.ContentLength is null or < 1 or > 4096) throw new Refusal("invalid_request");
-                using var requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-                requestDeadline.CancelAfter(TimeSpan.FromSeconds(5));
-                using var body = new MemoryStream();
-                byte[] buffer = new byte[1024]; int n;
-                while ((n = await context.Request.Body.ReadAsync(buffer, requestDeadline.Token)) != 0)
-                {
-                    if (body.Length + n > 4096) throw new Refusal("invalid_request");
-                    body.Write(buffer, 0, n);
-                }
-                input = ParseAdmissionInput(body.ToArray());
-                reason = CommercialAuditReason.Read(context); who = actor();
-            }
             var owner = Owner(root);
             using var service = new ServiceController(ServiceName);
             service.Refresh();
@@ -116,17 +145,18 @@ public static partial class EngineProvisionApi
             string tokenPath = admin.GetProperty("control_token_file").GetString() ?? "";
             if (port is < 1 or > 65535) throw new Refusal("invalid_engine_configuration");
             using var token = CommercialSessionsApi.ReadToken(tokenPath);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            using var request = new HttpRequestMessage(update ? HttpMethod.Put : HttpMethod.Get, $"http://127.0.0.1:{port}/internal/v1/admission-maintenance?organization={Uri.EscapeDataString(organization)}");
+            using var request = new HttpRequestMessage(input is null ? HttpMethod.Get : HttpMethod.Put, $"http://127.0.0.1:{port}/internal/v1/admission-maintenance?organization={Uri.EscapeDataString(organization)}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
             if (input is not null)
             {
+                ValidateAdmissionReason(reason!);
                 string reasonHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reason!)));
-                request.Content = JsonContent.Create(new { organization, input.BaseRevision, input.Admission, reasonHash, input.Key });
+                request.Content = AdmissionContent(organization, input, reasonHash);
                 auditId = Guid.NewGuid().ToString("N");
-                AdmissionAudit(root, auditId, "prepared", who!, reason!, organization, input);
-                intent = true;
+                AdmissionAudit(root, auditId, "prepared", actor!, reason!, organization, input);
+                audit.Intent = true;
             }
             using var response = await AdmissionClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (!response.IsSuccessStatusCode) throw new Refusal(response.StatusCode == System.Net.HttpStatusCode.Conflict ? "engine_revision_or_key_conflict" : "engine_unavailable");
@@ -146,23 +176,57 @@ public static partial class EngineProvisionApi
             if (service.Status != ServiceControllerStatus.Running) throw new Refusal("engine_not_running");
             if (input is not null)
             {
-                AdmissionAudit(root, auditId!, "verified", who!, reason!, organization, input);
-                outcome = true;
+                AdmissionAudit(root, auditId!, "verified", actor!, reason!, organization, input);
+                audit.Outcome = true;
             }
+            return (state, scope);
+        }
+        catch (Exception e) when (Known(e) || e is HttpRequestException)
+        {
+            if (audit.Intent && !audit.Outcome)
+            {
+                try { AdmissionAudit(root, auditId!, "unverified", actor!, reason!, organization!, input!); audit.Outcome = true; }
+                catch (Exception failure) when (Known(failure)) { }
+            }
+            throw;
+        }
+    }
+
+    private static async Task<IResult> AdmissionMaintenance(HttpContext context, string root, Func<string> actor, bool update)
+    {
+        if (!await Gate.WaitAsync(0, context.RequestAborted)) return Results.Conflict(new { error = "operation_in_progress" });
+        var audit = new AdmissionAuditOutcome();
+        try
+        {
+            AdmissionInput? input = null;
+            string? reason = null, who = null;
+            if (update)
+            {
+                if (!context.Request.HasJsonContentType() || context.Request.ContentLength is null or < 1 or > 4096) throw new Refusal("invalid_request");
+                using var requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                requestDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                using var body = new MemoryStream();
+                byte[] buffer = new byte[1024]; int n;
+                while ((n = await context.Request.Body.ReadAsync(buffer, requestDeadline.Token)) != 0)
+                {
+                    if (body.Length + n > 4096) throw new Refusal("invalid_request");
+                    body.Write(buffer, 0, n);
+                }
+                input = ParseAdmissionInput(body.ToArray());
+                reason = CommercialAuditReason.Read(context); who = actor();
+                if (HasPendingIndexedPolicyChange(root))
+                    throw new Refusal("indexed_policy_change_pending");
+            }
+            var (state, scope) = await ExchangeAdmission(root, input, who, reason, audit, context.RequestAborted);
             return Results.Json(new { state.Version, state.Mode, state.Organization, state.Revision, state.Admission,
                 state.ActiveSessions, state.PendingSessions, scope });
         }
         catch (Exception e) when (Known(e) || e is HttpRequestException)
         {
-            if (intent && !outcome)
-            {
-                try { AdmissionAudit(root, auditId!, "unverified", who!, reason!, organization!, input!); outcome = true; }
-                catch (Exception failure) when (Known(failure)) { }
-            }
             string error = e is Refusal ? e.Message : e is InvalidDataException && e.Message is ("Invalid audit reason encoding" or "Explicit audit reason required") ? "invalid_audit_reason" : "engine_unavailable";
-            return Results.Json(new { error, outcomeAuditWritten = !intent || outcome }, statusCode:
+            return Results.Json(new { error, outcomeAuditWritten = !audit.Intent || audit.Outcome }, statusCode:
                 error is "invalid_request" or "invalid_audit_reason" ? 400 :
-                error is "engine_revision_or_key_conflict" or "engine_admission_scope_changed" ? 409 : 503);
+                error is "engine_revision_or_key_conflict" or "engine_admission_scope_changed" or "indexed_policy_change_pending" ? 409 : 503);
         }
         finally { Gate.Release(); }
     }

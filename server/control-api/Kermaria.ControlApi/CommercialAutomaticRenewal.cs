@@ -75,6 +75,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
 
     private async Task RunCycle(CancellationToken stop)
     {
+        if (await EngineProvisionApi.ResumePendingIndexedPolicyChange(root, store, administrator(), stop)) return;
         var settings = EngineProvisionApi.LoadAutomaticRenewalSettings(root);
         if (settings is not { Enabled: true }) return;
         if (administrator() != settings.Owner || !EngineProvisionApi.HasStandaloneRenewalAuthority(root, store))

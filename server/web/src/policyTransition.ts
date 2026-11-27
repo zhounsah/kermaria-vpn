@@ -1,9 +1,10 @@
 import { auditHeaders } from "./auditReason.ts";
 type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
 export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;startWhenStopped?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
-export type TransitionResult={policyRevision:number;policySha256?:string;serviceState?:"Running"|"Stopped";engineVerified:boolean;applicationState:"applied"|"pending";vpnTrafficQualified:false;replayJournalsRestored:false};
+export type TransitionResult={policyRevision:number;policySha256?:string;serviceState?:"Running"|"Stopped";engineVerified:boolean;applicationState:"applied"|"pending";sessionInterruptionRequired?:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
-export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
+export type IndexedPolicyChangeRecovery={organizationId:string;authorityId:string;policyRevision:string;sessionsQuiesced:boolean};
+export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[];indexedPolicyChange?:IndexedPolicyChangeRecovery};
 export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
 const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
 export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false,expectedStartWhenStopped=false):TransitionReview{
@@ -41,7 +42,17 @@ export function parseTransitionRecovery(value:unknown):TransitionRecovery{
  const seen=new Set<string>();for(const entry of v.operations){if(!entry||typeof entry!=="object"||Array.isArray(entry))throw new Error("invalid_recovery");const item=entry as Record<string,unknown>;
   if(typeof item.operationId!=="string"||!/^transition-[a-f0-9]{32}$/.test(item.operationId)||seen.has(item.operationId)||typeof item.startMayHaveBeenAttempted!=="boolean"||item.manualReviewRequired!==true||item.replayJournalsMustNotBeRestored!==true)throw new Error("invalid_recovery");seen.add(item.operationId);
  }
- return {manualReviewRequired:v.manualReviewRequired,operations:v.operations as RecoveryOperation[]};
+ const pending=v.indexedPolicyChange;
+ if(pending!=null){
+  if(typeof pending!=="object"||Array.isArray(pending))throw new Error("invalid_recovery");
+  const change=pending as Record<string,unknown>,id=/^[A-Za-z0-9_.-]{1,64}$/;
+  if(typeof change.organizationId!=="string"||!id.test(change.organizationId)||
+     typeof change.authorityId!=="string"||!id.test(change.authorityId)||
+     typeof change.policyRevision!=="string"||!/^[1-9][0-9]{0,19}$/.test(change.policyRevision)||
+     typeof change.sessionsQuiesced!=="boolean")throw new Error("invalid_recovery");
+ }
+ return {manualReviewRequired:v.manualReviewRequired,operations:v.operations as RecoveryOperation[],
+  ...(pending!=null?{indexedPolicyChange:pending as IndexedPolicyChangeRecovery}:{})};
 }
 export async function readTransitionRecovery(token:string,signal?:AbortSignal):Promise<TransitionRecovery>{
  const response=await fetch("/api/v1/engine-setup/policy/recovery",{method:"GET",credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{},signal});
@@ -58,19 +69,23 @@ type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 
 // Call only after an administrator approved applying this exact publication,
 // storing its checkpoint on this server and starting the engine if stopped.
-export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost,startWhenStopped=true):Promise<TransitionResult>{
+export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost,startWhenStopped=true,acceptSessionInterruption=false):Promise<TransitionResult>{
  const {organizationId,authorityId,revision,policySha256,trustSha256}=target;
  if(!hash(policySha256)||!hash(trustSha256)||!Number.isSafeInteger(revision)||revision<1||!reason.trim())throw new Error("invalid_application_target");
- const stage=await transitionPost("stage",token,reason,{organizationId,authorityId,revision,policySha256,trustSha256,reason});
+ const stage=await transitionPost("stage",token,reason,{organizationId,authorityId,revision,policySha256,trustSha256,reason,
+  ...(acceptSessionInterruption ? {acceptSessionInterruption:true} : {})});
  if(!stage||typeof stage!=="object")throw new Error("invalid_stage_response");
  const staged=stage as Record<string,unknown>;
  if(staged.ok!==true)throw new Error("invalid_stage_response");
  if(staged.mode==="indexed"){
   if(staged.staged!==true||staged.policyRevision!==revision||staged.policySha256!==policySha256||
      typeof staged.engineVerified!=="boolean"||staged.applied!==staged.engineVerified||
-     staged.applicationState!==(staged.engineVerified?"applied":"pending"))throw new Error("invalid_stage_response");
+     staged.applicationState!==(staged.engineVerified?"applied":"pending")||
+     staged.sessionInterruptionRequired!==undefined&&typeof staged.sessionInterruptionRequired!=="boolean"||
+     staged.sessionInterruptionRequired===true&&(staged.engineVerified||acceptSessionInterruption))throw new Error("invalid_stage_response");
   return {policyRevision:revision,policySha256,engineVerified:staged.engineVerified,
-   applicationState:staged.engineVerified?"applied":"pending",vpnTrafficQualified:false,replayJournalsRestored:false};
+   applicationState:staged.engineVerified?"applied":"pending",vpnTrafficQualified:false,replayJournalsRestored:false,
+   ...(staged.sessionInterruptionRequired===true?{sessionInterruptionRequired:true}:{})};
  }
  if(staged.mode!=="legacy")throw new Error("invalid_stage_response");
  const recovery=await readTransitionRecovery(token);

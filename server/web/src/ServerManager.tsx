@@ -171,7 +171,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
         if (!isObject(publication) || publication.policySha256 !== review.review.policySha256 || typeof publication.historyPath !== "string")
           throw new Error("acl_publication_unconfirmed");
         const application = await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
-          policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false);
+          policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false, true);
         if (application.applicationState === "pending") setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
       } catch {
         setTrafficNotice(t("Règles enregistrées. Leur application reste à vérifier dans les diagnostics du moteur.",

@@ -69,12 +69,12 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
       const next: Target = { organizationId, hubId, interfaceId: selectedAdapter.interfaceId, authorityId: chosen.authorityId,
         revision: chosen.revision, policySha256: chosen.policySha256 };
       setTarget(next); setOpened(false); setOptions(null);
-      if (!window.confirm(t("Si le serveur utilise l’ancien mode de publication, l’application redémarre le moteur et interrompt les sessions. Autorisez-vous cette interruption si elle est nécessaire ?", "If the server uses the legacy publication mode, applying restarts the engine and interrupts sessions. Do you authorize this interruption if needed?"))) {
+      if (!window.confirm(t("L’application peut déconnecter les sessions actives. Sur une installation historique, elle peut aussi redémarrer le moteur. Autorisez-vous cette interruption ?", "Applying can disconnect active sessions. On a legacy installation it can also restart the engine. Do you authorize this interruption?"))) {
         setMessage(t("Configuration publiée. L’application attend votre autorisation.", "Configuration published. Application is awaiting your authorization."));
         return;
       }
       await applyPublishedPolicy({ organizationId, authorityId: chosen.authorityId, revision: chosen.revision,
-        policySha256: chosen.policySha256, trustSha256: chosen.trustSha256 }, token, reason, post, false);
+        policySha256: chosen.policySha256, trustSha256: chosen.trustSha256 }, token, reason, post, false, true);
       setMessage(t("Configuration publiée. Vérification de l’ouverture du pont en cours.", "Configuration published. Checking whether the bridge opened."));
     } catch {
       setOptions(null);

@@ -19,7 +19,17 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  const [authorities,setAuthorities]=useState<PublishedAuthority[]|null>(null),[authorityChoice,setAuthorityChoice]=useState(""),[policyReadError,setPolicyReadError]=useState(""),[expertPolicy,setExpertPolicy]=useState(false);
  const [serverCertificates,setServerCertificates]=useState<{sha256:string;subject:string;issuer:string;notAfter:string}[]|null>(null),[serverCertificateChoice,setServerCertificateChoice]=useState(""),[certificateMessage,setCertificateMessage]=useState(""),[expertCertificate,setExpertCertificate]=useState(false);
  const [prepareReplacement,setPrepareReplacement]=useState(false),[replacementId,setReplacementId]=useState("");
+ const [indexedCustody,setIndexedCustody]=useState(false),[provider,setProvider]=useState<{identity:string;organizationId:string;authorityId:string;endpoint:string}|null>(null);
+ const [custodyFiles,setCustodyFiles]=useState({publicationDirectory:"",serverCaDer:"",serverCrlDer:"",clientCertificateDer:""});
+ const [providerChoice,setProviderChoice]=useState("");
  const operation=useRef(crypto.randomUUID());
+ async function loadCheckpointProvider(){
+  setProvider(null);setProviderChoice("");invalidatePreparation();
+  try{const response=await fetch("/api/v1/engine-setup/provision/checkpoint-provider",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}});const data:unknown=await response.json();
+   if(!response.ok||!object(data)||data.available!==true||typeof data.identity!=="string"||typeof data.organizationId!=="string"||typeof data.authorityId!=="string"||typeof data.endpoint!=="string")return;
+   setProvider({identity:data.identity,organizationId:data.organizationId,authorityId:data.authorityId,endpoint:data.endpoint});
+  }catch{setProvider(null);}
+ }
  useEffect(()=>{let active=true;void fetch("/api/v1/configuration",{credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{}}).then(async r=>{if(!r.ok)throw new Error();const data:unknown=await r.json();if(!object(data)||!Number.isSafeInteger(data.revision))throw new Error();if(active)setRevision(data.revision as number);}).catch(()=>{if(active)setError(t("Révision de configuration indisponible. Fermez puis rouvrez cet assistant.","Configuration revision unavailable. Close and reopen this wizard."));});return()=>{active=false;};},[organizationId,token]);
  async function refreshInfo(){
   try{
@@ -99,7 +109,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  async function prepare(event:FormEvent){
   event.preventDefault();
   if(disabled||busy||revision===null||uncertain||installed&&!prepareReplacement||
-     prepareReplacement&&(!installed||authType!=="directory_broker"||clientPki||expertPolicy||!authorityChoice))return;
+     prepareReplacement&&(!installed||authType!=="directory_broker"||clientPki||expertPolicy||!authorityChoice)||
+     indexedCustody&&(expertPolicy||prepareReplacement||!provider||providerChoice!==provider.identity||provider.organizationId!==organizationId||provider.authorityId!==authorityChoice))return;
   setBusy(true);setError("");setNotice("");
   try {
    const selected=authorities?.find(row=>row.authorityId===authorityChoice);
@@ -123,7 +134,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim()||null,policy,reason:reason.trim(),
     clientPki:authType==="certificate"||authType==="mixed"||clientPki?{caPath,baseCrlPath:crlPath}:null,
     authenticationType:authType,certificatePort:authType==="mixed"?Number(certificatePort):null,
-    authorityId:expertPolicy?null:authorityChoice
+    authorityId:expertPolicy?null:authorityChoice,
+    ...(indexedCustody?{indexedCustody:{providerIdentity:providerChoice,...custodyFiles}}:{})
    });
    if(typeof data.engineConfigPath!=="string"||data.serviceInstalled!==false)
     throw new Error(t("Réponse de préparation incompatible.","Incompatible preparation response."));
@@ -137,7 +149,9 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
    }
   }catch(error){
    if(error instanceof TypeError)setUncertain(true);
-   setError(error instanceof Error?error.message:t("Préparation indisponible.","Preparation unavailable."));
+   setError(error instanceof Error&&error.message.includes("checkpoint_provider_or_material_unverified")
+    ?t("Le dépositaire ou les fichiers sélectionnés n’ont pas pu être vérifiés. Relisez le dépositaire, contrôlez ses certificats et son point de contrôle, puis réessayez.","The custodian or selected files could not be verified. Reload the custodian, check its certificates and checkpoint, then retry.")
+    :error instanceof Error?error.message:t("Préparation indisponible.","Preparation unavailable."));
   }finally{setBusy(false);}
  }
  async function act(action:"validate"|"install"|"start"|"stop"|"rollback"){
@@ -152,7 +166,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  <details><summary>{t("Motif de journalisation facultatif","Optional audit reason")}</summary>
   <label>{t("Motif de l’opération","Operation reason")}<input value={reasonInput} onChange={e=>{setReason(e.target.value);invalidatePreparation();}} disabled={busy} minLength={3} maxLength={200}/></label>
  </details>
- {installed&&<label className="ecw-check"><input type="checkbox" checked={prepareReplacement} disabled={disabled||busy||uncertain} onChange={e=>{setPrepareReplacement(e.target.checked);setReplacementId("");operation.current=crypto.randomUUID();if(e.target.checked){setAuthType("directory_broker");setClientPki(false);setExpertPolicy(false);}}}/>{t("Préparer une reprise AD pour une autre organisation","Prepare an AD rebind for another organization")}</label>}
+ {installed&&<label className="ecw-check"><input type="checkbox" checked={prepareReplacement} disabled={disabled||busy||uncertain} onChange={e=>{setPrepareReplacement(e.target.checked);setReplacementId("");operation.current=crypto.randomUUID();if(e.target.checked){setAuthType("directory_broker");setClientPki(false);setExpertPolicy(false);setIndexedCustody(false);setProviderChoice("");}}}/>{t("Préparer une reprise AD pour une autre organisation","Prepare an AD rebind for another organization")}</label>}
  {replacementId&&<p role="status">{t("Identifiant à utiliser dans Politiques signées","ID to use in Signed policies")} <code>{replacementId}</code></p>}
  <form onSubmit={prepare}><fieldset disabled={disabled||busy||installed&&!prepareReplacement||uncertain}>
  <label>{t("Authentification des clients VPN","VPN client authentication")}<select disabled={prepareReplacement} value={authType} onChange={e=>{setAuthType(e.target.value as typeof authType);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}><option value="certificate">{t("Certificat client — TLS mutuel (mTLS)","Client certificate — mutual TLS (mTLS)")}</option><option value="directory_broker">{t("Compte AD ou local","AD or local account")}</option><option value="mixed">{t("Mot de passe et certificat sur deux écoutes TLS", "Password and certificate on two TLS listeners")}</option><option disabled>{t("RADIUS — fournisseur non raccordé","RADIUS — provider not connected")}</option></select></label>
@@ -172,14 +186,23 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  <h4>{t("3. Autorisation signée fournie par l’administrateur","3. Administrator-supplied signed authorization")}</h4>
  <p>{t("Créez et publiez d’abord vos droits dans Politiques, puis confirmez séparément l’ancrage et le point de contrôle. Seules les publications vérifiées de cette organisation sont proposées ici.","First create and publish rights under Policies, then separately confirm the trust anchor and checkpoint. Only verified publications for this organization are offered here.")}</p>
  {policyReadError&&<p role="alert">{policyReadError}</p>}
- <label className="ecw-check"><input type="checkbox" disabled={prepareReplacement} checked={expertPolicy} onChange={e=>{setExpertPolicy(e.target.checked);setValidated(false);setSource("");operation.current=crypto.randomUUID();}}/>{t("Utiliser des fichiers existants — mode expert","Use existing files — expert mode")}</label>
+ <label className="ecw-check"><input type="checkbox" disabled={prepareReplacement} checked={expertPolicy} onChange={e=>{setExpertPolicy(e.target.checked);if(e.target.checked){setIndexedCustody(false);setProviderChoice("");}setValidated(false);setSource("");operation.current=crypto.randomUUID();}}/>{t("Utiliser des fichiers existants — mode expert","Use existing files — expert mode")}</label>
  {expertPolicy?<>{field("document","Document de politique signé","Signed policy document")}{field("signature","Signature de politique","Policy signature")}{field("publicKey","Clé publique de vérification","Public verification key")}{field("history","Historique signé de l’autorité","Signed authority history")}{field("trustAnchor","Ancrage public de l’autorité","Public authority trust anchor")}{field("checkpoint","Point de contrôle anti-rejeu","Replay checkpoint")}{field("trustAnchorSha256","Empreinte SHA-256 approuvée de l’ancrage","Approved trust anchor SHA-256")}{field("profileSha256","Empreinte SHA-256 approuvée du profil d’autorisation","Approved authorization profile SHA-256")}</>:<label>{t("Politique publiée et vérifiée","Published and verified policy")}<select required value={authorityChoice} onChange={e=>choosePolicy(e.target.value)}><option value="">{authorities===null?t("État indisponible","State unavailable"):authorities.length===0?t("Aucune publication prête pour le moteur","No publication ready for the engine"):t("Choisir une publication","Choose a publication")}</option>{authorities?.map(row=><option key={row.authorityId} value={row.authorityId}>{row.authorityId} · {t("révision","revision")} {row.latestPublication.revision}</option>)}</select></label>}
  <button type="button" className="secondary" onClick={()=>{invalidatePreparation();void loadPolicies();}}>{t("Relire les publications","Reload publications")}</button>
+ <details><summary>{t("Protection indépendante au démarrage","Independent startup protection")}</summary>
+ <label className="ecw-check"><input type="checkbox" checked={indexedCustody} disabled={prepareReplacement||expertPolicy} onChange={e=>{setIndexedCustody(e.target.checked);setProviderChoice("");invalidatePreparation();if(e.target.checked)void loadCheckpointProvider();}}/>{t("Utiliser le dépositaire configuré et les publications indexées","Use the configured custodian and indexed publications")}</label>
+ {indexedCustody&&<>
+ <p>{t("Choisissez le dépositaire existant et ses fichiers publics. Sa disponibilité et le point de contrôle seront vérifiés pendant la préparation.","Choose the existing custodian and its public files. Its availability and checkpoint are checked during preparation.")}</p>
+ <label>{t("Dépositaire existant","Existing custodian")}<select required value={providerChoice} onChange={e=>{setProviderChoice(e.target.value);invalidatePreparation();}}><option value="">{t("Choisir un dépositaire","Choose a custodian")}</option>{provider&&provider.organizationId===organizationId&&provider.authorityId===authorityChoice&&<option value={provider.identity}>{provider.endpoint}</option>}</select></label>
+ <button type="button" className="secondary" onClick={()=>void loadCheckpointProvider()}>{t("Relire le dépositaire","Reload custodian")}</button>
+ {([ ["publicationDirectory","Répertoire des publications indexées","Indexed publication directory"],["serverCaDer","Certificat public de l’autorité du dépositaire DER","Custodian CA public certificate DER"],["serverCrlDer","Liste de révocation du dépositaire DER","Custodian revocation list DER"],["clientCertificateDer","Certificat public client du dépositaire DER","Custodian client public certificate DER"] ] as const).map(([key,fr,en])=><label key={key}>{t(fr,en)}<input required maxLength={1024} value={custodyFiles[key]} onChange={e=>{setCustodyFiles(current=>({...current,[key]:e.target.value}));invalidatePreparation();}}/></label>)}
+ </>}
+ </details>
  <h4>{t("4. Authentification et préparation","4. Authentication and preparation")}</h4><details><summary>{t("Paramètres de communication avancés","Advanced communication settings")}</summary>{field("controlPort","Port de contrôle local — facultatif","Local control port — optional","number",false)}{authType!=="certificate"&&field("pipeName","Nom du canal Windows local — facultatif","Local Windows pipe name — optional","text",false)}</details>
  <p>{t("Le paquet signé et les chemins protégés établissent la confiance avant le démarrage SCM. Les administrateurs locaux et LocalSystem sont considérés fiables ; les contrôles de processus ne constituent pas une attestation des pages mémoire.","The signed package and protected paths establish trust before SCM startup. Local administrators and LocalSystem are trusted; process checks do not attest memory pages.")}</p>
  <p>{t("La préparation crée explicitement les journaux vides et secrets de contrôle nécessaires dans un répertoire privé. Aucun compte, réseau ou droit VPN n’est créé.","Preparation explicitly creates required empty journals and control secrets in a private directory. No account, network or VPN permission is created.")}</p>
 
- <button className="primary" type="submit" disabled={revision===null||reason.trim().length<3||!fields.serverCertificatePath||!expertPolicy&&!authorityChoice}>{t("Préparer et enregistrer cette configuration","Prepare and save this configuration")}</button>
+ <button className="primary" type="submit" disabled={revision===null||reason.trim().length<3||!fields.serverCertificatePath||!expertPolicy&&!authorityChoice||indexedCustody&&(!provider||providerChoice!==provider.identity||provider.organizationId!==organizationId||provider.authorityId!==authorityChoice)}>{t("Préparer et enregistrer cette configuration","Prepare and save this configuration")}</button>
  </fieldset></form>
  <section><button type="button" className="secondary" disabled={busy} onClick={()=>void refreshInfo()}>{t("Relire l’état réel du service","Read actual service state")}</button><h4>{t("5. Vérifier, installer puis démarrer","5. Check, install, then start")}</h4>
  <details><summary>{t("Configuration existante — mode avancé","Existing configuration — advanced mode")}</summary><label>{t("Chemin de configuration commerciale existante","Existing commercial configuration path")}<input value={source} disabled={busy||installed} onChange={e=>{setSource(e.target.value);setValidated(false);}}/></label></details>

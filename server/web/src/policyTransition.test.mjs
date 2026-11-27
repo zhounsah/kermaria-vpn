@@ -83,3 +83,36 @@ test("indexed staging never places a checkpoint or falls back to restart", async
   assert.equal(calls,3);
  } finally {globalThis.fetch=original;}
 });
+
+test("an indexed rights change forwards explicit session interruption consent only when given", async () => {
+ const original=globalThis.fetch;
+ const target={organizationId:"org",authorityId:"authority",revision:3,policySha256:"a".repeat(64),trustSha256:"b".repeat(64)};
+ const requests=[];
+ try {
+  globalThis.fetch=async (url,options)=>{
+   assert.ok(url.endsWith("/stage"));
+   const request=JSON.parse(options.body);
+   requests.push(request);
+   const confirmed=request.acceptSessionInterruption===true;
+   return Response.json({ok:true,mode:"indexed",staged:true,applied:confirmed,engineVerified:confirmed,
+    applicationState:confirmed?"applied":"pending",sessionInterruptionRequired:!confirmed,
+    policyRevision:3,policySha256:target.policySha256});
+  };
+  const post=()=>{throw new Error("legacy checkpoint operation invoked");};
+  const pending=await applyPublishedPolicy(target,"fixture","change",post,false);
+  assert.equal(pending.engineVerified,false);
+  assert.equal(pending.sessionInterruptionRequired,true);
+  assert.equal(Object.hasOwn(requests[0],"acceptSessionInterruption"),false);
+  const applied=await applyPublishedPolicy(target,"fixture","change",post,false,true);
+  assert.equal(applied.applicationState,"applied");
+  assert.equal(requests[1].acceptSessionInterruption,true);
+ }finally{globalThis.fetch=original;}
+});
+
+test("indexed recovery reports the durable hold separately from legacy manual review",()=>{
+ const indexedPolicyChange={organizationId:"org",authorityId:"authority",policyRevision:"3",sessionsQuiesced:true};
+ const state={manualReviewRequired:false,operations:[],indexedPolicyChange};
+ assert.deepEqual(parseTransitionRecovery(state),state);
+ assert.throws(()=>parseTransitionRecovery({...state,indexedPolicyChange:{...indexedPolicyChange,sessionsQuiesced:"true"}}));
+ assert.throws(()=>parseTransitionRecovery({...state,indexedPolicyChange:{...indexedPolicyChange,authorityId:"../other"}}));
+});

@@ -548,11 +548,20 @@ try{
  const string trafficApplication = "/api/v1/hubs/qa-org/qa-hub/traffic-rules/application";
  const string bridgeOptions = "/api/v1/hubs/qa-org/qa-hub/bridge-options";
  const string automaticRenewal = "/api/v1/engine-setup/policy/automatic-renewal";
+ const string checkpointProvider = "/api/v1/engine-setup/provision/checkpoint-provider";
+ const string policyRecovery = "/api/v1/engine-setup/policy/recovery";
  using (await Check("anonymous ACL application denied", anonymous, trafficApplication, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no ACL application", authenticated, trafficApplication, HttpStatusCode.NotFound)) { }
  using (await Check("anonymous bridge options denied", anonymous, bridgeOptions, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no bridge options", authenticated, bridgeOptions, HttpStatusCode.NotFound)) { }
  using (await Check("anonymous automatic renewal status denied", anonymous, automaticRenewal, HttpStatusCode.Unauthorized)) { }
+ using (await Check("anonymous checkpoint provider discovery denied", anonymous, checkpointProvider, HttpStatusCode.Unauthorized)) { }
+ using (var provider = await Check("empty installation does not invent a checkpoint provider", authenticated, checkpointProvider, HttpStatusCode.OK))
+     if (provider.RootElement.GetProperty("available").GetBoolean())
+         throw new InvalidOperationException("A checkpoint provider was displayed without configuration");
+ using (var recovery = await Check("fresh installation reports no indexed policy change in flight", authenticated, policyRecovery, HttpStatusCode.OK))
+     if (recovery.RootElement.GetProperty("indexedPolicyChange").ValueKind != JsonValueKind.Null)
+         throw new InvalidOperationException("A fresh installation shows an indexed policy change");
  string armRenewal = JsonSerializer.Serialize(new { organizationId = "qa-org", authorityId = "qa-authority", enabled = true });
  using (await Check("anonymous automatic renewal enable refused", anonymous, automaticRenewal,
      HttpStatusCode.Unauthorized, HttpMethod.Put, armRenewal, true)) { }

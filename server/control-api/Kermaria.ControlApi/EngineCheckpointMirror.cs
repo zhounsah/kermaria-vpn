@@ -158,9 +158,10 @@ public static partial class EngineProvisionApi
     static async Task<byte[]?> ReconcileIndexedCheckpoint(string root, string organization, string authorityId, string checkpoint,
         byte[] expectedFloor, byte[] expectedEngineConfiguration, CommercialPolicyAuthoringApi.IndexedPublication publication,
         string operation, string actor, string reason, CancellationToken stop, string? expectedCustodianPin = null,
-        AutomaticRenewalTarget? automatic = null)
+        AutomaticRenewalTarget? automatic = null, IndexedPolicyChange? change = null)
     {
         var settings = LoadConfiguredCheckpointCustodian(root, organization, authorityId, checkpoint);
+        if (change is not null) expectedCustodianPin = change.CustodianServerPin;
         if (expectedCustodianPin is not null)
         {
             if (settings is null) throw new Refusal("checkpoint_custodian_configuration_required");
@@ -174,6 +175,11 @@ public static partial class EngineProvisionApi
             ?? throw new Refusal("checkpoint_mirror_invalid");
         var target = new IndexedCheckpoint(publication.Revision, publication.PublicationSha256);
         if (!before.Valid || !target.Valid) throw new Refusal("checkpoint_mirror_invalid");
+        if (change is not null && (!change.Quiesced || change.Target != target || before != change.Before && before != change.Target))
+            throw new Refusal("indexed_policy_change_checkpoint_changed");
+        if (!CryptographicOperations.FixedTimeEquals(expectedFloor, Read(checkpoint, 65536, false)) ||
+            !CryptographicOperations.FixedTimeEquals(expectedEngineConfiguration, Read(EngineConfig(root), 65536, true)))
+            throw new Refusal("checkpoint_mirror_scope_changed");
         using var identity = CommercialHaConfiguration.OpenCertificate(settings.ClientCertificateSha256);
         using var client = new CommercialCheckpointClient(settings, identity);
         try
@@ -182,12 +188,15 @@ public static partial class EngineProvisionApi
             bool timeOnly = automatic is null ? UnchangedIndexedRenewal(publication.History, now) :
                 MatchesIndexedAutomaticRenewal(publication.History, automatic, now);
             if (before.Revision != ulong.MaxValue && target.Revision == before.Revision + 1 &&
-                timeOnly)
+                (timeOnly || change is not null))
             {
-                var intent = new IndexedCheckpointIntent(organization, authorityId, before, target, publication.PolicySha256);
-                string intentPath = Path.Combine(root, $"indexed-checkpoint-intent-{target.PublicationSha256}.json");
-                StageImmutableHistory(root, intentPath, JsonSerializer.SerializeToUtf8Bytes(intent, CommercialCheckpointClient.Json));
-                Audit(root, operation, "indexed-custodian-renewal-requested", actor, reason);
+                if (change is null)
+                {
+                    var intent = new IndexedCheckpointIntent(organization, authorityId, before, target, publication.PolicySha256);
+                    string intentPath = Path.Combine(root, $"indexed-checkpoint-intent-{target.PublicationSha256}.json");
+                    StageImmutableHistory(root, intentPath, JsonSerializer.SerializeToUtf8Bytes(intent, CommercialCheckpointClient.Json));
+                }
+                Audit(root, operation, change is null ? "indexed-custodian-renewal-requested" : "indexed-custodian-policy-change-requested", actor, reason);
                 await client.AdvanceAsync(before, target, publication.History, stop);
             }
             else

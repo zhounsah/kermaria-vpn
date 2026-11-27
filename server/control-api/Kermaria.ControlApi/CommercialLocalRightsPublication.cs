@@ -490,6 +490,8 @@ public static partial class CommercialPolicyAuthoringApi
             AutomaticRenewalResult? result = null;
             await EngineProvisionApi.WithEnginePolicyGate(async () =>
             {
+                if (EngineProvisionApi.HasPendingIndexedPolicyChange(root))
+                    throw new InvalidOperationException("indexed_policy_change_pending");
                 string authorityRoot = Path.Combine(root, "policy-authority");
                 var directory = new LocalHubAccounts(root);
                 var hubs = product.Read().Hubs.Where(h => h.OrganizationId == organizationId)
@@ -906,6 +908,8 @@ public static partial class CommercialPolicyAuthoringApi
 
             async Task<IResult> Publish()
             {
+                if (EngineProvisionApi.HasPendingIndexedPolicyChange(root))
+                    return Results.Conflict(new { error = "indexed_policy_change_pending" });
                 var selection = pending.Selection;
                 if (pending.ObservedRevision is not null)
                 {
@@ -964,8 +968,7 @@ public static partial class CommercialPolicyAuthoringApi
                     return Results.Bytes(publication, "application/json");
                 }
             }
-            return pending.ObservedRevision is null ? await Publish() :
-                await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted);
+            return await EngineProvisionApi.WithEnginePolicyGate(Publish, context.RequestAborted);
         });
     }
 }

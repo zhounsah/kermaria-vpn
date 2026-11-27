@@ -297,7 +297,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       if (!isObject(publication) || publication.policySha256 !== review.policySha256 || typeof publication.historyPath !== "string")
         throw new Error("publication_unconfirmed");
       await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
-        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false);
+        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Activation d’un compte VPN local", post, false, true);
       if (currentScope.current === scope) {
         setNotice(t("Compte enregistré. Vérification des droits du moteur en cours.", "Account saved. Checking engine access permissions."));
         void loadLocalAccounts();

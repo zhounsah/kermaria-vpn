@@ -1089,9 +1089,14 @@ public static partial class CommercialPolicyAuthoringApi
         });
         app.MapPost("/api/v1/policy-authoring/confirm",async(HttpContext c)=>{
             string who=actor(),session=Session(c,who);var input=await Read<Confirmation>(c);
-            if(!PendingReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||
-                pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Request,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
-            return await Run(Payload(input.Request,authorityRoot,who,true,pending.CliSha256??throw new InvalidDataException()),c);
+            async Task<IResult> Confirm(){
+                if(input.Request.Publication is not null&&EngineProvisionApi.HasPendingIndexedPolicyChange(Path.GetDirectoryName(authorityRoot)!))
+                    return Results.Conflict(new{error="indexed_policy_change_pending"});
+                if(!PendingReviews.TryRemove(session,out var pending)||pending.Actor!=who||pending.Expires<=DateTimeOffset.UtcNow||
+                    pending.ConfirmationSha256!=input.ConfirmationSha256||pending.RequestSha256!=Hash(JsonSerializer.SerializeToUtf8Bytes(input.Request,CliJson)))return Results.Conflict(new{error="review_expired_or_changed"});
+                return await Run(Payload(input.Request,authorityRoot,who,true,pending.CliSha256??throw new InvalidDataException()),c);
+            }
+            return input.Request.Publication is null?await Confirm():await EngineProvisionApi.WithEnginePolicyGate(Confirm,c.RequestAborted);
         });
     }
 }

@@ -27,7 +27,8 @@ public static partial class EngineProvisionApi
         using var doc=JsonDocument.Parse(bytes.ToArray());ConfigurationStore.Unique(doc.RootElement);
         return doc.Deserialize<T>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true})??throw new InvalidDataException();
     }
-    static void EnsureNoPendingPolicyTransition(string root){
+    static void EnsureNoPendingPolicyTransition(string root,bool allowIndexedPolicyChange=false){
+        if(!allowIndexedPolicyChange&&HasPendingIndexedPolicyChange(root))throw new Refusal("indexed_policy_change_pending");
         if(!Directory.Exists(Dir(root)))return;
         StorageSecurity.Verify(Dir(root),false);
         foreach(string directory in Directory.EnumerateDirectories(Dir(root),"transition-*")){
@@ -217,7 +218,7 @@ public static partial class EngineProvisionApi
         finally{CryptographicOperations.ZeroMemory(bytes);}
     }
     sealed record IndexedStageRequest(string OrganizationId, string AuthorityId, ulong Revision,
-        string PolicySha256, string TrustSha256, string Reason);
+        string PolicySha256, string TrustSha256, string Reason, bool AcceptSessionInterruption = false);
 
     static void StageImmutableHistory(string directory, string path, byte[] history)
     {
@@ -245,7 +246,7 @@ public static partial class EngineProvisionApi
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    private sealed record IndexedStageResult(bool Legacy, bool Observed, bool CustodianConfigured);
+    private sealed record IndexedStageResult(bool Legacy, bool Observed, bool CustodianConfigured, bool SessionInterruptionRequired = false);
 
     static async Task<IResult> StageIndexedPolicy(HttpContext context, ConfigurationStore store, string root, Func<string> actor)
     {
@@ -258,9 +259,10 @@ public static partial class EngineProvisionApi
             if (result.Legacy) return Results.Ok(new { ok = true, mode = "legacy" });
             return Results.Ok(new { ok = true, mode = "indexed", staged = true, applied = result.Observed,
                 applicationState = result.Observed ? "applied" : "pending", engineVerified = result.Observed,
-                custodianConfigured = result.CustodianConfigured, policyRevision = input.Revision, policySha256 = input.PolicySha256 });
+                custodianConfigured = result.CustodianConfigured, sessionInterruptionRequired = result.SessionInterruptionRequired,
+                policyRevision = input.Revision, policySha256 = input.PolicySha256 });
         }
-        catch (Exception e) when (Known(e))
+        catch (Exception e) when (Known(e) || e is HttpRequestException)
         {
             return Results.Conflict(new { ok = false, reason = e is Refusal ? e.Message : "indexed_staging_failed" });
         }
@@ -290,7 +292,12 @@ public static partial class EngineProvisionApi
         string root, string who, CancellationToken stop, AutomaticRenewalTarget? automatic = null, string? expectedCustodianPin = null)
     {
         if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
-        EnsureNoPendingPolicyTransition(root);
+        EnsureNoPendingPolicyTransition(root,allowIndexedPolicyChange:true);
+        var pending = LoadIndexedPolicyChange(root) is { Completed: false } active ? active : null;
+        if (pending is not null && (automatic is not null || pending.OrganizationId != input.OrganizationId ||
+            pending.AuthorityId != input.AuthorityId || pending.Actor != who ||
+            pending.Target.Revision != input.Revision || pending.PolicySha256 != input.PolicySha256))
+            throw new Refusal("indexed_policy_change_pending");
         if (!ProductConfiguration.Id(input.OrganizationId) || !ProductConfiguration.Id(input.AuthorityId) ||
             !store.Read().Organizations.Any(o => o.Id == input.OrganizationId) || input.Revision == 0 ||
             input.PolicySha256 is null || input.TrustSha256 is null ||
@@ -308,7 +315,10 @@ public static partial class EngineProvisionApi
         if (rootConfig.GetProperty("policy_organization").GetString() != input.OrganizationId) throw new Refusal("organization_mismatch");
         var authority = rootConfig.GetProperty("production_authority");
         if (!authority.TryGetProperty("publication_directory", out var indexed))
+        {
+            if (pending is not null) throw new Refusal("indexed_policy_change_scope_changed");
             return new(Legacy: true, Observed: false, CustodianConfigured: false);
+        }
         string directory = indexed.GetString() ?? "";
         string anchor = authority.GetProperty("trust_anchor").GetString() ?? "";
         string checkpoint = authority.GetProperty("checkpoint").GetString() ?? "";
@@ -339,8 +349,35 @@ public static partial class EngineProvisionApi
         string op = Guid.NewGuid().ToString("N");
         Audit(root, op, "indexed-stage-prepared", who, input.Reason);
         StageImmutableHistory(directory, path, publication.History);
+        var installedFloor = JsonSerializer.Deserialize<IndexedCheckpoint>(floor, CommercialCheckpointClient.Json);
+        if (installedFloor is not { Valid: true }) throw new Refusal("indexed_checkpoint_invalid");
+        var target = new IndexedCheckpoint(publication.Revision, publication.PublicationSha256);
+        var admin = rootConfig.GetProperty("administration");
+        var engine = new IndexedPolicyEngine(AdmissionScope(owner.OperationId, owner.EngineConfigSha256, input.OrganizationId),
+            admin.GetProperty("port").GetInt32(), admin.GetProperty("control_token_file").GetString() ?? "");
+        IndexedPolicyChange? change = null;
+        var custody = automatic is null ? LoadConfiguredCheckpointCustodian(root, input.OrganizationId, input.AuthorityId, checkpoint) : null;
+        if (pending is not null || custody is not null && installedFloor != target)
+        {
+            var pair = IndexedPolicyPair(publication.History) ?? throw new Refusal("indexed_policy_change_requires_exact_successor");
+            bool timeOnly = IsIndexedTimeOnlyChange(pair.Previous, pair.Next,
+                checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()), allowExpiredPredecessor: true);
+            if (pending is not null || !timeOnly)
+            {
+                if (!HasStandaloneRenewalAuthority(root, store))
+                    throw new Refusal("indexed_policy_change_ha_unsupported");
+                if (custody is null) throw new Refusal("indexed_policy_change_custody_unavailable");
+                var source = ReadInstalledIndexedAuthority(root, input.OrganizationId, input.AuthorityId)
+                    ?? throw new Refusal("indexed_policy_change_scope_changed");
+                RequireConfiguredStartupCustodian(source.StartupCustodian, custody, custody.ServerCertificateSha256);
+                if (pending is null && !input.AcceptSessionInterruption)
+                    return new(Legacy: false, Observed: false, CustodianConfigured: true, SessionInterruptionRequired: true);
+                change = await QuiesceIndexedPolicyChange(root, input, installedFloor, target, Hash(pair.Previous).ToLowerInvariant(),
+                    custody.ServerCertificateSha256, who, engine, pending, stop);
+            }
+        }
         var reconciled = await ReconcileIndexedCheckpoint(root, input.OrganizationId, input.AuthorityId, checkpoint,
-            floor, configBytes, publication, op, who, input.Reason, stop, expectedCustodianPin, automatic);
+            floor, configBytes, publication, op, who, input.Reason, stop, expectedCustodianPin, automatic, change);
         byte[] observedFloor = reconciled ?? floor;
         bool verified = false;
         using var checkpointJson = JsonDocument.Parse(Read(checkpoint, 65536, false));
@@ -351,19 +388,19 @@ public static partial class EngineProvisionApi
             using var service = new ServiceController(ServiceName); service.Refresh();
             if (service.Status == ServiceControllerStatus.Running)
             {
-                var admin = rootConfig.GetProperty("administration");
                 int attempts = reconciled is null ? 1 : 3;
                 for (int attempt = 0; attempt < attempts && !verified; attempt++)
                 {
                     if (attempt != 0) await Task.Delay(500, stop);
                     verified = await CommercialSessionsApi.ProbeAndSaveConnection(root, input.OrganizationId,
-                        admin.GetProperty("port").GetInt32(), admin.GetProperty("control_token_file").GetString()!,
+                            engine.Port, engine.ControlTokenFile,
                         who, input.Reason, stop, publication.Revision, publication.PolicySha256);
                 }
             }
         }
         if (verified && (!CryptographicOperations.FixedTimeEquals(observedFloor, Read(checkpoint, 65536, false)) ||
             !CryptographicOperations.FixedTimeEquals(configBytes, Read(EngineConfig(root), 65536, true)))) verified = false;
+        if (verified && change is not null) await CompleteIndexedPolicyChange(root, checkpoint, observedFloor, change, engine, stop);
         Audit(root, op, verified ? "indexed-stage-observed" : "indexed-stage-pending", who, input.Reason);
         return new(Legacy: false, Observed: verified, CustodianConfigured: reconciled is not null);
     }
@@ -373,12 +410,18 @@ public static partial class EngineProvisionApi
         app.MapPost("/api/v1/engine-setup/policy/stage", (Delegate)((HttpContext context) => StageIndexedPolicy(context, store, root, actor)));
         app.MapGet("/api/v1/engine-setup/policy/recovery",()=>{
             try{
-                if(!Directory.Exists(Dir(root)))return Results.Ok(new{manualReviewRequired=false,operations=Array.Empty<object>()});
+                var change=LoadIndexedPolicyChange(root);
+                object? indexedPolicyChange=change is { Completed:false } ? new{
+                    change.OrganizationId,change.AuthorityId,
+                    policyRevision=change.Target.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    sessionsQuiesced=change.Quiesced
+                }:null;
+                if(!Directory.Exists(Dir(root)))return Results.Ok(new{manualReviewRequired=false,operations=Array.Empty<object>(),indexedPolicyChange});
                 StorageSecurity.Verify(Dir(root),false);
                 var pending=Directory.EnumerateDirectories(Dir(root),"transition-*").Where(d=>File.Exists(Path.Combine(d,"pending.json"))&&!File.Exists(Path.Combine(d,"resolved.json"))).Take(129).ToArray();
                 if(pending.Length>128)throw new InvalidDataException();
                 var operations=pending.Select(d=>{StorageSecurity.Verify(d,false);using var record=JsonDocument.Parse(Read(Path.Combine(d,"pending.json"),8192,true));return new{operationId=Path.GetFileName(d),startMayHaveBeenAttempted=File.Exists(Path.Combine(d,"start-attempted.json")),manualReviewRequired=true,replayJournalsMustNotBeRestored=true};}).ToArray();
-                return Results.Ok(new{manualReviewRequired=operations.Length>0,operations});
+                return Results.Ok(new{manualReviewRequired=operations.Length>0,operations,indexedPolicyChange});
             }catch(Exception e)when(Known(e)){return Results.Json(new{manualReviewRequired=true,reason="recovery_state_unavailable"},statusCode:409);}
         });
         app.MapPost("/api/v1/engine-setup/policy/prepare",async(HttpContext context)=>{

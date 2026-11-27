@@ -255,8 +255,8 @@ export default function AuthorityLifecyclePanel({organizations,hubs,localHubScop
    policySha256:planned.policySha256, trustSha256:current.independentTrust.trustSha256 };
  }
  const applicationConsent = <label><input type="checkbox" checked={applyOnServer} disabled={busy||disabled}
-   onChange={e=>setApplyOnServer(e.target.checked)}/>{t("Appliquer cette révision au moteur. J’autorise la garde du nouveau point de contrôle sur ce serveur, ainsi que le démarrage ou le redémarrage du moteur.",
-   "Apply this revision to the engine. I authorize storing its checkpoint on this server and starting or restarting the engine.")}</label>;
+   onChange={e=>setApplyOnServer(e.target.checked)}/>{t("Appliquer cette révision au moteur. J’autorise la déconnexion des sessions si nécessaire. Sur une installation historique, j’autorise la garde du checkpoint sur ce serveur et le redémarrage.",
+   "Apply this revision to the engine. I authorize disconnecting sessions if needed. On a legacy installation, I authorize checkpoint custody on this server and a restart.")}</label>;
  async function checkIpsecDraft(organizationId:string,edit:IpsecPolicyEdit) {
   if (!edit.grant) return;
   const snapshot=await readTunnelDrafts(token,organizationId);
@@ -273,7 +273,7 @@ export default function AuthorityLifecyclePanel({organizations,hubs,localHubScop
    if(result?.policySha256!==planned.policySha256||typeof result.historyPath!=="string")throw new Error("invalid_response");
    published=true;
    if(target&&applyOnServer) {
-    const applied=await applyPublishedPolicy(target,token,scope.trim(),request);
+    const applied=await applyPublishedPolicy(target,token,scope.trim(),request,true,true);
     setNotice(`${applied.applicationState === "applied" ? t("Appliqué par le moteur", "Applied by the engine") : t("En attente de confirmation par le moteur", "Waiting for engine confirmation")} · ${t("révision", "revision")} ${applied.policyRevision}`);
    } else setNotice(publicationOnly);
   } catch(error) {

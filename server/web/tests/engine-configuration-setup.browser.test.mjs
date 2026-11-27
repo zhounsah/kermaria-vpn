@@ -45,6 +45,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     }
     const data = path.endsWith("/configuration") ? { revision: 1 }
       : path.endsWith("/provision/info") ? { ok: true, serviceInstalled: false }
+      : path.endsWith("/provision/checkpoint-provider") ? { available: true, identity: "c".repeat(64), organizationId: "org-test", authorityId: "auth", endpoint: "https://custodian.example/v1/checkpoint" }
       : path.endsWith("/policy-authoring/state") ? { authorities: [{ authorityId: "auth", organizationId: "org-test", publicKeyPath: "key", enginePreparationReady: true, latestPublication: { revision: 1, historyPath: "history", documentPath: "policy", signaturePath: "sig", profileSha256: "profile", artifactIntegrityVerified: true }, independentTrust: { trustPath: "trust", trustSha256: "hash", checkpointPath: "checkpoint", pinsVerified: true, chainVerified: true } }] }
       : path.endsWith("/server-certificates/select") ? { available: true, sha256: route.request().postDataJSON().sha256, certificatePath: "C:\\fixture\\server.der", activated: false }
       : { available: true, certificates: [first, second].map((sha256, index) => ({ sha256, subject: `Certificate ${index}`, issuer: "Fixture", notAfter: "2099-01-01T00:00:00Z" })) };
@@ -82,4 +83,20 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.equal(preparation.authorityId, "auth");
   assert.equal(preparation.policy.document, "policy");
   assert.equal(preparation.policy.trustAnchorSha256, "hash");
+  assert.equal("indexedCustody" in preparation, false);
+  await page.getByText("Protection indépendante au démarrage").click();
+  await page.getByLabel("Utiliser le dépositaire configuré et les publications indexées").check();
+  const provider = page.getByLabel("Dépositaire existant");
+  await provider.locator("option").nth(1).waitFor({ state: "attached" });
+  assert.equal(await prepare.isDisabled(), true);
+  await provider.selectOption("c".repeat(64));
+  await page.getByLabel("Répertoire des publications indexées").fill("C:\\fixture\\publications");
+  await page.getByLabel("Certificat public de l’autorité du dépositaire DER").fill("C:\\fixture\\ca.der");
+  await page.getByLabel("Liste de révocation du dépositaire DER").fill("C:\\fixture\\ca.crl");
+  await page.getByLabel("Certificat public client du dépositaire DER").fill("C:\\fixture\\client.der");
+  await prepare.click();
+  await page.getByText("Configuration préparée. Le service n’est ni installé ni démarré.").waitFor();
+  assert.deepEqual(preparation.indexedCustody, { providerIdentity: "c".repeat(64), publicationDirectory: "C:\\fixture\\publications", serverCaDer: "C:\\fixture\\ca.der", serverCrlDer: "C:\\fixture\\ca.crl", clientCertificateDer: "C:\\fixture\\client.der" });
+  await page.getByLabel("Utiliser des fichiers existants — mode expert").check();
+  assert.equal(await page.getByLabel("Utiliser le dépositaire configuré et les publications indexées").isChecked(), false);
 });

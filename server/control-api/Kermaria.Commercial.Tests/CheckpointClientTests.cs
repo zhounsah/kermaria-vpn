@@ -6,6 +6,7 @@ internal static class CheckpointClientTests
 {
     internal static async Task RunAsync()
     {
+        CheckIndexedAdmissionRecovery();
         const BindingFlags allConstructors = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
         var assembly = typeof(CommercialControl).Assembly;
@@ -84,6 +85,34 @@ internal static class CheckpointClientTests
             Automatic(History(original, Entry(3, 50, 150, "allow")), 50))
             throw new InvalidOperationException("Only a time-only successor may request advancement automatically");
         Console.WriteLine("PASS independent checkpoint client binds its endpoint, exact predecessor, successor and fresh nonce");
+    }
+
+    private static void CheckIndexedAdmissionRecovery()
+    {
+        var type = typeof(EngineProvisionApi);
+        var snapshotType = type.GetNestedType("IndexedAdmissionSnapshot", BindingFlags.NonPublic)!;
+        var nextStep = type.GetMethod("IndexedAdmissionNextStep", BindingFlags.Static | BindingFlags.NonPublic)!;
+        string scope = new('a', 64), otherScope = new('b', 64);
+        object Snapshot(ulong revision, string mode, ulong active, ulong pending, string scopeHash) =>
+            Activator.CreateInstance(snapshotType, revision, mode, active, pending, scopeHash)!;
+        void Check(object baseline, object observed, bool mirrored, string expected)
+        {
+            if (nextStep.Invoke(null, [baseline, observed, mirrored])?.ToString() != expected)
+                throw new InvalidOperationException("Unexpected indexed admission recovery step " + expected);
+        }
+        var open = Snapshot(8, "open", 1, 1, scope);
+        var drained = Snapshot(9, "draining", 0, 0, scope);
+        var reopened = Snapshot(10, "open", 1, 0, scope);
+        Check(open, open, false, "Drain");
+        Check(open, open, true, "Conflict");
+        Check(open, drained, false, "Drain");
+        Check(open, reopened, false, "Conflict");
+        Check(open, reopened, true, "ReopenWasAttempted");
+        Check(open, Snapshot(9, "draining", 0, 0, otherScope), false, "Conflict");
+        Check(open, Snapshot(11, "draining", 0, 0, scope), true, "Conflict");
+        Check(drained, drained, false, "Hold");
+        Check(drained, Snapshot(9, "draining", 1, 0, scope), false, "Conflict");
+        Check(drained, reopened, true, "Conflict");
     }
 
     private sealed class FixtureHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

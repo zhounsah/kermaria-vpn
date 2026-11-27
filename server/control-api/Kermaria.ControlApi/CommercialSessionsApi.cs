@@ -195,6 +195,14 @@ public static class CommercialSessionsApi
     }
 
     // Wizard calls this only after validating the fixed SCM service and its protected configuration.
+    internal static Task<EngineLocalPolicy?> ReadBoundLocalPolicy(string organization, int port, string controlTokenFile,
+        CancellationToken cancellation)
+    {
+        if (!ProductConfiguration.Id(organization) || port is < 1 or > 65535)
+            throw new InvalidDataException("Exact engine control scope required");
+        return FetchLocalPolicy(new Connection(port, controlTokenFile), organization, hub: null, cancellation: cancellation);
+    }
+
     internal static async Task<bool> ProbeAndSaveConnection(string dataDirectory, string organization, int port, string tokenFile, string actor, string reason,
         CancellationToken cancellation, ulong? expectedPolicyRevision = null, string? expectedPolicySha256 = null)
     {

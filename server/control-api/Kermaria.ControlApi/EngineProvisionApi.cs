@@ -421,7 +421,7 @@ public static partial class EngineProvisionApi
         foreach(string action in new[]{"start","stop","rollback"}){string operation=action;
             app.MapPost("/api/v1/engine-setup/provision/"+operation,async(HttpContext c)=>{
                 if(!await Gate.WaitAsync(0))return Results.Conflict(new{ok=false,reason="operation_in_progress"});
-                try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();if(operation!="stop")EnsureNoPendingPolicyTransition(root);var owner=operation=="stop"?ServiceIdentityForStop(root):Owner(root);
+                try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();if(operation!="stop")EnsureNoPendingPolicyTransition(root,allowIndexedPolicyChange:operation=="start");var owner=operation=="stop"?ServiceIdentityForStop(root):Owner(root);
                     string id=Guid.NewGuid().ToString("N");Audit(root,id,"prepared",who,reason);using var service=new ServiceController(ServiceName);service.Refresh();
                     bool engineVerified=false;
                     bool packageRefreshed=false;

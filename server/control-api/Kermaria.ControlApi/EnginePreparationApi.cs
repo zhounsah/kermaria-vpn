@@ -12,8 +12,9 @@ using Kermaria.Configuration;
 public static class EnginePreparationApi
 {
     sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,string[] AllowedPeers,string ServerCertificatePath,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null,
-        int? CertificatePort=null, string? CertificateBindAddress=null, string? PipeName=null, int? ControlPort=null);
+        int? CertificatePort=null, string? CertificateBindAddress=null, string? PipeName=null, int? ControlPort=null, IndexedCustody? IndexedCustody=null);
     sealed record ClientPki(string CaPath,string BaseCrlPath);
+    sealed record IndexedCustody(string ProviderIdentity,string PublicationDirectory,string ServerCaDer,string ServerCrlDer,string ClientCertificateDer);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
     static readonly SemaphoreSlim Gate=new(1,1);
     static string Hash(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));
@@ -23,6 +24,69 @@ public static class EnginePreparationApi
     {
         if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))throw new InvalidDataException("Existing local material required");
         StorageSecurity.Verify(path,false);return Path.GetFullPath(path);
+    }
+    static byte[] ReadMaterial(string path,int maximum,bool confidential=false)
+    {
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!File.Exists(path))throw new InvalidDataException("Existing local material required");
+        StorageSecurity.Verify(path,confidential);
+        using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(file.Length<1||file.Length>maximum)throw new InvalidDataException("Invalid material size");
+        byte[] bytes=new byte[(int)file.Length];file.ReadExactly(bytes);return bytes;
+    }
+    static (CommercialCheckpointSettings Settings,string Identity) Custodian(string root)
+    {
+        byte[] bytes=ReadMaterial(Path.Combine(root,"checkpoint-custodian-client.json"),8192,true);
+        var settings=JsonSerializer.Deserialize<CommercialCheckpointSettings>(bytes,CommercialCheckpointClient.Json)??throw new InvalidDataException("Checkpoint provider unavailable");
+        _=settings.Validate();return(settings,Hash(bytes).ToLowerInvariant());
+    }
+    static bool MatchesCustodian(CommercialCheckpointSettings settings,string identity,string selectedIdentity,string organization,string? authority,string checkpoint) =>
+        authority is not null && selectedIdentity==identity && settings.OrganizationId==organization && settings.AuthorityId==authority &&
+        string.Equals(Path.GetFullPath(settings.CheckpointPath),Path.GetFullPath(checkpoint),StringComparison.OrdinalIgnoreCase);
+    static void AddIndexedCustody(System.Text.Json.Nodes.JsonObject config,string directory,System.Text.Json.Nodes.JsonObject custody)
+    {
+        config["production_authority"]!["publication_directory"]=Path.GetFullPath(directory);
+        config["startup_checkpoint_custodian"]=custody;
+    }
+    static async Task<System.Text.Json.Nodes.JsonObject> PrepareIndexedCustody(string root,Input input,CancellationToken stop)
+    {
+        var selected=input.IndexedCustody??throw new InvalidDataException("Indexed custody required");
+        var (settings,identity)=Custodian(root);
+        if(!MatchesCustodian(settings,identity,selected.ProviderIdentity,input.OrganizationId,input.AuthorityId,input.Policy["checkpoint"]))
+            throw new InvalidDataException("Checkpoint provider or authority changed");
+        string directory=selected.PublicationDirectory;
+        if(!Path.IsPathFullyQualified(directory)||directory.StartsWith(@"\\")||!Directory.Exists(directory))throw new InvalidDataException("Existing local publication directory required");
+        directory=Path.GetFullPath(directory);StorageSecurity.Verify(directory,false);
+        string prefix=Path.EndsInDirectorySeparator(directory)?directory:directory+Path.DirectorySeparatorChar;
+        string anchor=Path.GetFullPath(input.Policy["trustAnchor"]),checkpoint=Path.GetFullPath(input.Policy["checkpoint"]);
+        if(anchor.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||checkpoint.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||
+           string.Equals(Path.GetDirectoryName(anchor),Path.GetDirectoryName(checkpoint),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Independent checkpoint storage required");
+        if(!string.Equals(Hash(ReadMaterial(anchor,65536)),input.Policy["trustAnchorSha256"],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Trust anchor changed");
+        byte[] checkpointBytes=ReadMaterial(checkpoint,4096);
+        var current=JsonSerializer.Deserialize<IndexedCheckpoint>(checkpointBytes,CommercialCheckpointClient.Json);
+        if(current is not {Valid:true})throw new InvalidDataException("Invalid checkpoint");
+        string indexed=Path.Combine(directory,$"revision-{current.Revision:D20}-{current.PublicationSha256}.json");
+        if(!CryptographicOperations.FixedTimeEquals(ReadMaterial(indexed,16*1024*1024),ReadMaterial(input.Policy["history"],16*1024*1024)))
+            throw new InvalidDataException("Indexed publication differs from selected publication");
+        string ca=Material(selected.ServerCaDer),crl=Material(selected.ServerCrlDer),client=Material(selected.ClientCertificateDer);
+        byte[] caBytes=ReadMaterial(ca,65536);
+        using(var certificate=X509CertificateLoader.LoadCertificate(caBytes))
+            if(certificate.HasPrivateKey||!certificate.RawData.AsSpan().SequenceEqual(caBytes)||
+               !certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(extension=>extension.CertificateAuthority))
+                throw new InvalidDataException("Public CA certificate required");
+        byte[] crlBytes=ReadMaterial(crl,16*1024*1024);
+        _=CertificateRevocationListBuilder.Load(crlBytes,out _);
+        byte[] clientBytes=ReadMaterial(client,65536);
+        using(var certificate=X509CertificateLoader.LoadCertificate(clientBytes))
+            if(certificate.HasPrivateKey||!certificate.RawData.AsSpan().SequenceEqual(clientBytes)||!string.Equals(Hash(clientBytes),settings.ClientCertificateSha256,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Checkpoint client certificate differs from provider identity");
+        using var clientIdentity=CommercialHaConfiguration.OpenCertificate(settings.ClientCertificateSha256);
+        using var provider=new CommercialCheckpointClient(settings,clientIdentity);
+        if(await provider.ReadAsync(stop)!=current||!CryptographicOperations.FixedTimeEquals(checkpointBytes,ReadMaterial(checkpoint,4096))||Custodian(root).Identity!=identity)
+            throw new InvalidDataException("Checkpoint provider is unavailable or has changed");
+        Uri endpoint=settings.Validate();
+        return new(){["host"]=endpoint.IdnHost.Trim('[',']'),["port"]=endpoint.Port,["server_certificate_sha256"]=settings.ServerCertificateSha256,
+            ["server_ca_der"]=ca,["server_crl_der"]=crl,["client_certificate_der"]=client,["client_certificate_sha256"]=settings.ClientCertificateSha256};
     }
     internal static int SelectLocalControlPort(int? requested, int vpnPort, int? certificatePort)
     {
@@ -48,6 +112,10 @@ public static class EnginePreparationApi
     }
     public static void Map(WebApplication app,ConfigurationStore product,string root,Func<string> actor)
     {
+        app.MapGet("/api/v1/engine-setup/provision/checkpoint-provider",()=>{
+            try { var (settings,identity)=Custodian(root);return Results.Ok(new{available=true,identity,settings.OrganizationId,settings.AuthorityId,settings.Endpoint}); }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException){return Results.Ok(new{available=false});}
+        });
         app.MapPost("/api/v1/engine-setup/provision/prepare",async(HttpContext context)=>{
             if(!await Gate.WaitAsync(0))return Results.Conflict(new{error="preparation_in_progress"});
             try {
@@ -88,6 +156,13 @@ public static class EnginePreparationApi
                 if(input.Policy is null||input.Policy.Count!=fields.Length||fields.Any(k=>!input.Policy.ContainsKey(k)||string.IsNullOrWhiteSpace(input.Policy[k])))throw new InvalidDataException("Explicit signed policy material required");
                 foreach(string key in fields.Take(6))_=Material(input.Policy[key]);
                 foreach(string key in fields.Skip(6))if(input.Policy[key].Length!=64||!input.Policy[key].All(Uri.IsHexDigit))throw new InvalidDataException("Explicit policy trust pins required");
+                System.Text.Json.Nodes.JsonObject? indexedCustody=null;
+                if(input.IndexedCustody is not null)
+                {
+                    try { indexedCustody=await PrepareIndexedCustody(root,input,deadline.Token); }
+                    catch(Exception error) when(error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException or CryptographicException or HttpRequestException or OperationCanceledException or ArgumentException)
+                    { return Results.Conflict(new{error="checkpoint_provider_or_material_unverified"}); }
+                }
                 if(input.ClientPki is not null){_=Material(input.ClientPki.CaPath);_=Material(input.ClientPki.BaseCrlPath);}
                 input.Policy["trustAnchorSha256"]=input.Policy["trustAnchorSha256"].ToLowerInvariant();input.Policy["profileSha256"]=input.Policy["profileSha256"].ToLowerInvariant();
                 string cert=Material(input.ServerCertificatePath);
@@ -132,6 +207,7 @@ public static class EnginePreparationApi
                     administration=new{port=controlPort,read_token_file=Path.Combine(directory,"read.token"),control_token_file=Path.Combine(directory,"control.token"),journal_file=Path.Combine(directory,"administration.journal")},
                     authentication=new{type="directory_broker",pipe_name=@"\\.\pipe\"+pipeName,token_file=Path.Combine(root,"engine-authentication.token"),broker_executable=executable,broker_executable_sha256=Convert.ToHexString(SHA256.HashData(executableFile))}};
                 var configNode=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(config,Json))!.AsObject();
+                if(indexedCustody is not null)AddIndexedCustody(configNode,input.IndexedCustody!.PublicationDirectory,indexedCustody);
                 if(input.AuthenticationType=="certificate")configNode["authentication"]=new System.Text.Json.Nodes.JsonObject{["type"]="certificate"};
                 else configNode["authentication"]!["broker_executable_sha256"]=configNode["authentication"]!["broker_executable_sha256"]!.GetValue<string>().ToLowerInvariant();
                 if(mixed)
