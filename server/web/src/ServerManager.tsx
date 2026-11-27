@@ -69,9 +69,10 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const [accessEditing, setAccessEditing] = useState(false);
   const [attachmentEditing, setAttachmentEditing] = useState(false);
   const [passwordNetworkEditing, setPasswordNetworkEditing] = useState(false);
+  const [bridgeEditing, setBridgeEditing] = useState(false);
   const [adEditing,setAdEditing]=useState(false);
   const reportEditorEditing = useCallback((editing: boolean) => setEditorEditing(editing), []);
-  useEffect(() => { onEditingChange(creating || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || adEditing || !!localReview); return () => onEditingChange(false); }, [creating, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, adEditing, !!localReview, onEditingChange]);
+  useEffect(() => { onEditingChange(creating || target !== null || committing || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || !!localReview); return () => onEditingChange(false); }, [creating, target !== null, committing, accessEditing, attachmentEditing, passwordNetworkEditing, bridgeEditing, adEditing, !!localReview, onEditingChange]);
   const draft = parseDraft(value);
   if (!draft) return <div className="server-manager"><p role="alert">{t("Le brouillon est invalide. Corrigez le document avancé avant de poursuivre.", "The draft is invalid. Correct the advanced document before continuing.")}</p><textarea aria-label={t("Réparer la configuration avancée", "Repair advanced configuration")} rows={20} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} /></div>;
   const organizations = draft.organizations as Row[];
@@ -80,7 +81,7 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
   const detail = hubs.find(hub => hub.id === detailsId);
   const accessHub = detail;
   const dirty = value !== JSON.stringify(editableConfiguration(baseline), null, 2);
-  const locked = disabled || committing || creating || accessEditing || attachmentEditing || passwordNetworkEditing || adEditing || !!localReview;
+  const locked = disabled || committing || creating || accessEditing || attachmentEditing || passwordNetworkEditing || bridgeEditing || adEditing || !!localReview;
   const organizationLabel = (id: unknown) => {
     const org = organizations.find(row => row.id === id);
     return org ? display(org) + (organizations.filter(row => display(row) === display(org)).length > 1 ? ` (${text(id)})` : "") : text(id);
@@ -206,9 +207,11 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     {hubSection === "ethernet" && <><div className="sm-settings"><button type="button" className="secondary" disabled={locked} onClick={() => openEditor({ section: "addressPools", title: t("Adresses IP et DNS", "IP addresses and DNS"), scope: { organizationId: text(accessHub.organizationId) } })}>{t("Adresses IP et DNS", "IP addresses and DNS")}</button></div>
     {administrator && <HubPasswordNetwork key={`password-network:${accessHub.organizationId}:${accessHub.id}`}
       organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} token={token ?? ""}
-      disabled={disabled || committing || dirty || adEditing || accessEditing || attachmentEditing || !!localReview}
+      disabled={disabled || committing || dirty || adEditing || accessEditing || attachmentEditing || bridgeEditing || !!localReview}
       onEditingChange={setPasswordNetworkEditing}/>}
-    <BridgeStatus token={token} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)} />
+    <BridgeStatus token={token} organizationId={text(accessHub.organizationId)} hubId={text(accessHub.id)}
+      disabled={!administrator || disabled || committing || dirty || adEditing || accessEditing || attachmentEditing || passwordNetworkEditing || !!localReview}
+      onEditingChange={setBridgeEditing}/>
     </>}
     {hubSection === "groups" && administrator && <Suspense fallback={<p role="status">{t("Chargement des accès…", "Loading access…")}</p>}>
       <ManagedAttachmentsPanel key={`attachments:${accessHub.organizationId}:${accessHub.id}:${accessRefresh}:${attachmentRefresh}`}

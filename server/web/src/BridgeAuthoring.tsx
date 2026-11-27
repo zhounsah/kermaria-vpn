@@ -29,14 +29,22 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
   async function json(path: string, init: RequestInit = {}): Promise<unknown> {
     const response = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store",
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.method === "POST" ? { "Content-Type": "application/json", ...auditHeaders(reason) } : {}) } });
-    if (!response.ok) throw new Error("request_failed");
-    return response.json();
+    const data: unknown = await response.json();
+    if (!response.ok) throw new Error(isObject(data) && typeof data.error === "string" ? data.error : "request_failed");
+    return data;
   }
   const post = (path: string, body: unknown) => json(`/api/v1/policy-authoring/${path}`, { method: "POST", body: JSON.stringify(body) });
   async function load() {
     setBusy(true); setMessage(""); setReview(null); setConsent(false); setVlan(""); setAdapter("");
     try { setOptions(parseBridgeOptions(await json(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/bridge-options`), organizationId, hubId)); }
-    catch { setOptions(null); setMessage(t("Options indisponibles. Vérifiez que le moteur utilise une politique vérifiée, puis réessayez.", "Bridge options are unavailable. Check that the engine uses a verified policy, then retry.")); }
+    catch (error) {
+      setOptions(null);
+      setMessage(error instanceof Error && error.message === "bridge_engine_unavailable"
+        ? t("Options indisponibles. Configurez et démarrez le moteur VPN avant de créer le pont.",
+          "Bridge options are unavailable. Configure and start the VPN engine before creating the bridge.")
+        : t("Options indisponibles. Vérifiez que le moteur utilise une politique vérifiée, puis réessayez.",
+          "Bridge options are unavailable. Check that the engine uses a verified policy, then retry."));
+    }
     finally { setBusy(false); }
   }
   async function prepare() {
@@ -60,6 +68,10 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
     if (!review?.review || !selectedAdapter || busy || disabled) return;
     const chosen = review.review;
     if (!chosen.authorityId || !chosen.trustSha256) return;
+    if (!window.confirm(t(
+      "Appliquer la création du pont ? Le service peut redémarrer et interrompre les sessions actives.",
+      "Apply the bridge configuration? The service may restart and interrupt active sessions."
+    ))) return;
     setBusy(true); setReview(null); setMessage("");
     let published = false;
     try {
@@ -69,10 +81,6 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
       const next: Target = { organizationId, hubId, interfaceId: selectedAdapter.interfaceId, authorityId: chosen.authorityId,
         revision: chosen.revision, policySha256: chosen.policySha256 };
       setTarget(next); setOpened(false); setOptions(null);
-      if (!window.confirm(t("L’application peut déconnecter les sessions actives. Sur une installation historique, elle peut aussi redémarrer le moteur. Autorisez-vous cette interruption ?", "Applying can disconnect active sessions. On a legacy installation it can also restart the engine. Do you authorize this interruption?"))) {
-        setMessage(t("Configuration publiée. L’application attend votre autorisation.", "Configuration published. Application is awaiting your authorization."));
-        return;
-      }
       await applyPublishedPolicy({ organizationId, authorityId: chosen.authorityId, revision: chosen.revision,
         policySha256: chosen.policySha256, trustSha256: chosen.trustSha256 }, token, reason, post, false, true);
       setMessage(t("Configuration publiée. Vérification de l’ouverture du pont en cours.", "Configuration published. Checking whether the bridge opened."));

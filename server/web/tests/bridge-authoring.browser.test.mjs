@@ -9,9 +9,9 @@ test("bridge authoring reviews the exact selection and waits for engine observat
   const vite = await createServer({ logLevel: "silent", server: { host: "127.0.0.1", port: 0 }, plugins: [{
     name: "bridge-test", resolveId(id) { if (id === "virtual:bridge-test") return "\0bridge-test"; },
     load(id) { if (id === "\0bridge-test") return `import React from 'react'; import { createRoot } from 'react-dom/client';
-      import { LanguageProvider } from '/src/i18n.tsx'; import BridgeAuthoring from '/src/BridgeAuthoring.tsx';
+      import { LanguageProvider } from '/src/i18n.tsx'; import BridgeStatus from '/src/BridgeStatus.tsx';
       createRoot(document.getElementById('root')).render(React.createElement(LanguageProvider, null,
-        React.createElement(BridgeAuthoring, {organizationId:'org', hubId:'hub'})));`; },
+        React.createElement(BridgeStatus, {organizationId:'org', hubId:'hub'})));`; },
     configureServer(server) { server.middlewares.use("/bridge-test", async (_req, res) => {
       const html = await server.transformIndexHtml("/bridge-test", '<html><head><title>Bridge test</title></head><body><div id="root"></div><script type="module" src="/@id/virtual:bridge-test"></script></body></html>');
       res.setHeader("Content-Type", "text/html"); res.end(html);
@@ -37,12 +37,18 @@ test("bridge authoring reviews the exact selection and waits for engine observat
     else if (path.endsWith("/local-rights/confirm")) { confirmed = true; data = { policySha256: nextHash, historyPath: "fixture" }; }
     else if (path.endsWith("/policy/stage")) data = { ok: true, mode: "indexed", staged: true, policyRevision: 5, policySha256: nextHash, engineVerified: false, applied: false, applicationState: "pending" };
     else if (path.endsWith("/engine-policy")) data = { organizationId: "org", observationAvailable: true, applicationState: observed ? "applied" : "pending", policyRevision: observed ? "5" : "4", policySha256: observed ? nextHash : hash };
-    else if (path.endsWith("/administration/ports")) data = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges: observed ? [{ hubId: "hub", interfaceId: adapter, state: "open", counters: { policyRevision: "5" } }] : [] } }] };
+    else if (path.endsWith("/administration/ports")) {
+      const bridges = [{ hubId: "hub", portId: 8, vlanId: 20, interfaceId: "22222222-2222-4222-8222-222222222222",
+        state: "idle", counters: null }];
+      if (observed) bridges.push({ hubId: "hub", portId: 9, vlanId: 10, interfaceId: adapter, state: "open",
+        counters: { policyRevision: "5", capturedFrames: "0", injectedFrames: "0" } });
+      data = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges } }] };
+    }
     else throw new Error(`Unexpected route ${path}`);
     await route.fulfill({ json: data });
   });
-  page.on("dialog", dialog => dialog.accept());
   await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/bridge-test`);
+  await page.getByText("En veille, aucun accès rattaché", { exact: false }).waitFor();
   try { await page.getByRole("button", { name: "Créer un pont", exact: true }).click(); }
   catch (error) { throw new Error(`Bridge screen unavailable: ${JSON.stringify(errors)} ${await page.locator("body").innerText()}`, { cause: error }); }
   await page.getByRole("combobox").nth(0).selectOption("10");
@@ -51,6 +57,10 @@ test("bridge authoring reviews the exact selection and waits for engine observat
   await page.getByRole("button", { name: "Préparer", exact: true }).click();
   assert.equal(prepared.expectedPolicySha256, hash);
   assert.deepEqual(prepared.bridge, { hubId: "hub", vlanId: 10, interfaceId: adapter, acknowledgedClientPorts: [5], acknowledgedNetworkConnection: true });
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: "Confirmer et appliquer", exact: true }).click();
+  assert.equal(confirmed, false, "cancelling the interruption must not publish the bridge");
+  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Confirmer et appliquer", exact: true }).click();
   await page.getByText("Pont en attente de confirmation par le moteur.").waitFor();
   assert.equal(confirmed, true);

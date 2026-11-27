@@ -196,6 +196,12 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.getByLabel(/Proposer l’accès Ethernet à ce VLAN/).check();
   await submit("PUT", networkPath, button("Enregistrer le réglage réseau"));
   await page.getByText("Réglage réseau enregistré.", { exact: true }).waitFor();
+  const [unavailableBridge] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/bridge-options"), { timeout: 10_000 }),
+    button("Créer un pont").click(),
+  ]);
+  assert.equal(unavailableBridge.status(), 409);
+  await page.getByText(/Configurez et démarrez le moteur VPN avant de créer le pont/).waitFor();
   await button("Utilisateurs").click();
   await button("Créer un utilisateur").click();
   await userDialog.getByLabel("Identifiant", { exact: true }).fill("compte-ethernet");

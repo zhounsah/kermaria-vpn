@@ -9,6 +9,7 @@ use std::{
 };
 
 use crate::{Key, State};
+use kvp_switch::{Port, PortKind};
 
 #[derive(Default)]
 pub(super) struct Counters {
@@ -31,6 +32,11 @@ impl Frame {
     }
 }
 
+pub(super) fn fabric_port<'a>(state: &'a State, key: &Key) -> Option<&'a Port> {
+    state.fabric.hub(&key.0, &key.0, &key.1).ok()?.port(key.2)
+        .filter(|port| port.kind == PortKind::Bridge)
+}
+
 pub(super) fn start(state: &Arc<Mutex<State>>, live: &Arc<AtomicBool>) {
     let state_guard = state.lock().expect("state lock");
     let epoch = state_guard.epoch;
@@ -41,6 +47,9 @@ pub(super) fn start(state: &Arc<Mutex<State>>, live: &Arc<AtomicBool>) {
                 segment.hub_id.clone(),
                 bridge.port_id,
             );
+            if fabric_port(&state_guard, &key).is_none() {
+                continue;
+            }
             let state = state.clone();
             let live = live.clone();
             let interface_id = bridge.interface_id.clone();
@@ -323,12 +332,7 @@ mod windows {
                 if !current(&shared) {
                     return Ok(());
                 }
-                let enabled = shared
-                    .fabric
-                    .hub(&key.0, &key.0, &key.1)
-                    .ok()
-                    .and_then(|hub| hub.port(key.2))
-                    .is_some_and(|port| port.enabled);
+                let enabled = fabric_port(&shared, key).is_some_and(|port| port.enabled);
                 if enabled {
                     if let Some(frame) =
                         outgoing.filter(|frame| frame.source_is_admitted(&shared, key))

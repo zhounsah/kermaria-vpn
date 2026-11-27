@@ -129,6 +129,16 @@ public static class AutoLocalRightsTests
         if (retired.GetProperty("retiredLocalVlan").GetInt32() != 7 ||
             retired.GetProperty("policy").GetProperty("ethernetSegments").GetArrayLength() != 0)
             throw new InvalidOperationException("the last disabled account left an empty VLAN in the policy");
+        var linkedSegment = new PolicyAuthoring.EthernetSegment(hub, 7, new(9, "11111111-1111-4111-8111-111111111111"));
+        var bridged = firstPolicy with { EthernetSegments = [linkedSegment] };
+        var idle = View(Auto(bridged, 7, create: true, view: disabled)).GetProperty("policy")
+            .Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        if (idle.EthernetSegments?.Single() != linkedSegment || idle.SubjectBindings.Length != 0)
+            throw new InvalidOperationException("withdrawing the last grant must preserve the bridge in its signed VLAN");
+        var reactivated = View(Auto(idle, 7, create: true)).GetProperty("policy")
+            .Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        if (reactivated.EthernetSegments?.Single() != linkedSegment || reactivated.SubjectBindings.Single().SubjectSid != Subject('1'))
+            throw new InvalidOperationException("a new explicit grant must reuse the existing signed bridge");
         if (firstVlanFixture is not null)
         {
             using var output = new FileStream(firstVlanFixture, FileMode.CreateNew, FileAccess.Write, FileShare.None);

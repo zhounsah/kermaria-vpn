@@ -1786,8 +1786,9 @@ fn validate_document(
     for segment in &p.ethernet_segments {
         let hub = &segment.hub_id;
         let vlan = segment.vlan_id;
-        if !segments.insert((hub, vlan))
-            || !p.bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
+        if !valid_id(hub) || !(1..=4094).contains(&vlan) || !segments.insert((hub, vlan))
+            || segment.bridge.is_none()
+                && !p.bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
                 && !subject_bindings.iter().any(|b| &b.hub_id == hub && b.vlan_id == vlan)
         {
             return Err(Error::Invalid);

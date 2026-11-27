@@ -299,14 +299,20 @@ fn configure_ethernet_segments(
 ) -> Result<(), ServerError> {
     let org = &policy.organization_id;
     for segment in &policy.ethernet_segments {
-        let hub = fabric.hub_mut(org, org, &segment.hub_id)
-            .map_err(|_| ServerError::InvalidPolicy)?;
         let clients = policy.bindings.iter()
             .filter(|b| b.hub_id == segment.hub_id && b.vlan_id == segment.vlan_id)
             .map(|b| (b.port_id, b.source_mac))
             .chain(subjects.iter()
                 .filter(|b| b.hub_id == segment.hub_id && b.vlan_id == segment.vlan_id)
                 .map(|b| (b.port_id, b.source_mac)));
+        let mut clients = clients.peekable();
+        // An empty bridge configuration has no forwarding port and cannot
+        // start a physical capture worker until a later policy adds a member.
+        if clients.peek().is_none() {
+            continue;
+        }
+        let hub = fabric.hub_mut(org, org, &segment.hub_id)
+            .map_err(|_| ServerError::InvalidPolicy)?;
         let mut ports = Vec::new();
         for (port, mac) in clients {
             hub.reserve_mac(segment.vlan_id, mac, port).map_err(|_| ServerError::InvalidPolicy)?;

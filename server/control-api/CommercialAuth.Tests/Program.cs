@@ -469,10 +469,10 @@ try{
  results.Add(new{name="wire commercial stopped listener and unavailable metrics",kind="wire_fixture",accepted=true});
  if(parseRuntime.Invoke(null,[wire,"other-org",true]) is not null)throw new InvalidOperationException("Cross-organization status accepted");
  results.Add(new{name="wire cross-organization listener refused",kind="wire_fixture",accepted=false});
- byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null) => JsonSerializer.SerializeToUtf8Bytes(new {
+ byte[] BridgeStatusWire(string state, string interfaceId, object? counters = null, ushort? vlanId = null) => JsonSerializer.SerializeToUtf8Bytes(new {
      version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
      hubs=Array.Empty<object>(), sessions=Array.Empty<object>(), localPorts=Array.Empty<object>(),
-     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state, counters } }
+     bridges=new[] { new { hubId="qa-hub", portId=9, interfaceId, state, counters, vlanId } }
  });
  const string bridgeInterface="b9612b15-de1c-47b3-9334-fdf681f7e2d0";
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface),"qa-org",false]) is null)
@@ -484,6 +484,15 @@ try{
  results.Add(new{name="wire bridge connectivity and empty interface refused",kind="wire_fixture",accepted=false});
  var rawCount=ulong.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
  var bridgeCounters=new { policyRevision="5", capturedFrames=rawCount, injectedFrames="0" };
+ var idle = parseRuntime.Invoke(null,[BridgeStatusWire("idle",bridgeInterface,vlanId:7),"qa-org",false])
+     ?? throw new InvalidOperationException("Idle bridge configuration not observed");
+ using(var idleSnapshot=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(idle,new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+     if(idleSnapshot.RootElement.GetProperty("bridges")[0].GetProperty("vlanId").GetUInt16()!=7)
+         throw new InvalidOperationException("Idle bridge VLAN was not retained");
+ if(parseRuntime.Invoke(null,[BridgeStatusWire("idle",bridgeInterface),"qa-org",false]) is not null ||
+    parseRuntime.Invoke(null,[BridgeStatusWire("idle",bridgeInterface,bridgeCounters,7),"qa-org",false]) is not null)
+     throw new InvalidOperationException("Ambiguous idle bridge observation accepted");
+ results.Add(new{name="wire idle bridge preserves VLAN and refuses forwarding counters",kind="wire_fixture",accepted=true});
  var bridgeWithCounters=parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,bridgeCounters),"qa-org",false])
      ?? throw new InvalidOperationException("Valid bridge counters refused");
  using(var normalized=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(bridgeWithCounters,new JsonSerializerOptions(JsonSerializerDefaults.Web))))

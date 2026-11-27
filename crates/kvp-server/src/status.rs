@@ -91,6 +91,7 @@ struct Snapshot {
 struct BridgeStatus {
     hub_id: String,
     port_id: u32,
+    vlan_id: u16,
     interface_id: String,
     state: &'static str,
     counters: Option<BridgeCounters>,
@@ -1624,16 +1625,20 @@ async fn status(
             let opened = engine.commercial_listener.as_ref().is_some_and(|listener|
                 listener.live.load(std::sync::atomic::Ordering::Acquire))
                 && engine.bridge_senders.get(&key).is_some_and(|sender| !sender.is_closed());
-            let forwarding = engine.fabric.hub(&key.0, &key.0, &key.1).ok()
-                .and_then(|hub| hub.port(key.2)).is_some_and(|port| port.enabled);
-            let counters = engine.bridge_counters.get(&key).map(|counters| BridgeCounters {
+            let port = crate::ethernet_bridge::fabric_port(&engine, &key);
+            let counters = port.and_then(|_| engine.bridge_counters.get(&key)).map(|counters| BridgeCounters {
                 policy_revision: engine.policy.revision.to_string(),
                 captured_frames: counters.captured_frames.to_string(),
                 injected_frames: counters.injected_frames.to_string(),
             });
             Some(BridgeStatus {
-                hub_id: key.1, port_id: key.2, interface_id: bridge.interface_id.clone(),
-                state: if !opened { "unavailable" } else if !forwarding { "blocked" } else { "open" },
+                hub_id: key.1, port_id: key.2, vlan_id: segment.vlan_id, interface_id: bridge.interface_id.clone(),
+                state: match port {
+                    None => "idle",
+                    Some(_) if !opened => "unavailable",
+                    Some(port) if !port.enabled => "blocked",
+                    Some(_) => "open",
+                },
                 counters,
             })
         }).collect()
@@ -2285,6 +2290,67 @@ mod tests {
         assert!(get_request(address, &"a".repeat(32), query).await.starts_with("HTTP/1.1 401"));
         assert!(get_request(address, &token, "/internal/v1/hub-local-policy?organization=org-b&hub=hub-a")
             .await.starts_with("HTTP/1.1 403"));
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn signed_bridge_without_members_is_idle_and_exposes_no_port() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let now = crate::unix_now().unwrap();
+        let mut policy = serde_json::json!({
+            "version":2, "lab_only":false, "organization_id":"org-a", "revision":2,
+            "issued_at":now-1, "expires_at":now+600, "max_sessions":4, "queue_capacity":4,
+            "bindings":[], "rules":[], "revoked_subjects":[], "subject_bindings":[],
+            "ethernet_segments":[{"hub_id":"hub-a","vlan_id":7,"bridge":{
+                "port_id":9,"interface_id":"11111111-1111-4111-8111-111111111111"}}]
+        });
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[51; 32]).unwrap();
+        let verify = |policy: &serde_json::Value| {
+            let document = serde_json::to_vec(policy).unwrap();
+            crate::VerifiedPolicy::verify_active_candidate_readonly(
+                &document, signer.sign(&document).as_ref(), signer.public_key().as_ref(), "org-a", now, |_| Ok(())
+            )
+        };
+        let revoked = verify(&policy).unwrap();
+        policy["ethernet_segments"][0]["vlan_id"] = 4095.into();
+        assert!(verify(&policy).is_err());
+        policy["ethernet_segments"][0]["vlan_id"] = 7.into();
+        policy["ethernet_segments"][0]["hub_id"] = "wrong/hub".into();
+        assert!(verify(&policy).is_err());
+        policy["ethernet_segments"][0]["hub_id"] = "hub-a".into();
+        let bridge = policy["ethernet_segments"][0]["bridge"].take();
+        assert!(verify(&policy).is_err(), "empty unbridged segments are still invalid");
+        policy["ethernet_segments"][0]["bridge"] = bridge;
+        policy["revision"] = 1.into();
+        policy["subject_bindings"] = serde_json::json!([{"organization_id":"org-a","hub_id":"hub-a",
+            "subject_sid":"local:0123456789abcdef0123456789abcdef","port_id":1,"vlan_id":7,
+            "source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"]}]);
+        let mut server = crate::Server::new_commercial(verify(&policy).unwrap()).unwrap();
+        let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reserved.local_addr().unwrap();
+        server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[address]), address).unwrap();
+        let bridge_key = ("org-a".into(), "hub-a".into(), 9);
+        let observed = {
+            let state = server.state.lock().unwrap();
+            assert!(crate::ethernet_bridge::fabric_port(&state, &bridge_key).is_some());
+            state.commercial_listener.clone().unwrap()
+        };
+        server.install_commercial_policy(revoked, &observed).unwrap();
+        assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
+        let token = "a".repeat(32);
+        let service = server.status_service_commercial(StatusConfig {
+            organization_id: "org-a".into(), token: token.clone(), port: 0
+        }).unwrap();
+        let listener = service.bind().await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(service.serve(listener));
+        let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
+        assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["bridges"], serde_json::json!([{
+            "hubId":"hub-a", "portId":9, "vlanId":7,
+            "interfaceId":"11111111-1111-4111-8111-111111111111", "state":"idle", "counters":null
+        }]));
         task.abort();
     }
 
