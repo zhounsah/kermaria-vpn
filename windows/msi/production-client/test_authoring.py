@@ -32,8 +32,12 @@ class AuthoringTests(unittest.TestCase):
   upgrades=pkg.findall('w:Upgrade',NS)
   self.assertIn('765DFBBE-AB8C-4849-BB07-126909B0BE96',[u.get('Id').upper() for u in upgrades])
   self.assertTrue(all(v.get('OnlyDetect')=='yes' for u in upgrades for v in u.findall('w:UpgradeVersion',NS)))
-  self.assertIsNone(pkg.find('w:MajorUpgrade',NS))
-  self.assertNotIn('RemoveExistingProducts',(BASE/'Package.wxs').read_text(encoding='utf-8'))
+  self.assertEqual(pkg.find('w:MajorUpgrade',NS).get('Schedule'),'afterInstallInitialize')
+  ui=ET.parse(BASE/'ActiveWizard.wxs').getroot()
+  self.assertEqual({item.get('Value') for item in ui.findall(".//w:RadioButtonGroup[@Property='KERMARIA_CLIENT_CONFIG']/w:RadioButton",NS)}, {'KEEP','RESET'})
+  sequence={item.get('Action'):item for item in pkg.findall('w:InstallExecuteSequence/w:Custom',NS)}
+  self.assertEqual(sequence['RestoreClientConfiguration'].get('After'),'StopServices')
+  self.assertEqual(sequence['StageClientConfigurationReset'].get('After'),'RestoreClientConfiguration')
  def test_patch_and_transforms_globally_refused(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
   launches=pkg.findall('w:Launch',NS)

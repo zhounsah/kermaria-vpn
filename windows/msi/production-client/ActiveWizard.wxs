@@ -10,13 +10,35 @@
 
       <Dialog Id="PassiveInfoDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
-        <Control Id="Title" Type="Text" X="15" Y="6" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Kermaria VPN — première installation" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Installation de Kermaria VPN" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="Client Windows" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="122" NoPrefix="yes" Text="Cet assistant installe le client Kermaria VPN. Les services restent arrêtés.&#13;&#10;&#13;&#10;Pour Ethernet (L2), choisissez une interface TAP-Windows6 signée et installée séparément. Le mode IP (L3) utilise Wintun.&#13;&#10;&#13;&#10;Une configuration et des autorisations valides sont requises pour connecter un tunnel. Vous pourrez désinstaller le client depuis les paramètres Windows." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Annuler">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ClientConfigurationDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="Configuration du client VPN" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="325" Height="15" Transparent="yes" NoPrefix="yes" Text="Choisissez le sort de vos profils et réglages VPN." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Choice" Type="RadioButtonGroup" Property="KERMARIA_CLIENT_CONFIG" X="24" Y="65" Width="324" Height="50">
+          <RadioButtonGroup Property="KERMARIA_CLIENT_CONFIG">
+            <RadioButton Value="KEEP" X="0" Y="0" Width="318" Height="16" Text="Conserver la configuration actuelle (recommandé)" />
+            <RadioButton Value="RESET" X="0" Y="24" Width="318" Height="16" Text="Supprimer les profils et réglages VPN locaux" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="ResetHelp" Type="Text" X="24" Y="132" Width="320" Height="70" NoPrefix="yes" Text="Supprimer efface les profils VPN locaux et les réglages d’accès et de démarrage du client. Il faudra importer ou créer de nouveaux profils pour se reconnecter." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Condition="KERMARIA_CLIENT_CONFIG = &quot;KEEP&quot; OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
+        </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Annuler">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
@@ -37,7 +59,13 @@
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="PassiveInfoDlg" Condition="NOT Installed" />
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed AND PATCH" />
       <Publish Dialog="PassiveInfoDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
-      <Publish Dialog="PassiveInfoDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="PassiveInfoDlg" Control="Next" Property="KERMARIA_CLIENT_CONFIG" Value="KEEP" Order="1"
+               Condition="(WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA) AND NOT KERMARIA_CLIENT_CONFIG" />
+      <Publish Dialog="PassiveInfoDlg" Control="Next" Event="NewDialog" Value="ClientConfigurationDlg" Order="2"
+               Condition="WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA" />
+      <Publish Dialog="PassiveInfoDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2"
+               Condition="NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA)" />
+      <Publish Dialog="ClientConfigurationDlg" Control="Back" Event="NewDialog" Value="PassiveInfoDlg" />
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="PassiveInfoDlg" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
@@ -47,7 +75,8 @@
       <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath_X64" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH" />
       <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath_X64" Order="2" Condition="NOT WIXUI_DONTVALIDATEPATH" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PassiveInfoDlg" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PassiveInfoDlg" Order="1" Condition="NOT Installed AND NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA)" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ClientConfigurationDlg" Order="1" Condition="NOT Installed AND (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA)" />
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed AND NOT PATCH" />
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" Condition="Installed AND PATCH" />
       <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />

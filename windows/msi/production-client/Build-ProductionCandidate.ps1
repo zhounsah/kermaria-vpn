@@ -37,7 +37,7 @@ $sourcePaths += 'shared/packaging/product-identity.json'
 $sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuildEnvironment.ps1','shared/packaging/audit_commercial_payload.py')
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
-$sourcePaths += 'shared/packaging/SourceState.ps1'
+$sourcePaths += @('shared/packaging/SourceState.ps1','shared/WindowsBootIdentity.cs')
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
 $initialCommit = (& git -C $root rev-parse HEAD).Trim()
 $initialContext = Get-KermariaSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
@@ -101,6 +101,11 @@ foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionI
 $owned += $managedRasScript
 
 & $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null
+$maintenanceOutput = Join-Path $output 'msi-maintenance'
+& dotnet publish (Join-Path $PSScriptRoot 'Maintenance/Maintenance.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion @publishArgs -o $maintenanceOutput
+if ($LASTEXITCODE -ne 0) { throw 'Publication de la maintenance MSI client échouée.' }
+$maintenanceExe = Join-Path $maintenanceOutput 'Kermaria.Client.MsiMaintenance.exe'
+& $sign -CertificatePath $CertificatePath -ArtifactPath $maintenanceExe|Out-Null
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
@@ -116,6 +121,7 @@ if ($QualificationRebootLabOnly) {
 $msi = Join-Path $output $msiName
 $wixArgs = @('build', $packageWxs, (Join-Path $PSScriptRoot 'ActiveWizard.wxs'), (Join-Path $output 'Payload.wxs'), '-ext', 'WixToolset.UI.wixext', '-loc', (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl'), '-culture', 'fr-FR', '-arch', 'x64', '-d', "MsiVersion=$ProductVersion", '-d', "PayloadDir=$payload", '-d', "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')")
 $wixArgs += @('-d', "PackageName=$($identity.displayName)")
+$wixArgs += @('-d', "MaintenanceExe=$maintenanceExe")
 if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$rebootInclude") }
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs

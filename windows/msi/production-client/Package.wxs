@@ -1,10 +1,9 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?ifndef PackageName ?><?define PackageName="Kermaria VPN" ?><?endif ?>
   <Package Name="$(var.PackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="D708401E-830A-47A6-B8F0-C0B74B3935B4" Scope="perMachine" Language="1036">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente du client Kermaria VPN est déjà installée." />
     <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
     <Upgrade Id="765DFBBE-AB8C-4849-BB07-126909B0BE96"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="LEGACYACTIVEPRODUCTS" /></Upgrade>
-    <Upgrade Id="D708401E-830A-47A6-B8F0-C0B74B3935B4"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="yes" Property="KERMARIA_PREVIOUS_CLIENT_FAMILY" /></Upgrade>
-    <Launch Condition="Installed OR NOT KERMARIA_PREVIOUS_CLIENT_FAMILY" Message="Une autre version du client est déjà enregistrée. Préservez sa configuration et utilisez une migration explicite ; cette installation vide ne remplace aucune instance existante." />
     <!-- VersionNT64 is compatibility-manifest dependent; it can be 602/603 on Windows 11. -->
     <Property Id="KERMARIA_WINDOWS_BUILD" Secure="yes">
       <RegistrySearch Id="KermariaWindowsBuildRegistry" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
@@ -16,18 +15,40 @@
     <Property Id="VpnAdmissionDefault" Value="DENY" />
     <Property Id="INSTALLFOLDER" Secure="yes" />
     <Property Id="KERMARIA_REUSE_DATA" Secure="yes" />
+    <Property Id="KERMARIA_CLIENT_CONFIG" Secure="yes" />
     <Property Id="KERMARIA_EXISTING_CLIENT_DATA" Secure="yes"><DirectorySearch Id="ExistingClientDataDirectory" Path="[CommonAppDataFolder]KermariaVPN\Client\" Depth="0" AssignToProperty="yes" /></Property>
-    <Launch Condition="Installed OR NOT KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_REUSE_DATA = 1" Message="Des données client sont déjà présentes et sont préservées. Pour les reprendre explicitement, utilisez KERMARIA_REUSE_DATA=1 ; aucune reprise de configuration n'est implicite." />
-    <SetProperty Id="InstallationMode" Value="PRESERVE_EXISTING_DATA" After="AppSearch" Sequence="both" Condition="Installed OR KERMARIA_REUSE_DATA = 1" />
+    <Launch Condition="Installed OR NOT RollbackDisabled OR NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;)" Message="La mise à jour ou la réinitialisation des profils nécessite le retour arrière de Windows Installer." />
     <SetProperty Id="INSTALLFOLDER" Action="InitializeClientInstallFolder" Value="[ProgramFiles64Folder]Kermaria VPN\Client\" Before="AppSearch" Sequence="both" Condition="NOT INSTALLFOLDER" />
     <Property Id="KERMARIA_CLIENTROOT_OCCUPIED" Secure="yes"><DirectorySearch Id="ExistingClientInstallDirectory" Path="[INSTALLFOLDER]" Depth="0" AssignToProperty="yes" /></Property>
-    <Launch Condition="Installed OR NOT KERMARIA_CLIENTROOT_OCCUPIED" Message="Le répertoire cible existe déjà. Choisissez un répertoire neuf ou une maintenance explicitement attribuée ; les fichiers existants sont préservés." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_CLIENTROOT_OCCUPIED" Message="Le répertoire cible existe déjà. Choisissez un répertoire neuf ou une maintenance de cette installation." />
     <Property Id="KERMARIA_EXISTING_SUPERVISOR" Secure="yes"><RegistrySearch Id="ExistingSupervisorService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientService" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_POLICY" Secure="yes"><RegistrySearch Id="ExistingPolicyService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientPolicy" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_TRAYMANAGER" Secure="yes"><RegistrySearch Id="ExistingTrayManagerService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTrayManager" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_TUNNEL" Secure="yes"><RegistrySearch Id="ExistingTunnelService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientTunnel" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
     <Property Id="KERMARIA_EXISTING_UPDATER" Secure="yes"><RegistrySearch Id="ExistingUpdaterService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnClientUpdater" Name="ImagePath" Type="raw" Bitness="always64" /></Property>
-    <Launch Condition="Installed OR NOT (KERMARIA_EXISTING_SUPERVISOR OR KERMARIA_EXISTING_POLICY OR KERMARIA_EXISTING_TRAYMANAGER OR KERMARIA_EXISTING_TUNNEL OR KERMARIA_EXISTING_UPDATER)" Message="Un service du client Kermaria est déjà présent sans être attribué à cette installation. Une migration ou réparation explicite est nécessaire ; aucun service existant ne sera écrasé." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT (KERMARIA_EXISTING_SUPERVISOR OR KERMARIA_EXISTING_POLICY OR KERMARIA_EXISTING_TRAYMANAGER OR KERMARIA_EXISTING_TUNNEL OR KERMARIA_EXISTING_UPDATER)" Message="Un service du client Kermaria est déjà présent sans être attribué à cette installation. Identifiez le produit propriétaire avant de reprendre." />
+    <Binary Id="ClientMsiMaintenance" SourceFile="$(var.MaintenanceExe)" />
+    <SetProperty Id="KERMARIA_CLIENT_CONFIG" Action="AdoptExplicitClientKeep" Value="KEEP" Before="RequireClientConfigurationChoice"
+                 Sequence="execute" Condition="KERMARIA_REUSE_DATA = 1 AND NOT KERMARIA_CLIENT_CONFIG" />
+    <SetProperty Id="InstallationMode" Value="PRESERVE_EXISTING_DATA" After="RequireClientConfigurationChoice"
+                 Sequence="execute" Condition="Installed OR KERMARIA_CLIENT_CONFIG = &quot;KEEP&quot;" />
+    <CustomAction Id="RequireClientConfigurationChoice" Error="Sélectionnez le sort des profils VPN dans l’assistant ou fournissez KERMARIA_CLIENT_CONFIG=KEEP ou RESET." />
+    <CustomAction Id="CheckClientUpgradeOwnership" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="preflight &quot;[INSTALLFOLDER].&quot; &quot;[WIX_UPGRADE_DETECTED]&quot; [ProductVersion]" Return="check" />
+    <CustomAction Id="RestoreClientConfiguration" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="restore [ProductCode]" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="StageClientConfigurationReset" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="reset [ProductCode]" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="CommitClientConfigurationReset" BinaryRef="ClientMsiMaintenance"
+                  ExeCommand="commit [ProductCode]" Execute="commit" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RequireClientConfigurationChoice" Before="InstallInitialize"
+              Condition="NOT Installed AND (KERMARIA_CLIENT_CONFIG OR KERMARIA_EXISTING_CLIENT_DATA OR WIX_UPGRADE_DETECTED) AND NOT (KERMARIA_CLIENT_CONFIG = &quot;KEEP&quot; OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;)" />
+      <Custom Action="CheckClientUpgradeOwnership" After="InstallValidate" Condition="NOT Installed AND WIX_UPGRADE_DETECTED" />
+      <Custom Action="RestoreClientConfiguration" After="StopServices" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
+      <Custom Action="StageClientConfigurationReset" After="RestoreClientConfiguration" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
+      <Custom Action="CommitClientConfigurationReset" After="StageClientConfigurationReset" Condition="NOT Installed AND KERMARIA_CLIENT_CONFIG = &quot;RESET&quot;" />
+    </InstallExecuteSequence>
     <MediaTemplate EmbedCab="yes" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />

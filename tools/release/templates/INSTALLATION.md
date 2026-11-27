@@ -24,7 +24,7 @@ Aucun paramètre KVPRECEIPT n’est requis. Windows 11 x64 et Windows Server 202
 
 Les binaires sont installés sous `%ProgramFiles%\Kermaria VPN\Client`. Les services `KermariaVpnClientService`, `KermariaVpnClientPolicy`, `KermariaVpnClientTrayManager` et `KermariaVpnClientTunnel` sont manuels et arrêtés. L’updater reste désactivé et non qualifié pour activation. Aucun lancement à l’ouverture de session ni connexion automatique n’est ajouté. Le raccourci est dans **Kermaria VPN / Client**.
 
-La configuration canonique utilise `%ProgramData%\KermariaVPN\Client`. Aucun ancien profil ou canal de mise à jour n’est importé automatiquement. Les fichiers, services ou anciennes versions déjà présents ne sont pas écrasés : choisir une cible neuve ou une maintenance/migration explicite. Les données de configuration ne sont pas supprimées par la désinstallation. La réparation Windows Installer ne donne aucun droit réseau.
+La configuration canonique utilise `%ProgramData%\KermariaVPN\Client`. Pour une mise à jour manuelle par MSI d’un client de la même famille, l’assistant propose de conserver le réglage VPN actuel ou de repartir sans les profils et réglages VPN locaux. Le choix recommandé est la conservation. Une désinstallation ordinaire conserve les données et la réparation Windows Installer ne donne aucun droit réseau.
 
 ## Serveur Windows Server 2025 x64
 
@@ -37,4 +37,4 @@ Le service de console est manuel et arrêté. La gestion demande une URL loopbac
 L’administrateur choisit identités, fournisseurs PKI, profils, points de connexion, politiques, ACL, plans IP, routes, DNS et automatismes. Identités, certificats, chaînes, signatures, révocations, droits et anti-rejeu restent vérifiés pour toute ouverture VPN. Sans configuration valide et admission autorisée : aucun tunnel et aucun trafic VPN. Un service Running ne prouve aucune connexion.
 
 Le déploiement ne retire ni ne reconfigure SoftEther, RRAS, IIS ou les autres logiciels. Aucun reset de politique, clé, révocation ou journal anti-rejeu n’est une procédure de configuration ou de réparation.
-Une racine client déjà présente n'est pas reprise implicitement. Pour une réinstallation qui conserve volontairement les données existantes, l'administrateur peut fournir `KERMARIA_REUSE_DATA=1`. Cette option ne crée aucun droit VPN, ne modifie aucun profil et ne remet à zéro aucun état de révocation ou anti-rejeu.
+En mode silencieux, précisez `KERMARIA_CLIENT_CONFIG=KEEP` pour conserver les données, ou `KERMARIA_CLIENT_CONFIG=RESET` pour effacer les profils et les réglages VPN locaux. `KERMARIA_REUSE_DATA=1` reste accepté pour conserver les données. La réinitialisation préserve les éléments de confiance, de révocation et de mise à jour. En cas d’échec de l’installation, Windows Installer restaure les profils et réglages déplacés pendant la transaction.

@@ -66,9 +66,10 @@ try:
     assert props['ProductName'] == 'Kermaria VPN'
     assert props['CandidateShippingState'] == 'NO_GO'
     assert props['UpgradeCode'].upper() == '{D708401E-830A-47A6-B8F0-C0B74B3935B4}'
-    upgrades = rows('SELECT `UpgradeCode`, `Attributes` FROM `Upgrade`', 2)
-    assert any(code.upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}' for code, _ in upgrades)
-    assert all(int(attributes) & 2 for _, attributes in upgrades)
+    upgrades = rows('SELECT `UpgradeCode`, `Attributes`, `ActionProperty` FROM `Upgrade`', 3)
+    assert any(code.upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}' for code, _, _ in upgrades)
+    replacement = [(code.upper(), action) for code, attributes, action in upgrades if not int(attributes) & 2]
+    assert replacement == [(props['UpgradeCode'].upper(), 'WIX_UPGRADE_DETECTED')]
     services = rows('SELECT `Name`, `StartType` FROM `ServiceInstall`', 2)
     assert dict(services).get('KermariaVpnClientUpdater') == '4'
     assert len(services) == 5
@@ -85,17 +86,21 @@ try:
     ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
     assert ui['InitializeClientInstallFolder'] < ui['AppSearch'] < ui['LaunchConditions']
     assert ['KERMARIA_CLIENTROOT_OCCUPIED','ExistingClientInstallDirectory'] in rows('SELECT `Property`, `Signature_` FROM `AppSearch`',2)
-    assert 'RemoveExistingProducts' not in actions
+    assert actions['CheckClientUpgradeOwnership'][1] < actions['InstallInitialize'][1] < actions['RemoveExistingProducts'][1]
+    assert actions['RequireClientConfigurationChoice'][1] < actions['InstallInitialize'][1]
+    assert actions['StopServices'][1] < actions['RestoreClientConfiguration'][1] < actions['StageClientConfigurationReset'][1] < actions['CommitClientConfigurationReset'][1] < actions['InstallFiles'][1]
+    assert all('RESET' in actions[action][0] and 'NOT Installed' in actions[action][0]
+               for action in ('RestoreClientConfiguration', 'StageClientConfigurationReset', 'CommitClientConfigurationReset'))
+    assert {value for [value] in rows("SELECT `Value` FROM `RadioButton` WHERE `Property`='KERMARIA_CLIENT_CONFIG'", 1)} == {'KEEP', 'RESET'}
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
-    assert ['KERMARIA_PREVIOUS_CLIENT_FAMILY'] in rows('SELECT `ActionProperty` FROM `Upgrade`',1)
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
     assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)
     names = [row[0].split('|')[-1].lower() for row in files]
     assert 'wintun.dll' in names and not any('applylab' in x for x in names)
     assert not any('programdata' in x[0].lower() for x in rows('SELECT `DefaultDir` FROM `Directory`', 1))
-    print('PASS: offline MSI identity, detect-only upgrades, disabled updater and guard sequence')
+    print('PASS: offline MSI identity, same-family upgrade, configuration choice and rollback sequence')
 finally:
     msi.MsiCloseHandle(db)
