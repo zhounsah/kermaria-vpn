@@ -89,7 +89,8 @@ public static partial class EngineProvisionApi
                 throw new Refusal("automatic_renewal_pending");
             var before = new IndexedCheckpoint(reviewed.Revision, reviewed.PublicationSha256);
             if (local is not null)
-                await RequireLocalRightsPredecessor(root, approval.OrganizationId, approval.AuthorityId, local, before, previousPolicySha256, stop);
+                await RequireLocalRightsPredecessor(root, approval.OrganizationId, approval.AuthorityId, local, before,
+                    previousPolicySha256, stop, allowExpiredRecovery: renewal?.RecoverAfterExpiry == true);
             else
             {
                 if (source is null || custody is null || source.TrustAnchorSha256 != trustSha256)

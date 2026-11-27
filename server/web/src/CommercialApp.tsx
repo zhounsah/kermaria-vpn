@@ -60,7 +60,6 @@ export default function CommercialApp() {
   const [firstSetupRequested, setFirstSetupRequested] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [ipsecPolicyScope,setIpsecPolicyScope] = useState<{organizationId:string;tunnelId?:string}>();
-  const [recoveryAuthority,setRecoveryAuthority] = useState<string>();
   const [product,setProduct] = useState<Product|null>(null);
   const [username,setUsername] = useState(""), [password,setPassword] = useState("");
   const [legacyInput,setLegacyInput] = useState(""), [legacyToken,setLegacyToken] = useState("");
@@ -88,13 +87,12 @@ export default function CommercialApp() {
     if (next !== "networks") setFirstSetupRequested(false);
     if (next === "policies") setAdvancedOpen(true);
     setIpsecPolicyScope(undefined);
-    setRecoveryAuthority(undefined);
     setNotice("");
     setPage(next);
   }
   function reviewIpsecPolicy(organizationId:string, tunnelId?:string) {
     if (navigationLocked || dirty || !administrator || !config?.organizations.some(org => org.id === organizationId)) return;
-    setAdvancedOpen(true); setRecoveryAuthority(undefined); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
+    setAdvancedOpen(true); setIpsecPolicyScope({organizationId,tunnelId}); setPage("policies");
   }
   async function request(path:string,method="GET",body?:unknown,token=legacyToken,reason=t("Action depuis la console administrateur","Action from administrator console"),save?: ConfigurationSave) {
     const response = await fetch(path,{method,cache:"no-store",credentials:"same-origin",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(config && method === "PUT"?{"If-Match":String(config.revision)}:{}),...(save?.key?{"Idempotency-Key":save.key}:{}),...auditHeaders(reason)},...(body!==undefined?{body:JSON.stringify(body)}:{})});
@@ -235,8 +233,7 @@ export default function CommercialApp() {
         <button type="button" aria-pressed={page === "clients"} disabled={navigationLocked} onClick={() => navigate("clients")}>{t("Clients", "Clients")}</button>
       </div>}
       {config&&managerPage&&<ServerManager key={managerPage} page={managerPage} value={editor} onChange={setEditor} baseline={config} disabled={busy||pickerEditing} onEditingChange={setFormOpen} onCommit={save} token={legacyToken} availableModules={catalog} catalogAvailable={catalogAvailable} administrator={administrator}
-        startFirstSetup={firstSetupRequested} engineSetupAllowed={engineSetupAllowed}
-        onOpenPolicies={authorityId => { navigate("policies"); setRecoveryAuthority(authorityId); }} />}
+        startFirstSetup={firstSetupRequested} engineSetupAllowed={engineSetupAllowed} />}
       {config&&page==="settings"&&<ModuleManifestPicker revision={config.revision} token={legacyToken} disabled={busy||formOpen||dirty} onEditingChange={setPickerEditing} onAvailable={module=>{setCatalog(current=>[...current.filter(item=>item.id!==module.id),module]);setCatalogAvailable(true);}}/>}
       {config&&page==="connections"&&<ObservedConnections hubs={config.hubs} organizations={config.organizations} token={legacyToken}/>}
       {config&&page==="bridges"&&<section className="panel"><BridgeStatus token={legacyToken}/></section>}
@@ -264,9 +261,9 @@ export default function CommercialApp() {
       </Suspense>}
       {config && page === "policies" && (administrator ?
         <Suspense fallback={<p role="status">{t("Chargement des politiques signées…", "Loading signed policies…")}</p>}>
-          <PolicyAuthoringPanel key={JSON.stringify([administrator, ipsecPolicyScope, recoveryAuthority])} organizations={config.organizations}
+          <PolicyAuthoringPanel key={JSON.stringify([administrator, ipsecPolicyScope])} organizations={config.organizations}
             hubs={config.hubs} token={legacyToken} disabled={busy || dirty || formOpen}
-            administrator={administrator} ipsecPolicyScope={ipsecPolicyScope} recoveryAuthority={recoveryAuthority}/>
+            administrator={administrator} ipsecPolicyScope={ipsecPolicyScope}/>
         </Suspense> : <p role="alert">{t("Session administrateur non vérifiée : rechargez la configuration.", "Administrator session not verified: reload the configuration.")}</p>)}
       {config && page === "security" && <Suspense fallback={<p role="status">{t("Ouverture des certificats serveur…", "Opening server certificates…")}</p>}>
         <SecurityCenter organizations={config.organizations} token={legacyToken} canManageCertificates={engineSetupAllowed}

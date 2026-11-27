@@ -3,7 +3,8 @@ using Kermaria.Configuration;
 
 internal sealed record AutomaticRenewalSettings(string Schema, bool Enabled, string OrganizationId,
     string AuthorityId, string Owner, string Custodian, string TrustAnchorSha256,
-    string? CustodianServerCertificateSha256, uint RenewBeforeSeconds, bool AllowServiceRestart = false)
+    string? CustodianServerCertificateSha256, uint RenewBeforeSeconds, bool AllowServiceRestart = false,
+    bool RecoverAfterExpiry = false)
 {
     internal bool LocalCustody => CustodianServerCertificateSha256 is null;
     internal bool Valid => Schema == "kermaria-automatic-renewal-v1" &&
@@ -11,7 +12,7 @@ internal sealed record AutomaticRenewalSettings(string Schema, bool Enabled, str
         ProductConfiguration.Id(Owner) && ProductConfiguration.Id(Custodian) &&
         CommercialCheckpointClient.Digest(TrustAnchorSha256) &&
         (LocalCustody ? AllowServiceRestart : !AllowServiceRestart && CommercialCheckpointClient.Digest(CustodianServerCertificateSha256)) &&
-        RenewBeforeSeconds is >= 600 and <= 259200;
+        RenewBeforeSeconds is >= 600 and <= 259200 && (!RecoverAfterExpiry || LocalCustody);
 }
 
 internal sealed record AutomaticRenewalTarget(ulong PreviousRevision, string PreviousPolicySha256, ulong Revision,
@@ -105,8 +106,8 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
         var work = Decide(head, intent, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()), settings.RenewBeforeSeconds);
         if (work == AutomaticRenewalWork.Conflict)
             throw new InvalidDataException("Published policy does not match the pending renewal");
-        if (work == AutomaticRenewalWork.Expired)
-            throw new InvalidDataException("Policy expired before automatic renewal could be signed");
+        if (work == AutomaticRenewalWork.Expired && !settings.RecoverAfterExpiry)
+            throw new InvalidDataException("The renewal delegation does not authorize recovery after expiry");
         if (work == AutomaticRenewalWork.Wait) { await RefreshDirectoryGroups(stop); return; }
 
         AutomaticRenewalTarget? queuedLocal = null;
@@ -117,7 +118,8 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             if (settings.LocalCustody)
             {
                 if (!await EngineProvisionApi.QueueConfirmedRightsApplication(root, store, approval, target.Revision,
-                    target.PreviousPolicySha256, target.TrustAnchorSha256, settings.Owner, "Time-only policy renewal under local delegation",
+                    target.PreviousPolicySha256, target.TrustAnchorSha256, settings.Owner,
+                    approval.Operation == "RECOVER_EXPIRED" ? "Time-only VPN recovery under local delegation" : "Time-only policy renewal under local delegation",
                     startWhenStopped: false, cancellation, settings))
                     throw new InvalidDataException("Automatic renewal requires managed local custody");
                 queuedLocal = target;
@@ -129,7 +131,7 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             intent = next;
         }
 
-        if (work == AutomaticRenewalWork.Sign)
+        if (work is AutomaticRenewalWork.Sign or AutomaticRenewalWork.Expired)
         {
             var signed = await CommercialPolicyAuthoringApi.TrySignAutomaticRenewal(root, store, settings, BeforePublish, stop);
             if (signed is null) return;
@@ -171,17 +173,26 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
 
 public static partial class CommercialPolicyAuthoringApi
 {
-    internal static async Task<string> VerifyAutomaticRenewalOwner(string root, string organization, string authority,
-        string owner, string anchor, CancellationToken stop)
+    private static async Task<(string Revision, string PolicySha256)> ObserveRenewalPredecessor(string root,
+        string organization, string? hub, bool allowExpired, CancellationToken stop)
     {
-        var observed = await CommercialSessionsApi.ReadLocalPolicy(root, organization, null, stop)
-            ?? throw new InvalidDataException("Automatic renewal requires an observed engine policy");
+        if (await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop) is { } current)
+            return (current.PolicyRevision, current.PolicySha256);
+        if (allowExpired && await EngineProvisionApi.ObserveInstalledPolicyExpiry(root, organization, stop) is { } expired)
+            return (expired.PolicyRevision, expired.PolicySha256);
+        throw new InvalidDataException("Automatic renewal requires an observed engine policy");
+    }
+
+    internal static async Task<string> VerifyAutomaticRenewalOwner(string root, string organization, string authority,
+        string owner, string anchor, CancellationToken stop, bool allowExpired = false)
+    {
+        var observed = await ObserveRenewalPredecessor(root, organization, null, allowExpired, stop);
         string authorityRoot = Path.Combine(root, "policy-authority");
         var state = await InspectAuthority(authorityRoot, authority, EngineProvisionApi.RunPolicyAuthority, stop);
-        var files = ResolveEnginePolicySnapshot(state, organization, authority);
+        var files = ResolveEnginePolicySnapshot(state, organization, authority, allowExpired);
         var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
         if (files["trustAnchorSha256"] != anchor ||
-            latest.GetProperty("revision").GetUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture) != observed.PolicyRevision ||
+            latest.GetProperty("revision").GetUInt64().ToString(System.Globalization.CultureInfo.InvariantCulture) != observed.Revision ||
             latest.GetProperty("policySha256").GetString() != observed.PolicySha256)
             throw new InvalidDataException("Automatic renewal requires the exact active publication");
         byte[] history = PublicFile(files["history"], 16 * 1024 * 1024);
@@ -215,12 +226,16 @@ public static partial class CommercialPolicyAuthoringApi
             throw new InvalidDataException("Automatic renewal catalog head unavailable");
         return new(revision, digest!, head.GetProperty("expiresAt").GetUInt64());
     }
+
+    internal static bool HasAutomaticRenewalIssuer(string root, string authority) =>
+        File.Exists(AuthorityIssuerPath(AuthorityDirectory(Path.Combine(root, "policy-authority"), authority)));
 }
 
 public static partial class EngineProvisionApi
 {
     private const uint DefaultRenewalLeadSeconds = 24 * 60 * 60;
-    private sealed record AutomaticRenewalChange(string OrganizationId, string AuthorityId, bool Enabled, bool AcceptServiceRestart = false);
+    private sealed record AutomaticRenewalChange(string OrganizationId, string AuthorityId, bool Enabled,
+        bool AcceptServiceRestart = false, bool RecoverAfterExpiry = false);
     static string AutomaticRenewalConfiguration(string root) => Path.Combine(root, "automatic-renewal.json");
     static string AutomaticRenewalState(string root) => Path.Combine(root, "automatic-renewal-state.json");
 
@@ -229,7 +244,8 @@ public static partial class EngineProvisionApi
 
     private static (string TrustSha256, string? CustodianPin)? ReadAutomaticRenewalSource(string root, string organization, string authority)
     {
-        if (InstalledCatalogAuthority(root, organization) != authority) return null;
+        if (InstalledCatalogAuthority(root, organization) != authority ||
+            !CommercialPolicyAuthoringApi.HasAutomaticRenewalIssuer(root, authority)) return null;
         var indexed = ReadInstalledIndexedAuthority(root, organization, authority);
         if (indexed is not null)
         {
@@ -294,11 +310,21 @@ public static partial class EngineProvisionApi
                 ?? throw new Refusal("automatic_renewal_requires_managed_custody");
             if ((source.CustodianPin is null) != input.AcceptServiceRestart)
                 throw new Refusal("automatic_renewal_restart_consent_mismatch");
+            if (input.RecoverAfterExpiry && source.CustodianPin is not null)
+                throw new Refusal("automatic_recovery_requires_local_custody");
             string custodian = await CommercialPolicyAuthoringApi.VerifyAutomaticRenewalOwner(root, input.OrganizationId,
-                input.AuthorityId, actor, source.TrustSha256, stop);
+                input.AuthorityId, actor, source.TrustSha256, stop, input.RecoverAfterExpiry);
+            if (input.RecoverAfterExpiry)
+            {
+                var installed = ReadInstalledLocalRightsSource(root, input.OrganizationId, input.AuthorityId, source.TrustSha256, Owner(root))
+                    ?? throw new Refusal("automatic_recovery_requires_local_custody");
+                await RequireLocalRightsPredecessor(root, input.OrganizationId, input.AuthorityId, installed,
+                    installed.Floor, installed.PolicySha256, stop, allowExpiredRecovery: true);
+            }
             next = new("kermaria-automatic-renewal-v1", true, input.OrganizationId, input.AuthorityId,
                 actor, custodian, source.TrustSha256, source.CustodianPin,
-                previous?.RenewBeforeSeconds ?? DefaultRenewalLeadSeconds, AllowServiceRestart: input.AcceptServiceRestart);
+                previous?.RenewBeforeSeconds ?? DefaultRenewalLeadSeconds, AllowServiceRestart: input.AcceptServiceRestart,
+                RecoverAfterExpiry: input.RecoverAfterExpiry);
             if (LoadAutomaticRenewalIntent(root) is { Applied: false } pending && pending.Delegation != next)
                 throw new Refusal("automatic_renewal_pending_delegation_conflict");
         }
@@ -330,30 +356,38 @@ public static partial class EngineProvisionApi
                     string authority = context.Request.Query["authorityId"].ToString();
                     if (ProductConfiguration.Id(organization) && authority.Length == 0)
                         authority = InstalledCatalogAuthority(root, organization) ?? "";
-                    var source = ProductConfiguration.Id(organization) && ProductConfiguration.Id(authority) &&
+                    bool scoped = ProductConfiguration.Id(organization) && ProductConfiguration.Id(authority) &&
+                        InstalledCatalogAuthority(root, organization) == authority;
+                    var source = scoped &&
                         HasStandaloneRenewalAuthority(root, store) ? ReadAutomaticRenewalSource(root, organization, authority) : null;
                     return Results.Ok(new { state = "not_configured", canConfigure = source is not null,
                         organizationId = organization, authorityId = source is null ? null : authority,
-                        requiresServiceRestart = source is { CustodianPin: null } });
+                        requiresServiceRestart = source is { CustodianPin: null },
+                        canAuthorizeRecovery = source is { CustodianPin: null },
+                        signingUnavailable = scoped && !CommercialPolicyAuthoringApi.HasAutomaticRenewalIssuer(root, authority) });
                 }
                 bool requiresServiceRestart = settings.LocalCustody;
                 if (!settings.Enabled)
-                    return Results.Ok(new { state = "disabled", canConfigure = true, requiresServiceRestart, settings.OrganizationId, settings.AuthorityId });
+                    return Results.Ok(new { state = "disabled", canConfigure = true, requiresServiceRestart, settings.OrganizationId, settings.AuthorityId,
+                        canAuthorizeRecovery = settings.LocalCustody });
                 var intent = LoadAutomaticRenewalIntent(root);
                 var localApplication = requiresServiceRestart ? LoadRightsApplication(root) : null;
                 if (localApplication is { Pending: true, Renewal: not null })
                     return Results.Ok(new { state = localApplication.Renewal != settings ||
                         app.Services.GetService<CommercialAutomaticRenewalService>() is not { Failed: false } ? "error" : "pending",
                         canConfigure = false, requiresServiceRestart, settings.OrganizationId, settings.AuthorityId,
-                        localApplication.Revision });
+                        localApplication.Revision, settings.RecoverAfterExpiry });
                 if (app.Services.GetService<CommercialAutomaticRenewalService>() is not { Failed: false } ||
                     (intent is { Applied: false } && intent.Delegation != settings) ||
                     localApplication is { Outcome: "not_published" } && localApplication.Renewal == settings)
-                    return Results.Ok(new { state = "error", requiresServiceRestart, settings.OrganizationId, settings.AuthorityId });
+                    return Results.Ok(new { state = "error", requiresServiceRestart, settings.OrganizationId, settings.AuthorityId,
+                        settings.RecoverAfterExpiry, canAuthorizeRecovery = settings.LocalCustody && !settings.RecoverAfterExpiry });
                 if (intent is null || intent.Delegation != settings)
-                    return Results.Ok(new { state = "waiting", requiresServiceRestart, settings.OrganizationId, settings.AuthorityId });
+                    return Results.Ok(new { state = "waiting", requiresServiceRestart, settings.OrganizationId, settings.AuthorityId,
+                        settings.RecoverAfterExpiry, canAuthorizeRecovery = settings.LocalCustody && !settings.RecoverAfterExpiry });
                 return Results.Ok(new { state = intent.Applied ? "observed" : "pending",
-                    requiresServiceRestart, settings.OrganizationId, settings.AuthorityId, intent.Target.Revision, intent.PreparedAt, intent.ObservedAt });
+                    requiresServiceRestart, settings.OrganizationId, settings.AuthorityId, intent.Target.Revision, intent.PreparedAt, intent.ObservedAt,
+                    settings.RecoverAfterExpiry, canAuthorizeRecovery = intent.Applied && settings.LocalCustody && !settings.RecoverAfterExpiry });
             }
             catch (Exception error) when (Known(error) || error is FormatException)
             { return Results.Ok(new { state = "unavailable" }); }

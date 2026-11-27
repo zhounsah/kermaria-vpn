@@ -47,11 +47,11 @@ public static partial class CommercialPolicyAuthoringApi
     static bool IsPolicyDigest(string? value) => value is { Length: 64 } && value.All(ch => char.IsAsciiDigit(ch) || ch is >= 'a' and <= 'f');
 
     // Renewal preserves every policy right and keeps the signer's seven-day limit.
-    internal static Policy RenewUnchangedPolicy(Policy previous, ulong now)
+    internal static Policy RenewUnchangedPolicy(Policy previous, ulong now, bool allowExpiredRecovery = false)
     {
         const ulong lifetime = 7 * 24 * 60 * 60;
         if (previous.Revision == ulong.MaxValue || previous.IssuedAt > now ||
-            previous.ExpiresAt <= now || now > ulong.MaxValue - lifetime || now + lifetime <= previous.ExpiresAt)
+            (!allowExpiredRecovery && previous.ExpiresAt <= now) || now > ulong.MaxValue - lifetime || now + lifetime <= previous.ExpiresAt)
             throw new InvalidDataException("policy_renewal_unavailable");
         return previous with { Revision = previous.Revision + 1, IssuedAt = now, ExpiresAt = now + lifetime };
     }
@@ -696,20 +696,21 @@ public static partial class CommercialPolicyAuthoringApi
                 using var accountLock = directory.LockForRevision(organizationId, hub, revision, product);
                 if (EngineProvisionApi.InstalledCatalogAuthority(root, organizationId) != authorityId)
                     throw new InvalidDataException("automatic_renewal_authority_changed");
-                var observed = await CommercialSessionsApi.ReadLocalPolicy(root, organizationId, hub, cancellationToken)
-                    ?? throw new InvalidDataException("automatic_renewal_engine_unavailable");
+                var observed = await ObserveRenewalPredecessor(root, organizationId, hub, expected.RecoverAfterExpiry, cancellationToken);
                 var state = await InspectAuthority(authorityRoot, authorityId, runAuthority, cancellationToken);
-                var files = ResolveEnginePolicySnapshot(state, organizationId, authorityId);
+                var files = ResolveEnginePolicySnapshot(state, organizationId, authorityId, expected.RecoverAfterExpiry);
                 var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
                 byte[] document = PublicFile(files["document"], 1048576);
                 string priorHash = Hash(document);
                 var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
                 ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                bool recoverExpired = previous.ExpiresAt <= now && expected.RecoverAfterExpiry;
                 if (files["trustAnchorSha256"] != trustSha256 || previous.OrganizationId != organizationId ||
                     previous.Revision != latest.GetProperty("revision").GetUInt64() ||
-                    previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64() || previous.ExpiresAt <= now + 180 ||
+                    previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64() ||
+                    (!recoverExpired && previous.ExpiresAt <= now + 180) ||
                     priorHash != latest.GetProperty("policySha256").GetString() || priorHash != observed.PolicySha256 ||
-                    observed.PolicyRevision != previous.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    observed.Revision != previous.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
                     !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                     throw new InvalidDataException("automatic_renewal_current_policy_unverified");
                 byte[] history = PublicFile(files["history"], 16 * 1024 * 1024);
@@ -719,13 +720,14 @@ public static partial class CommercialPolicyAuthoringApi
                 var statement = ReadUniqueJson(JsonOctets(entries[entries.GetArrayLength() - 1].GetProperty("document"), 8 * 1024 * 1024));
                 if (statement.GetProperty("owner").GetString() != owner || statement.GetProperty("custodian").GetString() != custodian)
                     throw new InvalidDataException("automatic_renewal_delegation_mismatch");
-                if (previous.ExpiresAt - now > (ulong)renewalLeadSeconds)
+                if (!recoverExpired && previous.ExpiresAt - now > renewalLeadSeconds)
                 {
                     result = new("not_due", previous.Revision, priorHash, null);
                     return Results.Ok();
                 }
                 var snapshot = await CaptureRenewalInputs(root, hub, revision, previous, product, directory, cancellationToken);
-                var policy = RenewUnchangedPolicy(previous, now);
+                var policy = RenewUnchangedPolicy(previous, now, recoverExpired);
+                if (recoverExpired) ValidateExpiredRecoveryPolicy(previous, policy);
                 var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
                 var checkpoint = trust.GetProperty("checkpoint").Deserialize<Checkpoint>(InputJson) ?? throw new InvalidDataException("checkpoint required");
                 var revocations = new RevocationReview("Automatic time-only renewal", DigestList(trust.GetProperty("excludedAuthoritySha256")),
@@ -734,7 +736,7 @@ public static partial class CommercialPolicyAuthoringApi
                 var hashed = ReadUniqueJson(await Run(new { action = "hash_policy", policy }));
                 string policyHash = hashed.GetProperty("policySha256").GetString() ?? "";
                 if (!IsPolicyDigest(policyHash)) throw new InvalidDataException("automatic_renewal_hash_invalid");
-                var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", "ADVANCE", authorityId, organizationId,
+                var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", recoverExpired ? "RECOVER_EXPIRED" : "ADVANCE", authorityId, organizationId,
                     owner, custodian, now, Math.Min(policy.ExpiresAt, now + (expected.LocalCustody ? 180UL : 14400UL)),
                     policyHash, files["profileSha256"], state.PublicKeySha256,
                     checkpoint, HashRevocationReview(revocations), revocations.ExcludedAuthoritySha256, revocations.RequiredRevokedSubjects, policy.ExpiresAt);
@@ -749,12 +751,12 @@ public static partial class CommercialPolicyAuthoringApi
                 if (!SameRenewalInputs(snapshot.Inputs, current.Inputs)) throw new InvalidDataException("policy_renewal_inputs_changed");
                 if (!EngineProvisionApi.HasStandaloneRenewalAuthority(root, product))
                     throw new InvalidDataException("automatic_renewal_ha_unsupported");
-                var reobserved = await CommercialSessionsApi.ReadLocalPolicy(root, organizationId, hub, cancellationToken);
-                if (reobserved is null || reobserved.PolicyRevision != observed.PolicyRevision || reobserved.PolicySha256 != priorHash ||
+                var reobserved = await ObserveRenewalPredecessor(root, organizationId, hub, recoverExpired, cancellationToken);
+                if (reobserved != observed ||
                     EngineProvisionApi.InstalledCatalogAuthority(root, organizationId) != authorityId)
                     throw new InvalidDataException("automatic_renewal_current_policy_changed");
                 var currentState = await InspectAuthority(authorityRoot, authorityId, runAuthority, cancellationToken);
-                var currentFiles = ResolveEnginePolicySnapshot(currentState, organizationId, authorityId);
+                var currentFiles = ResolveEnginePolicySnapshot(currentState, organizationId, authorityId, recoverExpired);
                 var currentHead = JsonSerializer.SerializeToElement(currentState.LatestPublication);
                 if (currentFiles["trustAnchorSha256"] != trustSha256 || currentHead.GetProperty("revision").GetUInt64() != previous.Revision ||
                     currentHead.GetProperty("policySha256").GetString() != priorHash || currentHead.GetProperty("historySha256").GetString() != Hash(history))

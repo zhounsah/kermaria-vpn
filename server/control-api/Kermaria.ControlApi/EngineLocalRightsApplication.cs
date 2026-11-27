@@ -52,16 +52,16 @@ public static partial class EngineProvisionApi
 
     private static async Task RequireLocalRightsPredecessor(string root, string organization, string authority,
         InstalledLocalRightsSource source, IndexedCheckpoint before, string policySha256, CancellationToken stop,
-        AutomaticRenewalTarget? renewal = null)
+        AutomaticRenewalTarget? renewal = null, bool allowExpiredRecovery = false)
     {
         var files = await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root, "policy-authority"), organization, authority,
-            RunPolicyAuthority, stop);
+            RunPolicyAuthority, stop, allowExpiredRecovery);
         if (source.Floor != before || source.PolicySha256 != policySha256 || !Equal(source.TrustPath, files["trustAnchor"]) ||
             !Equal(source.CheckpointPath, files["checkpoint"]) || source.ProfileSha256 != files["profileSha256"] ||
             !Equal(policySha256, Hash(Read(files["document"], CommercialPolicyDocumentLimit, false))))
             throw new Refusal("confirmed_rights_checkpoint_changed");
         if (renewal is not null)
-            RequireTimeOnlyRenewal(Read(files["history"], 16 * 1024 * 1024, false), renewal);
+            RequireTimeOnlyRenewal(Read(files["history"], 16 * 1024 * 1024, false), renewal, allowExpiredRecovery);
     }
 
     private static async Task<bool> ResumeLocalRightsApplication(string root, ConfigurationStore store,
@@ -94,7 +94,7 @@ public static partial class EngineProvisionApi
                 throw new Refusal("confirmed_rights_application_publication_changed");
             case RightsApplicationWork.NotPublished:
                 await RequireLocalRightsPredecessor(root, pending.OrganizationId, pending.AuthorityId, source, pending.Before,
-                    pending.PreviousPolicySha256, stop);
+                    pending.PreviousPolicySha256, stop, allowExpiredRecovery: pending.Renewal?.RecoverAfterExpiry == true);
                 Audit(root, Guid.NewGuid().ToString("N"), "confirmed-rights-not-published", pending.Actor, pending.Reason);
                 SaveRightsApplication(root, pending with { Outcome = "not_published" });
                 return true;
@@ -108,7 +108,7 @@ public static partial class EngineProvisionApi
                 await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
                     pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
                     pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
-                    pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget);
+                    pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
                 var request = new TransitionRequest(pending.OrganizationId, pending.AuthorityId, pending.Reason,
                     ExpectedPolicySha256: pending.PolicySha256, StartWhenStopped: pending.StartWhenStopped);
                 var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop);
@@ -137,9 +137,9 @@ public static partial class EngineProvisionApi
         pending.DirectoryRefresh is { } refresh ? CommercialPolicyAuthoringApi.ObserveDirectoryRefreshBridges(root, pending.OrganizationId,
             pending.Revision, pending.PolicySha256, refresh, allowIdle: false, stop) : Task.FromResult(true);
 
-    internal static void RequireTimeOnlyRenewal(byte[] history, AutomaticRenewalTarget renewal)
+    internal static void RequireTimeOnlyRenewal(byte[] history, AutomaticRenewalTarget renewal, bool allowExpiredRecovery)
     {
-        if (!renewal.Valid || !MatchesIndexedAutomaticRenewal(history, renewal, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())))
+        if (!renewal.Valid || !MatchesIndexedAutomaticRenewal(history, renewal, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()), allowExpiredRecovery))
             throw new InvalidDataException("Automatic renewal must preserve all rights");
     }
 
@@ -196,7 +196,7 @@ public static partial class EngineProvisionApi
         var payload = VerifyPayload();
         if (!Equal(owner.Command, Command(payload.Host, HostConfig(root)))) throw new Refusal("service_identity_changed");
         await RequireLocalRightsPredecessor(root, pending.OrganizationId, pending.AuthorityId, source, source.Floor,
-            pending.PolicySha256, stop, pending.RenewalTarget);
+            pending.PolicySha256, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
         using var service = new ServiceController(ServiceName);
         service.Refresh();
         if (!File.Exists(resolved) && !File.Exists(startAttempted))

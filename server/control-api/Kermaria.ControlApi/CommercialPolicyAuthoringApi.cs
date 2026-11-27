@@ -616,13 +616,13 @@ public static partial class CommercialPolicyAuthoringApi
     internal static async Task RegisterConfirmedLocalRights(string root, string organization, string authority, ulong revision,
         string policySha256, string trustPath, string trustSha256, string profileSha256, string checkpointPath,
         byte[] startingCheckpoint, string scratch, string actor, Func<byte[], CancellationToken, Task<byte[]>> runner,
-        CancellationToken stop, AutomaticRenewalTarget? renewal = null)
+        CancellationToken stop, AutomaticRenewalTarget? renewal = null, bool allowExpiredRecovery = false)
     {
         // Verify the exact predecessor against the signed prefix before moving the
         // registration. The installed engine keeps its old checkpoint until cutover.
         var verified = await ResolveIndexedPublication(root, organization, authority, revision, policySha256, trustPath,
             trustSha256, profileSha256, checkpointPath, startingCheckpoint, scratch, runner, stop);
-        if (renewal is not null) EngineProvisionApi.RequireTimeOnlyRenewal(verified.History, renewal);
+        if (renewal is not null) EngineProvisionApi.RequireTimeOnlyRenewal(verified.History, renewal, allowExpiredRecovery);
         var request = new PlaceTrustRequest(organization, authority, revision, true, policySha256, trustSha256);
         var plan = await PlanPlacement(root, request, runner, stop);
         var selectedHead = ReadUniqueJson(plan.CheckpointBytes).Deserialize<Checkpoint>(CliJson);
@@ -744,13 +744,13 @@ public static partial class CommercialPolicyAuthoringApi
     /// It does not establish independent external custody or activate a service.
     public static async Task<Dictionary<string,string>> ResolveEnginePolicy(
         string authorityRoot,string organizationId,string authorityId,
-        Func<byte[],CancellationToken,Task<byte[]>> runAuthority,CancellationToken cancellationToken)
+        Func<byte[],CancellationToken,Task<byte[]>> runAuthority,CancellationToken cancellationToken, bool allowExpired = false)
     {
         if(!Path.IsPathFullyQualified(authorityRoot)||authorityRoot.StartsWith(@"\\")||!Id(organizationId)||!Id(authorityId))throw new InvalidDataException("explicit authority selection required");
         cancellationToken.ThrowIfCancellationRequested();
         var state=await InspectAuthority(authorityRoot,authorityId,runAuthority,cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return ResolveEnginePolicySnapshot(state,organizationId,authorityId);
+        return ResolveEnginePolicySnapshot(state,organizationId,authorityId,allowExpired);
     }
     internal static async Task<bool> AuthorizesLocalIpsec(string root,string organizationId,string authorityId,
         string tunnelId,string configurationSha256,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
@@ -762,10 +762,13 @@ public static partial class CommercialPolicyAuthoringApi
         var policy=publication.GetProperty("policy").Deserialize<Policy>()??throw new InvalidDataException("Signed policy is unavailable");
         return policy.IpsecTunnels?.Any(grant=>grant.TunnelId==tunnelId&&grant.ConfigurationSha256==configurationSha256)==true;
     }
-    static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId)
+    static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId,
+        bool allowExpired = false)
     {
-        if(state.OrganizationId!=organizationId||state.AuthorityId!=authorityId||!state.EnginePreparationReady||state.TrustState!="registered"||state.LatestPublication is null||state.IndependentTrust is null||state.PublicKeySha256 is null)throw new InvalidDataException("selected authority is not ready for engine preparation");
+        if(state.OrganizationId!=organizationId||state.AuthorityId!=authorityId||(!state.EnginePreparationReady&&!allowExpired)||state.TrustState!="registered"||state.LatestPublication is null||state.IndependentTrust is null||state.PublicKeySha256 is null)throw new InvalidDataException("selected authority is not ready for engine preparation");
         var latest=JsonSerializer.SerializeToElement(state.LatestPublication);var trust=JsonSerializer.SerializeToElement(state.IndependentTrust);
+        if(!state.EnginePreparationReady&&(!trust.TryGetProperty("expired",out var expired)||expired.ValueKind!=JsonValueKind.True))
+            throw new InvalidDataException("selected authority has no verified expired predecessor");
         if(!latest.GetProperty("artifactIntegrityVerified").GetBoolean()||!trust.GetProperty("pinsVerified").GetBoolean()||!trust.GetProperty("chainVerified").GetBoolean()||!trust.GetProperty("matchesLatestPublication").GetBoolean()||
             latest.GetProperty("revision").GetUInt64()!=trust.GetProperty("checkpoint").GetProperty("revision").GetUInt64()||trust.GetProperty("publicKeySha256").GetString()!=state.PublicKeySha256)throw new InvalidDataException("authority verification changed");
         string Field(JsonElement value,string name)=>value.GetProperty(name).GetString() is {Length:>0} s?s:throw new InvalidDataException("verified public field missing");

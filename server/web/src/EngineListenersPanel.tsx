@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
@@ -6,7 +6,7 @@ import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
 
 const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 const route = "/api/v1/engine-setup/provision/listeners";
-type PolicyExpiry = { revision: string; expiresAtUtc: string; authorityId: string | null };
+type PolicyExpiry = { revision: string; expiresAtUtc: string };
 type State = { state: "unavailable" | "not_configured" } | {
   state: "observed" | "unverified"; organizationId: string; revision: string; primaryAddress: string;
   canAdd: boolean; listeners: { address: string; port: number }[];
@@ -14,7 +14,7 @@ type State = { state: "unavailable" | "not_configured" } | {
 };
 type Props = {
   organizations: { id: string; name: string }[]; token: string; disabled: boolean;
-  onEditingChange: (editing: boolean) => void; onOpenPolicies?: (authorityId: string) => void;
+  onEditingChange: (editing: boolean) => void;
 };
 
 const validPort = (port: unknown): port is number => typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535;
@@ -29,13 +29,12 @@ function readSnapshot(value: unknown): State {
   const expiry = value.policyExpiry;
   if (expiry != null && (value.state !== "unverified" || !isObject(expiry) ||
     typeof expiry.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(expiry.revision) ||
-    typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)) ||
-    (expiry.authorityId !== null && typeof expiry.authorityId !== "string"))) throw new Error();
+    typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)))) throw new Error();
   return { state: value.state, organizationId: value.organizationId, revision: value.revision, primaryAddress: value.primaryAddress,
     canAdd: value.canAdd, listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
 }
 
-export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange, onOpenPolicies }: Props) {
+export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange }: Props) {
   const { t, language } = useLanguage();
   const [snapshot, setSnapshot] = useState<State | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -51,7 +50,7 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
   const organization = organizations.find(item => item.id === selection)?.id ??
     (organizations.length === 1 ? organizations[0].id : "");
   const current = snapshot && "listeners" in snapshot ? snapshot : null;
-  const expiredAuthority = current?.policyExpiry?.authorityId;
+  const refreshListeners = useCallback(() => setRefresh(value => value + 1), []);
 
   useEffect(() => {
     onEditingChange(busy || form || configuration !== "");
@@ -145,9 +144,8 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
       {current?.policyExpiry && <div className="sm-empty" role="alert">
         <p>{t(`Les autorisations d’accès ont expiré le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Le moteur a fermé les ports VPN.`,
           `Access permissions expired on ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. The engine closed the VPN ports.`)}</p>
-        {expiredAuthority && onOpenPolicies ? <button type="button" className="secondary" disabled={disabled}
-          onClick={() => onOpenPolicies(expiredAuthority)}>{t("Vérifier si les accès peuvent être rétablis", "Check if access can be restored")}</button> :
-          <p>{t("Une politique valide doit être appliquée pour rouvrir les écoutes VPN.", "Apply a valid policy to reopen the VPN listeners.")}</p>}
+        <AutomaticRenewalObservation organizationId={current.organizationId} token={token}
+          disabled={disabled || busy || form} expiredRevision={current.policyExpiry.revision} onRecovered={refreshListeners}/>
       </div>}
       {current?.state === "unverified" && !current.policyExpiry && <p className="sm-empty" role="status">
         {t("Les ouvertures restent à vérifier sur le service moteur avant tout ajout.",

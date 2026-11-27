@@ -18,7 +18,7 @@ public static partial class EngineProvisionApi
     private const string ServiceName="KermariaVpnServerEngine";
     private static readonly SemaphoreSlim Gate=new(1,1);
     private sealed record Input(string? EngineConfigPath,string? Reason,bool StartImmediately=false,string? OrganizationId=null,
-        bool AcceptAutomaticRenewalRestart=false);
+        bool AcceptAutomaticRenewalRestart=false, bool RecoverAfterExpiry=false);
     private sealed record Owned(string OperationId,string Command,string HostConfigSha256,string EngineConfigSha256,string? TokenSha256,string? PipeConfigSha256);
     private sealed record Payload(string Host,string Engine,string Manifest,string Signer,string HostHash,string EngineHash,string ManifestHash,
         string Management,string ManagementHash);
@@ -469,6 +469,7 @@ public static partial class EngineProvisionApi
             bool requestRenewal=false,renewalChanged=false;
             try{if(!OperatingSystem.IsWindows())throw new Refusal("windows_required");var input=await InputFrom(c);string reason=Reason(input),who=actor();
                 requestRenewal=input.AcceptAutomaticRenewalRestart;
+                if(input.RecoverAfterExpiry&&!requestRenewal)throw new Refusal("automatic_recovery_requires_renewal");
                 if(requestRenewal)
                 {
                     _=SessionBinding(c,who);
@@ -543,7 +544,8 @@ public static partial class EngineProvisionApi
                             string organization=input.OrganizationId!;
                             string authority=InstalledCatalogAuthority(root,organization)??throw new Refusal("automatic_renewal_requires_managed_custody");
                             using var renewalDeadline=new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                            var settings=await ConfigureAutomaticRenewal(root,store,new(organization,authority,true,AcceptServiceRestart:true),
+                            var settings=await ConfigureAutomaticRenewal(root,store,new(organization,authority,true,
+                                AcceptServiceRestart:true,RecoverAfterExpiry:input.RecoverAfterExpiry),
                                 who,reason,()=>renewalChanged=true,renewalDeadline.Token);
                             if(settings is { Enabled:true, LocalCustody:true })renewalState="scheduled";
                         }

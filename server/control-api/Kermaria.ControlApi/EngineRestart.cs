@@ -14,7 +14,7 @@ public static partial class EngineProvisionApi
             {
                 var input = await InputFrom(context);
                 if (input.OrganizationId is not { } organization || !ProductConfiguration.Id(organization) ||
-                    input.EngineConfigPath is not null || input.StartImmediately || input.AcceptAutomaticRenewalRestart)
+                    input.EngineConfigPath is not null || input.StartImmediately || input.AcceptAutomaticRenewalRestart || input.RecoverAfterExpiry)
                     return Results.BadRequest(new { ok = false, reason = "invalid_engine_restart_scope" });
                 string reason = Reason(input), administrator = actor();
                 _ = SessionBinding(context, administrator);

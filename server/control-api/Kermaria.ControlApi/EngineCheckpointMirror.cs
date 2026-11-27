@@ -69,7 +69,8 @@ public static partial class EngineProvisionApi
         return (Policy(entries[entries.GetArrayLength() - 2]), Policy(entries[entries.GetArrayLength() - 1]));
     }
 
-    private static bool IsIndexedTimeOnlyChange(byte[] before, byte[] after, ulong now, bool allowExpiredPredecessor)
+    private static bool IsIndexedTimeOnlyChange(byte[] before, byte[] after, ulong now, bool allowExpiredPredecessor,
+        bool allowExpiredRecovery = false)
     {
         static JsonObject ReadPolicy(byte[] document)
         {
@@ -87,7 +88,7 @@ public static partial class EngineProvisionApi
         ulong nextExpiry = next["expires_at"]!.GetValue<ulong>();
         if (oldRevision == ulong.MaxValue || next["revision"]!.GetValue<ulong>() != oldRevision + 1 ||
             (!allowExpiredPredecessor && previousExpiry <= now) || nextIssued > now || nextIssued < previousIssued ||
-            nextIssued >= previousExpiry || nextExpiry <= previousExpiry || nextExpiry <= now)
+            (!allowExpiredRecovery && nextIssued >= previousExpiry) || nextExpiry <= previousExpiry || nextExpiry <= now)
             return false;
         foreach (string key in new[] { "revision", "issued_at", "expires_at" })
         {
@@ -100,11 +101,12 @@ public static partial class EngineProvisionApi
     internal static bool UnchangedIndexedRenewal(byte[] history, ulong now) =>
         IndexedPolicyPair(history) is { } pair && IsIndexedTimeOnlyChange(pair.Previous, pair.Next, now, allowExpiredPredecessor: false);
 
-    internal static bool MatchesIndexedAutomaticRenewal(byte[] history, AutomaticRenewalTarget target, ulong now) =>
+    internal static bool MatchesIndexedAutomaticRenewal(byte[] history, AutomaticRenewalTarget target, ulong now,
+        bool allowExpiredRecovery = false) =>
         IndexedPolicyPair(history) is { } pair &&
         Hash(pair.Previous).ToLowerInvariant() == target.PreviousPolicySha256 &&
         Hash(pair.Next).ToLowerInvariant() == target.PolicySha256 &&
-        IsIndexedTimeOnlyChange(pair.Previous, pair.Next, now, allowExpiredPredecessor: true);
+        IsIndexedTimeOnlyChange(pair.Previous, pair.Next, now, allowExpiredPredecessor: true, allowExpiredRecovery);
 
     static CommercialCheckpointSettings? LoadConfiguredCheckpointCustodian(string root, string organization, string authorityId, string checkpoint)
     {

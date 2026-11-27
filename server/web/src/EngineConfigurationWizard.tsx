@@ -160,8 +160,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
    "Initialiser la protection sur ce serveur, installer le service VPN et ouvrir les ports sélectionnés ? Les accès VPN restent fermés tant que vous n’avez accordé aucun droit. Pour une protection contre la restauration du serveur entier, utilisez un dépositaire indépendant.",
    "Set up protection on this server, install the VPN service and open the selected ports? VPN access stays closed until you grant access. To protect against rollback of the entire server, use an independent custodian."):
    t("Installer le service VPN et ouvrir les ports d’écoute sélectionnés ?","Install the VPN service and open the selected listening ports?");
-  const renewalConsent=requestRenewal?" "+t("Le renouvellement conservera les droits et pourra redémarrer le service VPN, ce qui peut interrompre les sessions actives.",
-   "Renewal keeps permissions unchanged and can restart the VPN service, which may interrupt active sessions."):"";
+  const renewalConsent=requestRenewal?" "+t("Le serveur renouvellera automatiquement les accès et pourra les rétablir après une expiration. Il vérifiera les droits et pourra redémarrer le service VPN.",
+   "The server will renew access automatically and may restore it after expiry. It will validate permissions and may restart the VPN service."):"";
   if(startImmediately&&!window.confirm(installationConfirmation+renewalConsent))return;
   setBusy(true);setError("");setNotice("");setRenewalResult(null);
   try {
@@ -205,7 +205,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     }
     setNotice(t("Configuration préparée. Installation et démarrage du service VPN…","Configuration prepared. Installing and starting the VPN service…"));
     const result=await request("install",{engineConfigPath:data.engineConfigPath,reason:reason.trim(),organizationId,startImmediately:true,
-     ...(requestRenewal?{acceptAutomaticRenewalRestart:true}:{})});
+     ...(requestRenewal?{acceptAutomaticRenewalRestart:true,recoverAfterExpiry:true}:{})});
     if(typeof result.engineVerified!=="boolean"||typeof result.serviceState!=="string"){
      setUncertain(true);
      throw new Error(t("Résultat d’installation non confirmé. Relisez l’état du service.","Installation outcome unconfirmed. Read the service state again."));
