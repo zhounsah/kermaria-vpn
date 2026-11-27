@@ -359,6 +359,75 @@ public static class CommercialAdPolicyMembershipCore
         string? groupSid, CancellationToken cancellation);
     static readonly SemaphoreSlim Permits = new(8, 8);
     static readonly TimeSpan Budget = TimeSpan.FromSeconds(15);
+    internal const int MaximumManagedGroupMembers = 128;
+
+    internal static async Task<(string[] Members, string? DisplayName)> ListEnabledGroupMembers(string organizationId, string groupSid,
+        ConfigurationStore product, string dataRoot, CancellationToken cancellation)
+    {
+        if (!OperatingSystem.IsWindows() || !product.Read().Organizations.Any(org => org.Id == organizationId))
+            throw new InvalidDataException("managed_directory_unavailable");
+        var store = new DirectoryAuthenticationStore(dataRoot);
+        var config = store.Read(organizationId);
+        DirectoryAuthentication.Validate(config);
+        if (!config.Enabled || config.OrganizationId != organizationId)
+            throw new InvalidDataException("managed_directory_unavailable");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(Budget);
+        var stop = deadline.Token;
+        if (!await Permits.WaitAsync(0, stop)) throw new InvalidDataException("managed_directory_unavailable");
+        var work = Task.Run(() =>
+        {
+            try { return OperatingSystem.IsWindows() ? QueryGroupMembers(config, groupSid, stop) : throw new PlatformNotSupportedException(); }
+            finally { Permits.Release(); }
+        }, CancellationToken.None);
+        try
+        {
+            var result = await work.WaitAsync(stop);
+            if (store.Read(organizationId) != config || !product.Read().Organizations.Any(org => org.Id == organizationId))
+                throw new InvalidDataException("managed_directory_unavailable");
+            return result;
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        { throw new InvalidDataException("managed_directory_unavailable"); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    static (string[] Members, string? DisplayName) QueryGroupMembers(DirectoryAuthentication config, string group, CancellationToken cancellation)
+    {
+        try
+        {
+            using var ldap = OpenMembershipConnection(config, cancellation);
+            var target = FindSecurityGroup(ldap, config.SearchBase, group, cancellation) ??
+                throw new InvalidDataException("managed_security_group_unavailable");
+            string filter = "(&(objectCategory=person)(objectClass=user)(userPrincipalName=*@" + Escape(config.Domain) +
+                ")(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=" + Escape(target.DistinguishedName) + "))";
+            var query = new SearchRequest(config.SearchBase, filter, SearchScope.Subtree, "objectSid", "userPrincipalName", "userAccountControl")
+                { SizeLimit = MaximumManagedGroupMembers + 1, TimeLimit = TimeSpan.FromSeconds(5) };
+            var response = (SearchResponse)ldap.SendRequest(query, TimeSpan.FromSeconds(5));
+            cancellation.ThrowIfCancellationRequested();
+            if (response.ResultCode == ResultCode.SizeLimitExceeded)
+                throw new InvalidDataException("managed_group_member_limit");
+            if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
+                throw new InvalidDataException("managed_directory_unavailable");
+            if (response.Entries.Count > MaximumManagedGroupMembers) throw new InvalidDataException("managed_group_member_limit");
+            var members = new HashSet<string>(StringComparer.Ordinal);
+            foreach (SearchResultEntry entry in response.Entries)
+            {
+                if (entry.Attributes["objectSid"]?.Count != 1 || entry.Attributes["objectSid"][0] is not byte[] sidBytes)
+                    throw new InvalidDataException("managed_directory_unavailable");
+                string user = new SecurityIdentifier(sidBytes, 0).Value;
+                if (!ValidPair(user, group) || EnabledPrincipal(entry, config.Domain) is null || !members.Add(user))
+                    throw new InvalidDataException("managed_directory_unavailable");
+            }
+            string? name = target.Attributes["displayName"]?[0] as string ?? target.Attributes["name"]?[0] as string;
+            return (members.Order(StringComparer.Ordinal).ToArray(), name is { Length: > 0 and <= 1024 } &&
+                !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl) ? name : null);
+        }
+        catch (DirectoryOperationException error) when (error.Response?.ResultCode == ResultCode.SizeLimitExceeded)
+        { throw new InvalidDataException("managed_group_member_limit"); }
+        catch (Exception error) when (error is DirectoryOperationException or LdapException or ArgumentException)
+        { throw new InvalidDataException("managed_directory_unavailable"); }
+    }
 
     // The injected query is a test seam; production callers use the overload below.
     public static async Task<Decision> ResolveAsync(string organizationId, string userSid, string? groupSid,
@@ -419,36 +488,53 @@ public static class CommercialAdPolicyMembershipCore
     }
 
     [SupportedOSPlatform("windows")]
-    static Decision Query(DirectoryAuthentication config, string user, string? group, CancellationToken cancellation)
+    static LdapConnection OpenMembershipConnection(DirectoryAuthentication config, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        using var ldap = new LdapConnection(new LdapDirectoryIdentifier(config.Host, config.Port, true, false))
+        var ldap = new LdapConnection(new LdapDirectoryIdentifier(config.Host, config.Port, true, false))
             { AuthType = AuthType.Negotiate, Timeout = TimeSpan.FromSeconds(4), AutoBind = false };
-        ldap.SessionOptions.ProtocolVersion = 3;
-        ldap.SessionOptions.SecureSocketLayer = true;
-        ldap.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
-        ldap.Bind(); // Windows service identity; default OS TLS validation, no credentials or callback.
+        try
+        {
+            ldap.SessionOptions.ProtocolVersion = 3;
+            ldap.SessionOptions.SecureSocketLayer = true;
+            ldap.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+            ldap.Bind(); // Windows service identity; default OS TLS validation.
+            return ldap;
+        }
+        catch { ldap.Dispose(); throw; }
+    }
+
+    static string? EnabledPrincipal(SearchResultEntry entry, string domain) =>
+        entry.Attributes["userPrincipalName"]?.Count == 1 && entry.Attributes["userPrincipalName"][0] is string upn &&
+        upn.Count(c => c == '@') == 1 && upn.EndsWith("@" + domain, StringComparison.OrdinalIgnoreCase) &&
+        entry.Attributes["userAccountControl"]?.Count == 1 && entry.Attributes["userAccountControl"][0] is string flags &&
+        int.TryParse(flags, out int control) && (control & 2) == 0 ? upn : null;
+
+    [SupportedOSPlatform("windows")]
+    static SearchResultEntry? FindSecurityGroup(LdapConnection ldap, string searchBase, string group, CancellationToken cancellation)
+    {
+        var groups = Search(ldap, searchBase, "(&(objectCategory=group)(objectSid=" + SidFilter(group) + "))", cancellation,
+            "objectSid", "groupType", "displayName", "name");
+        if (groups.Entries.Count != 1) return null;
+        var entry = groups.Entries[0];
+        return MatchesSid(entry, group) && entry.Attributes["groupType"]?.Count == 1 &&
+            entry.Attributes["groupType"][0] is string groupType && int.TryParse(groupType, out int kind) &&
+            (unchecked((uint)kind) & 0x80000000u) != 0 && !string.IsNullOrWhiteSpace(entry.DistinguishedName) &&
+            entry.DistinguishedName.Length <= 2048 ? entry : null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    static Decision Query(DirectoryAuthentication config, string user, string? group, CancellationToken cancellation)
+    {
+        using var ldap = OpenMembershipConnection(config, cancellation);
         string userFilter = "(objectSid=" + SidFilter(user) + ")";
         string filter = "(&(objectCategory=person)(objectClass=user)" + userFilter + ")";
         var users = Search(ldap, config.SearchBase, filter, cancellation, "objectSid", "userPrincipalName", "userAccountControl");
         if (users.Entries.Count != 1) return Decision.Denied;
         var person = users.Entries[0];
-        if (!MatchesSid(person, user) || person.Attributes["userPrincipalName"]?.Count != 1 ||
-            person.Attributes["userPrincipalName"][0] is not string upn ||
-            upn.Count(c => c == '@') != 1 || !upn.EndsWith("@" + config.Domain, StringComparison.OrdinalIgnoreCase) ||
-            person.Attributes["userAccountControl"]?.Count != 1 ||
-            person.Attributes["userAccountControl"][0] is not string flags ||
-            !int.TryParse(flags, out int control) || (control & 2) != 0) return Decision.Denied;
+        if (!MatchesSid(person, user) || EnabledPrincipal(person, config.Domain) is not { } upn) return Decision.Denied;
         if (group is null) return Decision.Allowed;
-        string groupFilter = "(&(objectCategory=group)(objectSid=" + SidFilter(group) + "))";
-        var groups = Search(ldap, config.SearchBase, groupFilter, cancellation, "objectSid", "groupType");
-        if (groups.Entries.Count != 1) return Decision.Denied;
-        var entry = groups.Entries[0];
-        if (!MatchesSid(entry, group) || entry.Attributes["groupType"]?.Count != 1 ||
-            entry.Attributes["groupType"][0] is not string groupType || !int.TryParse(groupType, out int kind) ||
-            (unchecked((uint)kind) & 0x80000000u) == 0 ||
-            string.IsNullOrWhiteSpace(entry.DistinguishedName) || entry.DistinguishedName.Length > 2048)
-            return Decision.Denied;
+        if (FindSecurityGroup(ldap, config.SearchBase, group, cancellation) is not { } entry) return Decision.Denied;
         // AD's matching-rule-in-chain covers nested memberOf links. Primary-group membership
         // is not represented by memberOf and is deliberately denied by this contract.
         string nested = "(&" + filter + "(memberOf:1.2.840.113556.1.4.1941:=" + Escape(entry.DistinguishedName) + "))";

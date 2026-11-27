@@ -107,6 +107,35 @@ internal static class ManagedPolicyCompilationTests
         var repeated = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, identities, config, members);
         check(repeated.Changes == new PolicyAuthoring.ManagedPolicyChanges(0, 0, false, false));
         check(repeated.Policy.SubjectBindings.Single(item => item.SubjectSid == ad).PortId == signedAd.PortId);
+        var groups = typeof(PolicyAuthoring).GetMethod("ResolveManagedGroupAttachments",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        const string anotherMember = "S-1-5-21-1-2-3-1002";
+        var groupRow = new PolicyAuthoring.ManagedAttachment("ad_group", group, 55, "", ["l2"], JoinedEthernet: true);
+        var directoryGroups = new Dictionary<string, (string[] Members, string? DisplayName)> { [group] = ([ad, anotherMember], "Groupe de recette") };
+        PolicyAuthoring.ManagedAttachments Resolve(PolicyAuthoring.ManagedAttachments baseline, params PolicyAuthoring.ManagedAttachment[] rows) =>
+            (PolicyAuthoring.ManagedAttachments)groups.Invoke(null, [org, hub, baseline, rows, directoryGroups])!;
+        var groupSnapshot = Resolve(empty, groupRow);
+        check(groupSnapshot.Attachments.Single().GroupDisplayName == "Groupe de recette");
+        check(groupSnapshot.GroupMembers is { Length: 2 } && groupSnapshot.GroupMembers.All(member => member.GroupSid == group));
+        check(groupSnapshot.GroupMembers!.Select(member => member.SourceMac).Distinct().Count() == 2);
+        var restoredGroup = System.Text.Json.JsonSerializer.Deserialize<PolicyAuthoring.ManagedAttachments>(
+            System.Text.Json.JsonSerializer.Serialize(groupSnapshot))!;
+        check(restoredGroup.GroupMembers!.Select(member => member.SourceMac).SequenceEqual(groupSnapshot.GroupMembers!.Select(member => member.SourceMac)));
+        var groupMembers = new HashSet<(string User, string? Group)> { (ad, group), (anotherMember, group) };
+        var groupPolicy = PolicyAuthoring.CompileManagedPolicy(previous, hub, restoredGroup, accounts, identities, config, groupMembers);
+        check(groupPolicy.Policy.SubjectBindings.Length == 2 && groupPolicy.Policy.SubjectBindings.All(binding =>
+            binding.RequiredGroupSid == group && binding.VlanId == 55));
+        var groupRestricted = PolicyAuthoring.CompileManagedPolicy(groupPolicy.Policy, hub, groupSnapshot, accounts, identities, config, members);
+        check(groupRestricted.Policy.SubjectBindings.Single().SubjectSid == ad && groupRestricted.Changes.BindingsRemoved == 1);
+        directoryGroups[group] = ([ad], "Groupe de recette");
+        var shrunk = Resolve(groupSnapshot, groupRow);
+        check(shrunk.Retired.Single().IdentityId == anotherMember && shrunk.GroupMembers!.Single().SourceMac ==
+            groupSnapshot.GroupMembers!.Single(member => member.IdentityId == ad).SourceMac);
+        try { _ = Resolve(empty, groupRow, adItem); check(false); }
+        catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "managed_group_members_overlap"); }
+        directoryGroups[group] = (Enumerable.Range(2000, 129).Select(number => "S-1-5-21-1-2-3-" + number).ToArray(), "Groupe de recette");
+        try { _ = Resolve(empty, groupRow); check(false); }
+        catch (System.Reflection.TargetInvocationException error) { check(error.InnerException?.Message == "managed_group_member_limit"); }
         var direct = placements with { Attachments = [localItem, adItem with { GroupSid = null }, certItem] };
         var checkedAccount = new HashSet<(string User, string? Group)> { (ad, null) };
         var directPolicy = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, direct, accounts, identities, config, checkedAccount);

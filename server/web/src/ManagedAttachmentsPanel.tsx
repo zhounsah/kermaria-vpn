@@ -12,6 +12,7 @@ import HubProfileExport, { type ProfileExportTarget } from "./HubProfileExport";
 
 type Identity = { id: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; enabled: boolean };
 const blank = (): ManagedAttachment => ({ kind: "local", identityId: "", vlanId: 0, sourceMac: "", allowedModes: [], joinedEthernet: false });
+const groupAttachment = (): ManagedAttachment => ({ ...blank(), kind: "ad_group", allowedModes: ["l2"], joinedEthernet: true });
 
 export default function ManagedAttachmentsPanel({ organizationId, hubId, token, disabled, onEditingChange, onReviewPolicy,
   startAdAttachment, onAdAttachmentOpened }: {
@@ -132,8 +133,8 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         t("Les liaisons sont enregistrées. Leur application au moteur reste à confirmer.", "Attachments are saved. Engine application is still unconfirmed."));
     } finally { setObservation(value => value + 1); }
   }
-  async function save(event: FormEvent) {
-    event.preventDefault(); if (!snapshot || disabled || busy || uncertain || !dirty) return;
+  async function save(refreshGroups = false) {
+    if (!snapshot || disabled || busy || uncertain || !dirty && !refreshGroups) return;
     if (!draft.every(validAttachmentDraft) || new Set(draft.map(row => `${row.kind}:${row.identityId}`)).size !== draft.length) { setError(t("Vérifiez les identités, le VLAN et les modes autorisés. Une adresse MAC saisie doit être unicast et une IPv4 de routage doit être valide.", "Check the identities, VLAN and allowed modes. An entered MAC address must be unicast, and a routing IPv4 address must be valid.")); return; }
     setBusy(true); setError(""); setNotice("");
     try {
@@ -145,7 +146,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         }
       }
       const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft }) });
-      if (!response.ok) { if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true); throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused"); }
+      if (!response.ok) {
+        const refused: unknown = await response.json().catch(() => null);
+        const code = isObject(refused) && typeof refused.error === "string" ? refused.error : "";
+        if (code === "managed_directory_unavailable" || code === "managed_security_group_unavailable" ||
+            code === "managed_group_member_limit" || code === "managed_group_members_overlap") throw new Error(code);
+        if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true);
+        throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused");
+      }
       setUncertain(true);
       const saved = readAttachmentSnapshot(await response.json());
       const value = await read(); if (value.revision !== saved.revision || !sameSavedAttachments(draft, saved.attachments, snapshot.attachments) ||
@@ -155,6 +163,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
       await apply(value.revision);
     } catch (e) {
       const code = e instanceof Error ? e.message : "error";
+      const groupError = code === "managed_directory_unavailable" || code === "managed_security_group_unavailable"
+        ? t("L’annuaire n’a pas confirmé le groupe et ses membres. Vérifiez le groupe ainsi que la connexion Active Directory.",
+          "The directory could not confirm the group and its members. Check the group and Active Directory connection.")
+        : code === "managed_group_member_limit" ? t("Ce groupe dépasse la capacité de cette configuration. La limite est de 128 liaisons effectives par hub.",
+          "This group exceeds the capacity of this configuration. The limit is 128 effective attachments per hub.")
+        : code === "managed_group_members_overlap" ? t("Au moins un compte est présent dans plusieurs liaisons. Vérifiez les groupes et les liaisons individuelles.",
+          "At least one account appears in multiple attachments. Check the groups and individual attachments.") : null;
+      if (groupError) { setError(groupError); return; }
       if (!["local_identity_unavailable", "certificate_mismatch", "save_refused", "revision_changed"].includes(code)) setUncertain(true);
       setError(code === "local_identity_unavailable" ? t("Compte local indisponible ou désactivé.", "Local account unavailable or disabled.") : code === "certificate_mismatch" ? t("Le certificat public ne correspond pas à l’identité choisie, ou celle-ci est indisponible.", "The public certificate does not match the selected identity, or the identity is unavailable.") : code === "revision_changed" ? t("Les liaisons ont changé. Rechargez avant de recommencer.", "Attachments changed. Reload before retrying.") : t("Enregistrement refusé ou résultat inconnu. Vérifiez et rechargez les liaisons avant de reprendre.", "Save refused or outcome unknown. Check and reload the attachments before continuing."));
     } finally { setBusy(false); }
@@ -178,11 +194,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
     {snapshot && savedRevision !== "0" && application?.state !== "applied" && <button type="button" disabled={disabled || busy || dirty || uncertain}
       onClick={() => { setBusy(true); setError(""); void apply(snapshot.revision).finally(() => setBusy(false)); }}>
       {t("Appliquer les liaisons enregistrées", "Apply saved attachments")}</button>}
-    {snapshot && <form onSubmit={event => void save(event)}><fieldset disabled={disabled || busy || uncertain}>
+    {snapshot && <form onSubmit={(event: FormEvent) => { event.preventDefault(); void save(); }}><fieldset disabled={disabled || busy || uncertain}>
       {draft.map((row, index) => <fieldset key={`${rowGeneration}:${index}`}><legend>{t("Liaison", "Attachment")} {index + 1}</legend>
-        <label>{t("Type d’identité", "Identity type")}<select value={row.kind} onChange={e => update(index, { ...blank(), kind: e.target.value as ManagedAttachment["kind"] })}><option value="local">{t("Compte local", "Local account")}</option><option value="ad">Active Directory</option><option value="certificate">{t("Certificat", "Certificate")}</option></select></label>
-        {row.kind === "local" ? <label>{t("Compte local", "Local account")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{accounts ? t("Choisir…", "Choose…") : t("Comptes indisponibles", "Accounts unavailable")}</option>{accounts?.filter(a => a.enabled).map(a => <option key={a.subjectId} value={a.subjectId}>{a.username}</option>)}{row.identityId && !accounts?.some(a => a.enabled && a.subjectId === row.identityId) && <option value={row.identityId}>{t("Compte enregistré indisponible", "Saved account unavailable")}</option>}</select></label> : row.kind === "ad" ? <AdAttachmentSelector organizationId={organizationId} token={token} userSid={row.identityId} groupSid={row.groupSid ?? ""} onUserChange={identityId => update(index, { identityId })} onGroupChange={groupSid => update(index, { groupSid: groupSid || null })}/> : <><label>{t("Identité certifiée", "Certificate identity")}<select value={row.identityId} onChange={e => { const identityId = e.target.value; update(index, { identityId, certificateDerBase64: identities?.find(a => a.id === identityId)?.certificateDerBase64 ?? null }); }}><option value="">{identities ? t("Choisir…", "Choose…") : t("Identités indisponibles", "Identities unavailable")}</option>{identities?.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.displayName}</option>)}{row.identityId && !identities?.some(a => a.enabled && a.id === row.identityId) && <option value={row.identityId}>{t("Identité enregistrée indisponible", "Saved identity unavailable")}</option>}</select></label>{!identities?.find(a => a.id === row.identityId)?.certificateDerBase64 && <label>{t("Certificat public DER", "Public DER certificate")}<input type="file" accept=".cer,.der,application/pkix-cert" onChange={e => void setCertificate(index, e.target.files?.[0])}/></label>}{row.certificateDerBase64 && <p>{t("Certificat public présent ; sa correspondance sera vérifiée à l’enregistrement.", "Public certificate present; its match will be checked on save.")}</p>}</>}
+        <label>{t("Type d’identité", "Identity type")}<select value={row.kind} onChange={e => update(index, e.target.value === "ad_group" ? groupAttachment() :
+          { ...blank(), kind: e.target.value as ManagedAttachment["kind"] })}><option value="local">{t("Compte local", "Local account")}</option><option value="ad">{t("Utilisateur Active Directory", "Active Directory user")}</option><option value="ad_group">{t("Groupe Active Directory", "Active Directory group")}</option><option value="certificate">{t("Certificat", "Certificate")}</option></select></label>
+        {row.kind === "local" ? <label>{t("Compte local", "Local account")}<select value={row.identityId} onChange={e => update(index, { identityId: e.target.value })}><option value="">{accounts ? t("Choisir…", "Choose…") : t("Comptes indisponibles", "Accounts unavailable")}</option>{accounts?.filter(a => a.enabled).map(a => <option key={a.subjectId} value={a.subjectId}>{a.username}</option>)}{row.identityId && !accounts?.some(a => a.enabled && a.subjectId === row.identityId) && <option value={row.identityId}>{t("Compte enregistré indisponible", "Saved account unavailable")}</option>}</select></label> : row.kind === "ad" ? <AdAttachmentSelector organizationId={organizationId} token={token} userSid={row.identityId} groupSid={row.groupSid ?? ""} onUserChange={identityId => update(index, { identityId })} onGroupChange={groupSid => update(index, { groupSid: groupSid || null })}/> : row.kind === "ad_group" ? <AdAttachmentSelector organizationId={organizationId} token={token} groupOnly groupSid={row.identityId} savedGroupName={row.groupDisplayName ?? undefined} onGroupChange={identityId => update(index, { identityId, groupDisplayName: null })}/> : <><label>{t("Identité certifiée", "Certificate identity")}<select value={row.identityId} onChange={e => { const identityId = e.target.value; update(index, { identityId, certificateDerBase64: identities?.find(a => a.id === identityId)?.certificateDerBase64 ?? null }); }}><option value="">{identities ? t("Choisir…", "Choose…") : t("Identités indisponibles", "Identities unavailable")}</option>{identities?.filter(a => a.enabled).map(a => <option key={a.id} value={a.id}>{a.displayName}</option>)}{row.identityId && !identities?.some(a => a.enabled && a.id === row.identityId) && <option value={row.identityId}>{t("Identité enregistrée indisponible", "Saved identity unavailable")}</option>}</select></label>{!identities?.find(a => a.id === row.identityId)?.certificateDerBase64 && <label>{t("Certificat public DER", "Public DER certificate")}<input type="file" accept=".cer,.der,application/pkix-cert" onChange={e => void setCertificate(index, e.target.files?.[0])}/></label>}{row.certificateDerBase64 && <p>{t("Certificat public présent ; sa correspondance sera vérifiée à l’enregistrement.", "Public certificate present; its match will be checked on save.")}</p>}</>}
         <label>VLAN<input type="number" min="1" max="4094" value={row.vlanId || ""} onChange={e => update(index, { vlanId: Number(e.target.value) })}/></label>
+        {row.kind === "ad_group" ? <p>{t("Mode Ethernet L2", "L2 Ethernet mode")}{snapshot.groupMemberCounts?.[row.identityId] !== undefined &&
+          <> · {t("Membres enregistrés", "Saved members")} {snapshot.groupMemberCounts[row.identityId]}</>}</p> : <>
         <details><summary>{t("Adresse MAC avancée", "Advanced MAC address")}</summary>
           <label>{t("Adresse MAC source", "Source MAC address")}<input value={row.sourceMac} onChange={e => update(index, { sourceMac: e.target.value.trim() })}/></label>
           <small>{t("Si le champ est vide, le serveur conserve l’adresse de la liaison existante ou en attribue une à une nouvelle liaison.",
@@ -190,6 +209,7 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         </details>
         {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => update(index, { allowedModes: e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode), ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}) })}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
         {row.allowedModes.includes("l3") && <label>{t("IPv4 voisine", "Neighbor IPv4")}<input value={row.neighborAddress ?? ""} onChange={e => update(index, { neighborAddress: e.target.value })}/></label>}
+        </>}
         <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>
         {row.kind === "ad" && !dirty && application?.state === "applied" && (row.joinedEthernet || row.allowedModes.includes("l3")) &&
           <button type="button" onClick={() => setProfileExport({ id: row.identityId, name: "Active Directory", directoryAccount: true,
@@ -197,7 +217,11 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
             {t("Exporter le profil Active Directory", "Export Active Directory profile")}</button>}
         <button type="button" onClick={() => { setDraft(rows => rows.filter((_, i) => i !== index)); setRowGeneration(v => v + 1); setDirty(true); }}>{t("Retirer la liaison", "Remove attachment")}</button>
       </fieldset>)}
-      <button type="button" onClick={() => { setDraft(rows => [...rows, blank()]); setDirty(true); }}>{t("Ajouter une liaison", "Add attachment")}</button> <button type="submit" className="primary" disabled={!dirty}>{t("Enregistrer les liaisons", "Save attachments")}</button>
+      <button type="button" onClick={() => { setDraft(rows => [...rows, blank()]); setDirty(true); }}>{t("Ajouter une liaison", "Add attachment")}</button>{" "}
+      <button type="button" onClick={() => { setDraft(rows => [...rows, groupAttachment()]); setDirty(true); }}>{t("Autoriser un groupe Active Directory", "Authorize an Active Directory group")}</button>{" "}
+      {snapshot.attachments.some(row => row.kind === "ad_group") && <button type="button" disabled={dirty} onClick={() => void save(true)}>
+        {t("Actualiser les membres AD", "Refresh AD members")}</button>}{" "}
+      <button type="submit" className="primary" disabled={!dirty}>{t("Enregistrer les liaisons", "Save attachments")}</button>
     </fieldset></form>}
     {profileExport && <HubProfileExport organizationId={organizationId} hubId={hubId} token={token} target={profileExport}
       disabled={disabled || busy} onClose={() => setProfileExport(null)}/>}

@@ -327,7 +327,7 @@ public static partial class CommercialPolicyAuthoringApi
                     HubProfileIdentity selected;
                     if (request.DirectoryAccount)
                     {
-                        var attachment = ReadManagedAttachments(root, organization, hub).Attachments.SingleOrDefault(item =>
+                        var attachment = ReadManagedAttachments(root, organization, hub).EffectiveAttachments.SingleOrDefault(item =>
                             item.Kind == "ad" && item.IdentityId == identity) ?? throw new ProfileExportRefused("profile_access_not_applied");
                         selected = SelectManagedDirectoryProfile(organization, hub, request.Mode, policy, attachment);
                         var access = await CommercialAdPolicyMembership.ResolveAsync(organization, identity, attachment.GroupSid, product, root, stop);

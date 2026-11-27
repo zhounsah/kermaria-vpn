@@ -154,6 +154,7 @@ pub(crate) struct FixtureAccess {
     pub allowed_checks: usize,
     pub denied_checks: usize,
     pub directory_enabled: bool,
+    pub expected_group_sid: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -317,7 +318,7 @@ impl Broker {
                 && if username.starts_with("local\\") {
                     check.session_epoch.as_deref() == Some(access.epoch.as_str())
                 } else {
-                    access.directory_enabled && check.required_group_sid.is_none() && check.session_epoch.is_none()
+                    access.directory_enabled && check.required_group_sid == access.expected_group_sid && check.session_epoch.is_none()
                 };
             if allowed { access.allowed_checks += 1; } else { access.denied_checks += 1; }
             allowed

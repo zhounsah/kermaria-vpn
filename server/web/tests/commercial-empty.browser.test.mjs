@@ -446,6 +446,31 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(directoryProfile.status(), 409);
   assert.equal((await directoryProfile.json()).error, "profile_engine_unavailable");
   await button("Fermer", directoryExport).click();
+
+  const groupLookup = `**/api/v1/directory-authentication/${hub.organizationId}/groups?query=vpn`;
+  const groupSid = "S-1-5-21-1-2-3-2001";
+  await page.route(groupLookup, route => route.fulfill({ json: { available: true, source: "active_directory", authorizationCreated: false,
+    organizationId: hub.organizationId, groups: [{ groupSid, displayName: "Utilisateurs VPN" }] } }));
+  await button("Autoriser un groupe Active Directory", attachments).click();
+  const directoryGroup = attachments.getByRole("group", { name: "Liaison 2", exact: true });
+  await directoryGroup.getByLabel("Rechercher un groupe de sécurité AD par nom").fill("vpn");
+  await button("Rechercher un groupe", directoryGroup).click();
+  await directoryGroup.getByRole("combobox", { name: /^Groupe de sécurité AD/ }).selectOption(groupSid);
+  await directoryGroup.getByLabel("VLAN", { exact: true }).fill("37");
+  assert.equal(await directoryGroup.getByLabel("Adresse MAC source").count(), 0);
+  const [unavailableGroup] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === attachmentsPath && response.request().method() === "PUT"),
+    button("Enregistrer les liaisons", attachments).click(),
+  ]);
+  assert.equal(unavailableGroup.status(), 400);
+  assert.equal((await unavailableGroup.json()).error, "managed_directory_unavailable");
+  await attachments.getByRole("alert").filter({ hasText: /L’annuaire n’a pas confirmé le groupe/ }).waitFor();
+  const afterRefusal = await page.request.get(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}` } });
+  assert.equal((await afterRefusal.json()).revision, attachmentsSaved.revision);
+  await button("Retirer la liaison", directoryGroup).click();
+  page.once("dialog", dialog => dialog.accept());
+  await button("Recharger les liaisons", attachments).click();
+  await page.unroute(groupLookup);
   await page.unroute(directoryPath);
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();

@@ -3,14 +3,21 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
 {
     public sealed record ManagedAttachment(string Kind, string IdentityId, ushort VlanId, string SourceMac, string[] AllowedModes,
-        string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false);
+        string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupDisplayName = null);
     public sealed record ManagedIdentity(string Kind, string IdentityId, string? CertificateSha256 = null);
-    public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired);
+    public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManagedAttachment[]? GroupMembers = null)
+    {
+        [JsonIgnore]
+        internal IEnumerable<ManagedAttachment> EffectiveAttachments => Attachments.Where(row => row.Kind != "ad_group").Concat(GroupMembers ?? []);
+    }
     sealed record SaveManagedAttachments(string ExpectedRevision, ManagedAttachment[] Attachments);
     sealed record ManagedAttachmentFile(string OrganizationId, string HubId, ManagedAttachments State, string Actor, string Reason, DateTimeOffset At);
     public sealed record ManagedPolicyChanges(int BindingsChanged, int BindingsRemoved, bool VlanSegmentsChanged, bool IpAclChanged)
@@ -49,8 +56,29 @@ public static partial class CommercialPolicyAuthoringApi
             snapshot.Attachments is not { Length: <= 128 } || snapshot.Retired is not { Length: <= 512 })
             throw new InvalidDataException("invalid_managed_attachments");
 
+        var groups = new Dictionary<string, ManagedAttachment>(StringComparer.Ordinal);
+        foreach (var definition in snapshot.Attachments)
+        {
+            if (definition is null) throw new InvalidDataException("invalid_managed_attachment");
+            if (definition.Kind != "ad_group") continue;
+            if (!ValidAdSid(definition.IdentityId) || !groups.TryAdd(definition.IdentityId, definition) ||
+                definition.SourceMac != "" || definition.VlanId is < 1 or > 4094 || definition.AllowedModes is not ["l2"] ||
+                definition.GroupSid is not null || definition.CertificateDerBase64 is not null || definition.NeighborAddress is not null ||
+                definition.GroupDisplayName is not null && !Text(definition.GroupDisplayName, 1024))
+                throw new InvalidDataException("invalid_managed_ad_group");
+        }
+        if (snapshot.EffectiveAttachments.Take(129).Count() > 128)
+            throw new InvalidDataException("managed_group_member_limit");
+        foreach (var member in snapshot.GroupMembers ?? [])
+        {
+            if (member is not { Kind: "ad", GroupSid: { } group } || !groups.TryGetValue(group, out var definition) ||
+                member.IdentityId == group || member.VlanId != definition.VlanId || member.JoinedEthernet != definition.JoinedEthernet ||
+                member.AllowedModes is not ["l2"] || !ValidAttachmentMac(member.SourceMac))
+                throw new InvalidDataException("invalid_managed_ad_group_members");
+        }
+
         var identities = new HashSet<ManagedIdentity>();
-        foreach (var entry in snapshot.Attachments)
+        foreach (var entry in snapshot.EffectiveAttachments)
         {
             if (entry is null || !ValidManagedIdentity(Identity(entry)) || !identities.Add(Identity(entry)) ||
                 entry.VlanId is < 1 or > 4094 ||
@@ -60,6 +88,7 @@ public static partial class CommercialPolicyAuthoringApi
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
                 (entry.GroupSid is not null && (entry.Kind != "ad" || !ValidAdSid(entry.GroupSid))) ||
+                entry.GroupDisplayName is not null ||
                 (entry.Kind == "certificate" ? entry.CertificateDerBase64 is not { Length: > 0 and <= 10924 } : entry.CertificateDerBase64 is not null) ||
                 entry.AllowedModes.Contains("l3") != (entry.NeighborAddress is not null))
                 throw new InvalidDataException("invalid_managed_attachment");
@@ -75,16 +104,16 @@ public static partial class CommercialPolicyAuthoringApi
     internal static ManagedAttachment[] AssignManagedSourceMacs(string org, string hub, ManagedAttachments previous, ManagedAttachment[] requested)
     {
         ValidateManagedAttachments(new(previous.Revision, requested, []), allowUnassignedMac: true);
-        var earlier = previous.Attachments.ToDictionary(Identity, row => row.SourceMac);
+        var earlier = previous.EffectiveAttachments.ToDictionary(Identity, row => row.SourceMac);
         var assigned = requested.Select(row => row.SourceMac == "" && earlier.TryGetValue(Identity(row), out string? address)
             ? row with { SourceMac = address } : row).ToArray();
-        var reserved = previous.Attachments.Concat(assigned).Where(row => row.SourceMac != "")
+        var reserved = previous.EffectiveAttachments.Concat(assigned).Where(row => row.SourceMac != "")
             .Select(row => (row.VlanId, row.SourceMac.ToLowerInvariant())).ToHashSet();
 
         for (int i = 0; i < assigned.Length; i++)
         {
             var row = assigned[i];
-            if (row.SourceMac != "") continue;
+            if (row.Kind == "ad_group" || row.SourceMac != "") continue;
             var identity = Identity(row);
             for (int attempt = 0; attempt < 256; attempt++)
             {
@@ -115,16 +144,44 @@ public static partial class CommercialPolicyAuthoringApi
         return value.State;
     }
 
-    static ManagedAttachments SaveAttachments(string root, string org, string hub, ManagedAttachments previous,
-        ManagedAttachment[] requested, string actor, string reason)
+    internal static ManagedAttachments ResolveManagedGroupAttachments(string org, string hub, ManagedAttachments previous,
+        ManagedAttachment[] requested, IReadOnlyDictionary<string, (string[] Members, string? DisplayName)> groupMembers)
     {
-        if (requested is null || requested.Any(item => item is null)) throw new InvalidDataException("invalid_managed_attachments");
-        var currentKeys = requested.Select(Identity).ToHashSet();
-        var retired = previous.Retired.Concat(previous.Attachments.Select(Identity))
+        ValidateManagedAttachments(new(previous.Revision, requested, []), allowUnassignedMac: true);
+        var expanded = new List<ManagedAttachment>();
+        var assignedUsers = requested.Where(item => item.Kind == "ad").Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
+        foreach (var group in requested.Where(item => item.Kind == "ad_group"))
+        {
+            if (!groupMembers.TryGetValue(group.IdentityId, out var directoryGroup))
+                throw new InvalidDataException("managed_directory_unavailable");
+            foreach (string user in directoryGroup.Members)
+            {
+                if (!ValidAdSid(user) || user == group.IdentityId) throw new InvalidDataException("invalid_managed_ad_group_members");
+                if (!assignedUsers.Add(user)) throw new InvalidDataException("managed_group_members_overlap");
+                expanded.Add(new("ad", user, group.VlanId, "", ["l2"], GroupSid: group.IdentityId, JoinedEthernet: group.JoinedEthernet));
+            }
+        }
+        if (requested.Count(item => item.Kind != "ad_group") + expanded.Count > 128)
+            throw new InvalidDataException("managed_group_member_limit");
+        // Allocate together so manual addresses and every generated address are reserved once.
+        var allocatorInput = requested.Where(row => row.Kind != "ad_group").Concat(expanded).ToArray();
+        var allocated = AssignManagedSourceMacs(org, hub, previous, allocatorInput);
+        var currentKeys = allocated.Select(Identity).ToHashSet();
+        var retired = previous.Retired.Concat(previous.EffectiveAttachments.Select(Identity))
             .Where(key => !currentKeys.Contains(key)).Distinct().ToArray();
         ulong revision = checked(ulong.Parse(previous.Revision, CultureInfo.InvariantCulture) + 1);
-        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), requested, retired);
+        int definedCount = allocatorInput.Length - expanded.Count;
+        int index = 0;
+        var definitions = requested.Select(row => row.Kind == "ad_group"
+            ? row with { GroupDisplayName = groupMembers[row.IdentityId].DisplayName } : allocated[index++]).ToArray();
+        var next = new ManagedAttachments(revision.ToString(CultureInfo.InvariantCulture), definitions, retired,
+            expanded.Count == 0 ? null : allocated[definedCount..]);
         ValidateManagedAttachments(next);
+        return next;
+    }
+
+    static void SaveAttachments(string root, string org, string hub, ManagedAttachments next, string actor, string reason)
+    {
         string target = ManagedAttachmentPath(root, org, hub);
         string temp = target + "." + Guid.NewGuid().ToString("N") + ".pending";
         try
@@ -135,7 +192,6 @@ public static partial class CommercialPolicyAuthoringApi
                 output.Flush(true);
             }
             File.Move(temp, target, overwrite: true);
-            return next;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -166,6 +222,17 @@ public static partial class CommercialPolicyAuthoringApi
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         try
         {
+            foreach (var group in attachments.Attachments.Where(row => row.Kind == "ad_group"))
+            {
+                try
+                {
+                    var enabled = await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, group.IdentityId, product, root, deadline.Token);
+                    var present = enabled.Members.ToHashSet(StringComparer.Ordinal);
+                    foreach (var member in (attachments.GroupMembers ?? []).Where(row => row.GroupSid == group.IdentityId && present.Contains(row.IdentityId)))
+                        members.Add((member.IdentityId, group.IdentityId));
+                }
+                catch (InvalidDataException error) { throw new ManagedPolicyRefused(error.Message); }
+            }
             foreach (var batch in attachments.Attachments.Where(item => item.Kind == "ad").Chunk(8))
             {
                 var verdicts = await Task.WhenAll(batch.Select(item => CommercialAdPolicyMembership.ResolveAsync(
@@ -189,7 +256,7 @@ public static partial class CommercialPolicyAuthoringApi
         // Check which configured directory attachments exist in the policy the engine loaded.
         // This observes the policy, without inferring current LDAP membership or login success.
         var presentDirectoryAccounts = new HashSet<(string User, string? Group)>();
-        foreach (var item in desired.Attachments.Where(item => item.Kind == "ad"))
+        foreach (var item in desired.EffectiveAttachments.Where(item => item.Kind == "ad"))
         {
             uint port = ManagedPort(policy.OrganizationId, hub, Identity(item));
             if (!policy.SubjectBindings.Any(binding => binding.HubId == hub && binding.PortId == port &&
@@ -208,13 +275,16 @@ public static partial class CommercialPolicyAuthoringApi
         const string route = "/api/v1/policy-authoring/managed-attachments/{org}/{hub}";
         bool Exists(string org, string hub) => Id(org) && Id(hub) &&
             product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub);
+        IResult Response(ManagedAttachments state) => Results.Ok(new { state.Revision, state.Attachments,
+            groupMemberCounts = state.Attachments.Where(row => row.Kind == "ad_group").ToDictionary(row => row.IdentityId,
+                row => (state.GroupMembers ?? []).Count(member => member.GroupSid == row.IdentityId), StringComparer.Ordinal) });
 
         app.MapGet(route, (string org, string hub, HttpContext context) =>
         {
             _ = Session(context, actor());
             if (!Exists(org, hub)) return Results.NotFound();
             var state = ReadManagedAttachments(root, org, hub);
-            return Results.Ok(new { state.Revision, state.Attachments });
+            return Response(state);
         });
 
         app.MapGet(route + "/application", async (string org, string hub, HttpContext context) =>
@@ -271,9 +341,21 @@ public static partial class CommercialPolicyAuthoringApi
                 var previous = ReadManagedAttachments(root, org, hub);
                 if (previous.Revision != input.ExpectedRevision)
                     return Results.Conflict(new { error = "managed_attachments_changed" });
-                var attachments = AssignManagedSourceMacs(org, hub, previous, input.Attachments);
+                ValidateManagedAttachments(new(previous.Revision, input.Attachments, []), allowUnassignedMac: true);
+                var groups = new Dictionary<string, (string[] Members, string? DisplayName)>(StringComparer.Ordinal);
+                using var groupDeadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                groupDeadline.CancelAfter(TimeSpan.FromSeconds(30));
+                var requestedGroups = input.Attachments.Where(row => row.Kind == "ad_group").ToArray();
+                var directorySettings = requestedGroups.Length == 0 ? null : new DirectoryAuthenticationStore(root);
+                var directoryAtStart = directorySettings?.Read(org);
+                foreach (var group in requestedGroups)
+                    groups.Add(group.IdentityId, await CommercialAdPolicyMembershipCore.ListEnabledGroupMembers(org, group.IdentityId,
+                        product, root, groupDeadline.Token));
+                if (directorySettings?.Read(org) != directoryAtStart)
+                    return Results.Conflict(new { error = "managed_directory_unavailable" });
+                var next = ResolveManagedGroupAttachments(org, hub, previous, input.Attachments, groups);
                 var identities = new HubIdentityDirectory(root).Read();
-                foreach (var item in attachments)
+                foreach (var item in next.EffectiveAttachments)
                 {
                     if (item.Kind == "local" && !accounts.Accounts.Any(user => user.SubjectId == item.IdentityId))
                         return Results.BadRequest(new { error = "managed_local_identity_unavailable" });
@@ -284,9 +366,11 @@ public static partial class CommercialPolicyAuthoringApi
                         string.Equals(user.CertificateSha256, fingerprint, StringComparison.OrdinalIgnoreCase)))
                         return Results.BadRequest(new { error = "managed_certificate_identity_mismatch" });
                 }
-                var next = SaveAttachments(root, org, hub, previous, attachments, who, reason);
-                return Results.Ok(new { next.Revision, next.Attachments });
+                SaveAttachments(root, org, hub, next, who, reason);
+                return Response(next);
             }
+            catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+            { return Results.Conflict(new { error = "managed_directory_unavailable" }); }
             catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
             catch (Exception error) when (error is IOException or InvalidOperationException)
             { return Results.Conflict(new { error = "managed_attachments_unavailable" }); }
@@ -296,7 +380,7 @@ public static partial class CommercialPolicyAuthoringApi
     static IReadOnlyDictionary<uint, ManagedIdentity> ManagedPorts(string org, string hub, ManagedAttachments desired)
     {
         var ports = new Dictionary<uint, ManagedIdentity>();
-        foreach (var identity in desired.Attachments.Select(Identity).Concat(desired.Retired))
+        foreach (var identity in desired.EffectiveAttachments.Select(Identity).Concat(desired.Retired))
             if (!ports.TryAdd(ManagedPort(org, hub, identity), identity))
                 throw new ManagedPolicyRefused("managed_port_collision");
         return ports;
@@ -352,7 +436,7 @@ public static partial class CommercialPolicyAuthoringApi
 
         var active = new HashSet<uint>();
         var resetPorts = new HashSet<uint>();
-        foreach (var item in desired.Attachments)
+        foreach (var item in desired.EffectiveAttachments)
         {
             var identity = Identity(item);
             uint port = ManagedPort(org, hub, identity);
@@ -457,7 +541,7 @@ public static partial class CommercialPolicyAuthoringApi
                 if (!rules.Contains(rule)) rules.Add(rule);
         }
 
-        var ethernet = desired.Attachments.Where(item => active.Contains(ManagedPort(org, hub, Identity(item)))).ToArray();
+        var ethernet = desired.EffectiveAttachments.Where(item => active.Contains(ManagedPort(org, hub, Identity(item)))).ToArray();
         int cleared = segments.RemoveAll(segment =>
         {
             if (segment.HubId != hub || segment.Bridge is not null || ethernet.Any(item => item.VlanId == segment.VlanId && item.JoinedEthernet))
