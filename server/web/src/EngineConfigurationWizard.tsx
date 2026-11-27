@@ -16,7 +16,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  const [source,setSource]=useState(""),[validated,setValidated]=useState(false),[installed,setInstalled]=useState(false),[running,setRunning]=useState<boolean|null>(null),[uncertain,setUncertain]=useState(false);
  const [authType,setAuthType]=useState<"certificate"|"directory_broker"|"mixed">("directory_broker");
  const [certificatePort,setCertificatePort]=useState("");
- const [clientPki,setClientPki]=useState(false),[caPath,setCaPath]=useState(""),[crlPath,setCrlPath]=useState("");
+ const [directoryCertificate,setDirectoryCertificate]=useState<"none"|"optional"|"required">("none");
+ const [caPath,setCaPath]=useState(""),[crlPath,setCrlPath]=useState("");
  const [authorities,setAuthorities]=useState<PublishedAuthority[]|null>(null),[authorityChoice,setAuthorityChoice]=useState(""),[policyReadError,setPolicyReadError]=useState(""),[expertPolicy,setExpertPolicy]=useState(false);
  const [serverCertificates,setServerCertificates]=useState<{sha256:string;subject:string;issuer:string;notAfter:string}[]|null>(null),[serverCertificateChoice,setServerCertificateChoice]=useState(""),[certificateMessage,setCertificateMessage]=useState(""),[expertCertificate,setExpertCertificate]=useState(false);
  const [prepareReplacement,setPrepareReplacement]=useState(false),[replacementId,setReplacementId]=useState("");
@@ -142,7 +143,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  async function prepare(event:FormEvent){
   event.preventDefault();
   if(disabled||busy||revision===null||uncertain||installed&&!prepareReplacement||
-     prepareReplacement&&(!installed||authType!=="directory_broker"||clientPki||expertPolicy||!authorityChoice)||
+     prepareReplacement&&(!installed||authType!=="directory_broker"||directoryCertificate!=="none"||expertPolicy||!authorityChoice)||
      indexedCustody&&(expertPolicy||prepareReplacement||!provider||providerChoice!==provider.identity||provider.organizationId!==organizationId||provider.authorityId!==authorityChoice))return;
   setBusy(true);setError("");setNotice("");
   try {
@@ -165,7 +166,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
     controlPort:fields.controlPort.trim()?Number(fields.controlPort):null,
     allowedPeers:fields.allowedPeers.split(/[,\n]/).map(value=>value.trim()).filter(Boolean),
     serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim()||null,policy,reason:reason.trim(),
-    clientPki:authType==="certificate"||authType==="mixed"||clientPki?{caPath,baseCrlPath:crlPath}:null,
+    clientPki:authType==="certificate"||authType==="mixed"||directoryCertificate!=="none"?{caPath,baseCrlPath:crlPath}:null,
+    ...(authType!=="certificate"&&directoryCertificate==="optional"?{optionalDirectoryClientCertificate:true}:{}),
     authenticationType:authType,certificatePort:authType==="mixed"?Number(certificatePort):null,
     authorityId:expertPolicy?null:authorityChoice,
     ...(indexedCustody?{indexedCustody:{providerIdentity:providerChoice,...custodyFiles}}:{})
@@ -199,10 +201,10 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  <details><summary>{t("Motif de journalisation facultatif","Optional audit reason")}</summary>
   <label>{t("Motif de l’opération","Operation reason")}<input value={reasonInput} onChange={e=>{setReason(e.target.value);invalidatePreparation();}} disabled={busy} minLength={3} maxLength={200}/></label>
  </details>
- {installed&&<label className="ecw-check"><input type="checkbox" checked={prepareReplacement} disabled={disabled||busy||uncertain} onChange={e=>{setPrepareReplacement(e.target.checked);setReplacementId("");operation.current=crypto.randomUUID();if(e.target.checked){setAuthType("directory_broker");setClientPki(false);setExpertPolicy(false);setIndexedCustody(false);setProviderChoice("");}}}/>{t("Préparer une reprise AD pour une autre organisation","Prepare an AD rebind for another organization")}</label>}
+ {installed&&<label className="ecw-check"><input type="checkbox" checked={prepareReplacement} disabled={disabled||busy||uncertain} onChange={e=>{setPrepareReplacement(e.target.checked);setReplacementId("");operation.current=crypto.randomUUID();if(e.target.checked){setAuthType("directory_broker");setDirectoryCertificate("none");setExpertPolicy(false);setIndexedCustody(false);setProviderChoice("");}}}/>{t("Préparer une reprise AD pour une autre organisation","Prepare an AD rebind for another organization")}</label>}
  {replacementId&&<p role="status">{t("Identifiant à utiliser dans Politiques signées","ID to use in Signed policies")} <code>{replacementId}</code></p>}
  <form onSubmit={prepare}><fieldset disabled={disabled||busy||installed&&!prepareReplacement||uncertain}>
- <label>{t("Authentification des clients VPN","VPN client authentication")}<select disabled={prepareReplacement} value={authType} onChange={e=>{setAuthType(e.target.value as typeof authType);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}><option value="certificate">{t("Certificat client — TLS mutuel (mTLS)","Client certificate — mutual TLS (mTLS)")}</option><option value="directory_broker">{t("Compte du hub ou Active Directory","Hub account or Active Directory")}</option><option value="mixed">{t("Mot de passe et certificat sur deux écoutes TLS", "Password and certificate on two TLS listeners")}</option></select></label>
+ <label>{t("Authentification des clients VPN","VPN client authentication")}<select disabled={prepareReplacement} value={authType} onChange={e=>{setAuthType(e.target.value as typeof authType);setDirectoryCertificate("none");invalidatePreparation();}}><option value="certificate">{t("Certificat client — TLS mutuel (mTLS)","Client certificate — mutual TLS (mTLS)")}</option><option value="directory_broker">{t("Compte du hub ou Active Directory","Hub account or Active Directory")}</option><option value="mixed">{t("Comptes et certificats seuls sur deux écoutes TLS", "Accounts and certificate-only connections on two TLS listeners")}</option></select></label>
  <h4>{t("1. Point d’entrée TLS et contrôle","1. TLS endpoint and control")}</h4>
  {field("bindAddress","Adresse IP d’écoute VPN","VPN listen IP address")}{field("port","Port TLS/TCP VPN","VPN TLS/TCP port","number")}
  <label>{t("Adresses clientes admises par le filtre réseau — facultatif","Client addresses allowed by network filter — optional")}<textarea value={fields.allowedPeers} rows={2} onChange={e=>update("allowedPeers",e.target.value)}/><small>{t("Vide : toute adresse source, avec authentification et politique signée toujours obligatoires.","Empty: any source address, with authentication and signed policy still required.")}</small></label>
@@ -212,10 +214,15 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  {expertCertificate?field("serverCertificatePath","Certificat public serveur DER/CER — chemin sur le serveur","Server public DER/CER certificate — path on server"):<><label>{t("Certificat existant dans le magasin machine","Existing machine-store certificate")}<select value={serverCertificateChoice} onChange={e=>{setServerCertificateChoice(e.target.value);setCertificateMessage("");update("serverCertificatePath","");}}><option value="">{serverCertificates===null?t("Inventaire indisponible","Inventory unavailable"):serverCertificates.length===0?t("Aucun certificat serveur candidat","No candidate server certificate"):t("Choisir un certificat","Choose a certificate")}</option>{serverCertificates?.map(cert=><option key={cert.sha256} value={cert.sha256}>{cert.subject} · {new Date(cert.notAfter).toLocaleDateString()} · {cert.sha256.slice(0,12)}</option>)}</select></label><button type="button" className="secondary" disabled={!serverCertificateChoice||reason.trim().length<3} onClick={()=>void chooseServerCertificate()}>{t("Sélectionner ce certificat public","Select this public certificate")}</button>{fields.serverCertificatePath&&<p>{t("Certificat public sélectionné pour la préparation","Public certificate selected for preparation")}</p>}</>}
  <button type="button" className="secondary" onClick={()=>void loadServerCertificates()}>{t("Relire les certificats présents","Reload present certificates")}</button>
  <p>{t("Choisissez un certificat existant dont la clé CNG est accessible au moteur dans le magasin de la machine. Ce parcours ne crée ni n’importe de clé privée et ne désactive pas la vérification TLS.","Choose an existing certificate whose CNG key is accessible to the engine in the machine store. This workflow neither creates nor imports a private key and does not disable TLS verification.")}</p>
- {authType==="directory_broker"&&<label className="ecw-check"><input type="checkbox" disabled={prepareReplacement} checked={clientPki} onChange={e=>{setClientPki(e.target.checked);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/>{t("Exiger aussi un certificat client — facultatif","Also require a client certificate — optional")}</label>}
+ {authType!=="certificate"&&<label>{t("Certificat client sur l’écoute des comptes","Client certificates on the account listener")}
+ <select disabled={prepareReplacement} value={directoryCertificate} onChange={e=>{setDirectoryCertificate(e.target.value as typeof directoryCertificate);invalidatePreparation();}}>
+ <option value="none">{t("Connexion des comptes sans certificat client","Account connections without client certificates")}</option>
+ <option value="optional">{t("Selon le type d’authentification du compte","According to the account authentication type")}</option>
+ {authType==="directory_broker"&&<option value="required">{t("Exiger un certificat pour chaque connexion","Require a certificate on every connection")}</option>}
+ </select></label>}
  {authType==="mixed"&&<label>{t("Port TLS pour les certificats clients", "TLS port for client certificates")}<input type="number" required min={1} max={65535}
  value={certificatePort} onChange={e=>{setCertificatePort(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label>}
- {(authType==="certificate"||authType==="mixed"||clientPki)&&<><label>{t("Certificat public de l’autorité cliente DER","Client authority public DER certificate")}<input required value={caPath} onChange={e=>{setCaPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label><label>{t("Liste de révocation cliente DER","Client DER revocation list")}<input required value={crlPath} onChange={e=>{setCrlPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label></>}
+ {(authType==="certificate"||authType==="mixed"||directoryCertificate!=="none")&&<><label>{t("Certificat public de l’autorité cliente DER","Client authority public DER certificate")}<input required value={caPath} onChange={e=>{setCaPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label><label>{t("Liste de révocation cliente DER","Client DER revocation list")}<input required value={crlPath} onChange={e=>{setCrlPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label></>}
  <h4>{t("3. Protection des accès VPN","3. VPN access protection")}</h4>
  {policyReadError&&<p role="alert">{policyReadError}</p>}
  {!expertPolicy&&!indexedCustody&&authorities?.length===0&&!installed&&<button type="button" className="primary" disabled={revision===null} onClick={()=>void initializeProtection()}>{t("Initialiser la protection du serveur","Set up server protection")}</button>}

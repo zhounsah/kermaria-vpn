@@ -740,6 +740,48 @@ try{
      if (updated.SubjectId != subject || updated.Effective.Any(mode => mode.Allowed) || directory.HasEnabledAccount("qa-org") ||
          directory.Verify("qa-org", "qa-hub", "fixture-user", password, "l2") is not null)
          throw new InvalidOperationException("Disabled local account retained access");
+     string certPin = new('a', 64), newPin = new('b', 64);
+     const string dualPath = "/api/v1/local-hub-accounts/qa-org/qa-other";
+     string revision = directory.Read("qa-org", "qa-other").Revision;
+     var combinedAccounts = new[] { "both-proofs", "no-cert", "wrong-cert", "wrong-password" }.Select(name =>
+         new LocalHubAccountInput(name, true, [], ["l2"], [], password, AuthenticationType: "certificate_password",
+             ClientCertificateSha256: JsonSerializer.SerializeToElement(certPin))).ToArray();
+     string incomplete = JsonSerializer.Serialize(new LocalHubAccountChange([], [combinedAccounts[0] with { ClientCertificateSha256 = default }]), webJson);
+     using (await Check("dual proof account requires a certificate", authenticated, dualPath,
+         HttpStatusCode.BadRequest, HttpMethod.Put, incomplete, true, revision)) { }
+     using var combinedReply = await Check("certificate and password accounts stored through the hub API", authenticated,
+         dualPath, HttpStatusCode.OK, HttpMethod.Put, JsonSerializer.Serialize(new LocalHubAccountChange([], combinedAccounts), webJson), true, revision);
+     var dual = combinedReply.RootElement.Deserialize<LocalHubAccountsView>(webJson)!;
+     if (dual.Accounts.Length != 4 || dual.Accounts.Any(value => value.AuthenticationType != "certificate_password" || value.ClientCertificateSha256 != certPin))
+         throw new InvalidOperationException("Dual proof account lost its configured public certificate");
+     async Task<JsonDocument> CombinedLogin(string user, string passwordInput, string? verifiedCertificate)
+     {
+         var body = JsonSerializer.SerializeToUtf8Bytes(new
+         {
+             token = Encoding.ASCII.GetString(engineToken), organizationId = "qa-org", hubId = "qa-other", layer = 2,
+             username = "local\\" + user, password = passwordInput, clientCertificateSha256 = verifiedCertificate
+         });
+         try { return JsonDocument.Parse(await CommercialDirectoryAuthenticationApi.VerifyPipeRequest(body, product, root)); }
+         finally { CryptographicOperations.ZeroMemory(body); }
+     }
+     using var both = await CombinedLogin("both-proofs", password, certPin);
+     using var absentCert = await CombinedLogin("no-cert", password, null);
+     using var otherCert = await CombinedLogin("wrong-cert", password, newPin);
+     using var otherPassword = await CombinedLogin("wrong-password", "incorrect-fixture-secret", certPin);
+     if (!both.RootElement.GetProperty("authenticated").GetBoolean() ||
+         new[] { absentCert, otherCert, otherPassword }.Any(value => value.RootElement.GetProperty("authenticated").GetBoolean()))
+         throw new InvalidOperationException("Certificate and password account did not require both proofs");
+     var acceptedProof = new ConfigurationStore.LocalAuthorizationCheck("qa-other",
+         both.RootElement.GetProperty("subjectId").GetString()!, 2, both.RootElement.GetProperty("sessionEpoch").GetString()!);
+     if (!product.CheckLocalAuthorizations("qa-org", [acceptedProof], null, () => true)[0])
+         throw new InvalidOperationException("Dual proof session could not be confirmed");
+     var rotated = combinedAccounts.Select(row => row with { Password = null,
+         ClientCertificateSha256 = JsonSerializer.SerializeToElement(row.Username == "both-proofs" ? newPin : certPin) }).ToArray();
+     using (await Check("certificate can rotate while retaining the account password", authenticated, dualPath, HttpStatusCode.OK,
+         HttpMethod.Put, JsonSerializer.Serialize(new LocalHubAccountChange([], rotated), webJson), true, dual.Revision)) { }
+     if (product.CheckLocalAuthorizations("qa-org", [acceptedProof], null, () => true)[0])
+         throw new InvalidOperationException("Rotating the certificate did not revoke its authenticated session");
+     Console.WriteLine("PASS broker requires both proofs and revokes the previous certificate assignment");
  }
  finally { CryptographicOperations.ZeroMemory(engineToken); }
  var beforeDelete = product.Read();

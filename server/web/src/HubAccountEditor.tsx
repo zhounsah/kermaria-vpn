@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import type { LocalAccount, LocalGroup, LocalRules } from "./localHubAccountApi";
 
+export type HubAuthentication = "radius" | "password" | "certificate_password";
+
 export type HubAccountChange = LocalRules & {
   username: string;
   fullName?: string | null;
@@ -9,21 +11,26 @@ export type HubAccountChange = LocalRules & {
   enabled: boolean;
   groupIds: string[];
   password?: string;
-  authenticationType?: "radius" | "password";
+  authenticationType?: HubAuthentication;
   radiusUsername?: string | null;
+  clientCertificateSha256?: string;
 };
 
-export default function HubAccountEditor({ account, groups, radius, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan, onSave }: {
+export default function HubAccountEditor({ account, groups, authentication, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan,
+  onReadCertificate, onSave }: {
   account: LocalAccount | null;
   groups: LocalGroup[];
-  radius: boolean;
+  authentication: HubAuthentication;
   disabled: boolean;
   defaultGroupId: string | null;
   automaticActivation: boolean;
   defaultEthernetVlan: number | null;
+  onReadCertificate: (file: File) => Promise<string>;
   onSave: (change: HubAccountChange, activate: boolean) => Promise<void>;
 }) {
   const { t } = useLanguage();
+  const radius = authentication === "radius";
+  const combined = authentication === "certificate_password";
   const [username, setUsername] = useState(account?.username ?? "");
   const [enabled, setEnabled] = useState(account?.enabled ?? true);
   const [groupIds, setGroupIds] = useState(account?.groupIds ?? (defaultGroupId ? [defaultGroupId] : []));
@@ -32,11 +39,13 @@ export default function HubAccountEditor({ account, groups, radius, disabled, de
     denyModes: account?.denyModes ?? []
   });
   const [error, setError] = useState("");
+  const [certificate, setCertificate] = useState(account?.clientCertificateSha256 ?? "");
+  const [importing, setImporting] = useState(false);
   const usesOnlyDefaultGroup = !account && !!defaultGroupId && groupIds.length === 1 && groupIds[0] === defaultGroupId &&
     rules.allowModes.length === 0 && rules.denyModes.length === 0;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled) return;
+    if (disabled || importing || combined && !certificate) return;
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(username)) {
       setError(t("L’identifiant doit contenir de 1 à 64 lettres, chiffres, points, tirets ou underscores.", "The username must contain 1 to 64 letters, digits, periods, hyphens or underscores."));
       return;
@@ -61,11 +70,22 @@ export default function HubAccountEditor({ account, groups, radius, disabled, de
       return;
     }
     await onSave({ username, enabled, groupIds, fullName, description, ...rules,
-      ...(radius ? { authenticationType: "radius", radiusUsername } : password ? { password } : {}) },
+      ...(password ? { password } : {}),
+      ...(radius ? { authenticationType: "radius", radiusUsername } : {}),
+      ...(combined ? { authenticationType: "certificate_password", clientCertificateSha256: certificate } : {}) },
       !usesOnlyDefaultGroup || automaticActivation);
   }
+  async function readCertificate(file?: File) {
+    if (!file || importing) return;
+    setCertificate("");
+    setError("");
+    setImporting(true);
+    try { setCertificate(await onReadCertificate(file)); }
+    catch { setError(t("Choisissez un certificat client public au format DER.", "Choose a DER-encoded public client certificate.")); }
+    finally { setImporting(false); }
+  }
   return <form onSubmit={event => void submit(event)}>
-    <fieldset disabled={disabled}>
+    <fieldset disabled={disabled || importing}>
       <label>{t("Identifiant", "Username")}<input required readOnly={!!account} autoComplete="off" maxLength={64}
         value={username} onChange={event => setUsername(event.target.value)}/></label>
       {radius ? <label>{t("Identifiant chez le fournisseur (facultatif)", "Provider username (optional)")}
@@ -74,6 +94,11 @@ export default function HubAccountEditor({ account, groups, radius, disabled, de
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
       <label>{t("Confirmer le mot de passe", "Confirm password")}
         <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required={!account}/></label></>}
+      {combined && <>
+        <label>{t("Certificat client public (DER)", "Public client certificate (DER)")}
+          <input type="file" accept=".der,.cer,application/pkix-cert" onChange={event => void readCertificate(event.target.files?.[0])}/></label>
+        {certificate && <p role="status">{t("Certificat associé à ce compte.", "Certificate assigned to this account.")}</p>}
+      </>}
       {defaultEthernetVlan !== null && <label><input type="checkbox" checked={rules.allowModes.includes("l2")}
         onChange={event => {
           const allowed = event.target.checked;
@@ -105,7 +130,7 @@ export default function HubAccountEditor({ account, groups, radius, disabled, de
         </select></label>)}
       </details>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" type="submit">{t("Enregistrer", "Save")}</button>
+      <button className="primary" type="submit" disabled={combined && !certificate}>{t("Enregistrer", "Save")}</button>
     </fieldset>
   </form>;
 }

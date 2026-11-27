@@ -110,6 +110,8 @@ public static class CommercialDirectoryAuthenticationApi
             var configuration = product.Read();
             if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
             bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
+            if (login.ClientCertificateSha256 is not null &&
+                (!local || !LocalHubAccounts.ValidCertificateDigest(login.ClientCertificateSha256))) return Denied();
             bool haManaged = product.RequiresAuthority();
             var accountLease = haManaged && local ? localAccountAuthority?.Invoke() : null;
             if (haManaged && accountLease is null) return Denied();
@@ -155,9 +157,10 @@ public static class CommercialDirectoryAuthenticationApi
                     else authentication = await Task.Run(() =>
                     {
                         if (!product.RequiresAuthority())
-                            return accounts?.VerifySession(login.OrganizationId, login.HubId!, localName, login.Password, mode);
+                            return accounts?.VerifySession(login.OrganizationId, login.HubId!, localName, login.Password, mode,
+                                login.ClientCertificateSha256);
                         return accountLease is null ? null : product.VerifyHaLocalSession(accountLease, login.OrganizationId,
-                            login.HubId!, localName, login.Password, mode);
+                            login.HubId!, localName, login.Password, mode, login.ClientCertificateSha256);
                     });
                     return authentication is null ? Denied() : JsonSerializer.SerializeToUtf8Bytes(new
                     {
@@ -258,7 +261,8 @@ public static class CommercialDirectoryAuthenticationApi
         { return UnavailableAuthorization(); }
     }
 
-    sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null);
+    sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null,
+        string? ClientCertificateSha256 = null);
     static bool VerifyToken(string root,string? token)
     {
         if(token is not { Length: 64 } || token.Any(c=>c>127))return false;

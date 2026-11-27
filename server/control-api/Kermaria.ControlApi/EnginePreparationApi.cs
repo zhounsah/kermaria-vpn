@@ -12,7 +12,8 @@ using Kermaria.Configuration;
 public static class EnginePreparationApi
 {
     sealed record Input(string OperationId,string OrganizationId,string BindAddress,int Port,string[] AllowedPeers,string ServerCertificatePath,Dictionary<string,string> Policy,string Reason,ClientPki? ClientPki=null,string AuthenticationType="directory_broker",string? AuthorityId=null,
-        int? CertificatePort=null, string? CertificateBindAddress=null, string? PipeName=null, int? ControlPort=null, IndexedCustody? IndexedCustody=null);
+        int? CertificatePort=null, string? CertificateBindAddress=null, string? PipeName=null, int? ControlPort=null, IndexedCustody? IndexedCustody=null,
+        bool OptionalDirectoryClientCertificate=false);
     sealed record ClientPki(string CaPath,string BaseCrlPath);
     sealed record IndexedCustody(string ProviderIdentity,string PublicationDirectory,string ServerCaDer,string ServerCrlDer,string ClientCertificateDer);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
@@ -133,6 +134,8 @@ public static class EnginePreparationApi
                 if(!IPAddress.TryParse(input.BindAddress,out var bind)||input.Port is <1 or >65535||input.ControlPort is <1 or >65535||input.ControlPort==input.Port||input.AllowedPeers is null||input.AllowedPeers.Length>32||input.AllowedPeers.Any(p=>!IPAddress.TryParse(p,out _)))throw new InvalidDataException("Explicit endpoint required");
                 if(input.AuthenticationType is not("directory_broker" or "certificate" or "mixed"))throw new InvalidDataException("Unsupported authentication method");
                 if(input.AuthenticationType is ("certificate" or "mixed")&&input.ClientPki is null)throw new InvalidDataException("Client CA and CRL required for certificate authentication");
+                if(input.OptionalDirectoryClientCertificate&&(input.AuthenticationType=="certificate"||input.ClientPki is null))
+                    throw new InvalidDataException("Optional directory certificates require a password listener, client CA and CRL");
                 bool brokerMode=EngineProvisionApi.UsesDirectoryBroker(input.AuthenticationType);
                 if(brokerMode&&(pipeName.Length is <1 or >120||pipeName.Any(c=>!char.IsAsciiLetterOrDigit(c)&&c is not('-' or '_' or '.'))))throw new InvalidDataException("Invalid local pipe name");
                 IPAddress certificateBind=bind;
@@ -217,6 +220,7 @@ public static class EnginePreparationApi
                     configNode["certificate_port"]=input.CertificatePort!.Value;
                 }
                 if(input.ClientPki is not null)configNode["client_pki"]=new System.Text.Json.Nodes.JsonObject{["ca_der"]=input.ClientPki.CaPath,["base_crl_der"]=input.ClientPki.BaseCrlPath};
+                if(input.OptionalDirectoryClientCertificate)configNode["optional_directory_client_certificate"]=true;
                 byte[] configBytes=JsonSerializer.SerializeToUtf8Bytes(configNode,Json);Write(source,configBytes);
                 JsonFile(ready,new{actor=who,reason,revision,requestSha256=requestHash,engineConfigSha256=Hash(configBytes),at=DateTimeOffset.UtcNow,serviceInstalled=false});
                 return Results.Json(new{ok=true,engineConfigPath=source,configurationPrepared=true,serviceInstalled=false,replayed=false});

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -25,6 +27,20 @@ if (args is ["--browser-radius-provider-fixture", var browserFixture, var fixtur
     new RadiusHubSettingsStore(fixture).Commit(product, fixtureOrganization, fixtureHub, 0,
         new RadiusHubProvider("localhost", 65534, "browser-fixture", new string('a', 64)),
         "fixture", "Configure an isolated browser test provider");
+    return;
+}
+if (args is ["--browser-client-certificate-fixture", var certificateFixture])
+{
+    string fixture = Path.GetFullPath(certificateFixture);
+    if (!File.Exists(Path.Combine(fixture, "browser-fixture.token")))
+        throw new InvalidDataException("Browser test data directory required");
+    using var key = RSA.Create(2048);
+    var request = new CertificateRequest("CN=Client browser fixture", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+    request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.2") }, true));
+    using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+    using var file = new FileStream(Path.Combine(fixture, "browser-client.cer"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+    file.Write(certificate.Export(X509ContentType.Cert));
     return;
 }
 if (args is ["--admission-client-contract"])

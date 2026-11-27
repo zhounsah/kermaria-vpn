@@ -82,7 +82,8 @@ test("commercial console saves a hub, password accounts and ACL through its real
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    if (request.method() === "POST" && (path.startsWith("/api/v1/policy-authoring/") || path.startsWith("/api/v1/engine-setup/policy/")))
+    if (request.method() === "POST" && path !== "/api/v1/policy-authoring/certificate/import" &&
+        (path.startsWith("/api/v1/policy-authoring/") || path.startsWith("/api/v1/engine-setup/policy/")))
       policyWrites.push(path);
   });
   page.setDefaultTimeout(10_000);
@@ -166,6 +167,20 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(await radiusDialog.locator('input[type="password"]').count(), 0);
   await submit("PUT", accountsPath, button("Enregistrer", radiusDialog));
   await page.getByRole("row").filter({ hasText: "compte-radius" }).getByRole("cell", { name: "RADIUS", exact: true }).waitFor();
+  const certificateFixture = spawn("dotnet", [initializer, "--browser-client-certificate-fixture", data],
+    { windowsHide: true, stdio: ["ignore", "ignore", "inherit"], env });
+  assert.equal((await once(certificateFixture, "exit"))[0], 0);
+  await button("Créer un utilisateur").click();
+  const bothProofs = page.getByRole("dialog");
+  await bothProofs.getByLabel("Type d’authentification").selectOption("certificate_password");
+  await bothProofs.getByLabel("Identifiant", { exact: true }).fill("compte-certificat");
+  await fillPassword("Mot de passe", bothProofs);
+  assert.equal(await button("Enregistrer", bothProofs).isDisabled(), true);
+  await bothProofs.getByLabel("Certificat client public (DER)", { exact: true }).setInputFiles(resolve(data, "browser-client.cer"));
+  await bothProofs.getByText("Certificat associé à ce compte.", { exact: true }).waitFor();
+  await submit("PUT", accountsPath, button("Enregistrer", bothProofs));
+  await page.getByRole("row").filter({ hasText: "compte-certificat" })
+    .getByRole("cell", { name: "Certificat et mot de passe", exact: true }).waitFor();
 
   await button("Groupes et accès").click();
   await button("Créer un groupe local").click();
@@ -184,10 +199,10 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await userDialog.getByLabel("Description", { exact: true }).fill("Identité locale de test");
   await userDialog.getByText("Groupes et droits du compte", { exact: true }).click();
   await userDialog.getByRole("checkbox", { name: "Groupe recette", exact: true }).check();
-  async function fillPassword(label) {
+  async function fillPassword(label, dialog = userDialog) {
     const password = randomBytes(24).toString("hex");
-    await userDialog.getByLabel(label, { exact: true }).fill(password);
-    await userDialog.getByLabel("Confirmer le mot de passe", { exact: true }).fill(password);
+    await dialog.getByLabel(label, { exact: true }).fill(password);
+    await dialog.getByLabel("Confirmer le mot de passe", { exact: true }).fill(password);
   }
   await fillPassword("Mot de passe");
   assert.equal(await userDialog.locator('input[type="file"]').count(), 0);
@@ -267,6 +282,8 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await button("Hubs virtuels").click();
   await button("Gérer Hub de la recette locale").click();
   await page.getByRole("row").filter({ hasText: "compte-radius" }).getByRole("cell", { name: "RADIUS", exact: true }).waitFor();
+  await page.getByRole("row").filter({ hasText: "compte-certificat" })
+    .getByRole("cell", { name: "Certificat et mot de passe", exact: true }).waitFor();
   await account.getByText("Désactivé", { exact: true }).waitFor();
   await account.getByText("Compte de la recette", { exact: true }).waitFor();
   await button("Sessions").click();

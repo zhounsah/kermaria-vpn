@@ -107,7 +107,18 @@ impl Endpoint {
             CertificateRevocationListDer<'static>,
         )>,
     ) -> Result<Self, Error> {
-        if address.port() == 0 {
+        Self::bind_with_optional_client_certificate(address, certificate, client_pki, false).await
+    }
+
+    /// Request and validate a certificate when offered, while allowing password-only
+    /// accounts to complete TLS without a client certificate.
+    pub async fn bind_with_optional_client_certificate(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        client_pki: Option<(CertificateDer<'static>, CertificateRevocationListDer<'static>)>,
+        optional: bool,
+    ) -> Result<Self, Error> {
+        if address.port() == 0 || optional && client_pki.is_none() {
             return Err(Error::TlsConfiguration);
         }
         let builder =
@@ -116,7 +127,8 @@ impl Endpoint {
             let verifier =
                 rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?))
                     .with_crls([crl])
-                    .enforce_revocation_expiration()
+                    .enforce_revocation_expiration();
+            let verifier = if optional { verifier.allow_unauthenticated() } else { verifier }
                     .build()
                     .map_err(|_| Error::TlsConfiguration)?;
             builder.with_client_cert_verifier(verifier)

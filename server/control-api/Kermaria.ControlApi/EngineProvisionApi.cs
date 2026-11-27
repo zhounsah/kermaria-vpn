@@ -126,7 +126,7 @@ public static partial class EngineProvisionApi
         string[] required={"mode","bind_ip","port","allowed_peers","server_certificate_der","server_certificate_sha256","policy_document","policy_signature","policy_public_key","policy_organization","production_authority","policy_state","policy_journal_key","listeners_file","identity_directory","administration","authentication"};
         if(r.ValueKind!=JsonValueKind.Object||required.Any(n=>!r.TryGetProperty(n,out _))||
            r.EnumerateObject().Any(p=>!required.Contains(p.Name,StringComparer.Ordinal)&&p.Name is not
-              ("client_pki" or "proxy_protocol_v2" or "ingress_probe_key_file" or "certificate_bind_ip" or "certificate_port" or "startup_checkpoint_custodian"))||
+              ("client_pki" or "optional_directory_client_certificate" or "proxy_protocol_v2" or "ingress_probe_key_file" or "certificate_bind_ip" or "certificate_port" or "startup_checkpoint_custodian"))||
            r.GetProperty("mode").GetString()!="COMMERCIAL")throw new Refusal("invalid_commercial_schema");
         if(!IPAddress.TryParse(r.GetProperty("bind_ip").GetString(),out var bindAddress)||!r.GetProperty("port").TryGetInt32(out int port)||port is <1 or >65535 ||
            r.GetProperty("allowed_peers").ValueKind!=JsonValueKind.Array||r.GetProperty("allowed_peers").GetArrayLength()>32||
@@ -218,6 +218,10 @@ public static partial class EngineProvisionApi
         }
         var a=r.GetProperty("authentication");if(a.ValueKind!=JsonValueKind.Object)throw new Refusal("invalid_authentication");
         string kind=a.GetProperty("type").GetString()??"";
+        if(r.TryGetProperty("optional_directory_client_certificate",out var optionalCertificate)&&
+            (optionalCertificate.ValueKind is not(JsonValueKind.True or JsonValueKind.False) ||
+             optionalCertificate.GetBoolean()&&(!UsesDirectoryBroker(kind)||clientPki.ValueKind!=JsonValueKind.Object)))
+            throw new Refusal("optional_directory_client_certificate_invalid");
         bool hasCertificatePort=r.TryGetProperty("certificate_port",out var certificatePort);
         bool hasCertificateBind=r.TryGetProperty("certificate_bind_ip",out var certificateBind);
         if(kind=="mixed")

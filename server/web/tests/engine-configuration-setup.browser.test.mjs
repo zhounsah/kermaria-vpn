@@ -96,6 +96,16 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   assert.equal(preparation.policy.document, "policy");
   assert.equal(preparation.policy.trustAnchorSha256, "hash");
   assert.equal("indexedCustody" in preparation, false);
+  assert.equal("optionalDirectoryClientCertificate" in preparation, false);
+  const directoryCertificate = page.getByLabel("Certificat client sur l’écoute des comptes");
+  await directoryCertificate.selectOption("optional");
+  await page.getByLabel("Certificat public de l’autorité cliente DER").fill("C:\\fixture\\client-ca.der");
+  await page.getByLabel("Liste de révocation cliente DER").fill("C:\\fixture\\client.crl");
+  await prepare.click();
+  await page.getByText("Configuration préparée. Le service n’est ni installé ni démarré.").waitFor();
+  assert.equal(preparation.optionalDirectoryClientCertificate, true);
+  assert.deepEqual(preparation.clientPki, { caPath: "C:\\fixture\\client-ca.der", baseCrlPath: "C:\\fixture\\client.crl" });
+  await directoryCertificate.selectOption("none");
   await page.getByText("Protection existante et options avancées").click();
   await page.getByText("Protection indépendante au démarrage").click();
   await page.getByLabel("Utiliser le dépositaire configuré et les publications indexées").check();

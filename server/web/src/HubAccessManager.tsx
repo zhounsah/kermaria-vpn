@@ -2,7 +2,7 @@ import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
-import HubAccountEditor, { type HubAccountChange } from "./HubAccountEditor";
+import HubAccountEditor, { type HubAccountChange, type HubAuthentication } from "./HubAccountEditor";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
 import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
@@ -18,7 +18,7 @@ type Props = { organizationId: string; hubId: string; disabled: boolean; token?:
   onReviewPolicy?: (scope: LocalHubScope) => void; onUsersChanged?: () => void; onCreateAdAttachment?: () => void };
 type Group = { id: string; organizationId: string; hubId: string; name: string; enabled: boolean; [key: string]: unknown };
 type User = { id: string; organizationId: string; hubId: string; displayName: string; certificateSha256: string; certificateDerBase64?: string; groupIds: string[]; enabled: boolean; [key: string]: unknown };
-type AuthType = "password" | "certificate" | "ad" | "radius";
+type AuthType = HubAuthentication | "certificate" | "ad";
 type Directory = { schemaVersion: 1; revision: number; groups: Group[]; users: User[]; [key: string]: unknown };
 type Editor = { kind: "user"; originalId: string | null; originalFingerprint: string | null; value: User } | { kind: "group"; originalId: string | null; originalFingerprint: string | null; value: Group };
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -211,6 +211,17 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         { ...current, value: { ...current.value, certificateDerBase64, certificateSha256 } } : current);
     } catch { setEditError(t("Impossible de lire le certificat public.", "Unable to read the public certificate.")); }
     finally { setBusy(false); }
+  }
+  async function readAccountCertificate(file: File): Promise<string> {
+    if (!file.size || file.size > 8192) throw new Error("certificate_size");
+    const data = new Uint8Array(await file.arrayBuffer());
+    const certificateDerBase64 = btoa(Array.from(data, byte => String.fromCharCode(byte)).join(""));
+    const result = await request("/api/v1/policy-authoring/certificate/import", token, {
+      method: "POST", body: JSON.stringify({ certificateDerBase64 })
+    });
+    if (!isObject(result) || typeof result.certificateSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.certificateSha256))
+      throw new Error("certificate_invalid");
+    return result.certificateSha256;
   }
   function accountInput(account: LocalAccount): HubAccountChange {
     const { username, enabled, groupIds, allowModes, denyModes } = account;
@@ -428,7 +439,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         <th>{t("Groupes", "Groups")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>
         {localAccounts?.accounts.map(account => <tr key={account.subjectId}>
           <td>{account.username}{account.fullName && <span className="ham-secondary-text">{account.fullName}</span>}</td>
-          <td>{account.authenticationType === "radius" ? "RADIUS" : t("Mot de passe local", "Local password")}</td>
+          <td>{account.authenticationType === "radius" ? "RADIUS" : account.authenticationType === "certificate_password"
+            ? t("Certificat et mot de passe", "Certificate and password") : t("Mot de passe local", "Local password")}</td>
           <td>{account.groupIds.map(id => localAccounts.groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{account.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
           <td className="ham-actions">
@@ -505,11 +517,12 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         <option value="radius" disabled={!radiusConfigured}>{radiusConfigured ? "RADIUS" :
           t("RADIUS — fournisseur à configurer", "RADIUS — provider setup required")}</option>
         <option disabled>{t("Certificat signé — indisponible", "Signed certificate — unavailable")}</option>
-        <option disabled>{t("Certificat et mot de passe — indisponible", "Certificate and password — unavailable")}</option>
+        <option value="certificate_password">{t("Certificat et mot de passe", "Certificate and password")}</option>
       </select></label>}
-      {(authType === "password" || authType === "radius" || localEdit) && (localAccounts ?
+      {(authType === "password" || authType === "radius" || authType === "certificate_password" || localEdit) && (localAccounts ?
         <HubAccountEditor key={authType ?? localEdit?.subjectId} account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
-          radius={authType === "radius" || localEdit?.authenticationType === "radius"}
+          authentication={localEdit?.authenticationType ?? (authType === "radius" || authType === "certificate_password" ? authType : "password")}
+          onReadCertificate={readAccountCertificate}
           defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true}
           defaultEthernetVlan={defaultEthernetVlan} onSave={saveLocalAccount}/> :
         <p role="status">{t("Les comptes locaux doivent être chargés avant l’enregistrement.", "Local accounts must be loaded before saving.")}</p>)}

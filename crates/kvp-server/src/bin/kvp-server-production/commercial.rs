@@ -46,6 +46,8 @@ struct Config {
     authentication: Authentication,
     #[serde(default)]
     client_pki: Option<ClientPki>,
+    #[serde(default)]
+    optional_directory_client_certificate: bool,
 }
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,6 +99,7 @@ impl Config {
             || kvp_transport_quic::server_identity::parse_sha256(&c.server_certificate_sha256)
                 .is_err()
             || !matches!(c.authentication.kind.as_str(), "directory_broker" | "certificate" | "mixed")
+            || c.optional_directory_client_certificate && (c.authentication.kind == "certificate" || c.client_pki.is_none())
             || (c.authentication.kind == "certificate" && (c.client_pki.is_none() || c.authentication.pipe_name.is_some() || c.authentication.token_file.is_some() || c.authentication.broker_executable.is_some() || c.authentication.broker_executable_sha256.is_some()))
             || (c.authentication.kind != "mixed" && (c.certificate_bind_ip.is_some() || c.certificate_port.is_some()))
             || (c.authentication.kind == "mixed" && (c.client_pki.is_none()
@@ -192,6 +195,20 @@ fn mixed_config_requires_distinct_ports_pki_and_broker() {
         "client_pki":{"ca_der":"C:\\fixture\\ca","base_crl_der":"C:\\fixture\\crl"}
     });
     assert!(parse(&value));
+    let mut accounts = value.clone();
+    accounts.as_object_mut().unwrap().remove("certificate_port");
+    accounts["authentication"]["type"] = "directory_broker".into();
+    let original = Config::parse(&serde_json::to_vec(&accounts).unwrap()).unwrap();
+    assert!(!original.optional_directory_client_certificate && original.client_pki.is_some());
+    accounts["optional_directory_client_certificate"] = true.into();
+    assert!(parse(&accounts));
+    let mut without_ca = accounts.clone();
+    without_ca.as_object_mut().unwrap().remove("client_pki");
+    assert!(!parse(&without_ca));
+    accounts["authentication"] = serde_json::json!({"type":"certificate"});
+    assert!(!parse(&accounts));
+    accounts.as_object_mut().unwrap().remove("optional_directory_client_certificate");
+    assert!(parse(&accounts));
     let mut indexed = value.clone();
     indexed["production_authority"]["publication_directory"] = serde_json::json!("C:\\fixture\\publications");
     assert!(parse(&indexed));
@@ -740,8 +757,9 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             Some(kvp_transport_quic::certificate_tls::Endpoint::bind(c.certificate_address().ok_or("certificate address required")?, identity.clone(), ca, crl)
                 .await?.with_proxy_protocol_v2(c.proxy_protocol_v2))
         } else { None };
-        let directory_pki = if mixed_mode { None } else { client_pki };
-        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(c.address(), identity, directory_pki)
+        let directory_pki = if mixed_mode && !c.optional_directory_client_certificate { None } else { client_pki };
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_with_optional_client_certificate(
+            c.address(), identity, directory_pki, c.optional_directory_client_certificate)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         let a = &c.authentication;

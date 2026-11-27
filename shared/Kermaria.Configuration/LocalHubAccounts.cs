@@ -13,13 +13,15 @@ public sealed record LocalHubAccountInput(string Username, bool Enabled, string[
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement FullName = default,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Description = default,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement RadiusUsername = default);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement RadiusUsername = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement ClientCertificateSha256 = default);
 public sealed record LocalHubAccountChange(LocalHubGroup[] Groups, LocalHubAccountInput[] Accounts);
 public sealed record LocalHubEffectiveMode(string Mode, bool Allowed, string[] Sources);
 public sealed record LocalHubAccountView(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
     string SubjectId, LocalHubEffectiveMode[] Effective, string? FullName = null, string? Description = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RadiusUsername = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RadiusUsername = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientCertificateSha256 = null);
 public sealed record LocalHubAccountsView(string Revision, LocalHubGroup[] Groups, LocalHubAccountView[] Accounts);
 
 public sealed class LocalHubAccounts
@@ -49,6 +51,8 @@ public sealed class LocalHubAccounts
         public string? AuthenticationType { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? RadiusUsername { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ClientCertificateSha256 { get; init; }
     }
     internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
     internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
@@ -157,11 +161,12 @@ public sealed class LocalHubAccounts
     public string? Verify(string org, string hub, string username, string password, string mode)
         => VerifySession(org, hub, username, password, mode)?.SubjectId;
 
-    public Authentication? VerifySession(string org, string hub, string username, string password, string mode)
+    public Authentication? VerifySession(string org, string hub, string username, string password, string mode,
+        string? verifiedClientCertificateSha256 = null)
     {
         if (ConfigurationStore.IsHaManaged(root)) return null;
         var snapshot = LoadStandalone();
-        var result = VerifySessionSnapshot(snapshot, org, hub, username, password, mode);
+        var result = VerifySessionSnapshot(snapshot, org, hub, username, password, mode, verifiedClientCertificateSha256);
         return result is not null && LoadStandalone().Revision == snapshot.Revision &&
             !ConfigurationStore.IsHaManaged(root) ? result : null;
     }
@@ -181,12 +186,16 @@ public sealed class LocalHubAccounts
     internal static string? VerifySnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
         => VerifySessionSnapshot(snapshot, org, hub, username, password, mode)?.SubjectId;
 
-    internal static Authentication? VerifySessionSnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode)
+    internal static Authentication? VerifySessionSnapshot(Snapshot snapshot, string org, string hub, string username, string password, string mode,
+        string? verifiedClientCertificateSha256 = null)
     {
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
         if (entry is { AuthenticationType: "radius" }) return null;
+        if (entry is { AuthenticationType: "certificate_password" } &&
+            (!ValidCertificateDigest(verifiedClientCertificateSha256) ||
+             !string.Equals(entry.ClientCertificateSha256, verifiedClientCertificateSha256, StringComparison.Ordinal))) return null;
         // Missing users incur Argon2 work and cannot authenticate. Legacy PBKDF2
         // has a different cost, so this does not guarantee account timing anonymity.
         if (entry?.PasswordAlgorithm is not null && entry.PasswordAlgorithm != LocalPasswordHash.Algorithm) return null;
@@ -354,11 +363,13 @@ public sealed class LocalHubAccounts
         {
             existing.TryGetValue(next.Username, out var old);
             string authentication = next.AuthenticationType ?? old?.AuthenticationType ?? "password";
-            if (authentication is not ("password" or "radius") || authentication == "radius" && (!allowRadius || next.Password is not null))
+            if (authentication is not ("password" or "radius" or "certificate_password") ||
+                authentication == "radius" && (!allowRadius || next.Password is not null))
                 throw new InvalidDataException("Invalid account authentication method");
             bool radius = authentication == "radius";
-            bool changedMethod = old is not null && (old.AuthenticationType == "radius") != radius;
-            if (!radius && next.Password is null && (old is null || changedMethod))
+            bool combined = authentication == "certificate_password";
+            bool changedMethod = old is not null && (old.AuthenticationType ?? "password") != authentication;
+            if (!radius && next.Password is null && (old is null || old.AuthenticationType == "radius"))
                 throw new InvalidDataException("Local password required");
             if (radius && (old is null || changedMethod || next.Enabled && !old.Enabled) &&
                 new RadiusHubSettingsStore(root).Read(org, hub)?.Settings is null)
@@ -368,14 +379,19 @@ public sealed class LocalHubAccounts
             string? radiusName = ReadPresentation(next.RadiusUsername, radius ? old?.RadiusUsername : null, 253);
             if (!ValidRadiusUsername(radiusName) || !radius && radiusName is not null)
                 throw new InvalidDataException("Invalid provider username");
+            string? certificate = ReadPresentation(next.ClientCertificateSha256, combined ? old?.ClientCertificateSha256 : null, 64);
+            if (combined ? !ValidCertificateDigest(certificate) : certificate is not null)
+                throw new InvalidDataException("Invalid client certificate reference");
             byte[] salt = radius ? [] : next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
             byte[] hash = radius ? [] : next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
             return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash)
             {
-                AuthenticationType = radius ? "radius" : null,
+                AuthenticationType = authentication == "password" ? null : authentication,
                 RadiusUsername = radiusName,
+                ClientCertificateSha256 = certificate,
                 PasswordAlgorithm = radius ? null : next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
                 SessionEpoch = old is null || changedMethod || next.Password is not null || old.Enabled && !next.Enabled ||
+                    old.ClientCertificateSha256 != certificate ||
                     radius && (old.RadiusUsername != radiusName || radiusName is null && old.Username != next.Username)
                     ? Guid.NewGuid() : old.SessionEpoch,
                 FullName = fullName,
@@ -434,7 +450,7 @@ public sealed class LocalHubAccounts
         if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
         var accounts = scope.Accounts.Select(account => new LocalHubAccountView(account.Username, account.Enabled, account.GroupIds,
             account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray(),
-            account.FullName, account.Description, account.AuthenticationType, account.RadiusUsername)).ToArray();
+            account.FullName, account.Description, account.AuthenticationType, account.RadiusUsername, account.ClientCertificateSha256)).ToArray();
         return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
     }
 
@@ -499,12 +515,19 @@ public sealed class LocalHubAccounts
         }
     }
 
+    public static bool ValidCertificateDigest(string? digest) => digest is { Length: 64 } && digest.All(char.IsAsciiHexDigitLower);
+
+    private static bool HasLocalPassword(Account account) => account.Salt is { Length: 32 } && account.PasswordHash is { Length: 32 } &&
+        (account.PasswordAlgorithm is null or LocalPasswordHash.Algorithm);
+
     private static bool ValidStoredCredentials(Account account) => account.AuthenticationType switch
     {
-        null => account.Salt is { Length: 32 } && account.PasswordHash is { Length: 32 } &&
-            (account.PasswordAlgorithm is null or LocalPasswordHash.Algorithm) && account.RadiusUsername is null,
+        null => HasLocalPassword(account) && account.RadiusUsername is null && account.ClientCertificateSha256 is null,
+        "certificate_password" => HasLocalPassword(account) && account.RadiusUsername is null &&
+            account.SessionEpoch is not null && ValidCertificateDigest(account.ClientCertificateSha256),
         "radius" => account.Salt is { Length: 0 } && account.PasswordHash is { Length: 0 } &&
-            account.PasswordAlgorithm is null && account.SessionEpoch is not null && ValidRadiusUsername(account.RadiusUsername),
+            account.PasswordAlgorithm is null && account.SessionEpoch is not null && account.ClientCertificateSha256 is null &&
+            ValidRadiusUsername(account.RadiusUsername),
         _ => false
     };
 }

@@ -736,11 +736,12 @@ public sealed class ConfigurationStore
     public string? VerifyHaLocalAccount(HaRoleLease lease,string org,string hub,string username,string password,string mode)
         => VerifyHaLocalSession(lease, org, hub, username, password, mode)?.SubjectId;
 
-    public LocalHubAccounts.Authentication? VerifyHaLocalSession(HaRoleLease lease,string org,string hub,string username,string password,string mode)
+    public LocalHubAccounts.Authentication? VerifyHaLocalSession(HaRoleLease lease,string org,string hub,string username,string password,string mode,
+        string? verifiedClientCertificateSha256 = null)
     {
         RequireLease(lease);
         var snapshot=lease.Execute(ReadReplicatedLocalAccounts);
-        var subject=LocalHubAccounts.VerifySessionSnapshot(snapshot,org,hub,username,password,mode);
+        var subject=LocalHubAccounts.VerifySessionSnapshot(snapshot,org,hub,username,password,mode,verifiedClientCertificateSha256);
         return lease.Execute(()=>
         {
             var current=ReadReplicatedLocalAccounts();

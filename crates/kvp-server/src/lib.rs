@@ -2083,8 +2083,10 @@ fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transpo
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>, state: Arc<Mutex<State>>) {
     pending.spawn(async move {
         let request = endpoint.accept_with_organization(&peers, organization.as_deref()).await.ok()?;
+        let certificate_sha256 = request.client_certificate.as_ref().map(|certificate|
+            kvp_policy::fingerprint(certificate.as_ref()));
         let (sid, session_epoch, checked_at) = broker.verify_with_time(&request.organization_id, &request.hub_id, request.layer,
-            &request.username, request.password.as_bytes()).await.ok()?;
+            &request.username, request.password.as_bytes(), certificate_sha256.as_deref()).await.ok()?;
         let (required_group, epoch) = {
             let shared = state.lock().ok()?;
             let policy = shared.verified_policy.as_ref()?;

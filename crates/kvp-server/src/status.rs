@@ -2634,6 +2634,94 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
+    async fn optional_client_certificate_reaches_only_the_matching_password_account() {
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose,
+            IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        use tokio::io::AsyncWriteExt;
+
+        let ca_key = RcKey::generate().unwrap();
+        let mut authority = CertificateParams::new(Vec::<String>::new()).unwrap();
+        authority.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        authority.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = authority.self_signed(&ca_key).unwrap();
+        let issue = |usage| {
+            let key = RcKey::generate().unwrap();
+            let mut params = CertificateParams::new(vec!["localhost".into()]).unwrap();
+            params.extended_key_usages = vec![usage];
+            let cert = params.signed_by(&key, &ca, &ca_key).unwrap();
+            (cert.der().clone(), PrivatePkcs8KeyDer::from(key.serialize_der()))
+        };
+        let (server_cert, server_key) = issue(ExtendedKeyUsagePurpose::ServerAuth);
+        let (client_cert, client_key) = issue(ExtendedKeyUsagePurpose::ClientAuth);
+        let (other_cert, other_key) = issue(ExtendedKeyUsagePurpose::ClientAuth);
+        let crl = CertificateRevocationListParams {
+            this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2049, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![],
+            key_identifier_method: KeyIdMethod::Sha256,
+        }.signed_by(&ca, &ca_key).unwrap();
+        let identity = kvp_transport_quic::server_identity::from_pkcs8(vec![server_cert], PrivateKeyDer::Pkcs8(server_key)).unwrap();
+        let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reserved.local_addr().unwrap();
+        drop(reserved);
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_with_optional_client_certificate(address, identity,
+            Some((ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec()))), true).await.unwrap();
+
+        let username = "local\\fixture-user";
+        let sid = "local:0123456789abcdef0123456789abcdef";
+        let password = b"fixture-password";
+        let now = crate::unix_now().unwrap();
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[75;32]).unwrap();
+        let document = serde_json::to_vec(&serde_json::json!({
+            "version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
+            "bindings":[],"rules":[],"revoked_subjects":[],"subject_bindings":[{"organization_id":"org-a",
+            "subject_sid":sid,"hub_id":"hub","port_id":1,"vlan_id":7,"source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"]}]
+        })).unwrap();
+        let verified = crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signer.sign(&document).as_ref(),
+            signer.public_key().as_ref(), "org-a", now, |_| Ok(())).unwrap();
+        let server = crate::Server::new_commercial(verified).unwrap();
+        let plain = crate::directory_broker::Broker::fixture(username, password, sid);
+        let combined = plain.clone().with_fixture_certificate(kvp_policy::fingerprint(client_cert.as_ref()));
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.der().clone()).unwrap();
+        let alpn = kvp_transport_quic::directory_tls::ALPN;
+        let key_pair = Some((client_cert.clone(), client_key.clone_key()));
+        for (broker, credential, pass, expect) in [
+            (combined.clone(), key_pair, password.as_slice(), true),
+            (combined.clone(), None, password.as_slice(), false),
+            (combined.clone(), Some((other_cert, other_key)), password.as_slice(), false),
+            (combined, Some((client_cert, client_key)), b"fixture-wrong-password".as_slice(), false),
+            (plain, None, password.as_slice(), true),
+        ] {
+            let mut pending = tokio::task::JoinSet::new();
+            crate::spawn_directory_accept(&mut pending, endpoint.clone(), broker, vec![], None, server.state.clone());
+            let builder = rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_root_certificates(roots.clone());
+            let mut config = match credential {
+                Some((cert, key)) => builder.with_client_auth_cert(vec![cert], key.into()).unwrap(),
+                None => builder.with_no_client_auth(),
+            };
+            config.alpn_protocols = vec![alpn.to_vec()];
+            let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+            let mut tls = connector.connect(ServerName::try_from("localhost").unwrap(),
+                tokio::net::TcpStream::connect(address).await.unwrap()).await.unwrap();
+            let mut wire = b"KVP4\0\x04\x02\x05\x03".to_vec();
+            wire.extend_from_slice(&(username.len() as u16).to_be_bytes());
+            wire.extend_from_slice(&(pass.len() as u16).to_be_bytes());
+            wire.extend_from_slice(&[1;16]);
+            wire.extend_from_slice(b"org-ahub");
+            wire.extend_from_slice(username.as_bytes());
+            wire.extend_from_slice(pass);
+            tls.write_all(&wire).await.unwrap();
+            let outcome = tokio::time::timeout(std::time::Duration::from_secs(5), pending.join_next()).await.unwrap().unwrap().unwrap();
+            assert_eq!(outcome.is_some(), expect);
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
     async fn local_password_commercial_fabric_revokes_on_epoch_change() {
         mixed_tls_commercial_fabric(MixedTlsScenario::LocalEpoch).await;
     }

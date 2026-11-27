@@ -144,6 +144,8 @@ pub struct Broker {
     fixture: Option<(String, Vec<u8>, String)>,
     #[cfg(test)]
     fixture_access: Option<std::sync::Arc<std::sync::Mutex<FixtureAccess>>>,
+    #[cfg(all(test, windows))]
+    fixture_certificate: Option<String>,
 }
 
 #[cfg(test)]
@@ -195,7 +197,8 @@ impl Drop for Secret {
 }
 
 #[cfg(any(windows, test))]
-fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, username: &str, password: &str) -> Result<Secret, ()> {
+fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, username: &str, password: &str,
+    certificate_sha256: Option<&str>) -> Result<Secret, ()> {
     let mut body = Secret(Vec::new());
     body.0.extend_from_slice(b"{\"token\":");
     serde_json::to_writer(&mut body.0, token_text).map_err(|_| ())?;
@@ -211,6 +214,13 @@ fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, user
         serde_json::to_writer(&mut body.0, hub).map_err(|_| ())?;
         body.0.extend_from_slice(b",\"layer\":");
         serde_json::to_writer(&mut body.0, &layer).map_err(|_| ())?;
+        if let Some(digest) = certificate_sha256 {
+            if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+                return Err(());
+            }
+            body.0.extend_from_slice(b",\"clientCertificateSha256\":");
+            serde_json::to_writer(&mut body.0, digest).map_err(|_| ())?;
+        }
     }
     body.0.push(b'}');
     if body.0.len() > 8192 {
@@ -270,13 +280,17 @@ impl Broker {
             fixture: None,
             #[cfg(test)]
             fixture_access: None,
+            #[cfg(all(test, windows))]
+            fixture_certificate: None,
         })
     }
 
     #[cfg(test)]
     pub(crate) fn fixture(username: &str, password: &[u8], sid: &str) -> Self {
         Self { pipe_name: String::new(), token_file: PathBuf::new(), executable: PathBuf::new(), executable_sha256: String::new(),
-            fixture: Some((username.into(), password.to_vec(), sid.into())), fixture_access: None }
+            fixture: Some((username.into(), password.to_vec(), sid.into())), fixture_access: None,
+            #[cfg(windows)]
+            fixture_certificate: None }
     }
 
     #[cfg(test)]
@@ -284,6 +298,12 @@ impl Broker {
         let mut broker = Self::fixture(username, password, sid);
         broker.fixture_access = Some(access);
         broker
+    }
+
+    #[cfg(all(test, windows))]
+    pub(crate) fn with_fixture_certificate(mut self, digest: String) -> Self {
+        self.fixture_certificate = Some(digest);
+        self
     }
 
     #[cfg(test)]
@@ -302,11 +322,11 @@ impl Broker {
     }
 
     pub async fn verify(&self, organization: &str, hub: &str, layer: u8, username: &str, password: &[u8]) -> Result<String, ()> {
-        self.verify_with_time(organization, hub, layer, username, password).await.map(|(subject, _, _)| subject)
+        self.verify_with_time(organization, hub, layer, username, password, None).await.map(|(subject, _, _)| subject)
     }
 
     #[cfg(not(windows))]
-    pub(crate) async fn verify_with_time(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8]) -> Result<(String, Option<String>, std::time::Instant), ()> {
+    pub(crate) async fn verify_with_time(&self, _: &str, _: &str, _: u8, _: &str, _: &[u8], _: Option<&str>) -> Result<(String, Option<String>, std::time::Instant), ()> {
         Err(())
     }
 
@@ -318,10 +338,12 @@ impl Broker {
         layer: u8,
         username: &str,
         password: &[u8],
+        certificate_sha256: Option<&str>,
     ) -> Result<(String, Option<String>, std::time::Instant), ()> {
         #[cfg(test)]
         if let Some((expected_user, expected_password, sid)) = &self.fixture {
-            return if username == expected_user && password == expected_password.as_slice() {
+            return if username == expected_user && password == expected_password.as_slice() &&
+                self.fixture_certificate.as_deref().is_none_or(|digest| certificate_sha256 == Some(digest)) {
                 let epoch = self.fixture_access.as_ref().map(|access| access.lock().unwrap().epoch.clone())
                     .or_else(|| sid.starts_with("local:").then(|| "a".repeat(32)));
                 Ok((sid.clone(), epoch, std::time::Instant::now()))
@@ -345,7 +367,7 @@ impl Broker {
         }
         let password = std::str::from_utf8(password).map_err(|_| ())?;
         let token_text = std::str::from_utf8(&token.0).map_err(|_| ())?;
-        let body = request_body(token_text, organization, hub, layer, username, password)?;
+        let body = request_body(token_text, organization, hub, layer, username, password, certificate_sha256)?;
         let checked_at = std::time::Instant::now();
         let result = tokio::time::timeout(std::time::Duration::from_secs(20), async {
             pipe.write_all(&(body.0.len() as u32).to_be_bytes())
@@ -925,14 +947,19 @@ mod tests {
     }
     #[test]
     fn local_request_includes_scope_without_changing_ad_wire_format() {
-        let local = request_body("token", "org", "hub", 3, r"local\alice", "password").unwrap();
+        let local = request_body("token", "org", "hub", 3, r"local\alice", "password", None).unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&local.0).unwrap();
         assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "hubId":"hub",
             "layer":3, "username":r"local\alice", "password":"password"}));
-        let ad = request_body("token", "org", "hub", 2, "alice", "password").unwrap();
+        let ad = request_body("token", "org", "hub", 2, "alice", "password", None).unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&ad.0).unwrap();
         assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "username":"alice", "password":"password"}));
-        assert!(request_body("token", "org", "hub", 4, r"local\alice", "password").is_err());
+        assert!(request_body("token", "org", "hub", 4, r"local\alice", "password", None).is_err());
+        let digest = "a".repeat(64);
+        let combined = request_body("token", "org", "hub", 2, r"local\alice", "password", Some(&digest)).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&combined.0).unwrap();
+        assert_eq!(value["clientCertificateSha256"].as_str(), Some(digest.as_str()));
+        assert!(request_body("token", "org", "hub", 2, r"local\alice", "password", Some("invalid")).is_err());
     }
     #[test]
     fn authentication_namespace_is_selected_only_by_explicit_prefix() {

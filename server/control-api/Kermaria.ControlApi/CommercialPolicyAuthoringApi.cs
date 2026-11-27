@@ -860,6 +860,7 @@ public static partial class CommercialPolicyAuthoringApi
         });
         // In directory mode client_pki makes the TLS endpoint require mTLS.
         node.Remove("client_pki");
+        node.Remove("optional_directory_client_certificate");
         return JsonSerializer.SerializeToUtf8Bytes(node);
     }
     // Recovery may only move the validity window and revision of the exact policy.
