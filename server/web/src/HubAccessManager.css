@@ -10,6 +10,10 @@
 .ham-state-applied { color: #145231; background: #dff4e7; }
 .ham-state-pending { color: #724403; background: #fff0cc; }
 .ham-state-error { color: #8b2330; background: #fde9ec; }
+.ham-session-stats { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0 0 .5rem; }
+.ham-session-stats div { min-width: 7rem; padding: .65rem .85rem; border: 1px solid #d6dbe1; border-radius: .4rem; }
+.ham-session-stats dt { color: #536780; font-size: .85rem; }
+.ham-session-stats dd { margin: .25rem 0 0; font-size: 1.3rem; font-weight: 700; }
 .ham label { display: grid; gap: .25rem; }
 .ham label:has(input[type="checkbox"]), .ham label:has(input[type="radio"]) { display: block; }
 .ham-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: #0009; }

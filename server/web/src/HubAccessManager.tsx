@@ -60,7 +60,7 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
 
 export default function HubAccessManager({ organizationId, hubId, disabled, token = "", view: tab, onEditingChange, onReviewPolicy,
   onUsersChanged, onCreateAdAttachment }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -77,6 +77,9 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [busy, setBusy] = useState(false);
   const [sessions, setSessions] = useState<HubSnapshot | null>(null);
   const [sessionError, setSessionError] = useState("");
+  const [sessionObservedAt, setSessionObservedAt] = useState<Date | null>(null);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const sessionReads = useRef(0);
   const [notice, setNotice] = useState("");
   const disconnectReason = "Déconnexion administrative de session depuis la console";
   const attempt = useRef<{ signature: string; key: string } | null>(null);
@@ -113,13 +116,23 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     }
   }, [localPath, scope, token]);
   const loadSessions = useCallback(async (): Promise<HubSnapshot | null> => {
+    const generation = ++sessionReads.current;
+    setSessions(null); setSessionObservedAt(null); setSessionError(""); setSessionsLoading(true);
     try {
-      const snapshot = parseHubSnapshot(await request(sessionPath, token), hubId);
+      const snapshot = parseHubSnapshot(await request(sessionPath, token, { signal: AbortSignal.timeout(8000) }), hubId);
       if (!snapshot) throw new Error(translate("Session indisponible. Le moteur a renvoyé une réponse incompatible.", "Session unavailable. The engine returned an incompatible response."));
-      if (currentScope.current !== scope) return null;
-      setSessions(snapshot);
+      if (currentScope.current !== scope || sessionReads.current !== generation) return null;
+      setSessions(snapshot); setSessionObservedAt(new Date());
       setSessionError(""); return snapshot;
-    } catch (e) { if (currentScope.current === scope) { setSessions(null); setSessionError(message(e)); } return null; }
+    } catch (e) {
+      if (currentScope.current === scope && sessionReads.current === generation) {
+        setSessions(null); setSessionObservedAt(null);
+        setSessionError(e instanceof DOMException && e.name === "TimeoutError"
+          ? translate("Délai de lecture des sessions dépassé. Actualisez pour réessayer.", "Session read timed out. Refresh to retry.") : message(e));
+      }
+      return null;
+    }
+    finally { if (currentScope.current === scope && sessionReads.current === generation) setSessionsLoading(false); }
   }, [hubId, scope, sessionPath, token]);
   useEffect(() => { setDirectory(null); setSessions(null); setEditor(null); setNotice(""); setEngineOpen(false); void loadDirectory(); }, [loadDirectory]);
   useEffect(() => { setLocalAccounts(null); setAuthType(null); setLocalEdit(null); void loadLocalAccounts(); }, [loadLocalAccounts]);
@@ -148,7 +161,10 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => { controller.abort(); window.clearInterval(poll); document.removeEventListener("visibilitychange", onVisibilityChange); };
   }, [localPath, localAccounts, tab, token]);
-  useEffect(() => { if (tab === "sessions") void loadSessions(); }, [tab, loadSessions]);
+  useEffect(() => {
+    if (tab === "sessions") void loadSessions();
+    return () => { sessionReads.current++; };
+  }, [tab, loadSessions]);
   function openEditor(kind: "user" | "group", row?: User | Group) {
     setEditError("");
     const originalFingerprint = row ? rowFingerprint(kind, row) : null;
@@ -429,9 +445,18 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     </>}
     {tab === "groups" && <Suspense fallback={<p role="status">{t("Chargement des groupes de hub…", "Loading hub groups…")}</p>}><LocalHubAccounts organizationId={organizationId} hubId={hubId} token={token} disabled={disabled || busy || editor !== null || engineOpen} onEditingChange={setLocalEditing} onSaved={onUsersChanged} onReviewPolicy={onReviewPolicy} /></Suspense>}
     {tab === "sessions" && <>
-      <div className="ham-actions"><button type="button" className="secondary" disabled={busy} onClick={() => void loadSessions()}>{t("Actualiser les sessions", "Refresh sessions")}</button></div>
+      <div className="ham-actions"><button type="button" className="secondary" disabled={busy || sessionsLoading} onClick={() => void loadSessions()}>{t("Actualiser les sessions", "Refresh sessions")}</button></div>
       {sessionError && <p role="alert">{sessionError}</p>}
       {!sessions && !sessionError && <p role="status">{t("Lecture des sessions…", "Reading sessions…")}</p>}
+      {sessions && sessionObservedAt && <section aria-label={t("Statistiques des sessions observées", "Observed session statistics")}>
+        <dl className="ham-session-stats">
+          <div><dt>{t("Sessions observées", "Observed sessions")}</dt><dd>{sessions.sessions.length}</dd></div>
+          <div><dt>L2</dt><dd>{sessions.sessions.filter(session => session.layer === "L2").length}</dd></div>
+          <div><dt>L3</dt><dd>{sessions.sessions.filter(session => session.layer === "L3").length}</dd></div>
+          {sessions.sessions.some(session => !session.layer) && <div><dt>{t("Mode non indiqué", "Mode unspecified")}</dt><dd>{sessions.sessions.filter(session => !session.layer).length}</dd></div>}
+        </dl>
+        <p className="ham-secondary-text">{t("Observé le", "Observed at")} <time dateTime={sessionObservedAt.toISOString()}>{sessionObservedAt.toLocaleString(language === "fr" ? "fr-FR" : "en-GB")}</time></p>
+      </section>}
       {sessions && (sessions.sessions.length === 0 ? <p>{t("Le moteur ne signale aucune session.", "The engine reports no sessions.")}</p> :
         <div className="table-wrap"><table><thead><tr><th>{t("Identité", "Identity")}</th><th>{t("Mode", "Mode")}</th><th>{t("État observé", "Observed state")}</th><th>{t("Actions", "Actions")}</th></tr></thead>
         <tbody>{sessions.sessions.map(session => <tr key={`${session.portId}:${session.generation}`}>
