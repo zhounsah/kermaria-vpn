@@ -140,19 +140,24 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
   setFields(current=>({...current,[key]:value}));
   invalidatePreparation();
  }
+ const managedProtection=expertPolicy||indexedCustody||prepareReplacement||authorities===null||authorities.length>1?null:
+  authorities.length===0?"initial_local":"existing";
  async function prepare(event:FormEvent){
   event.preventDefault();
   if(disabled||busy||revision===null||uncertain||installed&&!prepareReplacement||
      prepareReplacement&&(!installed||authType!=="directory_broker"||directoryCertificate!=="none"||expertPolicy||!authorityChoice)||
      indexedCustody&&(expertPolicy||prepareReplacement||!provider||providerChoice!==provider.identity||provider.organizationId!==organizationId||provider.authorityId!==authorityChoice))return;
   const startImmediately=!prepareReplacement&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")!=="prepare";
-  if(startImmediately&&!window.confirm(t("Installer le service VPN et ouvrir les ports d’écoute sélectionnés ?",
-   "Install the VPN service and open the selected listening ports?")))return;
+  const managed=startImmediately?managedProtection:null;
+  if(startImmediately&&!window.confirm(managed==="initial_local"?t(
+   "Initialiser la protection sur ce serveur, installer le service VPN et ouvrir les ports sélectionnés ? Les accès VPN restent fermés tant que vous n’avez accordé aucun droit. Pour une protection contre la restauration du serveur entier, utilisez un dépositaire indépendant.",
+   "Set up protection on this server, install the VPN service and open the selected ports? VPN access stays closed until you grant access. To protect against rollback of the entire server, use an independent custodian."):
+   t("Installer le service VPN et ouvrir les ports d’écoute sélectionnés ?","Install the VPN service and open the selected listening ports?")))return;
   setBusy(true);setError("");setNotice("");
   try {
    const selected=authorities?.find(row=>row.authorityId===authorityChoice);
    const {document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}=fields;
-   const policy=expertPolicy?{document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}:
+   const policy=managed?null:expertPolicy?{document,signature,publicKey,history,trustAnchor,checkpoint,trustAnchorSha256,profileSha256}:
     selected ? {
      document:selected.latestPublication.documentPath,
      signature:selected.latestPublication.signaturePath,
@@ -163,16 +168,17 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
      trustAnchorSha256:selected.independentTrust.trustSha256,
      profileSha256:selected.latestPublication.profileSha256
     } : null;
-   if(!policy)throw new Error(t("Publication indisponible. Rechargez les publications.","Publication unavailable. Reload publications."));
+   if(!managed&&!policy)throw new Error(t("Publication indisponible. Rechargez les publications.","Publication unavailable. Reload publications."));
+   if(managed==="initial_local")setNotice(t("Initialisation de la protection du serveur…","Setting up server protection…"));
    const data=await request("prepare",{
     operationId:operation.current,organizationId,bindAddress:fields.bindAddress.trim(),port:Number(fields.port),
     controlPort:fields.controlPort.trim()?Number(fields.controlPort):null,
     allowedPeers:fields.allowedPeers.split(/[,\n]/).map(value=>value.trim()).filter(Boolean),
-    serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim()||null,policy,reason:reason.trim(),
+    serverCertificatePath:fields.serverCertificatePath.trim(),pipeName:fields.pipeName.trim()||null,reason:reason.trim(),
     clientPki:authType==="certificate"||authType==="mixed"||directoryCertificate!=="none"?{caPath,baseCrlPath:crlPath}:null,
     ...(authType!=="certificate"&&directoryCertificate==="optional"?{optionalDirectoryClientCertificate:true}:{}),
     authenticationType:authType,certificatePort:authType==="mixed"?Number(certificatePort):null,
-    authorityId:expertPolicy?null:authorityChoice,
+    ...(managed?{managedProtection:managed}:{policy,authorityId:expertPolicy?null:authorityChoice}),
     ...(indexedCustody?{indexedCustody:{providerIdentity:providerChoice,...custodyFiles}}:{})
    });
    if(typeof data.engineConfigPath!=="string"||data.serviceInstalled!==false)
@@ -206,9 +212,15 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
    }
   }catch(error){
    if(error instanceof TypeError)setUncertain(true);
-   setError(error instanceof Error&&error.message.includes("checkpoint_provider_or_material_unverified")
-    ?t("Le dépositaire ou les fichiers sélectionnés n’ont pas pu être vérifiés. Relisez le dépositaire, contrôlez ses certificats et son point de contrôle, puis réessayez.","The custodian or selected files could not be verified. Reload the custodian, check its certificates and checkpoint, then retry.")
-    :error instanceof Error?error.message:t("Préparation indisponible.","Preparation unavailable."));
+   setNotice("");
+   const message=error instanceof Error?error.message:"";
+   setError(message.includes("initial_protection_requires_hub")?t("Créez d’abord un hub pour cette organisation, puis rouvrez l’assistant.","Create a hub for this organization first, then reopen the wizard."):
+    message.includes("setup_protection_indexed_required")?t("Cette installation utilise une protection indépendante. Sélectionnez son dépositaire dans les options avancées.","This installation uses independent protection. Select its custodian under advanced options."):
+    message.includes("setup_protection_selection_required")||message.includes("initial_protection_existing_trust")?t("Une protection existante ou plusieurs choix ont été détectés. Relisez l’état de la protection dans les options avancées.","Existing protection or multiple options were detected. Reload protection status under advanced options."):
+    message.includes("configuration_revision_changed")||message.includes("configuration_revision_conflict")?t("La configuration a changé. Rouvrez l’assistant pour travailler sur sa version actuelle.","The configuration has changed. Reopen the wizard to use the current version."):
+    message.includes("checkpoint_provider_or_material_unverified")?t("Le dépositaire ou les fichiers sélectionnés n’ont pas pu être vérifiés. Relisez le dépositaire, contrôlez ses certificats et son point de contrôle, puis réessayez.","The custodian or selected files could not be verified. Reload the custodian, check its certificates and checkpoint, then retry."):
+    message.includes("initial_protection_unavailable")?t("La protection du serveur n’a pas pu être confirmée. Consultez les diagnostics puis réessayez.","Server protection could not be confirmed. Check Diagnostics and try again."):
+    message||t("Préparation indisponible.","Preparation unavailable."));
   }finally{setBusy(false);}
  }
  async function act(action:"validate"|"install"|"start"|"stop"|"rollback"){
@@ -216,8 +228,9 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
   if(action!=="validate"&&!window.confirm(t(`Confirmer l’action « ${action} » sur le service moteur de cette installation ? Aucun objet métier ne sera créé.`,`Confirm '${action}' on this installation’s engine service? No business object will be created.`)))return;
   setBusy(true);setError("");setNotice("");try{const data=await request(action,{engineConfigPath:source||null,reason:reason.trim()});if(action==="validate"){setValidated(true);setNotice(t("Précontrôles acceptés. La clé CNG, les journaux et les écouteurs ne sont réellement ouverts qu’au démarrage.","Preflight accepted. The CNG key, journals and listeners are actually opened only at startup."));}else if(action==="install"){if(data.serviceState!=="Stopped")throw new Error(t("Installation non confirmée.","Installation not confirmed."));setInstalled(true);setRunning(false);setNotice(t("Service moteur installé et arrêté. Son démarrage reste une action séparée.","Engine service installed and stopped. Starting it remains a separate action."));}else if(action==="start"){setRunning(data.serviceState==="Running"?true:null);setNotice(t("État du service retourné : ","Returned service state: ")+String(data.serviceState)+t(". Cela ne prouve pas une connexion VPN ni du trafic.",". This does not prove a VPN connection or traffic."));}else if(action==="stop"){setRunning(false);setNotice(t("Arrêt du service confirmé.","Service stop confirmed."));}else{setInstalled(false);setRunning(null);setValidated(false);setNotice(t("Service créé par ce parcours retiré. Les journaux et politiques existants sont préservés.","Service created by this workflow removed. Existing journals and policies are preserved."));}}catch(e){if(e instanceof TypeError)setUncertain(true);setError(e instanceof Error?e.message:t("Résultat inconnu.","Unknown outcome."));}finally{setBusy(false);}
  }
- const canPrepare=revision!==null&&reason.trim().length>=3&&!!fields.serverCertificatePath&&(expertPolicy||!!authorityChoice)&&
+ const canPrepare=revision!==null&&reason.trim().length>=3&&!!fields.serverCertificatePath&&
   (!indexedCustody||!!provider&&providerChoice===provider.identity&&provider.organizationId===organizationId&&provider.authorityId===authorityChoice);
+ const hasExplicitProtection=expertPolicy||!!authorityChoice;
  const field=(key:keyof Fields,fr:string,en:string,kind="text",required=true)=><label key={key}>{t(fr,en)}<input type={kind} value={fields[key]} required={required} maxLength={key.endsWith("Sha256")?64:1024} min={kind==="number"?1:undefined} max={kind==="number"?65535:undefined} onChange={e=>update(key,e.target.value)}/></label>;
  return <div className="ecw-overlay"><div className="ecw-dialog engine-configuration-dialog" role="dialog" aria-modal="true" aria-labelledby="engine-configuration-title"><header><div><h3 id="engine-configuration-title">{t("Configurer et installer le moteur VPN","Configure and install the VPN engine")}</h3><p>{t("Choix explicites de l’administrateur ; aucun hub, utilisateur, certificat ou droit créé automatiquement.","Explicit administrator choices; no hub, user, certificate or permission is created automatically.")}</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>{if(!source&&Object.values(fields).some(Boolean)&&!window.confirm(t("Abandonner ce formulaire ?","Discard this form?")))return;onClose(installed);}}>{t("Fermer","Close")}</button></header>
  <p>{t("Les clients choisissent L2 ou L3. Leurs accès sont gérés dans chaque hub. Un compte avec mot de passe peut se connecter sans certificat client.","Clients choose L2 or L3. Manage their access in each hub. A password account can connect without a client certificate.")}</p>
@@ -249,11 +262,12 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  {(authType==="certificate"||authType==="mixed"||directoryCertificate!=="none")&&<><label>{t("Certificat public de l’autorité cliente DER","Client authority public DER certificate")}<input required value={caPath} onChange={e=>{setCaPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label><label>{t("Liste de révocation cliente DER","Client DER revocation list")}<input required value={crlPath} onChange={e=>{setCrlPath(e.target.value);setSource("");setValidated(false);operation.current=crypto.randomUUID();}}/></label></>}
  <h4>{t("3. Protection des accès VPN","3. VPN access protection")}</h4>
  {policyReadError&&<p role="alert">{policyReadError}</p>}
- {!expertPolicy&&!indexedCustody&&authorities?.length===0&&!installed&&<button type="button" className="primary" disabled={revision===null} onClick={()=>void initializeProtection()}>{t("Initialiser la protection du serveur","Set up server protection")}</button>}
+ {!installed&&managedProtection==="initial_local"&&<p>{t("La protection du serveur sera créée pendant l’installation.","Server protection will be set up during installation.")}</p>}
  {!expertPolicy&&!indexedCustody&&authorities?.length===1&&<p role="status">{t("Protection vérifiée pour cette organisation.","Verified protection for this organization.")}</p>}
  <details open={expertPolicy||authorities!==null&&authorities.length>1||undefined}><summary>{t("Protection existante et options avancées","Existing protection and advanced options")}</summary>
+ {!expertPolicy&&!indexedCustody&&authorities?.length===0&&!installed&&<button type="button" className="secondary" disabled={revision===null} onClick={()=>void initializeProtection()}>{t("Initialiser la protection du serveur","Set up server protection")}</button>}
  <label className="ecw-check"><input type="checkbox" disabled={prepareReplacement} checked={expertPolicy} onChange={e=>{setExpertPolicy(e.target.checked);if(e.target.checked){setIndexedCustody(false);setProviderChoice("");}setValidated(false);setSource("");operation.current=crypto.randomUUID();}}/>{t("Utiliser des fichiers existants — mode expert","Use existing files — expert mode")}</label>
- {expertPolicy?<>{field("document","Document de politique signé","Signed policy document")}{field("signature","Signature de politique","Policy signature")}{field("publicKey","Clé publique de vérification","Public verification key")}{field("history","Historique signé de l’autorité","Signed authority history")}{field("trustAnchor","Ancrage public de l’autorité","Public authority trust anchor")}{field("checkpoint","Point de contrôle anti-rejeu","Replay checkpoint")}{field("trustAnchorSha256","Empreinte SHA-256 approuvée de l’ancrage","Approved trust anchor SHA-256")}{field("profileSha256","Empreinte SHA-256 approuvée du profil d’autorisation","Approved authorization profile SHA-256")}</>:<label>{t("Politique publiée et vérifiée","Published and verified policy")}<select required value={authorityChoice} onChange={e=>choosePolicy(e.target.value)}><option value="">{authorities===null?t("État indisponible","State unavailable"):authorities.length===0?t("Aucune publication prête pour le moteur","No publication ready for the engine"):t("Choisir une publication","Choose a publication")}</option>{authorities?.map(row=><option key={row.authorityId} value={row.authorityId}>{row.authorityId} · {t("révision","revision")} {row.latestPublication.revision}</option>)}</select></label>}
+ {expertPolicy?<>{field("document","Document de politique signé","Signed policy document")}{field("signature","Signature de politique","Policy signature")}{field("publicKey","Clé publique de vérification","Public verification key")}{field("history","Historique signé de l’autorité","Signed authority history")}{field("trustAnchor","Ancrage public de l’autorité","Public authority trust anchor")}{field("checkpoint","Point de contrôle anti-rejeu","Replay checkpoint")}{field("trustAnchorSha256","Empreinte SHA-256 approuvée de l’ancrage","Approved trust anchor SHA-256")}{field("profileSha256","Empreinte SHA-256 approuvée du profil d’autorisation","Approved authorization profile SHA-256")}</>:<label>{t("Politique publiée et vérifiée","Published and verified policy")}<select required={!managedProtection} value={authorityChoice} onChange={e=>choosePolicy(e.target.value)}><option value="">{authorities===null?t("État indisponible","State unavailable"):authorities.length===0?t("Aucune publication prête pour le moteur","No publication ready for the engine"):t("Choisir une publication","Choose a publication")}</option>{authorities?.map(row=><option key={row.authorityId} value={row.authorityId}>{row.authorityId} · {t("révision","revision")} {row.latestPublication.revision}</option>)}</select></label>}
  <button type="button" className="secondary" onClick={()=>{invalidatePreparation();void loadPolicies();}}>{t("Relire les publications","Reload publications")}</button>
  <details><summary>{t("Protection indépendante au démarrage","Independent startup protection")}</summary>
  <label className="ecw-check"><input type="checkbox" checked={indexedCustody} disabled={prepareReplacement||expertPolicy} onChange={e=>{setIndexedCustody(e.target.checked);setProviderChoice("");invalidatePreparation();if(e.target.checked)void loadCheckpointProvider();}}/>{t("Utiliser le dépositaire configuré et les publications indexées","Use the configured custodian and indexed publications")}</label>
@@ -266,9 +280,9 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  </details>
  </details>
  <h4>{t("4. Authentification et préparation","4. Authentication and preparation")}</h4><details><summary>{t("Paramètres de communication avancés","Advanced communication settings")}</summary>{field("controlPort","Port de contrôle local — facultatif","Local control port — optional","number",false)}{authType!=="certificate"&&field("pipeName","Nom du canal Windows local — facultatif","Local Windows pipe name — optional","text",false)}</details>
- <button className="primary" type="submit" disabled={!canPrepare}>{prepareReplacement?t("Préparer la reprise AD","Prepare AD recovery"):t("Installer et démarrer le moteur VPN","Install and start VPN engine")}</button>
+ <button className="primary" type="submit" disabled={!canPrepare||!managedProtection&&!hasExplicitProtection}>{prepareReplacement?t("Préparer la reprise AD","Prepare AD recovery"):t("Installer et démarrer le moteur VPN","Install and start VPN engine")}</button>
  {!prepareReplacement&&<details><summary>{t("Installation manuelle avancée","Advanced manual installation")}</summary>
-  <button className="secondary" type="submit" value="prepare" disabled={!canPrepare}>{t("Préparer et enregistrer cette configuration","Prepare and save this configuration")}</button>
+  <button className="secondary" type="submit" value="prepare" disabled={!canPrepare||!hasExplicitProtection}>{t("Préparer et enregistrer cette configuration","Prepare and save this configuration")}</button>
  </details>}
  </fieldset></form>
  <section><button type="button" className="secondary" disabled={busy} onClick={()=>void refreshInfo()}>{t("Relire l’état réel du service","Read actual service state")}</button><h4>{t("Service VPN","VPN service")}</h4>

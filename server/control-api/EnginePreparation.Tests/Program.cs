@@ -25,6 +25,14 @@ var legacy = JsonNode.Parse("""
     """)!.AsObject();
 object Parse(JsonObject json) => JsonSerializer.Deserialize(json.ToJsonString(), inputType, options)!;
 Check(inputType.GetProperty("IndexedCustody")!.GetValue(Parse(legacy)) is null);
+Check(inputType.GetProperty("ManagedProtection")!.GetValue(Parse(legacy)) is null);
+var managed = (JsonObject)legacy.DeepClone();
+managed.Remove("policy");
+managed["managedProtection"] = "initial_local";
+object bootstrap = Parse(managed);
+Check((string?)inputType.GetProperty("ManagedProtection")!.GetValue(bootstrap) == "initial_local");
+Check(inputType.GetProperty("Policy")!.GetValue(bootstrap) is null);
+Check(inputType.GetProperty("AuthorityId")!.GetValue(bootstrap) is null);
 var selected = (JsonObject)legacy.DeepClone();
 selected["indexedCustody"] = JsonNode.Parse("""
     {"providerIdentity":"provider","publicationDirectory":"directory","serverCaDer":"ca",

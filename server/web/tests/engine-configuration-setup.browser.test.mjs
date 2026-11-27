@@ -36,16 +36,23 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   const first = "a".repeat(64), second = "b".repeat(64);
   let preparation, initialization, installation;
+  let managedFailure = false;
+  let bootstrapCalls = 0;
   let engineVerified = false;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/engine-setup/initial-protection")) {
       initialization = route.request().postDataJSON();
+      bootstrapCalls++;
       await route.fulfill({ json: { state: "ready_for_preparation", authorityId: "auth", engineApplied: false } });
       return;
     }
     if (path.endsWith("/provision/prepare")) {
       preparation = route.request().postDataJSON();
+      if (managedFailure && preparation.managedProtection === "initial_local") {
+        await route.fulfill({ status: 409, json: { error: "initial_protection_requires_hub" } });
+        return;
+      }
       await route.fulfill({ json: { ok: true, engineConfigPath: "C:\\fixture\\engine.json", serviceInstalled: false } });
       return;
     }
@@ -64,6 +71,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
     await route.fulfill({ json: data });
   });
   await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/setup-test`);
+  await page.getByText("Protection existante et options avancées", { exact: true }).click();
   const initialize = page.getByRole("button", { name: "Initialiser la protection du serveur" });
   page.once("dialog", dialog => dialog.dismiss());
   await initialize.click();
@@ -72,6 +80,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await initialize.click();
   await page.getByText("Protection initiale vérifiée. Vous pouvez préparer le service VPN.").waitFor();
   assert.deepEqual(initialization, { organizationId: "org-test", expectedConfigurationRevision: 1, confirmLocalCustody: true });
+  await page.getByText("Protection existante et options avancées", { exact: true }).click();
   assert.equal(await page.getByLabel("Politique publiée et vérifiée").isVisible(), false);
   const selection = page.getByLabel("Certificat existant dans le magasin machine");
   const selectCertificate = async sha256 => {
@@ -142,15 +151,31 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   page.once("dialog", dialog => dialog.accept());
   await activate.click();
   await page.getByRole("alert").filter({ hasText: "L’ouverture des écoutes VPN n’a pas été confirmée" }).waitFor();
+  assert.equal(preparation.managedProtection, "existing");
+  assert.equal("policy" in preparation || "authorityId" in preparation, false);
   assert.deepEqual(installation, { engineConfigPath: "C:\\fixture\\engine.json", reason: preparation.reason,
     organizationId: "org-test", startImmediately: true });
   assert.equal(await page.getByText(/Moteur VPN prêt/).count(), 0);
 
   engineVerified = true;
+  initialization = undefined;
+  installation = undefined;
+  managedFailure = true;
   await page.reload();
   await selectCertificate(first);
   await page.getByLabel("Adresse IP d’écoute VPN").fill("127.0.0.1");
   await page.getByLabel("Port TLS/TCP VPN").fill("443");
+  page.once("dialog", async dialog => {
+    assert.match(dialog.message(), /Initialiser la protection/);
+    await dialog.accept();
+  });
+  await activate.click();
+  await page.getByRole("alert").filter({ hasText: /Créez d’abord un hub/ }).waitFor();
+  assert.equal(installation, undefined);
+  assert.equal(preparation.managedProtection, "initial_local");
+  assert.equal("policy" in preparation || "authorityId" in preparation, false);
+  assert.equal(bootstrapCalls, 1, "The normal workflow sends no separate bootstrap request");
+  managedFailure = false;
   page.once("dialog", dialog => dialog.accept());
   await activate.click();
   await page.getByRole("status").filter({ hasText: /Moteur VPN prêt/ }).waitFor();

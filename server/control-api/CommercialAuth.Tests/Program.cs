@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Kermaria.Configuration;
@@ -446,10 +447,11 @@ if(OperatingSystem.IsWindows()&&new System.Security.Principal.WindowsPrincipal(S
  catch(UnauthorizedAccessException){}catch(IOException error)when((error.HResult&0xffff)==1307){}
 }
 var results=new List<object>();int httpChecks=0;
+const string fixtureAuditReason="Qualification locale indépendante";
 async Task<JsonDocument> Check(string name,HttpClient client,string path,HttpStatusCode expected,HttpMethod? method=null,string? json=null,bool audit=false,string? match=null){
  using var request=new HttpRequestMessage(method??HttpMethod.Get,path);
  if(json is not null)request.Content=new StringContent(json,Encoding.UTF8,"application/json");
- if(audit){request.Headers.Add("X-Change-Reason",Uri.EscapeDataString("Qualification locale indÃ©pendante"));request.Headers.Add("X-Change-Reason-Encoding","uri-component");}
+ if(audit){request.Headers.Add("X-Change-Reason",Uri.EscapeDataString(fixtureAuditReason));request.Headers.Add("X-Change-Reason-Encoding","uri-component");}
  if(match is not null)request.Headers.TryAddWithoutValidation("If-Match",match);
  using var response=await client.SendAsync(request);
  if(response.StatusCode!=expected)throw new InvalidOperationException(name+": HTTP "+(int)response.StatusCode+" expected "+(int)expected);
@@ -565,6 +567,71 @@ try{
  string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});
  using(await Check("configuration requires audit",authenticated,"/api/v1/configuration",HttpStatusCode.BadRequest,HttpMethod.Put,next,match:"0")){}
  using(var stored=await Check("explicit fixture organization saved",authenticated,"/api/v1/configuration",HttpStatusCode.OK,HttpMethod.Put,next,true,"0"))if(stored.RootElement.GetProperty("revision").GetInt32()!=1)throw new InvalidOperationException("Revision not advanced");
+ if (OperatingSystem.IsWindows())
+ {
+     const string preparePath = "/api/v1/engine-setup/provision/prepare";
+     string publicCertificate = Path.Combine(root,"setup-fixture.cer");
+     using var setupKey = RSA.Create(2048);
+     var setupRequest = new CertificateRequest("CN=setup.example.test",setupKey,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+     using var setupCertificate = setupRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),DateTimeOffset.UtcNow.AddHours(1));
+     using (var file = DirectoryAuthenticationStore.PrivateFile(publicCertificate)) file.Write(setupCertificate.RawData);
+     string PrepareSetup(string managed, bool addExplicitPolicy = false)
+     {
+         var body = new Dictionary<string,object> { ["operationId"]=Guid.NewGuid().ToString("D"),["organizationId"]="qa-org",
+             ["bindAddress"]="127.0.0.1",["port"]=443,["allowedPeers"]=Array.Empty<string>(),["serverCertificatePath"]=publicCertificate,
+             ["reason"]=fixtureAuditReason,["managedProtection"]=managed };
+         if (addExplicitPolicy) body["policy"] = new Dictionary<string,string>();
+         return JsonSerializer.Serialize(body);
+     }
+     using (var noHub = await Check("first managed setup requires a hub",authenticated,preparePath,HttpStatusCode.Conflict,
+         HttpMethod.Post,PrepareSetup("initial_local"),true,"1"))
+         if (noHub.RootElement.GetProperty("error").GetString() != "initial_protection_requires_hub")
+             throw new InvalidOperationException("New protection was considered without a hub");
+     using (var absent = await Check("existing managed setup never creates protection",authenticated,preparePath,HttpStatusCode.Conflict,
+         HttpMethod.Post,PrepareSetup("existing"),true,"1"))
+         if (absent.RootElement.GetProperty("error").GetString() != "setup_protection_selection_required")
+             throw new InvalidOperationException("Unverified trust was assumed for managed setup");
+     using (var mixed = await Check("managed setup rejects explicit policy override",authenticated,preparePath,HttpStatusCode.BadRequest,
+         HttpMethod.Post,PrepareSetup("initial_local",addExplicitPolicy:true),true,"1"))
+         if (mixed.RootElement.GetProperty("error").GetString() != "invalid_managed_protection_selection")
+             throw new InvalidOperationException("Managed setup accepted manual policy material");
+     using (await Check("stale managed preparation rejected",authenticated,preparePath,HttpStatusCode.Conflict,
+         HttpMethod.Post,PrepareSetup("initial_local"),true,"0")) { }
+     if (Directory.Exists(Path.Combine(root,"policy-authority")) || Directory.EnumerateDirectories(root,"engine-preparation-*").Any())
+         throw new InvalidOperationException("Refused preparations created protected state");
+     string policyRoot = Path.Combine(root,"policy-authority");
+     string authorities = Path.Combine(policyRoot,"authorities");
+     string[] candidates = ["fixture-old", "fixture-current"];
+     StorageSecurity.EnsurePrivateDirectory(policyRoot);
+     StorageSecurity.EnsurePrivateDirectory(authorities);
+     try
+     {
+         foreach (string id in candidates)
+         {
+             string candidate = Path.Combine(authorities,id);
+             StorageSecurity.EnsurePrivateDirectory(candidate);
+             using var entry = DirectoryAuthenticationStore.PrivateFile(Path.Combine(candidate,"authority.json"));
+             JsonSerializer.Serialize(entry,new { version="kermaria-authority-catalog-v1", organizationId="qa-org", authorityId=id, createdBy="qa-admin" });
+         }
+         using var ambiguous = await Check("managed setup refuses multiple scoped authorities even if one is unavailable",authenticated,
+             preparePath,HttpStatusCode.Conflict,HttpMethod.Post,PrepareSetup("existing"),true,"1");
+         if (ambiguous.RootElement.GetProperty("error").GetString() != "setup_protection_selection_required")
+             throw new InvalidOperationException("Managed setup tried to choose an authority from an ambiguous catalog");
+     }
+     finally
+     {
+         foreach (string id in candidates)
+         {
+             string candidate = Path.Combine(authorities,id);
+             if (!Directory.Exists(candidate)) continue;
+             File.Delete(Path.Combine(candidate,"authority.json"));
+             Directory.Delete(candidate);
+         }
+         Directory.Delete(authorities);
+         Directory.Delete(policyRoot);
+     }
+     File.Delete(publicCertificate);
+ }
  using(await Check("stale revision refused",authenticated,"/api/v1/configuration",HttpStatusCode.Conflict,HttpMethod.Put,next,true,"0")){}
  using(await Check("configured diagnostics read",authenticated,"/api/v1/administration/diagnostics",HttpStatusCode.OK)){}
  using(var protocols=await Check("compiled protocols remain visible with unknown runtime",authenticated,"/api/v1/administration/protocols",HttpStatusCode.OK)){

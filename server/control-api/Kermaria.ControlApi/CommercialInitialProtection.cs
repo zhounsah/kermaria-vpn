@@ -120,13 +120,13 @@ public static partial class CommercialPolicyAuthoringApi
         await Execute(new AuthoringRequest("publish", null, new PublicationRequest(policy, genesis, issuer, publicKey, null, null, null)));
     }
 
-    private static async Task<IResult> InitializeProtection(ConfigurationStore store, string root, InitialProtectionInput input,
+    private static async Task<(string? AuthorityId, string? Error)> InitializeProtection(ConfigurationStore store, string root, InitialProtectionInput input,
         string actor, Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
     {
         if (InitialProtectionConflict(store.Read(), input) is { } conflict)
-            return Results.Conflict(new { error = conflict });
+            return (null, conflict);
         if (!OperatingSystem.IsWindows())
-            return Results.Conflict(new { error = "windows_required" });
+            return (null, "windows_required");
 
         string engineRoot = Path.GetDirectoryName(root)!;
         string intentPath = Path.Combine(root, "initial-protection.json");
@@ -134,10 +134,10 @@ public static partial class CommercialPolicyAuthoringApi
             ReadUniqueJson(PublicFile(intentPath, 8192)).Deserialize<InitialProtectionIntent>(InputJson) : null;
         if (intent is not null && (intent.Version != InitialProtectionVersion || intent.OrganizationId != input.OrganizationId ||
             !Id(intent.AuthorityId)))
-            return Results.Conflict(new { error = "initial_protection_existing_trust" });
+            return (null, "initial_protection_existing_trust");
         if (HasPriorAuthorityStorage(root, intent) || ConfigurationStore.IsHaManaged(engineRoot) ||
             EngineProvisionApi.HasPendingIndexedPolicyChange(engineRoot) || EngineProvisionApi.HasEngineProvisioning(engineRoot))
-            return Results.Conflict(new { error = "initial_protection_existing_trust" });
+            return (null, "initial_protection_existing_trust");
 
         if (intent is null)
         {
@@ -146,7 +146,7 @@ public static partial class CommercialPolicyAuthoringApi
             var probePolicy = CreateInitialDenyPolicy(input.OrganizationId, 1, 2);
             await runner(JsonSerializer.SerializeToUtf8Bytes(new { action = "hash_policy", policy = probePolicy }, CliJson), stop);
             if (InitialProtectionConflict(store.Read(), input) is { } changed)
-                return Results.Conflict(new { error = changed });
+                return (null, changed);
             StorageSecurity.EnsurePrivateDirectory(root, machineOwned: true);
             intent = new InitialProtectionIntent(InitialProtectionVersion, input.OrganizationId, Guid.NewGuid().ToString("N"), actor, DateTimeOffset.UtcNow);
             ImmutablePublicFile(intentPath, JsonSerializer.SerializeToUtf8Bytes(intent, InputJson));
@@ -174,7 +174,7 @@ public static partial class CommercialPolicyAuthoringApi
             !JsonElement.DeepEquals(JsonSerializer.SerializeToElement(policy, PolicyJson), JsonSerializer.SerializeToElement(denyPolicy, PolicyJson)))
             throw new InvalidDataException("existing policy differs from the initial deny policy");
         if (InitialProtectionConflict(store.Read(), input) is { } revisionChanged)
-            return Results.Conflict(new { error = revisionChanged });
+            return (null, revisionChanged);
 
         var request = new PlaceTrustRequest(organization, authority, 1, true,
             latest.GetProperty("policySha256").GetString(), latest.GetProperty("trustReviewSha256").GetString());
@@ -185,13 +185,53 @@ public static partial class CommercialPolicyAuthoringApi
         if (registration is null)
             await RegisterLocalTrust(root, expectedTrust, plan, actor, runner, stop);
         else if (registration.Selection != expectedTrust)
-            return Results.Conflict(new { error = "initial_protection_existing_trust" });
+            return (null, "initial_protection_existing_trust");
 
         var verified = await InspectAuthority(root, authority, runner, stop);
         if (!verified.EnginePreparationReady || LatestRegistration(directory)?.Selection != expectedTrust)
             throw new InvalidDataException("initial trust could not be confirmed");
-        return Results.Ok(new { state = "ready_for_preparation", authorityId = authority, engineApplied = false });
+        return (authority, null);
     }
+
+    // The caller holds the engine policy gate while selecting or creating protection.
+    internal static async Task<(Dictionary<string, string>? Files, string? Error)> ResolveManagedPreparationProtection(
+        ConfigurationStore store, string root, string organization, ulong revision, bool initializeLocal,
+        string actor, Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
+    {
+        if (store.Read().Revision != revision) return (null, "configuration_revision_changed");
+        if (initializeLocal)
+        {
+            var initial = await InitializeProtection(store, root, new(organization, revision, ConfirmLocalCustody: true), actor, runner, stop);
+            if (initial.AuthorityId is not { } authority) return (null, initial.Error);
+            return (await ResolveEnginePolicy(root, organization, authority, runner, stop), null);
+        }
+
+        string catalog = Path.Combine(root, "authorities");
+        if (!Directory.Exists(catalog)) return (null, "setup_protection_selection_required");
+        StorageSecurity.Verify(catalog, false);
+        var entries = Directory.EnumerateDirectories(catalog).Take(257).ToArray();
+        if (entries.Length > 256) throw new InvalidDataException("authority inventory too large");
+        string? selectedAuthority = null;
+        foreach (string entry in entries)
+        {
+            string authority = Path.GetFileName(entry);
+            if (Catalog(root, authority).OrganizationId != organization) continue;
+            // A temporarily unavailable authority can still hold a newer revocation history.
+            if (selectedAuthority is not null) return (null, "setup_protection_selection_required");
+            selectedAuthority = authority;
+        }
+        if (selectedAuthority is null) return (null, "setup_protection_selection_required");
+        var state = await InspectAuthority(root, selectedAuthority, runner, stop);
+        if (!state.EnginePreparationReady) return (null, "setup_protection_selection_required");
+        var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
+        if (trust.TryGetProperty("indexed", out var mode) && mode.ValueKind == JsonValueKind.True)
+            return (null, "setup_protection_indexed_required");
+        return (ResolveEnginePolicySnapshot(state, organization, selectedAuthority), null);
+    }
+
+    internal static bool ProtectionStorageFailure(Exception error) => error is IOException or UnauthorizedAccessException or InvalidDataException or
+        JsonException or KeyNotFoundException or InvalidOperationException or Win32Exception or System.Security.SecurityException or
+        System.Security.Cryptography.CryptographicException or FormatException or ArgumentException or OverflowException;
 
     private static void MapInitialProtection(WebApplication app, ConfigurationStore store, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runner)
@@ -203,10 +243,13 @@ public static partial class CommercialPolicyAuthoringApi
             var input = await Read<InitialProtectionInput>(context);
             return await EngineProvisionApi.WithEnginePolicyGate(async () =>
             {
-                try { return await InitializeProtection(store, root, input, who, runner, context.RequestAborted); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
-                    JsonException or KeyNotFoundException or InvalidOperationException or Win32Exception or System.Security.SecurityException or
-                    System.Security.Cryptography.CryptographicException or FormatException or ArgumentException or OverflowException)
+                try
+                {
+                    var initial = await InitializeProtection(store, root, input, who, runner, context.RequestAborted);
+                    return initial.Error is { } error ? Results.Conflict(new { error }) :
+                        Results.Ok(new { state = "ready_for_preparation", authorityId = initial.AuthorityId, engineApplied = false });
+                }
+                catch (Exception error) when (ProtectionStorageFailure(error))
                 {
                     app.Logger.LogWarning("Initial VPN protection for {Organization} could not be verified ({FailureType}).",
                         input.OrganizationId, error.GetType().Name);
