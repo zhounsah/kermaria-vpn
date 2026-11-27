@@ -198,10 +198,11 @@ public static partial class EngineProvisionApi
         CryptographicOperations.ZeroMemory(token);
         throw new Refusal("directory_broker_candidate_changed");
     }
-    static async Task CheckTransitionCandidate(Payload payload,string candidate,string root,DirectoryTransition? auth)
+    static async Task CheckTransitionCandidate(Payload payload,string candidate,string root,DirectoryTransition? auth,
+        bool allowExpiredListeners = false)
     {
         byte[] bytes=EngineSource(candidate,root);
-        if(auth is null){await Check(payload,candidate);return;}
+        if(auth is null){await Check(payload,candidate,allowExpiredListeners);return;}
         byte[] token=ReadTransitionToken(auth);
         CryptographicOperations.ZeroMemory(token);
         var check=JsonNode.Parse(bytes)!.AsObject();

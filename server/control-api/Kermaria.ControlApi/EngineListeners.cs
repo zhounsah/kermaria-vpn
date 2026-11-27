@@ -87,6 +87,23 @@ public static partial class EngineProvisionApi
         });
     }
 
+    private static IPEndPoint[]? ExpiredListenerBindings(CommercialSessionsApi.ExpiredEngineStatus? expired, EngineObservationScope scope)
+    {
+        if (expired is null || expired.ListenerRevision != scope.ListenerRevision.ToString(CultureInfo.InvariantCulture) ||
+            expired.BoundListeners is not { Length: <= MaxCommercialTlsListeners } reported)
+            return null;
+        var bound = new List<IPEndPoint>(reported.Length);
+        foreach (var listener in reported)
+        {
+            if (listener is null || !IPAddress.TryParse(listener.Address, out var address) || listener.Port is < 1 or > 65535)
+                return null;
+            var endpoint = new IPEndPoint(address, listener.Port);
+            if (!scope.Listeners.Contains(endpoint) || bound.Contains(endpoint)) return null;
+            bound.Add(endpoint);
+        }
+        return bound.ToArray();
+    }
+
     private static async Task<IResult> ReadConfiguredEngineListeners(string root, ConfigurationStore store, CancellationToken stop)
     {
         if (!OperatingSystem.IsWindows()) return Results.Ok(new { state = "unavailable" });
@@ -95,13 +112,15 @@ public static partial class EngineProvisionApi
             if (!Exists()) return Results.Ok(new { state = "not_configured" });
             _ = Owner(root);
             var scope = ReadEngineObservationScope(root);
-            bool canAdd = HasStandaloneRenewalAuthority(root, store) && scope.Listeners.Length < MaxCommercialTlsListeners;
+            bool standalone = HasStandaloneRenewalAuthority(root, store);
             using var service = new ServiceController(ServiceName);
-            bool running = service.Status == ServiceControllerStatus.Running;
+            var serviceState = service.Status;
+            bool running = serviceState == ServiceControllerStatus.Running;
             bool observed = running &&
                 await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, stop);
             var expired = running && !observed
                 ? await ObserveInstalledPolicyExpiry(root, scope.Organization, stop) : null;
+            var expiredBindings = ExpiredListenerBindings(expired, scope);
             var expiry = expired is null ? null : new
             {
                 revision = expired.PolicyRevision,
@@ -109,9 +128,12 @@ public static partial class EngineProvisionApi
                 authorityId = InstalledCatalogAuthority(root, scope.Organization)
             };
             return Results.Ok(new { state = observed ? "observed" : "unverified", organizationId = scope.Organization,
-                revision = scope.ListenerRevision.ToString(CultureInfo.InvariantCulture), canAdd = canAdd && observed,
+                revision = scope.ListenerRevision.ToString(CultureInfo.InvariantCulture),
+                canAdd = standalone && scope.Listeners.Length < MaxCommercialTlsListeners && (observed || expiredBindings is not null),
+                canStart = standalone && serviceState == ServiceControllerStatus.Stopped,
                 primaryAddress = scope.Listeners[0].Address.ToString(), policyExpiry = expiry,
-                listeners = scope.Listeners.Select(endpoint => new { address = endpoint.Address.ToString(), endpoint.Port }) });
+                listeners = scope.Listeners.Select(endpoint => new { address = endpoint.Address.ToString(), endpoint.Port,
+                    bound = observed || expiredBindings?.Contains(endpoint) == true }) });
         }
         catch (Exception failure) when (Known(failure) || failure is FormatException)
         { return Results.Ok(new { state = "unavailable" }); }
@@ -148,10 +170,12 @@ public static partial class EngineProvisionApi
         var nextScope = scope with { Listeners = [.. scope.Listeners, endpoint], ListenerRevision = next.Revision };
         var change = new ObservedEngineConfigurationChange("listener-addition", operation, previous, package, scope, nextScope,
             JsonSerializer.SerializeToUtf8Bytes(candidate), certificate, certificate,
-            new { address = endpoint.Address.ToString(), endpoint.Port, previousRevision = revision, nextRevision = next.Revision });
+            new { address = endpoint.Address.ToString(), endpoint.Port, previousRevision = revision, nextRevision = next.Revision },
+            AllowExpiredListeners: true);
         var outcome = await ApplyObservedEngineConfiguration(root, store, change, administrator, reason, stop);
         return outcome.Status == "applied"
-            ? Results.Json(new { ok = true, status = outcome.Status, operationId = operation, address = endpoint.Address.ToString(), endpoint.Port })
+            ? Results.Json(new { ok = true, status = outcome.Status, operationId = operation, address = endpoint.Address.ToString(), endpoint.Port,
+                outcome.VpnAccessSuspended })
             : Results.Conflict(new { ok = false, status = outcome.Status, operationId = operation, reason = outcome.Reason });
     }
 }

@@ -37,8 +37,10 @@ public static class CommercialSessionsApi
         ushort? VlanId = null, [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] BridgeTrunkStatus? Trunk = null);
     internal sealed record PortRuntime(object[] Hubs, StatusBridge[]? Bridges, string Semantics);
     private sealed record StatusSnapshot(int Version, string Mode, string Organization, string EngineState, StatusHub[] Hubs, StatusSession[] Sessions, StatusLocalPort[] LocalPorts, StatusBridge[]? Bridges = null);
+    internal sealed record ExpiredListenerBinding(string Address, int Port);
     internal sealed record ExpiredEngineStatus(int Version, string Mode, string Organization, string EngineState,
-        string Reason, string PolicyRevision, string PolicyExpiresAt, string PolicySha256);
+        string Reason, string PolicyRevision, string PolicyExpiresAt, string PolicySha256,
+        string? ListenerRevision = null, ExpiredListenerBinding[]? BoundListeners = null);
     private sealed record ListenerSpec(string Id, bool Enabled, [property:JsonPropertyName("type")] string Type, string Bind, int Port, [property:JsonPropertyName("certificate_ref")] string CertificateRef);
     private sealed record ListenerConfig([property:JsonPropertyName("schema_version")] int SchemaVersion, ulong Revision, ListenerSpec[] Listeners);
     private sealed record ListenerItem(string Id, [property:JsonPropertyName("instance_id")] string InstanceId, [property:JsonPropertyName("type")] string Type, string Bind, int Port, string State, [property:JsonPropertyName("last_error")] string? LastError, [property:JsonPropertyName("active_sessions")] ulong? ActiveSessions, [property:JsonPropertyName("frames_sent")] ulong? FramesSent, [property:JsonPropertyName("frames_received")] ulong? FramesReceived, [property:JsonPropertyName("bytes_sent")] ulong? BytesSent, [property:JsonPropertyName("bytes_received")] ulong? BytesReceived, [property:JsonPropertyName("metrics_unavailable")] string[]? MetricsUnavailable=null);

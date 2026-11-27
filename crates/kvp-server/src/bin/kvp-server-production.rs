@@ -196,9 +196,9 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
     }
     pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().collect();
-        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--verify-administration-journal"
+        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--check-listener-config" && args[1] != "--verify-administration-journal"
             && args[1] != "--run" && args[1] != "--run-service") {
-            return Err("usage: kvp-server-production --check-config|--verify-administration-journal|--run|--run-service CONFIG.json".into());
+            return Err("usage: kvp-server-production --check-config|--check-listener-config|--verify-administration-journal|--run|--run-service CONFIG.json".into());
         }
         use std::io::Read;
         use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
@@ -213,6 +213,9 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         }
         if args[1] == "--verify-administration-journal" {
             return Err("commercial configuration required for journal verification".into());
+        }
+        if args[1] == "--check-listener-config" {
+            return Err("commercial configuration required for listener verification".into());
         }
         let config = Config::parse(&config_bytes)?;
         if args[1] == "--check-config" { println!("configuration syntax valid; no policy, store or network checked"); return Ok(()); }

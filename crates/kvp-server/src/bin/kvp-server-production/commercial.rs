@@ -514,6 +514,8 @@ struct ExpiredStatus {
     revision: u64,
     expires_at: u64,
     policy_sha256: String,
+    listener_revision: u64,
+    bound_listeners: Vec<SocketAddr>,
 }
 
 #[derive(Deserialize)]
@@ -543,7 +545,11 @@ async fn expired_status(
         "version": 2, "mode": "COMMERCIAL", "organization": state.organization,
         "engineState": "administration_only", "reason": "policy_expired",
         "policyRevision": state.revision.to_string(), "policyExpiresAt": state.expires_at.to_string(),
-        "policySha256": state.policy_sha256
+        "policySha256": state.policy_sha256,
+        "listenerRevision": state.listener_revision.to_string(),
+        "boundListeners": state.bound_listeners.iter().map(|address|
+            serde_json::json!({ "address": address.ip(), "port": address.port() })
+        ).collect::<Vec<_>>()
     }))))
 }
 
@@ -566,11 +572,34 @@ fn stop_signal(service: bool) -> tokio::sync::oneshot::Receiver<bool> {
 }
 
 async fn run_expired_status(
-    status: ExpiredStatus,
+    mut status: ExpiredStatus,
     port: u16,
+    addresses: &[SocketAddr],
     stopped: tokio::sync::oneshot::Receiver<bool>,
 ) -> Result<(), Failure> {
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    let mut rejections = tokio::task::JoinSet::new();
+    for &address in addresses {
+        match tokio::net::TcpListener::bind(address).await {
+            Ok(socket) => {
+                status.bound_listeners.push(socket.local_addr()?);
+                rejections.spawn(async move {
+                    // Keep the TCP socket available for transport management.
+                    // Close every connection before reading TLS or VPN data.
+                    loop {
+                        match socket.accept().await {
+                            Ok((stream, _)) => drop(stream),
+                            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
+                        }
+                    }
+                });
+            }
+            Err(error) => eprintln!("{}", serde_json::json!({
+                "event": "expired_policy_listener_bind_failed", "address": address, "error": error.kind().to_string(),
+            })),
+        }
+    }
+    // Dropping the join set closes the guarded sockets when management stops.
     serve_expired_status(status, listener, stopped).await
 }
 
@@ -711,7 +740,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     }
     let listener_bytes = read_file(&c.listeners_file, 1, 16384)?;
     let listeners: ListenerConfig = serde_json::from_slice(&listener_bytes)?;
-    let mut primary_addresses = c.listener_addresses(&listeners)?;
+    let addresses = c.listener_addresses(&listeners)?;
+    let mut primary_addresses = addresses.clone();
     // The second entry in mixed mode keeps its existing certificate-only role.
     // Newly added sockets share the primary endpoint's authentication.
     if c.certificate_address().is_some() { primary_addresses.remove(1); }
@@ -727,8 +757,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let startup_checkpoint = if let Some(settings) = &c.startup_checkpoint_custodian {
         Some(startup_checkpoint::check(settings, &c.production_authority.checkpoint).await?)
     } else { None };
-    if operation == "--check-config" {
-        println!("commercial configuration and signed policy verified; no listener started");
+    if operation == "--check-config" || operation == "--check-listener-config" {
+        println!("commercial listener configuration and signed policy identity verified; no listener started");
         return Ok(());
     }
     if operation != "--run-service" && operation != "--run" {
@@ -739,7 +769,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         return run_expired_status(ExpiredStatus {
             organization: c.policy_organization, token: read,
             revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
-        }, c.administration.port, stopped).await;
+            listener_revision: listeners.revision, bound_listeners: Vec::new(),
+        }, c.administration.port, &addresses, stopped).await;
     }
     let (source, verified) = if c.production_authority.publication_directory.is_some() {
         PolicySource::open_production_guarded_at_checkpoint(c.production_authority.clone(), c.policy_state.clone(),
@@ -790,6 +821,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         (None, Some(endpoint)) => endpoint.local_addrs()?,
         _ => return Err("commercial listener unavailable".into()),
     };
+    let listener_revision = listeners.revision;
     server.register_commercial_tls_listeners(listeners, &bound_addresses, &listener_certificate)?;
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
@@ -873,13 +905,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             return Ok(());
         }
         // The data run dropped its listeners, admission tasks and fabric.
-        // Recheck the exact configured publication before serving status only.
+        // Recheck the exact configured publication before switching to TCP rejection.
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
         if let Ok(info) = verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
             return run_expired_status(ExpiredStatus {
                 organization: c.policy_organization, token: read,
                 revision: info.revision, expires_at: info.expires_at, policy_sha256: info.policy_sha256,
-            }, c.administration.port, stopped).await;
+                listener_revision, bound_listeners: Vec::new(),
+            }, c.administration.port, &addresses, stopped).await;
         }
     }
     Err(if started { "commercial engine stopped unexpectedly" } else { "commercial engine stopped during initialization" }.into())
@@ -914,7 +947,8 @@ mod client_pki_watch_tests {
         use axum::{extract::{Query, State}, http::{header::AUTHORIZATION, HeaderMap, HeaderValue, StatusCode}};
         use super::{expired_status, ExpiredStatus, ExpiredStatusQuery};
         let state = ExpiredStatus { organization: "fixture".into(), token: "a".repeat(32),
-            revision: 7, expires_at: 123, policy_sha256: "b".repeat(64) };
+            revision: 7, expires_at: 123, policy_sha256: "b".repeat(64),
+            listener_revision: 2, bound_listeners: vec!["127.0.0.1:443".parse().unwrap()] };
         let query = || Query(ExpiredStatusQuery { organization: "fixture".into() });
         assert_eq!(expired_status(State(state.clone()), query(), HeaderMap::new()).await.unwrap_err(), StatusCode::UNAUTHORIZED);
         let mut headers = HeaderMap::new();
@@ -927,6 +961,8 @@ mod client_pki_watch_tests {
         assert_eq!(body["reason"], "policy_expired");
         assert_eq!(body["policyRevision"], "7");
         assert_eq!(body["policyExpiresAt"], "123");
+        assert_eq!(body["listenerRevision"], "2");
+        assert_eq!(body["boundListeners"][0]["port"], 443);
     }
     #[tokio::test]
     async fn administration_only_serves_loopback_status_and_honors_stop() {
@@ -937,7 +973,7 @@ mod client_pki_watch_tests {
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let token = "a".repeat(32);
         let state = ExpiredStatus { organization: "fixture".into(), token: token.clone(), revision: 1,
-            expires_at: 100, policy_sha256: "b".repeat(64) };
+            expires_at: 100, policy_sha256: "b".repeat(64), listener_revision: 1, bound_listeners: Vec::new() };
         let server = tokio::spawn(async move {
             serve_expired_status(state, listener, stopped).await.map_err(|e| e.to_string())
         });

@@ -9,7 +9,7 @@ const route = "/api/v1/engine-setup/provision/listeners";
 type PolicyExpiry = { revision: string; expiresAtUtc: string };
 type State = { state: "unavailable" | "not_configured" } | {
   state: "observed" | "unverified"; organizationId: string; revision: string; primaryAddress: string;
-  canAdd: boolean; listeners: { address: string; port: number }[];
+  canAdd: boolean; canStart: boolean; listeners: { address: string; port: number; bound?: boolean }[];
   policyExpiry: PolicyExpiry | null;
 };
 type Props = {
@@ -23,15 +23,17 @@ function readSnapshot(value: unknown): State {
   if (value.state === "unavailable" || value.state === "not_configured") return { state: value.state };
   if ((value.state !== "observed" && value.state !== "unverified") || typeof value.organizationId !== "string" ||
     typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || typeof value.primaryAddress !== "string" ||
-    typeof value.canAdd !== "boolean" || value.canAdd && value.state !== "observed" ||
+    typeof value.canAdd !== "boolean" || (value.canStart !== undefined && typeof value.canStart !== "boolean") ||
     !Array.isArray(value.listeners) || value.listeners.length === 0 || value.listeners.length > 32 ||
-    !value.listeners.every(row => isObject(row) && typeof row.address === "string" && validPort(row.port))) throw new Error();
+    !value.listeners.every(row => isObject(row) && typeof row.address === "string" && validPort(row.port) &&
+      (row.bound === undefined || typeof row.bound === "boolean"))) throw new Error();
   const expiry = value.policyExpiry;
+  if (value.canAdd && value.state !== "observed" && expiry == null) throw new Error();
   if (expiry != null && (value.state !== "unverified" || !isObject(expiry) ||
     typeof expiry.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(expiry.revision) ||
     typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)))) throw new Error();
   return { state: value.state, organizationId: value.organizationId, revision: value.revision, primaryAddress: value.primaryAddress,
-    canAdd: value.canAdd, listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
+    canAdd: value.canAdd, canStart: value.canStart === true, listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
 }
 
 export default function EngineListenersPanel({ organizations, token, disabled, onEditingChange }: Props) {
@@ -86,7 +88,10 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
       const result: unknown = await response.json();
       if (!isObject(result)) throw new Error();
       if (response.ok && result.ok === true && result.status === "applied" && result.port === added) {
-        setNotice(t(`Le moteur confirme l’ouverture du port TCP ${added}.`, `The engine confirms TCP port ${added} is listening.`));
+        setNotice(result.vpnAccessSuspended === true
+          ? t(`TCP ${added} est en écoute. Les connexions VPN restent suspendues.`,
+            `TCP ${added} is listening. VPN connections remain suspended.`)
+          : t(`Le moteur confirme l’ouverture du port TCP ${added}.`, `The engine confirms TCP port ${added} is listening.`));
       } else {
         setError(result.status === "restored" ?
           t("Le nouveau port n’a pas pu être confirmé. Le moteur a repris avec les écoutes précédentes.",
@@ -106,11 +111,30 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
     }
   }
 
+  async function startEngine() {
+    if (!current?.canStart || disabled || busy || form ||
+        !window.confirm(t("Démarrer le moteur VPN avec la configuration enregistrée ?", "Start the VPN engine with its saved configuration?"))) return;
+    setBusy(true); setError(""); setNotice("");
+    const reason = t("Démarrage du moteur depuis les ports d’écoute", "Start engine from listening ports");
+    try {
+      const response = await fetch("/api/v1/engine-setup/provision/start", { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...auditHeaders(reason) },
+        body: JSON.stringify({ organizationId: current.organizationId, reason }) });
+      const result: unknown = await response.json();
+      if (!response.ok || !isObject(result) || result.ok !== true || result.serviceState !== "Running") throw new Error();
+    } catch {
+      setError(t("Démarrage non confirmé. Vérifie l’état affiché ou consulte les diagnostics du serveur.",
+        "Startup is unconfirmed. Check the displayed status or see server diagnostics."));
+    } finally { setBusy(false); refreshListeners(); }
+  }
+
   return <>
     <section className="sm-section" inert={configuration !== "" || undefined}>
       <div className="sm-section-heading">
         <div><h2>{t("Écoutes TLS/TCP du moteur VPN", "VPN engine TLS/TCP listeners")}</h2></div>
         <div className="sm-actions">
+          {current?.canStart && <button type="button" className="primary" disabled={disabled || busy}
+            onClick={() => void startEngine()}>{t("Démarrer le moteur VPN", "Start VPN engine")}</button>}
           {current?.canAdd && <button type="button" className="primary" disabled={disabled || busy || form} onClick={() => {
             setAddress(current.primaryAddress); setPort(""); setAccept(false); setNotice(""); setError(""); setForm(true);
           }}>{t("Ajouter un port d’écoute", "Add a listening port")}</button>}
@@ -138,16 +162,18 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
       {current && <div className="table-wrap"><table>
         <thead><tr><th>{t("Adresse IP", "IP address")}</th><th>{t("Port TCP", "TCP port")}</th><th>{t("État", "Status")}</th></tr></thead>
         <tbody>{current.listeners.map(listener => <tr key={listener.port}><td>{listener.address}</td><td>{listener.port}</td>
-          <td>{current.state === "observed" ? t("En écoute", "Listening") :
-            current.policyExpiry ? t("Fermée", "Closed") : t("À vérifier", "Unverified")}</td></tr>)}</tbody>
+          <td>{current.canStart ? t("Moteur arrêté", "Engine stopped") : current.state === "observed" ? t("En écoute", "Listening") :
+            current.policyExpiry ? listener.bound
+              ? t("TCP en écoute · VPN suspendu", "TCP listening · VPN suspended")
+              : t("Fermée", "Closed") : t("À vérifier", "Unverified")}</td></tr>)}</tbody>
       </table></div>}
       {current?.policyExpiry && <div className="sm-empty" role="alert">
-        <p>{t(`Les autorisations d’accès ont expiré le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Le moteur a fermé les ports VPN.`,
-          `Access permissions expired on ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. The engine closed the VPN ports.`)}</p>
+        <p>{t(`Les accès VPN sont suspendus depuis le ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Les ports en écoute refusent les connexions VPN.`,
+          `VPN access has been suspended since ${new Date(current.policyExpiry.expiresAtUtc).toLocaleString(language)}. Listening ports reject VPN connections.`)}</p>
         <AutomaticRenewalObservation organizationId={current.organizationId} token={token}
           disabled={disabled || busy || form} expiredRevision={current.policyExpiry.revision} onRecovered={refreshListeners}/>
       </div>}
-      {current?.state === "unverified" && !current.policyExpiry && <p className="sm-empty" role="status">
+      {current?.state === "unverified" && !current.policyExpiry && !current.canStart && <p className="sm-empty" role="status">
         {t("Les ouvertures restent à vérifier sur le service moteur avant tout ajout.",
           "Verify open listeners on the engine service before adding a port.")}</p>}
       {form && <form className="sm-create" onSubmit={event => void add(event)}>
@@ -160,6 +186,8 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
           </div>
           <p>{t("La nouvelle écoute reprend l’authentification de l’écoute principale.",
             "The new listener uses the primary listener’s authentication.")}</p>
+          {current?.policyExpiry && <p>{t("Le port s’ouvrira en TCP. Les connexions VPN resteront suspendues.",
+            "The port will open for TCP. VPN connections will remain suspended.")}</p>}
           <label><input type="checkbox" required checked={accept} onChange={event => setAccept(event.target.checked)}/>
             {t("J’autorise le redémarrage du moteur et l’interruption des sessions actives.",
               "I authorize restarting the engine and interrupting active sessions.")}</label>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.Versioning;
 using System.ServiceProcess;
 using System.Text.Json;
@@ -9,8 +10,8 @@ public static partial class EngineProvisionApi
     private sealed record OwnedEngineConfiguration(Owned Ownership, byte[] Engine, byte[] Host, byte[] Marker);
     private sealed record ObservedEngineConfigurationChange(string Kind, string Operation, OwnedEngineConfiguration Previous,
         Payload Package, EngineObservationScope Before, EngineObservationScope After, byte[] Candidate,
-        string PreviousCertificate, string NextCertificate, object Detail);
-    private sealed record ObservedConfigurationOutcome(string Status, string? Reason = null);
+        string PreviousCertificate, string NextCertificate, object Detail, bool AllowExpiredListeners = false);
+    private sealed record ObservedConfigurationOutcome(string Status, string? Reason = null, bool VpnAccessSuspended = false);
 
     private static OwnedEngineConfiguration ReadOwnedEngineConfiguration(string root)
     {
@@ -44,7 +45,7 @@ public static partial class EngineProvisionApi
         StorageSecurity.EnsurePrivateDirectory(directory, machineOwned: true);
         string candidate = Path.Combine(directory, "engine.candidate.json");
         Write(candidate, change.Candidate);
-        await CheckTransitionCandidate(change.Package, candidate, root, null);
+        await CheckTransitionCandidate(change.Package, candidate, root, null, change.AllowExpiredListeners);
         foreach (var file in files)
             Write(Path.Combine(directory, Path.GetFileNameWithoutExtension(file.Path) + ".previous.json"), file.Previous);
 
@@ -55,10 +56,20 @@ public static partial class EngineProvisionApi
         if (Owner(root) != previous.Ownership || ReadRestartPackage(root, previous.Ownership) != change.Package)
             throw new Refusal("engine_configuration_scope_changed");
         var baseline = await ObserveRestartPolicy(change.Before, stop);
-        string? loaded = await CommercialSessionsApi.ReadBoundServerCertificate(change.Before.Organization,
-            change.Before.Port, change.Before.ReadTokenFile, stop);
-        if (baseline is null || !Equal(change.PreviousCertificate, loaded ?? ""))
+        IPEndPoint[]? expiredBindings = null;
+        if (baseline is null && change.AllowExpiredListeners)
+        {
+            var expired = await CommercialSessionsApi.ReadExpiredStatus(change.Before.Organization, change.Before.Port,
+                change.Before.ReadTokenFile, stop);
+            expiredBindings = ExpiredListenerBindings(expired, change.Before);
+            if (expired is not null && expiredBindings is not null)
+                baseline = (expired.PolicyRevision, expired.PolicySha256);
+        }
+        if (baseline is null || (expiredBindings is null && !Equal(change.PreviousCertificate,
+            await CommercialSessionsApi.ReadBoundServerCertificate(change.Before.Organization,
+                change.Before.Port, change.Before.ReadTokenFile, stop) ?? "")))
             throw new Refusal("configuration_change_requires_observed_engine");
+        var previousBindings = expiredBindings ?? change.Before.Listeners;
 
         stop.ThrowIfCancellationRequested();
         Audit(root, change.Operation, change.Kind + "-prepared", administrator, reason);
@@ -85,13 +96,17 @@ public static partial class EngineProvisionApi
             candidateStartRequested = true;
             service.Start();
             await Wait(service, ServiceControllerStatus.Running);
-            if (!await WaitForObservedEngine(change.After, baseline, change.NextCertificate) ||
+            var required = change.AllowExpiredListeners
+                ? previousBindings.Concat(change.After.Listeners.Except(change.Before.Listeners)).ToArray() : null;
+            bool? accessSuspended = await WaitForObservedConfiguration(change.After, baseline.Value, change.NextCertificate,
+                required, expiredBindings is not null);
+            if (accessSuspended is null ||
                 Owner(root) != nextOwner || ReadRestartPackage(root, nextOwner) != change.Package)
                 throw new Refusal("configuration_change_not_observed");
             verified = true;
             Audit(root, change.Operation, change.Kind + "-applied", administrator, reason);
             WriteAuditRecord(Path.Combine(directory, "resolved.json"), new { phase = "configuration-applied", at = DateTimeOffset.UtcNow });
-            return new("applied");
+            return new("applied", VpnAccessSuspended: accessSuspended.Value);
         }
         catch (Exception failure) when (Known(failure))
         {
@@ -101,7 +116,7 @@ public static partial class EngineProvisionApi
                 try
                 {
                     await RestoreObservedEngineConfiguration(root, store, directory, service, change, nextOwner,
-                        files, candidateStartRequested, baseline.Value);
+                        files, candidateStartRequested, baseline.Value, expiredBindings);
                     Audit(root, change.Operation, change.Kind + "-restored", administrator, reason);
                     WriteAuditRecord(Path.Combine(directory, "resolved.json"), new { phase = "configuration-restored", diagnostic, at = DateTimeOffset.UtcNow });
                     return new("restored", diagnostic);
@@ -117,7 +132,7 @@ public static partial class EngineProvisionApi
     [SupportedOSPlatform("windows")]
     private static async Task RestoreObservedEngineConfiguration(string root, ConfigurationStore store, string directory,
         ServiceController service, ObservedEngineConfigurationChange change, Owned nextOwner, PackageFile[] files,
-        bool candidateStartRequested, (string Revision, string Sha256) baseline)
+        bool candidateStartRequested, (string Revision, string Sha256) baseline, IPEndPoint[]? expiredBindings)
     {
         RequireEngineRestartAvailable(root, store, directory);
         if (VerifyPayload() != change.Package) throw new Refusal("engine_configuration_scope_changed");
@@ -145,14 +160,45 @@ public static partial class EngineProvisionApi
                 ReplaceExact(file.Path, file.Next, file.Previous);
             }
             if (Owner(root) != change.Previous.Ownership) throw new Refusal("owned_files_changed");
-            await CheckTransitionCandidate(change.Package, EngineConfig(root), root, null);
+            await CheckTransitionCandidate(change.Package, EngineConfig(root), root, null, change.AllowExpiredListeners);
             service.Start();
             await Wait(service, ServiceControllerStatus.Running);
         }
         else if (service.Status != ServiceControllerStatus.Running || candidateStartRequested)
             throw new Refusal("previous_service_state_unverifiable");
 
-        if (Owner(root) != change.Previous.Ownership || !await WaitForObservedEngine(change.Before, baseline, change.PreviousCertificate))
+        var required = change.AllowExpiredListeners ? expiredBindings ?? change.Before.Listeners : null;
+        if (Owner(root) != change.Previous.Ownership ||
+            await WaitForObservedConfiguration(change.Before, baseline, change.PreviousCertificate, required, expiredBindings is not null) is null)
             throw new Refusal("previous_configuration_not_observed");
+    }
+
+    // The listener operation can confirm TCP binding while the exact signed
+    // predecessor is expired. Only the active observation can confirm TLS.
+    private static async Task<bool?> WaitForObservedConfiguration(EngineObservationScope scope,
+        (string Revision, string Sha256) expected, string certificate,
+        IPEndPoint[]? requiredExpiredBindings, bool requireExpired)
+    {
+        if (requiredExpiredBindings is null)
+            return await WaitForObservedEngine(scope, expected, certificate) ? false : null;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try
+        {
+            while (!deadline.IsCancellationRequested)
+            {
+                var expired = await CommercialSessionsApi.ReadExpiredStatus(scope.Organization, scope.Port,
+                    scope.ReadTokenFile, deadline.Token);
+                if (expired is not null && (expired.PolicyRevision, expired.PolicySha256) == expected &&
+                    ExpiredListenerBindings(expired, scope) is { } bound && requiredExpiredBindings.All(bound.Contains))
+                    return true;
+                if (!requireExpired && await ObserveRestartPolicy(scope, deadline.Token) == expected &&
+                    Equal(certificate, await CommercialSessionsApi.ReadBoundServerCertificate(scope.Organization, scope.Port,
+                        scope.ReadTokenFile, deadline.Token) ?? ""))
+                    return false;
+                await Task.Delay(250, deadline.Token);
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+        return null;
     }
 }

@@ -165,7 +165,7 @@ export default function AuthorityEngineObservation({ organizationId, authorityId
     <h3>{t("Politique observée dans le moteur", "Policy observed in the engine")}</h3>
     {state.status === "loading" ? <p role="status">{t("Lecture en cours…", "Reading…")}</p> : state.status === "unavailable" ?
       <p role="status">{t("Observation indisponible. Le moteur peut être arrêté ou détaché.", "Observation unavailable. The engine may be stopped or detached.")}</p> :
-      <>{state.value.expired && <p role="alert">{t("Le moteur fonctionne en mode administration seule. Les ports VPN sont fermés car les autorisations ont expiré.", "The engine is in administration-only mode. The VPN ports are closed because access permissions have expired.")}</p>}
+      <>{state.value.expired && <p role="alert">{t("Le moteur fonctionne en mode administration seule. Les connexions VPN sont suspendues car les autorisations ont expiré.", "The engine is in administration-only mode. VPN connections are suspended because access permissions have expired.")}</p>}
       <details><summary>{t("Détails de l’observation", "Observation details")}</summary><dl><dt>{t("Révision observée", "Observed revision")}</dt><dd>{state.value.policyRevision}</dd><dt>{t("Empreinte observée", "Observed fingerprint")}</dt><dd><code>{state.value.policySha256}</code></dd><dt>{t("Date de l’observation", "Observation time")}</dt><dd>{state.value.observedAt}</dd></dl></details>
       {!state.value.expired && published && Number.isSafeInteger(published.revision) && <p>{String(published.revision) === state.value.policyRevision &&
         published.policySha256 === state.value.policySha256 ? t("La dernière publication est chargée.", "The latest publication is loaded.") :
