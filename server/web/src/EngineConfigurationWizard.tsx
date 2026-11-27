@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { useLanguage } from "./i18n";
 import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
+import ServerCertificateRequest from "./ServerCertificateRequest";
 import "./EngineConnectionWizard.css";
 
 type Props={organizationId:string;token?:string;disabled:boolean;onClose:(refresh:boolean)=>void};
@@ -21,6 +22,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  const [caPath,setCaPath]=useState(""),[crlPath,setCrlPath]=useState("");
  const [authorities,setAuthorities]=useState<PublishedAuthority[]|null>(null),[authorityChoice,setAuthorityChoice]=useState(""),[policyReadError,setPolicyReadError]=useState(""),[expertPolicy,setExpertPolicy]=useState(false);
  const [serverCertificates,setServerCertificates]=useState<{sha256:string;subject:string;issuer:string;notAfter:string}[]|null>(null),[serverCertificateChoice,setServerCertificateChoice]=useState(""),[certificateMessage,setCertificateMessage]=useState(""),[expertCertificate,setExpertCertificate]=useState(false);
+ const [certificateRequestOpen,setCertificateRequestOpen]=useState(false);
  const [prepareReplacement,setPrepareReplacement]=useState(false),[replacementId,setReplacementId]=useState("");
  const [indexedCustody,setIndexedCustody]=useState(false),[provider,setProvider]=useState<{identity:string;organizationId:string;authorityId:string;endpoint:string}|null>(null);
  const [custodyFiles,setCustodyFiles]=useState({publicationDirectory:"",serverCaDer:"",serverCrlDer:"",clientCertificateDer:""});
@@ -259,7 +261,12 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  <label className="ecw-check"><input type="checkbox" checked={expertCertificate} onChange={e=>{setExpertCertificate(e.target.checked);setServerCertificateChoice("");setCertificateMessage("");update("serverCertificatePath","");}}/>{t("Fichier public existant — mode expert","Existing public file — expert mode")}</label>
  {expertCertificate?field("serverCertificatePath","Certificat public serveur DER/CER — chemin sur le serveur","Server public DER/CER certificate — path on server"):<><label>{t("Certificat existant dans le magasin machine","Existing machine-store certificate")}<select value={serverCertificateChoice} onChange={e=>{setServerCertificateChoice(e.target.value);setCertificateMessage("");update("serverCertificatePath","");}}><option value="">{serverCertificates===null?t("Inventaire indisponible","Inventory unavailable"):serverCertificates.length===0?t("Aucun certificat serveur candidat","No candidate server certificate"):t("Choisir un certificat","Choose a certificate")}</option>{serverCertificates?.map(cert=><option key={cert.sha256} value={cert.sha256}>{cert.subject} · {cert.issuer} · {new Date(cert.notAfter).toLocaleDateString()}</option>)}</select></label><button type="button" className="secondary" disabled={!serverCertificateChoice||reason.trim().length<3} onClick={()=>void chooseServerCertificate()}>{t("Sélectionner ce certificat public","Select this public certificate")}</button>{fields.serverCertificatePath&&<p>{t("Certificat public sélectionné pour la préparation","Public certificate selected for preparation")}</p>}</>}
  <button type="button" className="secondary" onClick={()=>void loadServerCertificates()}>{t("Relire les certificats présents","Reload present certificates")}</button>
- <p>{t("Choisissez un certificat existant dont la clé CNG est accessible au moteur dans le magasin de la machine. Ce parcours ne crée ni n’importe de clé privée et ne désactive pas la vérification TLS.","Choose an existing certificate whose CNG key is accessible to the engine in the machine store. This workflow neither creates nor imports a private key and does not disable TLS verification.")}</p>
+ {!expertCertificate&&<details onToggle={event=>setCertificateRequestOpen(event.currentTarget.open)}>
+  <summary>{t("Demander un certificat serveur","Request a server certificate")}</summary>
+  {certificateRequestOpen&&<ServerCertificateRequest token={token} disabled={disabled||busy} reason={reason} onBusy={setBusy}
+   onSelected={async (certificatePath,sha256)=>{await loadServerCertificates();setServerCertificateChoice(sha256);update("serverCertificatePath",certificatePath);
+    setCertificateMessage(t("Certificat installé et sélectionné pour le moteur VPN.","Certificate installed and selected for the VPN engine."));}}/>}
+ </details>}
  {authType!=="certificate"&&<label>{t("Certificat client sur l’écoute des comptes","Client certificates on the account listener")}
  <select disabled={prepareReplacement} value={directoryCertificate} onChange={e=>{setDirectoryCertificate(e.target.value as typeof directoryCertificate);invalidatePreparation();}}>
  <option value="none">{t("Connexion des comptes sans certificat client","Account connections without client certificates")}</option>

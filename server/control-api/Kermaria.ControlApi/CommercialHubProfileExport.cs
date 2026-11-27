@@ -164,6 +164,17 @@ public static partial class CommercialPolicyAuthoringApi
         throw new ProfileExportRefused(reason);
     }
 
+    internal static bool SupportsServerCertificateForProfile(X509Certificate2 certificate,string serverName)
+    {
+        try
+        {
+            _=VerifyProfileServerRoot(certificate,serverName,suppliedRoot:null);
+            _=SelectProfileRevocationUrl(certificate,proposed:null);
+            return true;
+        }
+        catch(ProfileExportRefused) { return false; }
+    }
+
     private static ProfileClientAuthority? ResolveClientAuthority(HubProfileIdentity identity, EngineProvisionApi.ClientProfileEndpoint endpoint,
         HubProfileRequest request, byte[] serverRoot, string serverRevocationUrl)
     {

@@ -572,6 +572,20 @@ try{
  using(var context=await Check("policy context advertises seven day maximum",authenticated,"/api/v1/policy-authoring/context",HttpStatusCode.OK,HttpMethod.Post,"{}"))
   if(context.RootElement.GetProperty("maximumApprovalSeconds").GetInt32()!=14400||context.RootElement.GetProperty("maximumPolicySeconds").GetInt32()!=604800||context.RootElement.GetProperty("trustInstalled").GetBoolean())throw new InvalidOperationException("Policy validity context mismatch");
  using(await Check("invalid certificate selection refused before store access",authenticated,"/api/v1/engine-setup/server-certificates/select",HttpStatusCode.BadRequest,HttpMethod.Post,"{\"sha256\":\"invalid\"}",true)){}
+ const string serverRequests = "/api/v1/engine-setup/server-certificates/requests";
+ using (await Check("anonymous certificate request inventory denied",anonymous,serverRequests,HttpStatusCode.Unauthorized)) { }
+ using (var emptyRequests=await Check("initial server certificate requests empty",authenticated,serverRequests,HttpStatusCode.OK))
+     if (emptyRequests.RootElement.GetProperty("requests").GetArrayLength()!=0) throw new InvalidOperationException("Unexpected certificate request");
+ if (OperatingSystem.IsWindows())
+ {
+     string requestId=Guid.NewGuid().ToString("D");
+     string invalidRequest=JsonSerializer.Serialize(new { requestId, dnsName="*.example.test" });
+     using (await Check("anonymous certificate request creation denied",anonymous,serverRequests,HttpStatusCode.Unauthorized,HttpMethod.Post,invalidRequest,true)) { }
+     using (await Check("wildcard certificate request refused before generating key",authenticated,serverRequests,HttpStatusCode.BadRequest,HttpMethod.Post,invalidRequest,true)) { }
+     using (await Check("issued certificate cannot be installed for a missing request",authenticated,serverRequests+"/"+requestId+"/certificate",
+         HttpStatusCode.NotFound,HttpMethod.Post,"{\"certificateBase64\":\"AA==\"}",true)) { }
+     if (Directory.Exists(Path.Combine(root,"server-certificate-requests"))) throw new InvalidOperationException("Refused requests created state");
+ }
  if(Directory.Exists(Path.Combine(root,"selected-server-certificates")))throw new InvalidOperationException("Invalid input created certificate state");
  string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});
  using(await Check("configuration requires audit",authenticated,"/api/v1/configuration",HttpStatusCode.BadRequest,HttpMethod.Put,next,match:"0")){}

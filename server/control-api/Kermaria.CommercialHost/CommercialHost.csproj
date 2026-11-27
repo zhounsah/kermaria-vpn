@@ -59,6 +59,7 @@
     <Compile Include="../Kermaria.ControlApi/WindowsHaObservations.cs" Link="WindowsHaObservations.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsHaAddress.cs" Link="WindowsHaAddress.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialEngineSetupApi.cs" Link="CommercialEngineSetupApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialServerCertificateRequestApi.cs" Link="CommercialServerCertificateRequestApi.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdatePackageAuthenticode.cs" Link="UpdatePackageAuthenticode.cs" />
     <ProjectReference Include="../../../shared/Kermaria.Configuration/Kermaria.Configuration.csproj" />
     <ProjectReference Include="../../pki/Kermaria.Crl/Kermaria.Crl.csproj" />

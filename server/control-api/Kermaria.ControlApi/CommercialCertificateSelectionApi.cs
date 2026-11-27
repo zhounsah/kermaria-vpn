@@ -3,8 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Kermaria.Configuration;
 
-// Public certificate selection only. Never imports, generates or exports private keys.
-public static class CommercialCertificateSelectionApi
+public static partial class CommercialCertificateSelectionApi
 {
     static bool Suitable(X509Certificate2 certificate)
     {
@@ -15,6 +14,7 @@ public static class CommercialCertificateSelectionApi
     }
     public static void Map(WebApplication app,string root,Func<string> actor)
     {
+        MapRequests(app,root,actor);
         app.MapGet("/api/v1/engine-setup/server-certificates",()=>{
             if(!OperatingSystem.IsWindows())return Results.Json(new{available=false,reason="windows_certificate_store_required"},statusCode:503);
             try{
@@ -37,14 +37,19 @@ public static class CommercialCertificateSelectionApi
             using var store=new X509Store(StoreName.My,StoreLocation.LocalMachine);store.Open(OpenFlags.ReadOnly|OpenFlags.OpenExistingOnly);
             var found=store.Certificates.Cast<X509Certificate2>().Where(c=>string.Equals(c.GetCertHashString(HashAlgorithmName.SHA256),hash,StringComparison.OrdinalIgnoreCase)).ToArray();
             if(found.Length!=1||!Suitable(found[0]))return Results.Conflict(new{error="certificate_changed_or_unsuitable"});
-            var selected=found[0];hash=selected.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
-            string directory=Path.Combine(root,"selected-server-certificates");StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
-            string path=Path.Combine(directory,hash+".der");
-            if(File.Exists(path)){StorageSecurity.Verify(path,false);if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(File.ReadAllBytes(path)),Convert.FromHexString(hash)))throw new InvalidDataException("Existing public certificate differs");}
-            else {using var file=DirectoryAuthenticationStore.PrivateFile(path);file.Write(selected.RawData);file.Flush(true);}
-            string audit=Path.Combine(directory,"selection-"+Guid.NewGuid().ToString("N")+".json");
-            using(var file=DirectoryAuthenticationStore.PrivateFile(audit)){JsonSerializer.Serialize(file,new{actor=who,reason,at=DateTimeOffset.UtcNow,sha256=hash,privateKeyExported=false,activated=false});file.Flush(true);}
-            return Results.Json(new{available=true,certificatePath=path,sha256=hash,subject=selected.Subject,issuer=selected.Issuer,notAfter=selected.NotAfter.ToUniversalTime(),keyAccessPerformed=false,chainValidationPerformed=false,activated=false});
+            return Results.Json(SelectCertificate(root,found[0],who,reason));
         });
+    }
+
+    private static object SelectCertificate(string root,X509Certificate2 selected,string actor,string reason,bool chainVerified=false)
+    {
+        string hash=selected.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
+        string directory=Path.Combine(root,"selected-server-certificates");StorageSecurity.EnsurePrivateDirectory(directory,machineOwned:true);
+        string path=Path.Combine(directory,hash+".der");
+        if(File.Exists(path)){StorageSecurity.Verify(path,false);if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(File.ReadAllBytes(path)),Convert.FromHexString(hash)))throw new InvalidDataException("Existing public certificate differs");}
+        else WriteNewCertificateArtifact(path,selected.RawData);
+        string audit=Path.Combine(directory,"selection-"+Guid.NewGuid().ToString("N")+".json");
+        WriteNewCertificateArtifact(audit,JsonSerializer.SerializeToUtf8Bytes(new{actor,reason,at=DateTimeOffset.UtcNow,sha256=hash,privateKeyExported=false,activated=false}));
+        return new{available=true,certificatePath=path,sha256=hash,subject=selected.Subject,issuer=selected.Issuer,notAfter=selected.NotAfter.ToUniversalTime(),keyAccessPerformed=chainVerified,chainValidationPerformed=chainVerified,activated=false};
     }
 }

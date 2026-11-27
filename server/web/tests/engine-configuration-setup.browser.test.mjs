@@ -39,6 +39,7 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   let managedFailure = false;
   let bootstrapCalls = 0;
   let engineVerified = false;
+  let pendingCertificate, issuedCertificate;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/engine-setup/initial-protection")) {
@@ -63,6 +64,28 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
       await route.fulfill({ json: { ok: true, serviceState: "Running", engineVerified, renewalState } });
       return;
     }
+    if (path.endsWith("/server-certificates/requests")) {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ json: { requests: pendingCertificate ? [pendingCertificate] : [] } });
+      } else {
+        pendingCertificate = { ...route.request().postDataJSON(), createdAt: "2026-11-27T12:00:00Z",
+          requestPem: "-----BEGIN CERTIFICATE REQUEST-----\nAQID\n-----END CERTIFICATE REQUEST-----" };
+        await route.fulfill({ json: pendingCertificate });
+      }
+      return;
+    }
+    if (path.includes("/server-certificates/requests/") && path.endsWith("/certificate")) {
+      assert.ok(path.includes(pendingCertificate.requestId));
+      issuedCertificate = route.request().postDataJSON();
+      if (issuedCertificate.certificateBase64 !== "AQID") {
+        await route.fulfill({ status: 409, json: { error: "issued_certificate_does_not_match_request" } });
+        return;
+      }
+      pendingCertificate = undefined;
+      await route.fulfill({ json: { available: true, sha256: second, certificatePath: "C:\\fixture\\issued.der",
+        chainValidationPerformed: true, activated: false } });
+      return;
+    }
     const data = path.endsWith("/configuration") ? { revision: 1 }
       : path.endsWith("/provision/info") ? { ok: true, serviceInstalled: false }
       : path.endsWith("/provision/checkpoint-provider") ? { available: true, identity: "c".repeat(64), organizationId: "org-test", authorityId: "auth", endpoint: "https://custodian.example/v1/checkpoint" }
@@ -84,6 +107,29 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await page.getByText("Protection existante et options avancées", { exact: true }).click();
   assert.equal(await page.getByLabel("Politique publiée et vérifiée").isVisible(), false);
   const selection = page.getByLabel("Certificat existant dans le magasin machine");
+  const requestCertificate = page.getByText("Demander un certificat serveur", { exact: true });
+  await requestCertificate.click();
+  await page.getByLabel("Nom DNS utilisé par les clients VPN").fill("vpn.example.test");
+  await page.getByRole("button", { name: "Créer la demande", exact: true }).click();
+  const receiveDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Télécharger la demande", exact: true }).click();
+  assert.equal((await receiveDownload).suggestedFilename(), "vpn.example.test.csr");
+  assert.equal(pendingCertificate.dnsName, "vpn.example.test");
+  await requestCertificate.click();
+  await requestCertificate.click();
+  await page.getByLabel("Demande en cours").selectOption(pendingCertificate.requestId);
+  const publicCertificate = page.getByLabel("Certificat public émis");
+  const finish = page.getByRole("button", { name: "Installer et sélectionner le certificat" });
+  await publicCertificate.setInputFiles({ name: "different.cer", mimeType: "application/pkix-cert", buffer: Buffer.from([4, 5]) });
+  await finish.click();
+  await page.getByRole("alert").filter({ hasText: /certificat public émis pour cette demande/ }).waitFor();
+  await publicCertificate.setInputFiles({ name: "server.pem", mimeType: "application/x-pem-file",
+    buffer: Buffer.from("-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n") });
+  await finish.click();
+  await page.getByText("Certificat installé et sélectionné pour le moteur VPN.", { exact: true }).waitFor();
+  assert.deepEqual(issuedCertificate, { certificateBase64: "AQID" });
+  assert.equal(await selection.inputValue(), second);
+  await requestCertificate.click();
   const selectCertificate = async sha256 => {
     await selection.selectOption(sha256);
     await page.getByRole("button", { name: "Sélectionner ce certificat public" }).click();

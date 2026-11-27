@@ -8,6 +8,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args is ["--server-certificate-request-fixture"])
+{
+    ServerCertificateRequestTests.Run();
+    return;
+}
+
 if (args is ["--hub-profile-export-fixture", var profileExportFixture])
 {
     HubProfileExportTests.Run(Path.GetFullPath(profileExportFixture));
