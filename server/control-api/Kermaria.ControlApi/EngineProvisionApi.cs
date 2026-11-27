@@ -409,6 +409,7 @@ public static partial class EngineProvisionApi
     {
         MapIngressProvisioning(app,root,actor);
         MapEngineRestart(app,store,root,actor);
+        MapEngineAutomaticStartup(app,store,root,actor);
         app.MapGet("/api/v1/engine-setup/provision/info",async(HttpContext context)=>{
             bool? installed=null;bool owned=false;string state="Unverifiable";string? configPath=null;
             CommercialSessionsApi.ExpiredEngineStatus? policyStatus=null;
@@ -565,8 +566,8 @@ public static partial class EngineProvisionApi
                     if(operation=="start"){
                         (engineVerified,packageRefreshed)=await StartOwnedEngine(root,owner,service,id,who,reason);
                     }
-                    else if(operation=="stop"){if(service.Status!=ServiceControllerStatus.Running)throw new Refusal("service_not_running");service.Stop();await Wait(service,ServiceControllerStatus.Stopped);}
-                    else {if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");Delete(owner.Command);service.Dispose();foreach(string f in new[]{Marker(root),HostConfig(root),EngineConfig(root)})File.Delete(f);if(owner.PipeConfigSha256 is not null)File.Delete(PipeConfig(root));if(owner.TokenSha256 is not null)File.Delete(Token(root));}
+                    else if(operation=="stop"){if(service.Status!=ServiceControllerStatus.Running)throw new Refusal("service_not_running");service.Stop();await Wait(service,ServiceControllerStatus.Stopped);RecordBootStop(root,removing:false);}
+                    else {if(service.Status!=ServiceControllerStatus.Stopped)throw new Refusal("service_not_stopped");RecordBootStop(root,removing:true);Delete(owner.Command);service.Dispose();foreach(string f in new[]{Marker(root),HostConfig(root),EngineConfig(root)})File.Delete(f);if(owner.PipeConfigSha256 is not null)File.Delete(PipeConfig(root));if(owner.TokenSha256 is not null)File.Delete(Token(root));}
                     Audit(root,id,"completed",who,reason);return Results.Json(new{ok=true,operationId=id,serviceState=operation=="rollback"?"Removed":operation=="start"?"Running":"Stopped",engineVerified,packageRefreshed,reason=operation=="start"&&!engineVerified?"engine_probe_unavailable":null,vpnConnected=false});
                 }catch(Exception e)when(Known(e)){return Results.Json(new{ok=false,reason=e is Refusal?e.Message:"service_operation_failed"},statusCode:409);}
                 finally{Gate.Release();}

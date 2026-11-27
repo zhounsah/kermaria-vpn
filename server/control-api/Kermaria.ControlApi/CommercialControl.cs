@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
 using Kermaria.Configuration;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 public static class CommercialControl
 {
@@ -133,6 +134,13 @@ public static class CommercialControl
             builder.Services.AddHostedService(_ => windowsHa);
             if (OperatingSystem.IsWindows())
             {
+                if (builder.Configuration.GetValue<bool>("windows-service") && WindowsServiceHelpers.IsWindowsService())
+                {
+                    builder.Services.AddSingleton(services => new EngineProvisionApi.EngineStartupService(directory, store,
+                        () => administratorId, services.GetRequiredService<IHostApplicationLifetime>(),
+                        services.GetRequiredService<ILogger<EngineProvisionApi.EngineStartupService>>()));
+                    builder.Services.AddHostedService(services => services.GetRequiredService<EngineProvisionApi.EngineStartupService>());
+                }
                 builder.Services.AddSingleton(services => new CommercialAutomaticRenewalService(directory, store,
                     () => administratorId, services.GetRequiredService<ILogger<CommercialAutomaticRenewalService>>()));
                 builder.Services.AddHostedService(services => services.GetRequiredService<CommercialAutomaticRenewalService>());

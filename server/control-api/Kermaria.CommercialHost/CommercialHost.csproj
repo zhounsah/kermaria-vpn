@@ -52,7 +52,9 @@
     <Compile Include="../Kermaria.ControlApi/EngineLocalRightsApplication.cs" Link="EngineLocalRightsApplication.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePackageRefresh.cs" Link="EnginePackageRefresh.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/EngineAutomaticStartup.cs" Link="EngineAutomaticStartup.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineRestart.cs" Link="EngineRestart.cs" />
+    <Compile Include="../../../shared/WindowsBootIdentity.cs" Link="WindowsBootIdentity.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineAdmissionMaintenance.cs" Link="EngineAdmissionMaintenance.cs" />
     <Compile Include="../Kermaria.ControlApi/IngressProvisioning.cs" Link="IngressProvisioning.cs" />
     <Compile Include="../Kermaria.ControlApi/IngressPreferenceApi.cs" Link="IngressPreferenceApi.cs" />

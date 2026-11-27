@@ -74,7 +74,7 @@
     <Component Id="ServerSetup" Directory="SERVERSETUPFOLDER" Guid="87239DCA-7CEF-449A-BA4C-4AF9477F902A"><File Id="ServerSetupExe" Source="$(var.PayloadDir)\setup\Kermaria.Server.Setup.exe" KeyPath="yes" /></Component>
     <Component Id="ServerConsoleService" Directory="SERVERAPIFOLDER" Guid="C74BDE28-D824-4A3F-90B2-D00E1BBF22D3">
       <File Id="ServerConsoleExe" Source="$(var.PayloadDir)\api\Kermaria.ControlApi.exe" KeyPath="yes" />
-      <ServiceInstall Id="ServerManagement" Name="KermariaVpnServerManagement" DisplayName="Kermaria VPN — console serveur" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--windows-service true --data-dir &quot;[CommonAppDataFolder]KermariaVPN\Server&quot;" />
+      <ServiceInstall Id="ServerManagement" Name="KermariaVpnServerManagement" DisplayName="Kermaria VPN — console serveur" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--windows-service true --data-dir &quot;[CommonAppDataFolder]KermariaVPN\Server&quot;" />
       <ServiceControl Id="ServerManagementControl" Name="KermariaVpnServerManagement" Stop="both" Remove="uninstall" Wait="yes" />
       <RemoveFolder Id="RemoveEmptyServerFolder" Directory="SERVERFOLDER" On="uninstall" />
     </Component>

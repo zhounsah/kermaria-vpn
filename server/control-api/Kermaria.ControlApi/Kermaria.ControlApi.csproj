@@ -26,6 +26,7 @@
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.14" />
+    <Compile Include="../../../shared/WindowsBootIdentity.cs" Link="WindowsBootIdentity.cs" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
     <ProjectReference Include="..\..\pki\Kermaria.Crl\Kermaria.Crl.csproj" />
   </ItemGroup>

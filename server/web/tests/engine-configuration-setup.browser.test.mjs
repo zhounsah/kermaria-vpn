@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
 
-test("VPN setup applies protection and schedules renewal only with confirmed startup and consent", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
+test("VPN setup confirms startup and restart, and requires consent for automatic settings", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const vite = await createServer({
     server: { host: "127.0.0.1", port: 0 },
@@ -40,6 +40,8 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   let bootstrapCalls = 0;
   let engineVerified = false;
   let configurationPreserved = true;
+  let autoStart = false;
+  const autoStartChanges = [];
   let pendingCertificate, issuedCertificate;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -69,6 +71,17 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
       restart = route.request().postDataJSON();
       await route.fulfill({ json: { ok: true, restarted: configurationPreserved, serviceState: "Running",
         configurationPreserved, engineVerified: configurationPreserved } });
+      return;
+    }
+    if (path.endsWith("/provision/automatic-start")) {
+      if (route.request().method() === "PUT") {
+        const change = route.request().postDataJSON();
+        autoStartChanges.push(change);
+        autoStart = change.enabled;
+      } else {
+        assert.equal(new URL(route.request().url()).searchParams.get("organization"), "org-test");
+      }
+      await route.fulfill({ json: { state: autoStart ? "scheduled" : "disabled", enabled: autoStart, available: true } });
       return;
     }
     if (path.endsWith("/server-certificates/requests")) {
@@ -266,6 +279,12 @@ createRoot(document.getElementById('root')).render(React.createElement(LanguageP
   await restartEngine.click();
   await page.getByRole("status").filter({ hasText: "Moteur redémarré." }).waitFor();
   assert.deepEqual(restart, { organizationId: "org-test", reason: preparation.reason });
+
+  await page.getByRole("button", { name: "Activer le démarrage automatique", exact: true }).click();
+  await page.getByText("Activé pour le prochain démarrage de Windows", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Désactiver le démarrage automatique", exact: true }).click();
+  await page.getByRole("button", { name: "Activer le démarrage automatique", exact: true }).waitFor();
+  assert.deepEqual(autoStartChanges, [{ organizationId: "org-test", enabled: true }, { organizationId: "org-test", enabled: false }]);
 
   configurationPreserved = false;
   page.once("dialog", dialog => dialog.accept());

@@ -1,9 +1,6 @@
-using System.Diagnostics.Eventing.Reader;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kermaria.Windows;
 
 namespace Kermaria.Update;
 
@@ -20,30 +17,11 @@ internal static class RebootEvidence
     internal static Guid CurrentBootId()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        // The firmware BootIdentifier can persist across a Windows restart. The latest
-        // Kernel-General/12 record identifies the actual OS start; no wall-clock estimate.
-        try
-        {
-            var query = new EventLogQuery("System", PathType.LogName,
-                "*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]") { ReverseDirection = true };
-            using var reader = new EventLogReader(query);
-            using var record = reader.ReadEvent();
-            if (record is null || record.Id != 12 || record.ProviderName != "Microsoft-Windows-Kernel-General" ||
-                record.RecordId is not > 0 || record.TimeCreated is null)
-                throw new InvalidDataException("Événement natif du démarrage indisponible");
-            return BootEventIdentity(record.RecordId.Value, record.TimeCreated.Value.ToUniversalTime(), Environment.MachineName);
-        }
-        catch (EventLogException error) { throw new InvalidDataException("Journal natif du démarrage indisponible", error); }
+        return WindowsBootIdentity.Current();
     }
 
     internal static Guid BootEventIdentity(long recordId, DateTime startUtc, string machine)
-    {
-        if (recordId <= 0 || startUtc.Kind != DateTimeKind.Utc || startUtc == DateTime.MinValue || string.IsNullOrWhiteSpace(machine))
-            throw new InvalidDataException("Événement natif du démarrage invalide");
-        string identity = string.Join("\n", "kernel-general-12-v2", machine.ToUpperInvariant(),
-            recordId.ToString(CultureInfo.InvariantCulture), startUtc.Ticks.ToString(CultureInfo.InvariantCulture));
-        return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(identity)).AsSpan(0, 16));
-    }
+        => WindowsBootIdentity.FromEvent(recordId, startUtc, machine);
 
     internal static void Capture(string staging, ApplyRecord launched, string profile, byte[]? profileDigest)
     {

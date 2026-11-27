@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../shared/WindowsBootIdentity.cs" Link="WindowsBootIdentity.cs" />
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.14" />
     <ProjectReference Include="..\..\..\server\pki\Kermaria.Crl\Kermaria.Crl.csproj" />
   </ItemGroup>

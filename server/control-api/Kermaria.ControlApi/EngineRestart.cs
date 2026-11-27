@@ -61,22 +61,15 @@ public static partial class EngineProvisionApi
             service.Start();
             await Wait(service, ServiceControllerStatus.Running);
 
-            using var observation = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            while (!observation.IsCancellationRequested)
-            {
-                if (await ObserveRestartPolicy(scope, observation.Token) == baseline)
-                {
-                    if (Owner(root) != owner || ReadRestartPackage(root, owner) != package)
-                        throw new Refusal("engine_restart_configuration_changed");
-                    service.Refresh();
-                    if (service.Status != ServiceControllerStatus.Running) throw new Refusal("service_not_running");
-                    Audit(root, operation, "restart-verified", administrator, reason);
-                    return Results.Json(new { ok = true, operationId = operation, restarted = true,
-                        serviceState = "Running", configurationPreserved = true, engineVerified = true });
-                }
-                await Task.Delay(250, observation.Token);
-            }
-            throw new Refusal("engine_restart_observation_unavailable");
+            if (!await WaitForObservedEngine(scope, baseline))
+                throw new Refusal("engine_restart_observation_unavailable");
+            if (Owner(root) != owner || ReadRestartPackage(root, owner) != package)
+                throw new Refusal("engine_restart_configuration_changed");
+            service.Refresh();
+            if (service.Status != ServiceControllerStatus.Running) throw new Refusal("service_not_running");
+            Audit(root, operation, "restart-verified", administrator, reason);
+            return Results.Json(new { ok = true, operationId = operation, restarted = true,
+                serviceState = "Running", configurationPreserved = true, engineVerified = true });
         }
         catch (Exception failure) when (Known(failure))
         {
@@ -143,5 +136,22 @@ public static partial class EngineProvisionApi
         var loaded = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, cancellation);
         return loaded?.PolicyRevision == policy.PolicyRevision && loaded.PolicySha256 == policy.PolicySha256
             ? (policy.PolicyRevision, policy.PolicySha256) : null;
+    }
+
+    private static async Task<bool> WaitForObservedEngine(EngineObservationScope scope,
+        (string Revision, string Sha256)? expected = null)
+    {
+        using var observation = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try
+        {
+            while (!observation.IsCancellationRequested)
+            {
+                if (await ObserveRestartPolicy(scope, observation.Token) is { } loaded &&
+                    (expected is null || loaded == expected.Value)) return true;
+                await Task.Delay(250, observation.Token);
+            }
+        }
+        catch (OperationCanceledException) when (observation.IsCancellationRequested) { }
+        return false;
     }
 }

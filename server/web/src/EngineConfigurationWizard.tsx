@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { useLanguage } from "./i18n";
 import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
+import EngineStartupSettings from "./EngineStartupSettings";
 import ServerCertificateRequest from "./ServerCertificateRequest";
 import "./EngineConnectionWizard.css";
 
@@ -346,6 +347,8 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  </fieldset></form>
  <section><button type="button" className="secondary" disabled={busy} onClick={()=>void refreshInfo()}>{t("Relire l’état réel du service","Read actual service state")}</button><h4>{t("Service VPN","VPN service")}</h4>
  {installed&&running===true&&<button type="button" className="secondary" disabled={disabled||busy||uncertain} onClick={()=>void restart()}>{t("Redémarrer le moteur","Restart engine")}</button>}
+ {installed&&<EngineStartupSettings organizationId={organizationId} token={token} reason={reason}
+  disabled={disabled||busy||uncertain} running={running===true}/>}
  <details><summary>{t("Configuration existante — mode avancé","Existing configuration — advanced mode")}</summary><label>{t("Chemin de configuration commerciale existante","Existing commercial configuration path")}<input value={source} disabled={busy||installed} onChange={e=>{setSource(e.target.value);setValidated(false);}}/></label></details>
  <details><summary>{t("Actions manuelles sur le service","Manual service actions")}</summary>
  <div className="ecw-actions"><button className="secondary" disabled={disabled||busy||!source||!reason.trim()||uncertain} onClick={()=>void act("validate")}>{t("Vérifier la préparation","Check preparation")}</button><button className="primary" disabled={disabled||busy||!validated||installed||uncertain} onClick={()=>void act("install")}>{t("Installer le service arrêté","Install stopped service")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==false||uncertain} onClick={()=>void act("start")}>{t("Démarrer le moteur","Start engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==true||uncertain} onClick={()=>void act("stop")}>{t("Arrêter le moteur","Stop engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==false||uncertain} onClick={()=>void act("rollback")}>{t("Retirer le service créé","Remove created service")}</button></div>

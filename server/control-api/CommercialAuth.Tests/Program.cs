@@ -584,6 +584,13 @@ try{
      JsonSerializer.Serialize(new { organizationId="qa-org", reason=fixtureAuditReason }),true)){}
  if(Directory.Exists(Path.Combine(root,"engine-provision")))
      throw new InvalidOperationException("Engine restart modified an unconfigured instance");
+ const string automaticStartupPath = "/api/v1/engine-setup/provision/automatic-start";
+ using(await Check("anonymous startup option denied",anonymous,automaticStartupPath+"?organization=qa-org",HttpStatusCode.Unauthorized)){}
+ using(await Check("anonymous startup change denied",anonymous,automaticStartupPath,HttpStatusCode.Unauthorized,HttpMethod.Put,"{}")){}
+ using(var startup=await Check("unconfigured startup remains unavailable",authenticated,automaticStartupPath+"?organization=qa-org",HttpStatusCode.OK))
+     if(startup.RootElement.GetProperty("state").GetString()!="unavailable"||
+         File.Exists(Path.Combine(root,"engine-automatic-start.json")))
+         throw new InvalidOperationException("Reading an unconfigured startup option registered an automatic action");
  if (OperatingSystem.IsWindows())
  {
      string renewalWithoutStart=JsonSerializer.Serialize(new { reason=fixtureAuditReason, acceptAutomaticRenewalRestart=true });
@@ -628,6 +635,17 @@ try{
  string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});
  using(await Check("configuration requires audit",authenticated,"/api/v1/configuration",HttpStatusCode.BadRequest,HttpMethod.Put,next,match:"0")){}
  using(var stored=await Check("explicit fixture organization saved",authenticated,"/api/v1/configuration",HttpStatusCode.OK,HttpMethod.Put,next,true,"0"))if(stored.RootElement.GetProperty("revision").GetInt32()!=1)throw new InvalidOperationException("Revision not advanced");
+ if(OperatingSystem.IsWindows())
+ {
+     using var refused=await Check("ordinary management process cannot enable startup",authenticated,automaticStartupPath,
+         HttpStatusCode.Conflict,HttpMethod.Put,"{\"organizationId\":\"qa-org\",\"enabled\":true}",true);
+     if(refused.RootElement.GetProperty("error").GetString()!="automatic_management_start_required")
+         throw new InvalidOperationException("An interactive management process could delegate engine startup");
+     using var disabled=await Check("startup disable without delegation is idempotent",authenticated,automaticStartupPath,
+         HttpStatusCode.OK,HttpMethod.Put,"{\"organizationId\":\"qa-org\",\"enabled\":false}",true);
+     if(disabled.RootElement.GetProperty("enabled").GetBoolean()||File.Exists(Path.Combine(root,"engine-automatic-start.json")))
+         throw new InvalidOperationException("Disabling startup created a startup delegation");
+ }
  if (OperatingSystem.IsWindows())
  {
      const string preparePath = "/api/v1/engine-setup/provision/prepare";
