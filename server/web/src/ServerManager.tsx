@@ -10,7 +10,7 @@ import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
 import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalHubScope } from "./localHubAccountApi";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
+import { requestLocalRightsApplication, readTransitionRecovery } from "./policyTransition";
 import { auditHeaders } from "./auditReason";
 import "./ServerManager.css";
 
@@ -184,10 +184,8 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
           throw new Error("acl_review_outside_scope");
         if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Le service peut redémarrer et interrompre les sessions actives.",
           "Apply all saved rules for this hub? The service may restart and interrupt active sessions."))) return true;
-        const queued = await confirmReviewedLocalRights(review.review.confirmationSha256, review.review.policySha256, post, true);
-        const application = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
-          policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false, true);
-        if (queued || application?.applicationState === "pending") setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
+        await requestLocalRightsApplication(review.review.confirmationSha256, review.review.policySha256, post);
+        setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
       } catch {
         setTrafficNotice(t("Règles enregistrées. Leur application reste à vérifier dans les diagnostics du moteur.",
           "Rules saved. Their application remains to be verified in engine diagnostics."));

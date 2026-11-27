@@ -5,7 +5,7 @@ import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalAccount
 import { attachmentPath, readAttachmentApplication, readAttachmentSnapshot, sameAttachments, sameSavedAttachments, validAttachmentDraft,
   type ManagedAttachment, type AttachmentSnapshot, type ManagedAttachmentApplication } from "./managedAttachments";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
+import { requestLocalRightsApplication, readTransitionRecovery } from "./policyTransition";
 import { useLanguage } from "./i18n";
 import AdAttachmentSelector from "./AdAttachmentSelector";
 import DirectoryGroupMemberPicker from "./DirectoryGroupMemberPicker";
@@ -128,9 +128,7 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
         t("Appliquer les liaisons enregistrées de ce hub ?", "Apply the saved attachments for this hub?");
       if (!window.confirm(`${warning} ${t("Le service VPN peut redémarrer et interrompre les sessions actives.",
         "The VPN service may restart and interrupt active sessions.")}`)) return;
-      const queued = await confirmReviewedLocalRights(target.confirmationSha256, target.policySha256, post, true, false, physical.length > 0);
-      if (!queued) await applyPublishedPolicy({ organizationId, authorityId: target.authorityId, revision: target.revision,
-        policySha256: target.policySha256, trustSha256: target.trustSha256 }, token, reason, post, false, true);
+      await requestLocalRightsApplication(target.confirmationSha256, target.policySha256, post, physical.length > 0);
       setNotice(t("Demande d’application transmise. L’état est vérifié auprès du moteur.", "Application requested. Checking the state with the engine."));
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "application_unavailable";

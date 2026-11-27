@@ -5,7 +5,7 @@ import { translate, useLanguage } from "./i18n";
 import { isObject, localHubAccountsPath, readLocalHubAccounts, validApplication, validLocalHubSnapshot,
   type LocalAccount, type LocalGroup, type LocalHubScope, type LocalHubSnapshot, type LocalMode } from "./localHubAccountApi";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
+import { requestLocalRightsApplication, readTransitionRecovery } from "./policyTransition";
 
 type Props = {
   organizationId: string;
@@ -147,9 +147,7 @@ export default function LocalHubAccounts({ organizationId, hubId, disabled, toke
         return;
       }
       setObservation({ revision: saved.revision, subjects });
-      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, true, false, physical.length > 0);
-      if (!queued) await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
-        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Application des droits d’un groupe local", post, false, true);
+      await requestLocalRightsApplication(review.confirmationSha256, review.policySha256, post, physical.length > 0);
       setNotice(t("Vérification des droits du groupe…", "Checking group permissions…"));
       setObservation({ revision: saved.revision, subjects });
     } catch (failure) {

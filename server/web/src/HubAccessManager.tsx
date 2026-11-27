@@ -6,7 +6,7 @@ import HubAccountEditor, { type ClientCertificateAuthority, type HubAccountChang
 import HubProfileExport, { type ProfileExportTarget } from "./HubProfileExport";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
+import { requestLocalRightsApplication, readTransitionRecovery } from "./policyTransition";
 import { parseHubSnapshot, type HubSession, type HubSnapshot } from "./commercialSessionSnapshot";
 import "./HubAccessManager.css";
 import { validApplication, type PolicyApplication, localHubAccountsPath, localNetworkPath, readLocalHubAccounts, readLocalNetwork, validLocalHubSnapshot,
@@ -336,13 +336,9 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         setNotice(savedLabel + " " + t("L’application des droits reste en attente.", "Access application remains pending."));
         return;
       }
-      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, true);
-      const applied = queued ? null : await applyPublishedPolicy({ organizationId, authorityId: review.authorityId, revision: review.revision,
-        policySha256: review.policySha256, trustSha256: review.trustSha256 }, token,
-        revoking ? "Retrait des droits d’un compte VPN local" : "Activation d’un compte VPN local", post, false, true);
+      await requestLocalRightsApplication(review.confirmationSha256, review.policySha256, post);
       if (currentScope.current === scope) {
-        setNotice(savedLabel + " " + (applied?.applicationState === "applied" ? confirmed :
-          t("Vérification des droits du moteur en cours.", "Checking engine access permissions.")));
+        setNotice(savedLabel + " " + t("Vérification des droits du moteur en cours.", "Checking engine access permissions."));
         void loadLocalAccounts();
       }
     } catch (error) {
@@ -350,6 +346,9 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         const code = error instanceof ApiError ? error.code : undefined;
         setNotice(savedLabel + " " + (code === "local_rights_engine_unavailable"
           ? t("Droits en attente. Vérifiez que le moteur VPN est configuré et démarré.", "Access is pending. Check that the VPN engine is configured and running.")
+          : code === "confirmed_rights_application_unavailable"
+          ? t("Droits en attente. Ce serveur ne peut pas actuellement appliquer les accès automatiquement.",
+            "Access is pending. This server cannot currently apply access automatically.")
           : code === "local_binding_trunk_requires_managed_membership"
           ? t("Autorisez son accès au trunk dans Groupes et accès.", "Authorize its trunk access under Groups and access.")
           : code === "local_network_vlan_in_use" || code === "local_network_signed_segment_unavailable"

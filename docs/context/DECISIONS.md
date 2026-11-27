@@ -11,7 +11,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 25–26/11/2026 | VALIDÉ | SoftEther VPN Server Manager comme référence de simplicité et de fonctionnalités ; interface Web principale. |
 | 26/11/2026 | VALIDÉ | Password local doit fonctionner sans certificat client ni empreinte obligatoire ; certificat client selon Auth Type ou stratégie choisie. |
 | 26/11/2026 | VALIDÉ | Les détails cryptographiques ne doivent pas être à la charge de l'administrateur lors des opérations courantes. |
-| 26/11/2026 | PROPOSITION | Automatiser l'application/renouvellement des politiques, ou simplifier l'architecture si les garanties sont préservées. Le modèle de confiance et le traitement des checkpoints doivent être vérifiés. |
+| 27/11/2026 | VALIDÉ | Kermaria prend en charge la publication, les points de contrôle, l’application et le renouvellement. L’administrateur configure les fonctions et confirme leurs effets dans les écrans métier. La vérification des signatures, la révocation et la protection contre le rollback restent requises. |
 | 27/11/2026 | VALIDÉ | Référentiel permanent dans le projet privé. Le propriétaire décide des choix structurants. Son ChatGPT est le référent fonctionnel et architectural. Codex développe, intègre et tient les preuves à jour. |
 
 ## Décisions à lire ensemble

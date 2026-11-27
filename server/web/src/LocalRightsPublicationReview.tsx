@@ -121,7 +121,10 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
       <ul>{preview.blockers.map(entry => <li key={entry.subjectId}>
         {entry.username} · {displayModes(entry.modes)} · {entry.reason === "binding_missing" ? t("Liaison réseau à définir", "Network binding required") : t("Identité révoquée", "Revoked identity")}
       </li>)}</ul></>}
-    {preview.review && <><p>{!simple && <>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · </>}{preview.renewalReviewedHubs ? t("Nouvelle échéance", "New expiry") : t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
-      {!simple && <p>{t("Empreinte de politique", "Policy fingerprint")} <code>{preview.review.policySha256}</code></p>}</>}
+    {!simple && preview.review && <>
+      <p>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · {preview.renewalReviewedHubs
+        ? t("Nouvelle échéance", "New expiry") : t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
+      <p>{t("Empreinte de politique", "Policy fingerprint")} <code>{preview.review.policySha256}</code></p>
+    </>}
   </section>;
 }

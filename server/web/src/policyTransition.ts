@@ -67,18 +67,14 @@ export async function transitionPost(path:"prepare"|"confirm"|"stage",token:stri
 export type PublishedPolicyTarget = {organizationId:string;authorityId:string;revision:number;policySha256:string;trustSha256:string};
 type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 
-export async function confirmReviewedLocalRights(confirmationSha256:string, policySha256:string, post:AuthoringPost,
- applyToEngine = false, startWhenStopped = false, acceptPhysicalBridgeMembership = false):Promise<boolean>{
- if((startWhenStopped||acceptPhysicalBridgeMembership)&&!applyToEngine)throw new Error("invalid_application_consent");
- const result:unknown = await post("local-rights/confirm", {confirmationSha256,
-  ...(applyToEngine ? {applyToEngine:true} : {}), ...(startWhenStopped ? {startWhenStopped:true} : {}),
+export async function requestLocalRightsApplication(confirmationSha256:string, policySha256:string, post:AuthoringPost,
+ acceptPhysicalBridgeMembership = false):Promise<void>{
+ const result:unknown = await post("local-rights/confirm", {confirmationSha256, applyToEngine:true,
   ...(acceptPhysicalBridgeMembership ? {acceptPhysicalBridgeMembership:true} : {})});
  if(!result || typeof result!=="object" || Array.isArray(result))throw new Error("publication_unconfirmed");
  const publication = result as Record<string, unknown>;
- if(publication.policySha256!==policySha256 || typeof publication.historyPath!=="string" ||
-    publication.serverApplication!==undefined && (!applyToEngine || publication.serverApplication!=="pending"))
+ if(publication.policySha256!==policySha256 || publication.serverApplication!=="pending")
   throw new Error("publication_unconfirmed");
- return publication.serverApplication==="pending";
 }
 
 // Call only after an administrator approved applying this exact publication,

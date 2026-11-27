@@ -3,7 +3,7 @@ import { useLanguage } from "./i18n";
 import { isObject } from "./localHubAccountApi";
 import { auditHeaders } from "./auditReason";
 import { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights } from "./policyTransition";
+import { requestLocalRightsApplication } from "./policyTransition";
 import { bridgeObserved, parseBridgeOptions, type BridgeOptions, type BridgeTrunk } from "./bridgeOptions";
 
 type Target = { organizationId: string; hubId: string; interfaceId: string; vlanId: number; trunk?: BridgeTrunk;
@@ -104,20 +104,16 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
       t("Appliquer la configuration du pont ? Le service peut redémarrer et interrompre les sessions actives.",
         "Apply the bridge configuration? The service may restart and interrupt active sessions."))) return;
     setBusy(true); setReview(null); setMessage("");
-    let published = false;
     try {
-      const queued = await confirmReviewedLocalRights(chosen.confirmationSha256, chosen.policySha256, post, true);
-      published = true;
+      await requestLocalRightsApplication(chosen.confirmationSha256, chosen.policySha256, post);
       const next: Target = { organizationId, hubId, interfaceId: targetInterface, authorityId: chosen.authorityId,
         vlanId: anchor.vlanId, trunk, portId: existing?.portId, removed: removeExisting, revision: chosen.revision, policySha256: chosen.policySha256 };
       setTarget(next); setOpened(false); setOptions(null);
-      if (!queued) await applyPublishedPolicy({ organizationId, authorityId: chosen.authorityId, revision: chosen.revision,
-        policySha256: chosen.policySha256, trustSha256: chosen.trustSha256 }, token, reason, post, false, true);
-      setMessage(t("Configuration publiée. Vérification de l’état du pont en cours.", "Configuration published. Checking the bridge state."));
+      setMessage(t("Application demandée. Vérification de l’état du pont en cours.", "Application requested. Checking the bridge state."));
     } catch {
       setOptions(null);
-      setMessage(published ? t("Configuration publiée, application non confirmée. Vérifiez les diagnostics avant de réessayer.", "Configuration published, application unconfirmed. Check diagnostics before retrying.") :
-        t("Publication non confirmée. Vérifiez l’état du moteur avant de réessayer.", "Publication unconfirmed. Check engine status before retrying."));
+      setMessage(t("Application du pont non confirmée. Vérifiez l’état du moteur avant de réessayer.",
+        "Bridge application is unconfirmed. Check engine status before retrying."));
     } finally { setBusy(false); }
   }
   useEffect(() => {

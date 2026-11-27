@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 import { isObject, type LocalHubScope } from "./localHubAccountApi";
 import LocalRightsPublicationReview, { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
-import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
+import { requestLocalRightsApplication } from "./policyTransition";
 
 export default function LocalCurrentRightsReview({ scope, token, disabled, onBusyChange }: { scope: LocalHubScope; token: string; disabled: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useLanguage();
@@ -10,7 +10,6 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [uncertain, setUncertain] = useState(false);
-  const [applyOnServer, setApplyOnServer] = useState(false);
   useEffect(() => { onBusyChange(busy); return () => onBusyChange(false); }, [busy, onBusyChange]);
 
   async function post(path: string, body: unknown): Promise<any> {
@@ -49,25 +48,38 @@ export default function LocalCurrentRightsReview({ scope, token, disabled, onBus
     const review = preview?.review;
     if (!review || disabled || busy || uncertain) return;
     setBusy(true); setPreview(null); setNotice("");
-    let published = false;
     try {
-      if (applyOnServer && (await readTransitionRecovery(token)).manualReviewRequired) throw new Error("policy_transition_recovery_required");
-      const queued = await confirmReviewedLocalRights(review.confirmationSha256, review.policySha256, post, applyOnServer, applyOnServer);
-      published = true;
-      if (applyOnServer && review.authorityId && review.trustSha256) {
-        const applied = queued ? null : await applyPublishedPolicy({ organizationId: scope.organizationId, authorityId: review.authorityId, revision: review.revision, policySha256: review.policySha256, trustSha256: review.trustSha256 }, token, "Local hub rights publication", post, true, true);
-        setNotice(applied?.applicationState === "applied" ? t("Politique appliquée et vérifiée auprès du moteur.", "Policy applied and verified with the engine.") : t("Politique préparée. Son application par le moteur reste en attente.", "Policy staged. Engine application is pending."));
-      } else setNotice(t("Politique publiée. L’application au moteur n’est pas confirmée : relisez son état depuis les comptes du hub.", "Policy published. Engine application is not confirmed: check its state from the hub accounts."));
+      await requestLocalRightsApplication(review.confirmationSha256, review.policySha256, post,
+        (preview?.physicalBridgeVlans?.length ?? 0) > 0);
+      setNotice(t("Application demandée. Suivez l’état des accès dans les comptes du hub.",
+        "Application requested. Follow access status in the hub accounts."));
       setUncertain(true);
     } catch (error) {
-      setUncertain(true);
-      setNotice(published ? t("Politique publiée ; application au moteur non confirmée. Vérifiez le moteur et le point de contrôle avant toute reprise.", "Policy published; engine application unconfirmed. Check the engine and checkpoint before resuming.") : t("Publication non confirmée. Vérifiez l’inventaire et l’état du moteur avant toute nouvelle revue.", "Publication unconfirmed. Check the inventory and engine state before another review."));
+      if (error instanceof Error && error.message === "confirmed_rights_application_unavailable")
+        setNotice(t("L’application automatique des accès est indisponible sur ce serveur.",
+          "Automatic access application is unavailable on this server."));
+      else {
+        setUncertain(true);
+        setNotice(t("Application non confirmée. Vérifiez l’état des accès du hub avant de réessayer.",
+          "Application unconfirmed. Check the hub access status before retrying."));
+      }
     } finally { setBusy(false); }
   }
-  return <section aria-label={t("Publication des accès du hub", "Hub access publication")}>
-    <p>{t("Préparez la revue des droits locaux, des liaisons et des règles réseau à partir de la politique observée et de la configuration enregistrée.", "Review local rights, attachments and network rules using the observed policy and saved configuration.")}</p>
+  return <section aria-label={t("Application des accès du hub", "Hub access application")}>
     {notice && <p role="status">{notice}</p>}
     {!preview && <button type="button" disabled={disabled || busy || uncertain} onClick={() => void prepare()}>{t("Préparer la revue des droits", "Prepare rights review")}</button>}
-    {preview && <><LocalRightsPublicationReview preview={preview} simple/>{preview.review && <><p>{t("La revue expire après deux minutes et nécessite une confirmation explicite.", "The review expires after two minutes and requires explicit confirmation.")}</p><label><input type="checkbox" checked={applyOnServer} disabled={disabled || busy} onChange={event => setApplyOnServer(event.target.checked)}/>{t("Appliquer aussi au moteur. J’autorise la déconnexion des sessions si nécessaire. Sur une installation historique, j’autorise la garde du checkpoint sur ce serveur et le redémarrage.", "Also apply to the engine. I authorize disconnecting sessions if needed. On a legacy installation, I authorize checkpoint custody on this server and a restart.")}</label><button type="button" className="primary" disabled={disabled || busy} onClick={() => void confirm()}>{applyOnServer ? t("Confirmer et appliquer", "Confirm and apply") : t("Confirmer la publication", "Confirm publication")}</button></>}<button type="button" disabled={busy} onClick={() => { setPreview(null); setApplyOnServer(false); }}>{t("Annuler la revue", "Cancel review")}</button></>}
+    {preview && <>
+      <LocalRightsPublicationReview preview={preview} simple/>
+      {preview.review && <>
+        <p>{t("L’application peut interrompre les sessions VPN actives.", "Applying access may interrupt active VPN sessions.")}</p>
+        {preview.physicalBridgeVlans?.length ? <p>{t(
+          `Les liaisons concernées pourront accéder aux réseaux physiques des VLAN ${preview.physicalBridgeVlans.join(", ")}.`,
+          `The affected attachments may access the physical networks on VLANs ${preview.physicalBridgeVlans.join(", ")}.`)}</p> : null}
+        <button type="button" className="primary" disabled={disabled || busy} onClick={() => void confirm()}>
+          {t("Appliquer les accès", "Apply access")}
+        </button>
+      </>}
+      <button type="button" disabled={busy} onClick={() => setPreview(null)}>{t("Annuler la revue", "Cancel review")}</button>
+    </>}
   </section>;
 }

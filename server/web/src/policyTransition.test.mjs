@@ -1,27 +1,21 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {applyPublishedPolicy,confirmReviewedLocalRights,parseTransitionRecovery,readTransitionRecovery,parseTransitionReview,parseTransitionResult,transitionPost,TransitionRefused} from "./policyTransition.ts";
+import {applyPublishedPolicy,requestLocalRightsApplication,parseTransitionRecovery,readTransitionRecovery,parseTransitionReview,parseTransitionResult,transitionPost,TransitionRefused} from "./policyTransition.ts";
 const h="A".repeat(64),id="a".repeat(32);
 const review={ok:true,reviewId:id,confirmationSha256:h,policyRevision:3,oldConfigSha256:h,newConfigSha256:"B".repeat(64),serviceInterruptionRequired:true,applied:false,automaticRollbackAfterStart:false};
 const result={ok:true,applied:true,policyRevision:3,serviceState:"Running",engineVerified:true,vpnTrafficQualified:false,replayJournalsRestored:false};
-test("ordinary rights confirmation delegates only an explicitly approved, verified publication", async () => {
+test("ordinary rights confirmation requires server-owned application", async () => {
  const request = [];
  const publication = {policySha256:h,historyPath:"fixture"};
  const post = response => async (path,body) => { request.push({path,body}); return response; };
- assert.equal(await confirmReviewedLocalRights(h,h,post({...publication,serverApplication:"pending"}),true),true);
+ const pending = {...publication,serverApplication:"pending"};
+ await requestLocalRightsApplication(h,h,post(pending));
  assert.deepEqual(request.pop(),{path:"local-rights/confirm",body:{confirmationSha256:h,applyToEngine:true}});
- assert.equal(await confirmReviewedLocalRights(h,h,post(publication),true),false);
- assert.equal(await confirmReviewedLocalRights(h,h,post(publication)),false);
- assert.deepEqual(request.pop().body,{confirmationSha256:h});
- assert.equal(await confirmReviewedLocalRights(h,h,post(publication),true,true),false);
- assert.deepEqual(request.pop().body,{confirmationSha256:h,applyToEngine:true,startWhenStopped:true});
- assert.equal(await confirmReviewedLocalRights(h,h,post(publication),true,false,true),false);
+ await requestLocalRightsApplication(h,h,post(pending),true);
  assert.deepEqual(request.pop().body,{confirmationSha256:h,applyToEngine:true,acceptPhysicalBridgeMembership:true});
- await assert.rejects(confirmReviewedLocalRights(h,h,post(publication),false,false,true),/invalid_application_consent/);
- await assert.rejects(confirmReviewedLocalRights(h,h,post(publication),false,true),/invalid_application_consent/);
- await assert.rejects(confirmReviewedLocalRights(h,h,post({...publication,serverApplication:"pending"})),/publication_unconfirmed/);
- await assert.rejects(confirmReviewedLocalRights(h,h,post({...publication,serverApplication:"applied"}),true),/publication_unconfirmed/);
- await assert.rejects(confirmReviewedLocalRights(h,h,post({...publication,policySha256:"B".repeat(64)}),true),/publication_unconfirmed/);
+ await assert.rejects(requestLocalRightsApplication(h,h,post(publication)),/publication_unconfirmed/);
+ await assert.rejects(requestLocalRightsApplication(h,h,post({...pending,serverApplication:"applied"})),/publication_unconfirmed/);
+ await assert.rejects(requestLocalRightsApplication(h,h,post({...pending,policySha256:"B".repeat(64)})),/publication_unconfirmed/);
 });
 test("accepts only the reviewed exact revision and interruption contract",()=>{assert.equal(parseTransitionReview(review,3).reviewId,id);for(const p of [{policyRevision:4},{serviceInterruptionRequired:false},{automaticRollbackAfterStart:true},{applied:true},{confirmationSha256:"bad"}])assert.throws(()=>parseTransitionReview({...review,...p},3));});
 test("result never asserts qualified traffic or restored replay journals",()=>{assert.equal(parseTransitionResult(result,3).engineVerified,true);for(const p of [{policyRevision:4},{vpnTrafficQualified:true},{replayJournalsRestored:true},{serviceState:"Stopped",engineVerified:true},{applied:false}])assert.throws(()=>parseTransitionResult({...result,...p},3));});

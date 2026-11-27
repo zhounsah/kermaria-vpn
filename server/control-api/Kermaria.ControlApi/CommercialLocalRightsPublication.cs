@@ -1291,18 +1291,19 @@ public static partial class CommercialPolicyAuthoringApi
                             reviewed.TrustAnchorSha256 is not { } trust)
                             return Results.Conflict(new { error = "local_rights_application_requires_current_engine" });
                         worker = context.RequestServices.GetService<CommercialAutomaticRenewalService>();
-                        if (worker is not null)
+                        if (worker is null || !HasAutomaticRenewalIssuer(root, selection.AuthorityId))
+                            return Results.Conflict(new { error = "confirmed_rights_application_unavailable" });
+                        try
                         {
-                            try
-                            {
-                                queued = await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, reviewed.Approval,
-                                    reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope,
-                                    input.StartWhenStopped, context.RequestAborted);
-                            }
-                            catch (InvalidDataException) { return Results.Conflict(new { error = "confirmed_rights_application_unavailable" }); }
+                            queued = await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, reviewed.Approval,
+                                reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope,
+                                input.StartWhenStopped, context.RequestAborted);
                         }
+                        catch (InvalidDataException) { return Results.Conflict(new { error = "confirmed_rights_application_unavailable" }); }
+                        if (!queued)
+                            return Results.Conflict(new { error = "confirmed_rights_application_unavailable" });
                     }
-                    if (!queued)
+                    if (!input.ApplyToEngine)
                         return Results.Bytes(await Run(payload, context.RequestAborted), "application/json");
 
                     // The administrator's acceptance is durable. Its lifetime is
@@ -1316,7 +1317,7 @@ public static partial class CommercialPolicyAuthoringApi
                         if (result["policySha256"]?.GetValue<string>() != pending.Request.Publication!.Approval.PolicySha256)
                             throw new InvalidDataException("Publication response changed");
                         result["serverApplication"] = "pending";
-                        return Results.Json(result);
+                        return Results.Json(result, statusCode: 202);
                     }
                     catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
                         InvalidOperationException or JsonException or OperationCanceledException)
