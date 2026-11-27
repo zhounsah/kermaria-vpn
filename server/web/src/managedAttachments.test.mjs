@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachmentPath, readAttachmentApplication, readAttachmentSnapshot, sameAttachments, validAttachment } from "./managedAttachments.ts";
+import { attachmentPath, readAttachmentApplication, readAttachmentSnapshot, sameAttachments, sameSavedAttachments, validAttachment, validAttachmentDraft } from "./managedAttachments.ts";
 
 test("application requires an observation for the exact saved attachment revision and hub", () => {
   const state = { state: "applied", reason: "engine_attachments_match", organizationId: "org", hubId: "hub", desiredRevision: "2" };
@@ -11,6 +11,15 @@ test("application requires an observation for the exact saved attachment revisio
 });
 
 const local = { kind: "local", identityId: `local:${"1".repeat(32)}`, vlanId: 21, sourceMac: "02:00:00:00:00:01", allowedModes: ["l2"] };
+test("an empty MAC is accepted only in drafts, and readback verifies the assigned or retained address", () => {
+  const blank = { ...local, sourceMac: "" };
+  assert.ok(validAttachmentDraft(blank));
+  assert.equal(validAttachment(blank), false);
+  assert.equal(sameSavedAttachments([blank], [local], []), true);
+  assert.equal(sameSavedAttachments([blank], [{ ...local, sourceMac: "00:11:22:33:44:55" }], []), false);
+  assert.equal(sameSavedAttachments([blank], [{ ...local, vlanId: 22 }], []), false);
+  assert.equal(sameSavedAttachments([blank], [{ ...local, sourceMac: "02:00:00:00:00:02" }], [local]), false);
+});
 const ad = { kind: "ad", identityId: "S-1-5-21-123-1001", groupSid: "S-1-5-21-123-2001", vlanId: 21, sourceMac: "02:00:00:00:00:02", allowedModes: ["l2", "l3"], neighborAddress: "192.0.2.10", joinedEthernet: true };
 test("a direct AD account can explicitly omit the group condition", () => {
   assert.equal(validAttachment({ ...ad, groupSid: null }), true);

@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import { isObject, type LocalMode } from "./localHubAccountApi";
 
-export type ProfileExportTarget = { id: string; name: string; modes: LocalMode[]; usesClientCertificate: boolean };
+export type ProfileExportTarget = { id: string; name: string; modes: LocalMode[]; usesClientCertificate: boolean;
+  directoryAccount?: boolean; sourceMac?: string };
 
 async function publicCertificate(file: File | null, limit: number, error: string): Promise<string | undefined> {
   if (!file) return undefined;
@@ -51,6 +52,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
       case "profile_network_not_supported": return t("Le réseau de ce compte doit fournir un segment Ethernet ou une liaison IPv4 L3 /30.",
         "The account network must provide an Ethernet segment or an IPv4 L3 /30 link.");
       case "profile_radius_unavailable": return t("Configurez le fournisseur RADIUS de ce hub avant l’export.", "Configure the hub’s RADIUS provider before export.");
+      case "profile_directory_unavailable": return t("L’annuaire n’a pas pu confirmer ce compte. Vérifiez la configuration Active Directory du hub.",
+        "The directory could not confirm this account. Check the hub’s Active Directory settings.");
       case "profile_endpoint_invalid": return t("Vérifiez l’adresse IPv4, le port et le nom DNS.", "Check the IPv4 address, port and DNS name.");
       default: return t("Le profil n’a pas pu être exporté. Vérifiez l’état du moteur et les réglages du compte.",
         "The profile could not be exported. Check the engine state and account settings.");
@@ -74,7 +77,7 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         body: JSON.stringify({ mode, serverAddress: address.trim(), serverName: serverName.trim(), adapterName: adapter.trim(),
           externalPort: port === "" ? undefined : Number(port), rootCertificateDerBase64,
           revocationListUrl: revocationUrl.trim() || undefined, clientCertificateDerBase64,
-          clientRevocationListUrl: clientRevocationUrl.trim() || undefined })
+          clientRevocationListUrl: clientRevocationUrl.trim() || undefined, directoryAccount: target.directoryAccount || undefined })
       });
       if (!response.ok) {
         const error: unknown = await response.json().catch(() => null);
@@ -89,6 +92,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
       if (!isObject(profile) || profile.Organization !== organizationId || profile.Hub !== hubId ||
           profile.TransportRemoteIp !== address.trim() || profile.ServerName !== serverName.trim() ||
           profile.AdapterName !== adapter.trim() || (profile.EthernetDhcp === true) !== (mode === "l2") ||
+          target.directoryAccount && (profile.Authentication !== "DirectoryPassword" || profile.ClientSha256 !== "") ||
+          target.sourceMac && (typeof profile.LocalMac !== "string" || profile.LocalMac.toLowerCase() !== target.sourceMac.replace(/:/g, "").toLowerCase()) ||
           port !== "" && profile.TransportRemotePort !== Number(port))
         throw new Error("profile_invalid");
       const url = URL.createObjectURL(file);

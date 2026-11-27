@@ -378,8 +378,9 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await attachments.getByRole("combobox", { name: /^Utilisateur AD/ }).selectOption(adSubject);
   assert.equal(await attachments.getByRole("combobox", { name: /^Groupe de sécurité AD/ }).inputValue(), "");
   await attachments.getByLabel("VLAN", { exact: true }).fill("37");
-  await attachments.getByLabel("Adresse MAC source").fill("02:00:00:00:01:07");
+  assert.equal(await attachments.getByLabel("Adresse MAC source").isVisible(), false);
   await attachments.getByRole("checkbox", { name: "Autoriser L2" }).check();
+  await attachments.getByRole("checkbox", { name: /Raccorder au segment Ethernet du VLAN/ }).check();
   const attachmentsPath = `/api/v1/policy-authoring/managed-attachments/${hub.organizationId}/${hub.id}`;
   await submit("PUT", attachmentsPath, button("Enregistrer les liaisons", attachments));
   await attachments.getByText(/Leur application au moteur reste à confirmer/).waitFor();
@@ -389,6 +390,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal(directAccount.kind, "ad");
   assert.equal(directAccount.identityId, adSubject);
   assert.equal(directAccount.groupSid ?? null, null);
+  assert.match(directAccount.sourceMac, /^[0-9a-f][26ae](?::[0-9a-f]{2}){5}$/);
   const verifyAttachments = `${origin}${attachmentsPath}/application`;
   const actualApplication = await page.request.get(verifyAttachments, { headers: { Authorization: `Bearer ${credential}` } });
   assert.deepEqual(await actualApplication.json().then(({ state, desiredRevision }) => ({ state, desiredRevision })),
@@ -431,6 +433,19 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await button("Appliquer les liaisons enregistrées", attachments).click();
   await attachments.getByRole("status").filter({ hasText: /Application au moteur.*Appliqué/ }).waitFor();
   assert.deepEqual(managedConfirmation, { confirmationSha256, applyToEngine: true });
+  await button("Exporter le profil Active Directory", attachments).click();
+  const directoryExport = page.getByRole("dialog", { name: /Exporter le profil VPN.*Active Directory/ });
+  await directoryExport.getByLabel("Adresse IPv4 du serveur utilisée par le client").fill("192.0.2.15");
+  await directoryExport.getByLabel("Nom DNS du certificat serveur").fill("vpn.example.test");
+  assert.equal(await directoryExport.getByLabel(/Certificat client public/).count(), 0);
+  const [directoryProfile] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/${adSubject}/profile`)),
+    button("Télécharger le profil VPN", directoryExport).click(),
+  ]);
+  assert.equal(directoryProfile.request().postDataJSON().directoryAccount, true);
+  assert.equal(directoryProfile.status(), 409);
+  assert.equal((await directoryProfile.json()).error, "profile_engine_unavailable");
+  await button("Fermer", directoryExport).click();
   await page.unroute(directoryPath);
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();

@@ -12,11 +12,34 @@ public static partial class CommercialPolicyAuthoringApi
 {
     private sealed record HubProfileRequest(string Mode, string ServerAddress, string ServerName, string AdapterName,
         ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null,
-        string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null);
+        string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null, bool DirectoryAccount = false);
     private sealed record HubProfileIdentity(string Name, string Authentication, uint Port, ushort Vlan,
         int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null, string? ClientAuthoritySha256 = null);
 
     private sealed class ProfileExportRefused(string reason) : Exception(reason);
+
+    private static HubProfileIdentity SelectManagedDirectoryProfile(string organization, string hub, string mode,
+        Policy policy, ManagedAttachment attachment)
+    {
+        var identity = new ManagedIdentity("ad", attachment.IdentityId);
+        uint port = ManagedPort(organization, hub, identity);
+        int[] mac = Convert.FromHexString(attachment.SourceMac.Replace(":", "", StringComparison.Ordinal))
+            .Select(value => (int)value).ToArray();
+        var binding = policy.SubjectBindings.SingleOrDefault(item => item.OrganizationId == organization && item.HubId == hub &&
+            item.SubjectSid == identity.IdentityId && item.PortId == port && item.VlanId == attachment.VlanId &&
+            item.RequiredGroupSid == attachment.GroupSid && (item.RequiredGroupSid is not null || item.RequireDirectoryFreshness) &&
+            item.SignedCertificate is null && item.SourceMac.SequenceEqual(mac));
+        if (attachment.Kind != "ad" || binding is null || !binding.AllowedModes.Contains(mode, StringComparer.Ordinal) ||
+            !binding.AllowedModes.ToHashSet(StringComparer.Ordinal).SetEquals(attachment.AllowedModes) ||
+            policy.RevokedSubjects.Contains(SignedSubjectDigest(organization, identity.IdentityId, "KERMARIA-AD-SUBJECT-V1\0"u8), StringComparer.Ordinal))
+            throw new ProfileExportRefused("profile_access_not_applied");
+        if (mode == "l2" && !attachment.JoinedEthernet || mode == "l3" &&
+            (attachment.NeighborAddress is null || policy.Router?.Interfaces.SingleOrDefault(item => item.HubId == hub &&
+                item.VlanId == binding.VlanId)?.Neighbors.Any(neighbor => neighbor.Mac.SequenceEqual(mac) &&
+                    neighbor.Address == attachment.NeighborAddress) != true))
+            throw new ProfileExportRefused("profile_network_not_supported");
+        return new("Active Directory", "DirectoryPassword", binding.PortId, binding.VlanId, binding.SourceMac, "");
+    }
 
     private static HubProfileIdentity SelectProfileIdentity(string root, string organization, string hub, string identity, string mode,
         Policy policy, LocalHubAccountsView accounts, HubIdentitySnapshot identities, CommercialSessionsApi.EngineLocalPolicy observation,
@@ -276,11 +299,13 @@ public static partial class CommercialPolicyAuthoringApi
             (string organization, string hub, string identity, HttpContext context) =>
         {
             _ = Session(context, actor());
-            if (!Id(organization) || !Id(hub) || (!Id(identity) && !LocalHubAccounts.ValidSubjectId(identity)) ||
+            if (!Id(organization) || !Id(hub) || (!Id(identity) && !LocalHubAccounts.ValidSubjectId(identity) && !ValidAdSid(identity)) ||
                 !product.Read().Hubs.Any(item => item.OrganizationId == organization && item.Id == hub))
                 return Results.NotFound();
             var request = await Read<HubProfileRequest>(context);
             if (request.Mode is not ("l2" or "l3")) return Results.BadRequest(new { error = "profile_mode_invalid" });
+            if (request.DirectoryAccount && (!ValidAdSid(identity) || request.ClientCertificateDerBase64 is not null || request.ClientRevocationListUrl is not null))
+                return Results.BadRequest(new { error = "profile_directory_request_invalid" });
             return await EngineProvisionApi.WithEnginePolicyGate(async () =>
             {
                 try
@@ -299,7 +324,18 @@ public static partial class CommercialPolicyAuthoringApi
                     if (policy.OrganizationId != organization || policy.Revision.ToString(CultureInfo.InvariantCulture) != observed.PolicyRevision ||
                         Hash(document) != observed.PolicySha256 || policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                         throw new ProfileExportRefused("profile_access_not_applied");
-                    var selected = SelectProfileIdentity(root, organization, hub, identity, request.Mode, policy,
+                    HubProfileIdentity selected;
+                    if (request.DirectoryAccount)
+                    {
+                        var attachment = ReadManagedAttachments(root, organization, hub).Attachments.SingleOrDefault(item =>
+                            item.Kind == "ad" && item.IdentityId == identity) ?? throw new ProfileExportRefused("profile_access_not_applied");
+                        selected = SelectManagedDirectoryProfile(organization, hub, request.Mode, policy, attachment);
+                        var access = await CommercialAdPolicyMembership.ResolveAsync(organization, identity, attachment.GroupSid, product, root, stop);
+                        if (access != CommercialAdPolicyMembershipCore.Decision.Allowed)
+                            throw new ProfileExportRefused(access == CommercialAdPolicyMembershipCore.Decision.Unavailable
+                                ? "profile_directory_unavailable" : "profile_access_not_applied");
+                    }
+                    else selected = SelectProfileIdentity(root, organization, hub, identity, request.Mode, policy,
                         accountView, new HubIdentityDirectory(root).Read(), observed, request.ClientCertificateDerBase64);
                     var endpoint = EngineProvisionApi.ReadClientProfileEndpoint(root, organization, authority,
                         selected.Authentication, selected.ClientCertificateSha256.Length > 0) ??

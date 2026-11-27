@@ -58,6 +58,20 @@ internal static class ManagedPolicyCompilationTests
         var certItem = new PolicyAuthoring.ManagedAttachment("certificate", "certificate-fixture", 55, "02:00:00:00:00:03", ["l2"],
             CertificateDerBase64: Convert.ToBase64String(cert.RawData), JoinedEthernet: true);
         var placements = new PolicyAuthoring.ManagedAttachments("1", [localItem, adItem, certItem], []);
+        var allocate = typeof(PolicyAuthoring).GetMethod("AssignManagedSourceMacs",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var blankAd = adItem with { SourceMac = "" };
+        var empty = new PolicyAuthoring.ManagedAttachments("0", [], []);
+        PolicyAuthoring.ManagedAttachment[] Assign(PolicyAuthoring.ManagedAttachments previous, params PolicyAuthoring.ManagedAttachment[] rows) =>
+            (PolicyAuthoring.ManagedAttachment[])allocate.Invoke(null, [org, hub, previous, rows])!;
+        var automaticallyAssigned = Assign(empty, blankAd).Single();
+        check(automaticallyAssigned.SourceMac.Length == 17 && (Convert.ToByte(automaticallyAssigned.SourceMac[..2], 16) & 3) == 2);
+        check(automaticallyAssigned == Assign(empty, blankAd).Single());
+        check(Assign(placements, blankAd).Single().SourceMac == adItem.SourceMac);
+        var reservedLocal = localItem with { SourceMac = automaticallyAssigned.SourceMac };
+        var collision = Assign(empty, blankAd, reservedLocal);
+        check(collision[0].SourceMac != reservedLocal.SourceMac && collision[1] == reservedLocal);
+        check(Assign(new("1", [automaticallyAssigned], []), blankAd).Single().SourceMac == automaticallyAssigned.SourceMac);
         var accounts = new LocalHubAccountsView("1", [],
             [new("local-user", true, [], ["l2"], [], local, [new("l2", true, ["account:allow"])])]);
         var identities = new HubIdentitySnapshot(1, 1, [new("cert-group", org, hub, "Fixture", true)],

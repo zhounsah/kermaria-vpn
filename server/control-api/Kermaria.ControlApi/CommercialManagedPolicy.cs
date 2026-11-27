@@ -43,7 +43,7 @@ public static partial class CommercialPolicyAuthoringApi
         catch (FormatException) { throw new InvalidDataException("invalid_managed_certificate"); }
     }
 
-    static void ValidateManagedAttachments(ManagedAttachments snapshot)
+    static void ValidateManagedAttachments(ManagedAttachments snapshot, bool allowUnassignedMac = false)
     {
         if (!ulong.TryParse(snapshot.Revision, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
             snapshot.Attachments is not { Length: <= 128 } || snapshot.Retired is not { Length: <= 512 })
@@ -53,9 +53,9 @@ public static partial class CommercialPolicyAuthoringApi
         foreach (var entry in snapshot.Attachments)
         {
             if (entry is null || !ValidManagedIdentity(Identity(entry)) || !identities.Add(Identity(entry)) ||
-                entry.VlanId is < 1 or > 4094 || entry.SourceMac is not { Length: 17 } ||
-                entry.SourceMac.Split(':') is not { Length: 6 } octets || octets.Any(octet => octet.Length != 2) ||
-                !Mac(string.Concat(octets)) || entry.AllowedModes is not { Length: > 0 and <= 2 } ||
+                entry.VlanId is < 1 or > 4094 ||
+                (!(allowUnassignedMac && entry.SourceMac == "") && !ValidAttachmentMac(entry.SourceMac)) ||
+                entry.AllowedModes is not { Length: > 0 and <= 2 } ||
                 entry.AllowedModes.Any(mode => mode is not ("l2" or "l3")) ||
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
@@ -67,6 +67,37 @@ public static partial class CommercialPolicyAuthoringApi
         }
         if (snapshot.Retired.Any(entry => entry is null || !ValidManagedIdentity(entry) || !identities.Add(entry)))
             throw new InvalidDataException("invalid_managed_attachment_history");
+    }
+
+    static bool ValidAttachmentMac(string? value) => value is { Length: 17 } &&
+        value.Split(':') is { Length: 6 } octets && octets.All(octet => octet.Length == 2) && Mac(string.Concat(octets));
+
+    internal static ManagedAttachment[] AssignManagedSourceMacs(string org, string hub, ManagedAttachments previous, ManagedAttachment[] requested)
+    {
+        ValidateManagedAttachments(new(previous.Revision, requested, []), allowUnassignedMac: true);
+        var earlier = previous.Attachments.ToDictionary(Identity, row => row.SourceMac);
+        var assigned = requested.Select(row => row.SourceMac == "" && earlier.TryGetValue(Identity(row), out string? address)
+            ? row with { SourceMac = address } : row).ToArray();
+        var reserved = previous.Attachments.Concat(assigned).Where(row => row.SourceMac != "")
+            .Select(row => (row.VlanId, row.SourceMac.ToLowerInvariant())).ToHashSet();
+
+        for (int i = 0; i < assigned.Length; i++)
+        {
+            var row = assigned[i];
+            if (row.SourceMac != "") continue;
+            var identity = Identity(row);
+            for (int attempt = 0; attempt < 256; attempt++)
+            {
+                var mac = AutoLocalMac(org, hub, $"managed\0{identity.Kind}\0{identity.IdentityId}\0{identity.CertificateSha256}\0" +
+                    attempt.ToString(CultureInfo.InvariantCulture));
+                string address = string.Join(":", mac.Select(octet => octet.ToString("x2", CultureInfo.InvariantCulture)));
+                if (!reserved.Add((row.VlanId, address))) continue;
+                assigned[i] = row with { SourceMac = address };
+                break;
+            }
+            if (assigned[i].SourceMac == "") throw new InvalidDataException("managed_mac_unavailable");
+        }
+        return assigned;
     }
 
     static string ManagedAttachmentPath(string root, string org, string hub) =>
@@ -240,9 +271,9 @@ public static partial class CommercialPolicyAuthoringApi
                 var previous = ReadManagedAttachments(root, org, hub);
                 if (previous.Revision != input.ExpectedRevision)
                     return Results.Conflict(new { error = "managed_attachments_changed" });
-                ValidateManagedAttachments(new(previous.Revision, input.Attachments, []));
+                var attachments = AssignManagedSourceMacs(org, hub, previous, input.Attachments);
                 var identities = new HubIdentityDirectory(root).Read();
-                foreach (var item in input.Attachments)
+                foreach (var item in attachments)
                 {
                     if (item.Kind == "local" && !accounts.Accounts.Any(user => user.SubjectId == item.IdentityId))
                         return Results.BadRequest(new { error = "managed_local_identity_unavailable" });
@@ -253,7 +284,7 @@ public static partial class CommercialPolicyAuthoringApi
                         string.Equals(user.CertificateSha256, fingerprint, StringComparison.OrdinalIgnoreCase)))
                         return Results.BadRequest(new { error = "managed_certificate_identity_mismatch" });
                 }
-                var next = SaveAttachments(root, org, hub, previous, input.Attachments, who, reason);
+                var next = SaveAttachments(root, org, hub, previous, attachments, who, reason);
                 return Results.Ok(new { next.Revision, next.Attachments });
             }
             catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }

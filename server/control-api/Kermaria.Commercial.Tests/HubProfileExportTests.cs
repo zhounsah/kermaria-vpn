@@ -7,7 +7,7 @@ using ProfileApi = CommercialPolicyAuthoringApi;
 
 internal static class HubProfileExportTests
 {
-    internal static void Run(string output, string? splitOutput = null)
+    internal static void Run(string output, string? splitOutput = null, string? directoryOutput = null)
     {
         const string organization = "fixture-org", hub = "fixture-hub";
         const string dns = "vpn.example.test", revocation = "http://pki.example.test/root.crl";
@@ -64,7 +64,7 @@ internal static class HubProfileExportTests
         object Identity(ushort vlan, string pin = "", byte[]? storedClient = null) => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
             "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray(), null);
         object Request(string mode, string server = dns, string? crl = null, string? clientDer = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
-            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null);
+            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null, false);
         object Endpoint(byte[]? clientCa) => PrivateRecord(typeof(EngineProvisionApi), "ClientProfileEndpoint", (ushort)443, serverDer, clientCa);
         ProfileApi.ActiveProfile Build(object identity, object request, object endpoint) =>
             (ProfileApi.ActiveProfile)build.Invoke(null, [policy, organization, hub, identity, endpoint, request])!;
@@ -81,6 +81,39 @@ internal static class HubProfileExportTests
             ethernet.TransportRemotePort != 8443 || ethernet.TransportLocalIp != "0.0.0.0" || !ethernet.AutomaticTransportBinding ||
             ethernet.TrustedRootDerBase64 != Convert.ToBase64String(issuerDer) || ethernet.RevocationListUrl != revocation)
             throw new InvalidOperationException("TCP, Ethernet or revocation values did not match the selected policy and certificate");
+
+        const string ad = "S-1-5-21-1-2-3-1001";
+        var adSetup = new ProfileApi.ManagedAttachment("ad", ad, 7, "", ["l2"], JoinedEthernet: true);
+        var allocator = typeof(ProfileApi).GetMethod("AssignManagedSourceMacs", methods)!;
+        var placement = ((ProfileApi.ManagedAttachment[])allocator.Invoke(null,
+            [organization, hub, new ProfileApi.ManagedAttachments("0", [], []), new[] { adSetup }])!).Single();
+        var config = ProductConfiguration.Empty with { Organizations = [new(organization, "Fixture")], Hubs = [new(hub, organization)] };
+        var network = ProfileApi.CompileManagedPolicy(policy with { SubjectBindings = [] }, hub,
+            new("1", [placement], []), new LocalHubAccountsView("0", [], []), HubIdentitySnapshot.Empty, config,
+            new HashSet<(string, string?)> { (ad, null) }).Policy;
+        var selectDirectory = typeof(ProfileApi).GetMethod("SelectManagedDirectoryProfile", methods)!;
+        object SelectDirectory(ProfileApi.Policy signed, ProfileApi.ManagedAttachment saved) =>
+            selectDirectory.Invoke(null, [organization, hub, "l2", signed, saved])!;
+        var directoryClient = (ProfileApi.ActiveProfile)build.Invoke(null,
+            [network, organization, hub, SelectDirectory(network, placement), Endpoint(null), Request("l2")])!;
+        if (!directoryClient.EthernetDhcp || directoryClient.LocalMac != placement.SourceMac.Replace(":", "").ToUpperInvariant() ||
+            directoryClient.Authentication != "DirectoryPassword" || directoryClient.ClientSha256 != "" || directoryClient.Vlan != 7)
+            throw new InvalidOperationException("The AD profile did not match the signed Ethernet and password access");
+        void RefuseDirectory(ProfileApi.Policy signed, ProfileApi.ManagedAttachment saved)
+        {
+            try { _ = SelectDirectory(signed, saved); }
+            catch (TargetInvocationException error) when (error.InnerException?.Message == "profile_access_not_applied") { return; }
+            throw new InvalidOperationException("The AD account profile accepted mismatched rights");
+        }
+        RefuseDirectory(network with { SubjectBindings = [network.SubjectBindings[0] with { RequireDirectoryFreshness = false }] }, placement);
+        RefuseDirectory(network, placement with { GroupSid = "S-1-5-21-1-2-3-1201" });
+        RefuseDirectory(network, placement with { VlanId = 8 });
+        if (directoryOutput is not null)
+        {
+            using var directoryFile = new FileStream(directoryOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(directoryFile, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { directoryClient } });
+        }
+        Console.WriteLine("PASS AD profile uses the automatically allocated MAC and exact signed password access");
         var l3 = Build(Identity(8), Request("l3"), Endpoint(null));
         if (l3.EthernetDhcp || l3.LocalIp != "192.168.2.2" || l3.PeerIp != "192.168.2.1" ||
             l3.PeerMac != "020000000002")
