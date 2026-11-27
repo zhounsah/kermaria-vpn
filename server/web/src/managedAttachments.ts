@@ -2,6 +2,14 @@ import { isObject, type LocalMode } from "./localHubAccountApi.ts";
 
 export type ManagedAttachment = { kind: "local" | "ad" | "certificate"; identityId: string; groupSid?: string | null; certificateDerBase64?: string | null; vlanId: number; sourceMac: string; allowedModes: LocalMode[]; neighborAddress?: string | null; joinedEthernet?: boolean };
 export type AttachmentSnapshot = { revision: string; attachments: ManagedAttachment[] };
+export type ManagedAttachmentApplication = { state: "applied" | "pending" | "not_configured" | "error"; reason: string };
+export function readAttachmentApplication(value: unknown, organizationId: string, hubId: string, revision: string): ManagedAttachmentApplication {
+  if (!isObject(value) || value.organizationId !== organizationId || value.hubId !== hubId || value.desiredRevision !== revision ||
+      (value.state !== "applied" && value.state !== "pending" && value.state !== "not_configured" && value.state !== "error") ||
+      typeof value.reason !== "string" || value.state === "applied" && value.reason !== "engine_attachments_match")
+    throw new Error("invalid_attachment_application");
+  return { state: value.state, reason: value.reason };
+}
 const fields = new Set(["kind", "identityId", "groupSid", "certificateDerBase64", "vlanId", "sourceMac", "allowedModes", "neighborAddress", "joinedEthernet"]);
 const sid = /^S-1-(?:\d+-)*\d+$/;
 const mac = /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i;

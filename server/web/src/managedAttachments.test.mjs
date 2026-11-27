@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachment } from "./managedAttachments.ts";
+import { attachmentPath, readAttachmentApplication, readAttachmentSnapshot, sameAttachments, validAttachment } from "./managedAttachments.ts";
+
+test("application requires an observation for the exact saved attachment revision and hub", () => {
+  const state = { state: "applied", reason: "engine_attachments_match", organizationId: "org", hubId: "hub", desiredRevision: "2" };
+  assert.equal(readAttachmentApplication(state, "org", "hub", "2").state, "applied");
+  assert.throws(() => readAttachmentApplication(state, "org", "hub", "3"));
+  assert.throws(() => readAttachmentApplication(state, "org", "another", "2"));
+  assert.throws(() => readAttachmentApplication({ ...state, reason: "publication_not_observed" }, "org", "hub", "2"));
+});
 
 const local = { kind: "local", identityId: `local:${"1".repeat(32)}`, vlanId: 21, sourceMac: "02:00:00:00:00:01", allowedModes: ["l2"] };
 const ad = { kind: "ad", identityId: "S-1-5-21-123-1001", groupSid: "S-1-5-21-123-2001", vlanId: 21, sourceMac: "02:00:00:00:00:02", allowedModes: ["l2", "l3"], neighborAddress: "192.0.2.10", joinedEthernet: true };

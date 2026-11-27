@@ -382,17 +382,62 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await attachments.getByRole("checkbox", { name: "Autoriser L2" }).check();
   const attachmentsPath = `/api/v1/policy-authoring/managed-attachments/${hub.organizationId}/${hub.id}`;
   await submit("PUT", attachmentsPath, button("Enregistrer les liaisons", attachments));
-  await attachments.getByText(/Liaisons enregistrées/).waitFor();
+  await attachments.getByText(/Leur application au moteur reste à confirmer/).waitFor();
   const attached = await page.request.get(origin + attachmentsPath, { headers: { Authorization: `Bearer ${credential}` } });
-  const [directAccount] = (await attached.json()).attachments;
+  const attachmentsSaved = await attached.json();
+  const [directAccount] = attachmentsSaved.attachments;
   assert.equal(directAccount.kind, "ad");
   assert.equal(directAccount.identityId, adSubject);
   assert.equal(directAccount.groupSid ?? null, null);
+  const verifyAttachments = `${origin}${attachmentsPath}/application`;
+  const actualApplication = await page.request.get(verifyAttachments, { headers: { Authorization: `Bearer ${credential}` } });
+  assert.deepEqual(await actualApplication.json().then(({ state, desiredRevision }) => ({ state, desiredRevision })),
+    { state: "not_configured", desiredRevision: attachmentsSaved.revision });
+  const preparePath = `${origin}/api/v1/policy-authoring/local-rights/prepare-current`;
+  const stalePreparation = await page.request.post(preparePath, { headers: { Authorization: `Bearer ${credential}`, Origin: origin },
+    data: { organizationId: hub.organizationId, hubId: hub.id, accountRevision: "1", managedAttachmentRevision: "999999" } });
+  assert.equal((await stalePreparation.json()).error, "managed_attachments_changed");
+  const mixedPreparation = await page.request.post(preparePath, { headers: { Authorization: `Bearer ${credential}`, Origin: origin },
+    data: { organizationId: hub.organizationId, hubId: hub.id, accountRevision: "1", managedAttachmentRevision: attachmentsSaved.revision,
+      aclConfigurationRevision: 1 } });
+  assert.equal(mixedPreparation.status(), 400);
+
+  // The engine accepts the reviewed configuration through a simulated response.
+  let managedConfirmation;
+  let attachmentApplied = false;
+  let unrelatedChange = true;
+  const policySha256 = "a".repeat(64), confirmationSha256 = "b".repeat(64);
+  await page.route(verifyAttachments, route => route.fulfill({ json: { organizationId: hub.organizationId, hubId: hub.id,
+    desiredRevision: attachmentsSaved.revision, state: attachmentApplied ? "applied" : "pending",
+    reason: attachmentApplied ? "engine_attachments_match" : "engine_attachments_differ" } }));
+  await page.route(preparePath, route => {
+    const selection = route.request().postDataJSON();
+    assert.equal(selection.managedAttachmentRevision, attachmentsSaved.revision);
+    return route.fulfill({ json: { hubId: hub.id, accountRevision: selection.accountRevision, baseRevision: 1,
+      managedAttachmentRevision: attachmentsSaved.revision, changes: [], blockers: [], removedRules: [], addedRules: [], addedBindings: [],
+      managedChanges: { bindingsChanged: 1, bindingsRemoved: 0, vlanSegmentsChanged: true, ipAclChanged: unrelatedChange },
+      review: { revision: 2, expiresAt: 4102444800, policySha256, confirmationSha256, authorityId: "fixture-authority", trustSha256: "c".repeat(64) } } });
+  });
+  await page.route(`${origin}/api/v1/policy-authoring/local-rights/confirm`, route => {
+    managedConfirmation = route.request().postDataJSON();
+    attachmentApplied = true;
+    return route.fulfill({ json: { policySha256, historyPath: "fixture-history", serverApplication: "pending" } });
+  });
+  await button("Appliquer les liaisons enregistrées", attachments).click();
+  await attachments.getByText(/D’autres changements sont en attente/).waitFor();
+  assert.equal(managedConfirmation, undefined);
+  unrelatedChange = false;
+  page.once("dialog", dialog => dialog.accept());
+  await button("Appliquer les liaisons enregistrées", attachments).click();
+  await attachments.getByRole("status").filter({ hasText: /Application au moteur.*Appliqué/ }).waitFor();
+  assert.deepEqual(managedConfirmation, { confirmationSha256, applyToEngine: true });
   await page.unroute(directoryPath);
   await page.getByLabel("Langue").selectOption("en");
   await page.getByRole("heading", { name: "Virtual hubs" }).waitFor();
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
-  assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current"],
-    "only the account authorized for Ethernet requested a preview");
+  assert.deepEqual(policyWrites, ["/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
+    "/api/v1/policy-authoring/local-rights/prepare-current", "/api/v1/policy-authoring/local-rights/prepare-current",
+    "/api/v1/policy-authoring/local-rights/confirm"],
+    "only explicit network access and managed attachment actions request a signed preview");
   assert.deepEqual(errors, []);
 });

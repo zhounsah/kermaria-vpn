@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { certificateFingerprint } from "./authorityPolicy";
 import { isObject, localHubAccountsPath, readLocalHubAccounts, type LocalAccount, type LocalHubScope } from "./localHubAccountApi";
-import { attachmentPath, readAttachmentSnapshot, sameAttachments, validAttachment, type ManagedAttachment, type AttachmentSnapshot } from "./managedAttachments";
+import { attachmentPath, readAttachmentApplication, readAttachmentSnapshot, sameAttachments, validAttachment,
+  type ManagedAttachment, type AttachmentSnapshot, type ManagedAttachmentApplication } from "./managedAttachments";
+import { localRightsPreview } from "./LocalRightsPublicationReview";
+import { applyPublishedPolicy, confirmReviewedLocalRights, readTransitionRecovery } from "./policyTransition";
 import { useLanguage } from "./i18n";
 import AdAttachmentSelector from "./AdAttachmentSelector";
 
@@ -22,6 +25,8 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   const [identities, setIdentities] = useState<Identity[] | null>(null);
   const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [observedApplication, setObservedApplication] = useState<(ManagedAttachmentApplication & { revision: string }) | null>(null);
+  const [observation, setObservation] = useState(0);
   const path = attachmentPath(organizationId, hubId);
   useEffect(() => { onEditingChange(dirty || busy || uncertain); return () => onEditingChange(false); }, [dirty, busy, uncertain, onEditingChange]);
   useEffect(() => {
@@ -47,6 +52,30 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
     }).then(value => { if (!controller.signal.aborted) setIdentities(value); }).catch(() => { if (!controller.signal.aborted) setIdentities(null); });
     return () => controller.abort();
   }, [read, organizationId, hubId, token, t]);
+  const savedRevision = snapshot?.revision;
+  const application = observedApplication?.revision === savedRevision ? observedApplication : null;
+  useEffect(() => {
+    setObservedApplication(null);
+    const revision = savedRevision;
+    if (!revision) return;
+    const controller = new AbortController();
+    let reading = false;
+    const observe = async () => {
+      if (reading || document.hidden) return;
+      reading = true;
+      try {
+        const response = await fetch(`${path}/application`, { credentials: "same-origin", cache: "no-store",
+          headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) });
+        if (!response.ok) throw new Error();
+        const value = readAttachmentApplication(await response.json(), organizationId, hubId, revision);
+        if (!controller.signal.aborted) setObservedApplication({ ...value, revision });
+      } catch { if (!controller.signal.aborted) setObservedApplication({ state: "error", reason: "observation_unavailable", revision }); }
+      finally { reading = false; }
+    };
+    void observe();
+    const timer = window.setInterval(() => void observe(), 15_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [savedRevision, path, organizationId, hubId, token, observation]);
   function update(index: number, changes: Partial<ManagedAttachment>) { setDraft(rows => rows.map((row, i) => i === index ? { ...row, ...changes } : row)); setDirty(true); setNotice(""); }
   async function setCertificate(index: number, file: File | undefined) {
     if (!file) { update(index, { certificateDerBase64: null }); return; }
@@ -58,8 +87,47 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   }
   async function reload() {
     if (busy || dirty && !window.confirm(t("Abandonner les modifications non enregistrées ?", "Discard unsaved changes?"))) return;
-    setBusy(true); setError(""); try { const value = await read(); setSnapshot(value); setDraft(value.attachments); setRowGeneration(v => v + 1); setDirty(false); setUncertain(false); setNotice(""); }
+    setBusy(true); setError(""); try { const value = await read(); setSnapshot(value); setDraft(value.attachments); setRowGeneration(v => v + 1); setDirty(false); setUncertain(false); setNotice(""); setObservation(v => v + 1); }
     catch { setError(t("Relecture impossible ; la saisie est conservée.", "Unable to reload; your input is preserved.")); } finally { setBusy(false); }
+  }
+  const reason = t("Modification des liaisons VPN du hub", "Change VPN attachments for the hub");
+  async function apply(revision: string) {
+    try {
+      const [accounts, recovery] = await Promise.all([
+        readLocalHubAccounts(localHubAccountsPath(organizationId, hubId), token), readTransitionRecovery(token),
+      ]);
+      if (recovery.manualReviewRequired) throw new Error("recovery_required");
+      async function post(route: string, body: unknown) {
+        const response = await fetch(`/api/v1/policy-authoring/${route}`, { method: "POST", credentials: "same-origin", cache: "no-store",
+          headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(body) });
+        const result: unknown = await response.json();
+        if (!response.ok) throw new Error(isObject(result) && typeof result.error === "string" ? result.error : "application_unavailable");
+        return result;
+      }
+      const prepared = await post("local-rights/prepare-current", { organizationId, hubId, accountRevision: accounts.revision, managedAttachmentRevision: revision });
+      if (!isObject(prepared) || prepared.managedAttachmentRevision !== revision || typeof prepared.baseRevision !== "number")
+        throw new Error("managed_attachments_changed");
+      const preview = localRightsPreview(prepared, hubId, accounts.revision, prepared.baseRevision);
+      if (preview.bridgeChanged || preview.renewalReviewedHubs || preview.managedChanges?.ipAclChanged !== false || preview.changes.length ||
+          preview.blockers.length || preview.addedBindings.length || preview.addedRules.length || preview.removedRules.length)
+        throw new Error("managed_application_contains_other_changes");
+      const target = preview.review;
+      if (!target) return;
+      if (!target.authorityId || !target.trustSha256) throw new Error("application_unavailable");
+      if (!window.confirm(t("Appliquer les liaisons enregistrées de ce hub ? Le service VPN peut redémarrer et interrompre les sessions actives.",
+        "Apply the saved attachments for this hub? The VPN service may restart and interrupt active sessions."))) return;
+      const queued = await confirmReviewedLocalRights(target.confirmationSha256, target.policySha256, post, true);
+      if (!queued) await applyPublishedPolicy({ organizationId, authorityId: target.authorityId, revision: target.revision,
+        policySha256: target.policySha256, trustSha256: target.trustSha256 }, token, reason, post, false, true);
+      setNotice(t("Demande d’application transmise. L’état est vérifié auprès du moteur.", "Application requested. Checking the state with the engine."));
+    } catch (failure) {
+      const code = failure instanceof Error ? failure.message : "application_unavailable";
+      setNotice(code === "managed_application_contains_other_changes" ? t("Les liaisons sont enregistrées. D’autres changements sont en attente dans ce hub. Consultez la revue des accès.",
+        "Attachments are saved. Other changes are pending in this hub. Check the hub access review.") : code === "managed_attachments_changed" ?
+        t("Les liaisons ont changé depuis l’enregistrement. Rechargez leur dernière version pour l’appliquer.", "Attachments have changed since the save. Reload their latest version to apply it.") :
+        t("Les liaisons sont enregistrées. Leur application au moteur reste à confirmer.", "Attachments are saved. Engine application is still unconfirmed."));
+    } finally { setObservation(value => value + 1); }
   }
   async function save(event: FormEvent) {
     event.preventDefault(); if (!snapshot || disabled || busy || uncertain || !dirty) return;
@@ -73,18 +141,24 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
           if (!identity || !row.certificateDerBase64 || (await certificateFingerprint(row.certificateDerBase64)) !== identity.certificateSha256.toLowerCase()) throw new Error("certificate_mismatch");
         }
       }
-      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders("Modification des liaisons VPN du hub"), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft }) });
+      const response = await fetch(path, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ expectedRevision: snapshot.revision, attachments: draft }) });
       if (!response.ok) { if (response.status === 409 || response.status === 412 || response.status >= 500) setUncertain(true); throw new Error(response.status === 409 || response.status === 412 ? "revision_changed" : "save_refused"); }
       setUncertain(true);
-      const value = await read(); if (!sameAttachments(draft, value.attachments)) throw new Error("readback_mismatch");
+      const saved = readAttachmentSnapshot(await response.json());
+      const value = await read(); if (value.revision !== saved.revision || !sameAttachments(draft, value.attachments)) throw new Error("readback_mismatch");
       setSnapshot(value); setDraft(value.attachments); setDirty(false); setUncertain(false);
-      setNotice(t("Liaisons enregistrées. Leur publication et leur application restent à vérifier séparément.", "Attachments saved. Publication and application still require separate verification."));
+      setNotice(t("Les liaisons sont enregistrées.", "Attachments are saved."));
+      await apply(value.revision);
     } catch (e) {
       const code = e instanceof Error ? e.message : "error";
       if (!["local_identity_unavailable", "certificate_mismatch", "save_refused", "revision_changed"].includes(code)) setUncertain(true);
       setError(code === "local_identity_unavailable" ? t("Compte local indisponible ou désactivé.", "Local account unavailable or disabled.") : code === "certificate_mismatch" ? t("Le certificat public ne correspond pas à l’identité choisie, ou celle-ci est indisponible.", "The public certificate does not match the selected identity, or the identity is unavailable.") : code === "revision_changed" ? t("Les liaisons ont changé. Rechargez avant de recommencer.", "Attachments changed. Reload before retrying.") : t("Enregistrement refusé ou résultat inconnu. Vérifiez et rechargez les liaisons avant de reprendre.", "Save refused or outcome unknown. Check and reload the attachments before continuing."));
     } finally { setBusy(false); }
   }
+  const states = {
+    applied: t("Appliqué", "Applied"), pending: t("En attente", "Pending"),
+    not_configured: t("Non configuré", "Not configured"), error: t("Erreur", "Error"),
+  };
   async function review() {
     if (!onReviewPolicy || disabled || busy || dirty || uncertain) return;
     setBusy(true); setError(""); try { const value = await readLocalHubAccounts(localHubAccountsPath(organizationId, hubId), token); onReviewPolicy({ organizationId, hubId, revision: value.revision }); }
@@ -92,11 +166,14 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
   }
   return <section className="panel ham" aria-label={t("Liaisons VPN par utilisateur", "VPN user attachments")}>
     <h3>{t("Liaisons VPN par utilisateur", "VPN user attachments")}</h3>
-    <p>{t("Enregistrez les liaisons pour ce hub. Leur enregistrement ne publie pas de politique et ne prouve pas l’accès au moteur.", "Save attachments for this hub. Saving does not publish a policy or prove engine access.")}</p>
+    {application && <p role="status">{t("Application au moteur", "Engine application")} · <strong>{states[application.state]}</strong></p>}
     <p>{t("Le raccordement au segment Ethernet permet les échanges avec ses membres selon la commutation existante, sous réserve des ACL IP. Sans raccordement au segment, les permissions entre ports restent explicites.", "Joining the Ethernet segment permits exchange with its members using existing switching, subject to IP ACLs. Without joining the segment, inter-port permissions remain explicit.")}</p><p>{t("L’admission de nouveaux ports sur un pont physique procédural est refusée. La gestion du pont physique est traitée séparément.", "Admission of new ports to a procedural physical bridge is refused. Physical bridge management is handled separately.")}</p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!snapshot && !error && <p role="status">{t("Chargement des liaisons…", "Loading attachments…")}</p>}
     <button type="button" disabled={busy} onClick={() => void reload()}>{t("Recharger les liaisons", "Reload attachments")}</button>
+    {snapshot && savedRevision !== "0" && application?.state !== "applied" && <button type="button" disabled={disabled || busy || dirty || uncertain}
+      onClick={() => { setBusy(true); setError(""); void apply(snapshot.revision).finally(() => setBusy(false)); }}>
+      {t("Appliquer les liaisons enregistrées", "Apply saved attachments")}</button>}
     {snapshot && <form onSubmit={event => void save(event)}><fieldset disabled={disabled || busy || uncertain}>
       {draft.map((row, index) => <fieldset key={`${rowGeneration}:${index}`}><legend>{t("Liaison", "Attachment")} {index + 1}</legend>
         <label>{t("Type d’identité", "Identity type")}<select value={row.kind} onChange={e => update(index, { ...blank(), kind: e.target.value as ManagedAttachment["kind"] })}><option value="local">{t("Compte local", "Local account")}</option><option value="ad">Active Directory</option><option value="certificate">{t("Certificat", "Certificate")}</option></select></label>

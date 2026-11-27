@@ -101,6 +101,14 @@ internal static class ManagedPolicyCompilationTests
         check(!signedAd.RequireDirectoryFreshness && directPolicy.Changes.BindingsChanged == 1);
         var deniedDirect = PolicyAuthoring.CompileManagedPolicy(directPolicy.Policy, hub, direct, accounts, identities, config, members);
         check(deniedDirect.Policy.SubjectBindings.All(item => item.SubjectSid != ad) && deniedDirect.Changes.BindingsRemoved == 1);
+        var observe = typeof(PolicyAuthoring).GetMethod("ManagedAttachmentsObserved",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool Observes(PolicyAuthoring.Policy policy, PolicyAuthoring.ManagedAttachments desired) =>
+            observe.Invoke(null, [policy, hub, desired, accounts, identities, config]) is true;
+        check(Observes(first.Policy, placements));
+        check(Observes(directPolicy.Policy, direct));
+        check(!Observes(first.Policy, direct));
+        check(!Observes(deniedDirect.Policy, direct));
 
         var groupDisabled = identities with { Groups = [identities.Groups[0] with { Enabled = false }] };
         var emptyMembers = new HashSet<(string, string?)>();

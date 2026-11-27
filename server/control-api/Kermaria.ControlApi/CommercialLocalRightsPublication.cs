@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -12,9 +13,11 @@ public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
-        bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null);
+        bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null,
+        string? ManagedAttachmentRevision = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
-        ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null);
+        ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
+        string? ManagedAttachmentRevision = null);
     sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
@@ -646,7 +649,7 @@ public static partial class CommercialPolicyAuthoringApi
         const string route = "/api/v1/policy-authoring/local-rights";
         string authorityRoot = Path.Combine(root, "policy-authority");
         var directory = new LocalHubAccounts(root);
-        MapManagedAttachments(app, product, root, actor);
+        MapManagedAttachments(app, product, root, actor, runAuthority);
         MapBridgeOptions(app, product, root, actor, runAuthority);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
 
@@ -788,6 +791,9 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
             if (selection.AclConfigurationRevision is not null && (observedRevision is null || selection.Renew))
                 return Results.BadRequest(new { error = "acl_application_requires_current_engine" });
+            if (selection.ManagedAttachmentRevision is not null && (observedRevision is null || selection.Renew ||
+                selection.AclConfigurationRevision is not null || selection.Bridge is not null || selection.NewBindings is { Length: > 0 }))
+                return Results.BadRequest(new { error = "managed_application_requires_exact_current_hub" });
             if (selection.Bridge is { } bridgeRequest && (observedRevision is null || selection.Renew ||
                 selection.AclConfigurationRevision is not null || selection.NewBindings is { Length: > 0 } ||
                 bridgeRequest.HubId != selection.HubId))
@@ -857,6 +863,15 @@ public static partial class CommercialPolicyAuthoringApi
                     plan.RemovedRules.Length != 0 || plan.Blockers.Length != 0)
                     return Results.Conflict(new { error = "acl_application_contains_other_changes" });
             }
+            if (selection.ManagedAttachmentRevision is { } attachmentRevision)
+            {
+                if (managed?.Attachments.Revision != attachmentRevision)
+                    return Results.Conflict(new { error = "managed_attachments_changed" });
+                if (managedChanges is not { IpAclChanged: false } || plan.Changes.Length != 0 || plan.AddedBindings.Length != 0 ||
+                    plan.AddedRules.Length != 0 || plan.RemovedRules.Length != 0 || plan.Blockers.Length != 0 ||
+                    plan.CreatedLocalVlan is not null || plan.RetiredLocalVlan is not null)
+                    return Results.Conflict(new { error = "managed_application_contains_other_changes" });
+            }
             if (selection.Bridge is { } bridge)
             {
                 if (!RenewalHubUnchanged(plan, managedChanges))
@@ -868,7 +883,7 @@ public static partial class CommercialPolicyAuthoringApi
             }
             if (!selection.Renew && selection.Bridge is null && plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                    plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, review = (object?)null });
+                    plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, review = (object?)null });
 
             Policy policy;
             try { policy = selection.Renew ? RenewUnchangedPolicy(previous, now) : plan.Policy with { Revision = checked(previous.Revision + 1), IssuedAt = now }; }
@@ -902,7 +917,7 @@ public static partial class CommercialPolicyAuthoringApi
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
             PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
+                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
                 bridgeChanged = selection.Bridge is not null,
                 renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
@@ -918,11 +933,24 @@ public static partial class CommercialPolicyAuthoringApi
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsCurrentSelection>(context);
             if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null) ||
+                input.ManagedAttachmentRevision is { } managedRevision &&
+                    (!ulong.TryParse(managedRevision, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed == 0 ||
+                     parsed.ToString(CultureInfo.InvariantCulture) != managedRevision || input.Renew || input.AclConfigurationRevision is not null || input.Bridge is not null) ||
                 ((input.Bridge is not null || input.ExpectedPolicySha256 is not null) && !IsPolicyDigest(input.ExpectedPolicySha256)))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             PendingLocalRights.TryRemove(session, out _);
             if (!product.Read().Hubs.Any(hub => hub.Id == input.HubId && hub.OrganizationId == input.OrganizationId))
                 return Results.NotFound();
+            if (input.ManagedAttachmentRevision is { } revision)
+            {
+                try
+                {
+                    if (ReadManagedAttachments(root, input.OrganizationId, input.HubId).Revision != revision)
+                        return Results.Conflict(new { error = "managed_attachments_changed" });
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+                { return Results.Conflict(new { error = "managed_attachments_unavailable" }); }
+            }
             var stop = context.RequestAborted;
             var observed = await CommercialSessionsApi.ReadLocalPolicy(root, input.OrganizationId, input.HubId, stop);
             if (observed is null) return Results.Conflict(new { error = "local_rights_engine_unavailable" });
@@ -954,7 +982,8 @@ public static partial class CommercialPolicyAuthoringApi
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
                 authorityId, observed.PolicySha256, custodian, "Saved access configuration for hub " + input.HubId,
-                Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge), state, observed.PolicyRevision);
+                Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge,
+                ManagedAttachmentRevision: input.ManagedAttachmentRevision), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>

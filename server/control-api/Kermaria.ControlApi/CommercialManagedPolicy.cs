@@ -152,7 +152,27 @@ public static partial class CommercialPolicyAuthoringApi
         return new(config, attachments, identities, members);
     }
 
-    static void MapManagedAttachments(WebApplication app, ConfigurationStore product, string root, Func<string> actor)
+    internal static bool ManagedAttachmentsObserved(Policy policy, string hub, ManagedAttachments desired,
+        LocalHubAccountsView accounts, HubIdentitySnapshot identities, ProductConfiguration configuration)
+    {
+        // Check which configured directory attachments exist in the policy the engine loaded.
+        // This observes the policy, without inferring current LDAP membership or login success.
+        var presentDirectoryAccounts = new HashSet<(string User, string? Group)>();
+        foreach (var item in desired.Attachments.Where(item => item.Kind == "ad"))
+        {
+            uint port = ManagedPort(policy.OrganizationId, hub, Identity(item));
+            if (!policy.SubjectBindings.Any(binding => binding.HubId == hub && binding.PortId == port &&
+                binding.SubjectSid == item.IdentityId && binding.RequiredGroupSid == item.GroupSid))
+                return false;
+            presentDirectoryAccounts.Add((item.IdentityId, item.GroupSid));
+        }
+        var plan = CompileManagedPolicy(policy, hub, desired, accounts, identities, configuration, presentDirectoryAccounts);
+        return plan.Changes is { BindingsChanged: 0, BindingsRemoved: 0, VlanSegmentsChanged: false } &&
+            plan.Policy.Rules.ToHashSet().SetEquals(policy.Rules);
+    }
+
+    static void MapManagedAttachments(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
+        Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {
         const string route = "/api/v1/policy-authoring/managed-attachments/{org}/{hub}";
         bool Exists(string org, string hub) => Id(org) && Id(hub) &&
@@ -164,6 +184,45 @@ public static partial class CommercialPolicyAuthoringApi
             if (!Exists(org, hub)) return Results.NotFound();
             var state = ReadManagedAttachments(root, org, hub);
             return Results.Ok(new { state.Revision, state.Attachments });
+        });
+
+        app.MapGet(route + "/application", async (string org, string hub, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            var configuration = product.Read();
+            if (!Id(org) || !Id(hub) || !configuration.Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+                return Results.NotFound();
+            string? desiredRevision = null;
+            IResult Result(string state, string reason) => Results.Ok(new { organizationId = org, hubId = hub, desiredRevision, state, reason });
+            try
+            {
+                var desired = ReadManagedAttachments(root, org, hub);
+                desiredRevision = desired.Revision;
+                if (desiredRevision == "0") return Result("not_configured", "no_managed_attachments");
+                var stop = context.RequestAborted;
+                var observation = await CommercialSessionsApi.ObserveLocalPolicy(root, org, hub, stop);
+                if (observation.Policy is not { } loaded) return Result(observation.Status, "engine_policy_unavailable");
+                string authority = EngineProvisionApi.InstalledCatalogAuthority(root, org) ??
+                    throw new InvalidDataException("Installed authority required");
+                var files = await ResolveEnginePolicy(Path.Combine(root, "policy-authority"), org, authority, runAuthority, stop);
+                byte[] document = PublicFile(files["document"], 1048576);
+                if (Hash(document) != loaded.PolicySha256) return Result("pending", "publication_not_observed");
+                var policy = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("Policy required");
+                if (policy.OrganizationId != org || policy.Revision.ToString(CultureInfo.InvariantCulture) != loaded.PolicyRevision ||
+                    policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new InvalidDataException("Observed policy invalid");
+
+                var directory = new LocalHubAccounts(root);
+                var accounts = directory.Read(org, hub);
+                var identities = new HubIdentityDirectory(root);
+                var identitySnapshot = identities.Read();
+                bool applied = ManagedAttachmentsObserved(policy, hub, desired, accounts, identitySnapshot, configuration);
+                if (ReadManagedAttachments(root, org, hub).Revision != desiredRevision || product.Read().Revision != configuration.Revision ||
+                    directory.Read(org, hub).Revision != accounts.Revision || identities.Read().Revision != identitySnapshot.Revision)
+                    return Result("pending", "configuration_changed_during_observation");
+                return applied ? Result("applied", "engine_attachments_match") : Result("pending", "engine_attachments_differ");
+            }
+            catch (Exception error) when (error is ManagedPolicyRefused || ProtectionStorageFailure(error))
+            { return Result("error", "verification_unavailable"); }
         });
 
         app.MapPut(route, async (string org, string hub, HttpContext context) =>
