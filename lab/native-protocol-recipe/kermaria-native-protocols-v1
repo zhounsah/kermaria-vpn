@@ -1,0 +1,254 @@
+#!/usr/bin/python3
+"""Root-only, isolated recipe adapter. No client admission API."""
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+CONFIG = Path('/etc/kermaria-native-recipe/config.json')
+STATE = Path('/var/lib/kermaria-native-recipe')
+LIMIT = 32768
+MAX_REV = 9007199254740990
+PROTOCOLS = ('ikev2', 'l2tp_ipsec')
+UNITS = {'ikev2': ('kermaria-recipe-ikev2.service',),
+         'l2tp_ipsec': ('kermaria-recipe-l2tp-ipsec.service', 'kermaria-recipe-xl2tpd.service')}
+NAMESPACES = {'ikev2': '/run/netns/kermaria-recipe-ikev2',
+              'l2tp_ipsec': '/run/netns/kermaria-recipe-l2tp'}
+CONNECTIONS = {'ikev2': 'recipe-ikev2', 'l2tp_ipsec': 'recipe-l2tp'}
+
+
+class Refusal(Exception):
+    pass
+
+
+def pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise Refusal('duplicate-field')
+        result[key] = value
+    return result
+
+
+def parse(raw):
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(Refusal('invalid-json')))
+
+
+def protected(path, directory=False):
+    # Every component must be root-owned, non-symlink and not group/world writable.
+    path = Path(path)
+    for p in (path, *path.parents):
+        s = p.lstat()
+        if stat.S_ISLNK(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022:
+            raise Refusal('unprotected-path')
+    s = path.stat()
+    if directory != stat.S_ISDIR(s.st_mode) or (not directory and not stat.S_ISREG(s.st_mode)):
+        raise Refusal('invalid-path')
+
+
+def read_config():
+    protected(CONFIG)
+    c = parse(CONFIG.read_bytes())
+    if not isinstance(c, dict) or set(c) != {'schema', 'mode', 'serverMachineId', 'organization', 'hub', 'notBefore', 'expiresAt'}:
+        raise Refusal('invalid-config')
+    if c['schema'] != 'kermaria-native-protocol-recipe-v1' or c['mode'] != 'LAB_ONLY':
+        raise Refusal('invalid-config')
+    if not all(isinstance(c[x], str) and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', c[x]) for x in ('organization', 'hub')):
+        raise Refusal('invalid-config')
+    machine = uuid.UUID(c['serverMachineId'])
+    if machine.int == 0 or str(machine) != c['serverMachineId']:
+        raise Refusal('invalid-config')
+    now = dt.datetime.now(dt.timezone.utc)
+    before, expiry = (dt.datetime.fromisoformat(c[k].replace('Z', '+00:00')) for k in ('notBefore', 'expiresAt'))
+    if before.utcoffset() != dt.timedelta(0) or expiry.utcoffset() != dt.timedelta(0) or not before <= now < expiry:
+        raise Refusal('config-expired')
+    return c
+
+
+def command(*args):
+    p = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=8, check=False, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'})
+    if p.returncode or len(p.stdout) > 131072:
+        raise Refusal('backend-command-failed')
+    return p.stdout.decode('utf-8', 'strict')
+
+
+def unit_info(unit, protocol):
+    path = Path('/etc/systemd/system') / unit
+    protected(path)
+    values = {}
+    for line in command('/usr/bin/systemctl', 'show', unit, '--property=LoadState,ActiveState,SubState,MainPID,NetworkNamespacePath,PrivateMounts,FragmentPath,DropInPaths').splitlines():
+        key, sep, value = line.partition('=')
+        if sep:
+            values[key] = value
+    if (values.get('LoadState') != 'loaded' or values.get('FragmentPath') != str(path)
+            or values.get('DropInPaths') or values.get('PrivateMounts') != 'yes'
+            or values.get('NetworkNamespacePath') != NAMESPACES[protocol]):
+        raise Refusal('unit-scope-unconfirmed')
+    return values
+
+
+def namespace(protocol):
+    path = Path(NAMESPACES[protocol])
+    if not path.exists() or os.stat(path).st_ino == os.stat('/proc/1/ns/net').st_ino:
+        raise Refusal('namespace-unconfirmed')
+    other = Path(NAMESPACES['l2tp_ipsec' if protocol == 'ikev2' else 'ikev2'])
+    if not other.exists() or os.stat(path).st_ino == os.stat(other).st_ino:
+        raise Refusal('namespace-unconfirmed')
+    # A default route can escape the fixture. Topology and veth peers still require
+    # separate verification by the administrator before provisioning the units.
+    for family in ('-4', '-6'):
+        routes = parse(command('/usr/sbin/ip', '-n', path.name, family, '-j', 'route', 'show', 'table', 'all'))
+        if any(r.get('dst') == 'default' for r in routes):
+            raise Refusal('namespace-default-route')
+    return os.stat(path).st_ino
+
+
+def inspect(protocol):
+    inode = namespace(protocol)
+    infos = [unit_info(u, protocol) for u in UNITS[protocol]]
+    states = [(i.get('ActiveState'), i.get('SubState')) for i in infos]
+    if all(s == ('inactive', 'dead') for s in states):
+        for entry in command('/usr/sbin/ip', 'netns', 'pids', Path(NAMESPACES[protocol]).name).splitlines():
+            try:
+                name = Path(os.readlink('/proc/%d/exe' % int(entry))).name
+            except FileNotFoundError:
+                continue
+            if name in ('charon', 'charon-systemd', 'xl2tpd', 'pppd'):
+                raise Refusal('orphaned-backend')
+        return False
+    if any(s != ('active', 'running') for s in states):
+        raise Refusal('runtime-inconsistent')
+    pids = []
+    for index, info in enumerate(infos):
+        pid = int(info.get('MainPID', '0'))
+        expected = 'xl2tpd' if index else 'charon-systemd'
+        if pid <= 1 or os.stat('/proc/%d/ns/net' % pid).st_ino != inode or Path(os.readlink('/proc/%d/exe' % pid)).name != expected:
+            raise Refusal('runtime-identity-unconfirmed')
+        pids.append(pid)
+    output = command('/usr/bin/nsenter', '-t', str(pids[0]), '-m', '-n', '/usr/sbin/swanctl', '--list-conns', '--uri', 'unix:///run/charon.vici')
+    connections = re.findall(r'^([^\s:]+):\s*IKEv([12])', output, re.MULTILINE)
+    if connections != [(CONNECTIONS[protocol], '2' if protocol == 'ikev2' else '1')]:
+        raise Refusal('runtime-connections-unconfirmed')
+    sockets = command('/usr/bin/nsenter', '-t', str(pids[0]), '-n', '/usr/bin/ss', '-H', '-u', '-l', '-n', '-p')
+    for pid, ports in ((pids[0], (500, 4500)), *(([(pids[1], (1701,))] if len(pids) > 1 else []))):
+        for port in ports:
+            if not any(re.search(r':%d\s' % port, line) and ('pid=%d,' % pid) in line for line in sockets.splitlines()):
+                raise Refusal('runtime-listener-unconfirmed')
+    return True
+
+
+def observe():
+    return [p for p in PROTOCOLS if inspect(p)]
+
+
+def write_state(value):
+    temp = STATE / 'state.tmp'
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(value, stream, separators=(',', ':'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, STATE / 'state.json')
+        fd = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+def switch(target):
+    # Always stop in reverse dependency order; never call regular system units.
+    for protocol in reversed(PROTOCOLS):
+        if protocol not in target:
+            for unit in reversed(UNITS[protocol]):
+                command('/usr/bin/systemctl', 'stop', unit)
+    for protocol in PROTOCOLS:
+        if protocol in target:
+            for unit in UNITS[protocol]:
+                command('/usr/bin/systemctl', 'start', unit)
+    if observe() != target:
+        raise Refusal('readback-mismatch')
+
+
+def handle(request, c):
+    if not isinstance(request, dict) or set(request) - {'operation', 'requestId', 'leaseId', 'context', 'clientIp', 'localIp', 'expectedProtocolRevision', 'enabledProtocols'}:
+        raise Refusal('invalid-request')
+    if request.get('operation') not in ('protocols', 'set-protocols') or any(request.get(k) is not None for k in ('context', 'clientIp', 'localIp')):
+        raise Refusal('invalid-request')
+    if uuid.UUID(request['requestId']).int == 0 or uuid.UUID(request['leaseId']).int != 0:
+        raise Refusal('invalid-request')
+    protected(STATE, True)
+    path = STATE / 'state.json'
+    protected(path)
+    state = parse(path.read_bytes())
+    scope = {k: c[k] for k in ('serverMachineId', 'organization', 'hub')}
+    if not isinstance(state, dict) or set(state) != {'revision', 'enabled', 'pending', 'scope'} or state['scope'] != scope or type(state['revision']) is not int or not 1 <= state['revision'] <= MAX_REV or state['pending'] is not False or not valid_set(state['enabled']) or state['enabled'] != [p for p in PROTOCOLS if p in state['enabled']]:
+        raise Refusal('state-recovery-required')
+    old = observe()
+    if old != state['enabled']:
+        raise Refusal('runtime-drift')
+    if request['operation'] == 'set-protocols':
+        expected, requested = request.get('expectedProtocolRevision'), request.get('enabledProtocols')
+        if type(expected) is not int or not valid_set(requested):
+            raise Refusal('invalid-request')
+        if expected != state['revision']:
+            return {'success': False, 'state': 'native-protocols-changed'}
+        target = [p for p in PROTOCOLS if p in requested]
+        if target != old:
+            if state['revision'] >= MAX_REV:
+                raise Refusal('revision-exhausted')
+            write_state({**state, 'pending': True})
+            try:
+                switch(target)
+                new_state = {'revision': state['revision'] + 1, 'enabled': target, 'pending': False, 'scope': scope}
+                write_state(new_state)
+                state = new_state
+            except Exception:
+                try:
+                    switch(old)
+                    write_state(state)
+                except Exception:
+                    pass  # persistent pending marker forces manual recovery
+                raise Refusal('transition-unconfirmed')
+    elif request.get('expectedProtocolRevision') is not None or request.get('enabledProtocols') is not None:
+        raise Refusal('invalid-request')
+    return {'success': True, 'state': 'ready', 'protocolSelection': {'revision': state['revision'], 'provisioned': list(PROTOCOLS), 'enabled': state['enabled'], 'canChange': True, 'serverMachineId': c['serverMachineId'], 'organization': c['organization'], 'hub': c['hub']}}
+
+
+def valid_set(value):
+    return isinstance(value, list) and all(isinstance(x, str) and x in PROTOCOLS for x in value) and len(value) == len(set(value))
+
+
+def main():
+    try:
+        if os.geteuid() != 0 or len(sys.argv) != 1:
+            raise Refusal('invalid-invocation')
+        raw = sys.stdin.buffer.read(LIMIT + 1)
+        if not raw or len(raw) > LIMIT or b'\n' in raw.rstrip(b'\r\n'):
+            raise Refusal('invalid-request')
+        request = parse(raw)
+        c = read_config()
+        protected(STATE, True)
+        lock = os.open(STATE / 'lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            reply = handle(request, c)
+        finally:
+            os.close(lock)
+    except Exception as exc:
+        reply = {'success': False, 'state': str(exc) if isinstance(exc, Refusal) else 'adapter-unavailable'}
+    print(json.dumps(reply, separators=(',', ':')))
+
+
+if __name__ == '__main__':
+    main()
