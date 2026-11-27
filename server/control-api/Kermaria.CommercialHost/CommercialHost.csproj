@@ -44,6 +44,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialSessionsApi.cs" Link="CommercialSessionsApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAdministrationApi.cs" Link="CommercialAdministrationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialNativeGatewayApi.cs" Link="CommercialNativeGatewayApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/NativeProtocolRecipe.cs" Link="NativeProtocolRecipe.cs" />
     <Compile Include="../Kermaria.ControlApi/ManagedNativePipeClient.cs" Link="ManagedNativePipeClient.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialNativeBrokerHost.cs" Link="CommercialNativeBrokerHost.cs" />
     <Compile Include="../Kermaria.ControlApi/ManagedNativeApi.cs" Link="ManagedNativeApi.cs" />

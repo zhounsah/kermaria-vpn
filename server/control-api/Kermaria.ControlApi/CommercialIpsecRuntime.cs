@@ -129,22 +129,31 @@ internal static class CommercialIpsecRuntime
         return entry;
     }
 
-    private static async Task<JsonDocument> Invoke(Connection entry, object body, TimeSpan timeout, CancellationToken requestAborted)
+    private static Task<JsonDocument> Invoke(Connection entry, object body, TimeSpan timeout, CancellationToken requestAborted) =>
+        InvokePinnedSsh(entry.Host, entry.Port, entry.User, entry.IdentityFile, entry.KnownHostsFile,
+            "kermaria-ipsec", subsystem: true, body, null, timeout, requestAborted);
+
+    internal static async Task<JsonDocument> InvokePinnedSsh(string host, int port, string user, string identityFile,
+        string knownHostsFile, string command, bool subsystem, object body, JsonSerializerOptions? serialization,
+        TimeSpan timeout, CancellationToken requestAborted)
     {
         if (!OperatingSystem.IsWindows()) throw new InvalidDataException("Windows OpenSSH management transport required");
         string executable = Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe");
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         string[] args = ["-F", "none", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
-            "-o", $"UserKnownHostsFile={entry.KnownHostsFile}", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "RequestTTY=no", "-o", "UpdateHostKeys=no",
+            "-o", $"UserKnownHostsFile={knownHostsFile}", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "RequestTTY=no", "-o", "UpdateHostKeys=no",
             "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "ProxyCommand=none", "-o", "ConnectTimeout=5", "-o", "LogLevel=ERROR",
-            "-i", entry.IdentityFile, "-p", entry.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), "-s", $"{entry.User}@{entry.Host}", "kermaria-ipsec"];
+            "-i", identityFile, "-p", port.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         foreach (string argument in args) start.ArgumentList.Add(argument);
+        if (subsystem) start.ArgumentList.Add("-s");
+        start.ArgumentList.Add($"{user}@{host}");
+        start.ArgumentList.Add(command);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
         deadline.CancelAfter(timeout);
         var stop = deadline.Token;
         using var process = Process.Start(start) ?? throw new IOException("SSH process unavailable");
-        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(body);
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(body, serialization);
         try
         {
             if (payload.Length > 65536) throw new InvalidDataException("Oversized IPsec control request");

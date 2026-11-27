@@ -11,7 +11,7 @@ public static partial class EngineProvisionApi
 {
     private const string NativeGatewayService = "KermariaVpnNativeGateway";
     private const string NativeGatewayExecutable = "native-gateway/Kermaria.NativeGateway.Host.exe";
-    private sealed record NativeProtocolsInput(long ExpectedRevision, string[] EnabledProtocols);
+    private sealed record NativeProtocolsInput(long ExpectedRevision, string[] EnabledProtocols, bool ExpectedRecipe = false);
 
     internal static void MapNativeGateway(WebApplication app, ConfigurationStore store, string root, Func<string> actor)
     {
@@ -22,12 +22,17 @@ public static partial class EngineProvisionApi
             if (!OperatingSystem.IsWindows()) return Results.Ok(new { state = "unavailable" });
             try
             {
-                if (!Exists(NativeGatewayService)) return Results.Ok(new { state = "not_configured" });
-                using var service = new ServiceController(NativeGatewayService);
-                if (service.Status == ServiceControllerStatus.Stopped) return Results.Ok(new { state = "stopped" });
+                bool local = Exists(NativeGatewayService);
+                var recipe = local ? null : NativeProtocolRecipe.Read(root, store);
+                if (!local && recipe is null) return Results.Ok(new { state = "not_configured" });
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
                 deadline.CancelAfter(TimeSpan.FromSeconds(5));
-                var reply = await ReadOrChangeNativeProtocols(store, service, new("protocols", Guid.NewGuid(), Guid.Empty), deadline.Token);
+                var request = new NativeBackendRequest("protocols", Guid.NewGuid(), Guid.Empty);
+                if (recipe is not null)
+                    return Results.Ok(NativeProtocolSnapshot(await recipe.Call(request, TimeSpan.FromSeconds(5), deadline.Token), recipe: true));
+                using var service = new ServiceController(NativeGatewayService);
+                if (service.Status == ServiceControllerStatus.Stopped) return Results.Ok(new { state = "stopped" });
+                var reply = await ReadOrChangeNativeProtocols(store, service, request, deadline.Token);
                 return Results.Ok(NativeProtocolSnapshot(reply));
             }
             catch (Exception error) when (Known(error) || error is FormatException)
@@ -49,15 +54,22 @@ public static partial class EngineProvisionApi
                 string administrator = actor();
                 _ = SessionBinding(context, administrator);
                 string reason = CommercialAuditReason.Read(context);
-                using var service = new ServiceController(NativeGatewayService);
-                if (service.Status != ServiceControllerStatus.Running)
+                bool local = Exists(NativeGatewayService);
+                var recipe = local ? null : NativeProtocolRecipe.Read(root, store);
+                if (input.ExpectedRecipe != (recipe is not null))
+                    return Results.Conflict(new { error = "native-protocols-changed" });
+                using var service = local ? new ServiceController(NativeGatewayService) : null;
+                if (recipe is null && service?.Status != ServiceControllerStatus.Running)
                     return Results.Conflict(new { error = "native_gateway_unavailable" });
                 Guid operation = Guid.NewGuid();
-                Audit(root, operation.ToString("N"), "native-protocols-requested", administrator, reason);
+                Audit(root, operation.ToString("N"), recipe is null ? "native-protocols-requested" : "native-recipe-protocols-requested", administrator, reason);
                 // An accepted durable change must be observed even if the tab closes.
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                var reply = await ReadOrChangeNativeProtocols(store, service, new("set-protocols", operation, Guid.Empty,
-                    ExpectedProtocolRevision: input.ExpectedRevision, EnabledProtocols: input.EnabledProtocols), deadline.Token);
+                var request = new NativeBackendRequest("set-protocols", operation, Guid.Empty,
+                    ExpectedProtocolRevision: input.ExpectedRevision, EnabledProtocols: input.EnabledProtocols);
+                var reply = recipe is null
+                    ? await ReadOrChangeNativeProtocols(store, service!, request, deadline.Token)
+                    : await recipe.Call(request, TimeSpan.FromSeconds(15), deadline.Token);
                 if (!reply.Success)
                     return Results.Conflict(new { error = reply.State is "native-protocols-changed" or "native-protocols-in-use"
                         or "native-protocol-not-provisioned" ? reply.State : "native_gateway_unavailable" });
@@ -65,8 +77,8 @@ public static partial class EngineProvisionApi
                 if (!selection.Enabled.ToHashSet(StringComparer.Ordinal).SetEquals(input.EnabledProtocols) ||
                     selection.Revision < input.ExpectedRevision || selection.Revision > input.ExpectedRevision + 1)
                     return Results.Conflict(new { error = "native_protocol_selection_unconfirmed" });
-                Audit(root, operation.ToString("N"), "native-protocols-observed", administrator, reason);
-                return Results.Ok(NativeProtocolSnapshot(reply));
+                Audit(root, operation.ToString("N"), recipe is null ? "native-protocols-observed" : "native-recipe-protocols-observed", administrator, reason);
+                return Results.Ok(NativeProtocolSnapshot(reply, recipe is not null));
             }
             catch (Exception error) when (Known(error) || error is FormatException)
             { return Results.Conflict(new { error = "native_protocol_selection_unconfirmed" }); }
@@ -74,12 +86,12 @@ public static partial class EngineProvisionApi
         });
     }
 
-    private static object NativeProtocolSnapshot(NativeBackendReply reply)
+    private static object NativeProtocolSnapshot(NativeBackendReply reply, bool recipe = false)
     {
         var selection = reply.ProtocolSelection;
         if (!reply.Success || selection is null) return new { state = "unavailable" };
         return new { state = "ready", revision = selection.Revision, provisioned = selection.Provisioned,
-            enabled = selection.Enabled, canChange = selection.CanChange };
+            enabled = selection.Enabled, canChange = selection.CanChange, recipe };
     }
 
     private static bool ValidNativeProtocolSet(string[]? values) => values is { Length: <= 3 } &&
@@ -162,14 +174,19 @@ public static partial class EngineProvisionApi
             handle => !process.HasExited && GetNamedPipeServerProcessId(handle, out uint serverPid) && serverPid == pid);
         if (process.HasExited) throw new Refusal("native_gateway_unavailable");
         if (!response.Success) return response;
-        var selection = response.ProtocolSelection;
         var provisioned = configuration.EnabledProtocols ?? ["ikev2", "l2tp_ipsec", "wireguard"];
+        VerifyProtocolSelection(response, configuration.ServerMachineId, configuration.Organization, configuration.Hub, provisioned);
+        return response;
+    }
+
+    internal static void VerifyProtocolSelection(NativeBackendReply response, Guid machine, string organization, string hub, string[] provisioned)
+    {
+        var selection = response.ProtocolSelection;
         if (response.State != "ready" || selection is null || selection.Revision is < 1 or > 9007199254740991 ||
-            selection.ServerMachineId != configuration.ServerMachineId || selection.Organization != configuration.Organization ||
-            selection.Hub != configuration.Hub || !ValidNativeProtocolSet(selection.Provisioned) ||
+            selection.ServerMachineId != machine || selection.Organization != organization ||
+            selection.Hub != hub || !ValidNativeProtocolSet(selection.Provisioned) ||
             !ValidNativeProtocolSet(selection.Enabled) || !selection.Provisioned.ToHashSet(StringComparer.Ordinal).SetEquals(provisioned) ||
             selection.Enabled.Except(provisioned, StringComparer.Ordinal).Any())
             throw new Refusal("native_protocol_selection_unconfirmed");
-        return response;
     }
 }

@@ -11,7 +11,7 @@ const names = {
 } as const;
 type Protocol = keyof typeof names;
 type Snapshot = { state: "not_configured" | "stopped" | "unavailable" } | {
-  state: "ready"; revision: number; provisioned: Protocol[]; enabled: Protocol[]; canChange: boolean;
+  state: "ready"; revision: number; provisioned: Protocol[]; enabled: Protocol[]; canChange: boolean; recipe: boolean;
 };
 
 function isProtocolSet(value: unknown): value is Protocol[] {
@@ -23,10 +23,12 @@ function parseSnapshot(value: unknown): Snapshot {
   if (!isObject(value)) throw new Error("native_gateway_unavailable");
   if (value.state === "not_configured" || value.state === "stopped" || value.state === "unavailable") return { state: value.state };
   if (value.state !== "ready" || typeof value.revision !== "number" || !Number.isSafeInteger(value.revision) || value.revision < 1 ||
-      typeof value.canChange !== "boolean" || !isProtocolSet(value.provisioned) || !isProtocolSet(value.enabled) ||
+      typeof value.canChange !== "boolean" || (value.recipe !== undefined && typeof value.recipe !== "boolean") ||
+      !isProtocolSet(value.provisioned) || !isProtocolSet(value.enabled) ||
       !value.enabled.every(item => (value.provisioned as Protocol[]).includes(item)))
     throw new Error("native_gateway_unavailable");
-  return { state: value.state, revision: value.revision, provisioned: value.provisioned, enabled: value.enabled, canChange: value.canChange };
+  return { state: value.state, revision: value.revision, provisioned: value.provisioned, enabled: value.enabled,
+    canChange: value.canChange, recipe: value.recipe === true };
 }
 
 export default function NativeGatewayProtocols({ token, refresh }: { token: string; refresh: number }) {
@@ -66,15 +68,17 @@ export default function NativeGatewayProtocols({ token, refresh }: { token: stri
       const response = await fetch(route, { method: "PUT", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...auditHeaders(t("Modification des protocoles natifs autorisés", "Change allowed native protocols")) },
-        body: JSON.stringify({ expectedRevision: snapshot.revision, enabledProtocols: selection }) });
+        body: JSON.stringify({ expectedRevision: snapshot.revision, enabledProtocols: selection,
+          ...(snapshot.recipe ? { expectedRecipe: true } : {}) }) });
       const value: unknown = await response.json();
       if (!response.ok) throw new Error(isObject(value) && typeof value.error === "string" ? value.error : "native_protocol_selection_unconfirmed");
       const result = parseSnapshot(value);
-      if (result.state !== "ready" || result.enabled.length !== selection.length ||
+      if (result.state !== "ready" || result.recipe !== snapshot.recipe || result.enabled.length !== selection.length ||
           !selection.every(item => result.enabled.includes(item))) throw new Error("native_protocol_selection_unconfirmed");
       setSnapshot(result);
       setSelection(result.enabled);
-      setNotice(t("La passerelle confirme la sélection pour les nouvelles connexions.", "The gateway confirms the selection for new connections."));
+      setNotice(result.recipe ? t("Le banc isolé confirme l’état des protocoles.", "The isolated test gateway confirmed the protocol state.") :
+        t("La passerelle confirme la sélection pour les nouvelles connexions.", "The gateway confirms the selection for new connections."));
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "";
       setError(code === "native-protocols-in-use" ? t("Une connexion native est en cours. Réessayez après sa fermeture.", "A native connection is in progress. Retry after it closes.") :
@@ -93,9 +97,12 @@ export default function NativeGatewayProtocols({ token, refresh }: { token: stri
         ? t("Passerelle IKEv2, L2TP/IPsec et WireGuard non configurée sur ce serveur.", "The IKEv2, L2TP/IPsec, and WireGuard gateway is not configured on this server.")
         : snapshot.state === "stopped" ? t("Passerelle arrêtée.", "Gateway stopped.") :
           t("La passerelle n’a pas confirmé son état.", "The gateway has not confirmed its state.")}</p> : <>
+        {snapshot.recipe && <p>{t("Recette isolée. Seuls les clients du banc peuvent utiliser ces protocoles.",
+          "Isolated testing. Only test clients can use these protocols.")}</p>}
         <fieldset disabled={busy || !snapshot.canChange}>
-          <legend>{t("Protocoles autorisés pour les nouvelles connexions", "Protocols allowed for new connections")}</legend>
-          {Object.entries(names).map(([key, label]) => {
+          <legend>{snapshot.recipe ? t("Protocoles du banc de recette", "Test gateway protocols") :
+            t("Protocoles autorisés pour les nouvelles connexions", "Protocols allowed for new connections")}</legend>
+          {Object.entries(names).filter(([key]) => !snapshot.recipe || key !== "wireguard").map(([key, label]) => {
             const protocol = key as Protocol;
             const provisioned = snapshot.provisioned.includes(protocol);
             return <div key={protocol}><label>
