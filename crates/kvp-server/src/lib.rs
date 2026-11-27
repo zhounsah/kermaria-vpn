@@ -112,6 +112,7 @@ pub(crate) struct State {
     sessions: BTreeMap<Key, ActiveSession>,
     bridge_senders: BTreeMap<Key, mpsc::Sender<ethernet_bridge::Frame>>,
     bridge_counters: BTreeMap<Key, ethernet_bridge::Counters>,
+    certificate_authority_sha256: Option<String>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
@@ -781,6 +782,7 @@ impl Server {
                 fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
+                certificate_authority_sha256: None,
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
                 revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None, commercial_listener: None,
@@ -975,6 +977,7 @@ impl Server {
                 start: Instant::now(),
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
+                certificate_authority_sha256: None,
                 epoch: 0,
                 policy: verified.policy().clone(),
                 policy_document: verified.document().to_vec(),
@@ -1136,6 +1139,7 @@ impl Server {
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
+        self.state.lock().expect("state lock").certificate_authority_sha256 = Some(certificate_endpoint.authority_sha256().to_owned());
         // Only the organization explicitly supplied by the caller and bound to
         // both the verified source and active policy may resolve an omitted ID.
         let policy_organization = scoped_directory_organization(
@@ -1209,8 +1213,7 @@ impl Server {
             let Some(Ok(Some(request))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
-            let Ok(binding) = self.policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, request.client_certificate.as_ref(), mode, now) else { continue };
-            let binding = binding.clone();
+            let Some(binding) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
             let mut subject_hash = [0; 32];
             subject_hash.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, request.client_certificate.as_ref()).as_ref());
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -1514,6 +1517,7 @@ impl Server {
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
+        self.state.lock().expect("state lock").certificate_authority_sha256 = Some(endpoint.authority_sha256().to_owned());
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -1570,8 +1574,7 @@ impl Server {
             let Some(Ok(Some(request))) = result else { continue };
             let Some(now) = unix_now() else { break };
             let mode = if request.layer == 2 { kvp_policy::SubjectMode::L2 } else { kvp_policy::SubjectMode::L3 };
-            let Ok(binding) = self.policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, request.client_certificate.as_ref(), mode, now) else { continue };
-            let binding = binding.clone();
+            let Some(binding) = commercial_certificate_binding(&self.policy, &request, mode, now) else { continue };
             let mut subject_hash = [0; 32];
             subject_hash.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, request.client_certificate.as_ref()).as_ref());
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
@@ -2079,6 +2082,22 @@ fn group_check_current(required: Option<&str>, checked: Option<&GroupCheck>, epo
         _ => false,
     }
 }
+fn commercial_certificate_binding(policy: &VerifiedPolicy, request: &kvp_transport_quic::certificate_tls::Request,
+    mode: kvp_policy::SubjectMode, now: u64) -> Option<Binding> {
+    let certificate = request.client_certificate.as_ref();
+    if policy.policy().bindings.iter().any(|binding| binding.hub_id == request.hub_id && binding.certificate_der == certificate) {
+        // An individually assigned certificate never falls through to another
+        // account when a requested mode has been denied.
+        return policy.authorize_commercial_certificate(&request.organization_id, &request.hub_id, certificate, mode, now).ok().cloned();
+    }
+    let common_name = request.client_common_name()?;
+    let binding = policy.authorize_signed_client_certificate(&request.organization_id, &request.hub_id, certificate,
+        &request.client_authority_sha256, &common_name, mode, now).ok()?;
+    Some(Binding { certificate_der: certificate.to_vec(), organization_id: binding.organization_id.clone(),
+        hub_id: binding.hub_id.clone(), port_id: binding.port_id, vlan_id: binding.vlan_id, source_mac: binding.source_mac,
+        max_unicast_frames_per_second: None })
+}
+
 fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transport_quic::directory_tls::DirectoryRequest, String, Option<String>, Instant, Option<GroupCheck>)>>,
     endpoint: kvp_transport_quic::directory_tls::Endpoint, broker: directory_broker::Broker, peers: Vec<IpAddr>, organization: Option<String>, state: Arc<Mutex<State>>) {
     pending.spawn(async move {

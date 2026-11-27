@@ -6,9 +6,10 @@ export type LocalAccount = LocalRules & {
   username: string;
   fullName?: string | null;
   description?: string | null;
-  authenticationType?: "radius" | "certificate_password" | null;
+  authenticationType?: "radius" | "certificate_password" | "signed_certificate" | null;
   radiusUsername?: string | null;
   clientCertificateSha256?: string | null;
+  signedCertificate?: { authoritySha256: string; commonName: string } | null;
   enabled: boolean;
   groupIds: string[];
   subjectId: string;
@@ -34,11 +35,17 @@ export function validLocalHubSnapshot(value: unknown): value is LocalHubSnapshot
     && value.groups.every((group: unknown) => isObject(group) && typeof group.id === "string" && typeof group.name === "string" && rules(group))
     && value.accounts.every((account: unknown) => isObject(account) && typeof account.username === "string"
       && optionalText(account.fullName, 128) && optionalText(account.description, 512)
-      && (account.authenticationType == null || account.authenticationType === "radius" || account.authenticationType === "certificate_password")
+      && (account.authenticationType == null || account.authenticationType === "radius" ||
+        account.authenticationType === "certificate_password" || account.authenticationType === "signed_certificate")
       && (account.authenticationType === "radius" ? optionalText(account.radiusUsername, 253) : account.radiusUsername == null)
       && (account.authenticationType === "certificate_password"
         ? typeof account.clientCertificateSha256 === "string" && /^[a-f0-9]{64}$/.test(account.clientCertificateSha256)
         : account.clientCertificateSha256 == null)
+      && (account.authenticationType === "signed_certificate"
+        ? isObject(account.signedCertificate) && typeof account.signedCertificate.authoritySha256 === "string" &&
+          /^[a-f0-9]{64}$/.test(account.signedCertificate.authoritySha256) && typeof account.signedCertificate.commonName === "string" &&
+          account.signedCertificate.commonName.length > 0 && account.signedCertificate.commonName.length <= 128
+        : account.signedCertificate == null)
       && typeof account.enabled === "boolean" && strings(account.groupIds) && rules(account) && typeof account.subjectId === "string"
       && Array.isArray(account.effective) && account.effective.every((entry: unknown) => isObject(entry)
         && (entry.mode === "l2" || entry.mode === "l3") && typeof entry.allowed === "boolean" && strings(entry.sources)));

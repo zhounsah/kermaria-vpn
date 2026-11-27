@@ -497,12 +497,14 @@ dependencies = [
  "ring",
  "rustls",
  "rustls-cng",
+ "rustls-webpki",
  "tempfile",
  "thiserror",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
  "windows-sys 0.61.2",
+ "yasna",
 ]
 
 [[package]]

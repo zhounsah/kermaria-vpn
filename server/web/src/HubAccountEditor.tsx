@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
 import type { LocalAccount, LocalGroup, LocalRules } from "./localHubAccountApi";
 
-export type HubAuthentication = "radius" | "password" | "certificate_password";
+export type HubAuthentication = "radius" | "password" | "certificate_password" | "signed_certificate";
+export type ClientCertificateAuthority = { sha256: string; subject: string };
 
 export type HubAccountChange = LocalRules & {
   username: string;
@@ -15,10 +16,11 @@ export type HubAccountChange = LocalRules & {
   radiusUsername?: string | null;
   clientCertificateSha256?: string;
   clientCertificateDerBase64?: string;
+  signedCertificate?: { authoritySha256: string; commonName: string };
 };
 
 export default function HubAccountEditor({ account, groups, authentication, disabled, defaultGroupId, automaticActivation, defaultEthernetVlan,
-  onReadCertificate, onSave }: {
+  authority, onReadCertificate, onSave }: {
   account: LocalAccount | null;
   groups: LocalGroup[];
   authentication: HubAuthentication;
@@ -26,12 +28,16 @@ export default function HubAccountEditor({ account, groups, authentication, disa
   defaultGroupId: string | null;
   automaticActivation: boolean;
   defaultEthernetVlan: number | null;
+  authority: ClientCertificateAuthority | null;
   onReadCertificate: (file: File) => Promise<{ sha256: string; derBase64: string }>;
   onSave: (change: HubAccountChange, activate: boolean) => Promise<void>;
 }) {
   const { t } = useLanguage();
   const radius = authentication === "radius";
   const combined = authentication === "certificate_password";
+  const signed = authentication === "signed_certificate";
+  const previousAuthority = account?.signedCertificate?.authoritySha256;
+  const [authoritySha256, setAuthoritySha256] = useState(previousAuthority ?? authority?.sha256 ?? "");
   const [username, setUsername] = useState(account?.username ?? "");
   const [enabled, setEnabled] = useState(account?.enabled ?? true);
   const [groupIds, setGroupIds] = useState(account?.groupIds ?? (defaultGroupId ? [defaultGroupId] : []));
@@ -58,11 +64,12 @@ export default function HubAccountEditor({ account, groups, authentication, disa
     const fullName = String(fields.get("fullName") ?? "").trim() || null;
     const description = String(fields.get("description") ?? "").trim() || null;
     const radiusUsername = String(fields.get("radiusUsername") ?? "").trim() || null;
+    const commonName = String(fields.get("commonName") ?? "").trim();
     if (password !== confirmation) {
       setError(t("Les mots de passe diffèrent.", "The passwords do not match."));
       return;
     }
-    if (!radius && (!account || password !== "") && (password.length < 12 || password.length > 128)) {
+    if (!radius && !signed && (!account || password !== "") && (password.length < 12 || password.length > 128)) {
       setError(t("Saisissez un mot de passe de 12 à 128 caractères.", "Enter a password of 12 to 128 characters."));
       return;
     }
@@ -71,11 +78,17 @@ export default function HubAccountEditor({ account, groups, authentication, disa
       setError(t("L’identifiant du fournisseur dépasse la taille autorisée.", "The provider username exceeds the maximum size."));
       return;
     }
+    if (signed && (!authoritySha256 || !commonName || new TextEncoder().encode(commonName).length > 128)) {
+      setError(t("Sélectionnez l’autorité et renseignez le nom commun exact du certificat.",
+        "Select the authority and enter the certificate’s exact common name."));
+      return;
+    }
     await onSave({ username, enabled, groupIds, fullName, description, ...rules,
       ...(password ? { password } : {}),
       ...(radius ? { authenticationType: "radius", radiusUsername } : {}),
       ...(combined ? { authenticationType: "certificate_password", clientCertificateSha256: certificate,
-        clientCertificateDerBase64: certificateDer } : {}) },
+        clientCertificateDerBase64: certificateDer } : {}),
+      ...(signed ? { authenticationType: "signed_certificate", signedCertificate: { authoritySha256, commonName } } : {}) },
       !usesOnlyDefaultGroup || automaticActivation);
   }
   async function readCertificate(file?: File) {
@@ -97,7 +110,18 @@ export default function HubAccountEditor({ account, groups, authentication, disa
       <label>{t("Identifiant", "Username")}<input required readOnly={!!account} autoComplete="off" maxLength={64}
         value={username} onChange={event => setUsername(event.target.value)}/></label>
       {radius ? <label>{t("Identifiant chez le fournisseur (facultatif)", "Provider username (optional)")}
-        <input name="radiusUsername" autoComplete="off" maxLength={253} defaultValue={account?.radiusUsername ?? ""}/></label> : <>
+        <input name="radiusUsername" autoComplete="off" maxLength={253} defaultValue={account?.radiusUsername ?? ""}/></label> : signed ? <>
+        <label>{t("Autorité du certificat client", "Client certificate authority")}
+          <select required value={authoritySha256} onChange={event => setAuthoritySha256(event.target.value)}>
+            <option value="">{t("Sélectionnez une autorité", "Select an authority")}</option>
+            {authority && <option value={authority.sha256}>{authority.subject}</option>}
+            {previousAuthority && previousAuthority !== authority?.sha256 &&
+              <option value={previousAuthority}>{t("Autorité précédemment associée", "Previously associated authority")}</option>}
+          </select>
+        </label>
+        <label>{t("Nom commun exact du certificat", "Exact certificate common name")}
+          <input name="commonName" required maxLength={128} defaultValue={account?.signedCertificate?.commonName ?? ""}/></label>
+      </> : <>
       <label>{account ? t("Nouveau mot de passe (facultatif)", "New password (optional)") : t("Mot de passe", "Password")}
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required={!account}/></label>
       <label>{t("Confirmer le mot de passe", "Confirm password")}

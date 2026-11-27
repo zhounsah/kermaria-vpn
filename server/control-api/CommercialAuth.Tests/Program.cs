@@ -790,6 +790,18 @@ try{
          HttpMethod.Put, JsonSerializer.Serialize(new LocalHubAccountChange([], rotated), webJson), true, dual.Revision)) { }
      if (product.CheckLocalAuthorizations("qa-org", [acceptedProof], null, () => true)[0])
          throw new InvalidOperationException("Rotating the certificate did not revoke its authenticated session");
+     var signedAccount = new LocalHubAccountInput("issued-cert", true, [], ["l2"], [], AuthenticationType: "signed_certificate",
+         SignedCertificate: JsonSerializer.SerializeToElement(new HubSignedCertificateIdentity(certPin, "Fixture Client"), webJson));
+     string afterRotation = directory.Read("qa-org", "qa-other").Revision;
+     using var signedReply = await Check("signed certificate account saved without a leaf certificate or password", authenticated,
+         dualPath, HttpStatusCode.OK, HttpMethod.Put, JsonSerializer.Serialize(new LocalHubAccountChange([], [.. rotated, signedAccount]), webJson), true, afterRotation);
+     var issued = signedReply.RootElement.Deserialize<LocalHubAccountsView>(webJson)!.Accounts.Single(row => row.Username == "issued-cert");
+     if (issued.AuthenticationType != "signed_certificate" || issued.ClientCertificateSha256 is not null ||
+         issued.SignedCertificate != new HubSignedCertificateIdentity(certPin, "Fixture Client"))
+         throw new InvalidOperationException("Signed certificate account was not represented by its issuer and common name");
+     using var wrongChannel = await CombinedLogin("issued-cert", password, certPin);
+     if (wrongChannel.RootElement.GetProperty("authenticated").GetBoolean())
+         throw new InvalidOperationException("Account that requires signed-certificate admission was accepted by the password broker");
      Console.WriteLine("PASS broker requires both proofs and revokes the previous certificate assignment");
  }
  finally { CryptographicOperations.ZeroMemory(engineToken); }

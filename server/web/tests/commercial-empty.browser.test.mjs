@@ -172,6 +172,7 @@ test("commercial console saves a hub, password accounts and ACL through its real
   assert.equal((await once(certificateFixture, "exit"))[0], 0);
   await button("Créer un utilisateur").click();
   const bothProofs = page.getByRole("dialog");
+  assert.equal(await bothProofs.getByLabel("Type d’authentification").locator('option[value="signed_certificate"]').isDisabled(), true);
   await bothProofs.getByLabel("Type d’authentification").selectOption("certificate_password");
   await bothProofs.getByLabel("Identifiant", { exact: true }).fill("compte-certificat");
   await fillPassword("Mot de passe", bothProofs);
@@ -181,6 +182,23 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await submit("PUT", accountsPath, button("Enregistrer", bothProofs));
   await page.getByRole("row").filter({ hasText: "compte-certificat" })
     .getByRole("cell", { name: "Certificat et mot de passe", exact: true }).waitFor();
+  // Fixture advertises a configured certificate listener. The account write and
+  // readback below use the real API; the browser fixture has no installed engine.
+  const fixtureAuthorityPath = "**/certificate-authority";
+  await page.route(fixtureAuthorityPath, route => route.fulfill({ json: {
+    configured: true, organizationId: hub.organizationId, hubId: hub.id,
+    authoritySha256: "a".repeat(64), subject: "Autorité de recette"
+  } }));
+  await button("Créer un utilisateur").click();
+  const signedAccount = page.getByRole("dialog");
+  await signedAccount.getByLabel("Type d’authentification").selectOption("signed_certificate");
+  await signedAccount.getByLabel("Identifiant", { exact: true }).fill("compte-certificat-signe");
+  await signedAccount.getByLabel("Nom commun exact du certificat").fill("Certificat de recette");
+  assert.equal(await signedAccount.locator('input[type="password"], input[type="file"]').count(), 0);
+  await submit("PUT", accountsPath, button("Enregistrer", signedAccount));
+  await page.getByRole("row").filter({ hasText: "compte-certificat-signe" })
+    .getByRole("cell", { name: "Certificat signé", exact: true }).waitFor();
+  await page.unroute(fixtureAuthorityPath);
 
   await button("Groupes et accès").click();
   await button("Créer un groupe local").click();
@@ -296,6 +314,8 @@ test("commercial console saves a hub, password accounts and ACL through its real
   await page.getByRole("row").filter({ hasText: "compte-radius" }).getByRole("cell", { name: "RADIUS", exact: true }).waitFor();
   await page.getByRole("row").filter({ hasText: "compte-certificat" })
     .getByRole("cell", { name: "Certificat et mot de passe", exact: true }).waitFor();
+  await page.getByRole("row").filter({ hasText: "compte-certificat-signe" })
+    .getByRole("cell", { name: "Certificat signé", exact: true }).waitFor();
   await account.getByText("Désactivé", { exact: true }).waitFor();
   await account.getByText("Compte de la recette", { exact: true }).waitFor();
   await button("Sessions").click();

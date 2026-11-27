@@ -318,7 +318,10 @@ public static partial class CommercialPolicyAuthoringApi
                 routes[position] = AddLocalNeighbor(target, item.NeighborAddress, sourceMac);
             }
 
-            if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || oldSubject?.RequiredGroupSid != item.GroupSid)
+            var signedCertificate = identity.Kind == "local"
+                ? accounts.Accounts.Single(account => account.SubjectId == identity.IdentityId).SignedCertificate : null;
+            if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || oldSubject?.RequiredGroupSid != item.GroupSid ||
+                oldSubject?.SignedCertificate != signedCertificate)
             {
                 changed++;
                 resetPorts.Add(port);
@@ -329,7 +332,7 @@ public static partial class CommercialPolicyAuthoringApi
                 certificates.Add(new(der, org, hub, port, item.VlanId, sourceMac, oldCertificate?.MaxUnicastFramesPerSecond));
                 modes.Add(new(hub, identity.CertificateSha256!, enabled));
             }
-            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid));
+            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid, signedCertificate));
             active.Add(port);
         }
 

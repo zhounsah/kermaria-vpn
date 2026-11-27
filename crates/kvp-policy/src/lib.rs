@@ -149,6 +149,16 @@ pub struct SubjectBinding {
     /// When present, AD group membership must be checked by the broker.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
     pub required_group_sid: Option<String>,
+    /// Authenticated certificate subject selected through KVP5, not a password grant.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub signed_certificate: Option<SignedCertificateIdentity>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SignedCertificateIdentity {
+    pub authority_sha256: String,
+    pub common_name: String,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -1721,6 +1731,7 @@ fn validate_document(
         port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
     }
     let mut subject_identities = BTreeSet::new();
+    let mut signed_certificate_identities = BTreeSet::new();
     for b in &subject_bindings {
         let mut modes = BTreeSet::new();
         if b.organization_id != p.organization_id
@@ -1728,6 +1739,13 @@ fn validate_document(
             || b.required_group_sid.as_ref().is_some_and(|group|
                 ad_subject_hash(&b.organization_id, &b.subject_sid).is_err()
                     || ad_subject_hash(&b.organization_id, group).is_err())
+            || b.signed_certificate.as_ref().is_some_and(|certificate|
+                expected_lab || b.required_group_sid.is_some() || !b.subject_sid.starts_with("local:") ||
+                certificate.authority_sha256.len() != 64 ||
+                !certificate.authority_sha256.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) ||
+                certificate.common_name.is_empty() || certificate.common_name.len() > 128 ||
+                certificate.common_name != certificate.common_name.trim() || certificate.common_name.chars().any(char::is_control) ||
+                !signed_certificate_identities.insert((&b.hub_id, &certificate.authority_sha256, &certificate.common_name)))
             || !valid_id(&b.hub_id) || b.port_id == 0
             || !(1..=4094).contains(&b.vlan_id)
             || b.source_mac == [0; 6] || b.source_mac[0] & 1 != 0
@@ -2071,7 +2089,26 @@ impl VerifiedPolicy {
         let hash = subject_hash(organization, sid).map_err(|_| Error::Denied)?;
         let hash_hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         if organization != self.0.organization_id || self.0.revoked_subjects.contains(&hash_hex) { return Err(Error::Denied); }
-        self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub && b.subject_sid == sid && b.allowed_modes.contains(&mode)).ok_or(Error::Denied)
+        self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub && b.subject_sid == sid &&
+            b.signed_certificate.is_none() && b.allowed_modes.contains(&mode)).ok_or(Error::Denied)
+    }
+
+    /// Call only with an identity and authority from successful TLS client authentication.
+    pub fn authorize_signed_client_certificate(&self, organization: &str, hub: &str, certificate: &[u8],
+        authority: &str, common_name: &str, mode: SubjectMode, now: u64) -> Result<&SubjectBinding, Error> {
+        if now < self.0.issued_at || now >= self.0.expires_at { return Err(Error::Time); }
+        if organization != self.0.organization_id || self.0.lab_only ||
+            self.0.revoked_subjects.contains(&fingerprint(certificate)) {
+            return Err(Error::Denied);
+        }
+        let binding = self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub &&
+            b.allowed_modes.contains(&mode) && b.signed_certificate.as_ref().is_some_and(|identity|
+                identity.authority_sha256 == authority && identity.common_name == common_name))
+            .ok_or(Error::Denied)?;
+        let subject = subject_hash(organization, &binding.subject_sid).map_err(|_| Error::Denied)?;
+        let hash: String = subject.iter().map(|byte| format!("{byte:02x}")).collect();
+        if self.0.revoked_subjects.contains(&hash) { return Err(Error::Denied); }
+        Ok(binding)
     }
     pub fn authorize(
         &self,

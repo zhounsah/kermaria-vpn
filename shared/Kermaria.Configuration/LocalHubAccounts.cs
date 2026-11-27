@@ -15,14 +15,17 @@ public sealed record LocalHubAccountInput(string Username, bool Enabled, string[
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement RadiusUsername = default,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement ClientCertificateSha256 = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement ClientCertificateDerBase64 = default);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement ClientCertificateDerBase64 = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement SignedCertificate = default);
+public sealed record HubSignedCertificateIdentity(string AuthoritySha256, string CommonName);
 public sealed record LocalHubAccountChange(LocalHubGroup[] Groups, LocalHubAccountInput[] Accounts);
 public sealed record LocalHubEffectiveMode(string Mode, bool Allowed, string[] Sources);
 public sealed record LocalHubAccountView(string Username, bool Enabled, string[] GroupIds, string[] AllowModes, string[] DenyModes,
     string SubjectId, LocalHubEffectiveMode[] Effective, string? FullName = null, string? Description = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthenticationType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RadiusUsername = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientCertificateSha256 = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientCertificateSha256 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HubSignedCertificateIdentity? SignedCertificate = null);
 public sealed record LocalHubAccountsView(string Revision, LocalHubGroup[] Groups, LocalHubAccountView[] Accounts);
 
 public sealed class LocalHubAccounts
@@ -56,6 +59,8 @@ public sealed class LocalHubAccounts
         public string? ClientCertificateSha256 { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ClientCertificateDerBase64 { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public HubSignedCertificateIdentity? SignedCertificate { get; init; }
     }
     internal sealed record Hub(string Organization, string HubId, LocalHubGroup[] Groups, Account[] Accounts);
     internal sealed record Snapshot(int SchemaVersion, ulong Revision, Hub[] Hubs);
@@ -170,7 +175,7 @@ public sealed class LocalHubAccounts
     }
 
     public bool HasEnabledAccount(string organizationId) => Load().Hubs.Any(hub => hub.Organization == organizationId &&
-        hub.Accounts.Any(account => Modes.Any(mode => Resolve(account, hub.Groups, mode).Allowed)));
+        hub.Accounts.Any(account => account.AuthenticationType != "signed_certificate" && Modes.Any(mode => Resolve(account, hub.Groups, mode).Allowed)));
 
     public string? Verify(string org, string hub, string username, string password, string mode)
         => VerifySession(org, hub, username, password, mode)?.SubjectId;
@@ -206,7 +211,7 @@ public sealed class LocalHubAccounts
         if (!ValidUsername(username) || password is not { Length: > 0 and <= 128 } || mode is not ("l2" or "l3")) return null;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var entry = scope?.Accounts.SingleOrDefault(item => item.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
-        if (entry is { AuthenticationType: "radius" }) return null;
+        if (entry is { AuthenticationType: "radius" or "signed_certificate" }) return null;
         if (entry is { AuthenticationType: "certificate_password" } &&
             (!ValidCertificateDigest(verifiedClientCertificateSha256) ||
              !string.Equals(entry.ClientCertificateSha256, verifiedClientCertificateSha256, StringComparison.Ordinal))) return null;
@@ -233,7 +238,8 @@ public sealed class LocalHubAccounts
         if (layer is not (2 or 3)) return false;
         var scope = snapshot.Hubs.SingleOrDefault(item => item.Organization == org && item.HubId == hub);
         var account = scope?.Accounts.SingleOrDefault(item => SubjectId(item) == subject);
-        if (account is null || scope is null || !Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed) return false;
+        if (account is null || scope is null || account.AuthenticationType == "signed_certificate" ||
+            !Resolve(account, scope.Groups, layer == 2 ? "l2" : "l3").Allowed) return false;
         return account.AuthenticationType == "radius"
             ? radiusRevision?.Invoke() is ulong revision && RadiusSessionEpoch(account, revision) == sessionEpoch
             : SessionEpoch(account) == sessionEpoch;
@@ -377,13 +383,16 @@ public sealed class LocalHubAccounts
         {
             existing.TryGetValue(next.Username, out var old);
             string authentication = next.AuthenticationType ?? old?.AuthenticationType ?? "password";
-            if (authentication is not ("password" or "radius" or "certificate_password") ||
-                authentication == "radius" && (!allowRadius || next.Password is not null))
+            if (authentication is not ("password" or "radius" or "certificate_password" or "signed_certificate") ||
+                authentication == "radius" && !allowRadius ||
+                (authentication is "radius" or "signed_certificate") && next.Password is not null)
                 throw new InvalidDataException("Invalid account authentication method");
             bool radius = authentication == "radius";
             bool combined = authentication == "certificate_password";
+            bool signed = authentication == "signed_certificate";
+            bool passwordless = radius || signed;
             bool changedMethod = old is not null && (old.AuthenticationType ?? "password") != authentication;
-            if (!radius && next.Password is null && (old is null || old.AuthenticationType == "radius"))
+            if (!passwordless && next.Password is null && (old is null || old.AuthenticationType is ("radius" or "signed_certificate")))
                 throw new InvalidDataException("Local password required");
             if (radius && (old is null || changedMethod || next.Enabled && !old.Enabled) &&
                 new RadiusHubSettingsStore(root).Read(org, hub)?.Settings is null)
@@ -403,17 +412,27 @@ public sealed class LocalHubAccounts
                 if (!combined || certificate is null) throw new InvalidDataException("Unexpected client certificate");
                 HubIdentityDirectory.ValidateCertificate(certificateDer, certificate);
             }
-            byte[] salt = radius ? [] : next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
-            byte[] hash = radius ? [] : next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
+            var signedCertificate = next.SignedCertificate.ValueKind switch
+            {
+                JsonValueKind.Undefined => signed ? old?.SignedCertificate : null,
+                JsonValueKind.Null => null,
+                JsonValueKind.Object => next.SignedCertificate.Deserialize<HubSignedCertificateIdentity>(Json),
+                _ => throw new InvalidDataException("Invalid signed certificate account")
+            };
+            if (signed ? !ValidSignedCertificate(signedCertificate) : signedCertificate is not null)
+                throw new InvalidDataException("Explicit certificate authority and common name required");
+            byte[] salt = passwordless ? [] : next.Password is null ? old!.Salt : RandomNumberGenerator.GetBytes(32);
+            byte[] hash = passwordless ? [] : next.Password is null ? old!.PasswordHash : LocalPasswordHash.Derive(next.Password, salt);
             return new Account(next.Username, next.Enabled, next.GroupIds, next.AllowModes, next.DenyModes, old?.Id ?? Guid.NewGuid(), salt, hash)
             {
                 AuthenticationType = authentication == "password" ? null : authentication,
                 RadiusUsername = radiusName,
                 ClientCertificateSha256 = certificate,
                 ClientCertificateDerBase64 = certificateDer,
-                PasswordAlgorithm = radius ? null : next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
+                SignedCertificate = signedCertificate,
+                PasswordAlgorithm = passwordless ? null : next.Password is null ? old!.PasswordAlgorithm : LocalPasswordHash.Algorithm,
                 SessionEpoch = old is null || changedMethod || next.Password is not null || old.Enabled && !next.Enabled ||
-                    old.ClientCertificateSha256 != certificate ||
+                    old.ClientCertificateSha256 != certificate || old.SignedCertificate != signedCertificate ||
                     radius && (old.RadiusUsername != radiusName || radiusName is null && old.Username != next.Username)
                     ? Guid.NewGuid() : old.SessionEpoch,
                 FullName = fullName,
@@ -472,7 +491,8 @@ public sealed class LocalHubAccounts
         if (scope is null) return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), [], []);
         var accounts = scope.Accounts.Select(account => new LocalHubAccountView(account.Username, account.Enabled, account.GroupIds,
             account.AllowModes, account.DenyModes, SubjectId(account), Modes.Select(mode => Resolve(account, scope.Groups, mode)).ToArray(),
-            account.FullName, account.Description, account.AuthenticationType, account.RadiusUsername, account.ClientCertificateSha256)).ToArray();
+            account.FullName, account.Description, account.AuthenticationType, account.RadiusUsername, account.ClientCertificateSha256,
+            account.SignedCertificate)).ToArray();
         return new(snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture), scope.Groups, accounts);
     }
 
@@ -533,11 +553,24 @@ public sealed class LocalHubAccounts
                 !ValidStoredCredentials(account)) ||
                 hub.Accounts.Select(account => account.Username).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hub.Accounts.Length)
                 throw new InvalidDataException("Invalid local accounts");
+            var signedIdentities = hub.Accounts.Select(account => account.SignedCertificate).OfType<HubSignedCertificateIdentity>().ToArray();
+            if (signedIdentities.Distinct().Count() != signedIdentities.Length)
+                throw new InvalidDataException("A signed certificate identity may map to one account in its hub");
             foreach (var account in hub.Accounts) ValidateRights(account.GroupIds, account.AllowModes, account.DenyModes, ids);
         }
     }
 
     public static bool ValidCertificateDigest(string? digest) => digest is { Length: 64 } && digest.All(char.IsAsciiHexDigitLower);
+
+    private static bool ValidSignedCertificate(HubSignedCertificateIdentity? identity)
+    {
+        try
+        {
+            return identity is not null && ValidCertificateDigest(identity.AuthoritySha256) && identity.CommonName is not null &&
+                ValidPresentation(identity.CommonName, 128) && new UTF8Encoding(false, true).GetByteCount(identity.CommonName) <= 128;
+        }
+        catch (EncoderFallbackException) { return false; }
+    }
 
     private static bool HasLocalPassword(Account account) => account.Salt is { Length: 32 } && account.PasswordHash is { Length: 32 } &&
         (account.PasswordAlgorithm is null or LocalPasswordHash.Algorithm);
@@ -545,14 +578,17 @@ public sealed class LocalHubAccounts
     private static bool ValidStoredCredentials(Account account) => account.AuthenticationType switch
     {
         null => HasLocalPassword(account) && account.RadiusUsername is null && account.ClientCertificateSha256 is null &&
-            account.ClientCertificateDerBase64 is null,
+            account.ClientCertificateDerBase64 is null && account.SignedCertificate is null,
         "certificate_password" => HasLocalPassword(account) && account.RadiusUsername is null &&
             account.SessionEpoch is not null && ValidCertificateDigest(account.ClientCertificateSha256) &&
-            account.ClientCertificateDerBase64 is null or { Length: > 0 and <= 10924 },
+            (account.ClientCertificateDerBase64 is null or { Length: > 0 and <= 10924 }) && account.SignedCertificate is null,
         "radius" => account.Salt is { Length: 0 } && account.PasswordHash is { Length: 0 } &&
             account.PasswordAlgorithm is null && account.SessionEpoch is not null && account.ClientCertificateSha256 is null &&
             account.ClientCertificateDerBase64 is null &&
-            ValidRadiusUsername(account.RadiusUsername),
+            account.SignedCertificate is null && ValidRadiusUsername(account.RadiusUsername),
+        "signed_certificate" => account.Salt is { Length: 0 } && account.PasswordHash is { Length: 0 } &&
+            account.PasswordAlgorithm is null && account.SessionEpoch is not null && account.ClientCertificateSha256 is null &&
+            account.ClientCertificateDerBase64 is null && account.RadiusUsername is null && ValidSignedCertificate(account.SignedCertificate),
         _ => false
     };
 }

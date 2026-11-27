@@ -16,6 +16,7 @@ pub struct Request {
     pub layer: u8,
     pub nonce: [u8; 16],
     pub client_certificate: CertificateDer<'static>,
+    pub client_authority_sha256: Arc<str>,
     session: TlsSession,
 }
 
@@ -33,6 +34,33 @@ pub struct Admission<'a> {
 }
 
 impl Request {
+    pub fn client_common_name(&self) -> Option<String> {
+        use yasna::{models::TaggedDerValue, tags::{TAG_PRINTABLESTRING, TAG_SEQUENCE, TAG_UTF8STRING}, ASN1Error, ASN1ErrorKind};
+        let certificate = webpki::EndEntityCert::try_from(&self.client_certificate).ok()?;
+        let subject = certificate.subject();
+        if subject.len() > 4096 { return None; }
+        let encoded = yasna::construct_der(|writer| writer.write_tagged_der(
+            &TaggedDerValue::from_tag_and_bytes(TAG_SEQUENCE, subject.to_vec())));
+        yasna::parse_der(&encoded, |reader| {
+            let mut common_name = None;
+            reader.read_sequence_of(|rdn| rdn.read_set_of(|attribute| attribute.read_sequence(|fields| {
+                let oid = fields.next().read_oid()?;
+                let value = fields.next().read_tagged_der()?;
+                if oid.components().as_slice() == [2, 5, 4, 3] {
+                    if common_name.is_some() { return Err(ASN1Error::new(ASN1ErrorKind::Invalid)); }
+                    let bytes = yasna::construct_der(|writer| writer.write_tagged_der(&value));
+                    common_name = Some(yasna::parse_der(&bytes, |value_reader| match value.tag() {
+                        TAG_UTF8STRING => value_reader.read_utf8string(),
+                        TAG_PRINTABLESTRING => value_reader.read_printable_string(),
+                        _ => Err(ASN1Error::new(ASN1ErrorKind::Invalid)),
+                    })?);
+                }
+                Ok(())
+            })))?;
+            Ok(common_name)
+        }).ok().flatten()
+    }
+
     pub fn close_handle(&self) -> transport::CloseHandle {
         transport::CloseHandle::Tls(self.session.closed.clone())
     }
@@ -67,12 +95,14 @@ impl Request {
 }
 
 #[derive(Clone)]
-pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool }
+pub struct Endpoint { listener: Arc<TcpListener>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool, client_authority_sha256: Arc<str> }
 impl Endpoint {
     /// Client CA and a time-valid CRL are mandatory; no anonymous or password fallback.
     pub async fn bind(address: SocketAddr, certificate: Arc<rustls::sign::CertifiedKey>,
         ca: CertificateDer<'static>, crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
         if address.port() == 0 { return Err(Error::TlsConfiguration); }
+        let client_authority_sha256: Arc<str> = ring::digest::digest(&ring::digest::SHA256, ca.as_ref())
+            .as_ref().iter().map(|byte| format!("{byte:02x}")).collect::<String>().into();
         let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?))
             .with_crls([crl]).enforce_revocation_expiration().build().map_err(|_| Error::TlsConfiguration)?;
         let mut config = rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
@@ -83,10 +113,11 @@ impl Endpoint {
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
         let listener = TcpListener::bind(address).await.map_err(|e| Error::Bind(format!("tls_tcp {address}: {e}")))?;
-        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)), proxy_protocol_v2: false })
+        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)), proxy_protocol_v2: false, client_authority_sha256 })
     }
     pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self { self.proxy_protocol_v2 = enabled; self }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr().map_err(|_| Error::Transport) }
+    pub fn authority_sha256(&self) -> &str { &self.client_authority_sha256 }
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
         let (mut tcp, peer) = self.listener.accept().await.map_err(|_| Error::Transport)?;
@@ -113,7 +144,8 @@ impl Endpoint {
         let organization_id = String::from_utf8(org).map_err(|_| Error::Protocol)?;
         let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
         crate::validate_id(&organization_id)?; crate::validate_id(&hub_id)?;
-        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, proxy_metadata, session })
+        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, proxy_metadata, session,
+            client_authority_sha256: self.client_authority_sha256.clone() })
     }
 }
 

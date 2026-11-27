@@ -1832,7 +1832,10 @@ async fn hub_local_policy(
     let mut grants = Vec::new();
     for binding in verified.subject_bindings().iter().filter(|binding|
         binding.organization_id == query.organization && Some(binding.hub_id.as_str()) == query.hub.as_deref() &&
-        binding.subject_sid.starts_with("local:"))
+        binding.subject_sid.starts_with("local:") && binding.signed_certificate.as_ref().is_none_or(|identity|
+            engine.certificate_authority_sha256.as_deref() == Some(identity.authority_sha256.as_str()) &&
+            engine.commercial_listener.as_ref().is_some_and(|listener|
+                listener.live.load(std::sync::atomic::Ordering::Acquire))))
     {
         let hash = kvp_policy::subject_hash(&query.organization, &binding.subject_sid)
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -2634,6 +2637,114 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
+    async fn signed_client_certificate_matches_the_hub_account_after_real_tls() {
+        use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, DnType, ExtendedKeyUsagePurpose,
+            IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        use tokio::io::AsyncWriteExt;
+
+        let ca_key = RcKey::generate().unwrap();
+        let mut authority = CertificateParams::new(Vec::<String>::new()).unwrap();
+        authority.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        authority.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = authority.self_signed(&ca_key).unwrap();
+        let issue = |name, usage| {
+            let key = RcKey::generate().unwrap();
+            let mut params = CertificateParams::new(vec!["localhost".into()]).unwrap();
+            params.distinguished_name.push(DnType::CommonName, name);
+            params.extended_key_usages = vec![usage];
+            let cert = params.signed_by(&key, &ca, &ca_key).unwrap();
+            (cert.der().clone(), PrivatePkcs8KeyDer::from(key.serialize_der()))
+        };
+        let (server_certificate, server_key) = issue("fixture listener", ExtendedKeyUsagePurpose::ServerAuth);
+        let (expected, expected_key) = issue("Fixture Client", ExtendedKeyUsagePurpose::ClientAuth);
+        let (renewed, renewed_key) = issue("Fixture Client", ExtendedKeyUsagePurpose::ClientAuth);
+        assert_ne!(expected, renewed);
+        let (other, other_key) = issue("Another Client", ExtendedKeyUsagePurpose::ClientAuth);
+        let crl = CertificateRevocationListParams {
+            this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2049, 1, 1),
+            crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![],
+            key_identifier_method: KeyIdMethod::Sha256,
+        }.signed_by(&ca, &ca_key).unwrap();
+        let identity = kvp_transport_quic::server_identity::from_pkcs8(vec![server_certificate], PrivateKeyDer::Pkcs8(server_key)).unwrap();
+        let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reserved.local_addr().unwrap();
+        drop(reserved);
+        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind(address, identity, ca.der().clone(),
+            CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+
+        let now = crate::unix_now().unwrap();
+        let subject = "local:0123456789abcdef0123456789abcdef";
+        let authority = kvp_policy::fingerprint(ca.der().as_ref());
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[88;32]).unwrap();
+        let mut policy = serde_json::json!({
+            "version":2,"lab_only":false,"organization_id":"org-a","revision":1,
+            "issued_at":now-1,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
+            "bindings":[],"rules":[],"revoked_subjects":[],"subject_bindings":[{"organization_id":"org-a",
+            "subject_sid":subject,"hub_id":"hub","port_id":7,"vlan_id":22,"source_mac":[2,0,0,0,0,1],"allowed_modes":["l2"],
+            "signed_certificate":{"authority_sha256":authority, "common_name":"Fixture Client"}}]
+        });
+        let verify = |value: &serde_json::Value| {
+            let document = serde_json::to_vec(value).unwrap();
+            crate::VerifiedPolicy::verify_active_candidate_readonly(&document, signer.sign(&document).as_ref(),
+                signer.public_key().as_ref(), "org-a", now, |_| Ok(()))
+        };
+        let signed = verify(&policy).unwrap();
+        assert!(signed.authorize_subject("org-a", "hub", subject, kvp_policy::SubjectMode::L2, now).is_err());
+        let duplicate = policy["subject_bindings"][0].clone();
+        let mut ambiguous = policy.clone();
+        ambiguous["subject_bindings"].as_array_mut().unwrap().push(serde_json::json!({
+            "subject_sid":"local:0123456789abcdef0123456789abcdee", "port_id":8,"source_mac":[2,0,0,0,0,2],
+            "organization_id":"org-a","hub_id":"hub","vlan_id":22,"allowed_modes":["l2"],"signed_certificate":duplicate["signed_certificate"]
+        }));
+        assert!(verify(&ambiguous).is_err());
+
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.der().clone()).unwrap();
+        for (certificate, key, hub, accepted) in [
+            (expected.clone(), expected_key.clone_key(), "hub", true),
+            (renewed, renewed_key, "hub", true),
+            (other, other_key, "hub", false),
+            (expected.clone(), expected_key.clone_key(), "other", false),
+        ] {
+            let mut config = rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_root_certificates(roots.clone()).with_client_auth_cert(vec![certificate], key.into()).unwrap();
+            config.alpn_protocols = vec![kvp_transport_quic::certificate_tls::ALPN.to_vec()];
+            let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+            let server = endpoint.clone();
+            let accept = tokio::spawn(async move { server.accept(&[]).await });
+            let mut tls = connector.connect(ServerName::try_from("localhost").unwrap(),
+                tokio::net::TcpStream::connect(address).await.unwrap()).await.unwrap();
+            let mut request = b"KVP5\0\x05\x02\x05".to_vec();
+            request.push(hub.len() as u8);
+            request.extend_from_slice(&[7;16]);
+            request.extend_from_slice(b"org-a");
+            request.extend_from_slice(hub.as_bytes());
+            tls.write_all(&request).await.unwrap();
+            let observed = accept.await.unwrap().unwrap();
+            let access = crate::commercial_certificate_binding(&signed, &observed, kvp_policy::SubjectMode::L2, now);
+            assert_eq!(access.is_some(), accepted);
+            if let Some(binding) = access {
+                assert_eq!((binding.port_id, binding.vlan_id), (7, 22));
+                let mut individual = policy.clone();
+                individual["bindings"] = serde_json::json!([{"certificate_der":observed.client_certificate.as_ref(),
+                    "organization_id":"org-a","hub_id":"hub","port_id":9,"vlan_id":22,"source_mac":[2,0,0,0,0,9]}]);
+                assert!(crate::commercial_certificate_binding(&verify(&individual).unwrap(), &observed, kvp_policy::SubjectMode::L2, now).is_none());
+                let revoked = kvp_policy::subject_hash("org-a", subject).unwrap();
+                policy["revoked_subjects"] = serde_json::json!([revoked.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]);
+                assert!(crate::commercial_certificate_binding(&verify(&policy).unwrap(), &observed, kvp_policy::SubjectMode::L2, now).is_none());
+                policy["revoked_subjects"] = serde_json::json!([]);
+                policy["subject_bindings"][0]["signed_certificate"]["authority_sha256"] = "a".repeat(64).into();
+                assert!(crate::commercial_certificate_binding(&verify(&policy).unwrap(), &observed, kvp_policy::SubjectMode::L2, now).is_none());
+                policy["subject_bindings"][0]["signed_certificate"]["authority_sha256"] = observed.client_authority_sha256.to_string().into();
+                assert!(crate::commercial_certificate_binding(&signed, &observed, kvp_policy::SubjectMode::L3, now).is_none());
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
     async fn optional_client_certificate_reaches_only_the_matching_password_account() {
         use rcgen::{BasicConstraints, CertificateParams, CertificateRevocationListParams, ExtendedKeyUsagePurpose,
             IsCa, KeyIdMethod, KeyPair as RcKey, KeyUsagePurpose, SerialNumber, date_time_ymd};
@@ -3188,6 +3299,7 @@ mod tests {
             router: None,
             bridge_senders: BTreeMap::new(),
             bridge_counters: BTreeMap::new(),
+            certificate_authority_sha256: None,
             provider_runs: BTreeMap::new(),
             listeners: None,
             commercial_listener: None,

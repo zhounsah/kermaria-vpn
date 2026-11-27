@@ -51,7 +51,7 @@ internal static class HubProfileExportTests
         var account = new LocalHubAccountView("fixture-account", true, [], ["l2"], [], subject, [new("l2", true, ["account:allow"])]);
         object Select(LocalHubAccountView desired, ProfileApi.Policy policyToCheck, object observation) =>
             select.Invoke(null, [Path.GetDirectoryName(output)!, organization, hub, subject, "l2", policyToCheck,
-                new LocalHubAccountsView("1", [], [desired]), HubIdentitySnapshot.Empty, observation])!;
+                new LocalHubAccountsView("1", [], [desired]), HubIdentitySnapshot.Empty, observation, null])!;
         void Deny(LocalHubAccountView desired, ProfileApi.Policy policyToCheck, object observation)
         {
             try { Select(desired, policyToCheck, observation); }
@@ -62,7 +62,7 @@ internal static class HubProfileExportTests
         Deny(account, policy, Observation(false));
         Deny(account, policy with { SubjectBindings = [] }, Observation(true));
         object Identity(ushort vlan, string pin = "", byte[]? storedClient = null) => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
-            "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray());
+            "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray(), null);
         object Request(string mode, string server = dns, string? crl = null, string? clientDer = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
             mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null);
         object Endpoint(byte[]? clientCa) => PrivateRecord(typeof(EngineProvisionApi), "ClientProfileEndpoint", (ushort)443, serverDer, clientCa);
@@ -142,6 +142,16 @@ internal static class HubProfileExportTests
                 throw new InvalidOperationException("Export did not separate client authority and revocation");
             Refuse(Identity(7, clientPin), Request("l2", clientDer: Convert.ToBase64String(serverDer)), Endpoint(clientIssuer.RawData),
                 "profile_client_certificate_mismatch");
+            var selector = new HubSignedCertificateIdentity(Convert.ToHexStringLower(SHA256.HashData(clientIssuer.RawData)),
+                "Profile fixture client");
+            var byAuthority = account with { AuthenticationType = "signed_certificate", SignedCertificate = selector };
+            var signedPolicy = policy with { SubjectBindings = [policy.SubjectBindings[0] with { SignedCertificate = selector }] };
+            object forAuthority = select.Invoke(null, [Path.GetDirectoryName(output)!, organization, hub, subject, "l2", signedPolicy,
+                new LocalHubAccountsView("1", [], [byAuthority]), HubIdentitySnapshot.Empty, Observation(true),
+                Convert.ToBase64String(client.RawData)])!;
+            var certificateOnly = Build(forAuthority, Request("l2"), Endpoint(clientIssuer.RawData));
+            if (certificateOnly.Authentication != "CommercialCertificate" || certificateOnly.ClientCertificateAuthority != split.ClientCertificateAuthority)
+                throw new InvalidOperationException("Signed certificate account exported a profile with the wrong identity method or issuer");
             using var second = new FileStream(splitOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             JsonSerializer.Serialize(second, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { split } });
             Console.WriteLine("PASS distinct client issuer profile and exact public certificate association");

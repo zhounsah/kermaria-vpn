@@ -139,6 +139,22 @@ public static class AutoLocalRightsTests
             .Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         if (reactivated.EthernetSegments?.Single() != linkedSegment || reactivated.SubjectBindings.Single().SubjectSid != Subject('1'))
             throw new InvalidOperationException("a new explicit grant must reuse the existing signed bridge");
+        var issuer = new HubSignedCertificateIdentity(new string('a', 64), "Fixture Client");
+        var certificateAccount = Account('1', true, "l2") with { AuthenticationType = "signed_certificate", SignedCertificate = issuer };
+        var certificateView = accounts with { Accounts = [certificateAccount] };
+        var compile = typeof(PolicyAuthoring).GetMethod("CompileLocalRights", flags)!;
+        var networkType = typeof(PolicyAuthoring).GetNestedType("AutoLocalNetwork", BindingFlags.NonPublic)!;
+        var network = JsonSerializer.Deserialize("{\"revision\":\"1\",\"vlanId\":7}", networkType, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var bindings = Array.CreateInstance(typeof(PolicyAuthoring).GetNestedType("NewLocalBinding", BindingFlags.NonPublic)!, 0);
+        var compiled = compile.Invoke(null, [policy, hub, certificateView, null, network, bindings])!;
+        var compiledPlan = View(compiled.GetType().GetField("Item1")!.GetValue(compiled)!);
+        var signedPolicy = compiledPlan.GetProperty("policy").Deserialize<PolicyAuthoring.Policy>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        if (signedPolicy.SubjectBindings.Single().SignedCertificate != issuer)
+            throw new InvalidOperationException("Automatic VLAN assignment lost the certificate selector");
+        var updatedIdentity = certificateView with { Accounts = [certificateAccount with { SignedCertificate = issuer with { CommonName = "New Fixture Client" } }] };
+        var change = View(plan.Invoke(null, [signedPolicy, hub, updatedIdentity, null])!);
+        if (change.GetProperty("changes").GetArrayLength() != 1)
+            throw new InvalidOperationException("A certificate identity change without a mode change was not detected");
         if (firstVlanFixture is not null)
         {
             using var output = new FileStream(firstVlanFixture, FileMode.CreateNew, FileAccess.Write, FileShare.None);

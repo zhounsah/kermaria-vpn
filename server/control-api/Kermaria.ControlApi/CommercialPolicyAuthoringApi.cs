@@ -19,7 +19,8 @@ public static partial class CommercialPolicyAuthoringApi
 {
     public sealed record Binding(int[] CertificateDer,string OrganizationId,string HubId,uint PortId,ushort VlanId,int[] SourceMac,uint? MaxUnicastFramesPerSecond=null);
     public sealed record SubjectBinding(string OrganizationId,string SubjectSid,string HubId,uint PortId,ushort VlanId,int[] SourceMac,string[] AllowedModes,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RequiredGroupSid=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RequiredGroupSid=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] HubSignedCertificateIdentity? SignedCertificate=null);
     public sealed record CertificateModeGrant(string HubId,string CertificateSha256,string[] AllowedModes);
     public sealed record IpsecTunnelGrant(string TunnelId, string ConfigurationSha256);
     public sealed record LocalAccountFreshness(string HubId,ushort MaxStaleSeconds);

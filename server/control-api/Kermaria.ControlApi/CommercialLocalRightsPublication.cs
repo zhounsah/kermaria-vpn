@@ -142,7 +142,8 @@ public static partial class CommercialPolicyAuthoringApi
                 bindings.Add(binding);
                 continue;
             }
-            if (wanted.Length == binding.AllowedModes.Length && wanted.All(binding.AllowedModes.Contains))
+            if (wanted.Length == binding.AllowedModes.Length && wanted.All(binding.AllowedModes.Contains) &&
+                binding.SignedCertificate == account?.SignedCertificate)
             {
                 bindings.Add(binding);
                 continue;
@@ -150,7 +151,7 @@ public static partial class CommercialPolicyAuthoringApi
 
             changes.Add(new(binding.SubjectSid, account?.Username, binding.PortId, binding.AllowedModes, wanted));
             if (wanted.Length == 0) retiredPorts.Add(binding.PortId);
-            else bindings.Add(binding with { AllowedModes = wanted });
+            else bindings.Add(binding with { AllowedModes = wanted, SignedCertificate = account?.SignedCertificate });
         }
 
         foreach (var account in accounts.Values)
@@ -404,6 +405,24 @@ public static partial class CommercialPolicyAuthoringApi
         var plan = PlanLocalBindings(previous, hub, accounts, managedPorts);
         plan = AddLocalBindings(previous, hub, plan, newBindings);
         if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts, network.CreateSegment);
+        if (plan.AddedBindings.Length > 0)
+        {
+            var added = plan.AddedBindings.Select(binding => binding.SubjectId).ToHashSet(StringComparer.Ordinal);
+            var identity = accounts.Accounts.Where(account => added.Contains(account.SubjectId) && account.SignedCertificate is not null)
+                .ToDictionary(account => account.SubjectId, account => account.SignedCertificate, StringComparer.Ordinal);
+            if (identity.Count > 0)
+                plan = plan with
+                {
+                    Policy = plan.Policy with
+                    {
+                        SubjectBindings = plan.Policy.SubjectBindings.Select(binding =>
+                            binding.HubId == hub && binding.OrganizationId == previous.OrganizationId &&
+                            identity.TryGetValue(binding.SubjectSid, out var signedCertificate)
+                                ? binding with { SignedCertificate = signedCertificate }
+                                : binding).ToArray()
+                    }
+                };
+        }
         if (managed is null) return (plan, null);
 
         var compiled = CompileManagedPolicy(plan.Policy, hub, managed.Attachments, accounts, managed.Identities,

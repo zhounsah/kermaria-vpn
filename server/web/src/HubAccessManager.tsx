@@ -2,7 +2,7 @@ import { useLanguage, translate } from "./i18n";
 import { auditHeaders } from "./auditReason";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import EngineConnectionWizard from "./EngineConnectionWizard";
-import HubAccountEditor, { type HubAccountChange, type HubAuthentication } from "./HubAccountEditor";
+import HubAccountEditor, { type ClientCertificateAuthority, type HubAccountChange, type HubAuthentication } from "./HubAccountEditor";
 import HubProfileExport, { type ProfileExportTarget } from "./HubProfileExport";
 import { certificateFingerprint } from "./authorityPolicy";
 import { localRightsPreview } from "./LocalRightsPublicationReview";
@@ -68,6 +68,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
   const [editor, setEditor] = useState<Editor | null>(null);
   const [authType, setAuthType] = useState<AuthType | null>(null);
   const [radiusConfigured, setRadiusConfigured] = useState(false);
+  const [certificateAuthority, setCertificateAuthority] = useState<ClientCertificateAuthority | null>(null);
   const [localEdit, setLocalEdit] = useState<LocalAccount | null>(null);
   const [profileExport, setProfileExport] = useState<ProfileExportTarget | null>(null);
   const [localAccounts, setLocalAccounts] = useState<LocalHubSnapshot | null>(null);
@@ -186,13 +187,17 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     if (disabled || busy) return;
     setBusy(true);
     try {
-      const [network, radius] = await Promise.all([
+      const [network, radius, authority] = await Promise.all([
         readLocalNetwork(localNetworkPath(organizationId, hubId), token).catch(() => null),
-        request(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/radius`, token).catch(() => null)
+        request(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/radius`, token).catch(() => null),
+        request(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/certificate-authority`, token).catch(() => null)
       ]);
       if (currentScope.current !== scope) return;
       setPasswordNetwork(network);
       setRadiusConfigured(isObject(radius) && radius.organizationId === organizationId && radius.hubId === hubId && isObject(radius.settings));
+      setCertificateAuthority(isObject(authority) && authority.configured === true && authority.organizationId === organizationId &&
+        authority.hubId === hubId && typeof authority.authoritySha256 === "string" && /^[a-f0-9]{64}$/.test(authority.authoritySha256) &&
+        typeof authority.subject === "string" ? { sha256: authority.authoritySha256, subject: authority.subject } : null);
       changeAuthType("password");
     } finally { setBusy(false); }
   }
@@ -271,7 +276,9 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
     const before = (target?.effective ?? []).filter(mode => mode.allowed).map(mode => mode.mode);
     const after = savedAccount.effective.filter(mode => mode.allowed).map(mode => mode.mode);
     const sameModes = (left: string[], right: string[]) => left.length === right.length && left.every(mode => right.includes(mode));
-    if (sameModes(before, after)) {
+    const sameCertificate = target?.signedCertificate?.authoritySha256 === savedAccount.signedCertificate?.authoritySha256 &&
+      target?.signedCertificate?.commonName === savedAccount.signedCertificate?.commonName;
+    if (sameModes(before, after) && (after.length === 0 || sameCertificate)) {
       setNotice(t("Compte enregistré.", "Account saved."));
       return;
     }
@@ -442,7 +449,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         <th>{t("Groupes", "Groups")}</th><th>{t("État", "Status")}</th><th>{t("Actions", "Actions")}</th></tr></thead><tbody>
         {localAccounts?.accounts.map(account => <tr key={account.subjectId}>
           <td>{account.username}{account.fullName && <span className="ham-secondary-text">{account.fullName}</span>}</td>
-          <td>{account.authenticationType === "radius" ? "RADIUS" : account.authenticationType === "certificate_password"
+          <td>{account.authenticationType === "radius" ? "RADIUS" : account.authenticationType === "signed_certificate"
+            ? t("Certificat signé", "Signed certificate") : account.authenticationType === "certificate_password"
             ? t("Certificat et mot de passe", "Certificate and password") : t("Mot de passe local", "Local password")}</td>
           <td>{account.groupIds.map(id => localAccounts.groups.find(group => group.id === id)?.name ?? id).join(", ") || "—"}</td>
           <td>{account.enabled ? t("Activé", "Enabled") : t("Désactivé", "Disabled")}</td>
@@ -451,7 +459,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
               disabled={disabled || busy || editing || profileExport !== null}
               onClick={() => setProfileExport({ id: account.subjectId, name: account.fullName ?? account.username,
                 modes: account.effective.filter(entry => entry.allowed).map(entry => entry.mode),
-                usesClientCertificate: account.authenticationType === "certificate_password" })}>{t("Exporter le profil", "Export profile")}</button>}
+                usesClientCertificate: account.authenticationType === "certificate_password" || account.authenticationType === "signed_certificate" })}>{t("Exporter le profil", "Export profile")}</button>}
             <button type="button" className="secondary" disabled={disabled || busy || editing}
               onClick={() => { setEditError(""); setLocalEdit(account); }}>{t("Modifier", "Edit")}</button>
             {account.enabled && <button type="button" className="secondary" disabled={disabled || busy || editing} onClick={() => {
@@ -529,12 +537,15 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
         {onCreateAdAttachment && <option value="ad">Active Directory</option>}
         <option value="radius" disabled={!radiusConfigured}>{radiusConfigured ? "RADIUS" :
           t("RADIUS — fournisseur à configurer", "RADIUS — provider setup required")}</option>
-        <option disabled>{t("Certificat signé — indisponible", "Signed certificate — unavailable")}</option>
+        <option value="signed_certificate" disabled={!certificateAuthority}>{certificateAuthority ? t("Certificat signé", "Signed certificate") :
+          t("Certificat signé — autorité à configurer", "Signed certificate — configure an authority")}</option>
         <option value="certificate_password">{t("Certificat et mot de passe", "Certificate and password")}</option>
       </select></label>}
-      {(authType === "password" || authType === "radius" || authType === "certificate_password" || localEdit) && (localAccounts ?
+      {(authType === "password" || authType === "radius" || authType === "certificate_password" || authType === "signed_certificate" || localEdit) && (localAccounts ?
         <HubAccountEditor key={authType ?? localEdit?.subjectId} account={localEdit} groups={localAccounts.groups} disabled={disabled || busy}
-          authentication={localEdit?.authenticationType ?? (authType === "radius" || authType === "certificate_password" ? authType : "password")}
+          authentication={localEdit?.authenticationType ?? (authType === "radius" || authType === "certificate_password" ||
+            authType === "signed_certificate" ? authType : "password")}
+          authority={certificateAuthority}
           onReadCertificate={readAccountCertificate}
           defaultGroupId={defaultGroup} automaticActivation={passwordNetwork?.canApplyNewAccounts === true}
           defaultEthernetVlan={defaultEthernetVlan} onSave={saveLocalAccount}/> :

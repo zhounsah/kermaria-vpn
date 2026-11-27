@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Formats.Asn1;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -13,12 +14,13 @@ public static partial class CommercialPolicyAuthoringApi
         ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null,
         string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null);
     private sealed record HubProfileIdentity(string Name, string Authentication, uint Port, ushort Vlan,
-        int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null);
+        int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null, string? ClientAuthoritySha256 = null);
 
     private sealed class ProfileExportRefused(string reason) : Exception(reason);
 
     private static HubProfileIdentity SelectProfileIdentity(string root, string organization, string hub, string identity, string mode,
-        Policy policy, LocalHubAccountsView accounts, HubIdentitySnapshot identities, CommercialSessionsApi.EngineLocalPolicy observation)
+        Policy policy, LocalHubAccountsView accounts, HubIdentitySnapshot identities, CommercialSessionsApi.EngineLocalPolicy observation,
+        string? signedClientCertificate)
     {
         if (LocalHubAccounts.ValidSubjectId(identity))
         {
@@ -27,10 +29,25 @@ public static partial class CommercialPolicyAuthoringApi
             var binding = policy.SubjectBindings.SingleOrDefault(item => item.OrganizationId == organization && item.HubId == hub &&
                 item.SubjectSid == identity && item.AllowedModes.Contains(mode, StringComparer.Ordinal));
             if (account is null || binding is null || observedGrant is null || binding.RequiredGroupSid is not null ||
+                binding.SignedCertificate != account.SignedCertificate ||
                 !observedGrant.AllowedModes.Contains(mode, StringComparer.Ordinal) ||
                 !account.Effective.Any(item => item.Mode == mode && item.Allowed) ||
                 policy.RevokedSubjects.Contains(LocalSubjectDigest(organization, identity), StringComparer.Ordinal))
                 throw new ProfileExportRefused("profile_access_not_applied");
+            if (account.SignedCertificate is { } signed)
+            {
+                if (signedClientCertificate is not { Length: >= 1 and <= 10924 })
+                    throw new ProfileExportRefused("profile_client_certificate_required");
+                byte[] leaf = Convert.FromBase64String(signedClientCertificate);
+                using var selected = X509CertificateLoader.LoadCertificate(leaf);
+                if (leaf.Length > 8192 || selected.HasPrivateKey || !CryptographicOperations.FixedTimeEquals(selected.RawData, leaf) ||
+                    CertificateCommonName(selected) != signed.CommonName || policy.RevokedSubjects.Contains(Hash(leaf), StringComparer.Ordinal))
+                    throw new ProfileExportRefused("profile_client_certificate_mismatch");
+                if (policy.Bindings.Any(item => item.HubId == hub && item.CertificateDer.SequenceEqual(leaf.Select(value => (int)value))))
+                    throw new ProfileExportRefused("profile_access_not_applied");
+                return new(account.Username, "CommercialCertificate", binding.PortId, binding.VlanId, binding.SourceMac,
+                    Hash(leaf), leaf.Select(value => (int)value).ToArray(), signed.AuthoritySha256);
+            }
             if (account.AuthenticationType == "radius" && new RadiusHubSettingsStore(root).Read(organization, hub)?.Settings is null)
                 throw new ProfileExportRefused("profile_radius_unavailable");
             string certificate = account.AuthenticationType == "certificate_password" ? account.ClientCertificateSha256 ?? "" : "";
@@ -56,6 +73,37 @@ public static partial class CommercialPolicyAuthoringApi
             throw new ProfileExportRefused("profile_access_not_applied");
         return new(user.DisplayName, "CommercialCertificate", certificateBinding.PortId, certificateBinding.VlanId, certificateBinding.SourceMac,
             user.CertificateSha256.ToLowerInvariant(), certificateBinding.CertificateDer);
+    }
+
+    private static string? CertificateCommonName(X509Certificate2 certificate)
+    {
+        try
+        {
+            var reader = new AsnReader(certificate.SubjectName.RawData, AsnEncodingRules.DER);
+            var name = reader.ReadSequence();
+            string? commonName = null;
+            while (name.HasData)
+            {
+                var set = name.ReadSetOf();
+                while (set.HasData)
+                {
+                    var attribute = set.ReadSequence();
+                    string oid = attribute.ReadObjectIdentifier();
+                    if (oid == "2.5.4.3")
+                    {
+                        if (commonName is not null) return null;
+                        var type = (UniversalTagNumber)attribute.PeekTag().TagValue;
+                        if (type is not (UniversalTagNumber.UTF8String or UniversalTagNumber.PrintableString)) return null;
+                        commonName = attribute.ReadCharacterString(type);
+                    }
+                    else attribute.ReadEncodedValue();
+                    attribute.ThrowIfNotEmpty();
+                }
+            }
+            reader.ThrowIfNotEmpty();
+            return commonName;
+        }
+        catch (AsnContentException) { return null; }
     }
 
     private static (string PeerMac, string LocalIp, string PeerIp, bool EthernetDhcp) ProfileNetwork(Policy policy,
@@ -121,6 +169,8 @@ public static partial class CommercialPolicyAuthoringApi
     {
         if (identity.ClientCertificateSha256.Length == 0) return null;
         if (endpoint.ClientCaDer is not { } clientCa) throw new ProfileExportRefused("profile_listener_unavailable");
+        if (identity.ClientAuthoritySha256 is { } expected && Hash(clientCa) != expected)
+            throw new ProfileExportRefused("profile_client_chain_unverified");
         bool distinct = !CryptographicOperations.FixedTimeEquals(serverRoot, clientCa);
         byte[]? clientDer = identity.ClientCertificateDer?.Select(value => checked((byte)value)).ToArray();
         if (clientDer is null && request.ClientCertificateDerBase64 is { Length: > 0 and <= 10924 } supplied)
@@ -188,6 +238,29 @@ public static partial class CommercialPolicyAuthoringApi
     internal static void MapHubProfileExport(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {
+        app.MapGet("/api/v1/hubs/{organization}/{hub}/certificate-authority", (string organization, string hub, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            if (!Id(organization) || !Id(hub) ||
+                !product.Read().Hubs.Any(item => item.OrganizationId == organization && item.Id == hub))
+                return Results.NotFound();
+            try
+            {
+                var authority = EngineProvisionApi.InstalledCatalogAuthority(root, organization);
+                var endpoint = authority is null ? null : EngineProvisionApi.ReadClientProfileEndpoint(root, organization, authority,
+                    "CommercialCertificate", hasClientCertificate: true);
+                if (endpoint?.ClientCaDer is not { } der) return Results.Ok(new { configured = false, organizationId = organization, hubId = hub });
+                using var certificate = X509CertificateLoader.LoadCertificate(der);
+                if (!certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(item => item.CertificateAuthority))
+                    return Results.Ok(new { configured = false, organizationId = organization, hubId = hub });
+                return Results.Ok(new { configured = true, organizationId = organization, hubId = hub,
+                    authoritySha256 = Hash(der), subject = certificate.Subject });
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or CryptographicException or
+                UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            { return Results.Ok(new { configured = false, organizationId = organization, hubId = hub }); }
+        });
+
         app.MapPost("/api/v1/hubs/{organization}/{hub}/users/{identity}/profile", async
             (string organization, string hub, string identity, HttpContext context) =>
         {
@@ -216,7 +289,7 @@ public static partial class CommercialPolicyAuthoringApi
                         Hash(document) != observed.PolicySha256 || policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                         throw new ProfileExportRefused("profile_access_not_applied");
                     var selected = SelectProfileIdentity(root, organization, hub, identity, request.Mode, policy,
-                        accountView, new HubIdentityDirectory(root).Read(), observed);
+                        accountView, new HubIdentityDirectory(root).Read(), observed, request.ClientCertificateDerBase64);
                     var endpoint = EngineProvisionApi.ReadClientProfileEndpoint(root, organization, authority,
                         selected.Authentication, selected.ClientCertificateSha256.Length > 0) ??
                         throw new ProfileExportRefused("profile_listener_unavailable");
