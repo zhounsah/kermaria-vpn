@@ -1916,6 +1916,7 @@ async fn effective_sessions(
                         let hash = subject_hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
                         !engine.policy.revoked_subjects.contains(&hash)
                     },
+                    #[cfg(any(test, feature = "lab-tools"))]
                     crate::SessionIdentity::Local => false,
                 }
         })

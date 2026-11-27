@@ -35,6 +35,7 @@ mod provider_authority;
 pub mod provider_runtime;
 mod router;
 mod status;
+#[cfg(any(test, feature = "lab-tools"))]
 pub mod windows_host_port;
 pub mod wireguard_binding;
 pub use control::{ControlConfig, ControlJournalReview, verify_control_journal};
@@ -68,6 +69,7 @@ enum SessionIdentity {
     Certificate,
     CommercialCertificate { layer: u8, local_account_id: Option<String> },
     Directory { subject_hash: [u8; 32], sid: String, layer: u8, required_group_sid: Option<String>, session_epoch: Option<String>, local_access: Option<local_session_access::AuthorizationWindow> },
+    #[cfg(any(test, feature = "lab-tools"))]
     Local,
 }
 struct ActiveSession {
@@ -185,6 +187,7 @@ pub struct Server {
     active_candidate: bool,
     source: Option<PolicySource>,
     listeners: Option<listeners::ListenerController>,
+    #[cfg(any(test, feature = "lab-tools"))]
     host_port: Option<(windows_host_port::Spec, CertificateDer<'static>)>,
     windows_trust: bool,
     identity_directory: Option<PathBuf>,
@@ -806,7 +809,9 @@ impl Server {
                 revision_store: None, control: None, router, provider_runs: BTreeMap::new(), listeners: None, commercial_listener: None,
             })),
             allowed_lab_peers: None, active_candidate: true, source: None, listeners: None,
-            host_port: None, windows_trust: false, identity_directory: None,
+            #[cfg(any(test, feature = "lab-tools"))]
+            host_port: None,
+            windows_trust: false, identity_directory: None,
         })
     }
     /// Record only an already-bound commercial socket and its exact persisted
@@ -1012,6 +1017,7 @@ impl Server {
             active_candidate,
             source: None,
             listeners,
+            #[cfg(any(test, feature = "lab-tools"))]
             host_port: None,
             windows_trust: false,
             identity_directory: None,
@@ -1124,6 +1130,7 @@ impl Server {
 
     /// LAB_ONLY : carte locale, séparée des sessions authentifiées distantes.
     /// Le certificat du serveur et le port/MAC doivent déjà être dans la politique signée.
+    #[cfg(any(test, feature = "lab-tools"))]
     pub fn set_windows_host_port(
         &mut self,
         spec: windows_host_port::Spec,
@@ -1678,6 +1685,7 @@ impl Server {
             &self.allowed_lab_peers,
             self.active_candidate,
         );
+        #[cfg(any(test, feature = "lab-tools"))]
         let mut host = self
             .host_port
             .as_ref()
@@ -1710,6 +1718,7 @@ impl Server {
                             break;
                         }
                     }
+                    #[cfg(any(test, feature = "lab-tools"))]
                     if host.as_ref().is_some_and(|(_, task)| task.is_finished()) {
                         event(audit_mode, "host_port_stopped", "", "", 0);
                         break;
@@ -1727,6 +1736,7 @@ impl Server {
                             Err(_) => { event(audit_mode, "policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
+                            #[cfg(any(test, feature = "lab-tools"))]
                             if let Some((stop, task)) = host.take() {
                                 stop.send_replace(true);
                                 if !matches!(task.await, Ok(Ok(()))) {
@@ -1759,6 +1769,7 @@ impl Server {
                                 }
                                 _ => { event(audit_mode, "policy_build_failed", "", "", 0); break; }
                             }
+                            #[cfg(any(test, feature = "lab-tools"))]
                             if let Some((spec, cert)) = &self.host_port {
                                 host = Some(start_host_port(spec.clone(), cert.clone(), self.state.clone()));
                             }
@@ -1945,6 +1956,7 @@ impl Server {
         }
         accepting.abort_all();
         self.state.lock().expect("state lock").sessions.clear();
+        #[cfg(any(test, feature = "lab-tools"))]
         if let Some((stop, task)) = host {
             stop.send_replace(true);
             if !matches!(task.await, Ok(Ok(()))) {
@@ -2155,6 +2167,7 @@ fn spawn_directory_accept(pending: &mut tokio::task::JoinSet<Option<(kvp_transpo
     });
 }
 
+#[cfg(any(test, feature = "lab-tools"))]
 fn start_host_port(
     spec: windows_host_port::Spec,
     certificate: CertificateDer<'static>,
