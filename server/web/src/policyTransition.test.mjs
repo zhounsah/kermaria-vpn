@@ -33,6 +33,7 @@ test("applying a publication pins the exact policy, anchor, checkpoint and engin
    const route = url.split("/").pop();
    calls.push(route);
    if (route === "recovery") return Response.json({manualReviewRequired:false,operations:[]});
+   if (route === "stage") return Response.json({ok:true,mode:"legacy"});
    const body = JSON.parse(options.body);
    if (route === "prepare") {
     assert.equal(body.expectedPolicySha256, target.policySha256);
@@ -55,13 +56,30 @@ test("applying a publication pins the exact policy, anchor, checkpoint and engin
   };
   alterCheckpoint = true;
   await assert.rejects(applyPublishedPolicy(target, "fixture", "test", post), /checkpoint_review_changed/);
-  assert.deepEqual(calls.splice(0), ["recovery","trust/place/prepare"]);
+  assert.deepEqual(calls.splice(0), ["stage","recovery","trust/place/prepare"]);
   alterCheckpoint = false;
   alterEngine = true;
   await assert.rejects(applyPublishedPolicy(target, "fixture", "test", post), /engine_policy_changed/);
-  assert.deepEqual(calls.splice(0), ["recovery","trust/place/prepare","trust/place/confirm","prepare"]);
+  assert.deepEqual(calls.splice(0), ["stage","recovery","trust/place/prepare","trust/place/confirm","prepare"]);
   alterEngine = false;
   assert.equal((await applyPublishedPolicy(target,"fixture","test",post)).engineVerified,true);
-  assert.deepEqual(calls, ["recovery","trust/place/prepare","trust/place/confirm","prepare","confirm"]);
+  assert.deepEqual(calls, ["stage","recovery","trust/place/prepare","trust/place/confirm","prepare","confirm"]);
  } finally { globalThis.fetch = original; }
+});
+
+test("indexed staging never places a checkpoint or falls back to restart", async () => {
+ const original=globalThis.fetch;
+ const target={organizationId:"org",authorityId:"authority",revision:3,policySha256:"a".repeat(64),trustSha256:"b".repeat(64)};
+ let reply={ok:true,mode:"indexed",staged:true,applied:false,applicationState:"pending",engineVerified:false,policyRevision:3,policySha256:target.policySha256};
+ let calls=0;
+ try {
+  globalThis.fetch=async (url)=>{calls++;assert.ok(url.endsWith("/stage"));return Response.json(reply);};
+  const post=()=>{throw new Error("legacy checkpoint operation invoked");};
+  assert.equal((await applyPublishedPolicy(target,"fixture","test",post)).applicationState,"pending");
+  reply={...reply,applied:true,engineVerified:true,applicationState:"applied"};
+  assert.equal((await applyPublishedPolicy(target,"fixture","test",post)).applicationState,"applied");
+  reply={...reply,policySha256:"c".repeat(64)};
+  await assert.rejects(applyPublishedPolicy(target,"fixture","test",post),/invalid_stage_response/);
+  assert.equal(calls,3);
+ } finally {globalThis.fetch=original;}
 });

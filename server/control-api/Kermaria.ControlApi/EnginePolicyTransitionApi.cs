@@ -216,8 +216,121 @@ public static partial class EngineProvisionApi
         try{if(Hash(bytes)!=expected)throw new Refusal("directory_broker_material_changed");File.Delete(path);}
         finally{CryptographicOperations.ZeroMemory(bytes);}
     }
+    sealed record IndexedStageRequest(string OrganizationId, string AuthorityId, ulong Revision,
+        string PolicySha256, string TrustSha256, string Reason);
+
+    static void StageImmutableHistory(string directory, string path, byte[] history)
+    {
+        StorageSecurity.Verify(directory, false);
+        if (File.Exists(path))
+        {
+            if (!CryptographicOperations.FixedTimeEquals(Read(path, 16 * 1024 * 1024, false), history))
+                throw new Refusal("indexed_history_conflict");
+            return;
+        }
+        string temporary = Path.Combine(directory, ".stage-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            Write(temporary, history);
+            if (!MoveIndexedFile(temporary, path, MoveWriteThrough))
+            {
+                int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                if (!File.Exists(path))
+                    throw new IOException("Immutable indexed history was not published", new System.ComponentModel.Win32Exception(error));
+                if (!CryptographicOperations.FixedTimeEquals(Read(path, 16 * 1024 * 1024, false), history))
+                    throw new Refusal("indexed_history_conflict");
+            }
+            StorageSecurity.Verify(path, false);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    static async Task<IResult> StageIndexedPolicy(HttpContext context, ConfigurationStore store, string root, Func<string> actor)
+    {
+        if (!await Gate.WaitAsync(0, context.RequestAborted)) return Results.Conflict(new { ok = false, reason = "operation_in_progress" });
+        try
+        {
+            if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
+            EnsureNoPendingPolicyTransition(root);
+            var input = await TransitionBody<IndexedStageRequest>(context);
+            string who = actor(); _ = SessionBinding(context, who);
+            if (!ProductConfiguration.Id(input.OrganizationId) || !ProductConfiguration.Id(input.AuthorityId) ||
+                !store.Read().Organizations.Any(o => o.Id == input.OrganizationId) || input.Revision == 0 ||
+                input.PolicySha256 is null || input.TrustSha256 is null ||
+                input.PolicySha256.Length != 64 || input.TrustSha256.Length != 64 ||
+                !input.PolicySha256.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f') ||
+                !input.TrustSha256.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f') ||
+                string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 1024 || input.Reason.Any(char.IsControl))
+                throw new Refusal("invalid_request");
+            var owner = Owner(root); var payload = VerifyPayload();
+            if (!Equal(owner.Command, Command(payload.Host, HostConfig(root)))) throw new Refusal("service_identity_changed");
+            byte[] configBytes = Read(EngineConfig(root), 65536, true);
+            if (!Equal(Hash(configBytes), owner.EngineConfigSha256)) throw new Refusal("owned_files_changed");
+            using var config = JsonDocument.Parse(configBytes); ConfigurationStore.Unique(config.RootElement);
+            var rootConfig = config.RootElement;
+            if (rootConfig.GetProperty("policy_organization").GetString() != input.OrganizationId) throw new Refusal("organization_mismatch");
+            var authority = rootConfig.GetProperty("production_authority");
+            if (!authority.TryGetProperty("publication_directory", out var indexed))
+                return Results.Ok(new { ok = true, mode = "legacy" });
+            string directory = indexed.GetString() ?? "";
+            string anchor = authority.GetProperty("trust_anchor").GetString() ?? "";
+            string checkpoint = authority.GetProperty("checkpoint").GetString() ?? "";
+            string anchorHash = authority.GetProperty("trust_anchor_sha256").GetString() ?? "";
+            string profile = authority.GetProperty("profile_sha256").GetString() ?? "";
+            if (!Local(directory) || !Directory.Exists(directory) || !Local(anchor) || !Local(checkpoint) ||
+                anchorHash != input.TrustSha256 || CatalogAuthorityForHistory(root, authority.GetProperty("history").GetString()) != input.AuthorityId)
+                throw new Refusal("indexed_authority_mismatch");
+            StorageSecurity.Verify(directory, false);
+            byte[] floor = Read(checkpoint, 65536, false);
+            var publication = await CommercialPolicyAuthoringApi.ResolveIndexedPublication(Path.Combine(root, "policy-authority"),
+                input.OrganizationId, input.AuthorityId, input.Revision, input.PolicySha256, anchor, anchorHash, profile,
+                checkpoint, floor, directory, RunPolicyAuthority, context.RequestAborted);
+            if (!CryptographicOperations.FixedTimeEquals(floor, Read(checkpoint, 65536, false)) ||
+                !CryptographicOperations.FixedTimeEquals(configBytes, Read(EngineConfig(root), 65536, true)))
+                throw new Refusal("indexed_scope_changed");
+            string path = Path.Combine(directory, $"revision-{publication.Revision:00000000000000000000}-{publication.PublicationSha256}.json");
+            string op = Guid.NewGuid().ToString("N");
+            Audit(root, op, "indexed-stage-prepared", who, input.Reason);
+            StageImmutableHistory(directory, path, publication.History);
+            var reconciled = await ReconcileIndexedCheckpoint(root, input.OrganizationId, input.AuthorityId, checkpoint,
+                floor, configBytes, publication, op, who, input.Reason, context.RequestAborted);
+            byte[] observedFloor = reconciled ?? floor;
+            bool verified = false;
+            using var checkpointJson = JsonDocument.Parse(Read(checkpoint, 65536, false));
+            var current = checkpointJson.RootElement;
+            if (current.GetProperty("revision").GetUInt64() == publication.Revision &&
+                current.GetProperty("publication_sha256").GetString() == publication.PublicationSha256)
+            {
+                using var service = new ServiceController(ServiceName); service.Refresh();
+                if (service.Status == ServiceControllerStatus.Running)
+                {
+                    var admin = rootConfig.GetProperty("administration");
+                    int attempts = reconciled is null ? 1 : 3;
+                    for (int attempt = 0; attempt < attempts && !verified; attempt++)
+                    {
+                        if (attempt != 0) await Task.Delay(500, context.RequestAborted);
+                        verified = await CommercialSessionsApi.ProbeAndSaveConnection(root, input.OrganizationId,
+                            admin.GetProperty("port").GetInt32(), admin.GetProperty("control_token_file").GetString()!,
+                            who, input.Reason, context.RequestAborted, publication.Revision, publication.PolicySha256);
+                    }
+                }
+            }
+            if (verified && (!CryptographicOperations.FixedTimeEquals(observedFloor, Read(checkpoint, 65536, false)) ||
+                !CryptographicOperations.FixedTimeEquals(configBytes, Read(EngineConfig(root), 65536, true)))) verified = false;
+            Audit(root, op, verified ? "indexed-stage-observed" : "indexed-stage-pending", who, input.Reason);
+            return Results.Ok(new { ok = true, mode = "indexed", staged = true, applied = verified,
+                applicationState = verified ? "applied" : "pending", engineVerified = verified, custodianConfigured = reconciled is not null,
+                policyRevision = publication.Revision, policySha256 = publication.PolicySha256 });
+        }
+        catch (Exception e) when (Known(e))
+        {
+            return Results.Conflict(new { ok = false, reason = e is Refusal ? e.Message : "indexed_staging_failed" });
+        }
+        finally { Gate.Release(); }
+    }
     public static void MapPolicyTransitions(WebApplication app,ConfigurationStore store,string root,Func<string> actor)
     {
+        app.MapPost("/api/v1/engine-setup/policy/stage", (Delegate)((HttpContext context) => StageIndexedPolicy(context, store, root, actor)));
         app.MapGet("/api/v1/engine-setup/policy/recovery",()=>{
             try{
                 if(!Directory.Exists(Dir(root)))return Results.Ok(new{manualReviewRequired=false,operations=Array.Empty<object>()});
@@ -378,7 +491,7 @@ public static partial class EngineProvisionApi
                     try{Audit(root,Path.GetFileName(plan.Directory)["transition-".Length..],manualReview?"transition-manual-review":restored?"transition-restored":"transition-failed",plan.Actor,plan.Reason);outcomeAuditWritten=true;if(restored&&!manualReview)Write(Path.Combine(plan.Directory,"resolved.json"),JsonSerializer.SerializeToUtf8Bytes(new{phase="restored-before-start",at=DateTimeOffset.UtcNow}));}
                     catch(Exception failure)when(Known(failure)){manualReview=true;}
                 }
-                return Results.Conflict(new{ok=false,applied=activeChanged&&!restored,configurationRestored=restored,manualReviewRequired=manualReview,outcomeAuditWritten,replayJournalsRestored=false,reason=e is Refusal?e.Message:"policy_transition_failed"});
+                return Results.Conflict(new{ok=false,applied=false,applicationState="error",configurationRestored=restored,manualReviewRequired=manualReview,outcomeAuditWritten,replayJournalsRestored=false,reason=e is Refusal?e.Message:"policy_transition_failed"});
             }finally{Gate.Release();}
         });
     }

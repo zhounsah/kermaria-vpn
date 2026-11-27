@@ -163,15 +163,16 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
         const review = localRightsPreview(prepared, hubId, accounts.revision, prepared.baseRevision);
         if (!review.review || !review.review.authorityId || !review.review.trustSha256 || !review.managedChanges?.ipAclChanged ||
             review.changes.length || review.blockers.length || review.addedBindings.length || review.addedRules.length || review.removedRules.length ||
-            review.managedChanges.bindingsChanged || review.managedChanges.bindingsRemoved || review.managedChanges.vlanSegmentsChanged)
+            review.managedChanges.bindingsChanged || review.managedChanges.bindingsRemoved || review.managedChanges.vlanSegmentsChanged || review.bridgeChanged)
           throw new Error("acl_review_outside_scope");
-        if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Le moteur redémarrera et interrompra les sessions actives.",
-          "Apply all saved rules for this hub? The engine will restart and interrupt active sessions."))) return true;
+        if (!window.confirm(t("Appliquer toutes les règles enregistrées de ce hub ? Cette opération peut interrompre les sessions actives.",
+          "Apply all saved rules for this hub? This operation may interrupt active sessions."))) return true;
         const publication: unknown = await post("local-rights/confirm", { confirmationSha256: review.review.confirmationSha256 });
         if (!isObject(publication) || publication.policySha256 !== review.review.policySha256 || typeof publication.historyPath !== "string")
           throw new Error("acl_publication_unconfirmed");
-        await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
+        const application = await applyPublishedPolicy({ organizationId, authorityId: review.review.authorityId, revision: review.review.revision,
           policySha256: review.review.policySha256, trustSha256: review.review.trustSha256 }, credential, reason, post, false);
+        if (application.applicationState === "pending") setTrafficNotice(t("Règles enregistrées. Leur application au moteur est en attente.", "Rules saved. Engine application is pending."));
       } catch {
         setTrafficNotice(t("Règles enregistrées. Leur application reste à vérifier dans les diagnostics du moteur.",
           "Rules saved. Their application remains to be verified in engine diagnostics."));

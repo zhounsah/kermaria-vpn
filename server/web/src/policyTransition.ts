@@ -1,7 +1,7 @@
 import { auditHeaders } from "./auditReason.ts";
 type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
 export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;startWhenStopped?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
-export type TransitionResult={policyRevision:number;policySha256?:string;serviceState:"Running"|"Stopped";engineVerified:boolean;applicationState:"applied"|"pending";vpnTrafficQualified:false;replayJournalsRestored:false};
+export type TransitionResult={policyRevision:number;policySha256?:string;serviceState?:"Running"|"Stopped";engineVerified:boolean;applicationState:"applied"|"pending";vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type TransitionRecovery={manualReviewRequired:boolean;operations:RecoveryOperation[]};
 export class TransitionRefused extends Error {constructor(readonly status:number,readonly detail:unknown){super(`HTTP ${status}`);}}
@@ -47,7 +47,7 @@ export async function readTransitionRecovery(token:string,signal?:AbortSignal):P
  const response=await fetch("/api/v1/engine-setup/policy/recovery",{method:"GET",credentials:"same-origin",cache:"no-store",headers:token?{Authorization:`Bearer ${token}`}:{},signal});
  if(!response.ok)throw new Error(`HTTP ${response.status}`);return parseTransitionRecovery(await response.json());
 }
-export async function transitionPost(path:"prepare"|"confirm",token:string,reason:string,body:unknown):Promise<unknown>{
+export async function transitionPost(path:"prepare"|"confirm"|"stage",token:string,reason:string,body:unknown):Promise<unknown>{
  const response=await fetch(`/api/v1/engine-setup/policy/${path}`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...auditHeaders(reason)},body:JSON.stringify(body)});
  let value:unknown;try{value=await response.json();}catch{throw new Error("invalid_response");}
  if(!response.ok)throw new TransitionRefused(response.status,value);return value;
@@ -61,6 +61,18 @@ type AuthoringPost = (path:string, body:unknown)=>Promise<any>;
 export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:string,reason:string,post:AuthoringPost,startWhenStopped=true):Promise<TransitionResult>{
  const {organizationId,authorityId,revision,policySha256,trustSha256}=target;
  if(!hash(policySha256)||!hash(trustSha256)||!Number.isSafeInteger(revision)||revision<1||!reason.trim())throw new Error("invalid_application_target");
+ const stage=await transitionPost("stage",token,reason,{organizationId,authorityId,revision,policySha256,trustSha256,reason});
+ if(!stage||typeof stage!=="object")throw new Error("invalid_stage_response");
+ const staged=stage as Record<string,unknown>;
+ if(staged.ok!==true)throw new Error("invalid_stage_response");
+ if(staged.mode==="indexed"){
+  if(staged.staged!==true||staged.policyRevision!==revision||staged.policySha256!==policySha256||
+     typeof staged.engineVerified!=="boolean"||staged.applied!==staged.engineVerified||
+     staged.applicationState!==(staged.engineVerified?"applied":"pending"))throw new Error("invalid_stage_response");
+  return {policyRevision:revision,policySha256,engineVerified:staged.engineVerified,
+   applicationState:staged.engineVerified?"applied":"pending",vpnTrafficQualified:false,replayJournalsRestored:false};
+ }
+ if(staged.mode!=="legacy")throw new Error("invalid_stage_response");
  const recovery=await readTransitionRecovery(token);
  if(recovery.manualReviewRequired)throw new Error("policy_transition_recovery_required");
  const request={organizationId,authorityId,revision,acceptSameMachineCustody:true,expectedPolicySha256:policySha256,expectedTrustSha256:trustSha256};

@@ -490,6 +490,64 @@ public static partial class CommercialPolicyAuthoringApi
         string targetCheckpoint=Path.Combine(root,"independent-checkpoints",request.AuthorityId,$"{request.Revision:00000000000000000000}-{checkpointSha}.json");
         return new(history,trustReview,checkpointReview,targetTrust,targetCheckpoint,trustSha,checkpointSha,profile,policySha,trust,checkpoint);
     }
+    internal sealed record IndexedPublication(byte[] History, ulong Revision, string PublicationSha256, string PolicySha256);
+
+    // Verify the candidate against the pinned anchor and prove that the exact
+    // current checkpoint is an ancestor before exposing its immutable history.
+    internal static async Task<IndexedPublication> ResolveIndexedPublication(
+        string root, string organization, string authority, ulong revision, string policySha256,
+        string anchorPath, string anchorSha256, string profileSha256, string checkpointPath,
+        byte[] checkpointBytes, string scratchDirectory,
+        Func<byte[],CancellationToken,Task<byte[]>> runner, CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var request = new PlaceTrustRequest(organization, authority, revision, true, policySha256, anchorSha256);
+        string dir = AuthorityDirectory(root, authority);
+        var before = JsonSerializer.SerializeToElement(LatestPublication(dir, organization, authority) ?? throw new InvalidDataException("publication unavailable"));
+        string historyPath = before.GetProperty("historyPath").GetString() ?? throw new InvalidDataException();
+        byte[] historyBytes = PublicFile(historyPath, 16 * 1024 * 1024);
+        if (Hash(historyBytes) != before.GetProperty("historySha256").GetString()) throw new InvalidDataException("publication changed");
+        var plan = await PlanPlacement(root, request, runner, stop);
+        if (plan.HistoryPath != historyPath || Hash(PublicFile(historyPath, 16 * 1024 * 1024)) != Hash(historyBytes) ||
+            plan.ProfileSha256 != profileSha256 || plan.TrustSha256 != anchorSha256 ||
+            !CryptographicOperations.FixedTimeEquals(plan.TrustBytes, PublicFile(anchorPath, 65536)))
+            throw new InvalidDataException("configured authority differs from verified publication");
+        var current = ReadUniqueJson(checkpointBytes);
+        ulong currentRevision = current.GetProperty("revision").GetUInt64();
+        string currentHash = current.GetProperty("publication_sha256").GetString() ?? "";
+        var target = ReadUniqueJson(plan.CheckpointBytes);
+        string targetHash = target.GetProperty("publication_sha256").GetString() ?? "";
+        if (currentRevision == 0 || currentRevision > revision || target.GetProperty("revision").GetUInt64() != revision ||
+            currentHash.Length != 64 || targetHash.Length != 64 ||
+            !currentHash.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f') ||
+            !targetHash.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f')) throw new InvalidDataException("invalid checkpoint");
+        var history = ReadUniqueJson(historyBytes);
+        var prefix = new List<JsonElement>();
+        foreach (var entry in history.EnumerateArray())
+        {
+            prefix.Add(entry.Clone());
+            var statement = ReadUniqueJson(JsonOctets(entry.GetProperty("document"), 8 * 1024 * 1024));
+            if (statement.GetProperty("revision").GetUInt64() == currentRevision) break;
+        }
+        if (prefix.Count == 0) throw new InvalidDataException("checkpoint absent from history");
+        string temporary = Path.Combine(scratchDirectory, "verify-prefix-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using (var f = new FileInfo(temporary).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
+            { byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(prefix); f.Write(bytes); f.Flush(true); }
+            StorageSecurity.Verify(temporary, false);
+            var last = ReadUniqueJson(JsonOctets(prefix[^1].GetProperty("document"), 8 * 1024 * 1024));
+            bool expired = last.GetProperty("expires_at").GetUInt64() <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var files = new { history = temporary, trust_anchor = anchorPath, trust_anchor_sha256 = anchorSha256, checkpoint = checkpointPath, profile_sha256 = profileSha256 };
+            var verified = ReadUniqueJson(await runner(JsonSerializer.SerializeToUtf8Bytes(new { action = expired ? "verify_expired_publication" : "verify_publication", files }, CliJson), stop));
+            if (!verified.GetProperty("verified").GetBoolean() || verified.GetProperty("revision").GetUInt64() != currentRevision ||
+                verified.GetProperty("organizationId").GetString() != organization || verified.GetProperty("authorityId").GetString() != authority ||
+                !CryptographicOperations.FixedTimeEquals(checkpointBytes, PublicFile(checkpointPath, 65536)))
+                throw new InvalidDataException("current checkpoint changed or is not an ancestor");
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        return new IndexedPublication(historyBytes, revision, targetHash, plan.PolicySha256);
+    }
     static string PlacementDigest(PlaceTrustRequest request,PlacementPlan plan)=>Hash(JsonSerializer.SerializeToUtf8Bytes(new{request,plan.HistoryPath,plan.TrustReviewPath,plan.CheckpointReviewPath,plan.TrustPath,plan.CheckpointPath,plan.TrustSha256,plan.CheckpointSha256,plan.ProfileSha256,plan.PolicySha256},CliJson));
     static void ImmutablePublicFile(string path,byte[] data)
     {
@@ -506,6 +564,13 @@ public static partial class CommercialPolicyAuthoringApi
         string? keyHash=null;if(File.Exists(keyPath)){byte[] key=PublicFile(keyPath,32);if(key.Length!=32)throw new InvalidDataException("invalid issuer public key");keyHash=Hash(key);}
         object? latest=LatestPublication(dir,catalog.OrganizationId,authorityId);object? trust=null;string status="not_registered";bool enginePreparationReady=false;
         try{
+            string engineRoot=Path.GetDirectoryName(root)??throw new InvalidDataException("Authority root unavailable");
+            if(EngineProvisionApi.ReadInstalledIndexedAuthority(engineRoot,catalog.OrganizationId,authorityId) is { } indexed)
+            {
+                (trust,enginePreparationReady)=await InspectIndexedCurrentTrust(indexed,catalog.OrganizationId,authorityId,keyHash,latest,runner,stop);
+                status="registered";
+                return new(authorityId,catalog.OrganizationId,AuthorityIssuerPath(dir),keyPath,keyHash,latest,trust,status,enginePreparationReady);
+            }
             var record=LatestRegistration(dir);
             if(record is not null){
             if(record.Version!="kermaria-independent-trust-registration-v1"||record.Selection.AuthorityId!=authorityId||record.Selection.OrganizationId!=catalog.OrganizationId)throw new InvalidDataException();
@@ -522,6 +587,61 @@ public static partial class CommercialPolicyAuthoringApi
             }
         }catch(Exception e)when(e is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException){status="unavailable_or_changed";}
         return new(authorityId,catalog.OrganizationId,AuthorityIssuerPath(dir),keyPath,keyHash,latest,trust,status,enginePreparationReady);
+    }
+
+    static async Task<(object Trust, bool Ready)> InspectIndexedCurrentTrust(EngineProvisionApi.InstalledIndexedAuthority indexed,
+        string organization, string authority, string? publicKeySha256, object? latest,
+        Func<byte[],CancellationToken,Task<byte[]>> runner, CancellationToken stop)
+    {
+        byte[] anchorBytes = PublicFile(indexed.TrustAnchor, 65536);
+        byte[] checkpointBytes = PublicFile(indexed.Checkpoint, 65536);
+        if (Hash(anchorBytes) != indexed.TrustAnchorSha256) throw new InvalidDataException("Indexed trust anchor changed");
+        var anchor = ReadUniqueJson(anchorBytes);
+        if (Hash(JsonOctets(anchor.GetProperty("issuer_public_key"), 32)) != publicKeySha256)
+            throw new InvalidDataException("Indexed authority issuer mismatch");
+        var checkpoint = JsonSerializer.Deserialize<IndexedCheckpoint>(checkpointBytes, CommercialCheckpointClient.Json)
+            ?? throw new InvalidDataException("Indexed checkpoint unavailable");
+        if (!checkpoint.Valid) throw new InvalidDataException("Invalid indexed checkpoint");
+        var files = new
+        {
+            history = indexed.History, publication_directory = indexed.Directory, trust_anchor = indexed.TrustAnchor,
+            trust_anchor_sha256 = indexed.TrustAnchorSha256, checkpoint = indexed.Checkpoint, profile_sha256 = indexed.ProfileSha256
+        };
+        JsonElement verified;
+        bool expired = false;
+        try { verified = ReadUniqueJson(await runner(JsonSerializer.SerializeToUtf8Bytes(new { action = "verify_publication", files }, CliJson), stop)); }
+        catch (InvalidDataException)
+        {
+            verified = ReadUniqueJson(await runner(JsonSerializer.SerializeToUtf8Bytes(new { action = "verify_expired_publication", files }, CliJson), stop));
+            expired = true;
+        }
+        if (!verified.GetProperty("verified").GetBoolean() || verified.GetProperty("organizationId").GetString() != organization ||
+            verified.GetProperty("authorityId").GetString() != authority || verified.GetProperty("revision").GetUInt64() != checkpoint.Revision ||
+            !CryptographicOperations.FixedTimeEquals(checkpointBytes, PublicFile(indexed.Checkpoint, 65536)))
+            throw new InvalidDataException("Indexed checkpoint changed or failed verification");
+
+        bool matches = false;
+        if (latest is not null)
+        {
+            var head = JsonSerializer.SerializeToElement(latest);
+            if (head.GetProperty("revision").GetUInt64() == checkpoint.Revision &&
+                head.GetProperty("policySha256").GetString() == verified.GetProperty("policySha256").GetString())
+            {
+                string review = head.GetProperty("checkpointReviewPath").GetString() ?? throw new InvalidDataException("Publication checkpoint unavailable");
+                var candidate = JsonSerializer.Deserialize<IndexedCheckpoint>(PublicFile(review, 65536), CommercialCheckpointClient.Json);
+                matches = candidate == checkpoint;
+            }
+        }
+        return (new
+        {
+            trustPath = indexed.TrustAnchor, trustSha256 = indexed.TrustAnchorSha256,
+            checkpointPath = indexed.Checkpoint, checkpointSha256 = Hash(checkpointBytes),
+            checkpoint = new { revision = checkpoint.Revision, publicationSha256 = checkpoint.PublicationSha256 },
+            excludedAuthoritySha256 = DigestList(anchor.GetProperty("excluded_authority_sha256")),
+            requiredRevokedSubjects = DigestList(anchor.GetProperty("required_revoked_subjects")),
+            publicKeySha256, indexed = true, pinsVerified = true, chainVerified = true, expired,
+            matchesLatestPublication = matches, independentCustodyVerified = false
+        }, matches && !expired);
     }
     static TrustRegistration? LatestRegistration(string dir)
     {

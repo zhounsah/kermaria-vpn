@@ -18,6 +18,8 @@ export type LocalRightsPreview = {
   addedRules: Rule[];
   addedBindings: Attachment[];
   managedChanges?: ManagedChanges | null;
+  bridgeChanged?: boolean;
+  renewalReviewedHubs?: number | null;
   review: { revision: number; expiresAt: number; policySha256: string; confirmationSha256: string; authorityId?: string; trustSha256?: string } | null;
 };
 
@@ -50,8 +52,12 @@ export function localRightsPreview(value: unknown, hubId: string, accountRevisio
       !Number.isSafeInteger(managedChanges.bindingsRemoved) || Number(managedChanges.bindingsRemoved) < 0 ||
       typeof managedChanges.vlanSegmentsChanged !== "boolean" || typeof managedChanges.ipAclChanged !== "boolean")) throw new Error("invalid_review");
   const managedChanged = isObject(managedChanges) && (Number(managedChanges.bindingsChanged) > 0 || Number(managedChanges.bindingsRemoved) > 0 || managedChanges.vlanSegmentsChanged === true || managedChanges.ipAclChanged === true);
+  if (value.bridgeChanged !== undefined && typeof value.bridgeChanged !== "boolean" ||
+      value.renewalReviewedHubs != null && (!positive(value.renewalReviewedHubs) || value.renewalReviewedHubs > 1024))
+    throw new Error("invalid_review");
+  const hasReviewableChange = value.changes.length > 0 || managedChanged || value.bridgeChanged === true || value.renewalReviewedHubs != null;
   const review = value.review;
-  if (value.changes.length === 0 && !managedChanged ? review !== null || value.removedRules.length > 0 || addedRules.length > 0 || addedBindings.length > 0 :
+  if (!hasReviewableChange ? review !== null || value.removedRules.length > 0 || addedRules.length > 0 || addedBindings.length > 0 :
     !isObject(review) || !positive(review.revision) || review.revision !== baseRevision + 1 || !positive(review.expiresAt) ||
     review.expiresAt > 253402300799 || !hex(review.policySha256) || !hex(review.confirmationSha256)) throw new Error("invalid_review");
   return { ...value, addedRules, addedBindings } as LocalRightsPreview;
@@ -64,6 +70,8 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
   return <section aria-label={t("Revue des droits locaux", "Local rights review")}>
     <h3>{t("Droits locaux du hub", "Local rights for the hub")}{!simple && <> · {preview.hubId}</>}</h3>
     {!simple && <p>{t("Révision des comptes", "Account revision")} {preview.accountRevision} · {t("Politique de départ", "Base policy")} {preview.baseRevision}</p>}
+    {preview.bridgeChanged && <p>{t("Raccordement à une interface physique", "Connection to a physical interface")}</p>}
+    {preview.renewalReviewedHubs && <p>{t("Hubs contrôlés pour le renouvellement", "Hubs checked for renewal")} {preview.renewalReviewedHubs}</p>}
     {preview.changes.length === 0 ? <p>{t("Aucun changement de droits locaux.", "No local rights changes.")}</p> :
       <ul>{preview.changes.map(change => {
         const binding = attachments.get(change.subjectId);
@@ -95,7 +103,7 @@ export default function LocalRightsPublicationReview({ preview, simple = false }
       <ul>{preview.blockers.map(entry => <li key={entry.subjectId}>
         {entry.username} · {displayModes(entry.modes)} · {entry.reason === "binding_missing" ? t("Liaison réseau à définir", "Network binding required") : t("Identité révoquée", "Revoked identity")}
       </li>)}</ul></>}
-    {preview.review && <><p>{!simple && <>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · </>}{t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
+    {preview.review && <><p>{!simple && <>{t("Révision proposée", "Proposed revision")} {preview.review.revision} · </>}{preview.renewalReviewedHubs ? t("Nouvelle échéance", "New expiry") : t("Échéance conservée", "Expiry retained")} {new Date(preview.review.expiresAt * 1000).toLocaleString(language)}</p>
       {!simple && <p>{t("Empreinte de politique", "Policy fingerprint")} <code>{preview.review.policySha256}</code></p>}</>}
   </section>;
 }

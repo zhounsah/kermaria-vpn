@@ -1,6 +1,13 @@
 // Commercial entry point compiles no historical tenant, lab update authority,
 // fixture endpoints, machine enrollment or standby console into this executable.
 if(args.Contains("--lab",StringComparer.Ordinal))throw new ArgumentException("Historical qualification uses its separate non-distributed host");
+if (args.Contains("--checkpoint-custodian", StringComparer.Ordinal))
+{
+    if (args is not ["--checkpoint-custodian", var custodianConfiguration])
+        throw new ArgumentException("A single explicit custodian configuration path is required");
+    await CheckpointCustodianHost.Build(custodianConfiguration).RunAsync();
+    return;
+}
 if (args is ["--refresh-engine-package", var maintenanceReason])
 {
     await EngineProvisionApi.RefreshPackageOffline(maintenanceReason);

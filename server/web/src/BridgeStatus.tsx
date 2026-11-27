@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
+import BridgeAuthoring from "./BridgeAuthoring";
 
 type Counters = { policyRevision: string; capturedFrames: string; injectedFrames: string };
 type Bridge = { hubId: string; portId: number; interfaceId: string; state: "open" | "blocked" | "unavailable"; counters?: Counters | null };
@@ -22,7 +23,7 @@ function validCounters(counters: Counters | null | undefined) {
         && (value.length < 20 || value <= "18446744073709551615"));
 }
 
-export default function BridgeStatus({ token, organizationId, hubId }: { token?: string; organizationId?: string; hubId?: string }) {
+export default function BridgeStatus({ token, organizationId, hubId, disabled, onEditingChange }: { token?: string; organizationId?: string; hubId?: string; disabled?: boolean; onEditingChange?: (editing: boolean) => void }) {
   const { t, language } = useLanguage();
   const count = (value: string) => BigInt(value).toLocaleString(language === "fr" ? "fr-FR" : "en-GB");
   const [attempt, setAttempt] = useState(0);
@@ -55,6 +56,7 @@ export default function BridgeStatus({ token, organizationId, hubId }: { token?:
       <button type="button" className="secondary" disabled={observed === undefined} onClick={() => setAttempt(value => value + 1)}>{t("Actualiser", "Refresh")}</button>
     </div>
     <p>{t("Le pont prolonge le hub vers le réseau de l’interface choisie. Le réseau raccordé fournit le DHCP et le routage. Une liaison redondante peut former une boucle Ethernet.", "A bridge extends the hub to the selected interface's network. The attached network supplies DHCP and routing. A redundant path can form an Ethernet loop.")}</p>
+    {organizationId && hubId && <BridgeAuthoring key={`${organizationId}:${hubId}`} token={token} organizationId={organizationId} hubId={hubId} disabled={disabled} onEditingChange={onEditingChange}/>}
     <div aria-live="polite">
       {observed === undefined ? <p>{t("Lecture du moteur…", "Reading engine state…")}</p>
         : observed?.length === 0 ? <p>{t("Aucun moteur associé à la configuration.", "No engine is associated with the configuration.")}</p>

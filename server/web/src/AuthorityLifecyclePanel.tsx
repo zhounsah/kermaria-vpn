@@ -274,7 +274,7 @@ export default function AuthorityLifecyclePanel({organizations,hubs,localHubScop
    published=true;
    if(target&&applyOnServer) {
     const applied=await applyPublishedPolicy(target,token,scope.trim(),request);
-    setNotice(`${t("Appliqué par le moteur", "Applied by the engine")} · ${t("révision", "revision")} ${applied.policyRevision}`);
+    setNotice(`${applied.applicationState === "applied" ? t("Appliqué par le moteur", "Applied by the engine") : t("En attente de confirmation par le moteur", "Waiting for engine confirmation")} · ${t("révision", "revision")} ${applied.policyRevision}`);
    } else setNotice(publicationOnly);
   } catch(error) {
    setNotice((published

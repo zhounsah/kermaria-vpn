@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Net.NetworkInformation;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Kermaria.Configuration;
+
+public static partial class CommercialPolicyAuthoringApi
+{
+    public static void MapBridgeOptions(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
+        Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
+    {
+        app.MapGet("/api/v1/hubs/{org}/{hub}/bridge-options", async (string org, string hub, HttpContext context) =>
+        {
+            _ = Session(context, actor());
+            if (!Id(org) || !Id(hub) || !product.Read().Hubs.Any(item => item.OrganizationId == org && item.Id == hub))
+                return Results.NotFound();
+            try
+            {
+                var stop = context.RequestAborted;
+                var observed = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, stop);
+                if (observed is null) return Results.Conflict(new { error = "bridge_engine_unavailable" });
+                string authority = EngineProvisionApi.InstalledCatalogAuthority(root, org) ??
+                    throw new InvalidDataException("authority unavailable");
+                var authorityRoot = Path.Combine(root, "policy-authority");
+                var state = await InspectAuthority(authorityRoot, authority, runAuthority, stop);
+                var files = ResolveEnginePolicySnapshot(state, org, authority);
+                var latest = JsonSerializer.SerializeToElement(state.LatestPublication);
+                byte[] document = PublicFile(files["document"], 1048576);
+                if (Hash(document) != observed.PolicySha256 || latest.GetProperty("policySha256").GetString() != observed.PolicySha256 ||
+                    latest.GetProperty("revision").GetUInt64().ToString(CultureInfo.InvariantCulture) != observed.PolicyRevision)
+                    return Results.Conflict(new { error = "bridge_policy_changed" });
+                var policy = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy unavailable");
+                if (policy.OrganizationId != org || policy.ExpiresAt <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+                    policy.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64() ||
+                    !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(policy, PolicyJson)))
+                    throw new InvalidDataException("policy cannot be reviewed");
+                var accounts = new LocalHubAccounts(root).Read(org, hub);
+                var names = accounts.Accounts.ToDictionary(item => item.SubjectId, item => item.Username, StringComparer.Ordinal);
+                var segments = (policy.EthernetSegments ?? []).Where(item => item.HubId == hub && item.Bridge is null)
+                    .Select(segment => new
+                    {
+                        vlanId = segment.VlanId,
+                        clients = policy.SubjectBindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId)
+                            .Select(item => new { portId = item.PortId, kind = "account", name = names.GetValueOrDefault(item.SubjectSid) ?? item.SubjectSid })
+                            .Concat(policy.Bindings.Where(item => item.HubId == hub && item.VlanId == segment.VlanId)
+                                .Select(item => new { portId = item.PortId, kind = "certificate", name = Hash(item.CertificateDer.Select(value => checked((byte)value)).ToArray()) }))
+                            .OrderBy(item => item.portId).ToArray()
+                    }).Where(segment => segment.clients.Length > 0).ToArray();
+                var usedInterfaces = (policy.EthernetSegments ?? []).Where(item => item.Bridge is not null)
+                    .Select(item => item.Bridge!.InterfaceId).ToHashSet(StringComparer.Ordinal);
+                var interfaces = CommercialBridgePolicy.Interfaces().Where(item => !usedInterfaces.Contains(item.InterfaceId)).ToArray();
+                var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, stop);
+                if (repeated?.PolicyRevision != observed.PolicyRevision || repeated.PolicySha256 != observed.PolicySha256 ||
+                    new LocalHubAccounts(root).Read(org, hub).Revision != accounts.Revision)
+                    return Results.Conflict(new { error = "bridge_policy_changed" });
+                return Results.Ok(new { organizationId = org, hubId = hub, accountRevision = accounts.Revision,
+                    policyRevision = observed.PolicyRevision, policySha256 = observed.PolicySha256, segments, interfaces });
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or
+                InvalidOperationException or KeyNotFoundException or FormatException or ArgumentException or OverflowException or NetworkInformationException)
+            { return Results.Conflict(new { error = "bridge_options_unavailable" }); }
+        });
+    }
+}

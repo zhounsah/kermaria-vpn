@@ -10,13 +10,16 @@ public static partial class CommercialPolicyAuthoringApi
 {
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
-        bool Renew = false, ulong? AclConfigurationRevision = null);
+        bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
-        ulong? AclConfigurationRevision = null);
+        ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null);
     sealed record LocalRightsConfirmation(string ConfirmationSha256);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
-        AutoLocalNetwork? Network);
+        AutoLocalNetwork? Network, RenewalInputs? Renewal);
+    sealed record RenewalInputs(ulong ConfigurationRevision, ulong IdentityRevision, RenewalHub[] Hubs);
+    sealed record RenewalHub(string HubId, string AttachmentRevision, AutoLocalNetwork Network,
+        IReadOnlySet<(string User, string Group)> VerifiedMembers);
     sealed record AutoLocalNetwork(string Revision, ushort? VlanId, string? DefaultGroupId = null, bool ApplyNewAccounts = false);
     // Undefined means an old client omitted the property; JSON null explicitly clears the group.
     sealed record SaveAutoLocalNetwork(string ExpectedRevision, ushort? VlanId, JsonElement DefaultGroupId = default, JsonElement ApplyNewAccounts = default);
@@ -45,16 +48,16 @@ public static partial class CommercialPolicyAuthoringApi
         return previous with { Revision = previous.Revision + 1, IssuedAt = now, ExpiresAt = now + lifetime };
     }
 
-    static bool HasSingleRenewableHub(Policy policy, string hub) =>
-        policy.Bindings.All(binding => binding.HubId == hub) &&
-        policy.SubjectBindings.All(binding => binding.HubId == hub) &&
-        policy.Rules.All(rule => rule.HubId == hub) &&
-        policy.CertificateModeGrants?.Any(grant => grant.HubId != hub) != true &&
-        policy.EthernetSegments?.Any(segment => segment.HubId != hub) != true &&
-        policy.IpAccessRules?.Any(rule => rule.HubId != hub) != true &&
-        policy.LocalAccountFreshness?.Any(window => window.HubId != hub) != true &&
-        policy.Router?.Interfaces.Any(item => item.HubId != hub) != true &&
-        policy.Router?.ClientNetworks?.Any(item => item.HubId != hub) != true &&
+    internal static bool HasRenewableHubScope(Policy policy, IReadOnlySet<string> hubs) =>
+        policy.Bindings.All(binding => binding.OrganizationId == policy.OrganizationId && hubs.Contains(binding.HubId)) &&
+        policy.SubjectBindings.All(binding => binding.OrganizationId == policy.OrganizationId && hubs.Contains(binding.HubId)) &&
+        policy.Rules.All(rule => rule.OrganizationId == policy.OrganizationId && hubs.Contains(rule.HubId)) &&
+        policy.CertificateModeGrants?.Any(grant => !hubs.Contains(grant.HubId)) != true &&
+        policy.EthernetSegments?.Any(segment => !hubs.Contains(segment.HubId)) != true &&
+        policy.IpAccessRules?.Any(rule => !hubs.Contains(rule.HubId)) != true &&
+        policy.LocalAccountFreshness?.Any(window => !hubs.Contains(window.HubId)) != true &&
+        policy.Router?.Interfaces.Any(item => !hubs.Contains(item.HubId)) != true &&
+        policy.Router?.ClientNetworks?.Any(item => !hubs.Contains(item.HubId)) != true &&
         policy.IpsecTunnels is not { Length: > 0 };
 
     // An observation confirms only the exact verified publication, not the
@@ -356,6 +359,84 @@ public static partial class CommercialPolicyAuthoringApi
         }
     }
 
+    static (LocalBindingPlan Plan, ManagedPolicyChanges? Changes) CompileLocalRights(Policy previous, string hub,
+        LocalHubAccountsView accounts, ManagedInputs? managed, AutoLocalNetwork? network, NewLocalBinding[] newBindings)
+    {
+        var managedPorts = managed is null ? null : ManagedPorts(previous.OrganizationId, hub, managed.Attachments).Keys.ToHashSet();
+        if (network is not null) CheckAutoLocalBindings(previous, hub, accounts, network.VlanId);
+        var plan = PlanLocalBindings(previous, hub, accounts, managedPorts);
+        plan = AddLocalBindings(previous, hub, plan, newBindings);
+        if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, hub, plan, vlan, managedPorts);
+        if (managed is null) return (plan, null);
+
+        var compiled = CompileManagedPolicy(plan.Policy, hub, managed.Attachments, accounts, managed.Identities,
+            managed.Config, managed.VerifiedMembers);
+        var managedIds = managed.Attachments.Attachments.Where(item => item.Kind == "local")
+            .Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
+        return (plan with
+        {
+            Policy = compiled.Policy,
+            Blockers = plan.Blockers.Where(item => item.Reason != "binding_missing" || !managedIds.Contains(item.SubjectId)).ToArray()
+        }, compiled.Changes);
+    }
+
+    static bool RenewalHubUnchanged(LocalBindingPlan plan, ManagedPolicyChanges? changes) =>
+        plan.Changes.Length == 0 && plan.Blockers.Length == 0 && plan.AddedBindings.Length == 0 &&
+        plan.AddedRules.Length == 0 && plan.RemovedRules.Length == 0 && changes?.Any == false;
+
+    static async Task<(RenewalInputs Inputs, LocalBindingPlan Plan, ManagedPolicyChanges Changes)> CaptureRenewalInputs(
+        string root, string selectedHub, string accountRevision, Policy previous, ConfigurationStore product,
+        LocalHubAccounts directory, CancellationToken stop)
+    {
+        var config = product.Read();
+        var hubs = config.Hubs.Where(item => item.OrganizationId == previous.OrganizationId)
+            .Select(item => item.Id).Order(StringComparer.Ordinal).ToArray();
+        if (!hubs.Contains(selectedHub, StringComparer.Ordinal) ||
+            !HasRenewableHubScope(previous, hubs.ToHashSet(StringComparer.Ordinal)))
+            throw new ManagedPolicyRefused("policy_renewal_requires_all_hubs_reviewed");
+
+        ulong identityRevision = new HubIdentityDirectory(root).Read().Revision;
+        var snapshots = new List<RenewalHub>(hubs.Length);
+        LocalBindingPlan? selectedPlan = null;
+        ManagedPolicyChanges? selectedChanges = null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        try
+        {
+            foreach (string hub in hubs)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                var accounts = directory.Read(previous.OrganizationId, hub);
+                var managed = await CaptureManagedInputs(root, previous.OrganizationId, hub, product, deadline.Token);
+                if (accounts.Revision != accountRevision || managed.Config.Revision != config.Revision ||
+                    managed.Identities.Revision != identityRevision)
+                    throw new ManagedPolicyRefused("local_rights_revision_changed");
+                var network = ReadAutoNetwork(root, previous.OrganizationId, hub);
+                var (plan, changes) = CompileLocalRights(previous, hub, accounts, managed, network, []);
+                if (!RenewalHubUnchanged(plan, changes))
+                    throw new ManagedPolicyRefused("policy_renewal_pending_access_changes");
+                snapshots.Add(new(hub, managed.Attachments.Revision, network, managed.VerifiedMembers));
+                if (hub == selectedHub) { selectedPlan = plan; selectedChanges = changes; }
+            }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        { throw new ManagedPolicyRefused("policy_renewal_snapshot_unavailable"); }
+
+        if (product.Read().Revision != config.Revision ||
+            directory.Read(previous.OrganizationId, selectedHub).Revision != accountRevision ||
+            new HubIdentityDirectory(root).Read().Revision != identityRevision ||
+            snapshots.Any(item => ReadManagedAttachments(root, previous.OrganizationId, item.HubId).Revision != item.AttachmentRevision ||
+                ReadAutoNetwork(root, previous.OrganizationId, item.HubId) != item.Network))
+            throw new ManagedPolicyRefused("local_rights_revision_changed");
+        return (new(config.Revision, identityRevision, snapshots.ToArray()), selectedPlan!, selectedChanges!);
+    }
+
+    static bool SameRenewalInputs(RenewalInputs expected, RenewalInputs current) =>
+        expected.ConfigurationRevision == current.ConfigurationRevision && expected.IdentityRevision == current.IdentityRevision &&
+        expected.Hubs.Length == current.Hubs.Length && expected.Hubs.Zip(current.Hubs).All(pair =>
+            pair.First.HubId == pair.Second.HubId && pair.First.AttachmentRevision == pair.Second.AttachmentRevision &&
+            pair.First.Network == pair.Second.Network && pair.First.VerifiedMembers.SetEquals(pair.Second.VerifiedMembers));
+
     public static void MapLocalRights(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
     {
@@ -363,6 +444,7 @@ public static partial class CommercialPolicyAuthoringApi
         string authorityRoot = Path.Combine(root, "policy-authority");
         var directory = new LocalHubAccounts(root);
         MapManagedAttachments(app, product, root, actor);
+        MapBridgeOptions(app, product, root, actor, runAuthority);
         Task<byte[]> Run(object payload, CancellationToken stop) => runAuthority(JsonSerializer.SerializeToUtf8Bytes(payload, CliJson), stop);
 
         app.MapGet("/api/v1/hubs/{org}/{hub}/traffic-rules/application", async (string org, string hub, HttpContext context) =>
@@ -502,12 +584,14 @@ public static partial class CommercialPolicyAuthoringApi
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
             if (selection.AclConfigurationRevision is not null && (observedRevision is null || selection.Renew))
                 return Results.BadRequest(new { error = "acl_application_requires_current_engine" });
+            if (selection.Bridge is { } bridgeRequest && (observedRevision is null || selection.Renew ||
+                selection.AclConfigurationRevision is not null || selection.NewBindings is { Length: > 0 } ||
+                bridgeRequest.HubId != selection.HubId))
+                return Results.BadRequest(new { error = "bridge_requires_exact_current_hub" });
             PendingLocalRights.TryRemove(session, out _);
             var organizationHubs = product.Read().Hubs.Where(hub => hub.OrganizationId == selection.OrganizationId).ToArray();
             if (!organizationHubs.Any(hub => hub.Id == selection.HubId))
                 return Results.NotFound();
-            if (selection.Renew && organizationHubs.Length != 1)
-                return Results.Conflict(new { error = "policy_renewal_requires_all_hubs_reviewed" });
             var desired = directory.Read(selection.OrganizationId, selection.HubId);
             if (desired.Revision != selection.AccountRevision)
                 return Results.Conflict(new { error = "local_rights_revision_changed" });
@@ -525,52 +609,41 @@ public static partial class CommercialPolicyAuthoringApi
             var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
             if (selection.Renew && !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "policy_renewal_unrecognized_fields" });
-            if (selection.Renew && !HasSingleRenewableHub(previous, selection.HubId))
-                return Results.Conflict(new { error = "policy_renewal_requires_all_hubs_reviewed" });
             ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (previous.OrganizationId != selection.OrganizationId || previous.Revision != latest.GetProperty("revision").GetUInt64() ||
                 previous.ExpiresAt <= now + 180 || previous.ExpiresAt != latest.GetProperty("expiresAt").GetUInt64())
                 return Results.Conflict(new { error = "local_rights_policy_unavailable" });
 
             ManagedInputs? managed = null;
-            ManagedPolicyChanges? managedChanges = null;
-            HashSet<uint>? managedPorts = null;
-            if (observedRevision is not null)
-            {
-                try
-                {
-                    managed = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, stop);
-                    managedPorts = ManagedPorts(selection.OrganizationId, selection.HubId, managed.Attachments).Keys.ToHashSet();
-                }
-                catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
-            }
+            ManagedPolicyChanges? managedChanges;
             AutoLocalNetwork? network = null;
-            try { if (observedRevision is not null) network = ReadAutoNetwork(root, selection.OrganizationId, selection.HubId); }
-            catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
-            { return Results.Conflict(new { error = "local_network_unavailable" }); }
+            RenewalInputs? renewal = null;
             LocalBindingPlan plan;
             try
             {
-                if (observedRevision is not null) CheckAutoLocalBindings(previous, selection.HubId, desired, network?.VlanId);
-                plan = PlanLocalBindings(previous, selection.HubId, desired, managedPorts);
-                plan = AddLocalBindings(previous, selection.HubId, plan, selection.NewBindings ?? []);
-                if (network?.VlanId is ushort vlan) plan = AutoLocalBindings(previous, selection.HubId, plan, vlan, managedPorts);
+                if (selection.Renew)
+                {
+                    var reviewed = await CaptureRenewalInputs(root, selection.HubId, selection.AccountRevision,
+                        previous, product, directory, stop);
+                    (renewal, plan, managedChanges) = reviewed;
+                }
+                else
+                {
+                    if (observedRevision is not null)
+                    {
+                        managed = await CaptureManagedInputs(root, selection.OrganizationId, selection.HubId, product, stop);
+                        network = ReadAutoNetwork(root, selection.OrganizationId, selection.HubId);
+                    }
+                    (plan, managedChanges) = CompileLocalRights(previous, selection.HubId, desired, managed, network,
+                        selection.NewBindings ?? []);
+                }
             }
             catch (LocalBindingRefused error) { return Results.BadRequest(new { error = error.Message }); }
-            if (managed is not null)
-            {
-                try
-                {
-                    var output = CompileManagedPolicy(plan.Policy, selection.HubId, managed.Attachments, desired,
-                        managed.Identities, managed.Config, managed.VerifiedMembers);
-                    managedChanges = output.Changes;
-                    var managedIds = managed.Attachments.Attachments.Where(item => item.Kind == "local").Select(item => item.IdentityId).ToHashSet(StringComparer.Ordinal);
-                    plan = plan with { Policy = output.Policy,
-                        Blockers = plan.Blockers.Where(blocker => blocker.Reason != "binding_missing" || !managedIds.Contains(blocker.SubjectId)).ToArray() };
-                }
-                catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
-                catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
-            }
+            catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
+            catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+            catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
+            { return Results.Conflict(new { error = selection.Renew ? "policy_renewal_snapshot_unavailable" : "local_network_unavailable" }); }
+
             if (selection.AclConfigurationRevision is ulong aclRevision)
             {
                 if (managed?.Config.Revision != aclRevision)
@@ -580,9 +653,16 @@ public static partial class CommercialPolicyAuthoringApi
                     plan.RemovedRules.Length != 0 || plan.Blockers.Length != 0)
                     return Results.Conflict(new { error = "acl_application_contains_other_changes" });
             }
-            if (selection.Renew && (plan.Changes.Length != 0 || managedChanges?.Any == true || plan.Blockers.Length != 0))
-                return Results.Conflict(new { error = "policy_renewal_pending_access_changes" });
-            if (!selection.Renew && plan.Changes.Length == 0 && managedChanges?.Any != true)
+            if (selection.Bridge is { } bridge)
+            {
+                if (!RenewalHubUnchanged(plan, managedChanges))
+                    return Results.Conflict(new { error = "bridge_application_contains_other_changes" });
+                if (!CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
+                    return Results.Conflict(new { error = "bridge_interface_unavailable" });
+                try { plan = plan with { Policy = CommercialBridgePolicy.Prepare(previous, bridge) }; }
+                catch (InvalidDataException error) { return Results.BadRequest(new { error = error.Message }); }
+            }
+            if (!selection.Renew && selection.Bridge is null && plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                     plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, review = (object?)null });
 
@@ -616,9 +696,10 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network);
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
-                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges,
+                plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, bridgeChanged = selection.Bridge is not null,
+                renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
                     state.AuthorityId, trustSha256 = files["trustAnchorSha256"] } });
         }
@@ -631,7 +712,8 @@ public static partial class CommercialPolicyAuthoringApi
         {
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsCurrentSelection>(context);
-            if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null))
+            if (!Id(input.OrganizationId) || !Id(input.HubId) || (input.Renew && input.AclConfigurationRevision is not null) ||
+                ((input.Bridge is not null || input.ExpectedPolicySha256 is not null) && !IsPolicyDigest(input.ExpectedPolicySha256)))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
             PendingLocalRights.TryRemove(session, out _);
             if (!product.Read().Hubs.Any(hub => hub.Id == input.HubId && hub.OrganizationId == input.OrganizationId))
@@ -639,6 +721,8 @@ public static partial class CommercialPolicyAuthoringApi
             var stop = context.RequestAborted;
             var observed = await CommercialSessionsApi.ReadLocalPolicy(root, input.OrganizationId, input.HubId, stop);
             if (observed is null) return Results.Conflict(new { error = "local_rights_engine_unavailable" });
+            if (input.ExpectedPolicySha256 is not null && input.ExpectedPolicySha256 != observed.PolicySha256)
+                return Results.Conflict(new { error = "local_rights_policy_changed" });
             string? authorityId = EngineProvisionApi.InstalledCatalogAuthority(root, input.OrganizationId);
             if (authorityId is null) return Results.Conflict(new { error = "local_rights_authority_unavailable" });
             AuthorityState state;
@@ -665,7 +749,7 @@ public static partial class CommercialPolicyAuthoringApi
             { return Results.Conflict(new { error = "local_rights_authority_unavailable" }); }
             return await Prepare(context, who, session, new(input.OrganizationId, input.HubId, input.AccountRevision,
                 authorityId, observed.PolicySha256, custodian, "Saved access configuration for hub " + input.HubId,
-                Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision), state, observed.PolicyRevision);
+                Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>
@@ -694,6 +778,22 @@ public static partial class CommercialPolicyAuthoringApi
                 { return Results.Conflict(new { error = "local_rights_revision_changed" }); }
                 using (gate)
                 {
+                    if (pending.Renewal is { } renewal)
+                    {
+                        try
+                        {
+                            // Only the dates and revision differ from the observed policy.
+                            var proposed = pending.Request.Publication?.Policy ?? throw new InvalidDataException();
+                            var checkedInputs = await CaptureRenewalInputs(root, selection.HubId, selection.AccountRevision,
+                                proposed, product, directory, context.RequestAborted);
+                            if (!SameRenewalInputs(renewal, checkedInputs.Inputs))
+                                return Results.Conflict(new { error = "policy_renewal_inputs_changed" });
+                        }
+                        catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
+                        catch (LocalBindingRefused error) { return Results.Conflict(new { error = error.Message }); }
+                        catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+                        { return Results.Conflict(new { error = "policy_renewal_snapshot_unavailable" }); }
+                    }
                     if (pending.Network is { } network)
                     {
                         try
@@ -715,6 +815,8 @@ public static partial class CommercialPolicyAuthoringApi
                         }
                         catch (ManagedPolicyRefused error) { return Results.Conflict(new { error = error.Message }); }
                     }
+                    if (selection.Bridge is { } bridge && !CommercialBridgePolicy.InterfacePresent(bridge.InterfaceId))
+                        return Results.Conflict(new { error = "bridge_interface_unavailable" });
                     byte[] publication = await Run(Payload(pending.Request, authorityRoot, who, true, pending.SignerConfirmation), context.RequestAborted);
                     return Results.Bytes(publication, "application/json");
                 }

@@ -7,6 +7,9 @@
     <Compile Include="../Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs" Link="CommercialPolicyAuthoringApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialLocalRightsPublication.cs" Link="CommercialLocalRightsPublication.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialManagedPolicy.cs" Link="CommercialManagedPolicy.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialBridgePolicy.cs" Link="CommercialBridgePolicy.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialBridgeOptions.cs" Link="CommercialBridgeOptions.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialCheckpointClient.cs" Link="CommercialCheckpointClient.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAdPolicyMembership.cs" Link="CommercialAdPolicyMembership.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialCertificateSelectionApi.cs" Link="CommercialCertificateSelectionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
@@ -37,6 +40,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialUpdatesApi.cs" Link="CommercialUpdatesApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePreparationApi.cs" Link="EnginePreparationApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePolicyTransitionApi.cs" Link="EnginePolicyTransitionApi.cs" />
+    <Compile Include="../Kermaria.ControlApi/EngineCheckpointMirror.cs" Link="EngineCheckpointMirror.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePackageRefresh.cs" Link="EnginePackageRefresh.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineAdmissionMaintenance.cs" Link="EngineAdmissionMaintenance.cs" />

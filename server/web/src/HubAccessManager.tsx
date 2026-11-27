@@ -261,7 +261,7 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       }
       // The account action can authorize only this account's delta. A hub change
       // that also contains other identities, ACLs or VLANs needs its own review.
-      const onlyAccount = preview.changes.length === 1 && preview.changes.every(change => change.subjectId === savedAccount.subjectId &&
+      const onlyAccount = !preview.bridgeChanged && !preview.renewalReviewedHubs && preview.changes.length === 1 && preview.changes.every(change => change.subjectId === savedAccount.subjectId &&
         sameModes(change.previousModes, before) && sameModes(change.nextModes, after)) &&
         preview.addedBindings.every(binding => binding.subjectId === savedAccount.subjectId) &&
         preview.blockers.length === 0 && preview.addedRules.length === 0 && preview.removedRules.length === 0 &&
@@ -271,8 +271,8 @@ export default function HubAccessManager({ organizationId, hubId, disabled, toke
       if (!onlyAccount || !review?.authorityId || !review.trustSha256 || currentScope.current !== scope)
         throw new Error("hub_review_required");
       if (!window.confirm(t(
-        "Appliquer les droits maintenant ? Le moteur redémarrera et les sessions actives seront interrompues.",
-        "Apply access now? The engine will restart and interrupt active sessions."
+        "Appliquer les droits maintenant ? Cette opération peut interrompre les sessions actives.",
+        "Apply access now? This operation may interrupt active sessions."
       ))) {
         setNotice(t("Compte enregistré. L’application des droits reste en attente.", "Account saved. Access application remains pending."));
         return;

@@ -546,8 +546,11 @@ try{
  using (await Check("unknown hub returns no accounts", authenticated, localAccounts, HttpStatusCode.NotFound)) { }
  using (await Check("unknown hub returns no application state", authenticated, localApplication, HttpStatusCode.NotFound)) { }
  const string trafficApplication = "/api/v1/hubs/qa-org/qa-hub/traffic-rules/application";
+ const string bridgeOptions = "/api/v1/hubs/qa-org/qa-hub/bridge-options";
  using (await Check("anonymous ACL application denied", anonymous, trafficApplication, HttpStatusCode.Unauthorized)) { }
  using (await Check("unknown hub returns no ACL application", authenticated, trafficApplication, HttpStatusCode.NotFound)) { }
+ using (await Check("anonymous bridge options denied", anonymous, bridgeOptions, HttpStatusCode.Unauthorized)) { }
+ using (await Check("unknown hub returns no bridge options", authenticated, bridgeOptions, HttpStatusCode.NotFound)) { }
  var product = new ConfigurationStore(root);
  var current = product.Read();
  product.Commit(current with { Hubs = [new("qa-hub", "qa-org"), new("qa-other", "qa-org")] },
@@ -556,6 +559,14 @@ try{
      if (acl.RootElement.GetProperty("state").GetString() != "not_configured")
          throw new InvalidOperationException("Unconfigured ACL status was not distinguished");
  const string prepareCurrent = "/api/v1/policy-authoring/local-rights/prepare-current";
+ using (var unavailable = await Check("bridge options require observed engine policy", authenticated, bridgeOptions, HttpStatusCode.Conflict))
+     if (unavailable.RootElement.GetProperty("error").GetString() != "bridge_engine_unavailable")
+         throw new InvalidOperationException("Unobserved engine was presented as a source of bridge options");
+ string unboundBridge = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub", accountRevision = "0",
+     bridge = new { hubId = "qa-hub", vlanId = 55, interfaceId = Guid.NewGuid().ToString("D"),
+         acknowledgedClientPorts = new[] { 7 }, acknowledgedNetworkConnection = true } });
+ using (await Check("bridge preparation requires the reviewed policy digest", authenticated, prepareCurrent,
+     HttpStatusCode.BadRequest, HttpMethod.Post, unboundBridge, true)) { }
  string aclSelection = JsonSerializer.Serialize(new { organizationId = "qa-org", hubId = "qa-hub",
      accountRevision = "0", aclConfigurationRevision = product.Read().Revision });
  using (await Check("anonymous ACL application preparation denied", anonymous, prepareCurrent,

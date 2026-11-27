@@ -5,6 +5,16 @@ using Kermaria.Configuration;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+if (args is ["--checkpoint-client-fixture"])
+{
+    await CheckpointClientTests.RunAsync();
+    return;
+}
+if (args is ["--organization-renewal-fixture", var renewalFixture])
+{
+    await OrganizationRenewalTests.RunAsync(Path.GetFullPath(renewalFixture));
+    return;
+}
 if (args is ["--compile-managed-console-fixture", var baselinePolicy, var fixtureOutput])
 {
     await ManagedPolicyConsoleFixture.Export(Path.GetFullPath(baselinePolicy), Path.GetFullPath(fixtureOutput));
