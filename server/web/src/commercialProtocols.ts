@@ -5,6 +5,27 @@ export type UnavailableMetric="connections_accepted"|"admissions_rejected"|"conn
 export type ObservedListener = {id:string;instanceId:string;type:"tls_tcp"|"quic_udp"|"wss_data";bind:string;port:number;state:"listening"|"draining"|"disabled"|"stopped";metricsUnavailable?:UnavailableMetric[];activeSessions:string|null;framesSent:string|null;framesReceived:string|null;bytesSent:string|null;bytesReceived:string|null};
 export type ProtocolOrganization = {organizationId:string;state:"observed"|"unconfigured"|"unavailable";data:{revision:string;listeners:ObservedListener[]}|null};
 export type ProtocolSnapshot = {protocols:ProtocolContract[];organizations:ProtocolOrganization[]|null;runtimeAvailable:boolean;reason:string|null};
+const listenerTypeByProtocol: Readonly<Partial<Record<string, ObservedListener["type"]>>> = {
+ "tls-tcp": "tls_tcp",
+ quic: "quic_udp",
+ wss: "wss_data",
+};
+export function protocolRuntime(snapshot: ProtocolSnapshot, protocol: ProtocolContract) {
+ const type = Object.hasOwn(listenerTypeByProtocol, protocol.id) ? listenerTypeByProtocol[protocol.id] : undefined;
+ const organizations = snapshot.organizations ?? [];
+ const listeners = type ? organizations.flatMap(organization =>
+  (organization.data?.listeners ?? []).filter(listener => listener.type === type)
+ ) : [];
+ if (listeners.some(listener => listener.state === "listening")) return { state: "listening" as const, listeners };
+ if (listeners.some(listener => listener.state === "draining")) return { state: "draining" as const, listeners };
+ if (protocol.implementation === "unavailable")
+  return { state: protocol.id === "quic" ? "paused" as const : "unavailable" as const, listeners };
+ if (listeners.some(listener => listener.state === "stopped" || listener.state === "disabled"))
+  return { state: "stopped" as const, listeners };
+ if (snapshot.organizations === null || organizations.some(organization => organization.state === "unavailable") || !type)
+  return { state: "unknown" as const, listeners };
+ return { state: "unconfigured" as const, listeners };
+}
 const id=(x:unknown,max:number)=>typeof x==="string"&&new RegExp(`^[A-Za-z0-9_-]{1,${max}}$`).test(x);
 const counter=(x:unknown)=>typeof x==="string"&&/^(0|[1-9][0-9]{0,19})$/.test(x)&&BigInt(x)<=18446744073709551615n;
 const knownMetrics = ["connections_accepted", "admissions_rejected", "connections_dropped", ...Object.values(listenerCounters)];
