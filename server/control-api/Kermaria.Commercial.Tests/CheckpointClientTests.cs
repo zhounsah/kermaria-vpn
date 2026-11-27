@@ -131,7 +131,7 @@ internal static class CheckpointClientTests
         object checkpoint = Activator.CreateInstance(checkpointType, constructors, null, [4UL, publication], null)!;
         object intent = Activator.CreateInstance(intentType, constructors, null,
             ["kermaria-confirmed-rights-application-v1", "org", "authority", "actor", "approved access", new string('e', 64),
-                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null, false], null)!;
+                checkpoint, baseline, 5UL, policy, trust, new string('f', 64), 100UL, null, false, null, null], null)!;
         void Check(ulong revision, string digest, string anchor, string floor, bool artifacts, ulong now, string expected)
         {
             object head = Activator.CreateInstance(headType, constructors, null, [revision, digest, anchor, floor, artifacts], null)!;
@@ -172,7 +172,7 @@ internal static class CheckpointClientTests
         object before = Make("IndexedCheckpoint", 4UL, new string('e', 64)), after = Make("IndexedCheckpoint", 5UL, new string('f', 64));
         object Application(string scope, string actor = "actor") => Make("ConfirmedRightsApplication",
             "kermaria-confirmed-rights-application-v1", "org", "authority", actor, "confirmed access", scope,
-            before, new string('a', 64), 5UL, policy, trust, null, 100UL, null, false);
+            before, new string('a', 64), 5UL, policy, trust, null, 100UL, null, false, null, null);
         object Source(string hash) => Make("InstalledLocalRightsSource", "fixture trust", trust, "fixture checkpoint",
             new byte[] { 1 }, after, new string('b', 64), hash, 12345, "fixture control path");
         var read = engine.GetMethod("ReadInstalledLocalTransition", methods)!;

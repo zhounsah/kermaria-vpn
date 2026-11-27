@@ -7,10 +7,13 @@ public static partial class EngineProvisionApi
     private sealed record ConfirmedRightsApplication(
         string Schema, string OrganizationId, string AuthorityId, string Actor, string Reason, string Scope,
         IndexedCheckpoint Before, string PreviousPolicySha256, ulong Revision, string PolicySha256, string TrustSha256,
-        string? CustodianPin, ulong SigningApprovalExpires, string? Outcome = null, bool StartWhenStopped = false)
+        string? CustodianPin, ulong SigningApprovalExpires, string? Outcome = null, bool StartWhenStopped = false,
+        AutomaticRenewalSettings? Renewal = null, DateTimeOffset? RenewalPreparedAt = null)
     {
         internal bool Pending => Outcome is null;
         internal bool LocalCustody => CustodianPin is null;
+        internal AutomaticRenewalTarget? RenewalTarget => Renewal is null ? null :
+            new(Before.Revision, PreviousPolicySha256, Revision, PolicySha256, TrustSha256);
         internal bool Valid => Schema == "kermaria-confirmed-rights-application-v1" &&
             ProductConfiguration.Id(OrganizationId) && ProductConfiguration.Id(AuthorityId) && ProductConfiguration.Id(Actor) &&
             !string.IsNullOrWhiteSpace(Reason) && Reason.Length <= 1024 && !Reason.Any(char.IsControl) &&
@@ -19,6 +22,10 @@ public static partial class EngineProvisionApi
             CommercialCheckpointClient.Digest(PolicySha256) && CommercialCheckpointClient.Digest(TrustSha256) &&
             (LocalCustody || CommercialCheckpointClient.Digest(CustodianPin)) && SigningApprovalExpires > 0 &&
             (LocalCustody || !StartWhenStopped) &&
+            (Renewal is null ? RenewalPreparedAt is null :
+                LocalCustody && !StartWhenStopped && RenewalPreparedAt.HasValue &&
+                Renewal is { Valid: true, Enabled: true, LocalCustody: true } && Renewal.OrganizationId == OrganizationId &&
+                Renewal.AuthorityId == AuthorityId && Renewal.Owner == Actor && Renewal.TrustAnchorSha256 == TrustSha256) &&
             Outcome is null or "applied" or "not_published";
     }
 
@@ -48,7 +55,7 @@ public static partial class EngineProvisionApi
     // Called under the engine policy gate and after rechecking the reviewed rights inputs.
     internal static async Task<bool> QueueConfirmedRightsApplication(string root, ConfigurationStore store,
         CommercialPolicyAuthoringApi.Approval approval, ulong revision, string previousPolicySha256, string trustSha256,
-        string actor, string reason, bool startWhenStopped, CancellationToken stop)
+        string actor, string reason, bool startWhenStopped, CancellationToken stop, AutomaticRenewalSettings? renewal = null)
     {
         try
         {
@@ -59,6 +66,9 @@ public static partial class EngineProvisionApi
             if (local is null && source?.StartupCustodian is null && custody is null) return false;
             if (!HasStandaloneRenewalAuthority(root, store) || approval.BaseCheckpoint is not { } reviewed || approval.Owner != actor)
                 throw new Refusal("confirmed_rights_application_scope_changed");
+            if (renewal is not null && (local is null || LoadAutomaticRenewalSettings(root) != renewal ||
+                approval.Custodian != renewal.Custodian || startWhenStopped))
+                throw new Refusal("automatic_renewal_scope_changed");
             EnsureNoPendingPolicyTransition(root);
             if (LoadAutomaticRenewalSettings(root) is { Enabled: true } &&
                 LoadAutomaticRenewalIntent(root) is { Applied: false })
@@ -77,7 +87,8 @@ public static partial class EngineProvisionApi
                 approval.OrganizationId, approval.AuthorityId, actor, reason,
                 AdmissionScope(owner.OperationId, owner.EngineConfigSha256, approval.OrganizationId),
                 before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, custody?.ServerCertificateSha256,
-                approval.ExpiresAt, StartWhenStopped: local is not null && startWhenStopped);
+                approval.ExpiresAt, StartWhenStopped: local is not null && startWhenStopped,
+                Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow);
             if (!application.Valid || application.SigningApprovalExpires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new Refusal("confirmed_rights_application_invalid");
             stop.ThrowIfCancellationRequested();
@@ -127,6 +138,8 @@ public static partial class EngineProvisionApi
             if (LoadRightsApplication(root) is not { Pending: true } pending) return false;
             if (administrator != pending.Actor || !HasStandaloneRenewalAuthority(root, store))
                 throw new Refusal("confirmed_rights_application_scope_changed");
+            if (pending.Renewal is { } renewal && LoadAutomaticRenewalSettings(root) != renewal)
+                throw new Refusal("automatic_renewal_scope_changed");
             var owner = Owner(root);
             ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             var head = CommercialPolicyAuthoringApi.ReadConfirmedPublicationHead(root, pending.OrganizationId, pending.AuthorityId, pending.Revision);

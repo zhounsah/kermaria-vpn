@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { auditHeaders } from "./auditReason";
 import { useLanguage } from "./i18n";
+import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
 import "./EngineConnectionWizard.css";
 
 type Props={organizationId:string;token?:string;disabled:boolean;onClose:(refresh:boolean)=>void};
@@ -243,5 +244,7 @@ export default function EngineConfigurationWizard({organizationId,token="",disab
  <details><summary>{t("Configuration existante — mode avancé","Existing configuration — advanced mode")}</summary><label>{t("Chemin de configuration commerciale existante","Existing commercial configuration path")}<input value={source} disabled={busy||installed} onChange={e=>{setSource(e.target.value);setValidated(false);}}/></label></details>
  <div className="ecw-actions"><button className="secondary" disabled={disabled||busy||!source||!reason.trim()||uncertain} onClick={()=>void act("validate")}>{t("Vérifier la préparation","Check preparation")}</button><button className="primary" disabled={disabled||busy||!validated||installed||uncertain} onClick={()=>void act("install")}>{t("Installer le service arrêté","Install stopped service")}</button><button className="secondary" disabled={disabled||busy||!installed||running===true||uncertain} onClick={()=>void act("start")}>{t("Démarrer le moteur","Start engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==true||uncertain} onClick={()=>void act("stop")}>{t("Arrêter le moteur","Stop engine")}</button><button className="secondary" disabled={disabled||busy||!installed||running!==false||uncertain} onClick={()=>void act("rollback")}>{t("Retirer le service créé","Remove created service")}</button></div>
  {uncertain&&<p>{t("Résultat incertain : fermez cet assistant et vérifiez les journaux et l’état du service avant toute nouvelle opération.","Uncertain outcome: close this wizard and check logs and service state before another operation.")}</p>}
- </section></div></div>;
+ </section>
+ {installed&&<AutomaticRenewalObservation organizationId={organizationId} token={token} disabled={disabled||busy||uncertain}/>}
+ </div></div>;
 }

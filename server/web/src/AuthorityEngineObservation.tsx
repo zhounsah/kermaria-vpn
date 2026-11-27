@@ -7,12 +7,14 @@ type Observation = { policyRevision: string; policySha256: string; observedAt: s
 
 type RenewalState = "waiting" | "pending" | "observed" | "error" | "unavailable" | "not_configured" | "disabled";
 
-function AutomaticRenewalObservation({ organizationId, authorityId, token, disabled }: {
-  organizationId: string; authorityId: string; token: string; disabled: boolean;
+export function AutomaticRenewalObservation({ organizationId, authorityId, token, disabled }: {
+  organizationId: string; authorityId?: string; token: string; disabled: boolean;
 }) {
   const { t } = useLanguage();
   const [state, setState] = useState<RenewalState | null>(null);
   const [canConfigure, setCanConfigure] = useState(false);
+  const [activeAuthority, setActiveAuthority] = useState<string | null>(null);
+  const [requiresServiceRestart, setRequiresServiceRestart] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -22,11 +24,13 @@ function AutomaticRenewalObservation({ organizationId, authorityId, token, disab
     let reading = false;
     setState(null);
     setCanConfigure(false);
+    setActiveAuthority(null);
+    setRequiresServiceRestart(false);
     async function readStatus() {
       if (reading || document.hidden) return;
       reading = true;
       try {
-        const query = new URLSearchParams({ organizationId, authorityId });
+        const query = new URLSearchParams({ organizationId, ...(authorityId ? { authorityId } : {}) });
         const response = await fetch(`${path}?${query}`, {
           credentials: "same-origin", cache: "no-store",
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
@@ -36,14 +40,21 @@ function AutomaticRenewalObservation({ organizationId, authorityId, token, disab
         const value: unknown = await response.json();
         if (!isObject(value) || typeof value.state !== "string") throw new Error("invalid_renewal_status");
         if (controller.signal.aborted) return;
+        const returnedAuthority = typeof value.authorityId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.authorityId) &&
+          value.organizationId === organizationId && (!authorityId || authorityId === value.authorityId) ? value.authorityId : null;
+        setRequiresServiceRestart(value.requiresServiceRestart === true);
         if (value.state === "unavailable" || value.state === "not_configured") {
-          setCanConfigure(value.state === "not_configured" && value.canConfigure === true);
+          const selectable = value.state === "not_configured" && value.canConfigure === true && returnedAuthority !== null;
+          setActiveAuthority(selectable ? returnedAuthority : null);
+          setCanConfigure(selectable);
           setState(value.state);
         }
-        else if (value.organizationId !== organizationId || value.authorityId !== authorityId)
-          { setCanConfigure(false); setState(null); }
+        else if (returnedAuthority === null) {
+          setActiveAuthority(null); setCanConfigure(false); setState(null);
+        }
         else if (value.state === "waiting" || value.state === "pending" || value.state === "observed" || value.state === "error" || value.state === "disabled") {
-          setCanConfigure(true);
+          setActiveAuthority(returnedAuthority);
+          setCanConfigure(value.canConfigure !== false);
           setState(value.state);
         }
         else throw new Error("invalid_renewal_status");
@@ -56,9 +67,12 @@ function AutomaticRenewalObservation({ organizationId, authorityId, token, disab
     return () => { controller.abort(); window.clearInterval(cycle); };
   }, [organizationId, authorityId, token, refresh]);
   async function configure(enabled: boolean) {
-    if (disabled || busy || !canConfigure) return;
-    if (enabled && !window.confirm(t("Autoriser ce serveur à renouveler cette politique avant son expiration, à droits inchangés ?",
-      "Allow this server to renew this policy before expiry with the same permissions?"))) return;
+    if (disabled || busy || !canConfigure || !activeAuthority) return;
+    if (enabled && !window.confirm(requiresServiceRestart
+      ? t("Autoriser le renouvellement avant expiration, à droits inchangés, ainsi que le redémarrage du service VPN ? Les sessions actives peuvent être interrompues.",
+        "Authorize renewal before expiry with unchanged permissions and a VPN service restart? Active sessions may be interrupted.")
+      : t("Autoriser ce serveur à renouveler cette politique avant son expiration, à droits inchangés ?",
+        "Allow this server to renew this policy before expiry with the same permissions?"))) return;
     const reason = enabled ? t("Activation du renouvellement automatique", "Enable automatic renewal") :
       t("Désactivation du renouvellement automatique", "Disable automatic renewal");
     setBusy(true); setFailure(false);
@@ -66,7 +80,8 @@ function AutomaticRenewalObservation({ organizationId, authorityId, token, disab
       const response = await fetch(path, {
         method: "PUT", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json", ...auditHeaders(reason), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ organizationId, authorityId, enabled }),
+        body: JSON.stringify({ organizationId, authorityId: activeAuthority, enabled,
+          ...(enabled && requiresServiceRestart ? { acceptServiceRestart: true } : {}) }),
       });
       if (!response.ok) throw new Error("renewal_configuration_refused");
     } catch { setFailure(true); }
@@ -89,8 +104,8 @@ function AutomaticRenewalObservation({ organizationId, authorityId, token, disab
     {canConfigure && <button type="button" className="secondary" disabled={disabled || busy} onClick={() => void configure(enable)}>
       {enable ? t("Activer le renouvellement", "Enable renewal") : t("Désactiver le renouvellement", "Disable renewal")}
     </button>}
-    {failure && <p role="alert">{t("Modification non confirmée. Vérifiez la politique active et le dépositaire.",
-      "Change unconfirmed. Check the active policy and the custodian.")}</p>}
+    {failure && <p role="alert">{t("Modification non confirmée. Vérifiez l’état du moteur et de la politique active.",
+      "Change unconfirmed. Check the engine and active policy state.")}</p>}
   </section>;
 }
 

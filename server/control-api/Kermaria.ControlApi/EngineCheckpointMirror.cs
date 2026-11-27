@@ -128,7 +128,8 @@ public static partial class EngineProvisionApi
             throw new Refusal("automatic_renewal_authority_mismatch");
         var settings = LoadConfiguredCheckpointCustodian(root, delegation.OrganizationId, delegation.AuthorityId, indexed.Checkpoint)
             ?? throw new Refusal("checkpoint_custodian_configuration_required");
-        RequireConfiguredStartupCustodian(indexed.StartupCustodian, settings, delegation.CustodianServerCertificateSha256);
+        RequireConfiguredStartupCustodian(indexed.StartupCustodian, settings,
+            delegation.CustodianServerCertificateSha256 ?? throw new Refusal("automatic_renewal_requires_indexed_custody"));
         byte[] local = Read(indexed.Checkpoint, 65536, false);
         var expected = JsonSerializer.Deserialize<IndexedCheckpoint>(local, CommercialCheckpointClient.Json);
         if (expected is not { Valid: true } || expected.Revision != target.PreviousRevision)

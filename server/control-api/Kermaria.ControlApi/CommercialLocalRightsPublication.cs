@@ -509,7 +509,7 @@ public static partial class CommercialPolicyAuthoringApi
     internal static async Task<AutomaticRenewalResult> SignAutomaticRenewal(
         string root, ConfigurationStore product, AutomaticRenewalSettings expected,
         Func<byte[], CancellationToken, Task<byte[]>> runAuthority,
-        Func<AutomaticRenewalTarget, CancellationToken, Task> beforePublish, CancellationToken cancellationToken)
+        Func<AutomaticRenewalTarget, Approval, CancellationToken, Task> beforePublish, CancellationToken cancellationToken)
     {
         if (expected is not { Valid: true, Enabled: true })
             throw new InvalidDataException("automatic_renewal_request_invalid");
@@ -579,7 +579,8 @@ public static partial class CommercialPolicyAuthoringApi
                 string policyHash = hashed.GetProperty("policySha256").GetString() ?? "";
                 if (!IsPolicyDigest(policyHash)) throw new InvalidDataException("automatic_renewal_hash_invalid");
                 var approval = new Approval(3, "PRODUCTION_NEW_INSTALLATION", "ADVANCE", authorityId, organizationId,
-                    owner, custodian, now, Math.Min(policy.ExpiresAt, now + 14400), policyHash, files["profileSha256"], state.PublicKeySha256,
+                    owner, custodian, now, Math.Min(policy.ExpiresAt, now + (expected.LocalCustody ? 180UL : 14400UL)),
+                    policyHash, files["profileSha256"], state.PublicKeySha256,
                     checkpoint, HashRevocationReview(revocations), revocations.ExcludedAuthoritySha256, revocations.RequiredRevokedSubjects, policy.ExpiresAt);
                 var request = new AuthoringRequest("publish", null, new PublicationRequest(policy, approval, state.IssuerPath, state.PublicKeyPath,
                     files["history"], files["trustAnchor"], trustSha256));
@@ -588,7 +589,6 @@ public static partial class CommercialPolicyAuthoringApi
                 if (!IsPolicyDigest(confirmation) || prepared.GetProperty("policySha256").GetString() != policyHash)
                     throw new InvalidDataException("automatic_renewal_signer_review_changed");
                 var target = new AutomaticRenewalTarget(previous.Revision, priorHash, policy.Revision, policyHash, trustSha256);
-                await beforePublish(target, cancellationToken);
                 var current = await CaptureRenewalInputs(root, hub, revision, previous, product, directory, cancellationToken);
                 if (!SameRenewalInputs(snapshot.Inputs, current.Inputs)) throw new InvalidDataException("policy_renewal_inputs_changed");
                 if (!EngineProvisionApi.HasStandaloneRenewalAuthority(root, product))
@@ -603,6 +603,7 @@ public static partial class CommercialPolicyAuthoringApi
                 if (currentFiles["trustAnchorSha256"] != trustSha256 || currentHead.GetProperty("revision").GetUInt64() != previous.Revision ||
                     currentHead.GetProperty("policySha256").GetString() != priorHash || currentHead.GetProperty("historySha256").GetString() != Hash(history))
                     throw new InvalidDataException("automatic_renewal_current_policy_changed");
+                await beforePublish(target, approval, cancellationToken);
                 var published = ReadUniqueJson(await Run(Payload(request, authorityRoot, owner, true, confirmation)));
                 if (published.GetProperty("policySha256").GetString() != policyHash)
                     throw new InvalidDataException("automatic_renewal_publication_unconfirmed");
@@ -614,7 +615,7 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     internal static async Task<AutomaticRenewalTarget?> TrySignAutomaticRenewal(string root, ConfigurationStore product,
-        AutomaticRenewalSettings settings, Func<AutomaticRenewalTarget, CancellationToken, Task> beforePublish, CancellationToken stop)
+        AutomaticRenewalSettings settings, Func<AutomaticRenewalTarget, Approval, CancellationToken, Task> beforePublish, CancellationToken stop)
     {
         var result = await SignAutomaticRenewal(root, product, settings, EngineProvisionApi.RunPolicyAuthority, beforePublish, stop);
         return result.Target;

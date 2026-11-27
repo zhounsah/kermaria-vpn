@@ -51,7 +51,8 @@ public static partial class EngineProvisionApi
     }
 
     private static async Task RequireLocalRightsPredecessor(string root, string organization, string authority,
-        InstalledLocalRightsSource source, IndexedCheckpoint before, string policySha256, CancellationToken stop)
+        InstalledLocalRightsSource source, IndexedCheckpoint before, string policySha256, CancellationToken stop,
+        AutomaticRenewalTarget? renewal = null)
     {
         var files = await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root, "policy-authority"), organization, authority,
             RunPolicyAuthority, stop);
@@ -59,6 +60,8 @@ public static partial class EngineProvisionApi
             !Equal(source.CheckpointPath, files["checkpoint"]) || source.ProfileSha256 != files["profileSha256"] ||
             !Equal(policySha256, Hash(Read(files["document"], CommercialPolicyDocumentLimit, false))))
             throw new Refusal("confirmed_rights_checkpoint_changed");
+        if (renewal is not null)
+            RequireTimeOnlyRenewal(Read(files["history"], 16 * 1024 * 1024, false), renewal);
     }
 
     private static async Task<bool> ResumeLocalRightsApplication(string root, ConfigurationStore store,
@@ -74,7 +77,7 @@ public static partial class EngineProvisionApi
             if (work != RightsApplicationWork.Apply || receipt is null || source.Floor.PublicationSha256 != head.PublicationSha256)
                 throw new Refusal("confirmed_rights_application_scope_changed");
             if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop))
-                SaveRightsApplication(root, pending with { Outcome = "applied" });
+                CompleteLocalRightsApplication(root, pending);
             return true;
         }
 
@@ -98,7 +101,7 @@ public static partial class EngineProvisionApi
                 await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
                     pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
                     pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
-                    pending.Actor, RunPolicyAuthority, stop);
+                    pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget);
                 var request = new TransitionRequest(pending.OrganizationId, pending.AuthorityId, pending.Reason,
                     ExpectedPolicySha256: pending.PolicySha256, StartWhenStopped: pending.StartWhenStopped);
                 var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop);
@@ -115,11 +118,24 @@ public static partial class EngineProvisionApi
                 if (installedReceipt is null || installed.Floor.PublicationSha256 != head.PublicationSha256)
                     throw new Refusal("confirmed_rights_application_scope_changed");
                 if (await ObserveLocalRightsTransition(root, pending, installedOwner, installed, installedReceipt, stop))
-                    SaveRightsApplication(root, pending with { Outcome = "applied" });
+                    CompleteLocalRightsApplication(root, pending);
                 return true;
             default:
                 throw new Refusal("confirmed_rights_application_invalid");
         }
+    }
+
+    internal static void RequireTimeOnlyRenewal(byte[] history, AutomaticRenewalTarget renewal)
+    {
+        if (!renewal.Valid || !MatchesIndexedAutomaticRenewal(history, renewal, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())))
+            throw new InvalidDataException("Automatic renewal must preserve all rights");
+    }
+
+    private static void CompleteLocalRightsApplication(string root, ConfirmedRightsApplication application)
+    {
+        if (application.Renewal is { } renewal && application.RenewalTarget is { } target && application.RenewalPreparedAt is { } prepared)
+            SaveAutomaticRenewalIntent(root, new AutomaticRenewalIntent(renewal, target, prepared, Applied: true, ObservedAt: DateTimeOffset.UtcNow));
+        SaveRightsApplication(root, application with { Outcome = "applied" });
     }
 
     private static LocalRightsTransitionReceipt? ReadInstalledLocalTransition(string root, ConfirmedRightsApplication application,
@@ -165,7 +181,8 @@ public static partial class EngineProvisionApi
         EnsureNoPendingPolicyTransition(root, allowIndexedPolicyChange: true, exceptTransition: directory);
         var payload = VerifyPayload();
         if (!Equal(owner.Command, Command(payload.Host, HostConfig(root)))) throw new Refusal("service_identity_changed");
-        await RequireLocalRightsPredecessor(root, pending.OrganizationId, pending.AuthorityId, source, source.Floor, pending.PolicySha256, stop);
+        await RequireLocalRightsPredecessor(root, pending.OrganizationId, pending.AuthorityId, source, source.Floor,
+            pending.PolicySha256, stop, pending.RenewalTarget);
         using var service = new ServiceController(ServiceName);
         service.Refresh();
         if (!File.Exists(resolved) && !File.Exists(startAttempted))

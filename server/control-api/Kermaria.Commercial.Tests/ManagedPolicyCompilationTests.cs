@@ -18,7 +18,7 @@ internal static class ManagedPolicyCompilationTests
         object Settings(string organization = "org", string authority = "authority", string owner = "owner", string custodian = "custodian",
             string? anchor = null, string? checkpoint = null, bool enabled = true, uint lead = 3600) =>
             Activator.CreateInstance(settingsType, "kermaria-automatic-renewal-v1", enabled, organization, authority, owner, custodian,
-                anchor ?? firstHash, checkpoint ?? firstHash, lead)!;
+                anchor ?? firstHash, checkpoint ?? firstHash, lead, false)!;
         var authorized = Settings();
         checkDelegation.Invoke(null, [authorized, Settings()]);
         check(true);

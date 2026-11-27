@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Kermaria.Configuration;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
@@ -12,10 +14,19 @@ internal static class OrganizationRenewalTests
         var decide = Type("CommercialAutomaticRenewalService").GetMethod("Decide", BindingFlags.Static | BindingFlags.NonPublic)!;
         string prior = new('a', 64), next = new('b', 64), pin = new('c', 64);
         object settings = Value("AutomaticRenewalSettings", "kermaria-automatic-renewal-v1", true,
-            "fixture-org", "fixture-authority", "fixture-owner", "fixture-custodian", pin, prior, 600U);
+            "fixture-org", "fixture-authority", "fixture-owner", "fixture-custodian", pin, prior, 600U, false);
+        object Delegation(string? serverPin, bool restart) => Value("AutomaticRenewalSettings", "kermaria-automatic-renewal-v1", true,
+            "fixture-org", "fixture-authority", "fixture-owner", "fixture-custodian", pin, serverPin, 600U, restart);
+        bool Valid(object value) => (bool)value.GetType().GetProperty("Valid", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value)!;
+        var local = Delegation(null, true);
+        if (!Valid(settings) || !Valid(local) || Valid(Delegation(null, false)) || Valid(Delegation(pin, true)))
+            throw new InvalidOperationException("Renewal custody and restart consent do not agree");
         object target = Value("AutomaticRenewalTarget", 1UL, prior, 2UL, next, pin);
         object pending = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, false, null);
         object observed = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, true, DateTimeOffset.UtcNow);
+        if (Valid(Value("AutomaticRenewalIntent", local, target, DateTimeOffset.UtcNow, false, null)) ||
+            !Valid(Value("AutomaticRenewalIntent", local, target, DateTimeOffset.UtcNow, true, DateTimeOffset.UtcNow)))
+            throw new InvalidOperationException("Local renewal must use the protected application intent until observed");
 
         void Check(ulong revision, string hash, ulong expiry, object? intent, string expected)
         {
@@ -33,9 +44,43 @@ internal static class OrganizationRenewalTests
         Check(2, next, 5000, observed, "Wait");
     }
 
+    static void CheckLocalRenewalPolicy()
+    {
+        ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var policy = new PolicyAuthoring.Policy(2, false, "fixture-org", 4, now - 100, now - 10, 4, 4,
+            [], [], [], null, [], IpAccessRules: [new("fixture-hub", "deny", "any", "192.0.2.0/24", "198.51.100.0/24", null)]);
+        var next = policy with { Revision = 5, IssuedAt = now - 20, ExpiresAt = now + 600 };
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        byte[] Document(PolicyAuthoring.Policy input) => JsonSerializer.SerializeToUtf8Bytes(input, options);
+        static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        static object Entry(byte[] document) => new
+        {
+            document = JsonSerializer.SerializeToUtf8Bytes(new { policy_document = document.Select(item => (int)item).ToArray() })
+                .Select(item => (int)item).ToArray()
+        };
+        byte[] original = Document(policy), renewed = Document(next);
+        var targetType = typeof(EngineProvisionApi).Assembly.GetType("AutomaticRenewalTarget", throwOnError: true)!;
+        object Target(byte[] document) => Activator.CreateInstance(targetType, 4UL, Digest(original), 5UL, Digest(document), new string('a', 64))!;
+        var verify = typeof(EngineProvisionApi).GetMethod("RequireTimeOnlyRenewal", BindingFlags.Static | BindingFlags.NonPublic)!;
+        void Check(byte[] candidate, object target, bool accepted)
+        {
+            byte[] history = JsonSerializer.SerializeToUtf8Bytes(new[] { Entry(original), Entry(candidate) });
+            try { verify.Invoke(null, [history, target]); }
+            catch (TargetInvocationException error) when (!accepted && error.InnerException is InvalidDataException) { return; }
+            if (!accepted) throw new InvalidOperationException("Local renewal accepted different rights or a different policy digest");
+        }
+        Check(renewed, Target(renewed), accepted: true);
+        byte[] altered = Document(next with { IpAccessRules = [policy.IpAccessRules![0] with { Action = "allow" }] });
+        Check(altered, Target(renewed), accepted: false);
+        Check(altered, Target(altered), accepted: false);
+        byte[] late = Document(next with { IssuedAt = now - 5 });
+        Check(late, Target(late), accepted: false);
+    }
+
     internal static async Task RunAsync(string fixtureDirectory)
     {
         CheckScheduler();
+        CheckLocalRenewalPolicy();
         const string org = "fixture-org", selected = "primary-hub", secondary = "secondary-hub";
         string root = Path.Combine(Path.GetFullPath(fixtureDirectory), "organization-renewal-" + Guid.NewGuid().ToString("N"));
         StorageSecurity.EnsurePrivateDirectory(root);

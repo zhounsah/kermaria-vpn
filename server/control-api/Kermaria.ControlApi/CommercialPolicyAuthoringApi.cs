@@ -607,12 +607,14 @@ public static partial class CommercialPolicyAuthoringApi
 
     internal static async Task RegisterConfirmedLocalRights(string root, string organization, string authority, ulong revision,
         string policySha256, string trustPath, string trustSha256, string profileSha256, string checkpointPath,
-        byte[] startingCheckpoint, string scratch, string actor, Func<byte[], CancellationToken, Task<byte[]>> runner, CancellationToken stop)
+        byte[] startingCheckpoint, string scratch, string actor, Func<byte[], CancellationToken, Task<byte[]>> runner,
+        CancellationToken stop, AutomaticRenewalTarget? renewal = null)
     {
         // Verify the exact predecessor against the signed prefix before moving the
         // registration. The installed engine keeps its old checkpoint until cutover.
         var verified = await ResolveIndexedPublication(root, organization, authority, revision, policySha256, trustPath,
             trustSha256, profileSha256, checkpointPath, startingCheckpoint, scratch, runner, stop);
+        if (renewal is not null) EngineProvisionApi.RequireTimeOnlyRenewal(verified.History, renewal);
         var request = new PlaceTrustRequest(organization, authority, revision, true, policySha256, trustSha256);
         var plan = await PlanPlacement(root, request, runner, stop);
         var selectedHead = ReadUniqueJson(plan.CheckpointBytes).Deserialize<Checkpoint>(CliJson);

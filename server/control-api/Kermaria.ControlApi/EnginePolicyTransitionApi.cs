@@ -276,7 +276,7 @@ public static partial class EngineProvisionApi
         if (!await Gate.WaitAsync(0, stop)) return false;
         try
         {
-            if (!target.Valid || target.TrustAnchorSha256 != settings.TrustAnchorSha256 ||
+            if (settings.LocalCustody || !target.Valid || target.TrustAnchorSha256 != settings.TrustAnchorSha256 ||
                 LoadAutomaticRenewalSettings(root) != settings || !HasStandaloneRenewalAuthority(root, store))
                 throw new Refusal("automatic_renewal_scope_changed");
             var input = new IndexedStageRequest(settings.OrganizationId, settings.AuthorityId, target.Revision,

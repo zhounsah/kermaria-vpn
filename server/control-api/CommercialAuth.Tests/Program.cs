@@ -581,9 +581,10 @@ try{
  using (await Check("anonymous automatic renewal enable refused", anonymous, automaticRenewal,
      HttpStatusCode.Unauthorized, HttpMethod.Put, armRenewal, true)) { }
  using (var renewal = await Check("fresh installation has no automatic renewal delegation", authenticated, automaticRenewal, HttpStatusCode.OK))
-     if (renewal.RootElement.GetProperty("state").GetString() != "not_configured")
+     if (renewal.RootElement.GetProperty("state").GetString() != "not_configured" ||
+         renewal.RootElement.GetProperty("canConfigure").GetBoolean() || renewal.RootElement.GetProperty("requiresServiceRestart").GetBoolean())
          throw new InvalidOperationException("Fresh installation activated renewal automatically");
- using (await Check("automatic renewal requires an installed indexed authority", authenticated, automaticRenewal,
+ using (await Check("automatic renewal requires installed managed custody", authenticated, automaticRenewal,
      HttpStatusCode.Conflict, HttpMethod.Put, armRenewal, true)) { }
  if (File.Exists(Path.Combine(root, "automatic-renewal.json")))
      throw new InvalidOperationException("Unqualified authority could provision automatic renewal");
