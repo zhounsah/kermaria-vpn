@@ -273,6 +273,9 @@ NetworkNamespacePath=/run/netns/$ns
 ExecStartPre=/usr/bin/test -s $base/$side/xl2tpd/xl2tpd.conf
 ExecStart=$lib/xl2tpd $side
 KillMode=control-group
+# xl2tpd exits with status 1 on SIGTERM. Readback still requires a live
+# MainPID and its UDP listener before reporting an enabled protocol.
+SuccessExitStatus=1
 TimeoutStopSec=15
 EOF
 done
