@@ -10,7 +10,10 @@ use std::{
 };
 
 const USAGE: &str =
-    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri> | vici-probe-access <unix-uri> <32-hex-id> | vici-probe-certified-ikev2 <unix-uri> <32-hex-id> <server.der> <peer.der>";
+    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri> | vici-managed-lease <unix-uri> | vici-probe-access <unix-uri> <32-hex-id> | vici-probe-certified-ikev2 <unix-uri> <32-hex-id> <server.der> <peer.der>";
+
+#[cfg(any(target_os = "linux", windows))]
+mod managed_lease;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,6 +51,10 @@ fn read(path: impl AsRef<Path>, maximum: usize) -> io::Result<Vec<u8>> {
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        #[cfg(any(target_os = "linux", windows))]
+        [action, uri] if action == "vici-managed-lease" => {
+            managed_lease::run(uri.to_str().ok_or("invalid VICI URI")?)?;
+        }
         [action, file] if action == "validate" => {
             let bytes = read(file, MAX_DOCUMENT_BYTES)?;
             let tunnel = Tunnel::parse(&bytes)?;

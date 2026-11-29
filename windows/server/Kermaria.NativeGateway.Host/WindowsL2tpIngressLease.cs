@@ -15,7 +15,7 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
     private readonly L2tpWfpTransportBinding binding;
     private readonly IServerAuthorization authorization;
     private readonly TimeProvider clock;
-    private readonly DateTimeOffset expiresAt;
+    private long expiryUtcTicks;
     private readonly byte[] clientAddress;
     private int closed;
     private int processing;
@@ -30,11 +30,12 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
         this.binding = binding;
         this.authorization = authorization;
         this.clock = clock;
-        this.expiresAt = expiresAt;
+        expiryUtcTicks = expiresAt.UtcTicks;
         this.clientAddress = clientAddress;
     }
 
     internal Guid LeaseId { get; }
+    internal bool IsOpen => Volatile.Read(ref closed) == 0 && clock.GetUtcNow().UtcTicks < Volatile.Read(ref expiryUtcTicks);
     internal ulong SaContextId => binding.SaContextId;
     internal string PeerToken => FormattableString.Invariant($"ipsec:{LeaseId:D}:{SaContextId}");
 
@@ -122,12 +123,36 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
         VerifyAssociation();
     }
 
+    /// <summary>Send only a well-formed IPv4 packet addressed to this lease over its attested socket.</summary>
+    internal async ValueTask<bool> SendIpv4Async(L2tpPppCoordinator coordinator, ReadOnlyMemory<byte> packet,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        if (coordinator.LeaseId != LeaseId)
+            throw new UnauthorizedAccessException("The PPP coordinator belongs to another lease.");
+        if (!HasAssignedAddress(packet.Span, 16)) return false;
+        try
+        {
+            VerifyAssociation();
+            if (!coordinator.TrySendIpv4(PeerToken, packet.Span, out var wire))
+                throw new UnauthorizedAccessException("PPP IPv4 data is not open for this lease.");
+            await SendReplyAsync(wire, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch { coordinator.Dispose(); Dispose(); throw; }
+    }
+
     private bool HasAssignedSource(ReadOnlySpan<byte> packet)
     {
-        if (packet.Length < 20 || packet[0] >> 4 != 4) return false;
+        return HasAssignedAddress(packet, 12);
+    }
+
+    private bool HasAssignedAddress(ReadOnlySpan<byte> packet, int addressOffset)
+    {
+        if (packet.Length is < 20 or > 1500 || packet[0] >> 4 != 4) return false;
         int headerLength = (packet[0] & 0x0f) * 4;
         return headerLength >= 20 && headerLength <= packet.Length &&
-            BinaryPrimitives.ReadUInt16BigEndian(packet[2..]) == packet.Length && packet.Slice(12, 4).SequenceEqual(clientAddress);
+            BinaryPrimitives.ReadUInt16BigEndian(packet[2..]) == packet.Length && packet.Slice(addressOffset, 4).SequenceEqual(clientAddress);
     }
 
     internal async ValueTask<int> ReceiveAsync(Memory<byte> packet, CancellationToken cancellationToken)
@@ -148,10 +173,17 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
         }
     }
 
-    private void VerifyAssociation()
+    internal void UpdateDeadline(DateTimeOffset deadline)
+    {
+        VerifyAssociation();
+        if (deadline <= clock.GetUtcNow()) throw new UnauthorizedAccessException("The renewed L2TP lease is expired.");
+        Volatile.Write(ref expiryUtcTicks, deadline.UtcTicks);
+    }
+
+    internal void VerifyAssociation()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref closed) != 0, this);
-        if (clock.GetUtcNow() >= expiresAt) throw new UnauthorizedAccessException("L2TP lease expired.");
+        if (!IsOpen) throw new UnauthorizedAccessException("L2TP lease expired.");
         authorization.Check();
         var current = evidence.ReadStrongSwanTransport(binding.Transport);
         if (current is null || current.SaContextId != binding.SaContextId || current.Cipher != binding.Cipher)

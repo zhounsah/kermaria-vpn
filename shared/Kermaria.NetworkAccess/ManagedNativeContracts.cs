@@ -58,7 +58,8 @@ public sealed record NativeGatewayRuntimeConfig(string Schema, string Mode, Guid
     ushort WireGuardListenPort, string WireGuardLibraryPath, string WireGuardLibrarySha256,
     string WireGuardToolPath, string WireGuardToolSha256, string BorrowedNatName, string BorrowedNatPrefix,
     string[] ExistingReservations,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WindowsIpsecRegistrationSha256 = null);
 
 public static class ManagedNativeContract
 {

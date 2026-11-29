@@ -24,6 +24,15 @@ Check(HostConfiguration.AllowsProtocol(cfg, "wireguard"), "configuration histori
 Check(!HostConfiguration.AllowsProtocol(cfg with { EnabledProtocols = [] }, "ikev2"), "liste vide refuse même IKEv2");
 Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["ikev2", "ikev2"] }), "protocole natif dupliqué refusé");
 Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["sstp"] }), "protocole hors liste refusé");
+var windowsIpsec = cfg with { PhysicalAddress = "192.168.55.10", EnabledProtocols = ["l2tp_ipsec"], WindowsIpsecRegistrationSha256 = new string('A',64) };
+HostConfiguration.Validate(windowsIpsec);
+Reject(() => HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["l2tp_ipsec", "ikev2"] }), "IKEv2 non annoncé par le fournisseur sans plan de données IKEv2");
+Reject(() => HostConfiguration.Validate(windowsIpsec with { PhysicalAddress = "203.0.113.1" }), "fournisseur IPsec Windows limité à une adresse privée");
+var controllerProof = new WindowsIpsecToolReply("established", 1, 2, 3, 4);
+WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerProof);
+WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof);
+Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerProof with { InboundSpi = null }), "association VICI sans SPI entrant refusée");
+Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof with { State = "waiting" }), "attente VICI avec identifiants actifs refusée");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=0}),"port de contrôle nul refusé");
 HostConfiguration.Validate(cfg with { ControlPort = 24443 });
@@ -69,6 +78,14 @@ Reject(()=>new HostLedger(torn,digest),"écriture partielle entre ancre et journ
 Reject(()=>tornLedger.Begin(Guid.NewGuid(),digest),"instance non durable définitivement fermée");
 
 var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
+var windowsStore = new MemoryStore();
+var windowsLedger = new HostLedger(windowsStore, HostConfiguration.StateDigest(windowsIpsec));
+await using (var windowsHost = new HostCoordinator(windowsIpsec, windowsLedger, new FixtureAdmission(new()),
+    new FixtureTransport(windowsIpsec, clock, new()), clock))
+{
+    var selection = Reply(await windowsHost.HandleAsync(new("protocols", Guid.NewGuid(), Guid.Empty), false, default)).ProtocolSelection;
+    Check(selection is { Provisioned: ["l2tp_ipsec"], Enabled: [] }, "L2TP Windows provisionné et désactivé avant choix Web");
+}
 var ikeProvider = new FixtureTransport(ikeOnly, clock, new());
 var ikeStore = new MemoryStore();
 var ikeLedger = new HostLedger(ikeStore, HostConfiguration.StateDigest(ikeOnly));

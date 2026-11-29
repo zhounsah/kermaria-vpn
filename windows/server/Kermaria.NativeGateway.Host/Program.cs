@@ -1,8 +1,5 @@
-using System.Security.Cryptography;
 using System.Security.Principal;
-using System.Text.Json;
 using Kermaria.NativeGateway.Host;
-using Kermaria.NetworkAccess;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 var command=HostCommand.Parse(args);
@@ -20,12 +17,26 @@ internal sealed class NativeGatewayWorker(RuntimeOptions options):BackgroundServ
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var root=new HostRoot(options.ConfigPath);var config=root.Config;var ledger=root.Ledger;
-        var admission=new PersistentHostAdmission(config,root.Store,root.Digest,WindowsHostTransport.EnsureNoExistingPpp,requirePrepared:true);
-        HostCoordinator? coordinator=null;WindowsHostTransport? transport=null;
+        bool nativeWindows = config.WindowsIpsecRegistrationSha256 is not null;
+        var admission = new PersistentHostAdmission(config, root.Store, root.Digest,
+            nativeWindows ? WindowsIpsecDaemonScope.RequireRrasInactive : WindowsHostTransport.EnsureNoExistingPpp,
+            requirePrepared: true);
+        HostCoordinator? coordinator = null;
+        INativeHostTransport? transport = null;
         try
         {
-            transport=new WindowsHostTransport(config,c=>(coordinator??throw new UnauthorizedAccessException("Host pas encore prêt.")).ValidateTransportContext(c),id=>coordinator?.Revoke(id),admission.EnsureIntact);
-            await transport.InitializeAsync(stoppingToken);
+            if (nativeWindows)
+            {
+                transport = new WindowsNativeL2tpHostTransport(config, WindowsIpsecRegistration.Read(config));
+            }
+            else
+            {
+                var legacy = new WindowsHostTransport(config,
+                    context => (coordinator ?? throw new UnauthorizedAccessException("Host pas encore prêt.")).ValidateTransportContext(context),
+                    lease => coordinator?.Revoke(lease), admission.EnsureIntact);
+                transport = legacy;
+                await legacy.InitializeAsync(stoppingToken);
+            }
             coordinator=new(config,ledger,admission,transport);
             HostAudit.Log.Resource("capacity.global-native-one",config.ServerMachineId.ToString("D"),1);
             HostAudit.Log.Resource("host.ready",config.ServerMachineId.ToString("D"),ledger.Epoch);

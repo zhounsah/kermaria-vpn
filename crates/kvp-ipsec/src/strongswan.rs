@@ -59,6 +59,8 @@ pub struct Ikev2LeaseAssociation {
     pub assigned_address: Ipv4Addr,
     pub bytes_in: u64,
     pub bytes_out: u64,
+    pub inbound_spi: u32,
+    pub outbound_spi: u32,
 }
 #[derive(Debug)]
 pub enum BackendError {
@@ -313,6 +315,74 @@ impl StrongSwan {
         self.release_ikev2_address(lease_id)
     }
 
+    /// Stage a single certificate-bound, passive IKEv1 transport-mode L2TP CHILD.
+    /// The caller owns the lease namespace, IPsec policy and data-denial gate.
+    pub fn stage_l2tp_lease(&self, lease: &Ikev2LeaseProfile<'_>) -> Result<(), BackendError> {
+        let name = l2tp_access_name(lease.lease_id)?;
+        let configuration = certified_l2tp_configuration(lease)?;
+        if self.connections()?.contains(&name) {
+            return Err(BackendError::Rejected);
+        }
+        let result = (|| {
+            self.load_named_configuration(&name, &configuration)?;
+            if !self.connections()?.contains(&name) {
+                return Err(BackendError::Protocol);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.close_l2tp_lease(lease.lease_id)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// The caller must revoke data permits before withdrawing this exact lease name.
+    pub fn close_l2tp_lease(&self, lease_id: &str) -> Result<(), BackendError> {
+        let name = l2tp_access_name(lease_id)?;
+        if self.connections()?.contains(&name) {
+            self.unload_connection(&name)?;
+        }
+        if self.connections()?.contains(&name) {
+            return Err(BackendError::Protocol);
+        }
+        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+            self.terminate(&name)?;
+        }
+        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+            return Err(BackendError::Protocol);
+        }
+        Ok(())
+    }
+
+    pub fn observe_l2tp_lease(
+        &self,
+        lease: &Ikev2LeaseProfile<'_>,
+    ) -> Result<Option<Ikev2LeaseAssociation>, BackendError> {
+        let name = l2tp_access_name(lease.lease_id)?;
+        let expected = certified_l2tp_configuration(lease)?;
+        let mut observed = None;
+        self.visit_vici_sas(Some(&name), |packet| {
+            for (connection, row) in packet.sections {
+                if connection != name {
+                    return Err(BackendError::Protocol);
+                }
+                if required(&row, "state")? != "ESTABLISHED" {
+                    continue;
+                }
+                if !has_installed_child(&row) {
+                    continue;
+                }
+                if observed.is_some() {
+                    return Err(BackendError::Protocol);
+                }
+                observed = Some(match_lease_association(lease, &expected, &row, true)?);
+            }
+            Ok(())
+        })?;
+        Ok(observed)
+    }
+
     /// Observe the daemon-side association of a staged lease. A Windows
     /// provider must separately attest its kernel binding before granting data.
     pub fn observe_ikev2_lease(
@@ -328,6 +398,9 @@ impl StrongSwan {
                     return Err(BackendError::Protocol);
                 }
                 if required(&row, "state")? != "ESTABLISHED" {
+                    continue;
+                }
+                if !has_installed_child(&row) {
                     continue;
                 }
                 if observed.is_some() {
@@ -519,6 +592,10 @@ fn ikev2_access_name(lease_id: &str) -> Result<String, BackendError> {
     Ok(format!("{}-ikev2", ikev2_pool_name(lease_id)?))
 }
 
+fn l2tp_access_name(lease_id: &str) -> Result<String, BackendError> {
+    Ok(format!("{}-l2tp", ikev2_pool_name(lease_id)?))
+}
+
 fn exact_certificate(certificate: &[u8], pin: &str) -> bool {
     certificate.len() >= 32
         && certificate.len() <= 16 * 1024
@@ -547,7 +624,7 @@ fn certified_ikev2_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Sectio
         || !exact_certificate(lease.peer_certificate, lease.peer_certificate_sha256)
         || lease.server_certificate == lease.peer_certificate
         || lease.protected_prefixes.is_empty()
-        || lease.protected_prefixes.len() > 64
+        || lease.protected_prefixes.len() > 128
     {
         return Err(BackendError::InvalidInput);
     }
@@ -602,12 +679,57 @@ fn certified_ikev2_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Sectio
     Ok(config)
 }
 
+fn certified_l2tp_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Section, BackendError> {
+    // Apply the same identity, certificate, endpoint and lease validation as IKEv2.
+    let mut config = certified_ikev2_configuration(lease)?;
+    config.values.insert("version".into(), "1".into());
+    config.values.remove("mobike");
+    config.lists.remove("pools");
+    let child = config
+        .sections
+        .get_mut("children")
+        .unwrap()
+        .sections
+        .get_mut("access")
+        .unwrap();
+    child.values.insert("mode".into(), "transport".into());
+    child.lists.insert(
+        "local_ts".into(),
+        vec![format!("{}/32[udp/1701]", lease.server_endpoint)],
+    );
+    child.lists.insert(
+        "remote_ts".into(),
+        vec![format!("{}/32[udp/1701]", lease.peer_endpoint)],
+    );
+    Ok(config)
+}
+
 fn match_ikev2_association(
     lease: &Ikev2LeaseProfile<'_>,
     expected: &Section,
     ike: &Section,
 ) -> Result<Ikev2LeaseAssociation, BackendError> {
-    if required(ike, "version")? != "2"
+    match_lease_association(lease, expected, ike, false)
+}
+
+fn has_installed_child(ike: &Section) -> bool {
+    ike.sections.get("child-sas").is_some_and(|children| {
+        children.sections.values().any(|child| {
+            child
+                .values
+                .get("state")
+                .is_some_and(|state| state == "INSTALLED")
+        })
+    })
+}
+
+fn match_lease_association(
+    lease: &Ikev2LeaseProfile<'_>,
+    expected: &Section,
+    ike: &Section,
+    l2tp: bool,
+) -> Result<Ikev2LeaseAssociation, BackendError> {
+    if required(ike, "version")? != if l2tp { "1" } else { "2" }
         || required(ike, "local-host")? != lease.server_endpoint.to_string()
         || required(ike, "remote-host")? != lease.peer_endpoint.to_string()
         || required(ike, "local-id")?
@@ -620,12 +742,10 @@ fn match_ikev2_association(
                 .peer_identity
                 .strip_prefix('@')
                 .unwrap_or(lease.peer_identity)
-        || ike
-            .values
-            .get("initiator")
-            .is_some_and(|value| value != "no")
-        || ike.lists.get("remote-vips").map(Vec::as_slice)
-            != Some(&[lease.client_address.to_string()])
+        || required(ike, "initiator")? != "no"
+        || (!l2tp
+            && ike.lists.get("remote-vips").map(Vec::as_slice)
+                != Some(&[lease.client_address.to_string()]))
     {
         return Err(BackendError::Protocol);
     }
@@ -640,7 +760,8 @@ fn match_ikev2_association(
     let child = installed.next().ok_or(BackendError::Protocol)?;
     if installed.next().is_some()
         || required(child, "name")? != "access"
-        || required(child, "mode")? != "TUNNEL"
+        || !required(child, "mode")?.eq_ignore_ascii_case(if l2tp { "transport" } else { "tunnel" })
+        || !required(child, "protocol")?.eq_ignore_ascii_case("ESP")
     {
         return Err(BackendError::Protocol);
     }
@@ -649,7 +770,19 @@ fn match_ikev2_association(
         let actual = child.lists.get(key).ok_or(BackendError::Protocol)?;
         let expected = &expected_child.lists[&key.replace('-', "_")];
         if actual.len() != expected.len()
-            || actual.iter().collect::<BTreeSet<_>>() != expected.iter().collect()
+            || if l2tp {
+                actual.len() != 1
+                    || !exact_l2tp_selector(
+                        &actual[0],
+                        if key == "local-ts" {
+                            lease.server_endpoint
+                        } else {
+                            lease.peer_endpoint
+                        },
+                    )
+            } else {
+                actual.iter().collect::<BTreeSet<_>>() != expected.iter().collect()
+            }
         {
             return Err(BackendError::Protocol);
         }
@@ -665,7 +798,37 @@ fn match_ikev2_association(
         assigned_address: lease.client_address,
         bytes_in: number(child, "bytes-in")?,
         bytes_out: number(child, "bytes-out")?,
+        inbound_spi: spi(child, "spi-in")?,
+        outbound_spi: spi(child, "spi-out")?,
     })
+}
+
+fn spi(child: &Section, key: &str) -> Result<u32, BackendError> {
+    let s = required(child, key)?;
+    if s.len() != 8 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(BackendError::Protocol);
+    }
+    let n = u32::from_str_radix(s, 16).map_err(|_| BackendError::Protocol)?;
+    if n == 0 {
+        return Err(BackendError::Protocol);
+    }
+    Ok(n)
+}
+
+fn exact_l2tp_selector(selector: &str, endpoint: Ipv4Addr) -> bool {
+    let Some((host, suffix)) = selector.split_once('[') else {
+        return false;
+    };
+    let Some(pair) = suffix.strip_suffix(']') else {
+        return false;
+    };
+    let Some((proto, port)) = pair.split_once('/') else {
+        return false;
+    };
+    let host = host.strip_suffix("/32").unwrap_or(host);
+    host.parse::<Ipv4Addr>().ok() == Some(endpoint)
+        && matches!(proto, "udp" | "17")
+        && matches!(port, "1701" | "l2f" | "l2tp")
 }
 
 fn verify_reserved_pool(
@@ -1438,6 +1601,9 @@ mod tests {
             ("reqid".into(), "93".into()),
             ("bytes-in".into(), "128".into()),
             ("bytes-out".into(), "256".into()),
+            ("protocol".into(), "ESP".into()),
+            ("spi-in".into(), "0102ABCD".into()),
+            ("spi-out".into(), "89abcdef".into()),
         ]);
         observed_child.lists.extend([
             ("local-ts".into(), vec!["10.20.0.0/24".into()]),
@@ -1451,6 +1617,7 @@ mod tests {
             ("remote-host".into(), "192.168.20.2".into()),
             ("local-id".into(), "server.example".into()),
             ("remote-id".into(), "peer.example".into()),
+            ("initiator".into(), "no".into()),
         ]);
         ike.lists
             .insert("remote-vips".into(), vec!["10.80.0.9".into()]);
@@ -1469,6 +1636,119 @@ mod tests {
             ),
             (11, 93, 128, 256)
         );
+        assert_eq!(
+            (association.inbound_spi, association.outbound_spi),
+            (0x0102abcd, 0x89abcdef)
+        );
+        let l2tp = certified_l2tp_configuration(&lease).unwrap();
+        assert_eq!(l2tp.values["version"], "1");
+        assert!(!l2tp.lists.contains_key("pools"));
+        let l2tp_child = &l2tp.sections["children"].sections["access"];
+        assert_eq!(l2tp_child.values["mode"], "transport");
+        assert_eq!(l2tp_child.values["start_action"], "none");
+        assert_eq!(l2tp_child.lists["local_ts"], ["192.168.20.1/32[udp/1701]"]);
+        assert_eq!(l2tp_child.lists["remote_ts"], ["192.168.20.2/32[udp/1701]"]);
+        ike.values.insert("version".into(), "1".into());
+        let child = ike
+            .sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap();
+        child.values.insert("mode".into(), "TRANSPORT".into());
+        child
+            .lists
+            .insert("local-ts".into(), vec!["192.168.20.1/32[udp/l2f]".into()]);
+        child
+            .lists
+            .insert("remote-ts".into(), vec!["192.168.20.2/32[udp/1701]".into()]);
+        assert_eq!(
+            match_lease_association(&lease, &l2tp, &ike, true)
+                .unwrap()
+                .inbound_spi,
+            0x0102abcd
+        );
+        ike.values
+            .insert("remote-id".into(), "other.example".into());
+        assert!(match_lease_association(&lease, &l2tp, &ike, true).is_err());
+        ike.values.insert("remote-id".into(), "peer.example".into());
+        ike.sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap()
+            .values
+            .insert("protocol".into(), "AH".into());
+        assert!(match_lease_association(&lease, &l2tp, &ike, true).is_err());
+        ike.sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap()
+            .values
+            .insert("protocol".into(), "ESP".into());
+        for invalid in [
+            "192.168.20.2/32[udp/1702]",
+            "192.168.20.2/24[udp/1701]",
+            "192.168.20.2/32[tcp/1701]",
+            "0.0.0.0/0[udp/1701]",
+        ] {
+            ike.sections
+                .get_mut("child-sas")
+                .unwrap()
+                .sections
+                .get_mut("access-1")
+                .unwrap()
+                .lists
+                .insert("remote-ts".into(), vec![invalid.into()]);
+            assert!(match_lease_association(&lease, &l2tp, &ike, true).is_err());
+        }
+        let child = ike
+            .sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap();
+        child
+            .lists
+            .insert("remote-ts".into(), vec!["192.168.20.2/32[udp/1701]".into()]);
+        for invalid in ["00000000", "123", "0x01020304", "fffffffff", "zzzzzzzz"] {
+            child.values.insert("spi-in".into(), invalid.into());
+            assert!(spi(child, "spi-in").is_err());
+        }
+        child.values.insert("spi-in".into(), "0102abcd".into());
+        ike.values.insert("initiator".into(), "yes".into());
+        assert!(match_lease_association(&lease, &l2tp, &ike, true).is_err());
+        ike.values.insert("initiator".into(), "no".into());
+        ike.values.insert("version".into(), "2".into());
+        ike.sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap()
+            .values
+            .insert("mode".into(), "TUNNEL".into());
+        ike.sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap()
+            .lists
+            .insert("local-ts".into(), vec!["10.20.0.0/24".into()]);
+        ike.sections
+            .get_mut("child-sas")
+            .unwrap()
+            .sections
+            .get_mut("access-1")
+            .unwrap()
+            .lists
+            .insert("remote-ts".into(), vec!["10.80.0.9/32".into()]);
         ike.lists
             .insert("remote-vips".into(), vec!["10.80.0.8".into()]);
         assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());

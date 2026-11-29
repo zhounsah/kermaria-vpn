@@ -22,7 +22,8 @@ internal sealed class RetainedWfpBackend : IDisposable
     private RetainedWfpBackend(NativePolicyPlan plan, Engine engine, WfpBaselineReceipt receipt)
     { this.plan = plan; this.engine = engine; this.receipt = Snapshot(receipt); }
 
-    public static RetainedWfpBackend CreateBaseline(NativePolicyPlan plan, Guid provider, Guid sublayer, IServerAuthorization authorization)
+    public static RetainedWfpBackend CreateBaseline(NativePolicyPlan plan, Guid provider, Guid sublayer,
+        IServerAuthorization authorization, bool blockPppIpv6)
     {
         ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(authorization);
         if (provider == Guid.Empty || sublayer == Guid.Empty || provider == sublayer) throw new ArgumentException("GUID dédiés distincts requis.");
@@ -42,8 +43,11 @@ internal sealed class RetainedWfpBackend : IDisposable
                 Check(WfpNative.FwpmSubLayerAdd0(engine.Handle, in s, arena.SecurityDescriptor()), "SubLayerAdd");
                 var filters = new List<WfpFilterReceipt>();
                 foreach (var rule in plan.Baseline) { authorization.Check(); filters.Add(AddFilter(engine.Handle, provider, sublayer, rule, true)); }
-                filters.Add(AddPppIpv6Deny(engine.Handle, provider, sublayer, new Guid("f52032cb-991c-46e7-971d-2601459a91ca")));
-                filters.Add(AddPppIpv6Deny(engine.Handle, provider, sublayer, new Guid("a3b3ab6b-3564-488c-9117-f34e82142763")));
+                if (blockPppIpv6)
+                {
+                    filters.Add(AddPppIpv6Deny(engine.Handle, provider, sublayer, new Guid("f52032cb-991c-46e7-971d-2601459a91ca")));
+                    filters.Add(AddPppIpv6Deny(engine.Handle, provider, sublayer, new Guid("a3b3ab6b-3564-488c-9117-f34e82142763")));
+                }
                 var result = new WfpBaselineReceipt(provider, sublayer, ReadProviderFingerprint(engine.Handle, provider)!, ReadSublayerFingerprint(engine.Handle, sublayer)!, filters.ToArray());
                 authorization.Check(); return result;
             });

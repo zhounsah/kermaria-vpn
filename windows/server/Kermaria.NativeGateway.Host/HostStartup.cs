@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Kermaria.NetworkAccess;
 
@@ -36,9 +37,21 @@ internal sealed class HostRoot : IDisposable
     internal static void PrepareBaseline(string configPath)
     {
         using var root=new HostRoot(configPath);
-        using(var service=new System.ServiceProcess.ServiceController("RemoteAccess"))
-            if(service.Status!=System.ServiceProcess.ServiceControllerStatus.Stopped)throw new InvalidOperationException("Préparer la baseline avant le démarrage RRAS ; service non arrêté.");
-        using var admission=new PersistentHostAdmission(root.Config,root.Store,root.Digest,WindowsHostTransport.EnsureNoExistingPpp);
+        Action verifyNoPpp;
+        if (root.Config.WindowsIpsecRegistrationSha256 is not null)
+        {
+            using var daemon = new WindowsIpsecDaemonScope(WindowsIpsecRegistration.Read(root.Config),
+                IPAddress.Parse(root.Config.PhysicalAddress));
+            verifyNoPpp = WindowsIpsecDaemonScope.RequireRrasInactive;
+        }
+        else
+        {
+            using var service = new System.ServiceProcess.ServiceController("RemoteAccess");
+            if (service.Status != System.ServiceProcess.ServiceControllerStatus.Stopped)
+                throw new InvalidOperationException("Préparer la baseline avant le démarrage RRAS ; service non arrêté.");
+            verifyNoPpp = WindowsHostTransport.EnsureNoExistingPpp;
+        }
+        using var admission = new PersistentHostAdmission(root.Config, root.Store, root.Digest, verifyNoPpp);
         admission.EnsureIntact();
         HostAudit.Log.Resource("baseline.prepared",root.Config.ServerMachineId.ToString("D"),root.Ledger.Epoch);
         Console.WriteLine(JsonSerializer.Serialize(new NativeBackendReply(true,"baseline-prepared"),ManagedNativeContract.Json));

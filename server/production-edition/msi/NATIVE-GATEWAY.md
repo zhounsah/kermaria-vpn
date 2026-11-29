@@ -1,6 +1,6 @@
 # Passerelles VPN natives Windows
 
-Le MSI serveur installe l’hôte `Kermaria.NativeGateway.Host.exe`, les fournisseurs RRAS et WireGuard, la sonde RRAS et WireGuardNT 1.1 dans le dossier `native-gateway`. Le manifeste signé du serveur contient leurs empreintes. Le module utilise un service SCM séparé, qui doit être configuré et enregistré par l’administrateur. Une installation du MSI seule ne crée aucun service natif, port d’écoute, pool, règle de pare-feu ou objet réseau.
+Le MSI serveur installe l’hôte `Kermaria.NativeGateway.Host.exe`, les fournisseurs RRAS et WireGuard, la sonde RRAS, le contrôleur de baux `kvp-ipsec.exe` et WireGuardNT 1.1 dans le dossier `native-gateway`. Le manifeste signé du serveur contient leurs empreintes. Le module utilise un service SCM séparé, qui doit être configuré et enregistré par l’administrateur. Une installation du MSI seule ne crée aucun service natif, port d’écoute, pool, règle de pare-feu ou objet réseau.
 
 ## Première qualification avec IKEv2
 
@@ -14,3 +14,7 @@ L2TP/IPsec demande en plus la preuve du port natif exact, qui peut être relevé
 Une fois la passerelle et le courtier provisionnés, **Protocoles VPN → Passerelle native** permet de choisir les protocoles autorisés pour les nouvelles connexions parmi les fournisseurs préparés. Le changement est vérifié par le service et enregistré dans son journal protégé. La passerelle refuse de modifier la sélection pendant un bail natif et conserve les sessions existantes. Une sélection enregistrée avec cette version du service requiert une version du service capable de relire ce journal. La console indique son état et n’exécute aucun provisionnement automatique du rôle Windows ou du courtier.
 
 Avant une modification de la sélection, une mise à niveau ou une désinstallation, faire fermer les baux par le courtier et obtenir `prepared-shutdown`, puis arrêter le service natif. Avant de désinstaller le package, retirer aussi l’enregistrement SCM du module. Conserver la configuration et le journal durable dans leur répertoire privé.
+
+## Fournisseur L2TP/PPP sans RRAS à qualifier
+
+Le service peut sélectionner ce chemin avec une configuration privée distincte. Il attend une instance IPsec Windows à support X.509, le contrôle local VICI, un adaptateur Wintun dédié et les certificats machine autorisés par le courtier. Le démon doit posséder UDP 500 et 4500 sur l’adresse IPv4 privée approuvée. UDP 1701 doit être libre sur cette adresse à l’ouverture du premier bail. La clé privée réside dans le magasin du démon IPsec. La configuration privée du service référence les certificats publics et des composants vérifiés. Après préparation du réseau et du service par l’exploitant, L2TP/IPsec reste désactivé jusqu’au choix explicite dans **Protocoles VPN → Passerelle native**. IKEv2 nécessite encore la qualification du plan de données Windows de ce fournisseur.

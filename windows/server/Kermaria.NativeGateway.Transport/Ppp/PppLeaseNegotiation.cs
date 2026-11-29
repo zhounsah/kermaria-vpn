@@ -11,7 +11,7 @@ public sealed class PppLeaseNegotiation : IDisposable
 
     private readonly object gate = new();
     private readonly TimeProvider time;
-    private readonly DateTimeOffset expiresAt;
+    private DateTimeOffset expiresAt;
     private readonly PppIpv4Negotiator ipv4;
     private readonly byte[] expectedIdentity;
     private char[]? password;
@@ -127,6 +127,16 @@ public sealed class PppLeaseNegotiation : IDisposable
         {
             ClearCredentials();
             phase = Phase.Closed;
+        }
+    }
+
+    internal void UpdateDeadline(DateTimeOffset deadline)
+    {
+        lock (gate)
+        {
+            if (!IsLive() || phase != Phase.Authenticated || deadline <= time.GetUtcNow())
+                throw new UnauthorizedAccessException("A closed or expired PPP lease cannot be renewed.");
+            expiresAt = deadline;
         }
     }
 

@@ -15,15 +15,18 @@ internal sealed class PersistentHostAdmission : IHostAdmission
     {
         this.config = config;
         var plan = HostConfiguration.Plan(config);
+        bool blockPppIpv6 = config.WindowsIpsecRegistrationSha256 is null;
+        int filterCount = plan.Baseline.Count + (blockPppIpv6 ? 2 : 0);
         bool hasIntent = store.Exists("host-wfp-intent.json"), hasReceipt = store.Exists("host-wfp-receipt.json");
         if (hasIntent != hasReceipt) throw new InvalidDataException("Intention/reçu WFP partiels : baseline conservée, récupération explicite requise.");
-        if(!hasReceipt && requirePrepared)throw new InvalidOperationException("Baseline non préparée : exécuter --prepare-baseline avant démarrage RRAS.");
+        if (!hasReceipt && requirePrepared)
+            throw new InvalidOperationException("Préparez la baseline WFP avec --prepare-baseline avant de démarrer la passerelle native.");
         var authorization = new SystemHostAuthorization();
         if (hasReceipt)
         {
             var intent = Read<HostWfpIntent>(store.Read("host-wfp-intent.json"));
             var receipt = Read<HostWfpReceipt>(store.Read("host-wfp-receipt.json"));
-            if (intent.Schema != "kermaria-native-host-wfp-intent-v1" || receipt.Schema != "kermaria-native-host-wfp-receipt-v1" || intent.ConfigDigest != configDigest || receipt.ConfigDigest != configDigest || intent.Provider != receipt.Receipt.Provider || intent.Sublayer != receipt.Receipt.Sublayer || receipt.Receipt.Filters.Length != plan.Baseline.Count + 2)
+            if (intent.Schema != "kermaria-native-host-wfp-intent-v1" || receipt.Schema != "kermaria-native-host-wfp-receipt-v1" || intent.ConfigDigest != configDigest || receipt.ConfigDigest != configDigest || intent.Provider != receipt.Receipt.Provider || intent.Sublayer != receipt.Receipt.Sublayer || receipt.Receipt.Filters.Length != filterCount)
                 throw new InvalidDataException("Propriété WFP/version de baseline refusée.");
             backend = RetainedWfpBackend.AttachExisting(plan, receipt.Receipt, authorization);
         }
@@ -32,7 +35,7 @@ internal sealed class PersistentHostAdmission : IHostAdmission
             verifyNoExistingPpp();
             var intent = new HostWfpIntent("kermaria-native-host-wfp-intent-v1", configDigest, Guid.NewGuid(), Guid.NewGuid());
             store.Write("host-wfp-intent.json", JsonSerializer.SerializeToUtf8Bytes(intent, ManagedNativeContract.Json));
-            backend = RetainedWfpBackend.CreateBaseline(plan, intent.Provider, intent.Sublayer, authorization);
+            backend = RetainedWfpBackend.CreateBaseline(plan, intent.Provider, intent.Sublayer, authorization, blockPppIpv6);
             // Crash avant écriture : l'intention seule provoque un refus au prochain démarrage, pas une adoption/reset.
             store.Write("host-wfp-receipt.json", JsonSerializer.SerializeToUtf8Bytes(new HostWfpReceipt("kermaria-native-host-wfp-receipt-v1", configDigest, backend.Receipt), ManagedNativeContract.Json));
         }

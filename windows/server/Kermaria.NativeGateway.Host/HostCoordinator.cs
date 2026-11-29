@@ -108,6 +108,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
         if (!EnabledProtocols().Contains(context.Protocol, StringComparer.Ordinal)) return new(false, "native-protocol-disabled");
         RequireReady(); ValidateContext(context, TimeSpan.FromSeconds(115));
         if (entries.Count >= NativeHostLimits.CandidateGlobalLeases) return new(false, "native-capacity-one-lease");
+        transport.ValidateOpenContext(context);
         ledger.Lease(context.LeaseId, context.ClientId, "opening", context);
         var entry = new Entry(context, clock); entries[context.LeaseId] = entry;
         NativeHostTransportOpen opened;
@@ -274,6 +275,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
     private void ValidateProof(Entry entry, NativeHostCryptoBinding proof, bool authenticated)
     {
         var c = entry.Context; string gateway = c.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
+        if (proof.UsesWintun != (config.WindowsIpsecRegistrationSha256 is not null && c.Protocol == "l2tp_ipsec"))
+            throw new UnauthorizedAccessException("Native adapter type differs from the selected provider.");
         var pool = Ipv4Prefix.Parse(c.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix);
         var ip = Ipv4Prefix.Parse(proof.ClientIp + "/32");
         var first=Ipv4Prefix.Parse((c.Protocol=="wireguard"?config.WireGuardFirstClientIp:config.RasFirstClientIp)+"/32");
@@ -282,7 +285,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
         if (entry.Proof is { } old && (old.ClientIp != proof.ClientIp || old.PeerIp != proof.PeerIp || old.InterfaceLuid != proof.InterfaceLuid || old.InterfaceGuid != proof.InterfaceGuid || old.Authenticated && old.ActualCryptoIdentity != proof.ActualCryptoIdentity)) throw new UnauthorizedAccessException("Identité de session/interface modifiée.");
     }
     private static bool Same(NativeBackendContext a, NativeBackendContext b) => a.LeaseId == b.LeaseId && a.Organization == b.Organization && a.ClientId == b.ClientId && a.Hub == b.Hub && a.Protocol == b.Protocol && a.MachineId == b.MachineId && a.SubjectSid == b.SubjectSid && a.ClientCertificateSha256 == b.ClientCertificateSha256 && a.PolicyRevision == b.PolicyRevision && a.TransportClientIp == b.TransportClientIp && a.AllowedPrefixes.SequenceEqual(b.AllowedPrefixes) && a.DnsServers.SequenceEqual(b.DnsServers);
-    private string[] EnabledProtocols() => ledger.Protocols?.Enabled ?? provisionedProtocols;
+    private string[] EnabledProtocols() => ledger.Protocols?.Enabled ??
+        (config.WindowsIpsecRegistrationSha256 is null ? provisionedProtocols : []);
 
     private NativeBackendReply ProtocolStatus()
     {

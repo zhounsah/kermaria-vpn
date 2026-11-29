@@ -1,0 +1,134 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Management;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
+namespace Kermaria.NativeGateway.Host;
+
+/// <summary>Verifies that the registered daemon owns the intended private IKE listeners.</summary>
+internal sealed class WindowsIpsecDaemonScope : IDisposable
+{
+    private readonly WindowsIpsecRegistration registration;
+    private readonly IPAddress endpoint;
+    private readonly FileStream pinnedImage;
+
+    internal WindowsIpsecDaemonScope(WindowsIpsecRegistration registration, IPAddress endpoint)
+    {
+        this.registration = registration;
+        this.endpoint = endpoint;
+        string binary = Path.GetFullPath(registration.DaemonExecutable);
+        string socket = Path.GetFullPath(registration.ViciSocket);
+        if (!string.Equals(Path.GetDirectoryName(binary), Path.GetDirectoryName(socket), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("VICI must be in the registered daemon directory.");
+        HostStateSecurity.PrivatePath(binary, false);
+        HostStateSecurity.PrivatePath(Path.GetDirectoryName(socket)!, true);
+        pinnedImage = new FileStream(binary, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(pinnedImage), Convert.FromHexString(registration.DaemonSha256)))
+                throw new UnauthorizedAccessException("Windows IPsec daemon image hash differs from the registration.");
+            EnsureReady();
+        }
+        catch { pinnedImage.Dispose(); throw; }
+    }
+
+    internal static void RequireRrasInactive()
+    {
+        using var manager = new ManagementObjectSearcher("SELECT State FROM Win32_Service WHERE Name='RemoteAccess'");
+        using var rows = manager.Get();
+        foreach (ManagementObject row in rows)
+            using (row)
+                if (!string.Equals((string?)row["State"], "Stopped", StringComparison.Ordinal))
+                    throw new UnauthorizedAccessException("Stop the existing RRAS role before enabling native Windows L2TP.");
+    }
+
+    internal void EnsureReady()
+    {
+        RequireRrasInactive();
+        if (!File.Exists(registration.ViciSocket))
+            throw new UnauthorizedAccessException("The local Windows IPsec control socket is absent.");
+        using var manager = new ManagementObjectSearcher(
+            $"SELECT State, ProcessId FROM Win32_Service WHERE Name='{registration.DaemonService}'");
+        using var rows = manager.Get();
+        uint pid = 0;
+        foreach (ManagementObject row in rows)
+        {
+            using (row)
+            {
+                if (pid != 0 || !string.Equals((string?)row["State"], "Running", StringComparison.Ordinal) ||
+                    row["ProcessId"] is not uint active || active == 0 || active > int.MaxValue)
+                    throw new UnauthorizedAccessException("The registered Windows IPsec service is not running.");
+                pid = active;
+            }
+        }
+
+        if (pid == 0) throw new UnauthorizedAccessException("The Windows IPsec service is absent.");
+        using var process = Process.GetProcessById((int)pid);
+        if (process.HasExited || !string.Equals(process.MainModule?.FileName,
+                Path.GetFullPath(registration.DaemonExecutable), StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("The active process is not the registered Windows IPsec service.");
+        VerifyUdpBindings(pid, endpoint);
+        if (process.HasExited) throw new UnauthorizedAccessException("The Windows IPsec service stopped during inspection.");
+    }
+
+    private static void VerifyUdpBindings(uint pid, IPAddress endpoint)
+    {
+        var listeners = new List<(IPAddress Address, ushort Port)>();
+        foreach (uint family in new uint[] { 2, 23 })
+        {
+            int width = family == 2 ? 12 : 28;
+            byte[] table = ReadTable(family);
+            if (table.Length < 4) throw new InvalidDataException("Invalid Windows UDP table.");
+            uint rows = BinaryPrimitives.ReadUInt32LittleEndian(table);
+            if (rows > (table.Length - 4) / width) throw new InvalidDataException("Invalid Windows UDP table length.");
+            for (int i = 0; i < rows; i++)
+            {
+                var row = table.AsSpan(4 + i * width, width);
+                ushort port = BinaryPrimitives.ReadUInt16BigEndian(row.Slice(width - 8, 2));
+                if (port is not (500 or 4500 or 1701)) continue;
+                uint owner = BinaryPrimitives.ReadUInt32LittleEndian(row[^4..]);
+                var address = new IPAddress(row[..(family == 2 ? 4 : 16)]);
+                if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+                if (port == 1701)
+                {
+                    if (owner != (uint)Environment.ProcessId &&
+                        (address.Equals(endpoint) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)))
+                        throw new UnauthorizedAccessException("UDP 1701 is already held by a different Windows process.");
+                }
+                else if (owner == pid)
+                {
+                    listeners.Add((address, port));
+                }
+            }
+        }
+        if (listeners.Any(item => !item.Address.Equals(endpoint)) ||
+            !listeners.Select(item => item.Port).ToHashSet().SetEquals(new ushort[] { 500, 4500 }))
+            throw new UnauthorizedAccessException("The Windows IPsec service does not bind both IKE ports exclusively to the approved address.");
+    }
+
+    private static byte[] ReadTable(uint family)
+    {
+        const uint insufficientBuffer = 122;
+        uint size = 0;
+        uint status = GetExtendedUdpTable(null, ref size, false, family, 1, 0);
+        for (int attempt = 0; attempt < 3 && status == insufficientBuffer; attempt++)
+        {
+            if (size is < 4 or > 1048576) throw new InvalidDataException("Windows UDP table exceeds its bound.");
+            var table = new byte[size];
+            status = GetExtendedUdpTable(table, ref size, false, family, 1, 0);
+            if (status == 0) return table;
+        }
+        throw new Win32Exception((int)status, "Unable to inspect Windows UDP listeners.");
+    }
+
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint GetExtendedUdpTable(
+        [System.Runtime.InteropServices.Out] byte[]? table, ref uint size,
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool sort,
+        uint family, int tableClass, uint reserved);
+
+    public void Dispose() => pinnedImage.Dispose();
+}

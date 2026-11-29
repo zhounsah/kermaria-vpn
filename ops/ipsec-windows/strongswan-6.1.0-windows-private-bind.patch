@@ -1,0 +1,99 @@
+--- a/src/libcharon/plugins/socket_win/socket_win_socket.c
++++ b/src/libcharon/plugins/socket_win/socket_win_socket.c
+@@ -51,6 +51,9 @@
+
+ 	/** Bind the diagnostic instance to mapped IPv4 loopback only. */
+ 	bool loopback_probe;
++
++	/** Optional exact RFC 1918 IPv4 bind for a private access gateway. */
++	uint8_t private_address[4];
+
+ 	/**
+ 	 * Port for each socket
+@@ -329,6 +332,10 @@
+ METHOD(socket_t, supported_families, socket_family_t,
+ 	private_socket_win_socket_t *this)
+ {
++	if (this->private_address[0])
++	{
++		return SOCKET_FAMILY_IPV4;
++	}
+ 	return SOCKET_FAMILY_IPV4 | SOCKET_FAMILY_IPV6;
+ }
+
+@@ -377,6 +384,12 @@
+ 		addr.sin6_addr.s6_addr[12] = 127;
+ 		addr.sin6_addr.s6_addr[15] = 1;
+ 	}
++	if (this->private_address[0])
++	{
++		addr.sin6_addr.s6_addr[10] = 0xff;
++		addr.sin6_addr.s6_addr[11] = 0xff;
++		memcpy(&addr.sin6_addr.s6_addr[12], this->private_address, 4);
++	}
+ 	if (bind(s, (const struct sockaddr*)&addr, addrlen) == SOCKET_ERROR)
+ 	{
+ 		DBG1(DBG_NET, "unable to bind socket: %d", WSAGetLastError());
+@@ -403,7 +416,7 @@
+ 		closesocket(s);
+ 		return INVALID_SOCKET;
+ 	}
+-	if (!this->loopback_probe &&
++	if (!this->loopback_probe && !this->private_address[0] &&
+ 		setsockopt(s, IPPROTO_IPV6, IPV6_PKTINFO,
+ 				   (char*)&dwon, sizeof(dwon)) == SOCKET_ERROR)
+ 	{
+@@ -415,8 +428,13 @@
+ 		!charon->kernel->bypass_socket(charon->kernel, s, AF_INET))
+ 	{
+ 		DBG1(DBG_NET, "installing IPv4 IKE bypass policy failed");
+-	}
+-	if (!this->loopback_probe &&
++		if (this->private_address[0])
++		{
++			closesocket(s);
++			return INVALID_SOCKET;
++		}
++	}
++	if (!this->loopback_probe && !this->private_address[0] &&
+ 		!charon->kernel->bypass_socket(charon->kernel, s, AF_INET6))
+ 	{
+ 		DBG1(DBG_NET, "installing IPv6 IKE bypass policy failed");
+@@ -449,6 +467,9 @@
+ socket_win_socket_t *socket_win_socket_create()
+ {
+ 	private_socket_win_socket_t *this;
++	char *configured_address;
++	host_t *host;
++	chunk_t address;
+ 	DWORD len;
+ 	int i;
+
+@@ -475,6 +496,27 @@
+ 							"%s.max_packet", PACKET_MAX_DEFAULT, lib->ns),
+ 	);
+
++	configured_address = lib->settings->get_str(lib->settings,
++										"%s.plugins.socket-win.private_bind_address",
++										NULL, lib->ns);
++	if (configured_address)
++	{
++		host = host_create_from_string_and_family(configured_address, AF_INET, 0);
++		address = host ? host->get_address(host) : chunk_empty;
++		if (this->loopback_probe || address.len != sizeof(this->private_address) ||
++			!(address.ptr[0] == 10 ||
++			  (address.ptr[0] == 172 && address.ptr[1] >= 16 && address.ptr[1] <= 31) ||
++			  (address.ptr[0] == 192 && address.ptr[1] == 168)))
++		{
++			DBG1(DBG_NET, "invalid private IPv4 IKE bind address");
++			DESTROY_IF(host);
++			free(this);
++			return NULL;
++		}
++		memcpy(this->private_address, address.ptr, sizeof(this->private_address));
++		host->destroy(host);
++	}
++
+ 	for (i = 0; i < SOCKET_COUNT; i++)
+ 	{
+ 		this->socks[i] = open_socket(this, i);

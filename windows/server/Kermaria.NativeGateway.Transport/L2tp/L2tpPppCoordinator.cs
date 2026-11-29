@@ -19,7 +19,7 @@ public sealed class L2tpPppCoordinator : IDisposable
     private readonly string peer;
     private readonly byte[] serverName;
     private readonly TimeProvider clock;
-    private readonly DateTimeOffset expires;
+    private DateTimeOffset expires;
     private PppLcpNegotiator? lcp;
     private Phase phase;
     private bool started;
@@ -41,6 +41,22 @@ public sealed class L2tpPppCoordinator : IDisposable
     /// <summary>True only after all local and peer acknowledgements, and while this lease is live.</summary>
     public bool DataOpen { get { lock (gate) return Live() && phase == Phase.Ipcp && ppp.Ipv4Negotiated; } }
     public Guid LeaseId => l2tp.LeaseId;
+
+    public void UpdateDeadline(DateTimeOffset deadline)
+    {
+        lock (gate)
+        {
+            if (!Live() || phase != Phase.Ipcp || !ppp.Ipv4Negotiated || deadline <= clock.GetUtcNow())
+                throw new UnauthorizedAccessException("An established live L2TP lease is required.");
+            try
+            {
+                l2tp.UpdateDeadline(deadline);
+                ppp.UpdateDeadline(deadline);
+                expires = deadline;
+            }
+            catch { DisposeCore(); throw; }
+        }
+    }
 
     public L2tpControlResult ProcessControl(string peerToken, ReadOnlySpan<byte> packet)
     {

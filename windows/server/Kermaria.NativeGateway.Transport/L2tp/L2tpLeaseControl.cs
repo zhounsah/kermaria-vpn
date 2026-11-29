@@ -21,7 +21,7 @@ public sealed class L2tpLeaseControl
     private readonly string peerToken;
     private readonly ushort localTunnel, localSession;
     private readonly byte[] hostName;
-    private readonly DateTimeOffset expires;
+    private DateTimeOffset expires;
     private readonly TimeProvider clock;
     private ushort peerTunnel, peerSession, nextReceive, nextSend;
     private byte[]? lastRequest, lastReply;
@@ -41,6 +41,16 @@ public sealed class L2tpLeaseControl
     }
 
     public void Close() { lock (gate) { phase = L2tpLeasePhase.Closed; lastRequest = lastReply = null; } }
+    internal void UpdateDeadline(DateTimeOffset deadline)
+    {
+        lock (gate)
+        {
+            Expire();
+            if (phase != L2tpLeasePhase.CallEstablished || deadline <= clock.GetUtcNow())
+                throw new UnauthorizedAccessException("A closed or expired L2TP call cannot be renewed.");
+            expires = deadline;
+        }
+    }
     private void Expire() { if (clock.GetUtcNow() >= expires) { phase = L2tpLeasePhase.Closed; lastRequest = lastReply = null; } }
 
     /// <summary>Extracts an opaque PPP frame from an unsequenced data packet for this established lease.

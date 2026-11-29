@@ -80,6 +80,8 @@ Push-Location $root
 try{
  & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-server --bin kvp-server-production --bin kvp-commercial-authority --release --locked --offline
  if($LASTEXITCODE){throw 'Server engine compilation failed'}
+ & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-ipsec --bin kvp-ipsec --release --locked --offline
+ if($LASTEXITCODE){throw 'Native IPsec lease helper compilation failed'}
 }finally{Pop-Location}
 $engine=Join-Path $payload 'engine/kvp-server-production.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination $engine -Force
@@ -102,6 +104,7 @@ foreach($item in $projects){
 $adminExe=Join-Path $payload 'admin/Kermaria.Server.Admin.exe'
 if(-not (Test-Path -LiteralPath $adminExe -PathType Leaf)){throw 'Missing server admin executable'}
 $nativeGateway=Join-Path $payload 'native-gateway'
+Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-ipsec.exe') -Destination $nativeGateway
 foreach($moduleFile in @('Kermaria.NativeGateway.Host.exe','Kermaria.NativeGateway.Policy.dll',
  'Kermaria.NativeGateway.Transport.dll','Kermaria.NativeGateway.WireGuard.dll','probe/Transport.NativeProbe.exe')){
  if(-not (Test-Path -LiteralPath (Join-Path $nativeGateway $moduleFile) -PathType Leaf)){
@@ -124,7 +127,7 @@ try{
 }finally{Pop-Location}
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'admin'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
- Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll')})
+ Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll','kvp-ipsec.exe')})
 $resign=@()
 if($basePublisher -ine $publisher){
  # The validated ZIP contributes CRL and guard assets that survive the rebuild.
