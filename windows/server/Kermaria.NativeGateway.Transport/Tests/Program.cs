@@ -42,6 +42,8 @@ Reject(() => role.ValidateApplyRequest(apply with { RollbackPlanReference = "" }
 checks += NativeDecoderTests.Run();
 checks += LifecycleTests.Run();
 checks += AuthenticationGuardTests.Run();
+checks += PppIpv4NegotiatorTests.Run();
+checks += MsChapV2Tests.Run();
 Check(ExclusiveProtocolGate.TargetCounts("ikev2")== (1,0),"One IKE uniquement");
 Check(ExclusiveProtocolGate.TargetCounts("l2tp_ipsec")== (0,1),"One L2TP uniquement");
 Check(ExclusiveProtocolGate.TargetCounts("wireguard")== (0,0),"WG ferme les deux RAS");
@@ -52,6 +54,6 @@ ExclusiveProtocolGate.VerifyNativeCounts(new([new("vpn","ike","ike-native",0)],0
 bool CountRejected(RrasRoleSnapshot value,int ike,int l2tp){try{ExclusiveProtocolGate.VerifyNativeCounts(value,gateOptions,ike,l2tp);return false;}catch(InvalidOperationException){return true;}}
 Check(CountRejected(new([new("vpn","ike","ike-native",0),new("vpn","l2tp","l2tp-native",0)],0,DateTimeOffset.UtcNow),1,0),"autre protocole natif refuse");
 Check(CountRejected(new([new("vpn","pptp","other",0)],0,DateTimeOffset.UtcNow),0,0),"autre listener natif refuse");
-Console.WriteLine($"PASS {checks} contrôles synthétiques ; aucun appel Windows ni mutation OS.");
+Console.WriteLine($"PASS {checks} contrôles synthétiques ; cryptographie Windows CNG, aucune mutation OS.");
 
 sealed class Inventory : IRrasInventory { public RrasInventory Read() => new(ServiceObservation.Stopped, null); }

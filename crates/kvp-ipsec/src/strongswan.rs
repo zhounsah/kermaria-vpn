@@ -2,6 +2,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -25,6 +26,7 @@ pub struct ChildAssociation {
 #[derive(Debug, serde::Serialize)]
 pub struct ScopedAccessObservation {
     pub ikev2_loaded: bool,
+    pub ikev2_address_reserved: bool,
     pub l2tp_transport_loaded: bool,
     pub baseline_restored: bool,
 }
@@ -173,6 +175,58 @@ impl StrongSwan {
         self.list_vici()
     }
 
+    /// Reserve an already authorized IPv4 address in a named, single-address
+    /// VICI pool. The caller must serialize use of the reserved lease names and
+    /// allocate the address from its approved network before calling.
+    pub fn reserve_ikev2_address(
+        &self,
+        lease_id: &str,
+        address: Ipv4Addr,
+    ) -> Result<(), BackendError> {
+        let name = ikev2_pool_name(lease_id)?;
+        if address.is_unspecified()
+            || address.is_loopback()
+            || address.is_multicast()
+            || address.is_broadcast()
+        {
+            return Err(BackendError::InvalidInput);
+        }
+        if !self.pool_information(Some(&name))?.sections.is_empty() {
+            return Err(BackendError::Rejected);
+        }
+        let specification = format!("{address}/32");
+        let result = (|| {
+            self.load_single_address_pool(&name, &specification)?;
+            let observation = self.pool_information(Some(&name))?;
+            verify_reserved_pool(&observation, &name, address)
+        })();
+        if result.is_err() {
+            self.release_ikev2_address(lease_id)?;
+        }
+        result
+    }
+
+    /// Remove only the pool owned by this lease. The caller must first revoke
+    /// data access and withdraw the connection profile that references it.
+    pub fn release_ikev2_address(&self, lease_id: &str) -> Result<(), BackendError> {
+        let name = ikev2_pool_name(lease_id)?;
+        let observation = self.pool_information(Some(&name))?;
+        if observation.sections.is_empty() {
+            return Ok(());
+        }
+        if observation.sections.len() != 1 || !observation.sections.contains_key(&name) {
+            return Err(BackendError::Protocol);
+        }
+        if number::<u64>(&observation.sections[&name], "online")? != 0 {
+            return Err(BackendError::Rejected);
+        }
+        self.action("unload-pool", &[("name", &name)], false)?;
+        if !self.pool_information(Some(&name))?.sections.is_empty() {
+            return Err(BackendError::Protocol);
+        }
+        Ok(())
+    }
+
     /// Exercise targeted provisioning against a local daemon. The profiles
     /// are responder-only, restricted to loopback and have no issued identities.
     /// This proves configuration control, without negotiating a tunnel.
@@ -185,6 +239,7 @@ impl StrongSwan {
         }
         let mut observed = ScopedAccessObservation {
             ikev2_loaded: false,
+            ikev2_address_reserved: false,
             l2tp_transport_loaded: false,
             baseline_restored: false,
         };
@@ -193,16 +248,27 @@ impl StrongSwan {
             format!("kvp-access-probe-{nonce}-l2tp"),
         ];
         let baseline: BTreeSet<_> = self.connections()?.into_iter().collect();
+        let baseline_pools = self.pool_information(None)?.sections;
         if names.iter().any(|name| baseline.contains(name)) {
             return Err(BackendError::Rejected);
         }
+        let pool = ikev2_pool_name(nonce)?;
+        if baseline_pools.contains_key(&pool) {
+            return Err(BackendError::Rejected);
+        }
+        let test_address = Ipv4Addr::new(198, 18, 99, 7);
         let mut attempted = Vec::new();
         let change = (|| {
+            self.reserve_ikev2_address(nonce, test_address)?;
+            observed.ikev2_address_reserved = true;
             let mut expected = baseline.clone();
             for (index, name) in names.iter().enumerate() {
                 // A failed acknowledgement may leave the named entry installed.
                 attempted.push(name);
-                self.load_named_configuration(name, &loopback_profile(name, index == 1))?;
+                self.load_named_configuration(
+                    name,
+                    &loopback_profile(name, (index == 0).then_some((pool.as_str(), test_address))),
+                )?;
                 expected.insert(name.clone());
                 let readback: BTreeSet<_> = self.connections()?.into_iter().collect();
                 if readback != expected {
@@ -222,10 +288,13 @@ impl StrongSwan {
         for name in attempted.into_iter().rev() {
             let _ = self.unload_connection(name);
         }
+        let pool_released = self.release_ikev2_address(nonce);
         let restored: BTreeSet<_> = self.connections()?.into_iter().collect();
-        if restored != baseline {
+        let restored_pools = self.pool_information(None)?.sections;
+        if restored != baseline || !restored_pools.keys().eq(baseline_pools.keys()) {
             return Err(BackendError::Protocol);
         }
+        pool_released?;
         change?;
         observed.baseline_restored = true;
         Ok(observed)
@@ -325,8 +394,38 @@ struct Section {
     lists: BTreeMap<String, Vec<String>>,
 }
 
-fn loopback_profile(name: &str, l2tp: bool) -> Section {
+fn ikev2_pool_name(lease_id: &str) -> Result<String, BackendError> {
+    if lease_id.len() != 32 || !lease_id.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(BackendError::InvalidInput);
+    }
+    Ok(format!("kvp-lease-{}", lease_id.to_ascii_lowercase()))
+}
+
+fn verify_reserved_pool(
+    response: &Section,
+    name: &str,
+    address: Ipv4Addr,
+) -> Result<(), BackendError> {
+    if response.sections.len() != 1 {
+        return Err(BackendError::Protocol);
+    }
+    let pool = response.sections.get(name).ok_or(BackendError::Protocol)?;
+    let base = required(pool, "base")?
+        .parse::<Ipv4Addr>()
+        .map_err(|_| BackendError::Protocol)?;
+    if base != address
+        || number::<u64>(pool, "size")? != 1
+        || number::<u64>(pool, "online")? != 0
+        || number::<u64>(pool, "offline")? != 0
+    {
+        return Err(BackendError::Protocol);
+    }
+    Ok(())
+}
+
+fn loopback_profile(name: &str, ikev2: Option<(&str, Ipv4Addr)>) -> Section {
     let mut child = Section::default();
+    let l2tp = ikev2.is_none();
     let mode = if l2tp { "transport" } else { "tunnel" };
     child.values.extend([
         ("mode".into(), mode.into()),
@@ -338,6 +437,8 @@ fn loopback_profile(name: &str, l2tp: bool) -> Section {
     for (key, address) in [("local_ts", "127.0.0.1"), ("remote_ts", "127.0.0.2")] {
         let selector = if l2tp {
             format!("{address}/32[udp/1701]")
+        } else if let ("remote_ts", Some((_, client))) = (key, ikev2) {
+            format!("{client}/32")
         } else {
             format!("{address}/32")
         };
@@ -362,6 +463,9 @@ fn loopback_profile(name: &str, l2tp: bool) -> Section {
             ("id".into(), format!("{side}.{name}.invalid")),
         ]);
         profile.sections.insert(side.into(), auth);
+    }
+    if let Some((pool, _)) = ikev2 {
+        profile.lists.insert("pools".into(), vec![pool.into()]);
     }
     let mut children = Section::default();
     children.sections.insert("protected".into(), child);
@@ -695,10 +799,29 @@ mod vici {
             name: &str,
             configuration: &Section,
         ) -> Result<(), BackendError> {
+            self.load_configuration_entry("load-conn", name, configuration)
+        }
+
+        pub(super) fn load_single_address_pool(
+            &self,
+            name: &str,
+            address: &str,
+        ) -> Result<(), BackendError> {
+            let mut section = Section::default();
+            section.values.insert("addrs".into(), address.into());
+            self.load_configuration_entry("load-pool", name, &section)
+        }
+
+        fn load_configuration_entry(
+            &self,
+            command: &str,
+            name: &str,
+            configuration: &Section,
+        ) -> Result<(), BackendError> {
             if !name_ok(name) {
                 return Err(BackendError::InvalidInput);
             }
-            let mut request = named(0, "load-conn");
+            let mut request = named(0, command);
             request.extend(named(1, name));
             encode_configuration(&mut request, configuration, 1)?;
             request.push(2);
@@ -713,6 +836,24 @@ mod vici {
                 "no" => Err(BackendError::Rejected),
                 _ => Err(BackendError::Protocol),
             }
+        }
+
+        pub(super) fn pool_information(&self, name: Option<&str>) -> Result<Section, BackendError> {
+            let mut request = named(0, "get-pools");
+            if let Some(name) = name {
+                binary_field(&mut request, "name", name.as_bytes());
+            }
+            let mut client = Client::connect(&self.uri)?;
+            client.send(&request)?;
+            let reply = client.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            let result = parse(&reply[1..])?;
+            if !result.values.is_empty() || !result.lists.is_empty() {
+                return Err(BackendError::Protocol);
+            }
+            Ok(result)
         }
 
         pub(super) fn load_credential(
@@ -915,7 +1056,8 @@ mod tests {
     fn access_probe_profiles_are_loopback_only_and_keep_l2tp_in_transport_mode() {
         let name = "kvp-access-probe-00112233445566778899aabbccddeeff-l2tp";
         for l2tp in [false, true] {
-            let profile = loopback_profile(name, l2tp);
+            let test_address = Ipv4Addr::new(198, 18, 99, 7);
+            let profile = loopback_profile(name, (!l2tp).then_some(("pool", test_address)));
             assert_eq!(profile.lists["local_addrs"], ["127.0.0.1"]);
             assert_eq!(profile.lists["remote_addrs"], ["127.0.0.2"]);
             assert_eq!(profile.values["version"], if l2tp { "1" } else { "2" });
@@ -929,8 +1071,36 @@ mod tests {
             if l2tp {
                 assert_eq!(child.lists["local_ts"], ["127.0.0.1/32[udp/1701]"]);
                 assert_eq!(child.lists["remote_ts"], ["127.0.0.2/32[udp/1701]"]);
+            } else {
+                assert_eq!(profile.lists["pools"], ["pool"]);
+                assert_eq!(child.lists["remote_ts"], ["198.18.99.7/32"]);
             }
         }
+    }
+    #[test]
+    fn ikev2_reservation_requires_one_unused_address_and_exact_lease_name() {
+        let address = Ipv4Addr::new(198, 18, 99, 7);
+        let name = ikev2_pool_name("00112233445566778899AABBCCDDEEFF").unwrap();
+        assert!(ikev2_pool_name("site-to-site").is_err());
+        let mut pool = Section::default();
+        pool.values.extend([
+            ("base".into(), address.to_string()),
+            ("size".into(), "1".into()),
+            ("online".into(), "0".into()),
+            ("offline".into(), "0".into()),
+        ]);
+        let mut response = Section::default();
+        response.sections.insert(name.clone(), pool);
+        assert!(verify_reserved_pool(&response, &name, address).is_ok());
+        assert!(verify_reserved_pool(&response, "other", address).is_err());
+        assert!(verify_reserved_pool(&response, &name, Ipv4Addr::new(198, 18, 99, 8)).is_err());
+        response
+            .sections
+            .get_mut(&name)
+            .unwrap()
+            .values
+            .insert("online".into(), "1".into());
+        assert!(verify_reserved_pool(&response, &name, address).is_err());
     }
     #[test]
     fn malformed_and_missing_values_fail_closed() {
