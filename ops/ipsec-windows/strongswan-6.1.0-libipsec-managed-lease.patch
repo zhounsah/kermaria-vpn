@@ -1,0 +1,676 @@
+--- /dev/null
++++ b/src/libipsec/ipsec_managed_lease.h
+@@ -0,0 +1,69 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * One transport lease for a dedicated managed IPsec processor.
++ * Access is synchronized by the processor's lock.
++ */
++#ifndef IPSEC_MANAGED_LEASE_H_
++#define IPSEC_MANAGED_LEASE_H_
++
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct {
++	uint64_t generation;
++	uint64_t deadline_ms;
++	uint32_t client_ipv4;
++	uint32_t reqid;
++	uint32_t spi_in;
++	uint32_t spi_out;
++} ipsec_managed_lease_t;
++
++static inline bool ipsec_managed_live(const ipsec_managed_lease_t *lease,
++                                     uint64_t generation, uint64_t now_ms)
++{
++	return generation && generation == lease->generation && now_ms &&
++		   now_ms < lease->deadline_ms;
++}
++
++static inline bool ipsec_managed_set(ipsec_managed_lease_t *lease, uint64_t now_ms,
++                                    uint64_t generation, uint32_t duration_ms,
++                                    uint32_t client_ipv4, uint32_t reqid,
++                                    uint32_t spi_in, uint32_t spi_out)
++{
++	if (generation <= lease->generation || !now_ms || !duration_ms ||
++		duration_ms > 120000 || now_ms > UINT64_MAX - duration_ms ||
++		!client_ipv4 || !reqid || !spi_in || !spi_out)
++	{
++		return false;
++	}
++	*lease = (ipsec_managed_lease_t){
++		.generation = generation, .deadline_ms = now_ms + duration_ms,
++		.client_ipv4 = client_ipv4, .reqid = reqid, .spi_in = spi_in,
++		.spi_out = spi_out,
++	};
++	return true;
++}
++
++static inline bool ipsec_managed_clear(ipsec_managed_lease_t *lease,
++                                      uint64_t generation)
++{
++	if (!generation || lease->generation != generation)
++	{
++		return false;
++	}
++	lease->deadline_ms = 0;
++	return true;
++}
++
++static inline bool ipsec_managed_permits(const ipsec_managed_lease_t *lease,
++                                        uint64_t generation, uint64_t now_ms,
++                                        uint32_t client_ipv4, uint32_t reqid,
++                                        uint32_t spi, bool inbound)
++{
++	return ipsec_managed_live(lease, generation, now_ms) &&
++		   lease->client_ipv4 == client_ipv4 && lease->reqid == reqid &&
++		   spi == (inbound ? lease->spi_in : lease->spi_out);
++}
++
++#endif /* IPSEC_MANAGED_LEASE_H_ */
+--- a/src/libipsec/Makefile.am
++++ b/src/libipsec/Makefile.am
+@@ -9,7 +9,7 @@
+ ipsec_event_relay.c ipsec_event_relay.h \
+ ipsec_policy.c ipsec_policy.h \
+ ipsec_policy_mgr.c ipsec_policy_mgr.h \
+-ipsec_processor.c ipsec_processor.h \
++ipsec_processor.c ipsec_processor.h ipsec_managed_lease.h \
+ ipsec_sa.c ipsec_sa.h \
+ ipsec_sa_mgr.c ipsec_sa_mgr.h
+
+--- a/src/libipsec/ipsec_processor.h
++++ b/src/libipsec/ipsec_processor.h
+@@ -44,6 +44,14 @@
+  */
+ typedef void (*ipsec_inbound_sa_cb_t)(void *data, ip_packet_t *packet,
+                                      uint32_t spi, uint32_t reqid);
++
++/**
++ * Synchronously emit encrypted, UDP-encapsulated ESP in managed mode.
++ * The callback owns the packet. It must not queue it or call the processor.
++ * The processor keeps the lease locked until this callback returns.
++ */
++typedef void (*ipsec_managed_send_cb_t)(void *data, esp_packet_t *packet,
++                                       uint32_t spi, uint32_t reqid);
+
+ /**
+  * Callback called to send an ESP packet.
+@@ -129,6 +137,26 @@
+ 	void (*unregister_inbound_sa)(ipsec_processor_t *this,
+ 	                              ipsec_inbound_sa_cb_t cb, void *data);
+
++	/**
++	 * Only a dedicated managed processor accepts these calls.
++	 * Register the synchronous sender before installing a lease.
++	 */
++	bool (*register_managed_sender)(ipsec_processor_t *this,
++	                                ipsec_managed_send_cb_t cb, void *data);
++	void (*unregister_managed_sender)(ipsec_processor_t *this,
++	                                  ipsec_managed_send_cb_t cb, void *data);
++
++	/**
++	 * Install a transport lease obtained from the trusted broker. IPv4 and
++	 * SPIs use host order. Generations must increase on renew/rekey and
++	 * cannot be reused. Traffic admission outside this lease is the
++	 * responsibility of the provider (e.g. control-only stage via WFP).
++	 */
++	bool (*set_managed_lease)(ipsec_processor_t *this, uint64_t generation,
++	                          uint32_t duration_ms, uint32_t client_ipv4,
++	                          uint32_t reqid, uint32_t spi_in, uint32_t spi_out);
++	bool (*clear_managed_lease)(ipsec_processor_t *this, uint64_t generation);
++
+ };
+
+ /**
+@@ -138,4 +166,11 @@
+  */
+ ipsec_processor_t *ipsec_processor_create();
+
++/**
++ * Create a dedicated processor with no legacy callback fallback.
++ * Managed inbound callbacks must synchronously inject (or drop) plaintext
++ * without calling back into the processor or acquiring an SA.
++ */
++ipsec_processor_t *ipsec_processor_create_managed();
++
+ #endif /** IPSEC_PROCESSOR_H_ @}*/
+--- a/src/libipsec/ipsec.h
++++ b/src/libipsec/ipsec.h
+@@ -76,6 +76,9 @@
+  */
+ bool libipsec_init();
+
++/** Initialize the dedicated fail-closed managed IPsec processor. */
++bool libipsec_init_managed();
++
+ /**
+  * Deinitialize libipsec.
+  */
+--- a/src/libipsec/ipsec.c
++++ b/src/libipsec/ipsec.c
+@@ -44,6 +44,10 @@
+ void libipsec_deinit()
+ {
+ 	private_ipsec_t *this = (private_ipsec_t*)ipsec;
++	if (!this)
++	{
++		return;
++	}
+ 	DESTROY_IF(this->public.processor);
+ 	DESTROY_IF(this->public.events);
+ 	DESTROY_IF(this->public.policies);
+@@ -55,10 +59,14 @@
+ /**
+  * Described in header.
+  */
+-bool libipsec_init()
++static bool init(bool managed)
+ {
+ 	private_ipsec_t *this;
+
++	if (ipsec)
++	{
++		return FALSE;
++	}
+ 	INIT(this);
+ 	ipsec = &this->public;
+
+@@ -66,13 +74,25 @@
+ 		!lib->integrity->check(lib->integrity, "libipsec", libipsec_init))
+ 	{
+ 		DBG1(DBG_LIB, "integrity check of libipsec failed");
++		free(this);
++		ipsec = NULL;
+ 		return FALSE;
+ 	}
+
+ 	this->public.sas = ipsec_sa_mgr_create();
+ 	this->public.policies = ipsec_policy_mgr_create();
+ 	this->public.events = ipsec_event_relay_create();
+-	this->public.processor = ipsec_processor_create();
++	this->public.processor = managed ? ipsec_processor_create_managed() :
++	                                   ipsec_processor_create();
+ 	return TRUE;
+ }
+
++bool libipsec_init()
++{
++	return init(FALSE);
++}
++
++bool libipsec_init_managed()
++{
++	return init(TRUE);
++}
+--- a/src/libipsec/ipsec_processor.c
++++ b/src/libipsec/ipsec_processor.c
+@@ -16,6 +16,7 @@
+
+ #include "ipsec.h"
+ #include "ipsec_processor.h"
++#include "ipsec_managed_lease.h"
+
+ #include <utils/debug.h>
+ #include <library.h>
+@@ -25,6 +26,14 @@
+
+ typedef struct private_ipsec_processor_t private_ipsec_processor_t;
+
++#define MAX_MANAGED_QUEUE 256
++
++typedef struct {
++	void *packet;
++	uint64_t generation;
++	uint32_t reqid;
++} managed_packet_t;
++
+ /**
+  * Private additions to ipsec_processor_t.
+  */
+@@ -34,6 +43,12 @@
+ 	 * Public members
+ 	 */
+ 	ipsec_processor_t public;
++
++	bool managed;
++	ipsec_managed_lease_t lease;
++	size_t pending_in, pending_out;
++	ipsec_managed_send_cb_t managed_sender;
++	void *managed_sender_data;
+
+ 	/**
+ 	 * Queue for inbound packets (esp_packet_t*)
+@@ -68,19 +83,115 @@
+ 	rwlock_t *lock;
+ };
+
++static uint64_t lease_now(void)
++{
++	timeval_t tv;
++	time_t seconds = time_monotonic(&tv);
++
++	return seconds < 0 ? 0 : (uint64_t)seconds * 1000 + tv.tv_usec / 1000;
++}
++
++static uint32_t ipv4(host_t *host)
++{
++	chunk_t address;
++	uint32_t network_order;
++
++	if (!host || host->get_family(host) != AF_INET)
++	{
++		return 0;
++	}
++	address = host->get_address(host);
++	if (address.len != sizeof(network_order))
++	{
++		return 0;
++	}
++	memcpy(&network_order, address.ptr, sizeof(network_order));
++	return ntohl(network_order);
++}
++
++static bool managed_enqueue(private_ipsec_processor_t *this, bool inbound,
++                            void *packet)
++{
++	managed_packet_t *item = NULL;
++	size_t *pending = inbound ? &this->pending_in : &this->pending_out;
++	blocking_queue_t *queue = inbound ? this->inbound_queue : this->outbound_queue;
++
++	this->lock->write_lock(this->lock);
++	if (*pending < MAX_MANAGED_QUEUE &&
++		ipsec_managed_live(&this->lease, this->lease.generation, lease_now()))
++	{
++		item = malloc(sizeof(*item));
++		if (item)
++		{
++			*item = (managed_packet_t){
++				.packet = packet, .generation = this->lease.generation,
++				.reqid = this->lease.reqid,
++			};
++			++*pending;
++			queue->enqueue(queue, item);
++		}
++	}
++	this->lock->unlock(this->lock);
++	return item != NULL;
++}
++
++static managed_packet_t managed_dequeue(private_ipsec_processor_t *this, bool inbound)
++{
++	blocking_queue_t *queue = inbound ? this->inbound_queue : this->outbound_queue;
++	managed_packet_t *item = queue->dequeue(queue), packet = *item;
++
++	free(item);
++	this->lock->write_lock(this->lock);
++	if (inbound)
++	{
++		--this->pending_in;
++	}
++	else
++	{
++		--this->pending_out;
++	}
++	if (!ipsec_managed_live(&this->lease, packet.generation, lease_now()))
++	{
++		packet.generation = 0;
++	}
++	this->lock->unlock(this->lock);
++	return packet;
++}
++
++static void destroy_managed_in(void *data)
++{
++	managed_packet_t *item = data;
++	esp_packet_t *packet = item->packet;
++
++	packet->destroy(packet);
++	free(item);
++}
++
++static void destroy_managed_out(void *data)
++{
++	managed_packet_t *item = data;
++	ip_packet_t *packet = item->packet;
++
++	packet->destroy(packet);
++	free(item);
++}
++
+ /**
+  * Deliver an inbound IP packet to the registered listener
+  */
+ static void deliver_inbound(private_ipsec_processor_t *this,
+-							esp_packet_t *packet, uint32_t spi, uint32_t reqid)
++							esp_packet_t *packet, uint32_t spi, uint32_t reqid,
++							uint64_t generation, uint32_t client_ipv4)
+ {
+ 	this->lock->read_lock(this->lock);
+-	if (this->inbound.sa_cb)
++	if (this->inbound.sa_cb && (!this->managed ||
++		ipsec_managed_permits(&this->lease, generation, lease_now(), client_ipv4,
++							  reqid, ntohl(spi), TRUE)))
+ 	{
+ 		this->inbound.sa_cb(this->inbound.data, packet->extract_payload(packet),
+ 							ntohl(spi), reqid);
+ 	}
+-	else if (this->inbound.cb)
++	else if (!this->managed && this->inbound.cb)
+ 	{
+ 		this->inbound.cb(this->inbound.data, packet->extract_payload(packet));
+ 	}
+@@ -102,8 +213,23 @@
+ 	ipsec_sa_t *sa;
+ 	uint8_t next_header;
+ 	uint32_t spi, reqid;
+-
+-	packet = (esp_packet_t*)this->inbound_queue->dequeue(this->inbound_queue);
++	uint64_t generation = 0;
++
++	if (this->managed)
++	{
++		managed_packet_t item = managed_dequeue(this, TRUE);
++		packet = item.packet;
++		generation = item.generation;
++		if (!generation)
++		{
++			packet->destroy(packet);
++			return JOB_REQUEUE_DIRECT;
++		}
++	}
++	else
++	{
++		packet = this->inbound_queue->dequeue(this->inbound_queue);
++	}
+
+ 	if (!packet->parse_header(packet, &spi))
+ 	{
+@@ -151,7 +277,8 @@
+ 													 ip_packet, TRUE, reqid);
+ 			if (policy)
+ 			{
+-				deliver_inbound(this, packet, spi, reqid);
++				deliver_inbound(this, packet, spi, reqid, generation, this->managed ?
++					ipv4(ip_packet->get_source(ip_packet)) : 0);
+ 				policy->destroy(policy);
+ 				break;
+ 			}
+@@ -175,10 +302,17 @@
+  * Send an ESP packet using the registered outbound callback
+  */
+ static void send_outbound(private_ipsec_processor_t *this,
+-						  esp_packet_t *packet, bool encap)
++						  esp_packet_t *packet, bool encap, uint64_t generation,
++						  uint32_t client_ipv4, uint32_t spi, uint32_t reqid)
+ {
+ 	this->lock->read_lock(this->lock);
+-	if (this->outbound.cb)
++	if (this->managed && encap && this->managed_sender &&
++		ipsec_managed_permits(&this->lease, generation, lease_now(), client_ipv4,
++							  reqid, spi, FALSE))
++	{
++		this->managed_sender(this->managed_sender_data, packet, spi, reqid);
++	}
++	else if (!this->managed && this->outbound.cb)
+ 	{
+ 		this->outbound.cb(this->outbound.data, packet, encap);
+ 	}
+@@ -201,10 +335,28 @@
+ 	ipsec_sa_t *sa;
+ 	host_t *src, *dst;
+ 	bool acquire = FALSE, encap = FALSE;
+-
+-	packet = (ip_packet_t*)this->outbound_queue->dequeue(this->outbound_queue);
+-
+-	policy = ipsec->policies->find_by_packet(ipsec->policies, packet, FALSE, 0);
++	uint64_t generation = 0;
++	uint32_t required_reqid = 0, spi, reqid, client_ipv4 = 0;
++
++	if (this->managed)
++	{
++		managed_packet_t item = managed_dequeue(this, FALSE);
++		packet = item.packet;
++		generation = item.generation;
++		required_reqid = item.reqid;
++		if (!generation)
++		{
++			packet->destroy(packet);
++			return JOB_REQUEUE_DIRECT;
++		}
++		client_ipv4 = ipv4(packet->get_destination(packet));
++	}
++	else
++	{
++		packet = this->outbound_queue->dequeue(this->outbound_queue);
++	}
++	policy = ipsec->policies->find_by_packet(ipsec->policies, packet, FALSE,
++										   required_reqid);
+ 	if (!policy)
+ 	{
+ 		DBG2(DBG_ESP, "no matching outbound IPsec policy for %#H == %#H [%hhu]",
+@@ -218,7 +370,7 @@
+ 									   FALSE, &acquire);
+ 	if (!sa)
+ 	{
+-		if (acquire)
++		if (acquire && !this->managed)
+ 		{
+ 			DBG1(DBG_ESP, "could not find an outbound IPsec SA for reqid {%u}, "
+ 				 "dropping packet and triggering acquire",
+@@ -235,6 +387,26 @@
+ 		policy->destroy(policy);
+ 		return JOB_REQUEUE_DIRECT;
+ 	}
++	spi = ntohl(sa->get_spi(sa));
++	reqid = sa->get_reqid(sa);
++	encap = sa->get_encap(sa);
++	if (this->managed)
++	{
++		bool permitted;
++
++		this->lock->read_lock(this->lock);
++		permitted = encap && ipsec_managed_permits(&this->lease, generation,
++											   lease_now(), client_ipv4, reqid,
++											   spi, FALSE);
++		this->lock->unlock(this->lock);
++		if (!permitted)
++		{
++			ipsec->sas->checkin(ipsec->sas, sa);
++			packet->destroy(packet);
++			policy->destroy(policy);
++			return JOB_REQUEUE_DIRECT;
++		}
++	}
+ 	src = sa->get_source(sa);
+ 	dst = sa->get_destination(sa);
+ 	esp_packet = esp_packet_create_from_payload(src->clone(src),
+@@ -248,30 +420,43 @@
+ 		return JOB_REQUEUE_DIRECT;
+ 	}
+ 	sa->update_usestats(sa, packet->get_encoding(packet).len);
+-	encap = sa->get_encap(sa);
+ 	ipsec->sas->checkin(ipsec->sas, sa);
+ 	policy->destroy(policy);
+-	send_outbound(this, esp_packet, encap);
++	send_outbound(this, esp_packet, encap, generation, client_ipv4, spi, reqid);
+ 	return JOB_REQUEUE_DIRECT;
+ }
+
+ METHOD(ipsec_processor_t, queue_inbound, void,
+ 	private_ipsec_processor_t *this, esp_packet_t *packet)
+ {
+-	this->inbound_queue->enqueue(this->inbound_queue, packet);
++	if (!this->managed)
++	{
++		this->inbound_queue->enqueue(this->inbound_queue, packet);
++	}
++	else if (!managed_enqueue(this, TRUE, packet))
++	{
++		packet->destroy(packet);
++	}
+ }
+
+ METHOD(ipsec_processor_t, queue_outbound, void,
+ 	private_ipsec_processor_t *this, ip_packet_t *packet)
+ {
+-	this->outbound_queue->enqueue(this->outbound_queue, packet);
++	if (!this->managed)
++	{
++		this->outbound_queue->enqueue(this->outbound_queue, packet);
++	}
++	else if (!managed_enqueue(this, FALSE, packet))
++	{
++		packet->destroy(packet);
++	}
+ }
+
+ METHOD(ipsec_processor_t, register_inbound, void,
+ 	private_ipsec_processor_t *this, ipsec_inbound_cb_t cb, void *data)
+ {
+ 	this->lock->write_lock(this->lock);
+-	if (!this->inbound.sa_cb)
++	if (!this->managed && !this->inbound.sa_cb)
+ 	{
+ 		this->inbound.cb = cb;
+ 		this->inbound.data = data;
+@@ -314,6 +499,7 @@
+ 	{
+ 		this->inbound.sa_cb = NULL;
+ 		this->inbound.data = NULL;
++		this->lease.deadline_ms = 0;
+ 	}
+ 	this->lock->unlock(this->lock);
+ }
+@@ -322,8 +508,11 @@
+ 	private_ipsec_processor_t *this, ipsec_outbound_cb_t cb, void *data)
+ {
+ 	this->lock->write_lock(this->lock);
+-	this->outbound.cb = cb;
+-	this->outbound.data = data;
++	if (!this->managed)
++	{
++		this->outbound.cb = cb;
++		this->outbound.data = data;
++	}
+ 	this->lock->unlock(this->lock);
+ }
+
+@@ -338,21 +527,80 @@
+ 	this->lock->unlock(this->lock);
+ }
+
++METHOD(ipsec_processor_t, register_managed_sender, bool,
++	private_ipsec_processor_t *this, ipsec_managed_send_cb_t cb, void *data)
++{
++	bool installed = FALSE;
++
++	this->lock->write_lock(this->lock);
++	if (this->managed && cb && !this->managed_sender)
++	{
++		this->managed_sender = cb;
++		this->managed_sender_data = data;
++		installed = TRUE;
++	}
++	this->lock->unlock(this->lock);
++	return installed;
++}
++
++METHOD(ipsec_processor_t, unregister_managed_sender, void,
++	private_ipsec_processor_t *this, ipsec_managed_send_cb_t cb, void *data)
++{
++	this->lock->write_lock(this->lock);
++	if (cb && this->managed_sender == cb && this->managed_sender_data == data)
++	{
++		this->managed_sender = NULL;
++		this->managed_sender_data = NULL;
++		this->lease.deadline_ms = 0;
++	}
++	this->lock->unlock(this->lock);
++}
++
++METHOD(ipsec_processor_t, set_managed_lease, bool,
++	private_ipsec_processor_t *this, uint64_t generation, uint32_t duration_ms,
++	uint32_t client_ipv4, uint32_t reqid, uint32_t spi_in, uint32_t spi_out)
++{
++	bool installed;
++
++	this->lock->write_lock(this->lock);
++	installed = this->managed && this->inbound.sa_cb && this->managed_sender &&
++		ipsec_managed_set(&this->lease, lease_now(), generation, duration_ms,
++						  client_ipv4, reqid, spi_in, spi_out);
++	this->lock->unlock(this->lock);
++	return installed;
++}
++
++METHOD(ipsec_processor_t, clear_managed_lease, bool,
++	private_ipsec_processor_t *this, uint64_t generation)
++{
++	bool removed;
++
++	this->lock->write_lock(this->lock);
++	removed = this->managed && ipsec_managed_clear(&this->lease, generation);
++	this->lock->unlock(this->lock);
++	return removed;
++}
++
+ METHOD(ipsec_processor_t, destroy, void,
+ 	private_ipsec_processor_t *this)
+ {
+-	this->inbound_queue->destroy_offset(this->inbound_queue,
+-										offsetof(esp_packet_t, destroy));
+-	this->outbound_queue->destroy_offset(this->outbound_queue,
+-										 offsetof(ip_packet_t, destroy));
++	if (this->managed)
++	{
++		this->inbound_queue->destroy_function(this->inbound_queue, destroy_managed_in);
++		this->outbound_queue->destroy_function(this->outbound_queue, destroy_managed_out);
++	}
++	else
++	{
++		this->inbound_queue->destroy_offset(this->inbound_queue,
++											offsetof(esp_packet_t, destroy));
++		this->outbound_queue->destroy_offset(this->outbound_queue,
++											 offsetof(ip_packet_t, destroy));
++	}
+ 	this->lock->destroy(this->lock);
+ 	free(this);
+ }
+
+-/**
+- * Described in header.
+- */
+-ipsec_processor_t *ipsec_processor_create()
++static ipsec_processor_t *ipsec_processor_create_mode(bool managed)
+ {
+ 	private_ipsec_processor_t *this;
+
+@@ -367,7 +615,12 @@
+ 			.destroy = _destroy,
+ 			.register_inbound_sa = _register_inbound_sa,
+ 			.unregister_inbound_sa = _unregister_inbound_sa,
++			.register_managed_sender = _register_managed_sender,
++			.unregister_managed_sender = _unregister_managed_sender,
++			.set_managed_lease = _set_managed_lease,
++			.clear_managed_lease = _clear_managed_lease,
+ 		},
++		.managed = managed,
+ 		.inbound_queue = blocking_queue_create(),
+ 		.outbound_queue = blocking_queue_create(),
+ 		.lock = rwlock_create(RWLOCK_TYPE_DEFAULT),
+@@ -381,3 +634,13 @@
+ 									NULL, callback_job_cancel_thread));
+ 	return &this->public;
+ }
++
++ipsec_processor_t *ipsec_processor_create()
++{
++	return ipsec_processor_create_mode(FALSE);
++}
++
++ipsec_processor_t *ipsec_processor_create_managed()
++{
++	return ipsec_processor_create_mode(TRUE);
++}
