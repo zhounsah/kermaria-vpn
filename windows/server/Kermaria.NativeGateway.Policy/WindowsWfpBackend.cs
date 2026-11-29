@@ -19,7 +19,7 @@ public sealed class WfpNativeException(string operation, uint code) : Win32Excep
 }
 
 /// <summary>Objets persistants explicitement possédés ; Dispose ferme le moteur mais conserve la baseline.</summary>
-public sealed class WindowsWfpBackend : IDisposable
+public sealed partial class WindowsWfpBackend : IDisposable
 {
     private readonly NativePolicyPlan plan;
     private readonly Engine engine;

@@ -1,0 +1,129 @@
+--- a/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
++++ b/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
+@@ -96,6 +96,7 @@
+ 	 * Provider charon registers as
+ 	 */
+ 	FWPM_PROVIDER0 provider;
++	bool owns_provider;
+ 
+ 	/**
+ 	 * Event handle
+@@ -2659,7 +2660,10 @@
+ 		{
+ 			FwpmNetEventUnsubscribe0(this->handle, this->event);
+ 		}
+-		FwpmProviderDeleteByKey0(this->handle, &this->provider.providerKey);
++		if (this->owns_provider)
++		{
++			FwpmProviderDeleteByKey0(this->handle, &this->provider.providerKey);
++		}
+ 		FwpmEngineClose0(this->handle);
+ 	}
+ 	array_destroy(this->bypass);
+@@ -2679,6 +2683,9 @@
+ {
+ 	private_kernel_wfp_ipsec_t *this;
+ 	DWORD res;
++	bool isolated = lib->settings->get_bool(lib->settings,
++										 "%s.plugins.kernel-wfp.isolated_probe",
++										 FALSE, lib->ns);
+ 	FWPM_SESSION0 session = {
+ 		.displayData = {
+ 			.name = L"charon",
+@@ -2729,6 +2736,16 @@
+ 		return NULL;
+ 	}
+ 
++	if (isolated)
++	{
++		if (!generate_guid(this, &this->provider.providerKey))
++		{
++			destroy(this);
++			return NULL;
++		}
++		session.flags = 0x00000001; /* FWPM_SESSION_FLAG_DYNAMIC */
++	}
++
+ 	res = FwpmEngineOpen0(NULL, RPC_C_AUTHN_WINNT, NULL, &session,
+ 						  &this->handle);
+ 	if (res != ERROR_SUCCESS)
+@@ -2739,14 +2756,16 @@
+ 	}
+ 
+ 	res = FwpmProviderAdd0(this->handle, &this->provider, NULL);
+-	if (res != ERROR_SUCCESS && res != FWP_E_ALREADY_EXISTS)
++	if (res != ERROR_SUCCESS && (isolated || res != FWP_E_ALREADY_EXISTS))
+ 	{
+ 		DBG1(DBG_KNL, "registering WFP provider failed: 0x%08x", res);
+ 		destroy(this);
+ 		return NULL;
+ 	}
+ 
+-	if (!register_events(this))
++	this->owns_provider = res == ERROR_SUCCESS;
++
++	if (!isolated && !register_events(this))
+ 	{
+ 		destroy(this);
+ 		return NULL;
+--- a/src/libcharon/plugins/socket_win/socket_win_socket.c
++++ b/src/libcharon/plugins/socket_win/socket_win_socket.c
+@@ -48,6 +48,9 @@
+ 	 * public functions
+ 	 */
+ 	socket_win_socket_t public;
++
++	/** Bind the diagnostic instance to mapped IPv4 loopback only. */
++	bool loopback_probe;
+ 
+ 	/**
+ 	 * Port for each socket
+@@ -367,6 +370,13 @@
+ 		closesocket(s);
+ 		return INVALID_SOCKET;
+ 	}
++	if (this->loopback_probe)
++	{
++		addr.sin6_addr.s6_addr[10] = 0xff;
++		addr.sin6_addr.s6_addr[11] = 0xff;
++		addr.sin6_addr.s6_addr[12] = 127;
++		addr.sin6_addr.s6_addr[15] = 1;
++	}
+ 	if (bind(s, (const struct sockaddr*)&addr, addrlen) == SOCKET_ERROR)
+ 	{
+ 		DBG1(DBG_NET, "unable to bind socket: %d", WSAGetLastError());
+@@ -393,18 +403,21 @@
+ 		closesocket(s);
+ 		return INVALID_SOCKET;
+ 	}
+-	if (setsockopt(s, IPPROTO_IPV6, IPV6_PKTINFO,
++	if (!this->loopback_probe &&
++		setsockopt(s, IPPROTO_IPV6, IPV6_PKTINFO,
+ 				   (char*)&dwon, sizeof(dwon)) == SOCKET_ERROR)
+ 	{
+ 		DBG1(DBG_NET, "unable to set IP6_PKTINFO: %d", WSAGetLastError());
+ 		closesocket(s);
+ 		return INVALID_SOCKET;
+ 	}
+-	if (!charon->kernel->bypass_socket(charon->kernel, s, AF_INET))
++	if (!this->loopback_probe &&
++		!charon->kernel->bypass_socket(charon->kernel, s, AF_INET))
+ 	{
+ 		DBG1(DBG_NET, "installing IPv4 IKE bypass policy failed");
+ 	}
+-	if (!charon->kernel->bypass_socket(charon->kernel, s, AF_INET6))
++	if (!this->loopback_probe &&
++		!charon->kernel->bypass_socket(charon->kernel, s, AF_INET6))
+ 	{
+ 		DBG1(DBG_NET, "installing IPv6 IKE bypass policy failed");
+ 	}
+@@ -455,6 +468,9 @@
+ 			lib->settings->get_int(lib->settings,
+ 							"%s.port_nat_t", CHARON_NATT_PORT, lib->ns),
+ 		},
++		.loopback_probe = lib->settings->get_bool(lib->settings,
++											 "%s.plugins.socket-win.loopback_probe",
++											 FALSE, lib->ns),
+ 		.max_packet = lib->settings->get_int(lib->settings,
+ 							"%s.max_packet", PACKET_MAX_DEFAULT, lib->ns),
+ 	);

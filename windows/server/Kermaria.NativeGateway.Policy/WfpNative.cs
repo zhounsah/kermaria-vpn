@@ -18,6 +18,8 @@ public static class WfpNative
     public static readonly Guid ConditionSourceInterfaceIndex = new("2311334d-c92d-45bf-9496-edf447820e2d");
     public static readonly Guid ConditionIpLocalInterface = new("4cd62a49-59c3-4969-b7f3-bda5d32890a4");
     public static readonly Guid ConditionIpForwardInterface = new("1076b8a5-6323-4c5e-9810-e8d3fc9e6136");
+    public static readonly Guid ConditionFlags = new("632ce23b-5167-435c-86d7-e903684aa80c");
+    public const uint ConditionFlagIpsecSecured = 0x00000002;
     public const uint RpcCAuthnWinnt = 10;
     public const uint SessionFlagDynamic = 0x00000001;
     public const uint TransactionFlagReadOnly = 0x00000001;

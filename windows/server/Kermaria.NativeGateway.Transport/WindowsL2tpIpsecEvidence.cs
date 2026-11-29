@@ -13,12 +13,30 @@ public sealed record L2tpIpsecEvidence(ulong SaContextId, ulong IkeSaId, string 
 public sealed record L2tpIpsecSnapshot(IReadOnlyList<ulong> AllContextIds, IReadOnlyList<L2tpIpsecEvidence> ProvenPairs, DateTimeOffset ObservedAt);
 public interface IL2tpIpsecEvidenceSource { L2tpIpsecSnapshot Read(); }
 public sealed record RrasL2tpNativePortPolicy(string DeviceType, string MediaName, string DeviceName);
+public sealed record L2tpStrongSwanTransport(string LocalIp, string RemoteIp, uint InboundSpi, uint OutboundSpi);
+public sealed record L2tpWfpTransportBinding(ulong SaContextId, L2tpStrongSwanTransport Transport, uint Cipher, DateTimeOffset ObservedAt);
 
 /// <summary>Read-only BFE/IPsec/IKEEXT enumeration. No filters or policies are added/changed.</summary>
 public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
 {
     public L2tpIpsecSnapshot Read() => OperatingSystem.IsWindowsVersionAtLeast(6, 1) && Environment.Is64BitProcess
         ? ReadWindows() : throw new PlatformNotSupportedException("Preuve IPsec Windows x64 requise.");
+
+    /// <summary>Correlate the authenticated and already scoped strongSwan CHILD_SA with its Windows kernel transport.</summary>
+    /// <remarks>The expected tuple and SPIs must come from the protected VICI lease, never from received UDP.</remarks>
+    public L2tpWfpTransportBinding? ReadStrongSwanTransport(L2tpStrongSwanTransport expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1) || !Environment.Is64BitProcess)
+            throw new PlatformNotSupportedException("Preuve IPsec Windows x64 requise.");
+        if (!CanonicalIpv4(expected.LocalIp) || !CanonicalIpv4(expected.RemoteIp) || expected.LocalIp == expected.RemoteIp ||
+            expected.InboundSpi == 0 || expected.OutboundSpi == 0)
+            throw new ArgumentException("Invalid expected IPsec transport.", nameof(expected));
+        return ReadStrongSwanWindows(expected);
+    }
+
+    private static bool CanonicalIpv4(string value) => IPAddress.TryParse(value, out var address) &&
+        address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == value;
 
     [SupportedOSPlatform("windows6.1")]
     private static unsafe L2tpIpsecSnapshot ReadWindows()
@@ -28,41 +46,73 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
         try
         {
             var ike = ReadIke(engine);
-            IPSEC_SA_CONTEXT_ENUM_HANDLE enumeration = default;
-            Check(PInvoke.IPsecSaContextCreateEnumHandle0(engine, null, &enumeration), "Énumérateur IPsec");
-            try
+            var snapshot = ReadTransportContexts(engine);
+            var pairs = new List<L2tpIpsecEvidence>();
+            foreach (var c in snapshot.Contexts)
             {
-                var ids = new HashSet<ulong>(); var pairs = new List<L2tpIpsecEvidence>();
-                for (int page = 0; page < 17; page++)
-                {
-                    IPSEC_SA_CONTEXT1** entries = null;
-                    try
-                    {
-                        uint count = 0;
-                        Check(PInvoke.IPsecSaContextEnum1(engine, enumeration, 256, &entries, &count), "Lecture IPsec");
-                        if (count > 256 || count != 0 && entries == null) throw new InvalidDataException("Page IPsec invalide.");
-                        for (int i = 0; i < count; i++)
-                        {
-                            if (entries[i] == null || entries[i]->saContextId == 0 || !ids.Add(entries[i]->saContextId) || ids.Count > 4096)
-                                throw new InvalidDataException("Identité IPsec ambiguë.");
-                            var c = *entries[i];
-                            if (c.inboundSa == null || c.outboundSa == null) continue;
-                            var inbound = DecodeSide(*c.inboundSa, FWP_DIRECTION.FWP_DIRECTION_INBOUND);
-                            var outbound = DecodeSide(*c.outboundSa, FWP_DIRECTION.FWP_DIRECTION_OUTBOUND);
-                            if (inbound is null || outbound is null || inbound != outbound || !ike.TryGetValue(inbound.MmId, out var mm) ||
-                                mm.Local != inbound.Local || mm.Remote != inbound.Remote) continue;
-                            pairs.Add(new(c.saContextId, inbound.MmId, inbound.Local, inbound.Remote, 1701, 1701,
-                                inbound.Cipher, mm.LocalCert, mm.PeerCert));
-                        }
-                        if (count < 256) return new(ids.ToArray(), pairs.AsReadOnly(), DateTimeOffset.UtcNow);
-                    }
-                    finally { if (entries != null) PInvoke.FwpmFreeMemory0((void**)&entries); }
-                }
-                throw new InvalidDataException("Énumération IPsec excessive.");
+                if (c.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || c.Outbound is not { ExactL2tp: true } outbound ||
+                    !SameTransport(inbound, outbound) || inbound.MmId == 0 || inbound.MmId != outbound.MmId ||
+                    !ike.TryGetValue(inbound.MmId, out var mm) || mm.Local != inbound.Local || mm.Remote != inbound.Remote)
+                    continue;
+                pairs.Add(new(c.Id, inbound.MmId, inbound.Local, inbound.Remote, 1701, 1701, cipher, mm.LocalCert, mm.PeerCert));
             }
-            finally { PInvoke.IPsecSaContextDestroyEnumHandle0(engine, enumeration); }
+            return new(snapshot.Ids, pairs.AsReadOnly(), DateTimeOffset.UtcNow);
         }
         finally { PInvoke.FwpmEngineClose0(engine); }
+    }
+
+    [SupportedOSPlatform("windows6.1")]
+    private static unsafe L2tpWfpTransportBinding? ReadStrongSwanWindows(L2tpStrongSwanTransport expected)
+    {
+        FWPM_ENGINE_HANDLE engine = default;
+        Check(PInvoke.FwpmEngineOpen0(default(PCWSTR), 10, null, null, &engine), "Read StrongSwan IPsec transport");
+        try
+        {
+            var rows = ReadTransportContexts(engine).Contexts;
+            var matchingTuple = rows.Where(c => MatchesEndpoint(c.Inbound, expected) || MatchesEndpoint(c.Outbound, expected)).ToArray();
+            if (matchingTuple.Length != 1) return null;
+            var match = matchingTuple[0];
+            if (match.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || match.Outbound is not { ExactL2tp: true } outbound ||
+                inbound.Local != expected.LocalIp || inbound.Remote != expected.RemoteIp ||
+                !SameTransport(inbound, outbound) || inbound.Spi != expected.InboundSpi || outbound.Spi != expected.OutboundSpi)
+                return null;
+            return new(match.Id, expected, cipher, DateTimeOffset.UtcNow);
+        }
+        finally { PInvoke.FwpmEngineClose0(engine); }
+    }
+
+    [SupportedOSPlatform("windows6.1")]
+    private static unsafe TransportSnapshot ReadTransportContexts(FWPM_ENGINE_HANDLE engine)
+    {
+        IPSEC_SA_CONTEXT_ENUM_HANDLE enumeration = default;
+        Check(PInvoke.IPsecSaContextCreateEnumHandle0(engine, null, &enumeration), "Énumérateur IPsec");
+        try
+        {
+            var ids = new HashSet<ulong>(); var contexts = new List<TransportContext>();
+            for (int page = 0; page < 17; page++)
+            {
+                IPSEC_SA_CONTEXT1** entries = null;
+                try
+                {
+                    uint count = 0;
+                    Check(PInvoke.IPsecSaContextEnum1(engine, enumeration, 256, &entries, &count), "Lecture IPsec");
+                    if (count > 256 || count != 0 && entries == null) throw new InvalidDataException("Page IPsec invalide.");
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (entries[i] == null || entries[i]->saContextId == 0 || !ids.Add(entries[i]->saContextId) || ids.Count > 4096)
+                            throw new InvalidDataException("Identité IPsec ambiguë.");
+                        var c = *entries[i];
+                        var inbound = c.inboundSa == null ? null : DecodeSide(*c.inboundSa, FWP_DIRECTION.FWP_DIRECTION_INBOUND);
+                        var outbound = c.outboundSa == null ? null : DecodeSide(*c.outboundSa, FWP_DIRECTION.FWP_DIRECTION_OUTBOUND);
+                        if (inbound is not null || outbound is not null) contexts.Add(new(c.saContextId, inbound, outbound));
+                    }
+                    if (count < 256) return new(ids.ToArray(), contexts.AsReadOnly());
+                }
+                finally { if (entries != null) PInvoke.FwpmFreeMemory0((void**)&entries); }
+            }
+            throw new InvalidDataException("Énumération IPsec excessive.");
+        }
+        finally { PInvoke.IPsecSaContextDestroyEnumHandle0(engine, enumeration); }
     }
 
     [SupportedOSPlatform("windows6.1")]
@@ -112,17 +162,37 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
     {
         var t = row.traffic;
         if (row.ipVersion != FWP_IP_VERSION.FWP_IP_VERSION_V4 || t.ipVersion != FWP_IP_VERSION.FWP_IP_VERSION_V4 ||
-            row.saDirection != direction || t.trafficType != IPSEC_TRAFFIC_TYPE.IPSEC_TRAFFIC_TYPE_TRANSPORT ||
-            row.saBundle.mmSaId == 0 || row.saBundle.numSAs != 1 || row.saBundle.saList == null ||
-            Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_PROTOCOL, t.ipProtocol) != 17 ||
-            Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_LOCAL_PORT, t.localPort) != 1701 ||
-            Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_REMOTE_PORT, t.remotePort) != 1701) return null;
-        var transform = row.saBundle.saList[0];
-        if (transform.saTransformType != IPSEC_TRANSFORM_TYPE.IPSEC_TRANSFORM_ESP_AUTH_AND_CIPHER || transform.espAuthAndCipherInformation == null) return null;
-        var cipher = transform.espAuthAndCipherInformation->saCipherInformation.cipherTransform.cipherTransformId.cipherType;
-        if (cipher is not (IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_128 or IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_192 or IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_256)) return null;
-        return new(row.saBundle.mmSaId, Address(t.localV4Address), Address(t.remoteV4Address), (uint)cipher);
+            row.saDirection != direction || t.trafficType != IPSEC_TRAFFIC_TYPE.IPSEC_TRAFFIC_TYPE_TRANSPORT)
+            return null;
+        var protocol = Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_PROTOCOL, t.ipProtocol);
+        var localPort = Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_LOCAL_PORT, t.localPort);
+        var remotePort = Effective(row.transportFilter, PInvoke.FWPM_CONDITION_IP_REMOTE_PORT, t.remotePort);
+        if (protocol is not null and not 17 || localPort is not null and not 1701 || remotePort is not null and not 1701)
+            return null;
+        // An unconstrained transport for the same addresses is relevant to
+        // ambiguity, but cannot provide an exact L2TP binding.
+        bool exactL2tp = protocol == 17 && localPort == 1701 && remotePort == 1701;
+        uint spi = 0;
+        uint? cipher = null;
+        if (row.saBundle.numSAs == 1 && row.saBundle.saList != null)
+        {
+            var transform = row.saBundle.saList[0];
+            spi = transform.spi;
+            if (transform.saTransformType == IPSEC_TRANSFORM_TYPE.IPSEC_TRANSFORM_ESP_AUTH_AND_CIPHER && transform.espAuthAndCipherInformation != null)
+            {
+                var value = transform.espAuthAndCipherInformation->saCipherInformation.cipherTransform.cipherTransformId.cipherType;
+                if (value is IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_128 or IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_192 or IPSEC_CIPHER_TYPE.IPSEC_CIPHER_TYPE_AES_256)
+                    cipher = (uint)value;
+            }
+        }
+        return new(row.saBundle.mmSaId, Address(t.localV4Address), Address(t.remoteV4Address), cipher, spi, exactL2tp);
     }
+
+    private static bool MatchesEndpoint(Side? side, L2tpStrongSwanTransport expected) =>
+        side is not null && (side.Local == expected.LocalIp || side.Local == "0.0.0.0") &&
+        (side.Remote == expected.RemoteIp || side.Remote == "0.0.0.0");
+    private static bool SameTransport(Side inbound, Side outbound) =>
+        inbound.Local == outbound.Local && inbound.Remote == outbound.Remote && inbound.Cipher == outbound.Cipher;
     private static unsafe uint? Effective(FWPM_FILTER0* filter, Guid key, uint actual)
     {
         if (actual != 0) return actual;
@@ -146,5 +216,7 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
     private static string Address(uint hostOrder) => new IPAddress(new byte[] { (byte)(hostOrder >> 24), (byte)(hostOrder >> 16), (byte)(hostOrder >> 8), (byte)hostOrder }).ToString();
     private static void Check(uint error, string operation) { if (error != 0) throw new Win32Exception(unchecked((int)error), operation); }
     private sealed record MainMode(string Local, string Remote, string LocalCert, string PeerCert);
-    private sealed record Side(ulong MmId, string Local, string Remote, uint Cipher);
+    private sealed record Side(ulong MmId, string Local, string Remote, uint? Cipher, uint Spi, bool ExactL2tp);
+    private sealed record TransportContext(ulong Id, Side? Inbound, Side? Outbound);
+    private sealed record TransportSnapshot(ulong[] Ids, IReadOnlyList<TransportContext> Contexts);
 }

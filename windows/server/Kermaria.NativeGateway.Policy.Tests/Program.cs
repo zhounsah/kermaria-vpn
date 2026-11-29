@@ -1,5 +1,7 @@
 using Kermaria.NativeGateway.Policy;
 
+if (args is ["--prove-ipsec-loopback-ingress"]) { await IpsecIngressGuestProof.Run(); return; }
+if (args is ["--prove-ipsec-loopback-egress"]) { await IpsecEgressGuestProof.Run(); return; }
 if (args.Length != 0) { await WfpGuestProof.Run(args); return; }
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
