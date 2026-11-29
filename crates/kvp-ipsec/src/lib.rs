@@ -7,7 +7,7 @@ use thiserror::Error;
 
 #[cfg(target_os = "linux")]
 pub mod appliance;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub mod strongswan;
 
 pub const MAX_DOCUMENT_BYTES: usize = 16 * 1024;

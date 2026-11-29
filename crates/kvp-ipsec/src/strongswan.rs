@@ -6,14 +6,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Association {
     pub connection_name: String,
     pub ike_up: bool,
     pub uptime_seconds: Option<u64>,
     pub children: Vec<ChildAssociation>,
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ChildAssociation {
     pub name: String,
     pub installed: bool,
@@ -72,10 +72,17 @@ fn identity_ok(s: &str) -> bool {
         && s.bytes().any(|b| b.is_ascii_alphanumeric())
 }
 impl StrongSwan {
-    /// Load the complete configuration for this dedicated daemon. swanctl removes
-    /// VICI connections absent from the file. Errors may leave partial changes.
+    /// Load the complete configuration of a dedicated Unix daemon. swanctl
+    /// removes VICI connections absent from the file. Errors may leave partial changes.
+    #[cfg(unix)]
     pub fn load_connection(&self, path: &Path) -> Result<(), BackendError> {
         self.load_batch("--load-conns", path)
+    }
+    /// Windows may share its daemon with the existing site-to-site service.
+    /// Full-daemon reconciliation is unavailable on this platform.
+    #[cfg(windows)]
+    pub fn load_connection(&self, _path: &Path) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported)
     }
     /// Credential loading is intentionally unavailable: swanctl reconciles keys
     /// globally and does not report all credential failures in its exit status.
@@ -159,6 +166,7 @@ impl StrongSwan {
         self.list_vici()
     }
 
+    #[cfg(unix)]
     fn load_batch(&self, operation: &str, path: &Path) -> Result<(), BackendError> {
         use std::{
             io::Read,
@@ -367,17 +375,54 @@ fn associations(s: Section) -> Result<Vec<Association>, BackendError> {
     Ok(result)
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod vici {
     use super::*;
-    use std::{
-        io::{Read, Write},
-        os::unix::net::UnixStream,
-        sync::mpsc,
-        thread,
-    };
+    use std::io::{Read, Write};
+
+    #[cfg(unix)]
+    type LocalStream = std::os::unix::net::UnixStream;
+    #[cfg(windows)]
+    type LocalStream = socket2::Socket;
+
+    #[cfg(unix)]
+    fn connect_local(path: &Path, timeout: Duration) -> Result<LocalStream, BackendError> {
+        if !path.is_absolute() || path == Path::new("/") {
+            return Err(BackendError::InvalidInput);
+        }
+        let path = path.to_owned();
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let _ = tx.send(LocalStream::connect(path));
+        });
+        Ok(rx
+            .recv_timeout(timeout)
+            .map_err(|_| BackendError::Timeout)??)
+    }
+
+    #[cfg(windows)]
+    fn connect_local(path: &Path, timeout: Duration) -> Result<LocalStream, BackendError> {
+        use socket2::{Domain, SockAddr, Type};
+        use std::path::{Component, Prefix};
+
+        let mut components = path.components();
+        // AF_UNIX on Windows takes a local, UTF-8 filesystem path. Reject
+        // device and UNC prefixes before the operating system can resolve them.
+        if !matches!(components.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
+            || components.next() != Some(Component::RootDir)
+            || !components.all(|part| matches!(part, Component::Normal(_)))
+            || path.file_name().is_none()
+        {
+            return Err(BackendError::InvalidInput);
+        }
+        let addr = SockAddr::unix(path).map_err(|_| BackendError::InvalidInput)?;
+        let stream = LocalStream::new(Domain::UNIX, Type::STREAM, None)?;
+        stream.connect_timeout(&addr, timeout)?;
+        Ok(stream)
+    }
+
     struct Client {
-        stream: UnixStream,
+        stream: LocalStream,
         deadline: Instant,
         total: usize,
     }
@@ -385,17 +430,10 @@ mod vici {
         fn connect(uri: &str) -> Result<Self, BackendError> {
             let path = uri
                 .strip_prefix("unix://")
-                .filter(|p| p.starts_with('/') && p.len() > 1)
-                .ok_or(BackendError::InvalidInput)?
-                .to_owned();
+                .filter(|p| !p.is_empty() && !p.contains('\0'))
+                .ok_or(BackendError::InvalidInput)?;
             let deadline = Instant::now() + TIMEOUT;
-            let (tx, rx) = mpsc::sync_channel(1);
-            thread::spawn(move || {
-                let _ = tx.send(UnixStream::connect(path));
-            });
-            let stream = rx
-                .recv_timeout(TIMEOUT)
-                .map_err(|_| BackendError::Timeout)??;
+            let stream = connect_local(Path::new(path), TIMEOUT)?;
             Ok(Self {
                 stream,
                 deadline,
@@ -631,7 +669,7 @@ mod vici {
         }
     }
 }
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 impl StrongSwan {
     fn load_credential(
         &self,
@@ -711,58 +749,24 @@ mod tests {
         assert!(!name_ok("--all"));
         assert!(!name_ok("foo*"));
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn vici_unload_is_targeted_and_rejection_is_reported() {
-        use std::{
-            io::{Read, Write},
-            os::unix::net::UnixListener,
-            thread,
-        };
-        let path = std::env::temp_dir().join(format!(
-            "kvp-vici-{}-{}.sock",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let listener = UnixListener::bind(&path).unwrap();
-        let worker = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut header = [0; 4];
-            stream.read_exact(&mut header).unwrap();
-            let mut request = vec![0; u32::from_be_bytes(header) as usize];
-            stream.read_exact(&mut request).unwrap();
-            assert_eq!(&request[..13], b"\x00\x0bunload-conn");
-            let fields = parse(&request[13..]).unwrap();
-            assert_eq!(required(&fields, "name").unwrap(), "alpha");
-            let mut response = vec![1];
-            kv(&mut response, "success", "no");
-            stream
-                .write_all(&(response.len() as u32).to_be_bytes())
-                .unwrap();
-            stream.write_all(&response).unwrap();
+        let request = test_request("unload-conn", &[("name", b"alpha")], None);
+        fake_exchange(request, response_success("no"), |backend| {
+            assert!(matches!(
+                backend.unload_connection("alpha"),
+                Err(BackendError::Rejected)
+            ));
         });
-        let backend = StrongSwan {
-            swanctl: PathBuf::new(),
-            uri: format!("unix://{}", path.display()),
-        };
-        assert!(matches!(
-            backend.unload_connection("alpha"),
-            Err(BackendError::Rejected)
-        ));
-        worker.join().unwrap();
-        std::fs::remove_file(path).unwrap();
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn fake_exchange<F>(expected: Vec<u8>, response: Vec<u8>, f: F)
     where
         F: FnOnce(&StrongSwan),
     {
         use std::{
             io::{Read, Write},
-            os::unix::net::UnixListener,
             thread,
         };
         let path = std::env::temp_dir().join(format!(
@@ -773,7 +777,16 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let listener = UnixListener::bind(&path).unwrap();
+        #[cfg(unix)]
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        #[cfg(windows)]
+        let listener = {
+            use socket2::{Domain, SockAddr, Socket, Type};
+            let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+            socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+            socket.listen(1).unwrap();
+            socket
+        };
         let worker = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut len = [0; 4];
@@ -786,15 +799,18 @@ mod tests {
                 .unwrap();
             stream.write_all(&response).unwrap();
         });
+        let native_path = path.to_string_lossy();
+        #[cfg(windows)]
+        let native_path = native_path.replace('\\', "/");
         let backend = StrongSwan {
             swanctl: PathBuf::new(),
-            uri: format!("unix://{}", path.display()),
+            uri: format!("unix://{native_path}"),
         };
         f(&backend);
         worker.join().unwrap();
         std::fs::remove_file(path).unwrap();
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn test_request(command: &str, fields: &[(&str, &[u8])], owner: Option<&str>) -> Vec<u8> {
         let mut r = vec![0, command.len() as u8];
         r.extend_from_slice(command.as_bytes());
@@ -812,13 +828,13 @@ mod tests {
         }
         r
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn response_success(success: &str) -> Vec<u8> {
         let mut r = vec![1];
         kv(&mut r, "success", success);
         r
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn credential_wire_format_and_daemon_rejection() {
         let key = b"synthetic\0\xff";
@@ -855,7 +871,7 @@ mod tests {
             ))
         });
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn get_connections_requires_list_and_preserves_names() {
         let req = test_request("get-conns", &[], None);
@@ -873,6 +889,40 @@ mod tests {
         fake_exchange(req, vec![1], |b| {
             assert!(matches!(b.connections(), Err(BackendError::Protocol)))
         });
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_vici_requires_a_local_absolute_socket_path() {
+        for uri in [
+            r"tcp://127.0.0.1:4502",
+            r"unix://C:socket",
+            r"unix://\socket",
+            r"unix://\\remote\share\vici.sock",
+            r"unix://\\.\pipe\vici.sock",
+            r"unix://C:\allowed\..\vici.sock",
+            "unix://C:\\vici.sock\0ignored",
+        ] {
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: uri.into(),
+            };
+            assert!(
+                matches!(backend.connections(), Err(BackendError::InvalidInput)),
+                "{uri}"
+            );
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_cannot_replace_the_daemon_configuration() {
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: "unix://C:/vici.sock".into(),
+        };
+        assert!(matches!(
+            backend.load_connection(Path::new("C:/vpn.conf")),
+            Err(BackendError::Unsupported)
+        ));
     }
     #[test]
     fn credentials_reject_unbounded_and_wildcard_inputs() {
@@ -892,7 +942,7 @@ mod tests {
             b.load_shared("p", "peer.example", b""),
             Err(BackendError::InvalidInput)
         ));
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         assert!(matches!(
             b.load_private_key(&vec![0; 65536]),
             Err(BackendError::LimitExceeded)

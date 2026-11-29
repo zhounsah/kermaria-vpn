@@ -10,7 +10,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...]";
+    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri>";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +102,18 @@ fn run() -> Result<(), Box<dyn Error>> {
             let mut stdout = io::stdout().lock();
             serde_json::to_writer_pretty(&mut stdout, &review)?;
             writeln!(stdout)?;
+        }
+        #[cfg(any(target_os = "linux", windows))]
+        [action, uri] if action == "vici-status" => {
+            let backend = kvp_ipsec::strongswan::StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: uri.to_str().ok_or("invalid VICI URI")?.to_owned(),
+            };
+            let status = serde_json::json!({
+                "connections": backend.connections()?,
+                "associations": backend.list()?,
+            });
+            println!("{}", serde_json::to_string_pretty(&status)?);
         }
         _ => return Err(USAGE.into()),
     }
