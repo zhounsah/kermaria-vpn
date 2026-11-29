@@ -10,7 +10,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri> | vici-probe-access <unix-uri> <32-hex-id>";
+    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri> | vici-probe-access <unix-uri> <32-hex-id> | vici-probe-certified-ikev2 <unix-uri> <32-hex-id> <server.der> <peer.der>";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,6 +123,49 @@ fn run() -> Result<(), Box<dyn Error>> {
             };
             let result =
                 backend.observe_scoped_access(nonce.to_str().ok_or("invalid probe ID")?)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        #[cfg(any(target_os = "linux", windows))]
+        [action, uri, nonce, server_der, peer_der] if action == "vici-probe-certified-ikev2" => {
+            use kvp_ipsec::strongswan::{Ikev2LeaseProfile, StrongSwan};
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: uri.to_str().ok_or("invalid VICI URI")?.to_owned(),
+            };
+            let nonce = nonce.to_str().ok_or("invalid probe ID")?;
+            let server = read(server_der, 16 * 1024)?;
+            let peer = read(peer_der, 16 * 1024)?;
+            let initial = backend.connections()?;
+            let server_pin = fingerprint(&server);
+            let peer_pin = fingerprint(&peer);
+            let prefixes = ["127.0.0.1/32".into()];
+            let lease = Ikev2LeaseProfile {
+                lease_id: nonce,
+                server_endpoint: "127.0.0.1".parse()?,
+                peer_endpoint: "127.0.0.2".parse()?,
+                client_address: "198.18.99.8".parse()?,
+                server_identity: "ike-recipe-server.invalid",
+                peer_identity: "ike-recipe-peer.invalid",
+                server_certificate: &server,
+                peer_certificate: &peer,
+                server_certificate_sha256: &server_pin,
+                peer_certificate_sha256: &peer_pin,
+                protected_prefixes: &prefixes,
+            };
+            let stage = backend.stage_ikev2_lease(&lease)?;
+            let observation = backend.observe_ikev2_lease(&lease);
+            backend.close_ikev2_lease(nonce)?;
+            if observation?.is_some() {
+                return Err("unexpected association on a certificate provisioning probe".into());
+            }
+            let unchanged = initial
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                == backend.connections()?.into_iter().collect();
+            if !unchanged {
+                return Err("VICI connection inventory changed during the probe".into());
+            }
+            let result = serde_json::json!({ "stage": stage, "baseline_restored": true });
             println!("{}", serde_json::to_string_pretty(&result)?);
         }
         _ => return Err(USAGE.into()),

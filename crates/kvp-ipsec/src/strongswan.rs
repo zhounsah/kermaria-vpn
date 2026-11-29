@@ -30,6 +30,36 @@ pub struct ScopedAccessObservation {
     pub l2tp_transport_loaded: bool,
     pub baseline_restored: bool,
 }
+
+/// Inputs supplied by the protected native lease allocator and certificate map.
+pub struct Ikev2LeaseProfile<'a> {
+    pub lease_id: &'a str,
+    pub server_endpoint: Ipv4Addr,
+    pub peer_endpoint: Ipv4Addr,
+    pub client_address: Ipv4Addr,
+    pub server_identity: &'a str,
+    pub peer_identity: &'a str,
+    pub server_certificate: &'a [u8],
+    pub peer_certificate: &'a [u8],
+    pub server_certificate_sha256: &'a str,
+    pub peer_certificate_sha256: &'a str,
+    pub protected_prefixes: &'a [String],
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct StagedIkev2Lease {
+    pub connection: String,
+    pub assigned_address: Ipv4Addr,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ikev2LeaseAssociation {
+    pub ike_id: u64,
+    pub request_id: u32,
+    pub assigned_address: Ipv4Addr,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+}
 #[derive(Debug)]
 pub enum BackendError {
     InvalidInput,
@@ -227,6 +257,89 @@ impl StrongSwan {
         Ok(())
     }
 
+    /// Install an authenticated responder profile and one already allocated IP.
+    /// The caller owns the durable lease, exclusive namespace and data denial.
+    /// Successful staging never proves a client association or enables forwarding.
+    pub fn stage_ikev2_lease(
+        &self,
+        lease: &Ikev2LeaseProfile<'_>,
+    ) -> Result<StagedIkev2Lease, BackendError> {
+        let name = ikev2_access_name(lease.lease_id)?;
+        let configuration = certified_ikev2_configuration(lease)?;
+        if self
+            .connections()?
+            .iter()
+            .any(|connection| connection == &name)
+        {
+            return Err(BackendError::Rejected);
+        }
+        self.reserve_ikev2_address(lease.lease_id, lease.client_address)?;
+        let result = (|| {
+            self.load_named_configuration(&name, &configuration)?;
+            if !self
+                .connections()?
+                .iter()
+                .any(|connection| connection == &name)
+            {
+                return Err(BackendError::Protocol);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.close_ikev2_lease(lease.lease_id)?;
+            return Err(error);
+        }
+        Ok(StagedIkev2Lease {
+            connection: name,
+            assigned_address: lease.client_address,
+        })
+    }
+
+    /// Withdraw this lease after the caller has revoked its data permits.
+    pub fn close_ikev2_lease(&self, lease_id: &str) -> Result<(), BackendError> {
+        let name = ikev2_access_name(lease_id)?;
+        if self.connections()?.contains(&name) {
+            self.unload_connection(&name)?;
+        }
+        if self.connections()?.contains(&name) {
+            return Err(BackendError::Protocol);
+        }
+        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+            self.terminate(&name)?;
+        }
+        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+            return Err(BackendError::Protocol);
+        }
+        self.release_ikev2_address(lease_id)
+    }
+
+    /// Observe the daemon-side association of a staged lease. A Windows
+    /// provider must separately attest its kernel binding before granting data.
+    pub fn observe_ikev2_lease(
+        &self,
+        lease: &Ikev2LeaseProfile<'_>,
+    ) -> Result<Option<Ikev2LeaseAssociation>, BackendError> {
+        let name = ikev2_access_name(lease.lease_id)?;
+        let expected = certified_ikev2_configuration(lease)?;
+        let mut observed = None;
+        self.visit_vici_sas(Some(&name), |packet| {
+            for (connection, row) in packet.sections {
+                if connection != name {
+                    return Err(BackendError::Protocol);
+                }
+                if required(&row, "state")? != "ESTABLISHED" {
+                    continue;
+                }
+                if observed.is_some() {
+                    return Err(BackendError::Protocol);
+                }
+                observed = Some(match_ikev2_association(lease, &expected, &row)?);
+            }
+            Ok(())
+        })?;
+        Ok(observed)
+    }
+
     /// Exercise targeted provisioning against a local daemon. The profiles
     /// are responder-only, restricted to loopback and have no issued identities.
     /// This proves configuration control, without negotiating a tunnel.
@@ -392,6 +505,7 @@ struct Section {
     values: BTreeMap<String, String>,
     sections: BTreeMap<String, Section>,
     lists: BTreeMap<String, Vec<String>>,
+    binary_lists: BTreeMap<String, Vec<Vec<u8>>>,
 }
 
 fn ikev2_pool_name(lease_id: &str) -> Result<String, BackendError> {
@@ -399,6 +513,159 @@ fn ikev2_pool_name(lease_id: &str) -> Result<String, BackendError> {
         return Err(BackendError::InvalidInput);
     }
     Ok(format!("kvp-lease-{}", lease_id.to_ascii_lowercase()))
+}
+
+fn ikev2_access_name(lease_id: &str) -> Result<String, BackendError> {
+    Ok(format!("{}-ikev2", ikev2_pool_name(lease_id)?))
+}
+
+fn exact_certificate(certificate: &[u8], pin: &str) -> bool {
+    certificate.len() >= 32
+        && certificate.len() <= 16 * 1024
+        && certificate.first() == Some(&0x30)
+        && kvp_policy::fingerprint(certificate).eq_ignore_ascii_case(pin)
+}
+
+fn certified_ikev2_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Section, BackendError> {
+    let local_transport = lease.server_endpoint;
+    let peer_transport = lease.peer_endpoint;
+    let client = lease.client_address;
+    let both_loopback = local_transport.is_loopback() && peer_transport.is_loopback();
+    if (!both_loopback && !(local_transport.is_private() && peer_transport.is_private()))
+        || local_transport == peer_transport
+        || client == local_transport
+        || client == peer_transport
+        || client.octets()[0] == 0
+        || client.octets()[0] >= 224
+        || client.is_loopback()
+        || !identity_ok(lease.server_identity)
+        || !identity_ok(lease.peer_identity)
+        || lease
+            .server_identity
+            .eq_ignore_ascii_case(lease.peer_identity)
+        || !exact_certificate(lease.server_certificate, lease.server_certificate_sha256)
+        || !exact_certificate(lease.peer_certificate, lease.peer_certificate_sha256)
+        || lease.server_certificate == lease.peer_certificate
+        || lease.protected_prefixes.is_empty()
+        || lease.protected_prefixes.len() > 64
+    {
+        return Err(BackendError::InvalidInput);
+    }
+    let mut prefixes = BTreeSet::new();
+    for prefix in lease.protected_prefixes {
+        let (address, length) = prefix.split_once('/').ok_or(BackendError::InvalidInput)?;
+        let address: Ipv4Addr = address.parse().map_err(|_| BackendError::InvalidInput)?;
+        let length: u8 = length.parse().map_err(|_| BackendError::InvalidInput)?;
+        let parsed =
+            kvp_router::Ipv4Prefix::new(address, length).map_err(|_| BackendError::InvalidInput)?;
+        if length == 0 || parsed.contains(client) || !prefixes.insert(format!("{address}/{length}"))
+        {
+            return Err(BackendError::InvalidInput);
+        }
+    }
+
+    let mut config = Section::default();
+    config.values.extend([
+        ("version".into(), "2".into()),
+        ("mobike".into(), "no".into()),
+    ]);
+    config.lists.extend([
+        ("local_addrs".into(), vec![local_transport.to_string()]),
+        ("remote_addrs".into(), vec![peer_transport.to_string()]),
+        ("proposals".into(), vec!["aes256-sha256-modp2048".into()]),
+        ("pools".into(), vec![ikev2_pool_name(lease.lease_id)?]),
+    ]);
+    for (side, id, cert) in [
+        ("local", lease.server_identity, lease.server_certificate),
+        ("remote", lease.peer_identity, lease.peer_certificate),
+    ] {
+        let mut auth = Section::default();
+        auth.values
+            .extend([("auth".into(), "pubkey".into()), ("id".into(), id.into())]);
+        auth.binary_lists
+            .insert("certs".into(), vec![cert.to_vec()]);
+        config.sections.insert(side.into(), auth);
+    }
+    let mut child = Section::default();
+    child.values.extend([
+        ("mode".into(), "tunnel".into()),
+        ("start_action".into(), "none".into()),
+    ]);
+    child.lists.extend([
+        ("local_ts".into(), prefixes.into_iter().collect()),
+        ("remote_ts".into(), vec![format!("{client}/32")]),
+        ("esp_proposals".into(), vec!["aes256-sha256".into()]),
+    ]);
+    let mut children = Section::default();
+    children.sections.insert("access".into(), child);
+    config.sections.insert("children".into(), children);
+    Ok(config)
+}
+
+fn match_ikev2_association(
+    lease: &Ikev2LeaseProfile<'_>,
+    expected: &Section,
+    ike: &Section,
+) -> Result<Ikev2LeaseAssociation, BackendError> {
+    if required(ike, "version")? != "2"
+        || required(ike, "local-host")? != lease.server_endpoint.to_string()
+        || required(ike, "remote-host")? != lease.peer_endpoint.to_string()
+        || required(ike, "local-id")?
+            != lease
+                .server_identity
+                .strip_prefix('@')
+                .unwrap_or(lease.server_identity)
+        || required(ike, "remote-id")?
+            != lease
+                .peer_identity
+                .strip_prefix('@')
+                .unwrap_or(lease.peer_identity)
+        || ike
+            .values
+            .get("initiator")
+            .is_some_and(|value| value != "no")
+        || ike.lists.get("remote-vips").map(Vec::as_slice)
+            != Some(&[lease.client_address.to_string()])
+    {
+        return Err(BackendError::Protocol);
+    }
+    let children = &ike
+        .sections
+        .get("child-sas")
+        .ok_or(BackendError::Protocol)?
+        .sections;
+    let mut installed = children
+        .values()
+        .filter(|c| c.values.get("state").is_some_and(|s| s == "INSTALLED"));
+    let child = installed.next().ok_or(BackendError::Protocol)?;
+    if installed.next().is_some()
+        || required(child, "name")? != "access"
+        || required(child, "mode")? != "TUNNEL"
+    {
+        return Err(BackendError::Protocol);
+    }
+    let expected_child = &expected.sections["children"].sections["access"];
+    for key in ["local-ts", "remote-ts"] {
+        let actual = child.lists.get(key).ok_or(BackendError::Protocol)?;
+        let expected = &expected_child.lists[&key.replace('-', "_")];
+        if actual.len() != expected.len()
+            || actual.iter().collect::<BTreeSet<_>>() != expected.iter().collect()
+        {
+            return Err(BackendError::Protocol);
+        }
+    }
+    let ike_id = number(ike, "uniqueid")?;
+    let request_id = number(child, "reqid")?;
+    if ike_id == 0 || request_id == 0 {
+        return Err(BackendError::Protocol);
+    }
+    Ok(Ikev2LeaseAssociation {
+        ike_id,
+        request_id,
+        assigned_address: lease.client_address,
+        bytes_in: number(child, "bytes-in")?,
+        bytes_out: number(child, "bytes-out")?,
+    })
 }
 
 fn verify_reserved_pool(
@@ -752,6 +1019,25 @@ mod vici {
         out.extend_from_slice(value);
     }
 
+    fn encode_list<'a>(
+        out: &mut Vec<u8>,
+        key: &str,
+        values: impl IntoIterator<Item = &'a [u8]>,
+    ) -> Result<(), BackendError> {
+        if !name_ok(key) {
+            return Err(BackendError::InvalidInput);
+        }
+        out.extend(named(4, key));
+        for value in values {
+            let length = u16::try_from(value.len()).map_err(|_| BackendError::LimitExceeded)?;
+            out.push(5);
+            out.extend_from_slice(&length.to_be_bytes());
+            out.extend_from_slice(value);
+        }
+        out.push(6);
+        Ok(())
+    }
+
     fn encode_configuration(
         out: &mut Vec<u8>,
         section: &Section,
@@ -767,17 +1053,13 @@ mod vici {
             binary_field(out, key, value.as_bytes());
         }
         for (key, values) in &section.lists {
-            if !name_ok(key) {
+            encode_list(out, key, values.iter().map(String::as_bytes))?;
+        }
+        for (key, values) in &section.binary_lists {
+            if section.lists.contains_key(key) {
                 return Err(BackendError::InvalidInput);
             }
-            out.extend(named(4, key));
-            for value in values {
-                let length = u16::try_from(value.len()).map_err(|_| BackendError::LimitExceeded)?;
-                out.push(5);
-                out.extend_from_slice(&length.to_be_bytes());
-                out.extend_from_slice(value.as_bytes());
-            }
-            out.push(6);
+            encode_list(out, key, values.iter().map(Vec::as_slice))?;
         }
         for (key, nested) in &section.sections {
             if !name_ok(key) {
@@ -953,13 +1235,29 @@ mod vici {
             Ok(())
         }
         pub(super) fn list_vici(&self) -> Result<Vec<Association>, BackendError> {
+            let mut all = Vec::new();
+            self.visit_vici_sas(None, |section| {
+                all.extend(associations(section)?);
+                Ok(())
+            })?;
+            Ok(all)
+        }
+
+        pub(super) fn visit_vici_sas(
+            &self,
+            connection: Option<&str>,
+            mut visitor: impl FnMut(Section) -> Result<(), BackendError>,
+        ) -> Result<(), BackendError> {
             let mut c = Client::connect(&self.uri)?;
             c.send(&named(3, "list-sa"))?;
             if c.recv()?.as_slice() != [5] {
                 return Err(BackendError::Protocol);
             }
-            c.send(&named(0, "list-sas"))?;
-            let mut all = Vec::new();
+            let mut request = named(0, "list-sas");
+            if let Some(name) = connection {
+                binary_field(&mut request, "ike", name.as_bytes());
+            }
+            c.send(&request)?;
             loop {
                 let packet = c.recv()?;
                 match packet[0] {
@@ -971,14 +1269,14 @@ mod vici {
                                 return Err(BackendError::Protocol);
                             }
                         }
-                        return Ok(all);
+                        return Ok(());
                     }
                     7 => {
                         let mut rest = &packet[1..];
                         if short(&mut rest)? != "list-sa" {
                             return Err(BackendError::Protocol);
                         }
-                        all.extend(associations(parse(rest)?)?);
+                        visitor(parse(rest)?)?;
                     }
                     _ => return Err(BackendError::Protocol),
                 }
@@ -1101,6 +1399,84 @@ mod tests {
             .values
             .insert("online".into(), "1".into());
         assert!(verify_reserved_pool(&response, &name, address).is_err());
+    }
+
+    #[test]
+    fn ikev2_lease_keeps_exact_certificates_endpoints_and_selectors() {
+        let mut server = [0u8; 48];
+        let mut peer = [1u8; 48];
+        server[0] = 0x30;
+        peer[0] = 0x30;
+        let server_pin = kvp_policy::fingerprint(&server);
+        let peer_pin = kvp_policy::fingerprint(&peer);
+        let prefixes = ["10.20.0.0/24".into()];
+        let mut lease = Ikev2LeaseProfile {
+            lease_id: "00112233445566778899aabbccddeeff",
+            server_endpoint: "192.168.20.1".parse().unwrap(),
+            peer_endpoint: "192.168.20.2".parse().unwrap(),
+            client_address: "10.80.0.9".parse().unwrap(),
+            server_identity: "server.example",
+            peer_identity: "peer.example",
+            server_certificate: &server,
+            peer_certificate: &peer,
+            server_certificate_sha256: &server_pin,
+            peer_certificate_sha256: &peer_pin,
+            protected_prefixes: &prefixes,
+        };
+        let cfg = certified_ikev2_configuration(&lease).unwrap();
+        assert_eq!(cfg.lists["local_addrs"], ["192.168.20.1"]);
+        assert_eq!(cfg.lists["remote_addrs"], ["192.168.20.2"]);
+        assert_eq!(cfg.sections["remote"].binary_lists["certs"], [peer]);
+        let child = &cfg.sections["children"].sections["access"];
+        assert_eq!(child.lists["local_ts"], ["10.20.0.0/24"]);
+        assert_eq!(child.lists["remote_ts"], ["10.80.0.9/32"]);
+        let mut observed_child = Section::default();
+        observed_child.values.extend([
+            ("state".into(), "INSTALLED".into()),
+            ("name".into(), "access".into()),
+            ("mode".into(), "TUNNEL".into()),
+            ("reqid".into(), "93".into()),
+            ("bytes-in".into(), "128".into()),
+            ("bytes-out".into(), "256".into()),
+        ]);
+        observed_child.lists.extend([
+            ("local-ts".into(), vec!["10.20.0.0/24".into()]),
+            ("remote-ts".into(), vec!["10.80.0.9/32".into()]),
+        ]);
+        let mut ike = Section::default();
+        ike.values.extend([
+            ("version".into(), "2".into()),
+            ("uniqueid".into(), "11".into()),
+            ("local-host".into(), "192.168.20.1".into()),
+            ("remote-host".into(), "192.168.20.2".into()),
+            ("local-id".into(), "server.example".into()),
+            ("remote-id".into(), "peer.example".into()),
+        ]);
+        ike.lists
+            .insert("remote-vips".into(), vec!["10.80.0.9".into()]);
+        let mut observed_children = Section::default();
+        observed_children
+            .sections
+            .insert("access-1".into(), observed_child);
+        ike.sections.insert("child-sas".into(), observed_children);
+        let association = match_ikev2_association(&lease, &cfg, &ike).unwrap();
+        assert_eq!(
+            (
+                association.ike_id,
+                association.request_id,
+                association.bytes_in,
+                association.bytes_out
+            ),
+            (11, 93, 128, 256)
+        );
+        ike.lists
+            .insert("remote-vips".into(), vec!["10.80.0.8".into()]);
+        assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());
+        lease.peer_certificate_sha256 = &server_pin;
+        assert!(certified_ikev2_configuration(&lease).is_err());
+        lease.peer_certificate_sha256 = &peer_pin;
+        lease.peer_endpoint = "203.0.113.2".parse().unwrap();
+        assert!(certified_ikev2_configuration(&lease).is_err());
     }
     #[test]
     fn malformed_and_missing_values_fail_closed() {
