@@ -14,6 +14,11 @@ if (args is ["--prove-wintun-owned-route", var driver])
     await WintunOwnedRouteProof.RunAsync(driver);
     return;
 }
+if (args is ["--prove-ipsec-private-listener", var fixtureDriver, var candidateHash])
+{
+    await WintunOwnedRouteProof.RunAsync(fixtureDriver, candidateHash);
+    return;
+}
 
 int checks=0;
 void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
@@ -39,6 +44,11 @@ WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerPro
 WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof);
 Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerProof with { InboundSpi = null }), "association VICI sans SPI entrant refusée");
 Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof with { State = "waiting" }), "attente VICI avec identifiants actifs refusée");
+var privateEndpoint = System.Net.IPAddress.Parse(windowsIpsec.PhysicalAddress);
+WindowsIpsecDaemonScope.UdpBinding[] ikeSockets = [new(privateEndpoint, 500, 27), new(privateEndpoint, 4500, 27)];
+Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(ikeSockets, 27, privateEndpoint, 500, 4500), "deux écoutes IKE de la passerelle sur l'adresse approuvée");
+Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([ikeSockets[0], new(System.Net.IPAddress.IPv6Any, 4500, 27)], 27, privateEndpoint, 500, 4500), "écoute IKE globale refusée");
+Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([..ikeSockets, new(privateEndpoint, 6400, 27)], 27, privateEndpoint, 500, 4500), "écoute UDP inattendue du fournisseur refusée");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=0}),"port de contrôle nul refusé");
 HostConfiguration.Validate(cfg with { ControlPort = 24443 });

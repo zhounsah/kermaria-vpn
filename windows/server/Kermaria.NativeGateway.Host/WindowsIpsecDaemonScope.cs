@@ -70,13 +70,27 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
         if (process.HasExited || !string.Equals(process.MainModule?.FileName,
                 Path.GetFullPath(registration.DaemonExecutable), StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("The active process is not the registered Windows IPsec service.");
-        VerifyUdpBindings(pid, endpoint);
+        var sockets = ReadUdpBindings();
+        if (sockets.Any(binding => binding.Port == 1701 && binding.Owner != (uint)Environment.ProcessId &&
+                (binding.Address.Equals(endpoint) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any))))
+            throw new UnauthorizedAccessException("UDP 1701 is already held by a different Windows process.");
+        if (!HasExclusiveIkeListeners(sockets, pid, endpoint, 500, 4500))
+            throw new UnauthorizedAccessException("The Windows IPsec service does not bind both IKE ports exclusively to the approved address.");
         if (process.HasExited) throw new UnauthorizedAccessException("The Windows IPsec service stopped during inspection.");
     }
 
-    private static void VerifyUdpBindings(uint pid, IPAddress endpoint)
+    internal static bool HasExclusiveIkeListeners(IEnumerable<UdpBinding> sockets, uint pid, IPAddress endpoint, ushort ike, ushort nat)
     {
-        var listeners = new List<(IPAddress Address, ushort Port)>();
+        var listeners = sockets.Where(binding => binding.Owner == pid).ToArray();
+        return listeners.Length == 2 && listeners.All(binding => binding.Address.Equals(endpoint)) &&
+            listeners.Select(binding => binding.Port).ToHashSet().SetEquals(new ushort[] { ike, nat });
+    }
+
+    internal sealed record UdpBinding(IPAddress Address, ushort Port, uint Owner);
+
+    internal static List<UdpBinding> ReadUdpBindings()
+    {
+        var listeners = new List<UdpBinding>();
         foreach (uint family in new uint[] { 2, 23 })
         {
             int width = family == 2 ? 12 : 28;
@@ -88,25 +102,13 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
             {
                 var row = table.AsSpan(4 + i * width, width);
                 ushort port = BinaryPrimitives.ReadUInt16BigEndian(row.Slice(width - 8, 2));
-                if (port is not (500 or 4500 or 1701)) continue;
                 uint owner = BinaryPrimitives.ReadUInt32LittleEndian(row[^4..]);
                 var address = new IPAddress(row[..(family == 2 ? 4 : 16)]);
                 if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-                if (port == 1701)
-                {
-                    if (owner != (uint)Environment.ProcessId &&
-                        (address.Equals(endpoint) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)))
-                        throw new UnauthorizedAccessException("UDP 1701 is already held by a different Windows process.");
-                }
-                else if (owner == pid)
-                {
-                    listeners.Add((address, port));
-                }
+                listeners.Add(new(address, port, owner));
             }
         }
-        if (listeners.Any(item => !item.Address.Equals(endpoint)) ||
-            !listeners.Select(item => item.Port).ToHashSet().SetEquals(new ushort[] { 500, 4500 }))
-            throw new UnauthorizedAccessException("The Windows IPsec service does not bind both IKE ports exclusively to the approved address.");
+        return listeners;
     }
 
     private static byte[] ReadTable(uint family)

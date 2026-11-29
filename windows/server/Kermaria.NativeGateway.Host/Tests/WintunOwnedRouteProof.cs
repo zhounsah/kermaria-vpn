@@ -8,7 +8,7 @@ using Kermaria.NativeVpn;
 
 internal static class WintunOwnedRouteProof
 {
-    internal static async Task RunAsync(string driver)
+    internal static async Task RunAsync(string driver, string? ipsecCandidateHash = null)
     {
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("KVP_WINTUN_ROUTE_PROOF") != "LAB_ONLY")
             throw new UnauthorizedAccessException("Explicit native Wintun fixture required.");
@@ -45,6 +45,8 @@ internal static class WintunOwnedRouteProof
             }
             if ((await reply).Status != IPStatus.Success) throw new IOException("The Windows IPv4 echo did not succeed.");
             Console.WriteLine("PASS Wintun owned IPv4 route and echo.");
+            if (ipsecCandidateHash is not null)
+                await IpsecPrivateListenerProof.RunAsync(Path.GetDirectoryName(driver)!, ipsecCandidateHash, local, timeout.Token);
         }
         if (WintunDevice.NativePnpDevicePresent(instance)) throw new IOException("The fixture adapter still exists.");
         await WindowsL2tpDataPath.WaitForAdapterRemovalAsync(name, id, local, peer);

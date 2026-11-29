@@ -1,0 +1,134 @@
+--- a/src/libipsec/ipsec_processor.h
++++ b/src/libipsec/ipsec_processor.h
+@@ -34,6 +34,16 @@
+  * @param packet		plaintext IP packet to deliver
+  */
+ typedef void (*ipsec_inbound_cb_t)(void *data, ip_packet_t *packet);
++
++/**
++ * Deliver plaintext after inbound SA authentication and policy selection.
++ *
++ * The SPI is in host byte order. The identifiers describe the SA used for
++ * this packet and do not grant access or keep a rekeyed/removed SA alive.
++ * The callback owns the plaintext packet.
++ */
++typedef void (*ipsec_inbound_sa_cb_t)(void *data, ip_packet_t *packet,
++                                     uint32_t spi, uint32_t reqid);
+
+ /**
+  * Callback called to send an ESP packet.
+@@ -106,6 +116,19 @@
+ 	 */
+ 	void (*destroy)(ipsec_processor_t *this);
+
++	/**
++	 * Register an exclusive inbound listener that also receives SA identifiers.
++	 * No legacy listener may be registered at the same time.
++	 */
++	bool (*register_inbound_sa)(ipsec_processor_t *this, ipsec_inbound_sa_cb_t cb,
++	                            void *data);
++
++	/**
++	 * Remove a matching SA-aware listener. Without a listener, packets drop.
++	 */
++	void (*unregister_inbound_sa)(ipsec_processor_t *this,
++	                              ipsec_inbound_sa_cb_t cb, void *data);
++
+ };
+
+ /**
+--- a/src/libipsec/ipsec_processor.c
++++ b/src/libipsec/ipsec_processor.c
+@@ -50,6 +50,7 @@
+ 	 */
+ 	struct {
+ 		ipsec_inbound_cb_t cb;
++		ipsec_inbound_sa_cb_t sa_cb;
+ 		void *data;
+ 	} inbound;
+
+@@ -71,10 +72,15 @@
+  * Deliver an inbound IP packet to the registered listener
+  */
+ static void deliver_inbound(private_ipsec_processor_t *this,
+-							esp_packet_t *packet)
++							esp_packet_t *packet, uint32_t spi, uint32_t reqid)
+ {
+ 	this->lock->read_lock(this->lock);
+-	if (this->inbound.cb)
++	if (this->inbound.sa_cb)
++	{
++		this->inbound.sa_cb(this->inbound.data, packet->extract_payload(packet),
++							ntohl(spi), reqid);
++	}
++	else if (this->inbound.cb)
+ 	{
+ 		this->inbound.cb(this->inbound.data, packet->extract_payload(packet));
+ 	}
+@@ -145,7 +151,7 @@
+ 													 ip_packet, TRUE, reqid);
+ 			if (policy)
+ 			{
+-				deliver_inbound(this, packet);
++				deliver_inbound(this, packet, spi, reqid);
+ 				policy->destroy(policy);
+ 				break;
+ 			}
+@@ -265,8 +271,11 @@
+ 	private_ipsec_processor_t *this, ipsec_inbound_cb_t cb, void *data)
+ {
+ 	this->lock->write_lock(this->lock);
+-	this->inbound.cb = cb;
+-	this->inbound.data = data;
++	if (!this->inbound.sa_cb)
++	{
++		this->inbound.cb = cb;
++		this->inbound.data = data;
++	}
+ 	this->lock->unlock(this->lock);
+ }
+
+@@ -277,6 +286,34 @@
+ 	if (this->inbound.cb == cb)
+ 	{
+ 		this->inbound.cb = NULL;
++	}
++	this->lock->unlock(this->lock);
++}
++
++METHOD(ipsec_processor_t, register_inbound_sa, bool,
++	private_ipsec_processor_t *this, ipsec_inbound_sa_cb_t cb, void *data)
++{
++	bool installed = FALSE;
++
++	this->lock->write_lock(this->lock);
++	if (cb && !this->inbound.cb && !this->inbound.sa_cb)
++	{
++		this->inbound.sa_cb = cb;
++		this->inbound.data = data;
++		installed = TRUE;
++	}
++	this->lock->unlock(this->lock);
++	return installed;
++}
++
++METHOD(ipsec_processor_t, unregister_inbound_sa, void,
++	private_ipsec_processor_t *this, ipsec_inbound_sa_cb_t cb, void *data)
++{
++	this->lock->write_lock(this->lock);
++	if (cb && this->inbound.sa_cb == cb && this->inbound.data == data)
++	{
++		this->inbound.sa_cb = NULL;
++		this->inbound.data = NULL;
+ 	}
+ 	this->lock->unlock(this->lock);
+ }
+@@ -328,6 +365,8 @@
+ 			.register_outbound = _register_outbound,
+ 			.unregister_outbound = _unregister_outbound,
+ 			.destroy = _destroy,
++			.register_inbound_sa = _register_inbound_sa,
++			.unregister_inbound_sa = _unregister_inbound_sa,
+ 		},
+ 		.inbound_queue = blocking_queue_create(),
+ 		.outbound_queue = blocking_queue_create(),
