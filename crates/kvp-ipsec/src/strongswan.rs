@@ -1,6 +1,6 @@
 //! Minimal strongSwan control. Configuration loads are full-daemon reconciliations.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -20,6 +20,13 @@ pub struct ChildAssociation {
     pub reqid: u32,
     pub bytes_in: u64,
     pub bytes_out: u64,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ScopedAccessObservation {
+    pub ikev2_loaded: bool,
+    pub l2tp_transport_loaded: bool,
+    pub baseline_restored: bool,
 }
 #[derive(Debug)]
 pub enum BackendError {
@@ -166,6 +173,64 @@ impl StrongSwan {
         self.list_vici()
     }
 
+    /// Exercise targeted provisioning against a local daemon. The profiles
+    /// are responder-only, restricted to loopback and have no issued identities.
+    /// This proves configuration control, without negotiating a tunnel.
+    pub fn observe_scoped_access(
+        &self,
+        nonce: &str,
+    ) -> Result<ScopedAccessObservation, BackendError> {
+        if nonce.len() != 32 || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(BackendError::InvalidInput);
+        }
+        let mut observed = ScopedAccessObservation {
+            ikev2_loaded: false,
+            l2tp_transport_loaded: false,
+            baseline_restored: false,
+        };
+        let names = [
+            format!("kvp-access-probe-{nonce}-ikev2"),
+            format!("kvp-access-probe-{nonce}-l2tp"),
+        ];
+        let baseline: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if names.iter().any(|name| baseline.contains(name)) {
+            return Err(BackendError::Rejected);
+        }
+        let mut attempted = Vec::new();
+        let change = (|| {
+            let mut expected = baseline.clone();
+            for (index, name) in names.iter().enumerate() {
+                // A failed acknowledgement may leave the named entry installed.
+                attempted.push(name);
+                self.load_named_configuration(name, &loopback_profile(name, index == 1))?;
+                expected.insert(name.clone());
+                let readback: BTreeSet<_> = self.connections()?.into_iter().collect();
+                if readback != expected {
+                    return Err(BackendError::Protocol);
+                }
+                if index == 0 {
+                    observed.ikev2_loaded = true;
+                } else {
+                    observed.l2tp_transport_loaded = true;
+                }
+            }
+            Ok(())
+        })();
+
+        // Do not stop cleanup at the first failed deletion. Never unload a
+        // connection outside the two reserved names or clear daemon state.
+        for name in attempted.into_iter().rev() {
+            let _ = self.unload_connection(name);
+        }
+        let restored: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if restored != baseline {
+            return Err(BackendError::Protocol);
+        }
+        change?;
+        observed.baseline_restored = true;
+        Ok(observed)
+    }
+
     #[cfg(unix)]
     fn load_batch(&self, operation: &str, path: &Path) -> Result<(), BackendError> {
         use std::{
@@ -258,6 +323,50 @@ struct Section {
     values: BTreeMap<String, String>,
     sections: BTreeMap<String, Section>,
     lists: BTreeMap<String, Vec<String>>,
+}
+
+fn loopback_profile(name: &str, l2tp: bool) -> Section {
+    let mut child = Section::default();
+    let mode = if l2tp { "transport" } else { "tunnel" };
+    child.values.extend([
+        ("mode".into(), mode.into()),
+        ("start_action".into(), "none".into()),
+    ]);
+    child
+        .lists
+        .insert("esp_proposals".into(), vec!["aes256-sha256".into()]);
+    for (key, address) in [("local_ts", "127.0.0.1"), ("remote_ts", "127.0.0.2")] {
+        let selector = if l2tp {
+            format!("{address}/32[udp/1701]")
+        } else {
+            format!("{address}/32")
+        };
+        child.lists.insert(key.into(), vec![selector]);
+    }
+
+    let mut profile = Section::default();
+    profile
+        .values
+        .insert("version".into(), if l2tp { "1" } else { "2" }.into());
+    for (key, values) in [
+        ("local_addrs", vec!["127.0.0.1".into()]),
+        ("remote_addrs", vec!["127.0.0.2".into()]),
+        ("proposals", vec!["aes256-sha256-modp2048".into()]),
+    ] {
+        profile.lists.insert(key.into(), values);
+    }
+    for side in ["local", "remote"] {
+        let mut auth = Section::default();
+        auth.values.extend([
+            ("auth".into(), "pubkey".into()),
+            ("id".into(), format!("{side}.{name}.invalid")),
+        ]);
+        profile.sections.insert(side.into(), auth);
+    }
+    let mut children = Section::default();
+    children.sections.insert("protected".into(), child);
+    profile.sections.insert("children".into(), children);
+    profile
 }
 fn take<'a>(input: &mut &'a [u8], n: usize) -> Result<&'a [u8], BackendError> {
     if input.len() < n {
@@ -538,7 +647,74 @@ mod vici {
         out.extend_from_slice(&(value.len() as u16).to_be_bytes());
         out.extend_from_slice(value);
     }
+
+    fn encode_configuration(
+        out: &mut Vec<u8>,
+        section: &Section,
+        depth: usize,
+    ) -> Result<(), BackendError> {
+        if depth > 16 {
+            return Err(BackendError::LimitExceeded);
+        }
+        for (key, value) in &section.values {
+            if !name_ok(key) || value.len() > u16::MAX as usize {
+                return Err(BackendError::InvalidInput);
+            }
+            binary_field(out, key, value.as_bytes());
+        }
+        for (key, values) in &section.lists {
+            if !name_ok(key) {
+                return Err(BackendError::InvalidInput);
+            }
+            out.extend(named(4, key));
+            for value in values {
+                let length = u16::try_from(value.len()).map_err(|_| BackendError::LimitExceeded)?;
+                out.push(5);
+                out.extend_from_slice(&length.to_be_bytes());
+                out.extend_from_slice(value.as_bytes());
+            }
+            out.push(6);
+        }
+        for (key, nested) in &section.sections {
+            if !name_ok(key) {
+                return Err(BackendError::InvalidInput);
+            }
+            out.extend(named(1, key));
+            encode_configuration(out, nested, depth + 1)?;
+            out.push(2);
+        }
+        if out.len() > LIMIT {
+            return Err(BackendError::LimitExceeded);
+        }
+        Ok(())
+    }
+
     impl StrongSwan {
+        pub(super) fn load_named_configuration(
+            &self,
+            name: &str,
+            configuration: &Section,
+        ) -> Result<(), BackendError> {
+            if !name_ok(name) {
+                return Err(BackendError::InvalidInput);
+            }
+            let mut request = named(0, "load-conn");
+            request.extend(named(1, name));
+            encode_configuration(&mut request, configuration, 1)?;
+            request.push(2);
+            let mut client = Client::connect(&self.uri)?;
+            client.send(&request)?;
+            let reply = client.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            match required(&parse(&reply[1..])?, "success")? {
+                "yes" => Ok(()),
+                "no" => Err(BackendError::Rejected),
+                _ => Err(BackendError::Protocol),
+            }
+        }
+
         pub(super) fn load_credential(
             &self,
             command: &str,
@@ -734,6 +910,27 @@ mod tests {
             ),
             (12, 31, 42)
         );
+    }
+    #[test]
+    fn access_probe_profiles_are_loopback_only_and_keep_l2tp_in_transport_mode() {
+        let name = "kvp-access-probe-00112233445566778899aabbccddeeff-l2tp";
+        for l2tp in [false, true] {
+            let profile = loopback_profile(name, l2tp);
+            assert_eq!(profile.lists["local_addrs"], ["127.0.0.1"]);
+            assert_eq!(profile.lists["remote_addrs"], ["127.0.0.2"]);
+            assert_eq!(profile.values["version"], if l2tp { "1" } else { "2" });
+            assert_eq!(profile.sections["remote"].values["auth"], "pubkey");
+            let child = &profile.sections["children"].sections["protected"];
+            assert_eq!(child.values["start_action"], "none");
+            assert_eq!(
+                child.values["mode"],
+                if l2tp { "transport" } else { "tunnel" }
+            );
+            if l2tp {
+                assert_eq!(child.lists["local_ts"], ["127.0.0.1/32[udp/1701]"]);
+                assert_eq!(child.lists["remote_ts"], ["127.0.0.2/32[udp/1701]"]);
+            }
+        }
     }
     #[test]
     fn malformed_and_missing_values_fail_closed() {

@@ -10,7 +10,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri>";
+    "usage: kvp-ipsec validate <tunnel.json> | prepare <authority.json> <tunnel.json> [<tunnel.json> ...] | vici-status <unix-uri> | vici-probe-access <unix-uri> <32-hex-id>";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,6 +114,16 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "associations": backend.list()?,
             });
             println!("{}", serde_json::to_string_pretty(&status)?);
+        }
+        #[cfg(any(target_os = "linux", windows))]
+        [action, uri, nonce] if action == "vici-probe-access" => {
+            let backend = kvp_ipsec::strongswan::StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: uri.to_str().ok_or("invalid VICI URI")?.to_owned(),
+            };
+            let result =
+                backend.observe_scoped_access(nonce.to_str().ok_or("invalid probe ID")?)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         _ => return Err(USAGE.into()),
     }
