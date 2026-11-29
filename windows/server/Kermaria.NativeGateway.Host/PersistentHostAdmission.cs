@@ -62,7 +62,7 @@ internal sealed class PersistentHostAdmission : IHostAdmission
         => backend.Permit(Peer(binding, context.ClientCertificateSha256), context.AllowedPrefixes.Select(Ipv4Prefix.Parse), Ipv4Prefix.Parse(binding.PeerIp + "/32"), config.ControlPort, authorization, lifetime);
     public void Dispose() => backend.Dispose(); // Aucune purge : default-deny demeure après arrêt/crash.
 }
-internal sealed class SystemHostAuthorization : IServerAuthorization
+internal sealed class SystemHostAuthorization : IServerAuthorization, Kermaria.NativeVpn.INativeAuthorization
 {
     public void Check() { if (!OperatingSystem.IsWindows() || !System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem) throw new UnauthorizedAccessException("SYSTEM requis."); }
 }

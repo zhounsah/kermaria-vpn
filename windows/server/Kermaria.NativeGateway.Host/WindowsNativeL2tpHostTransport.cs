@@ -49,6 +49,12 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
         HostStateSecurity.PrivatePath(registration.WintunLibrary, false);
         if (!string.Equals(registration.WintunSha256, WintunDevice.OfficialAmd64Sha256, StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("The Windows adapter driver is not the approved distribution.");
+        if (registration.CreateWintunPerLease)
+        {
+            if (active is null)
+                WindowsL2tpDataPath.EnsureNewAdapterScope(registration.WintunName, registration.WintunInterfaceId, gateway, assigned);
+            return;
+        }
         var interfaces = NetworkInterface.GetAllNetworkInterfaces().Where(n =>
             Guid.TryParse(n.Id, out var id) && id == registration.WintunInterfaceId).ToArray();
         if (interfaces.Length != 1 ||
@@ -122,8 +128,8 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
                 holder.ClearPassword();
                 token.ThrowIfCancellationRequested();
                 HostStateSecurity.PrivatePath(registration.WintunLibrary, false);
-                var path = WindowsL2tpDataPath.Open(registration.WintunLibrary, registration.WintunSha256,
-                    registration.WintunName, registration.WintunInterfaceId, gateway, ingress, ppp, RandomByte());
+                var path = await WindowsL2tpDataPath.OpenAsync(registration, gateway, assigned, ingress, ppp,
+                    RandomByte(), token).ConfigureAwait(false);
                 holder.Crypto = crypto;
                 Volatile.Write(ref holder.Path, path);
                 await path.Completion.ConfigureAwait(false);
@@ -166,7 +172,8 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
         token.ThrowIfCancellationRequested();
         var holder = Own(value);
         UpdateActiveDeadline(holder, activeContext, binding);
-        if (HostInterfaceIdentity.EnableOwnedForwarding(binding)) holder.EnabledForwarding = binding;
+        if (HostInterfaceIdentity.EnableOwnedForwarding(binding) && !registration.CreateWintunPerLease)
+            holder.EnabledForwarding = binding;
         HostInterfaceIdentity.VerifyOwnedForwarding(binding);
         return Task.CompletedTask;
     }
@@ -207,8 +214,12 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
         {
             throw new AggregateException("Unable to confirm closure of the native L2TP lease.", localFailure, failure);
         }
-        if (!holder.Worker.IsCompleted)
+        if (!holder.Worker.IsCompleted || localFailure is WindowsL2tpCleanupException ||
+            holder.Worker.Exception?.Flatten().InnerExceptions.Any(error => error is WindowsL2tpCleanupException) == true)
             throw new IOException("Local L2TP data path closure is unconfirmed.", localFailure);
+        if (registration.CreateWintunPerLease)
+            await WindowsL2tpDataPath.WaitForAdapterRemovalAsync(registration.WintunName,
+                registration.WintunInterfaceId, gateway, assigned).ConfigureAwait(false);
         if (holder.EnabledForwarding is { } changed)
         {
             HostInterfaceIdentity.RestoreWintunForwarding(changed);

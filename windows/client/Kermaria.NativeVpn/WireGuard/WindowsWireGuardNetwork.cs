@@ -54,6 +54,14 @@ public static class WindowsWireGuardManagedEngine
     }
 }
 
+/// <summary>Configure a point-to-point route while the caller holds a newly created virtual adapter.</summary>
+public static class WindowsVirtualPointToPoint
+{
+    public static IDisposable Configure(uint index, Guid adapterId, string adapterName,
+        IPAddress local, IPAddress peer, INativeAuthorization authorization)
+        => WindowsWireGuardNetwork.ConfigureOwnedPointToPoint(index, adapterId, adapterName, local, peer, authorization);
+}
+
 // Internal: the index is only trustworthy while the engine holds its newly created adapter handle.
 internal static class WindowsWireGuardNetwork
 {
@@ -80,15 +88,26 @@ internal static class WindowsWireGuardNetwork
         IReadOnlyList<WireGuardAllowedIp> routes, INativeAuthorization authorization)
         => ConfigureCore(index, local, prefix, routes, authorization, new NativeNetwork());
 
+    // Used by the native server while it holds the exact Wintun adapter handle it created.
+    internal static IDisposable ConfigureOwnedPointToPoint(uint index, Guid adapterId, string adapterName,
+        IPAddress local, IPAddress peer, INativeAuthorization authorization)
+    {
+        if (adapterId == Guid.Empty || string.IsNullOrWhiteSpace(adapterName))
+            throw new ArgumentException("Exact virtual adapter identity required.");
+        return ConfigureCore(index, local, 32, [new(peer, 32)], authorization, new NativeNetwork(),
+            (adapterId, adapterName));
+    }
+
     internal static IDisposable ConfigureCore(uint index, IPAddress local, byte prefix,
-        IReadOnlyList<WireGuardAllowedIp> routes, INativeAuthorization authorization, INetwork native)
+        IReadOnlyList<WireGuardAllowedIp> routes, INativeAuthorization authorization, INetwork native,
+        (Guid Id, string Name)? ownedAdapter = null)
     {
         ArgumentNullException.ThrowIfNull(authorization);
         Validate(local, prefix, routes);
         if (index == 0) throw new ArgumentOutOfRangeException(nameof(index));
         authorization.Check();
         var identity = native.Interface(index);
-        VerifyIdentity(identity, index);
+        VerifyIdentity(identity, index, ownedAdapter);
         var lease = new Lease(native, identity);
         try
         {
@@ -112,11 +131,12 @@ internal static class WindowsWireGuardNetwork
         }
     }
 
-    private static void VerifyIdentity(InterfaceIdentity id, uint index)
+    private static void VerifyIdentity(InterfaceIdentity id, uint index, (Guid Id, string Name)? ownedAdapter)
     {
-        if (id.Index != index || id.Luid == 0 || id.Guid == Guid.Empty || id.Type != 53 || id.Hardware ||
-            !id.Alias.StartsWith("Kermaria VPN ", StringComparison.Ordinal) ||
-            !Guid.TryParseExact(id.Alias[13..], "N", out _))
+        bool exact = ownedAdapter is { } expected
+            ? id.Guid == expected.Id && string.Equals(id.Alias, expected.Name, StringComparison.Ordinal)
+            : id.Alias.StartsWith("Kermaria VPN ", StringComparison.Ordinal) && Guid.TryParseExact(id.Alias[13..], "N", out _);
+        if (id.Index != index || id.Luid == 0 || id.Guid == Guid.Empty || id.Type != 53 || id.Hardware || !exact)
             throw new InvalidOperationException("La carte ne correspond pas à une interface Kermaria VPN virtuelle.");
     }
 

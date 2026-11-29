@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Net;
 using System.Runtime.InteropServices;
 using Windows.Win32;
 using Windows.Win32.NetworkManagement.IpHelper;
@@ -24,6 +25,26 @@ internal static class HostInterfaceIdentity
     }
 
     internal static void VerifyWintun(Guid guid) => EnsureType(ReadLuid(guid), guid, WindowsVirtualInterface);
+
+    internal static unsafe void EnsurePeerRoute(IPAddress peer, uint? expectedInterface = null)
+    {
+        byte[] address = peer.GetAddressBytes();
+        if (address.Length != 4) throw new ArgumentException("Route de pair IPv4 requise.", nameof(peer));
+        MIB_IPFORWARDROW route = default;
+        uint result = PInvoke.GetBestRoute(BitConverter.ToUInt32(address), 0, &route);
+        if (expectedInterface is null)
+        {
+            // Windows can also report an unreachable destination before the lease exists.
+            if (result == 0 && route.dwForwardMask == uint.MaxValue)
+                throw new UnauthorizedAccessException("La route hôte du pair VPN existe déjà.");
+            if (result is not (0 or 1168 or 1231)) throw new Win32Exception((int)result);
+        }
+        else if (result != 0 || route.dwForwardIfIndex != expectedInterface ||
+            route.dwForwardMask != uint.MaxValue || route.dwForwardNextHop != 0)
+        {
+            throw new UnauthorizedAccessException("La route hôte du pair VPN ne désigne plus l'interface détenue.");
+        }
+    }
 
     private static unsafe void EnsureType(ulong luid, Guid guid, uint expected)
     {

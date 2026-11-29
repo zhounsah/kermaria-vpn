@@ -9,6 +9,12 @@ using Kermaria.NativeGateway.Host;
 using Kermaria.NativeGateway.Policy;
 using Kermaria.NetworkAccess;
 
+if (args is ["--prove-wintun-owned-route", var driver])
+{
+    await WintunOwnedRouteProof.RunAsync(driver);
+    return;
+}
+
 int checks=0;
 void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 void Reject(Action action,string name){try{action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or OverflowException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}

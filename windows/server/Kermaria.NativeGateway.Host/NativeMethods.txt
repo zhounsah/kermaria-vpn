@@ -2,6 +2,7 @@ GetIpInterfaceEntry
 SetIpInterfaceEntry
 InitializeIpInterfaceEntry
 GetIfEntry2
+GetBestRoute
 ConvertInterfaceLuidToGuid
 MIB_IPINTERFACE_ROW
 MIB_IF_ROW2

@@ -12,7 +12,8 @@ internal sealed record WindowsIpsecRegistration(
     string Schema, string ControllerExecutable, string ControllerSha256, string ViciSocket,
     string DaemonService, string DaemonExecutable, string DaemonSha256,
     IpsecCertificateRegistration ServerCertificate, IpsecPeerRegistration[] Peers,
-    string WintunLibrary, string WintunSha256, string WintunName, Guid WintunInterfaceId)
+    string WintunLibrary, string WintunSha256, string WintunName, Guid WintunInterfaceId,
+    bool CreateWintunPerLease = false)
 {
     private const string ExpectedSchema = "kermaria-host-windows-ipsec-v1";
 
