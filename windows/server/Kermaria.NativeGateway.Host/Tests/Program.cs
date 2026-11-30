@@ -25,6 +25,22 @@ void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Consol
 void Reject(Action action,string name){try{action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or OverflowException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}
 async Task RejectAsync(Func<Task> action,string name){try{await action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or EndOfStreamException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}
 NativeBackendReply Reply(byte[] bytes)=>TestReply.Read(bytes);
+var cleanupProvider = Guid.NewGuid();
+var cleanupSublayer = Guid.NewGuid();
+var cleanupFilter = Guid.NewGuid();
+string cleanupHash = new('A', 64);
+var cleanupIntent = new HostWfpIntent("kermaria-native-host-wfp-intent-v1", cleanupHash, cleanupProvider, cleanupSublayer);
+var cleanupReceipt = new HostWfpReceipt("kermaria-native-host-wfp-receipt-v1", cleanupHash,
+    new WfpBaselineReceipt(cleanupProvider, cleanupSublayer, cleanupHash, cleanupHash,
+        [new WfpFilterReceipt(cleanupFilter, 1, cleanupHash, cleanupHash)]));
+NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt);
+Check(true, "nettoyage MSI accepte une intention et un reçu WFP cohérents");
+Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { ConfigDigest = new string('B', 64) }), "nettoyage MSI refuse un digest différent");
+Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { Receipt = cleanupReceipt.Receipt with { Provider = Guid.NewGuid() } }), "nettoyage MSI refuse un fournisseur différent");
+Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { Receipt = cleanupReceipt.Receipt with { Filters = [cleanupReceipt.Receipt.Filters[0], cleanupReceipt.Receipt.Filters[0]] } }), "nettoyage MSI refuse les filtres dupliqués");
+Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { Receipt = cleanupReceipt.Receipt with { Filters = [cleanupReceipt.Receipt.Filters[0] with { SecurityFingerprint = "" }] } }), "nettoyage MSI refuse une empreinte de sécurité absente");
+Check(NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, false, false)])), "nettoyage MSI accepte les objets enregistrés tous absents");
+Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, true, false)])), "nettoyage MSI refuse une absence partielle");
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
 var ikeOnly = cfg with { EnabledProtocols = ["ikev2"] };
 HostConfiguration.Validate(ikeOnly);

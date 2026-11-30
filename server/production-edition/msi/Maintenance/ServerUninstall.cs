@@ -5,13 +5,15 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Kermaria.Configuration;
+using Kermaria.NativeGateway.Host;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 internal static class ServerUninstall
 {
     private const uint AfUnix = 0x80000023;
-    private sealed record Journal(string Root, Guid Product, bool DataPresent, OwnedServerUninstallServices.Snapshot Services);
+    private sealed record Journal(string Root, Guid Product, bool DataPresent, OwnedServerUninstallServices.Snapshot Services,
+        string[] WfpDirectories);
 
     private static string CommonData => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
     private static string DataRoot => Path.Combine(CommonData, "KermariaVPN", "Server");
@@ -22,15 +24,16 @@ internal static class ServerUninstall
         RequireSystem();
         RequireRegisteredInstallation(root, product);
         var services = OwnedServerUninstallServices.Preflight(root, includeManagement: true);
-        InspectRoot(root, confidential: false, remove: false);
-        bool dataPresent = InspectData();
+        var wfp = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        InspectRoot(root, confidential: false, remove: false, wfp);
+        bool dataPresent = InspectRoot(DataRoot, confidential: true, remove: false, wfp);
         ServerOwnedWindowsResources.Check(root, DataRoot);
         string path = JournalPath(product);
         StorageSecurity.EnsurePrivateDirectory(Path.GetDirectoryName(path)!, machineOwned: true);
         using (var file = new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.FullControl,
                    FileShare.None, 4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
         {
-            JsonSerializer.Serialize(file, new Journal(root, product, dataPresent, services));
+            JsonSerializer.Serialize(file, new Journal(root, product, dataPresent, services, wfp.ToArray()));
             file.Flush(true);
         }
         RequireSuccess(OwnedServerUninstallServices.StopOnly(root, services));
@@ -49,14 +52,19 @@ internal static class ServerUninstall
     {
         RequireSystem();
         var journal = ReadJournal(root, product);
-        bool present = InspectData();
+        var wfp = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool present = InspectRoot(DataRoot, confidential: true, remove: false, wfp);
         if (present && !journal.DataPresent)
             throw new InvalidDataException("Le dossier de données serveur est apparu pendant la désinstallation.");
-        InspectRoot(root, confidential: false, remove: false);
+        InspectRoot(root, confidential: false, remove: false, wfp);
+        if (!wfp.SetEquals(journal.WfpDirectories))
+            throw new InvalidDataException("L'inventaire des états WFP a changé pendant la désinstallation.");
         RequireSuccess(OwnedServerUninstallServices.StopAndDelete(root, journal.Services));
+        foreach (string stateDirectory in wfp)
+            NativeGatewayMsiCleanup.VerifyOrPurge(stateDirectory, purge: true);
         ServerOwnedWindowsResources.Remove(root, DataRoot);
-        if (present) InspectRoot(DataRoot, confidential: true, remove: true);
-        InspectRoot(root, confidential: false, remove: true);
+        if (present) InspectRoot(DataRoot, confidential: true, remove: true, wfp);
+        InspectRoot(root, confidential: false, remove: true, wfp);
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         machine.DeleteSubKeyTree(@"Software\Kermaria VPN\Server", throwOnMissingSubKey: false);
         ClearJournal(product);
@@ -65,24 +73,28 @@ internal static class ServerUninstall
         if (ExplicitServiceGuard.SamePath(root, Path.Combine(programParent, "Server"))) RemoveEmpty(programParent);
     }
 
-    private static bool InspectData() => InspectRoot(DataRoot, confidential: true, remove: false);
-
-    private static bool InspectRoot(string path, bool confidential, bool remove)
+    private static bool InspectRoot(string path, bool confidential, bool remove, HashSet<string> wfp)
     {
         if (!Path.Exists(path)) return false;
         StorageSecurity.Verify(path, confidential);
-        InspectDirectory(new DirectoryInfo(path), remove);
+        InspectDirectory(new DirectoryInfo(path), remove, wfp);
         return true;
     }
 
-    private static void InspectDirectory(DirectoryInfo directory, bool remove)
+    private static void InspectDirectory(DirectoryInfo directory, bool remove, HashSet<string> wfp)
     {
         if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("Dossier de données serveur redirigé.");
-        foreach (var item in directory.EnumerateFileSystemInfos())
+        var entries = directory.GetFileSystemInfos();
+        if (entries.Any(item => item.Name is "host-wfp-intent.json" or "host-wfp-receipt.json"))
         {
-            if (item.Name is "host-wfp-intent.json" or "host-wfp-receipt.json")
-                throw new InvalidOperationException("Une configuration WFP persistante doit être retirée avant les données de son propriétaire.");
+            if (remove && !wfp.Contains(directory.FullName))
+                throw new InvalidDataException("Un nouvel état WFP est apparu pendant la désinstallation.");
+            if (!remove && wfp.Add(directory.FullName))
+                NativeGatewayMsiCleanup.VerifyOrPurge(directory.FullName, purge: false);
+        }
+        foreach (var item in entries)
+        {
             if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
             {
                 if (item is DirectoryInfo || ReparseTag(item.FullName) != AfUnix)
@@ -91,7 +103,7 @@ internal static class ServerUninstall
             }
             else if (item is DirectoryInfo subdirectory)
             {
-                InspectDirectory(subdirectory, remove);
+                InspectDirectory(subdirectory, remove, wfp);
             }
             else if (remove)
             {
@@ -117,9 +129,10 @@ internal static class ServerUninstall
         string path = JournalPath(product);
         StorageSecurity.Verify(path, confidential: true);
         using var file = File.OpenRead(path);
-        if (file.Length is < 1 or > 8192) throw new InvalidDataException("Journal de désinstallation invalide.");
+        if (file.Length is < 1 or > 65536) throw new InvalidDataException("Journal de désinstallation invalide.");
         var journal = JsonSerializer.Deserialize<Journal>(file);
-        if (journal is null || journal.Product != product || !ExplicitServiceGuard.SamePath(journal.Root, root) || journal.Services is null)
+        if (journal is null || journal.Product != product || !ExplicitServiceGuard.SamePath(journal.Root, root) ||
+            journal.Services is null || journal.WfpDirectories is null)
             throw new InvalidDataException("Journal d'une autre désinstallation.");
         return journal;
     }
