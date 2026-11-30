@@ -1,0 +1,282 @@
+--- a/src/libcharon/plugins/vici/Makefile.am
++++ b/src/libcharon/plugins/vici/Makefile.am
+@@ -29,6 +29,13 @@
+ 	vici_authority.h vici_authority.c \
+ 	vici_logger.h vici_logger.c \
+ 	vici_plugin.h vici_plugin.c
++
++if USE_WINDOWS
++if USE_LIBIPSEC
++AM_CPPFLAGS += -I$(top_srcdir)/src/libipsec
++libstrongswan_vici_la_SOURCES += vici_kvp_lease.h vici_kvp_lease.c
++endif
++endif
+
+ libstrongswan_vici_la_LDFLAGS = -module -avoid-version
+
+--- /dev/null
++++ b/src/libcharon/plugins/vici/vici_kvp_lease.c
+@@ -0,0 +1,237 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "vici_kvp_lease.h"
++#include "vici_builder.h"
++#include <threading/mutex.h>
++
++struct vici_kvp_lease_t {
++	vici_dispatcher_t *dispatcher;
++	ipsec_t *backend;
++	mutex_t *lock;
++	uint64_t last_generation;
++};
++
++static char *arm_fields[] = {
++	"generation", "duration-ms", "client-ipv4", "reqid",
++	"spi-in", "spi-out", "local-ipv4", "peer-ipv4",
++};
++
++static bool decimal(chunk_t text, uint64_t *value)
++{
++	size_t i;
++
++	*value = 0;
++	if (!text.len || text.len > 20 || text.ptr[0] == '0')
++	{
++		return FALSE;
++	}
++	for (i = 0; i < text.len; ++i)
++	{
++		uint8_t c = text.ptr[i];
++
++		if (c < '0' || c > '9' || *value > (UINT64_MAX - (c - '0')) / 10)
++		{
++			return FALSE;
++		}
++		*value = *value * 10 + c - '0';
++	}
++	return TRUE;
++}
++
++static bool read_request(vici_message_t *request, size_t count, uint64_t values[])
++{
++	enumerator_t *enumerator = request->create_enumerator(request);
++	vici_type_t type;
++	char *key;
++	chunk_t value;
++	size_t seen = 0, n = 0, encoded = 0, i;
++	bool valid = TRUE, ended = FALSE;
++
++	while (enumerator->enumerate(enumerator, &type, &key, &value))
++	{
++		if (type == VICI_END)
++		{
++			ended = TRUE;
++			break;
++		}
++		for (i = 0; type == VICI_KEY_VALUE && i < count; ++i)
++		{
++			if (streq(key, arm_fields[i]))
++			{
++				break;
++			}
++		}
++		if (type != VICI_KEY_VALUE || i == count || (seen & (1U << i)) ||
++			!decimal(value, &values[i]) || (i && values[i] > UINT32_MAX))
++		{
++			valid = FALSE;
++			break;
++		}
++		seen |= 1U << i;
++		encoded += 4 + strlen(key) + value.len;
++		++n;
++	}
++	enumerator->destroy(enumerator);
++	return valid && ended && n == count && encoded == request->get_encoding(request).len;
++}
++
++static bool private_ipv4(uint32_t address)
++{
++	return (address >> 24) == 10 || (address >> 20) == 0xAC1 ||
++		   (address >> 16) == 0xC0A8;
++}
++
++static bool verify_sa(ipsec_sa_mgr_t *manager, ipsec_sa_t *sa,
++					  host_t *source, host_t *destination,
++					  uint32_t spi, uint32_t reqid, bool inbound)
++{
++	host_t *actual_source, *actual_destination;
++	bool match;
++
++	if (!sa)
++	{
++		return FALSE;
++	}
++	actual_source = sa->get_source(sa);
++	actual_destination = sa->get_destination(sa);
++	match = sa->get_protocol(sa) == IPPROTO_ESP && sa->get_reqid(sa) == reqid &&
++			sa->get_spi(sa) == htonl(spi) && sa->is_inbound(sa) == inbound &&
++			sa->get_encap(sa) && actual_source->ip_equals(actual_source, source) &&
++			actual_destination->ip_equals(actual_destination, destination);
++	manager->checkin(manager, sa);
++	return match;
++}
++
++static bool installed_pair(ipsec_sa_mgr_t *manager, uint32_t reqid,
++						  uint32_t spi_in, uint32_t spi_out,
++						  uint32_t local, uint32_t peer)
++{
++	host_t *local_host, *peer_host;
++	ipsec_sa_t *sa;
++	bool matched;
++
++	local = htonl(local);
++	peer = htonl(peer);
++	local_host = host_create_from_chunk(AF_INET, chunk_from_thing(local), 0);
++	peer_host = host_create_from_chunk(AF_INET, chunk_from_thing(peer), 0);
++	if (!local_host || !peer_host)
++	{
++		DESTROY_IF(local_host);
++		DESTROY_IF(peer_host);
++		return FALSE;
++	}
++
++	sa = manager->checkout_by_spi(manager, htonl(spi_in), local_host);
++	matched = verify_sa(manager, sa, peer_host, local_host, spi_in, reqid, TRUE);
++	if (matched)
++	{
++		sa = manager->checkout_by_reqid(manager, reqid, FALSE, NULL);
++		matched = verify_sa(manager, sa, local_host, peer_host, spi_out, reqid, FALSE);
++	}
++	local_host->destroy(local_host);
++	peer_host->destroy(peer_host);
++	return matched;
++}
++
++static vici_message_t *reply(bool success, uint64_t generation)
++{
++	vici_builder_t *builder = vici_builder_create();
++
++	builder->add_kv(builder, "success", "%s", success ? "yes" : "no");
++	if (success)
++	{
++		builder->add_kv(builder, "generation", "%" PRIu64, generation);
++	}
++	return builder->finalize(builder);
++}
++
++CALLBACK(arm, vici_message_t*,
++	vici_kvp_lease_t *this, char *name, u_int id, vici_message_t *request)
++{
++	uint64_t values[countof(arm_fields)];
++	ipsec_t *backend = this->backend;
++	uint32_t duration, client, reqid, spi_in, spi_out, local, peer;
++	bool installed;
++
++	if (!read_request(request, countof(arm_fields), values))
++	{
++		return reply(FALSE, 0);
++	}
++	duration = values[1];
++	client = values[2];
++	reqid = values[3];
++	spi_in = values[4];
++	spi_out = values[5];
++	local = values[6];
++	peer = values[7];
++	this->lock->lock(this->lock);
++	installed = duration <= 120000 && private_ipv4(client) &&
++				private_ipv4(local) && private_ipv4(peer) &&
++				local != peer && client != local && client != peer &&
++				installed_pair(backend->sas, reqid, spi_in, spi_out, local, peer) &&
++				backend->processor->set_managed_lease(backend->processor,
++						values[0], duration, client, reqid, spi_in, spi_out);
++	if (installed)
++	{
++		this->last_generation = values[0];
++	}
++	this->lock->unlock(this->lock);
++	return reply(installed, values[0]);
++}
++
++CALLBACK(disarm, vici_message_t*,
++	vici_kvp_lease_t *this, char *name, u_int id, vici_message_t *request)
++{
++	uint64_t generation;
++	ipsec_processor_t *processor = this->backend->processor;
++	bool cleared;
++
++	if (!read_request(request, 1, &generation))
++	{
++		return reply(FALSE, 0);
++	}
++	this->lock->lock(this->lock);
++	cleared = processor->clear_managed_lease(processor, generation);
++	this->lock->unlock(this->lock);
++	return reply(cleared, generation);
++}
++
++vici_kvp_lease_t *vici_kvp_lease_create(vici_dispatcher_t *dispatcher,
++									   ipsec_t *backend, const char *uri)
++{
++	vici_kvp_lease_t *this;
++	const char *path;
++
++	if (!dispatcher || !backend || !backend->processor || !backend->sas ||
++		!uri || strncmp(uri, "unix://", 7))
++	{
++		return NULL;
++	}
++	path = uri + 7;
++	if (strlen(path) <= 3 || !((path[0] >= 'A' && path[0] <= 'Z') ||
++		(path[0] >= 'a' && path[0] <= 'z')) || path[1] != ':' || path[2] != '/')
++	{
++		return NULL;
++	}
++
++	INIT(this, .dispatcher = dispatcher, .backend = backend,
++		 .lock = mutex_create(MUTEX_TYPE_DEFAULT));
++	dispatcher->manage_command(dispatcher, "kvp-arm-ikev2", arm, this);
++	dispatcher->manage_command(dispatcher, "kvp-disarm-ikev2", disarm, this);
++	return this;
++}
++
++void vici_kvp_lease_destroy(vici_kvp_lease_t *this)
++{
++	ipsec_processor_t *processor = this->backend->processor;
++
++	this->dispatcher->manage_command(this->dispatcher, "kvp-arm-ikev2", NULL, NULL);
++	this->dispatcher->manage_command(this->dispatcher, "kvp-disarm-ikev2", NULL, NULL);
++	if (this->last_generation)
++	{
++		processor->clear_managed_lease(processor, this->last_generation);
++	}
++	this->lock->destroy(this->lock);
++	free(this);
++}
+--- /dev/null
++++ b/src/libcharon/plugins/vici/vici_kvp_lease.h
+@@ -0,0 +1,23 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef VICI_KVP_LEASE_H_
++#define VICI_KVP_LEASE_H_
++
++#include "vici_dispatcher.h"
++#include <ipsec.h>
++
++typedef struct vici_kvp_lease_t vici_kvp_lease_t;
++
++/**
++ * Attach to the dedicated provider's protected local Windows VICI dispatcher.
++ * The caller owns the dispatcher and libipsec instance and must destroy this
++ * bridge before either of them. VICI directory ACLs are enforced by deployment.
++ */
++vici_kvp_lease_t *vici_kvp_lease_create(vici_dispatcher_t *dispatcher,
++                                       ipsec_t *backend, const char *uri);
++
++/** Remove the command handlers and drain in-flight callbacks. */
++void vici_kvp_lease_destroy(vici_kvp_lease_t *this);
++
++#endif

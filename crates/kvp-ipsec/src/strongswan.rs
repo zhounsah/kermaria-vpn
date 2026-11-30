@@ -413,6 +413,43 @@ impl StrongSwan {
         Ok(observed)
     }
 
+    /// Arm only the installed CHILD association matching this approved lease.
+    pub fn arm_ikev2_lease(
+        &self,
+        lease: &Ikev2LeaseProfile<'_>,
+        generation: u64,
+        duration_ms: u32,
+    ) -> Result<(), BackendError> {
+        if generation == 0 || !(1..=120_000).contains(&duration_ms) {
+            return Err(BackendError::InvalidInput);
+        }
+        let association = self
+            .observe_ikev2_lease(lease)?
+            .ok_or(BackendError::Rejected)?;
+        let fields = [
+            ("generation", generation.to_string()),
+            ("duration-ms", duration_ms.to_string()),
+            (
+                "client-ipv4",
+                u32::from(association.assigned_address).to_string(),
+            ),
+            ("reqid", association.request_id.to_string()),
+            ("spi-in", association.inbound_spi.to_string()),
+            ("spi-out", association.outbound_spi.to_string()),
+            ("local-ipv4", u32::from(lease.server_endpoint).to_string()),
+            ("peer-ipv4", u32::from(lease.peer_endpoint).to_string()),
+        ];
+        self.generation_action("kvp-arm-ikev2", &fields, generation)
+    }
+
+    pub fn disarm_ikev2_lease(&self, generation: u64) -> Result<(), BackendError> {
+        if generation == 0 {
+            return Err(BackendError::InvalidInput);
+        }
+        let fields = [("generation", generation.to_string())];
+        self.generation_action("kvp-disarm-ikev2", &fields, generation)
+    }
+
     /// Exercise targeted provisioning against a local daemon. The profiles
     /// are responder-only, restricted to loopback and have no issued identities.
     /// This proves configuration control, without negotiating a tunnel.
@@ -1239,6 +1276,34 @@ mod vici {
     }
 
     impl StrongSwan {
+        pub(super) fn generation_action(
+            &self,
+            command: &str,
+            fields: &[(&str, String)],
+            generation: u64,
+        ) -> Result<(), BackendError> {
+            let mut client = Client::connect(&self.uri)?;
+            let mut request = named(0, command);
+            for (key, value) in fields {
+                binary_field(&mut request, key, value.as_bytes());
+            }
+            client.send(&request)?;
+            let reply = client.recv()?;
+            if reply.first() != Some(&1) {
+                return Err(BackendError::Protocol);
+            }
+            let response = parse(&reply[1..])?;
+            match required(&response, "success")? {
+                "yes" => (),
+                "no" => return Err(BackendError::Rejected),
+                _ => return Err(BackendError::Protocol),
+            }
+            if required(&response, "generation")? != generation.to_string() {
+                return Err(BackendError::Protocol);
+            }
+            Ok(())
+        }
+
         pub(super) fn load_named_configuration(
             &self,
             name: &str,
@@ -1449,6 +1514,9 @@ mod vici {
 }
 #[cfg(not(any(unix, windows)))]
 impl StrongSwan {
+    fn generation_action(&self, _: &str, _: &[(&str, String)], _: u64) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported)
+    }
     fn load_credential(
         &self,
         _: &str,
@@ -1856,6 +1924,252 @@ mod tests {
         let mut r = vec![1];
         kv(&mut r, "success", success);
         r
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn generation_commands_require_success_and_exact_echo() {
+        let req = test_request("kvp-disarm-ikev2", &[("generation", b"42")], None);
+        for (success, echo, accepted) in [
+            ("yes", Some("42"), true),
+            ("yes", Some("43"), false),
+            ("yes", Some("042"), false),
+            ("yes", None, false),
+            ("no", Some("42"), false),
+        ] {
+            let mut reply = response_success(success);
+            if let Some(echo) = echo {
+                kv(&mut reply, "generation", echo);
+            }
+            fake_exchange(req.clone(), reply, |backend| {
+                assert_eq!(backend.disarm_ikev2_lease(42).is_ok(), accepted);
+            });
+        }
+        let fields = [
+            ("generation", "7".to_string()),
+            ("duration-ms", "120000".to_string()),
+        ];
+        let req = test_request(
+            "kvp-arm-ikev2",
+            &[("generation", b"7"), ("duration-ms", b"120000")],
+            None,
+        );
+        let mut reply = response_success("yes");
+        kv(&mut reply, "generation", "8");
+        fake_exchange(req, reply, |backend| {
+            assert!(matches!(
+                backend.generation_action("kvp-arm-ikev2", &fields, 7),
+                Err(BackendError::Protocol)
+            ));
+        });
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn arm_observes_installed_child_before_sending_exact_tuple() {
+        use std::io::{Read, Write};
+        use std::thread;
+
+        fn recv(stream: &mut impl Read) -> Vec<u8> {
+            let mut len = [0; 4];
+            stream.read_exact(&mut len).unwrap();
+            let mut bytes = vec![0; u32::from_be_bytes(len) as usize];
+            stream.read_exact(&mut bytes).unwrap();
+            bytes
+        }
+        fn send(stream: &mut impl Write, bytes: &[u8]) {
+            stream
+                .write_all(&(bytes.len() as u32).to_be_bytes())
+                .unwrap();
+            stream.write_all(bytes).unwrap();
+        }
+        fn list(bytes: &mut Vec<u8>, name: &str, value: &str) {
+            bytes.extend_from_slice(&[4, name.len() as u8]);
+            bytes.extend_from_slice(name.as_bytes());
+            bytes.push(5);
+            bytes.extend_from_slice(&(value.len() as u16).to_be_bytes());
+            bytes.extend_from_slice(value.as_bytes());
+            bytes.push(6);
+        }
+        let path = std::env::temp_dir().join(format!(
+            "kvp-arm-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        #[cfg(unix)]
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        #[cfg(windows)]
+        let listener = {
+            use socket2::{Domain, SockAddr, Socket, Type};
+            let s = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+            s.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+            s.listen(2).unwrap();
+            s
+        };
+        let id = "00112233445566778899aabbccddeeff";
+        let name = ikev2_access_name(id).unwrap();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            assert_eq!(
+                recv(&mut stream),
+                vec![3, 7, b'l', b'i', b's', b't', b'-', b's', b'a']
+            );
+            send(&mut stream, &[5]);
+            assert_eq!(
+                recv(&mut stream),
+                test_request("list-sas", &[("ike", name.as_bytes())], None)
+            );
+            let mut event = vec![7, 7];
+            event.extend_from_slice(b"list-sa");
+            section(&mut event, &name);
+            for (key, value) in [
+                ("state", "ESTABLISHED"),
+                ("version", "2"),
+                ("uniqueid", "11"),
+                ("local-host", "192.168.20.1"),
+                ("remote-host", "192.168.20.2"),
+                ("local-id", "server.example"),
+                ("remote-id", "peer.example"),
+                ("initiator", "no"),
+            ] {
+                kv(&mut event, key, value);
+            }
+            list(&mut event, "remote-vips", "10.80.0.9");
+            section(&mut event, "child-sas");
+            section(&mut event, "access-1");
+            for (key, value) in [
+                ("state", "INSTALLED"),
+                ("name", "access"),
+                ("mode", "TUNNEL"),
+                ("protocol", "ESP"),
+                ("reqid", "93"),
+                ("bytes-in", "1"),
+                ("bytes-out", "2"),
+                ("spi-in", "0102abcd"),
+                ("spi-out", "89abcdef"),
+            ] {
+                kv(&mut event, key, value);
+            }
+            list(&mut event, "local-ts", "10.20.0.0/24");
+            list(&mut event, "remote-ts", "10.80.0.9/32");
+            event.extend_from_slice(&[2, 2, 2]);
+            send(&mut stream, &event);
+            send(&mut stream, &[1]);
+            drop(stream);
+            let (mut stream, _) = listener.accept().unwrap();
+            assert_eq!(
+                recv(&mut stream),
+                test_request(
+                    "kvp-arm-ikev2",
+                    &[
+                        ("generation", b"7"),
+                        ("duration-ms", b"120000"),
+                        ("client-ipv4", b"173015049"),
+                        ("reqid", b"93"),
+                        ("spi-in", b"16952269"),
+                        ("spi-out", b"2309737967"),
+                        ("local-ipv4", b"3232240641"),
+                        ("peer-ipv4", b"3232240642")
+                    ],
+                    None
+                )
+            );
+            let mut reply = response_success("yes");
+            kv(&mut reply, "generation", "7");
+            send(&mut stream, &reply);
+        });
+        let server = [0x30u8; 48];
+        let mut peer = [0x31u8; 48];
+        peer[0] = 0x30;
+        let server_pin = kvp_policy::fingerprint(&server);
+        let peer_pin = kvp_policy::fingerprint(&peer);
+        let prefixes = ["10.20.0.0/24".into()];
+        let lease = Ikev2LeaseProfile {
+            lease_id: id,
+            server_endpoint: "192.168.20.1".parse().unwrap(),
+            peer_endpoint: "192.168.20.2".parse().unwrap(),
+            client_address: "10.80.0.9".parse().unwrap(),
+            server_identity: "server.example",
+            peer_identity: "peer.example",
+            server_certificate: &server,
+            peer_certificate: &peer,
+            server_certificate_sha256: &server_pin,
+            peer_certificate_sha256: &peer_pin,
+            protected_prefixes: &prefixes,
+        };
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+        };
+        assert!(backend.arm_ikev2_lease(&lease, 7, 120000).is_ok());
+        worker.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn arm_rejects_when_no_child_is_installed() {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!(
+            "kvp-empty-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        #[cfg(unix)]
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        #[cfg(windows)]
+        let listener = {
+            use socket2::{Domain, SockAddr, Socket, Type};
+            let s = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+            s.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+            s.listen(1).unwrap();
+            s
+        };
+        let worker = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            for reply in [&[5u8][..], &[1u8][..]] {
+                let mut len = [0; 4];
+                stream.read_exact(&mut len).unwrap();
+                let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                stream.read_exact(&mut request).unwrap();
+                stream
+                    .write_all(&(reply.len() as u32).to_be_bytes())
+                    .unwrap();
+                stream.write_all(reply).unwrap();
+            }
+        });
+        let server = [0x30u8; 48];
+        let mut peer = [0x31u8; 48];
+        peer[0] = 0x30;
+        let server_pin = kvp_policy::fingerprint(&server);
+        let peer_pin = kvp_policy::fingerprint(&peer);
+        let prefixes = ["10.20.0.0/24".into()];
+        let lease = Ikev2LeaseProfile {
+            lease_id: "00112233445566778899aabbccddeeff",
+            server_endpoint: "192.168.20.1".parse().unwrap(),
+            peer_endpoint: "192.168.20.2".parse().unwrap(),
+            client_address: "10.80.0.9".parse().unwrap(),
+            server_identity: "server.example",
+            peer_identity: "peer.example",
+            server_certificate: &server,
+            peer_certificate: &peer,
+            server_certificate_sha256: &server_pin,
+            peer_certificate_sha256: &peer_pin,
+            protected_prefixes: &prefixes,
+        };
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+        };
+        assert!(matches!(
+            backend.arm_ikev2_lease(&lease, 1, 1),
+            Err(BackendError::Rejected)
+        ));
+        worker.join().unwrap();
+        std::fs::remove_file(path).unwrap();
     }
     #[cfg(any(unix, windows))]
     #[test]

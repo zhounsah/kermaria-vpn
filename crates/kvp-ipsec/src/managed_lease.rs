@@ -15,8 +15,10 @@ const MAX_REQUEST: usize = 128 * 1024;
 struct Request {
     operation: Operation,
     protocol: Option<Protocol>,
-    lease_id: String,
+    lease_id: Option<String>,
     profile: Option<Profile>,
+    generation: Option<u64>,
+    duration_ms: Option<u32>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -24,6 +26,8 @@ enum Operation {
     Stage,
     Observe,
     Close,
+    Arm,
+    Disarm,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +61,8 @@ struct Response {
     inbound_spi: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outbound_spi: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation: Option<u64>,
 }
 fn empty(state: &'static str) -> Response {
     Response {
@@ -65,6 +71,7 @@ fn empty(state: &'static str) -> Response {
         request_id: None,
         inbound_spi: None,
         outbound_spi: None,
+        generation: None,
     }
 }
 
@@ -90,26 +97,70 @@ fn parse(input: &[u8]) -> Result<Request, &'static str> {
         return Err("request too large");
     }
     let r: Request = serde_json::from_slice(input).map_err(|_| "invalid request")?;
-    if r.lease_id.len() != 32 || !r.lease_id.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("invalid lease id");
+    if let Some(id) = &r.lease_id {
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid lease id");
+        }
     }
     match r.operation {
-        Operation::Close if r.profile.is_none() => (),
-        Operation::Stage | Operation::Observe if r.profile.is_some() && r.protocol.is_some() => (),
+        Operation::Close
+            if r.lease_id.is_some()
+                && r.profile.is_none()
+                && r.generation.is_none()
+                && r.duration_ms.is_none() =>
+        {
+            ()
+        }
+        Operation::Stage | Operation::Observe
+            if r.lease_id.is_some()
+                && r.profile.is_some()
+                && r.protocol.is_some()
+                && r.generation.is_none()
+                && r.duration_ms.is_none() =>
+        {
+            ()
+        }
+        Operation::Arm
+            if r.lease_id.is_some()
+                && r.profile.is_some()
+                && matches!(r.protocol, Some(Protocol::Ikev2))
+                && r.generation.is_some_and(|g| g > 0)
+                && r.duration_ms.is_some_and(|d| (1..=120_000).contains(&d)) =>
+        {
+            ()
+        }
+        Operation::Disarm
+            if r.lease_id.is_none()
+                && r.profile.is_none()
+                && matches!(r.protocol, Some(Protocol::Ikev2))
+                && r.generation.is_some_and(|g| g > 0)
+                && r.duration_ms.is_none() =>
+        {
+            ()
+        }
         _ => return Err("invalid operation parameters"),
     }
     Ok(r)
 }
 
 fn execute(backend: &StrongSwan, request: Request) -> Result<Response, Box<dyn Error>> {
+    if matches!(request.operation, Operation::Disarm) {
+        let generation = request.generation.ok_or("missing generation")?;
+        backend.disarm_ikev2_lease(generation)?;
+        return Ok(Response {
+            generation: Some(generation),
+            ..empty("disarmed")
+        });
+    }
+    let lease_id = request.lease_id.as_deref().ok_or("missing lease id")?;
     if matches!(request.operation, Operation::Close) {
         // A protocol-scoped close never withdraws the other connection; ID-only close covers both.
         match request.protocol {
-            Some(Protocol::Ikev2) => backend.close_ikev2_lease(&request.lease_id)?,
-            Some(Protocol::L2tpIpsec) => backend.close_l2tp_lease(&request.lease_id)?,
+            Some(Protocol::Ikev2) => backend.close_ikev2_lease(lease_id)?,
+            Some(Protocol::L2tpIpsec) => backend.close_l2tp_lease(lease_id)?,
             None => {
-                backend.close_l2tp_lease(&request.lease_id)?;
-                backend.close_ikev2_lease(&request.lease_id)?;
+                backend.close_l2tp_lease(lease_id)?;
+                backend.close_ikev2_lease(lease_id)?;
             }
         }
         return Ok(empty("closed"));
@@ -118,7 +169,7 @@ fn execute(backend: &StrongSwan, request: Request) -> Result<Response, Box<dyn E
     let server = decode_hex(&p.server_certificate_hex)?;
     let peer = decode_hex(&p.peer_certificate_hex)?;
     let lease = Ikev2LeaseProfile {
-        lease_id: &request.lease_id,
+        lease_id,
         server_endpoint: p.server_endpoint,
         peer_endpoint: p.peer_endpoint,
         client_address: p.client_address,
@@ -154,10 +205,23 @@ fn execute(backend: &StrongSwan, request: Request) -> Result<Response, Box<dyn E
                     request_id: Some(a.request_id),
                     inbound_spi: Some(a.inbound_spi),
                     outbound_spi: Some(a.outbound_spi),
+                    generation: None,
                 },
             })
         }
-        Operation::Close => unreachable!(),
+        Operation::Arm => {
+            let generation = request.generation.ok_or("missing generation")?;
+            backend.arm_ikev2_lease(
+                &lease,
+                generation,
+                request.duration_ms.ok_or("missing duration")?,
+            )?;
+            Ok(Response {
+                generation: Some(generation),
+                ..empty("armed")
+            })
+        }
+        Operation::Close | Operation::Disarm => unreachable!(),
     }
 }
 
@@ -214,12 +278,53 @@ mod tests {
                 "leaseId":"00112233445566778899aabbccddeeff", "profile":profile});
             assert!(parse(&serde_json::to_vec(&req).unwrap()).is_ok());
         }
+        let arm = serde_json::json!({"operation":"arm", "protocol":"ikev2",
+            "leaseId":"00112233445566778899aabbccddeeff", "profile":profile,
+            "generation":1, "durationMs":120000});
+        assert!(parse(&serde_json::to_vec(&arm).unwrap()).is_ok());
+        for (key, value) in [
+            ("generation", serde_json::json!(0)),
+            ("generation", serde_json::json!(-1)),
+            ("durationMs", serde_json::json!(0)),
+            ("durationMs", serde_json::json!(120001)),
+            ("protocol", serde_json::json!("l2tp_ipsec")),
+            ("profile", serde_json::Value::Null),
+        ] {
+            let mut invalid = arm.clone();
+            invalid[key] = value;
+            assert!(parse(&serde_json::to_vec(&invalid).unwrap()).is_err());
+        }
+        let disarm = serde_json::json!({"operation":"disarm", "protocol":"ikev2", "generation":1});
+        assert!(parse(&serde_json::to_vec(&disarm).unwrap()).is_ok());
+        for (key, value) in [
+            ("generation", serde_json::json!(0)),
+            ("durationMs", serde_json::json!(1)),
+            (
+                "leaseId",
+                serde_json::json!("00112233445566778899aabbccddeeff"),
+            ),
+            ("profile", profile.clone()),
+            ("protocol", serde_json::json!("l2tp_ipsec")),
+        ] {
+            let mut invalid = disarm.clone();
+            invalid[key] = value;
+            assert!(parse(&serde_json::to_vec(&invalid).unwrap()).is_err());
+        }
+        assert_eq!(
+            serde_json::to_value(Response {
+                generation: Some(1),
+                ..empty("armed")
+            })
+            .unwrap(),
+            serde_json::json!({"state":"armed", "generation":1})
+        );
         let established = Response {
             state: "established",
             ike_id: Some(11),
             request_id: Some(93),
             inbound_spi: Some(0x0102abcd),
             outbound_spi: Some(0x89abcdef),
+            generation: None,
         };
         assert_eq!(
             serde_json::to_value(established).unwrap(),
