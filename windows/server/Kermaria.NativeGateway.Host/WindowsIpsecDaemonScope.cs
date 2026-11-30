@@ -5,6 +5,7 @@ using System.Management;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Kermaria.Agent;
 
 namespace Kermaria.NativeGateway.Host;
 
@@ -14,6 +15,7 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
     private readonly WindowsIpsecRegistration registration;
     private readonly IPAddress endpoint;
     private readonly FileStream pinnedImage;
+    private readonly FileStream? pinnedWintun;
 
     internal WindowsIpsecDaemonScope(WindowsIpsecRegistration registration, IPAddress endpoint)
     {
@@ -30,9 +32,17 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
         {
             if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(pinnedImage), Convert.FromHexString(registration.DaemonSha256)))
                 throw new UnauthorizedAccessException("Windows IPsec daemon image hash differs from the registration.");
+            if (registration.Ikev2ManagedProvider)
+            {
+                HostStateSecurity.PrivatePath(registration.WintunLibrary, false);
+                pinnedWintun = new FileStream(registration.WintunLibrary, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!string.Equals(registration.WintunSha256, WintunDevice.OfficialAmd64Sha256, StringComparison.OrdinalIgnoreCase) ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(pinnedWintun), Convert.FromHexString(registration.WintunSha256)))
+                    throw new UnauthorizedAccessException("The IKEv2 Wintun library is not the pinned distribution.");
+            }
             EnsureReady();
         }
-        catch { pinnedImage.Dispose(); throw; }
+        catch { Dispose(); throw; }
     }
 
     internal static void RequireRrasInactive()
@@ -47,7 +57,8 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
 
     internal void EnsureReady()
     {
-        RequireRrasInactive();
+        if (!registration.Ikev2ManagedProvider)
+            RequireRrasInactive();
         if (!File.Exists(registration.ViciSocket))
             throw new UnauthorizedAccessException("The local Windows IPsec control socket is absent.");
         using var manager = new ManagementObjectSearcher(
@@ -70,8 +81,11 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
         if (process.HasExited || !string.Equals(process.MainModule?.FileName,
                 Path.GetFullPath(registration.DaemonExecutable), StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("The active process is not the registered Windows IPsec service.");
+        if (registration.Ikev2ManagedProvider && !process.Modules.Cast<ProcessModule>().Any(module =>
+                string.Equals(module.FileName, Path.GetFullPath(registration.WintunLibrary), StringComparison.OrdinalIgnoreCase)))
+            throw new UnauthorizedAccessException("The managed IKEv2 provider has not loaded the approved Wintun library.");
         var sockets = ReadUdpBindings();
-        if (sockets.Any(binding => binding.Port == 1701 && binding.Owner != (uint)Environment.ProcessId &&
+        if (!registration.Ikev2ManagedProvider && sockets.Any(binding => binding.Port == 1701 && binding.Owner != (uint)Environment.ProcessId &&
                 (binding.Address.Equals(endpoint) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any))))
             throw new UnauthorizedAccessException("UDP 1701 is already held by a different Windows process.");
         if (!HasExclusiveIkeListeners(sockets, pid, endpoint, 500, 4500))
@@ -132,5 +146,9 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
         [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool sort,
         uint family, int tableClass, uint reserved);
 
-    public void Dispose() => pinnedImage.Dispose();
+    public void Dispose()
+    {
+        pinnedWintun?.Dispose();
+        pinnedImage.Dispose();
+    }
 }

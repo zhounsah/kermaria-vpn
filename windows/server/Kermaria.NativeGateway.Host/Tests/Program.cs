@@ -37,13 +37,50 @@ Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["ikev2", 
 Reject(() => HostConfiguration.Validate(cfg with { EnabledProtocols = ["sstp"] }), "protocole hors liste refusé");
 var windowsIpsec = cfg with { PhysicalAddress = "192.168.55.10", EnabledProtocols = ["l2tp_ipsec"], WindowsIpsecRegistrationSha256 = new string('A',64) };
 HostConfiguration.Validate(windowsIpsec);
-Reject(() => HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["l2tp_ipsec", "ikev2"] }), "IKEv2 non annoncé par le fournisseur sans plan de données IKEv2");
+HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["ikev2"] });
+Check(true, "fournisseur IKEv2 Windows dédié autorisé par la configuration privée");
+Reject(() => HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["l2tp_ipsec", "ikev2"] }), "partage du fournisseur IPsec dédié refusé");
 Reject(() => HostConfiguration.Validate(windowsIpsec with { PhysicalAddress = "203.0.113.1" }), "fournisseur IPsec Windows limité à une adresse privée");
 var controllerProof = new WindowsIpsecToolReply("established", 1, 2, 3, 4);
 WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerProof);
 WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof);
 Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "l2tp_ipsec", controllerProof with { InboundSpi = null }), "association VICI sans SPI entrant refusée");
 Reject(() => WindowsIpsecLeaseController.ValidateReply("observe", "ikev2", controllerProof with { State = "waiting" }), "attente VICI avec identifiants actifs refusée");
+var ipsecProfile = new WindowsIpsecProfile("192.168.10.1", "192.168.10.2", "10.0.0.2", "server", "peer", "aa", "bb", "a", "b", ["10.0.0.0/24"]);
+var armLease = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+var armRequest = WindowsIpsecLeaseController.CreateRequest("arm", armLease, "ikev2", ipsecProfile, 17, 120_000);
+using (var document = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(armRequest, ManagedNativeContract.Json)))
+{
+    var root = document.RootElement;
+    Check(root.EnumerateObject().Count() == 6 && root.GetProperty("operation").GetString() == "arm" &&
+        root.GetProperty("protocol").GetString() == "ikev2" && root.GetProperty("leaseId").GetString() == armLease.ToString("N") &&
+        root.GetProperty("profile").ValueKind == JsonValueKind.Object && root.GetProperty("generation").GetUInt64() == 17 &&
+        root.GetProperty("durationMs").GetUInt32() == 120_000, "requête arm conforme au contrat VICI");
+}
+var disarmRequest = WindowsIpsecLeaseController.CreateRequest("disarm", null, "ikev2", null, 17);
+using (var document = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(disarmRequest, ManagedNativeContract.Json)))
+{
+    var root = document.RootElement;
+    Check(root.EnumerateObject().Count() == 3 && root.GetProperty("operation").GetString() == "disarm" &&
+        root.GetProperty("protocol").GetString() == "ikev2" && root.GetProperty("generation").GetUInt64() == 17,
+        "requête disarm omet le bail, le profil et la durée");
+}
+using (var document = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(WindowsIpsecLeaseController.CreateRequest("close", armLease, "ikev2", null), ManagedNativeContract.Json)))
+    Check(document.RootElement.EnumerateObject().Count() == 3, "requête close conserve son format historique");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("arm", armLease, "ikev2", ipsecProfile, 0, 1), "génération arm nulle refusée");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("arm", armLease, "ikev2", ipsecProfile, 1, 0), "durée arm nulle refusée");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("arm", armLease, "ikev2", ipsecProfile, 1, 120_001), "durée arm excessive refusée");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("arm", Guid.Empty, "ikev2", ipsecProfile, 1, 1), "bail arm vide refusé");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("disarm", armLease, "ikev2", null, 1), "bail disarm inattendu refusé");
+Reject(() => WindowsIpsecLeaseController.CreateRequest("disarm", null, "ikev2", null, 0), "génération disarm nulle refusée");
+WindowsIpsecLeaseController.ParseReply("arm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\",\"generation\":17}"));
+WindowsIpsecLeaseController.ParseReply("disarm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"disarmed\",\"generation\":17}"));
+Check(true, "acquittements arm et disarm de la génération exacte acceptés");
+Reject(() => WindowsIpsecLeaseController.ParseReply("arm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\",\"generation\":18}")), "autre génération refusée");
+Reject(() => WindowsIpsecLeaseController.ParseReply("arm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\"}")), "génération manquante refusée");
+Reject(() => WindowsIpsecLeaseController.ParseReply("arm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\",\"generation\":17,\"ikeId\":null}")), "champ optionnel inattendu même nul refusé");
+Reject(() => WindowsIpsecLeaseController.ParseReply("disarm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\",\"generation\":17}")), "état incorrect refusé");
+Reject(() => WindowsIpsecLeaseController.ParseReply("arm", "ikev2", 17, Encoding.UTF8.GetBytes("{\"state\":\"armed\",\"generation\":17,\"generation\":17}")), "génération dupliquée refusée");
 var privateEndpoint = System.Net.IPAddress.Parse(windowsIpsec.PhysicalAddress);
 WindowsIpsecDaemonScope.UdpBinding[] ikeSockets = [new(privateEndpoint, 500, 27), new(privateEndpoint, 4500, 27)];
 Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(ikeSockets, 27, privateEndpoint, 500, 4500), "deux écoutes IKE de la passerelle sur l'adresse approuvée");
@@ -92,6 +129,21 @@ var torn=store.Clone();var tornLedger=new HostLedger(torn,digest);torn.FailLedge
 try{tornLedger.Begin(Guid.NewGuid(),digest);throw new Exception("échec E/S attendu");}catch(IOException){Check(true,"échec injecté après ancre");}
 Reject(()=>new HostLedger(torn,digest),"écriture partielle entre ancre et journal refusée");
 Reject(()=>tornLedger.Begin(Guid.NewGuid(),digest),"instance non durable définitivement fermée");
+
+var fenceStore = new MemoryStore();
+var fenceLedger = new HostLedger(fenceStore, digest);
+var ikeContext = Fixture.Context(new FixtureClock(), Guid.NewGuid()) with { Protocol = "ikev2" };
+fenceLedger.Lease(ikeContext.LeaseId, ikeContext.ClientId, "opening", ikeContext);
+Reject(() => fenceLedger.ReserveIkev2Generation(ikeContext.LeaseId), "bail IKEv2 non armable avant le stage durable");
+fenceLedger.Lease(ikeContext.LeaseId, ikeContext.ClientId, "staged");
+ulong firstFence = fenceLedger.ReserveIkev2Generation(ikeContext.LeaseId);
+fenceLedger.Lease(ikeContext.LeaseId, ikeContext.ClientId, "active");
+ulong nextFence = fenceLedger.ReserveIkev2Generation(ikeContext.LeaseId);
+fenceLedger = new HostLedger(fenceStore, digest);
+Check(nextFence > firstFence && fenceLedger.Unclosed.Single().Ikev2 == new LedgerIkev2Fence(nextFence, firstFence),
+    "génération IKEv2 durable et précédente conservées pour nettoyage après reprise");
+fenceLedger.Lease(ikeContext.LeaseId, ikeContext.ClientId, "closed");
+Reject(() => fenceLedger.ReserveIkev2Generation(ikeContext.LeaseId), "génération d'un bail fermé non réutilisable");
 
 var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
 var windowsStore = new MemoryStore();

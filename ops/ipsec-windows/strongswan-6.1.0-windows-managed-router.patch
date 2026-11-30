@@ -1,0 +1,521 @@
+--- a/src/libcharon/plugins/kernel_libipsec/Makefile.am
++++ b/src/libcharon/plugins/kernel_libipsec/Makefile.am
+@@ -15,9 +15,20 @@
+ libstrongswan_kernel_libipsec_la_SOURCES = \
+ 	kernel_libipsec_plugin.h kernel_libipsec_plugin.c \
+ 	kernel_libipsec_ipsec.h kernel_libipsec_ipsec.c \
+-	kernel_libipsec_router.h kernel_libipsec_router.c \
++	kernel_libipsec_router.h \
+ 	kernel_libipsec_esp_handler.h kernel_libipsec_esp_handler.c
++
++if USE_WINDOWS
++AM_CPPFLAGS += -I$(top_srcdir)/src/libcharon/plugins/vici
++libstrongswan_kernel_libipsec_la_SOURCES += kernel_libipsec_router_win.c
++else
++libstrongswan_kernel_libipsec_la_SOURCES += kernel_libipsec_router.c
++endif
+
+ libstrongswan_kernel_libipsec_la_LIBADD = $(top_builddir)/src/libipsec/libipsec.la
+
++if USE_WINDOWS
++libstrongswan_kernel_libipsec_la_LIBADD += -liphlpapi -lole32
++endif
++
+ libstrongswan_kernel_libipsec_la_LDFLAGS = -module -avoid-version
+--- a/src/libcharon/plugins/kernel_libipsec/kernel_libipsec_ipsec.c
++++ b/src/libcharon/plugins/kernel_libipsec/kernel_libipsec_ipsec.c
+@@ -550,6 +550,10 @@
+ 	{
+ 		return status;
+ 	}
++#ifdef WIN32
++	/* The Windows owner installs the authenticated lease's exact /32 route. */
++	return status;
++#endif
+ 	/* we track policies in order to install routes */
+ 	policy = create_policy_entry(id->src_ts, id->dst_ts, id->dir);
+
+--- a/src/libcharon/plugins/kernel_libipsec/kernel_libipsec_plugin.c
++++ b/src/libcharon/plugins/kernel_libipsec/kernel_libipsec_plugin.c
+@@ -68,10 +68,14 @@
+ 	if (reg)
+ 	{	/* registers as packet handler etc. */
+ 		this->router = kernel_libipsec_router_create();
++#ifdef WIN32
++		return this->router != NULL;
++#endif
+ 	}
+ 	else
+ 	{
+ 		DESTROY_IF(this->router);
++		this->router = NULL;
+ 	}
+ 	return TRUE;
+ }
+@@ -85,6 +89,9 @@
+ 		PLUGIN_CALLBACK((plugin_feature_callback_t)create_router, NULL),
+ 			PLUGIN_PROVIDE(CUSTOM, "kernel-libipsec-router"),
+ 				PLUGIN_DEPENDS(CUSTOM, "libcharon-receiver"),
++#ifdef WIN32
++				PLUGIN_DEPENDS(CUSTOM, "vici"),
++#endif
+ 	};
+ 	*features = f;
+ 	return countof(f);
+@@ -114,12 +121,20 @@
+ {
+ 	private_kernel_libipsec_plugin_t *this;
+
++#ifdef WIN32
++	if (!lib->settings->get_bool(lib->settings,
++					 "%s.plugins.kernel-libipsec.kvp_managed", FALSE, lib->ns))
++	{
++		return NULL;
++	}
++#else
+ 	if (!lib->caps->check(lib->caps, CAP_NET_ADMIN))
+ 	{	/* required to create TUN devices */
+ 		DBG1(DBG_KNL, "kernel-libipsec plugin requires CAP_NET_ADMIN "
+ 			 "capability");
+ 		return NULL;
+ 	}
++#endif
+
+ 	INIT(this,
+ 		.public = {
+@@ -131,6 +146,13 @@
+ 		},
+ 	);
+
++#ifdef WIN32
++	if (!libipsec_init_managed())
++	{
++		free(this);
++		return NULL;
++	}
++#else
+ 	if (!libipsec_init())
+ 	{
+ 		DBG1(DBG_LIB, "initialization of libipsec failed");
+@@ -169,5 +191,6 @@
+ 		}
+ 		lib->set(lib, "kernel-libipsec-esp-handler", this->esp_handler);
+ 	}
++#endif
+ 	return &this->public.plugin;
+ }
+--- /dev/null
++++ b/src/libcharon/plugins/kernel_libipsec/kernel_libipsec_router_win.c
+@@ -0,0 +1,292 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include <winsock2.h>
++#include <windows.h>
++#include <iphlpapi.h>
++#include <objbase.h>
++
++#include "kernel_libipsec_router.h"
++#include <daemon.h>
++#include <ipsec.h>
++#include <vici_kvp_lease.h>
++
++typedef void *wintun_adapter_t;
++typedef void *wintun_session_t;
++
++typedef struct {
++	wintun_adapter_t (WINAPI *open)(LPCWSTR);
++	wintun_adapter_t (WINAPI *create)(LPCWSTR, LPCWSTR, const GUID *);
++	void (WINAPI *close)(wintun_adapter_t);
++	void (WINAPI *get_luid)(wintun_adapter_t, NET_LUID *);
++	wintun_session_t (WINAPI *start)(wintun_adapter_t, DWORD);
++	void (WINAPI *end)(wintun_session_t);
++	HANDLE (WINAPI *event)(wintun_session_t);
++	BYTE *(WINAPI *receive)(wintun_session_t, DWORD *);
++	void (WINAPI *release)(wintun_session_t, const BYTE *);
++	BYTE *(WINAPI *allocate)(wintun_session_t, DWORD);
++	void (WINAPI *send)(wintun_session_t, const BYTE *);
++} wintun_api_t;
++
++typedef struct {
++	kernel_libipsec_router_t public;
++	wintun_api_t api;
++	HMODULE library;
++	wintun_adapter_t adapter;
++	wintun_session_t session;
++	HANDLE stop, worker;
++	char *name;
++	vici_kvp_lease_service_t *control;
++	vici_kvp_lease_t *bridge;
++	bool inbound_registered, sender_registered, receiver_registered;
++} windows_router_t;
++
++kernel_libipsec_router_t *router;
++
++static bool wide(const char *text, wchar_t *buffer, int count)
++{
++	return text && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1,
++									  buffer, count) > 1;
++}
++
++static bool load_wintun(windows_router_t *this, const char *path)
++{
++	wchar_t file[1024];
++
++	if (!wide(path, file, countof(file)) || !((file[0] >= L'A' && file[0] <= L'Z') ||
++		(file[0] >= L'a' && file[0] <= L'z')) || file[1] != L':' ||
++		(file[2] != L'\\' && file[2] != L'/'))
++	{
++		return FALSE;
++	}
++	this->library = LoadLibraryExW(file, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
++	if (!this->library)
++	{
++		return FALSE;
++	}
++#define LOAD(field, export) \
++	this->api.field = (typeof(this->api.field))GetProcAddress(this->library, export); \
++	if (!this->api.field) { return FALSE; }
++	LOAD(open, "WintunOpenAdapter");
++	LOAD(create, "WintunCreateAdapter");
++	LOAD(close, "WintunCloseAdapter");
++	LOAD(get_luid, "WintunGetAdapterLUID");
++	LOAD(start, "WintunStartSession");
++	LOAD(end, "WintunEndSession");
++	LOAD(event, "WintunGetReadWaitEvent");
++	LOAD(receive, "WintunReceivePacket");
++	LOAD(release, "WintunReleaseReceivePacket");
++	LOAD(allocate, "WintunAllocateSendPacket");
++	LOAD(send, "WintunSendPacket");
++#undef LOAD
++	return TRUE;
++}
++
++static bool ipv4(chunk_t packet)
++{
++	return packet.len >= 20 && packet.len <= 65535 && (packet.ptr[0] >> 4) == 4;
++}
++
++static DWORD WINAPI pump(void *data)
++{
++	windows_router_t *this = data;
++	HANDLE events[] = { this->stop, this->api.event(this->session) };
++
++	while (WaitForSingleObject(this->stop, 0) == WAIT_TIMEOUT)
++	{
++		DWORD size;
++		BYTE *ring = this->api.receive(this->session, &size);
++
++		if (ring)
++		{
++			chunk_t raw = chunk_create(ring, size);
++			ip_packet_t *packet = ipv4(raw) ? ip_packet_create(chunk_clone(raw)) : NULL;
++
++			this->api.release(this->session, ring);
++			if (packet)
++			{
++				ipsec->processor->queue_outbound(ipsec->processor, packet);
++			}
++			continue;
++		}
++		if (GetLastError() != ERROR_NO_MORE_ITEMS ||
++			WaitForMultipleObjects(countof(events), events, FALSE, INFINITE) != WAIT_OBJECT_0 + 1)
++		{
++			break;
++		}
++	}
++	SetEvent(this->stop);
++	return 0;
++}
++
++CALLBACK(deliver_plain, void,
++	windows_router_t *this, ip_packet_t *packet, uint32_t spi, uint32_t reqid)
++{
++	chunk_t raw = packet->get_encoding(packet);
++	BYTE *ring;
++
++	if (WaitForSingleObject(this->stop, 0) == WAIT_TIMEOUT && ipv4(raw))
++	{
++		ring = this->api.allocate(this->session, (DWORD)raw.len);
++		if (ring)
++		{
++			memcpy(ring, raw.ptr, raw.len);
++			this->api.send(this->session, ring);
++		}
++	}
++	packet->destroy(packet);
++}
++
++CALLBACK(send_esp, void,
++	windows_router_t *this, esp_packet_t *packet, uint32_t spi, uint32_t reqid)
++{
++	/* A managed ESP callback must complete emission under the lease lock.
++	 * The encrypted packet bytes have no IKE NON_ESP marker. */
++	if (WaitForSingleObject(this->stop, 0) == WAIT_TIMEOUT)
++	{
++		charon->socket->send(charon->socket, &packet->packet);
++	}
++	packet->destroy(packet);
++}
++
++CALLBACK(receive_esp, void,
++	windows_router_t *this, packet_t *packet)
++{
++	ipsec->processor->queue_inbound(ipsec->processor, esp_packet_create_from_packet(packet));
++}
++
++METHOD(kernel_libipsec_router_t, get_tun_name, char*,
++	windows_router_t *this, host_t *vip)
++{
++	return strdup(this->name);
++}
++
++METHOD(kernel_libipsec_router_t, destroy, void,
++	windows_router_t *this)
++{
++	if (this->bridge)
++	{
++		this->control->detach(this->bridge);
++	}
++	if (this->receiver_registered)
++	{
++		charon->receiver->del_esp_cb(charon->receiver, receive_esp);
++	}
++	if (this->worker)
++	{
++		SetEvent(this->stop);
++		WaitForSingleObject(this->worker, INFINITE);
++		CloseHandle(this->worker);
++	}
++	if (this->sender_registered)
++	{
++		ipsec->processor->unregister_managed_sender(ipsec->processor, send_esp, this);
++	}
++	if (this->inbound_registered)
++	{
++		ipsec->processor->unregister_inbound_sa(ipsec->processor, deliver_plain, this);
++	}
++	if (this->stop)
++	{
++		CloseHandle(this->stop);
++	}
++	if (this->session)
++	{
++		this->api.end(this->session);
++	}
++	if (this->adapter)
++	{
++		this->api.close(this->adapter);
++	}
++	if (this->library)
++	{
++		FreeLibrary(this->library);
++	}
++	free(this->name);
++	router = NULL;
++	free(this);
++}
++
++kernel_libipsec_router_t *kernel_libipsec_router_create()
++{
++	windows_router_t *this;
++	wchar_t name[IF_MAX_STRING_SIZE + 1], actual_name[IF_MAX_STRING_SIZE + 1], guid_text[40];
++	GUID wanted, actual;
++	NET_LUID luid;
++	wintun_adapter_t existing;
++	const char *alias, *guid, *dll;
++	vici_kvp_lease_service_t *control;
++
++	if (router || !ipsec || !charon->receiver || !charon->socket)
++	{
++		return NULL;
++	}
++	control = lib->get(lib, VICI_KVP_LEASE_SERVICE);
++	alias = lib->settings->get_str(lib->settings, "%s.plugins.kernel-libipsec.wintun_name",
++								   NULL, lib->ns);
++	guid = lib->settings->get_str(lib->settings, "%s.plugins.kernel-libipsec.wintun_guid",
++								   NULL, lib->ns);
++	dll = lib->settings->get_str(lib->settings, "%s.plugins.kernel-libipsec.wintun_dll",
++								  NULL, lib->ns);
++	if (!control || !wide(alias, name, countof(name)) ||
++		!wide(guid, guid_text, countof(guid_text)) || wcslen(guid_text) != 38 ||
++		guid_text[0] != L'{' || guid_text[37] != L'}' || FAILED(CLSIDFromString(guid_text, &wanted)))
++	{
++		return NULL;
++	}
++	INIT(this, .public = { .get_tun_name = _get_tun_name, .destroy = _destroy },
++		 .name = strdup(alias), .control = control);
++	if (!load_wintun(this, dll))
++	{
++		goto fail;
++	}
++	existing = this->api.open(name);
++	if (existing)
++	{
++		this->api.close(existing);
++		goto fail;
++	}
++	this->adapter = this->api.create(name, L"Kermaria IKEv2", &wanted);
++	if (!this->adapter)
++	{
++		goto fail;
++	}
++	this->api.get_luid(this->adapter, &luid);
++	if (ConvertInterfaceLuidToGuid(&luid, &actual) != NO_ERROR ||
++		memcmp(&actual, &wanted, sizeof(actual)) ||
++		ConvertInterfaceLuidToAlias(&luid, actual_name, countof(actual_name)) != NO_ERROR ||
++		wcscmp(actual_name, name))
++	{
++		goto fail;
++	}
++	this->stop = CreateEventW(NULL, TRUE, FALSE, NULL);
++	this->session = this->api.start(this->adapter, 0x400000);
++	if (!this->stop || !this->session || !this->api.event(this->session))
++	{
++		goto fail;
++	}
++	this->inbound_registered = ipsec->processor->register_inbound_sa(ipsec->processor, deliver_plain, this);
++	this->sender_registered = ipsec->processor->register_managed_sender(ipsec->processor, send_esp, this);
++	if (!this->inbound_registered || !this->sender_registered)
++	{
++		goto fail;
++	}
++	this->worker = CreateThread(NULL, 0, pump, this, 0, NULL);
++	if (!this->worker)
++	{
++		goto fail;
++	}
++	charon->receiver->add_esp_cb(charon->receiver, receive_esp, this);
++	this->receiver_registered = TRUE;
++	this->bridge = this->control->attach(this->control, ipsec);
++	if (!this->bridge)
++	{
++		goto fail;
++	}
++	router = &this->public;
++	return router;
++
++fail:
++	destroy(this);
++	return NULL;
++}
+--- a/src/libcharon/plugins/vici/Makefile.am
++++ b/src/libcharon/plugins/vici/Makefile.am
+@@ -32,7 +32,7 @@
+
+ if USE_WINDOWS
+ if USE_LIBIPSEC
+-AM_CPPFLAGS += -I$(top_srcdir)/src/libipsec
++AM_CPPFLAGS += -I$(top_srcdir)/src/libipsec -DKVP_WINDOWS_MANAGED_IPSEC
+ libstrongswan_vici_la_SOURCES += vici_kvp_lease.h vici_kvp_lease.c
+ endif
+ endif
+--- a/src/libcharon/plugins/vici/vici_kvp_lease.h
++++ b/src/libcharon/plugins/vici/vici_kvp_lease.h
+@@ -8,6 +8,15 @@
+ #include <ipsec.h>
+
+ typedef struct vici_kvp_lease_t vici_kvp_lease_t;
++typedef struct vici_kvp_lease_service_t vici_kvp_lease_service_t;
++
++#define VICI_KVP_LEASE_SERVICE "kvp-managed-lease-vici"
++
++/** Internal registry service offered by the protected Windows VICI plugin. */
++struct vici_kvp_lease_service_t {
++	vici_kvp_lease_t *(*attach)(vici_kvp_lease_service_t *this, ipsec_t *backend);
++	void (*detach)(vici_kvp_lease_t *bridge);
++};
+
+ /**
+  * Attach to the dedicated provider's protected local Windows VICI dispatcher.
+--- a/src/libcharon/plugins/vici/vici_plugin.c
++++ b/src/libcharon/plugins/vici/vici_plugin.c
+@@ -46,6 +46,9 @@
+ #include "vici_attribute.h"
+ #include "vici_authority.h"
+ #include "vici_logger.h"
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++#include "vici_kvp_lease.h"
++#endif
+
+ #include <library.h>
+ #include <daemon.h>
+@@ -101,6 +104,10 @@
+ 	 * Generic debug logger
+ 	 */
+ 	vici_logger_t *logger;
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++	vici_kvp_lease_service_t lease_service;
++	char *managed_uri;
++#endif
+ };
+
+ METHOD(plugin_t, get_name, char*,
+@@ -112,6 +119,17 @@
+ /**
+  * Register vici plugin features
+  */
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++METHOD(vici_kvp_lease_service_t, attach_managed, vici_kvp_lease_t*,
++	vici_kvp_lease_service_t *service, ipsec_t *backend)
++{
++	private_vici_plugin_t *this = (private_vici_plugin_t*)((char*)service -
++										 offsetof(private_vici_plugin_t, lease_service));
++
++	return vici_kvp_lease_create(this->dispatcher, backend, this->managed_uri);
++}
++#endif
++
+ static bool register_vici(private_vici_plugin_t *this,
+ 						  plugin_feature_t *feature, bool reg, void *data)
+ {
+@@ -121,9 +139,34 @@
+
+ 		uri = lib->settings->get_str(lib->settings, "%s.plugins.vici.socket",
+ 									 VICI_DEFAULT_URI, lib->ns);
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++		bool managed = lib->settings->get_bool(lib->settings,
++					"%s.plugins.vici.kvp_managed_leases", FALSE, lib->ns);
++		if (managed && (!uri || !strpfx(uri, "unix://") ||
++			lib->get(lib, VICI_KVP_LEASE_SERVICE)))
++		{
++			return FALSE;
++		}
++#endif
+ 		this->dispatcher = vici_dispatcher_create(uri);
+ 		if (this->dispatcher)
+ 		{
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++			if (managed)
++			{
++				this->managed_uri = strdup(uri);
++				this->lease_service = (vici_kvp_lease_service_t){
++					.attach = _attach_managed, .detach = vici_kvp_lease_destroy,
++				};
++				if (!lib->set(lib, VICI_KVP_LEASE_SERVICE, &this->lease_service))
++				{
++					free(this->managed_uri);
++					this->managed_uri = NULL;
++					this->dispatcher->destroy(this->dispatcher);
++					return FALSE;
++				}
++			}
++#endif
+ 			this->query = vici_query_create(this->dispatcher);
+ 			this->control = vici_control_create(this->dispatcher);
+ 			this->authority = vici_authority_create(this->dispatcher);
+@@ -147,6 +190,14 @@
+ 	}
+ 	else
+ 	{
++#ifdef KVP_WINDOWS_MANAGED_IPSEC
++		if (this->managed_uri)
++		{
++			/* The dependent managed router detaches before VICI unloads. */
++			lib->set(lib, VICI_KVP_LEASE_SERVICE, NULL);
++			free(this->managed_uri);
++		}
++#endif
+ 		charon->bus->remove_listener(charon->bus, &this->query->listener);
+ 		charon->bus->remove_logger(charon->bus, &this->logger->logger);
+ 		charon->attributes->remove_provider(charon->attributes,

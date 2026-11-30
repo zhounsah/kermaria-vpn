@@ -661,7 +661,8 @@ fn certified_ikev2_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Sectio
         || !exact_certificate(lease.peer_certificate, lease.peer_certificate_sha256)
         || lease.server_certificate == lease.peer_certificate
         || lease.protected_prefixes.is_empty()
-        || lease.protected_prefixes.len() > 128
+        // The Windows broker reserves one additional selector for mTLS bootstrap.
+        || lease.protected_prefixes.len() > 129
     {
         return Err(BackendError::InvalidInput);
     }

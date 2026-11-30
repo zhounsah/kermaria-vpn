@@ -38,11 +38,11 @@ internal sealed class HostRoot : IDisposable
     {
         using var root=new HostRoot(configPath);
         Action verifyNoPpp;
-        if (root.Config.WindowsIpsecRegistrationSha256 is not null)
+        using var daemon = root.Config.WindowsIpsecRegistrationSha256 is null ? null :
+            new WindowsIpsecDaemonScope(WindowsIpsecRegistration.Read(root.Config), IPAddress.Parse(root.Config.PhysicalAddress));
+        if (daemon is not null)
         {
-            using var daemon = new WindowsIpsecDaemonScope(WindowsIpsecRegistration.Read(root.Config),
-                IPAddress.Parse(root.Config.PhysicalAddress));
-            verifyNoPpp = WindowsIpsecDaemonScope.RequireRrasInactive;
+            verifyNoPpp = daemon.EnsureReady;
         }
         else
         {

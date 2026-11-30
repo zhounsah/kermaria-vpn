@@ -17,17 +17,19 @@ internal sealed class NativeGatewayWorker(RuntimeOptions options):BackgroundServ
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var root=new HostRoot(options.ConfigPath);var config=root.Config;var ledger=root.Ledger;
-        bool nativeWindows = config.WindowsIpsecRegistrationSha256 is not null;
+        var registration = config.WindowsIpsecRegistrationSha256 is null ? null : WindowsIpsecRegistration.Read(config);
         var admission = new PersistentHostAdmission(config, root.Store, root.Digest,
-            nativeWindows ? WindowsIpsecDaemonScope.RequireRrasInactive : WindowsHostTransport.EnsureNoExistingPpp,
+            registration is null ? WindowsHostTransport.EnsureNoExistingPpp : new SystemHostAuthorization().Check,
             requirePrepared: true);
         HostCoordinator? coordinator = null;
         INativeHostTransport? transport = null;
         try
         {
-            if (nativeWindows)
+            if (registration is not null)
             {
-                transport = new WindowsNativeL2tpHostTransport(config, WindowsIpsecRegistration.Read(config));
+                transport = registration.Ikev2ManagedProvider
+                    ? new WindowsNativeIkev2HostTransport(config, registration, ledger)
+                    : new WindowsNativeL2tpHostTransport(config, registration);
             }
             else
             {

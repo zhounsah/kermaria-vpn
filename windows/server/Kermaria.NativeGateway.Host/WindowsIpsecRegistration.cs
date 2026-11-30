@@ -13,7 +13,7 @@ internal sealed record WindowsIpsecRegistration(
     string DaemonService, string DaemonExecutable, string DaemonSha256,
     IpsecCertificateRegistration ServerCertificate, IpsecPeerRegistration[] Peers,
     string WintunLibrary, string WintunSha256, string WintunName, Guid WintunInterfaceId,
-    bool CreateWintunPerLease = false)
+    bool CreateWintunPerLease = false, bool Ikev2ManagedProvider = false)
 {
     private const string ExpectedSchema = "kermaria-host-windows-ipsec-v1";
 
@@ -44,6 +44,9 @@ internal sealed record WindowsIpsecRegistration(
             Peers.Any(p => p is null || p.MachineId == Guid.Empty || !ManagedNativeContract.Hash(p.ClientCertificateSha256)) ||
             Peers.Select(p => (p.MachineId, p.ClientCertificateSha256.ToUpperInvariant())).Distinct().Count() != Peers.Length)
             throw new InvalidDataException("Invalid Windows IPsec provider scope.");
+        if (Ikev2ManagedProvider != HostConfiguration.AllowsProtocol(config, "ikev2") ||
+            Ikev2ManagedProvider && CreateWintunPerLease)
+            throw new InvalidDataException("IKEv2 requires the dedicated managed provider and its daemon-owned Wintun adapter.");
         foreach (string path in new[] { ControllerExecutable, ViciSocket, DaemonExecutable, WintunLibrary })
           if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
               throw new InvalidDataException("A local absolute Windows IPsec path is required.");
@@ -91,9 +94,12 @@ internal sealed record WindowsIpsecRegistration(
             config.PhysicalAddress == context.TransportClientIp || config.RasFirstClientIp == context.TransportClientIp ||
             config.RasFirstClientIp == config.PhysicalAddress)
             throw new UnauthorizedAccessException("Native IPsec is scoped to private IPv4 transport endpoints.");
+        var selectors = context.Protocol == "ikev2"
+            ? context.AllowedPrefixes.Append(config.RasGatewayIp + "/32").Distinct(StringComparer.Ordinal).ToArray()
+            : context.AllowedPrefixes.ToArray();
         return new WindowsIpsecProfile(config.PhysicalAddress, context.TransportClientIp, config.RasFirstClientIp,
             ServerCertificate.Identity, peer.IkeCertificate.Identity, ServerCertificate.DerHex, peer.IkeCertificate.DerHex,
-            ServerCertificate.Sha256, peer.IkeCertificate.Sha256, context.AllowedPrefixes.ToArray());
+            ServerCertificate.Sha256, peer.IkeCertificate.Sha256, selectors);
     }
 
     internal static bool PrivateIpv4(string input) => IPAddress.TryParse(input, out var address) &&

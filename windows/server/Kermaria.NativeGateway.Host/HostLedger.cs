@@ -6,7 +6,9 @@ using Kermaria.NetworkAccess;
 namespace Kermaria.NativeGateway.Host;
 
 internal sealed record LedgerRequest(Guid RequestId, string Digest, string State, byte[]? ProtectedReply);
-internal sealed record LedgerLease(Guid LeaseId, string ClientId, string State, NativeBackendContext? Context = null, NativeBackendStage? Stage = null, NativeHostCryptoBinding? Proof = null);
+internal sealed record LedgerLease(Guid LeaseId, string ClientId, string State, NativeBackendContext? Context = null, NativeBackendStage? Stage = null, NativeHostCryptoBinding? Proof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LedgerIkev2Fence? Ikev2 = null);
+internal sealed record LedgerIkev2Fence(ulong Generation, ulong? Prior);
 internal sealed record LedgerProtocols(long Revision, string[] Enabled);
 internal sealed record LedgerDocument(string Schema, Guid Identity, string ConfigDigest, long Epoch, long Sequence, LedgerRequest[] Requests, LedgerLease[] Leases,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LedgerProtocols? Protocols = null);
@@ -62,6 +64,12 @@ internal sealed class HostLedger
             throw new InvalidDataException("Journal incohérent.");
         if (value.Protocols is { } protocols && (protocols.Revision <= 1 || !ValidProtocols(protocols.Enabled)))
             throw new InvalidDataException("Sélection des protocoles incohérente.");
+        foreach (var lease in value.Leases)
+        {
+            if (lease.Ikev2 is { } fence && (lease.Context?.Protocol != "ikev2" || fence.Generation == 0 ||
+                fence.Generation > (ulong)value.Sequence || fence.Prior is 0 || fence.Prior >= fence.Generation))
+                throw new InvalidDataException("Génération IKEv2 incohérente.");
+        }
         return value;
     }
     internal static bool ValidProtocols(string[]? protocols) => protocols is { Length: <= 3 } &&
@@ -116,8 +124,24 @@ internal sealed class HostLedger
             if (state != "closed" && data.Leases.Any(l => l.ClientId == clientId && l.LeaseId != leaseId && l.State != "closed")) throw new InvalidOperationException("Client déjà détenteur d'un bail.");
             if (previous is null && data.Leases.Length >= 65536) throw new InvalidOperationException("Capacité tombstones atteinte.");
             if(stage is not null && stage.SecretMaterial.Length != 0) throw new InvalidDataException("Secret interdit dans les métadonnées du journal.");
-            var next = new LedgerLease(leaseId, clientId, state, context ?? previous?.Context, stage ?? previous?.Stage, proof ?? previous?.Proof);
+            var next = new LedgerLease(leaseId, clientId, state, context ?? previous?.Context, stage ?? previous?.Stage, proof ?? previous?.Proof, previous?.Ikev2);
             data = data with { Sequence = checked(data.Sequence + 1), Leases = previous is null ? [.. data.Leases, next] : data.Leases.Select(l => l.LeaseId == leaseId ? next : l).ToArray() }; Persist();
+        }
+    }
+
+    internal ulong ReserveIkev2Generation(Guid leaseId)
+    {
+        lock (gate)
+        {
+            Healthy();
+            var lease = data.Leases.Single(l => l.LeaseId == leaseId);
+            if (lease.Context?.Protocol != "ikev2" || lease.State is not ("staged" or "active"))
+                throw new UnauthorizedAccessException("Le bail IKEv2 ne peut pas être armé dans cet état.");
+            var sequence = checked(data.Sequence + 1);
+            var next = lease with { Ikev2 = new((ulong)sequence, lease.Ikev2?.Generation) };
+            data = data with { Sequence = sequence, Leases = data.Leases.Select(l => l.LeaseId == leaseId ? next : l).ToArray() };
+            Persist();
+            return (ulong)sequence;
         }
     }
     private void Healthy() { if(failed) throw new InvalidDataException("Journal non durable : instance fermée, aucun reset."); }

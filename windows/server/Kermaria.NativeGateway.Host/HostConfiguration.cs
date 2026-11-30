@@ -35,8 +35,8 @@ internal static class HostConfiguration
         if (c.WindowsIpsecRegistrationSha256 is not null &&
             (!ManagedNativeContract.Hash(c.WindowsIpsecRegistrationSha256) ||
              !WindowsIpsecRegistration.PrivateIpv4(c.PhysicalAddress) ||
-             c.EnabledProtocols is not ["l2tp_ipsec"]))
-            throw new InvalidDataException("Le fournisseur IPsec Windows exige une interface privée et le provisionnement L2TP/PPP.");
+             c.EnabledProtocols is not (["l2tp_ipsec"] or ["ikev2"])))
+            throw new InvalidDataException("Le fournisseur IPsec Windows exige une interface privée et un protocole dédié.");
         if (c.Schema != Schema || c.Mode != ManagedNativeContract.Mode || c.ServerMachineId == Guid.Empty || !ManagedNativeContract.Id(c.Organization) || !ManagedNativeContract.Id(c.Hub) || Uri.CheckHostName(c.ServerName) != UriHostNameType.Dns || c.ControlPort == 0 || c.WireGuardListenPort == 0 || !ManagedNativeContract.Hash(c.WireGuardLibrarySha256) || (c.WireGuardToolPath.Length == 0 ? c.WireGuardToolSha256.Length != 0 : !ManagedNativeContract.Hash(c.WireGuardToolSha256)) || c.ServerCertificateThumbprint is not { Length: 40 } || !c.ServerCertificateThumbprint.All(Uri.IsHexDigit) || c.PipeName is not { Length: > 0 and <= 128 } || c.PipeName.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) || string.IsNullOrWhiteSpace(c.BorrowedNatName) || c.ExistingReservations is not { Length: > 0 and <= 128 }) throw new InvalidDataException("Configuration Host native invalide.");
         _ = ManagedNativeContract.Address(c.PhysicalAddress);
         _ = Plan(c);

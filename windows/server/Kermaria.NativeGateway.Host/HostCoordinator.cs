@@ -275,7 +275,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
     private void ValidateProof(Entry entry, NativeHostCryptoBinding proof, bool authenticated)
     {
         var c = entry.Context; string gateway = c.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
-        if (proof.UsesWintun != (config.WindowsIpsecRegistrationSha256 is not null && c.Protocol == "l2tp_ipsec"))
+        if (proof.UsesWintun != (config.WindowsIpsecRegistrationSha256 is not null && c.Protocol is ("l2tp_ipsec" or "ikev2")))
             throw new UnauthorizedAccessException("Native adapter type differs from the selected provider.");
         var pool = Ipv4Prefix.Parse(c.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix);
         var ip = Ipv4Prefix.Parse(proof.ClientIp + "/32");

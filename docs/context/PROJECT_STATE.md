@@ -108,4 +108,6 @@ Pour chaque chantier significatif : date, commit/version, cible, actions, résul
 
 **30 novembre · Commandes VICI de bail IKEv2.** Le récepteur vérifie la paire de SA dans le processeur Windows avant d’autoriser l’armement. Un essai local AF_UNIX a confirmé les changements de génération et une révocation par le binaire Rust contre le récepteur natif. Le raccordement à l’instance de production et au trafic Wintun reste ouvert. Le relevé SRV‑25 conserve les services et écoutes du site-à-site, de RRAS et du SSL‑VPN. [Preuves et limites](NATIVE_GATEWAY_REPLACEMENT.md)
 
+**30 novembre · Fournisseur IKEv2 Windows dédié.** Le courtier inscrit la génération dans le journal durable avant l’armement VICI. Le démon possède l’interface Wintun et appelle son socket UDP pendant l’émission ESP protégée. Les 100 assertions Host et les 21 tests Rust réussissent. Le démon Windows complet a compilé et lié les composants gérés. Le relevé SRV‑25 conserve les propriétaires UDP 500/4500/1701 et TCP 18443/2026. Aucune connexion IKEv2 cliente avec trafic sur SRV‑25 et aucun déploiement. [Code et conditions de recette](NATIVE_GATEWAY_REPLACEMENT.md)
+
 Prochain jalon : exécuter le lot P0 du [plan de conformité](CONFORMANCE_PLAN.md) sur des Windows isolés avec les candidats MSI identifiés. Retenir les défauts reproduits comme entrées du prochain lot de développement.
