@@ -17,10 +17,18 @@
     <Property Id="VpnAdmissionDefault" Value="DENY" />
     <MediaTemplate EmbedCab="yes" />
     <Binary Id="ServerMsiMaintenance" SourceFile="$(var.MaintenanceExe)" />
+    <CustomAction Id="RejectFullServerUninstallWithoutRollback" Error="La désinstallation complète exige le retour arrière de Windows Installer." />
     <CustomAction Id="CheckServerFilesReady" BinaryRef="ServerMsiMaintenance"
                   ExeCommand="preflight &quot;[SERVERFOLDER].&quot;" Return="check" />
-    <CustomAction Id="CheckExplicitServicesForUninstall" BinaryRef="ServerMsiMaintenance"
-                  ExeCommand="uninstall &quot;[SERVERFOLDER].&quot;" Return="check" />
+    <CustomAction Id="RestoreFullServerUninstall" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="restore-uninstall &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="PrepareFullServerUninstall" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="prepare-uninstall &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="CommitFullServerUninstall" BinaryRef="ServerMsiMaintenance"
+                  ExeCommand="commit-uninstall &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  Execute="commit" Impersonate="no" Return="check" />
     <CustomAction Id="RestoreKermariaServerServices" BinaryRef="ServerMsiMaintenance"
                   ExeCommand="restore-services &quot;[SERVERFOLDER].&quot; [ProductCode]"
                   Execute="rollback" Impersonate="no" Return="ignore" />
@@ -41,7 +49,10 @@
                   Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="CheckServerFilesReady" Before="InstallValidate" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
-      <Custom Action="CheckExplicitServicesForUninstall" Before="InstallValidate" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RejectFullServerUninstallWithoutRollback" Before="InstallInitialize" Condition="RollbackDisabled AND REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RestoreFullServerUninstall" Sequence="1510" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="PrepareFullServerUninstall" Sequence="1520" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="CommitFullServerUninstall" After="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <!-- Execute the service stop transaction before removing the old package.
            ProcessComponents and InstallFiles still run after old package removal. -->
       <Custom Action="RestoreKermariaServerServices" Sequence="1530" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND (Installed OR WIX_UPGRADE_DETECTED)" />

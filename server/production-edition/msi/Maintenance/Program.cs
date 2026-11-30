@@ -30,8 +30,12 @@ try
     else if (args is [("rebind-engine" or "restore-engine-binding") and var binding, _, var bindingProduct, var managementSha256] &&
         Guid.TryParseExact(bindingProduct, "B", out var bindingId))
         RunEngineBinding(root, bindingId, managementSha256, binding == "restore-engine-binding");
-    else if (args is ["uninstall", _])
-        ExplicitServiceGuard.Check(root, uninstall: true);
+    else if (args is ["prepare-uninstall", _, var removeProduct] && Guid.TryParseExact(removeProduct, "B", out var removeId))
+        ServerUninstall.Prepare(root, removeId);
+    else if (args is ["restore-uninstall", _, var restoreUninstallProduct] && Guid.TryParseExact(restoreUninstallProduct, "B", out var restoreUninstallId))
+        ServerUninstall.Restore(root, restoreUninstallId);
+    else if (args is ["commit-uninstall", _, var commitProduct] && Guid.TryParseExact(commitProduct, "B", out var commitId))
+        ServerUninstall.Commit(root, commitId);
     else if (args is ["verify", _, var expectedManifest, var expectedSignature])
         VerifyInstalledFiles(root, expectedManifest, expectedSignature);
     else

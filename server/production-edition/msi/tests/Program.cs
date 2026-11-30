@@ -16,12 +16,25 @@ foreach (uint state in new uint[] { 1, 4 }) Reject(() => ExplicitServiceGuard.En
 XNamespace w = "http://wixtoolset.org/schemas/v4/wxs";
 var xml = XDocument.Load(args[0]);
 var sequence = xml.Descendants(w + "InstallExecuteSequence").Single();
-var uninstall = sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == "CheckExplicitServicesForUninstall");
-Assert((string?)uninstall.Attribute("Before") == "InstallValidate" && (string?)uninstall.Attribute("Condition") == "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "uninstall sequence");
 var preflight = sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == "CheckServerFilesReady");
 Assert((string?)preflight.Attribute("Before") == "InstallValidate" && (string?)preflight.Attribute("Condition") == "NOT (REMOVE~=\"ALL\")", "preflight sequence");
 XElement Action(string name) => xml.Descendants(w + "CustomAction").Single(e => (string?)e.Attribute("Id") == name);
 XElement Schedule(string name) => sequence.Elements(w + "Custom").Single(e => (string?)e.Attribute("Action") == name);
+const string fullRemoval = "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+foreach (var (name, phase) in new[] { ("RestoreFullServerUninstall", "rollback"), ("PrepareFullServerUninstall", "deferred"), ("CommitFullServerUninstall", "commit") })
+{
+    Assert((string?)Action(name).Attribute("Execute") == phase && (string?)Action(name).Attribute("Impersonate") == "no", name + " phase");
+    Assert((string?)Schedule(name).Attribute("Condition") == fullRemoval, name + " leaves upgrade data intact");
+}
+Assert((int)Schedule("RestoreFullServerUninstall").Attribute("Sequence")! < (int)Schedule("PrepareFullServerUninstall").Attribute("Sequence")!, "rollback scheduled before service stop");
+Assert((string?)Schedule("CommitFullServerUninstall").Attribute("After") == "RemoveFiles" &&
+    (string?)Action("CommitFullServerUninstall").Attribute("Return") == "check", "owned cleanup after removal with checked result");
+Assert((string?)Schedule("RejectFullServerUninstallWithoutRollback").Attribute("Before") == "InstallInitialize" &&
+    (string?)Schedule("RejectFullServerUninstallWithoutRollback").Attribute("Condition") == "RollbackDisabled AND " + fullRemoval,
+    "commit custom action cannot silently be skipped");
+string native = Path.Combine(root, "native-gateway", "Kermaria.NativeGateway.Host.exe");
+Assert(OwnedServerUninstallServices.IsOwnedCommand(root, "KermariaVpnNativeGateway", $"\"{native}\" --config C:\\Fixture\\host.json"), "registered native service owns its exact executable");
+Assert(!OwnedServerUninstallServices.IsOwnedCommand(root, "charon-svc", @"C:\ThirdParty\strongSwan\charon-svc.exe"), "third-party generic daemon preserved");
 const string maintenance = "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)";
 foreach (var (name, phase) in new[] { ("RestoreKermariaServerServices", "rollback"), ("StopKermariaServerServices", "deferred"),
     ("RestoreServerEnginePackageBinding", "rollback"), ("BindInstalledServerEnginePackage", "deferred"), ("ClearServerServiceJournal", "commit") })

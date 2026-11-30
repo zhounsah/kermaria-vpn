@@ -19,6 +19,8 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 29/11/2026 | VALIDÉ | Basculer vers le fournisseur définitif sur SRV-24 et SRV-25. La console doit activer IKEv2 et L2TP/IPsec et permettre de vraies connexions Windows. L’exploitation doit être indépendante de A et de RRAS, sans publication Internet des nouveaux accès. |
 | 29/11/2026 | PROPOSITION | Évaluer un moteur Linux hébergé à l’intérieur de chacun des deux serveurs Windows. Cette option requiert un arbitrage sur la virtualisation imbriquée et une qualification avant toute installation sur les serveurs. [Conditions de la cible définitive](NATIVE_GATEWAY_REPLACEMENT.md) |
 | 29/11/2026 | VALIDÉ | Tous les moteurs définitifs s’exécutent directement sous Windows sur SRV-24 et SRV-25. L’option d’un invité Linux imbriqué est écartée. IKEv2 et L2TP/IPsec sont pilotés depuis la console, avec recette de vrais clients Windows sur le réseau interne, sans RRAS ni ouverture Internet. |
+| 30/11/2026 | VALIDÉ | Le site-à-site et l’accès distant IPsec doivent relever du démon géré par Kermaria, avec partage des écoutes UDP 500/4500. Le propriétaire autorise le retrait de l’ancien site-à-site installé à part sur SRV‑25, y compris le profil local et ses secrets. |
+| 30/11/2026 | VALIDÉ | Une désinstallation complète du MSI Server doit retirer les ressources appartenant au serveur Kermaria afin de permettre une réinstallation vierge. Une mise à niveau conserve les données du serveur. |
 
 ## Décisions à lire ensemble
 
